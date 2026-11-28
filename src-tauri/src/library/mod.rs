@@ -10,6 +10,7 @@ pub mod index;
 pub mod libraries;
 pub mod listing;
 pub mod marks;
+pub mod naming;
 pub mod paths;
 pub mod playback;
 pub mod scan;
