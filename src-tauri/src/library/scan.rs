@@ -962,14 +962,17 @@ mod tests {
     #[test]
     #[ignore = "a measure, a few minutes"]
     fn scan_cost() {
-        let count: usize = std::env::var("KANADE_SCAN_FILES")
-            .map_or(2000, |n| n.parse().unwrap());
+        let count: usize = std::env::var("KANADE_SCAN_FILES").map_or(2000, |n| n.parse().unwrap());
         let dir = tempfile::tempdir().unwrap();
         for i in 0..count {
             let (name, _) = FIXTURES[i % FIXTURES.len()];
             let folder = dir.path().join(format!("{:03}", i / 100));
             fs::create_dir_all(&folder).unwrap();
-            tagged_copy(name, &folder.join(format!("{i:05}-{name}")), &format!("Track {i}"));
+            tagged_copy(
+                name,
+                &folder.join(format!("{i:05}-{name}")),
+                &format!("Track {i}"),
+            );
         }
         let mut index = Index::open_in_memory().unwrap();
         let start = std::time::Instant::now();
