@@ -37,7 +37,7 @@ tauri-plugin-updater = "2.14.1"
 tauri-plugin-process = "2.4.0"
 # The folder picker and the save dialog of Windows, opened from the Rust
 # side only: the interface never gives a path (commands.rs).
-rfd = { version = "0.17.2", default-features = false }
+rfd = { version = "0.18.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 # The libraries' folders watched while Kanade is open (KAN-27,
 # library/watcher.rs). Kept on 8: notify 9 brings xxhash-rust, under the Boost
