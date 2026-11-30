@@ -218,6 +218,13 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             }
           }}
           confirming={confirming}
+          onSend={() => {
+            actions.send.sending.open({
+              tracks: shown,
+              playlists: [playlist.id],
+              title: playlist.name,
+            });
+          }}
           onAskDelete={() => {
             setConfirming(true);
           }}
@@ -471,6 +478,8 @@ interface HeaderProps {
   options: ExportOptions;
   onOptions: (options: ExportOptions) => void;
   onExporting: (open: boolean) => void;
+  /** « Envoyer vers un dossier… », the playlist and its tracks (KAN-34). */
+  onSend: () => void;
   onExport: () => Promise<void>;
   confirming: boolean;
   onAskDelete: () => void;
@@ -541,6 +550,9 @@ function PlaylistHeader(props: HeaderProps) {
           }}
         >
           Exporter…
+        </button>
+        <button type="button" className="btn" disabled={tracks.length === 0} onClick={props.onSend}>
+          Envoyer vers un dossier…
         </button>
         <button type="button" className="btn danger" onClick={props.onAskDelete}>
           Supprimer…

@@ -22,6 +22,7 @@ import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
+import { createMockSend, NOT_MINE as NOT_SENT } from "./mockSend";
 import { createMockPlaylists, NOT_MINE as NOT_A_PLAYLIST } from "./mockPlaylists";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
 import { createMockTidy, NOT_MINE as NOT_TIDY } from "./mockTidy";
@@ -52,6 +53,13 @@ export function playlistsEmpty(search: string): boolean {
 
 /** Answer of `handle` for a command that is not about the libraries. */
 export const NOT_MINE = Symbol("not a library command");
+
+/** A fake playlist, as playlists_get gives it. */
+interface PlaylistShape {
+  id: number;
+  name: string;
+  tracks: number[];
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SCAN_STEPS = 6;
@@ -364,6 +372,11 @@ export function createMockLibraries({
   );
   const lists = createMockPlaylists(() => listed(), { empty: noPlaylists });
   const covers = createMockCovers(rowById, stepMs / 4);
+  const send = createMockSend(
+    rowById,
+    () => (lists.handle("playlists_get", undefined) as { playlists: PlaylistShape[] }).playlists,
+    stepMs / 4,
+  );
   const queue: Job[] = [];
   let running: Running | null = null;
 
@@ -515,6 +528,8 @@ export function createMockLibraries({
     if (covered !== NOT_A_COVER) return covered;
     const doubled = duplicates.handle(cmd, args);
     if (doubled !== NOT_A_DUPLICATE) return doubled;
+    const sentTo = send.handle(cmd, args);
+    if (sentTo !== NOT_SENT) return sentTo;
     switch (cmd) {
       case "libraries_list":
         // By name, as the Rust side lists them; the tracks left out not counted.

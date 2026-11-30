@@ -3,12 +3,14 @@
 // files. The lists and their menus reach these through the contexts.
 import { useCallback, type ReactNode } from "react";
 import { CoverEditingContext, useCoverEditor } from "../lib/useCoverEditor";
+import { SendingContext, useSender } from "../lib/useSend";
 import { MarksContext, type Marker } from "../lib/marks";
 import { onlineQuestion, PlayerContext } from "../lib/player";
 import { usePlayer } from "../lib/usePlayer";
 import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
 import { TidyingContext, useTidy } from "../lib/useTidy";
 import { CoverWindow } from "./CoverWindow";
+import { SendDialog } from "./SendDialog";
 import { TagEditor } from "./TagEditor";
 import { TidyDialog } from "./TidyDialog";
 
@@ -22,6 +24,7 @@ export function useTrackActions(refresh: () => Promise<void>) {
     tagEditor: useTagEditor(reread),
     tidy: useTidy(reread),
     covers: useCoverEditor(),
+    send: useSender(),
     reread,
   };
 }
@@ -42,7 +45,9 @@ export function TrackContexts({
         <TagEditingContext.Provider value={actions.tagEditor.editing}>
           <TidyingContext.Provider value={actions.tidy.tidying}>
             <CoverEditingContext.Provider value={actions.covers.editing}>
-              {children}
+              <SendingContext.Provider value={actions.send.sending}>
+                {children}
+              </SendingContext.Provider>
             </CoverEditingContext.Provider>
           </TidyingContext.Provider>
         </TagEditingContext.Provider>
@@ -81,7 +86,7 @@ export function PlayerNotices({ actions }: { actions: TrackActions }) {
 
 /** The tag editor's, the tidying's and the cover's windows, when open. */
 export function TrackDialogs({ actions }: { actions: TrackActions }) {
-  const { tagEditor, tidy, covers } = actions;
+  const { tagEditor, tidy, covers, send } = actions;
   return (
     <>
       {tagEditor.open && (
@@ -114,6 +119,7 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
           onClose={covers.close}
         />
       )}
+      {send.target && <SendDialog what={send.target} onClose={send.close} />}
     </>
   );
 }

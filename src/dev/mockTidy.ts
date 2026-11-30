@@ -22,7 +22,7 @@ import type { TrackRow } from "../lib/tracks";
 /** Commands this fake answers, or NOT_MINE. */
 export const NOT_MINE = Symbol("not a tidy command");
 
-const TEMPLATES = [
+export const TEMPLATES = [
   String.raw`{artiste de l'album}\[{année} - ]{album}\[{piste} - ]{titre}`,
   String.raw`{artiste de l'album}\{album}\[{piste} - ]{titre}`,
   String.raw`{artiste de l'album} - {album}\[{piste} - ]{titre}`,
@@ -86,7 +86,7 @@ function fill(text: string, row: TrackRow, several: boolean): string | null {
 }
 
 /** Where `template` puts `row` under its library's folder. */
-function relativePath(template: string, row: TrackRow, several: boolean): string {
+export function relativePath(template: string, row: TrackRow, several: boolean): string {
   const extension = row[4].slice(row[4].lastIndexOf(".")).toLowerCase();
   const names = template.split("\\").map((name) => {
     const withOptional = name.replace(/\[([^\]]*)\]/g, (_, inner: string) => {

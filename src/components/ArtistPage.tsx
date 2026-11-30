@@ -10,6 +10,7 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
+import { useSending } from "../lib/useSend";
 import { AddToPlaylist } from "./PlaylistChooser";
 import { TrackTable } from "./TrackTable";
 
@@ -64,6 +65,7 @@ export function ArtistPage({
   onOpenAlbum,
 }: Props) {
   const back = useRef<HTMLButtonElement>(null);
+  const sending = useSending();
   const tracks = useMemo(
     () => sortTracks(artist.tracks, view.sort, { ignoreArticles, context }),
     [artist.tracks, view.sort, ignoreArticles, context],
@@ -99,6 +101,17 @@ export function ArtistPage({
           </p>
           <div className="settings-row">
             <AddToPlaylist tracks={tracks.map((t) => t.id)} />
+            {sending && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  sending.open({ tracks, playlists: [], title: artist.name });
+                }}
+              >
+                Envoyer vers un dossier…
+              </button>
+            )}
           </div>
         </div>
       </header>
