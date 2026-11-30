@@ -7,6 +7,7 @@ import { MAX_RATING, ratingText, useMarks } from "../lib/marks";
 import { usePlayback } from "../lib/player";
 import type { Track } from "../lib/tracks";
 import { useTagEditing } from "../lib/useTagEditor";
+import { useTidying } from "../lib/useTidy";
 
 interface Props {
   x: number;
@@ -35,6 +36,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onClose }: Props) {
   const mark = useMarks();
   const playback = usePlayback();
   const tagging = useTagEditing();
+  const tidying = useTidying();
   const ids = tracks.map((t) => t.id);
   const allFavorite = tracks.every((t) => t.favorite);
   const several = tracks.length > 1 ? `les ${tracks.length} morceaux ` : "";
@@ -251,6 +253,32 @@ export function TrackMenu({ x, y, tracks, focus, root, onClose }: Props) {
               }}
             >
               Annuler la dernière modification des tags
+            </button>
+          )}
+          {tidying && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                tidying.tidy(tracks);
+                onClose();
+              }}
+            >
+              {tracks.length > 1
+                ? `Ranger les fichiers des ${tracks.length} morceaux…`
+                : "Ranger le fichier…"}
+            </button>
+          )}
+          {tidying?.last && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                tidying.undo();
+                onClose();
+              }}
+            >
+              Annuler le dernier rangement
             </button>
           )}
           <button

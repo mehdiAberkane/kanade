@@ -368,3 +368,64 @@ it("plays a track from the list, and finds it again paused after a restart", asy
     () => `« ${title} » paused after the restart, got ${JSON.stringify(now)}`,
   );
 });
+
+/** The title of the tidying's window, once it shows one. */
+function tidyTitle(title) {
+  return waitFor(
+    () =>
+      kanade.run(
+        `return document.getElementById("tidy-title")?.textContent === arguments[0];`,
+        title,
+      ),
+    `the tidying's « ${title} »`,
+  );
+}
+
+// KAN-29: a file tidied from its menu moves on the disk, under its library's
+// folder; the undo, after a restart, puts it back and removes the folders
+// the tidying made.
+it("tidies a file from its menu, and puts it back after a restart", async () => {
+  await launch();
+  let seen = [];
+  await waitFor(
+    async () => {
+      seen = await rows();
+      return seen.length >= files.length;
+    },
+    () => `the tracks in the list, ${seen.length} shown`,
+  );
+  const id = await menuOnFirstRow();
+  const path = () =>
+    kanade.run(
+      `return window.__TAURI_INTERNALS__.invoke("tracks_list").then(
+        (rows) => rows.find((r) => String(r[0]) === arguments[0])[4],
+      );`,
+      id,
+    );
+  const before = await path();
+  await kanade.click(`//button[normalize-space()="Ranger le fichier…"]`);
+  await tidyTitle("Ranger les fichiers");
+  // The test files have no tags: their artist and album are unknown.
+  await kanade.click(`//button[normalize-space()="Ranger 1 fichier"]`);
+  await tidyTitle("Fichiers rangés");
+  const name = before.slice(before.lastIndexOf("\\") + 1);
+  const tidied = join(libraryPath, "Artiste inconnu", "Album inconnu", name);
+  expect(existsSync(tidied)).toBe(true);
+  expect(existsSync(before)).toBe(false);
+  // The same track, at its new path.
+  // Compared from the library on: on GitHub, the temporary folder has a
+  // short name (RUNNER~1) that the index does not keep.
+  const under = join("Artiste inconnu", "Album inconnu", name);
+  await waitFor(async () => (await path()).endsWith(`\\${under}`), "its new path");
+  await kanade.click(`//button[normalize-space()="Fermer"]`);
+
+  await kanade.quit();
+  await launch();
+  await allTracks();
+  await menuOnFirstRow();
+  await kanade.click(`//button[normalize-space()="Annuler le dernier rangement"]`);
+  await tidyTitle("Rangement annulé");
+  expect(existsSync(before)).toBe(true);
+  expect(existsSync(join(libraryPath, "Artiste inconnu"))).toBe(false);
+  expect(await path()).toBe(before);
+});

@@ -5,6 +5,7 @@ import { MarksContext } from "../lib/marks";
 import { onlineQuestion, PlayerContext } from "../lib/player";
 import { usePlayer } from "../lib/usePlayer";
 import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
+import { TidyingContext, useTidy } from "../lib/useTidy";
 import {
   filterCount,
   matcher,
@@ -21,6 +22,7 @@ import type { TracksStart } from "./StatsPage";
 import { ArtistsView } from "./ArtistsView";
 import { SearchBar } from "./SearchBar";
 import { TagEditor } from "./TagEditor";
+import { TidyDialog } from "./TidyDialog";
 import { TrackTable } from "./TrackTable";
 
 const BADGES = { scanning: "scan", queued: "en attente", offline: "hors ligne", idle: null };
@@ -52,6 +54,7 @@ export function TracksPage({
   const { tracks, error, mark, markError, refresh } = useTracks();
   const player = usePlayer();
   const tagEditor = useTagEditor(useCallback(() => void refresh(), [refresh]));
+  const tidy = useTidy(useCallback(() => void refresh(), [refresh]));
   const news = useWatchNews();
   const { view, update } = useTrackView();
   const { add, adding, refusal } = useAddLibrary();
@@ -331,7 +334,7 @@ export function TracksPage({
           <PlayerContext.Provider value={player.playback}>
             <MarksContext.Provider value={mark}>
               <TagEditingContext.Provider value={tagEditor.editing}>
-                {main}
+                <TidyingContext.Provider value={tidy.tidying}>{main}</TidyingContext.Provider>
               </TagEditingContext.Provider>
             </MarksContext.Provider>
           </PlayerContext.Provider>
@@ -344,6 +347,18 @@ export function TracksPage({
             onUndo={tagEditor.undo}
             onCancel={tagEditor.cancel}
             onClose={tagEditor.close}
+          />
+        )}
+        {tidy.open && (
+          <TidyDialog
+            tracks={tidy.tracks}
+            run={tidy.run}
+            templates={tidy.templates}
+            template={tidy.template}
+            onApply={tidy.apply}
+            onUndo={tidy.undo}
+            onCancel={tidy.cancel}
+            onClose={tidy.close}
           />
         )}
       </section>

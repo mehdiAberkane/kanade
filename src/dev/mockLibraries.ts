@@ -21,6 +21,7 @@ import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
+import { createMockTidy, NOT_MINE as NOT_TIDY } from "./mockTidy";
 import { mockTracks } from "./mockTracks";
 
 /** ?libraries=empty starts without a library; sample ones otherwise. */
@@ -339,6 +340,16 @@ export function createMockLibraries({
   const players = createMockPlayers(rowById);
   const audio = createMockAudio(rowById, stepMs / 2);
   const tags = createMockTags(rowById, stepMs);
+  const entryOf = (id: number) => entries.find((entry) => entry.view.id === id);
+  const tidy = createMockTidy(
+    rowById,
+    (id) => entryOf(id)?.view,
+    (id) => {
+      const entry = entryOf(id);
+      return entry ? tracksOf(entry) : [];
+    },
+    stepMs,
+  );
   const queue: Job[] = [];
   let running: Running | null = null;
 
@@ -474,6 +485,8 @@ export function createMockLibraries({
     if (heard !== NOT_AUDIO) return heard;
     const tagged = tags.handle(cmd, args);
     if (tagged !== NOT_A_TAG) return tagged;
+    const tidied = tidy.handle(cmd, args);
+    if (tidied !== NOT_TIDY) return tidied;
     switch (cmd) {
       case "libraries_list":
         // By name, as the Rust side lists them; the tracks left out not counted.

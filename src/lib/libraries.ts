@@ -2,6 +2,7 @@
 // commands.rs) and what the interface says about them.
 import type { Exclusions } from "./exclusions";
 import type { TagField } from "./tags";
+import type { TemplateProblem } from "./tidy";
 
 export interface ScanProgress {
   /** Audio files met so far. */
@@ -91,6 +92,9 @@ export type LibraryError =
   | { code: "invalid_tag"; field: TagField }
   | { code: "tags_busy" }
   | { code: "nothing_to_undo" }
+  | { code: "tidy_busy" }
+  | { code: "nothing_to_tidy_back" }
+  | { code: "invalid_template"; problem: TemplateProblem }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
@@ -226,6 +230,13 @@ export function errorText(error: unknown): string {
       return "Des tags sont déjà en cours d'écriture : attends la fin, ou arrête-la.";
     case "nothing_to_undo":
       return "Aucune modification des tags à annuler.";
+    case "tidy_busy":
+      return "Des fichiers sont déjà en cours de rangement : attends la fin, ou arrête-le.";
+    case "nothing_to_tidy_back":
+      return "Aucun rangement à annuler.";
+    case "invalid_template":
+      // The tidying's window says why, under the template.
+      return "Ce modèle de nom ne peut pas servir.";
     case "not_in_library":
       return `Ce dossier n'est pas dans la bibliothèque « ${error.name} » : choisis un de ses sous-dossiers.`;
     case "io":
