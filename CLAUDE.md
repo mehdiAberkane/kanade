@@ -343,6 +343,26 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   - une image est bornée avant décodage (32 Mo, 8 000 px) et une panique est rattrapée ;
   - l'interface demande 6 pochettes à la fois et en garde 400 ;
   - le faux backend les dessine en SVG.
+- Changer la pochette d'un album (KAN-33, `library/cover_write.rs`, `cover_changes.rs`,
+  `album_covers.rs`, `src/lib/coverEdit.ts`, `CoverWindow.tsx`) : « Pochette… » d'un
+  album ou du menu d'un morceau.
+  - La fenêtre montre chaque image des pistes une fois, avec le nombre de pistes qui la
+    portent, et l'image du dossier. La nouvelle vient d'un fichier choisi, d'une image
+    déposée ou collée, ou d'une image de l'album (`CoverSource`).
+  - L'interface ne donne jamais de chemin : une image déposée est préparée côté Rust
+    (`StagedCover`, évènement `cover-dropped`, la fenêtre ouverte la prend à la place de
+    `DropZone`), une image collée arrive en octets bruts (`cover_stage`).
+  - Toute image est décodée puis réencodée (`covers::prepare`) : JPEG qualité 90,
+    3 000 px au plus. Un GIF est refusé.
+  - Écrite par le chemin sûr des tags (`tag_write::Rewrite`, comme KAN-7) : la pochette
+    va dans le bloc où le format lit ses images, les pochettes d'avant sortent de tous
+    les blocs, les autres images et les tags restent (`check_cover`). Un MP4 ne type pas
+    ses images : sa pochette est la première, remplacée sur place.
+  - Annuler : les pochettes d'avant sont gardées dans `cache\cover-undo` (`journal.json`
+    et les images), pour les 10 dernières modifications et 500 Mo au plus. Un fichier
+    changé depuis reste tel quel.
+  - Extraire : `cover.jpg` dans le dossier de l'album, jamais par-dessus un fichier.
+  - Tags, rangement et pochettes : un seul à la fois (`file_job.rs`).
 - Apparence (KAN-44, page « Apparence ») :
   - les choix et leur effet sur `<html>` sont dans `src/lib/appearance.ts` : attributs
     `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`, et
