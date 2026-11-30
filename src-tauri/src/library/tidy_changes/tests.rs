@@ -456,19 +456,48 @@ impl Denied {
 #[cfg(windows)]
 impl Drop for Denied {
     fn drop(&mut self) {
-        icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+        // While a failed test unwinds, a second panic would abort them all.
+        if std::thread::panicking() {
+            let _ = run_icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+        } else {
+            icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+        }
     }
 }
 
 #[cfg(windows)]
 fn icacls(path: &Path, args: &[&str]) {
-    let status = std::process::Command::new("icacls")
+    assert!(run_icacls(path, args), "icacls {} {args:?}", path.display());
+}
+
+#[cfg(windows)]
+fn run_icacls(path: &Path, args: &[&str]) -> bool {
+    std::process::Command::new("icacls")
         .arg(path)
         .args(args)
         .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .status()
-        .unwrap();
-    assert!(status.success(), "icacls {} {args:?}", path.display());
+        .is_ok_and(|status| status.success())
+}
+
+/// Whether this process moves `file` out, or writes into `folder`, despite
+/// the rights denied: an administrator whose rights to back up and restore
+/// files are on passes over them, as on GitHub's runners (`fs::rename`
+/// tries again with them when Windows refuses).
+#[cfg(windows)]
+fn passes_over(file: &Path, folder: &Path) -> bool {
+    let probe = folder.join("probe");
+    if fs::create_dir(&probe).is_ok() {
+        fs::remove_dir(&probe).unwrap();
+        return true;
+    }
+    let away = file.with_file_name("probe.flac");
+    if fs::rename(file, &away).is_ok() {
+        fs::rename(&away, file).unwrap();
+        return true;
+    }
+    false
 }
 
 /// A folder Kanade may not write to keeps its files, said in the report,
@@ -499,6 +528,10 @@ fn a_folder_kanade_may_not_write_to_keeps_its_files() {
     let _file = Denied::new(&locked.join("track01.flac"), "(D)");
     let _folder = Denied::new(&locked, "(DC)");
     let _artist = Denied::new(&s.root.join("Bill Evans"), "(WD,AD)");
+    if passes_over(&locked.join("track01.flac"), &s.root.join("Bill Evans")) {
+        eprintln!("this process passes over the rights denied: nothing to test");
+        return;
+    }
     let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
     assert_eq!(report.moved, 1);
     assert!(
