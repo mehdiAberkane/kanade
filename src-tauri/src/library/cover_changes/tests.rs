@@ -318,3 +318,69 @@ fn keeps_the_last_changes_within_their_weight() {
     fs::write(dir.path().join(JOURNAL_NAME), b"{").unwrap();
     assert!(Journal::read(dir.path()).changes.is_empty());
 }
+
+/// A file gone or damaged is said, not written. The undo takes out the
+/// cover of a file that had none, puts a described one back as it was, and
+/// says a cover kept aside that went missing.
+#[test]
+fn says_what_it_cannot_write_and_undoes_to_what_was_there() {
+    use lofty::config::WriteOptions;
+    use lofty::prelude::*;
+
+    let s = setup();
+    let ids = s.ids();
+    let path = |name: &str| s.root.join(name);
+    // The MP3's cover gets a description; the WAV loses its own.
+    for (name, description) in [("tone.mp3", Some("Recto")), ("tone.wav", None)] {
+        let mut file = lofty::read_from_path(path(name)).unwrap();
+        let tag = file.primary_tag_mut().unwrap();
+        tag.remove_picture_type(PictureType::CoverFront);
+        if let Some(description) = description {
+            tag.push_picture(
+                Picture::unchecked(PNG_1X1.to_vec())
+                    .pic_type(PictureType::CoverFront)
+                    .mime_type(MimeType::Png)
+                    .description(description.to_owned())
+                    .build(),
+            );
+        }
+        file.save_to_path(path(name), WriteOptions::default())
+            .unwrap();
+    }
+    fs::remove_file(path("tone.ogg")).unwrap();
+    fs::write(path("tone.opus"), b"pas du son").unwrap();
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.scan(library, false).unwrap();
+    s.service.wait_idle();
+
+    let cover = covers::prepare(&jpeg(16, 16)).unwrap();
+    let report = s
+        .service
+        .write_cover(&ids, cover, &s.journal, |_| {})
+        .unwrap();
+    assert_eq!(report.written, FIXTURES.len() - 2);
+    let mut refused: Vec<_> = report.refused.iter().map(|r| r.refusal.clone()).collect();
+    refused.sort_by_key(|r| format!("{r:?}"));
+    assert_eq!(refused, [Refusal::Damaged, Refusal::Gone]);
+
+    // The FLAC's cover kept aside is lost: that file stays as it is.
+    let flac_id = ids[1].0;
+    for entry in fs::read_dir(&s.journal).unwrap().filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(&format!("-{flac_id}.img")) {
+            fs::remove_file(entry.path()).unwrap();
+        }
+    }
+    let undone = s.service.undo_cover(&s.journal, |_| {}).unwrap();
+    assert_eq!(undone.written, FIXTURES.len() - 3);
+    assert_eq!(
+        undone.refused[0].refusal,
+        Refusal::Failed {
+            message: "the cover kept aside is gone".to_owned()
+        }
+    );
+    assert_eq!(read_cover(&path("tone.wav")), None);
+    let file = lofty::read_from_path(path("tone.mp3")).unwrap();
+    let back = &file.primary_tag().unwrap().pictures()[0];
+    assert_eq!((back.data(), back.description()), (PNG_1X1, Some("Recto")));
+}

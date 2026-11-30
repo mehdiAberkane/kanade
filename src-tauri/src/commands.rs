@@ -2693,6 +2693,173 @@ mod tests {
         );
     }
 
+    /// The playlists (KAN-31) and the covers (KAN-33) through Tauri: a
+    /// playlist made, an image dropped on the window then written as the
+    /// album's cover, undone, the cover extracted.
+    #[test]
+    fn the_playlists_and_the_covers_go_through_tauri() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        for name in ["a.mp3", "b.flac"] {
+            crate::library::track::tests::tagged_copy(
+                &format!("tone.{}", &name[2..]),
+                &music.join(name),
+                name,
+            );
+        }
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                playlists_get,
+                playlists_edit,
+                cover_pictures,
+                cover_picture,
+                cover_stage,
+                cover_set,
+                cover_extract,
+                cover_undo,
+                cover_last,
+                cover_cancel,
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (told, heard) = mpsc::channel();
+        for name in [COVERS_PROGRESS, COVER_DROPPED] {
+            let told = told.clone();
+            app.listen_any(name, move |event| {
+                let _ = told.send((name, event.payload().to_owned()));
+            });
+        }
+        let data = dir.path().join("data");
+        let opened = store::open(&data, store::now_ms()).unwrap();
+        let service = Arc::new(LibraryService::new(
+            opened.index,
+            store::open_writer(&data).unwrap(),
+            TauriEvents(app.handle().clone()),
+            TooBroad::default(),
+        ));
+        app.manage(Libraries(Some(Arc::clone(&service))));
+        app.manage(CoverJournal(dir.path().join("cover-undo")));
+        app.manage(StagedCover::default());
+        service.add(&music).unwrap();
+        service.wait_idle();
+        let ids: Vec<i64> = service.tracks().unwrap().iter().map(|r| r.0).collect();
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+
+        let made = invoke(
+            &webview,
+            "playlists_edit",
+            serde_json::json!({ "edit": { "kind": "create", "name": "Soir", "folder": null, "tracks": ids } }),
+        )
+        .unwrap();
+        assert_eq!(made["added"], 2);
+        let all = invoke(&webview, "playlists_get", serde_json::json!({})).unwrap();
+        assert_eq!(all["playlists"][0]["tracks"], serde_json::json!(ids));
+
+        let found = invoke(
+            &webview,
+            "cover_pictures",
+            serde_json::json!({ "ids": ids }),
+        )
+        .unwrap();
+        assert_eq!(found["read"], 2);
+        let key = found["pictures"][0]["key"].as_str().unwrap().to_owned();
+        let thumbnail = raw_invoke(
+            &webview,
+            "cover_picture",
+            tauri::ipc::InvokeBody::Json(
+                serde_json::json!({ "ids": ids, "key": key, "size": "small" }),
+            ),
+        )
+        .unwrap();
+        assert!(
+            matches!(thumbnail, tauri::ipc::InvokeResponseBody::Raw(ref jpeg) if jpeg.starts_with(&[0xFF, 0xD8]))
+        );
+
+        // An image dropped on the window becomes the cover to use.
+        let image = dir.path().join("pochette.png");
+        fs::write(&image, crate::library::track::tests::PNG_1X1).unwrap();
+        on_window_event(
+            &webview.as_ref().window(),
+            &WindowEvent::DragDrop(tauri::DragDropEvent::Drop {
+                paths: vec![image],
+                position: tauri::PhysicalPosition::new(0.0, 0.0),
+            }),
+        );
+        let (name, payload) = heard.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(
+            (name, payload.as_str()),
+            (COVER_DROPPED, r#"{"error":null}"#)
+        );
+        let report = invoke(
+            &webview,
+            "cover_set",
+            serde_json::json!({ "ids": ids, "source": { "kind": "staged" } }),
+        )
+        .unwrap();
+        assert_eq!(report["written"], 2);
+        assert_eq!(
+            heard.recv_timeout(Duration::from_secs(10)).unwrap().0,
+            COVERS_PROGRESS
+        );
+        assert_eq!(
+            invoke(&webview, "cover_last", serde_json::json!({})).unwrap()["files"],
+            2
+        );
+        let undone = invoke(&webview, "cover_undo", serde_json::json!({})).unwrap();
+        assert_eq!(undone["written"], 2);
+        assert_eq!(
+            invoke(&webview, "cover_last", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+        let extracted =
+            invoke(&webview, "cover_extract", serde_json::json!({ "ids": ids })).unwrap();
+        assert_eq!(extracted["written"], serde_json::json!(["Musique"]));
+        assert_eq!(
+            invoke(&webview, "cover_cancel", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+
+        // A pasted image comes as the raw body; anything else is refused.
+        raw_invoke(
+            &webview,
+            "cover_stage",
+            tauri::ipc::InvokeBody::Raw(crate::library::track::tests::PNG_1X1.to_vec()),
+        )
+        .unwrap();
+        assert!(app.state::<StagedCover>().take().is_some());
+        assert_eq!(
+            invoke(&webview, "cover_stage", serde_json::json!({})).unwrap_err(),
+            serde_json::json!({ "code": "not_a_cover" })
+        );
+    }
+
+    /// The same, with a body of any kind and the answer as it comes.
+    fn raw_invoke(
+        webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+        cmd: &str,
+        body: tauri::ipc::InvokeBody,
+    ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
+        tauri::test::get_ipc_response(
+            webview,
+            tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: "http://tauri.localhost".parse().unwrap(),
+                body,
+                headers: tauri::http::HeaderMap::default(),
+                invoke_key: tauri::test::INVOKE_KEY.to_owned(),
+            },
+        )
+    }
+
     /// Runs a command as the interface does, through Tauri's IPC.
     fn invoke(
         webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,

@@ -221,3 +221,66 @@ fn refuses_what_the_tags_refuse() {
         Err(Refusal::Unsupported)
     );
 }
+
+/// What the check refuses, each on its own: the copy read back must be the
+/// file with its cover, and nothing else changed.
+#[test]
+fn refuses_a_copy_that_is_not_the_file_with_its_cover() {
+    let dir = tempfile::tempdir().unwrap();
+    let mp3 = copy_in(dir.path(), "tone.mp3");
+    let flac = copy_in(dir.path(), "tone.flac");
+    let read = |path: &Path| lofty::read_from_path(path).unwrap();
+    let red = jpeg_cover(jpeg(200));
+    // The copy as it should be: the same file, the red cover in place of
+    // the PNG.
+    let written = |change: &dyn Fn(&mut Tag)| {
+        let mut file = read(&mp3);
+        let tag = file.primary_tag_mut().unwrap();
+        tag.remove_picture_type(PictureType::CoverFront);
+        tag.push_picture(red.clone());
+        change(tag);
+        file
+    };
+    let refused =
+        |before: &TaggedFile, after: &TaggedFile, cover: Option<&Picture>| match check_cover(
+            before, after, cover,
+        ) {
+            Err(Refusal::Failed { message }) => message,
+            other => panic!("{other:?}"),
+        };
+    let before = read(&mp3);
+    assert!(check_cover(&before, &written(&|_| ()), Some(&red)).is_ok());
+
+    assert!(refused(&before, &read(&flac), Some(&red)).ends_with("audio properties"));
+    let mut gone = written(&|_| ());
+    gone.remove(TagType::Id3v2);
+    assert!(refused(&before, &gone, Some(&red)).ends_with("a block of tags is missing"));
+    let retitled = written(&|tag| tag.set_title("Autre".to_owned()));
+    assert!(refused(&before, &retitled, Some(&red)).ends_with("items"));
+    let mut added = written(&|_| ());
+    let mut ape = Tag::new(TagType::Ape);
+    ape.set_title("So What".to_owned());
+    added.insert_tag(ape);
+    assert!(refused(&before, &added, Some(&red)).ends_with("a block of tags was added"));
+    assert!(
+        refused(&before, &written(&|_| ()), Some(&jpeg_cover(jpeg(10)))).ends_with("the cover")
+    );
+    assert!(refused(&before, &written(&|_| ()), None).ends_with("the cover"));
+
+    // A back cover lost on the way.
+    let mut with_back = read(&mp3);
+    with_back.primary_tag_mut().unwrap().push_picture(
+        Picture::unchecked(jpeg(10))
+            .pic_type(PictureType::CoverBack)
+            .mime_type(MimeType::Jpeg)
+            .build(),
+    );
+    assert!(refused(&with_back, &written(&|_| ()), Some(&red)).ends_with("other pictures"));
+
+    // A block that held nothing but a front cover may go.
+    let mut only_cover = read(&mp3);
+    let mut ape = Tag::new(TagType::Ape);
+    ape.push_picture(jpeg_cover(jpeg(30)));
+    only_cover.insert_tag(ape);
+    assert!(check_cover(&only_cover, &written(&|_| ()), Some(&red)).is_ok());
+}
