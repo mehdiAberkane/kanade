@@ -51,6 +51,11 @@ function row(
     fields.untitled ?? false,
     false,
     0,
+    null,
+    null,
+    null,
+    null,
+    null,
   ];
 }
 

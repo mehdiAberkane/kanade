@@ -19,7 +19,7 @@ use super::album_covers::{self, AlbumPictures};
 use super::cover_write::{self, CoverWritten};
 use super::covers;
 use super::file_job::Work;
-use super::index::{Index, IndexedTrack, TrackId, TrackStatus, update_tracks};
+use super::index::{Index, IndexedTrack, Print, TrackId, TrackStatus, update_tracks};
 use super::paths;
 use super::scan::LibraryError;
 use super::service::LibraryService;
@@ -167,7 +167,7 @@ impl Index {
     /// A file a change of covers wrote: its new stamp and tags in the index.
     fn record_file(&mut self, id: TrackId, track: &Track) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
-        update_tracks(&tx, &[(id, track.clone())])?;
+        update_tracks(&tx, &[(id, track.clone())], Print::Reset)?;
         tx.commit()
     }
 }

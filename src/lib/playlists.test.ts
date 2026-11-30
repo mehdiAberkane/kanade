@@ -27,6 +27,11 @@ const plain = (text: string | null) => text?.replace(/\s/g, " ") ?? null;
 
 function track(id: number, path: string, fields: Partial<Track> = {}): Track {
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id,
     libraryId: 1,
     status: "present",

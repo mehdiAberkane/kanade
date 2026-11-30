@@ -432,3 +432,284 @@ fn fuzzed_files_are_errors_never_panics() {
     }
     assert!(panics.is_empty(), "lofty panicked (report it): {panics:#?}");
 }
+
+/// KAN-26: every field written with lofty into each format, then read
+/// back by Kanade. A format that cannot keep a field is a hole of lofty
+/// (or of the format), listed here and in the report of KAN-26.
+#[test]
+fn reads_back_the_new_fields_of_every_format() {
+    let fields: &[(&str, ItemKey, &str)] = &[
+        ("composer", ItemKey::Composer, "Bill Evans"),
+        ("grouping", ItemKey::ContentGroup, "Sessions"),
+        ("comment", ItemKey::Comment, "Prise 2"),
+        ("sort_title", ItemKey::TrackTitleSortOrder, "So What (tri)"),
+        ("sort_artist", ItemKey::TrackArtistSortOrder, "Davis, Miles"),
+        (
+            "sort_album_artist",
+            ItemKey::AlbumArtistSortOrder,
+            "Davis, M.",
+        ),
+        ("sort_album", ItemKey::AlbumTitleSortOrder, "Kind of Blue"),
+        ("date", ItemKey::RecordingDate, "1959-03-02"),
+        ("original_date", ItemKey::OriginalReleaseDate, "1959-08-17"),
+        ("compilation", ItemKey::FlagCompilation, "1"),
+        ("rg_track", ItemKey::ReplayGainTrackGain, "-6.20 dB"),
+        ("rg_track_peak", ItemKey::ReplayGainTrackPeak, "0.988525"),
+        ("rg_album", ItemKey::ReplayGainAlbumGain, "-7.10 dB"),
+        ("rg_album_peak", ItemKey::ReplayGainAlbumPeak, "1.000000"),
+        (
+            "mb_recording",
+            ItemKey::MusicBrainzRecordingId,
+            "0b8f0e43-6f7c-4d5e-9f1a-2b3c4d5e6f70",
+        ),
+        (
+            "mb_release",
+            ItemKey::MusicBrainzReleaseId,
+            "1c9f1e54-7a8d-4e6f-8a2b-3c4d5e6f7081",
+        ),
+        (
+            "mb_artist",
+            ItemKey::MusicBrainzArtistId,
+            "561d854a-6a28-4aa7-8c99-323e6ce46c2a",
+        ),
+        ("lyrics", ItemKey::Lyrics, "So what, so what"),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let mut holes = Vec::new();
+    for (name, _) in FIXTURES {
+        let path = dir.path().join(name);
+        tagged_copy(name, &path, "So What");
+        let mut file = lofty::read_from_path(&path).unwrap();
+        let tag = file.primary_tag_mut().unwrap();
+        for (_, key, value) in fields {
+            if !tag.insert_text(*key, (*value).to_owned()) && *key == ItemKey::Lyrics {
+                // ID3v2 keeps lyrics as USLT, which lofty names so.
+                tag.insert_text(ItemKey::UnsyncLyrics, (*value).to_owned());
+            }
+        }
+        tag.set_track_total(9);
+        tag.set_disk_total(2);
+        file.save_to_path(&path, WriteOptions::default()).unwrap();
+
+        let track = read(&path).unwrap();
+        let d = &track.details;
+        let flag = |on: bool, value: &str| on.then(|| value.to_owned());
+        let read_back = [
+            track.composer.clone(),
+            d.grouping.clone(),
+            d.comment.clone(),
+            d.sort_title.clone(),
+            d.sort_artist.clone(),
+            d.sort_album_artist.clone(),
+            d.sort_album.clone(),
+            d.date.clone(),
+            d.original_date.clone(),
+            flag(d.compilation, "1"),
+            d.replay_gain_track.clone(),
+            d.replay_gain_track_peak.clone(),
+            d.replay_gain_album.clone(),
+            d.replay_gain_album_peak.clone(),
+            d.musicbrainz_recording.clone(),
+            d.musicbrainz_release.clone(),
+            d.musicbrainz_artist.clone(),
+            flag(d.lyrics, "So what, so what"),
+        ];
+        for ((field, _, want), have) in fields.iter().zip(&read_back) {
+            if have.as_deref() != Some(*want) {
+                holes.push(format!("{name}: {field} = {have:?}"));
+            }
+        }
+        if (d.track_total, d.disc_total) != (Some(9), Some(2)) {
+            holes.push(format!(
+                "{name}: totals = {:?}",
+                (d.track_total, d.disc_total)
+            ));
+        }
+    }
+    assert_eq!(holes, Vec::<String>::new());
+}
+
+/// KAN-26: what the sound is, format by format; the blocks of tags, the
+/// cover and the file's date.
+#[test]
+fn tells_the_quality_the_blocks_and_the_cover_of_every_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seen = Vec::new();
+    for (name, _) in FIXTURES {
+        let path = dir.path().join(name);
+        tagged_copy(name, &path, "So What");
+        let track = read(&path).unwrap();
+        let d = &track.details;
+        seen.push((
+            *name,
+            track.sample_rate,
+            track.bit_depth,
+            track.codec.clone(),
+            track.lossless,
+            d.channels,
+            d.tag_types.join(" + "),
+        ));
+        assert_eq!(
+            d.cover,
+            Some(CoverInfo {
+                width: Some(1),
+                height: Some(1),
+                bytes: PNG_1X1.len() as u64,
+                hash: crate::library::fingerprint::fnv1a(PNG_1X1),
+            }),
+            "{name}"
+        );
+        assert!(!d.extension_mismatch && !d.tags_disagree, "{name}");
+        assert!(d.created_ms.is_some_and(|ms| ms > 0), "{name}");
+    }
+    let tag = |s: &str| s.to_owned();
+    assert_eq!(
+        seen,
+        [
+            (
+                "tone.mp3",
+                Some(44_100),
+                None,
+                None,
+                Some(false),
+                Some(1),
+                tag("ID3v2.4")
+            ),
+            (
+                "tone.flac",
+                Some(44_100),
+                Some(16),
+                None,
+                Some(true),
+                Some(1),
+                tag("Vorbis")
+            ),
+            (
+                "tone.m4a",
+                Some(44_100),
+                None,
+                Some(tag("AAC")),
+                Some(false),
+                Some(1),
+                tag("MP4")
+            ),
+            (
+                "tone.ogg",
+                Some(44_100),
+                None,
+                None,
+                Some(false),
+                Some(1),
+                tag("Vorbis")
+            ),
+            (
+                "tone.opus",
+                Some(48_000),
+                None,
+                None,
+                Some(false),
+                Some(1),
+                tag("Vorbis")
+            ),
+            (
+                "tone.wav",
+                Some(44_100),
+                Some(16),
+                None,
+                Some(true),
+                Some(1),
+                tag("ID3v2")
+            ),
+        ]
+    );
+}
+
+/// A FLAC named `.mp3` reads as a FLAC, and says its extension lies; an
+/// Opus named `.ogg` is no lie. A WMA is listed unread: nothing known.
+#[test]
+fn reads_a_file_by_its_content_and_says_when_its_extension_lies() {
+    let dir = tempfile::tempdir().unwrap();
+    // Tagged as a FLAC, then named as an MP3.
+    let flac = dir.path().join("lying.flac");
+    tagged_copy("tone.flac", &flac, "Faux MP3");
+    let lying = dir.path().join("lying.mp3");
+    fs::rename(&flac, &lying).unwrap();
+    let track = read(&lying).unwrap();
+    assert_eq!(
+        (
+            track.format.as_str(),
+            track.title.as_deref(),
+            track.lossless
+        ),
+        ("FLAC", Some("Faux MP3"), Some(true))
+    );
+    assert!(track.details.extension_mismatch);
+
+    let opus = dir.path().join("opus.ogg");
+    fs::copy(fixture("tone.opus"), &opus).unwrap();
+    let track = read(&opus).unwrap();
+    assert_eq!(track.format, "Opus");
+    assert!(!track.details.extension_mismatch);
+
+    let wma = dir.path().join("song.wma");
+    fs::write(&wma, b"not read").unwrap();
+    let track = read(&wma).unwrap();
+    assert_eq!((track.lossless, track.sample_rate), (None, None));
+    assert_eq!(track.details, TrackDetails::default());
+}
+
+/// Two blocks disagree on the title, the artist, the album, the year or
+/// the track; an ID3v1 block keeps 30 Latin-1 characters of a text.
+#[test]
+fn tells_when_two_blocks_of_tags_disagree() {
+    let block = |tag_type: TagType, title: &str, track: u32| {
+        let mut tag = Tag::new(tag_type);
+        tag.set_title(title.to_owned());
+        tag.set_track(track);
+        tag
+    };
+    let v2 = |title: &str| block(TagType::Id3v2, title, 3);
+    let v1 = |title: &str| block(TagType::Id3v1, title, 3);
+    let long = "A Love Supreme, Part I: Acknowledgement";
+    assert!(!tags_disagree(&[v2("So What"), v1("so what ")]));
+    assert!(tags_disagree(&[v2("So What"), v1("Freddie Freeloader")]));
+    // ID3v1 cut the title: it agrees with the whole one.
+    let cut: String = long.chars().take(30).collect();
+    assert!(!tags_disagree(&[v2(long), v1(&cut)]));
+    // A title ID3v1 cannot hold is not compared.
+    assert!(!tags_disagree(&[v2("Ōkami"), v1("?kami")]));
+    // Without ID3v1, the whole texts compare.
+    assert!(tags_disagree(&[v2(long), block(TagType::Ape, &cut, 3)]));
+    assert!(tags_disagree(&[
+        v2("So What"),
+        block(TagType::Ape, "So What", 4)
+    ]));
+    // A value missing on one side says nothing.
+    assert!(!tags_disagree(&[v2("So What"), Tag::new(TagType::Ape)]));
+    assert!(!tags_disagree(&[v2("So What")]));
+}
+
+#[test]
+fn names_the_blocks_codecs_and_formats_kept_without_loss() {
+    assert_eq!(tag_type_name(TagType::Id3v2, Some(3)), "ID3v2.3");
+    assert_eq!(tag_type_name(TagType::Id3v2, Some(9)), "ID3v2");
+    assert_eq!(
+        [
+            TagType::Id3v1,
+            TagType::Ape,
+            TagType::RiffInfo,
+            TagType::AiffText,
+            TagType::Mp4Ilst
+        ]
+        .map(|t| tag_type_name(t, None)),
+        ["ID3v1", "APE", "RIFF INFO", "AIFF", "MP4"]
+    );
+    assert_eq!(
+        [Mp4Codec::AAC, Mp4Codec::ALAC, Mp4Codec::MP3, Mp4Codec::FLAC].map(codec_name),
+        ["AAC", "ALAC", "MP3", "FLAC"]
+    );
+    assert_eq!(lossless(FileType::Mp4, Some(Mp4Codec::ALAC)), Some(true));
+    assert_eq!(lossless(FileType::Mp4, None), None);
+    assert_eq!(lossless(FileType::Ape, None), Some(true));
+    assert_eq!(lossless(FileType::Mpc, None), Some(false));
+}

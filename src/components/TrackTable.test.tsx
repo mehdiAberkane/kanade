@@ -13,6 +13,11 @@ const context: Context = { libraryNames: new Map([[1, "Musique"]]) };
 
 function track(id: number, title: string): Track {
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id,
     libraryId: 1,
     status: "present",

@@ -20,6 +20,11 @@ let nextId = 1;
 function track(folder: string, fields: Partial<Track> = {}): Track {
   const id = nextId++;
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id,
     libraryId: 1,
     status: "present",

@@ -7,7 +7,7 @@ import type { TrackRow } from "../lib/tracks";
 import { createMockCovers, NOT_MINE } from "./mockCovers";
 
 function row(id: number, album: string | null, hasCover = true): TrackRow {
-  const made = new Array<unknown>(23).fill(null) as unknown as TrackRow;
+  const made = new Array<unknown>(28).fill(null) as unknown as TrackRow;
   made[0] = id;
   made[4] = `D:\\Musique\\${String(id)}.flac`;
   made[5] = `Titre ${String(id)}`;

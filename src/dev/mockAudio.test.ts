@@ -34,6 +34,11 @@ function row(
     false,
     false,
     0,
+    null,
+    null,
+    null,
+    null,
+    null,
   ];
   return r;
 }

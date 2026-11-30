@@ -57,6 +57,11 @@ function row(
     false,
     fields.favorite ?? false,
     fields.rating ?? 0,
+    null,
+    null,
+    null,
+    null,
+    null,
   ];
 }
 

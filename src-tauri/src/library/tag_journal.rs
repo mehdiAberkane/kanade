@@ -9,7 +9,7 @@
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
-use super::index::{Index, TrackId, update_tracks};
+use super::index::{Index, Print, TrackId, update_tracks};
 use super::tag_write::{Values, Written};
 
 /// How many changes the journal keeps, the oldest forgotten first.
@@ -60,7 +60,7 @@ impl Index {
         written: &Written,
     ) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
-        update_tracks(&tx, &[(id, written.track.clone())])?;
+        update_tracks(&tx, &[(id, written.track.clone())], Print::Reset)?;
         tx.execute(
             "INSERT INTO tag_edits (change_id, track_id, before, after) VALUES (?1, ?2, ?3, ?4)",
             params![change, id.0, json(&written.before)?, json(&written.after)?],
@@ -71,7 +71,7 @@ impl Index {
     /// A file an undo wrote: its new tags and stamp in the index.
     pub fn record_tag_undo(&mut self, id: TrackId, written: &Written) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
-        update_tracks(&tx, &[(id, written.track.clone())])?;
+        update_tracks(&tx, &[(id, written.track.clone())], Print::Reset)?;
         tx.commit()
     }
 

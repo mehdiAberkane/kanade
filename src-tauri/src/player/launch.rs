@@ -126,7 +126,11 @@ mod tests {
         System.spawn(&program, &args).unwrap();
         let mut read = String::new();
         for _ in 0..100 {
-            if let Ok(text) = fs::read_to_string(&out) {
+            // Set-Content makes the file empty first, then writes: waiting
+            // for the file alone can read it in between (seen on GitHub).
+            if let Ok(text) = fs::read_to_string(&out)
+                && !text.is_empty()
+            {
                 read = text;
                 break;
             }

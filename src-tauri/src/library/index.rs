@@ -16,11 +16,15 @@ use serde::{Deserialize, Serialize};
 use crate::store::{self, StoreError};
 
 use super::paths;
-use super::track::{FileStamp, ReadErrorKind, Track};
+use super::track::{FileStamp, READ_VERSION, ReadErrorKind, Track};
 
-/// The file's columns, in the order of `track_from_row`.
+/// The file's columns, in the order of `indexed_from_row` and `file_values`.
 const FILE_COLUMNS: &str = "path, size, modified_ms, format, title, artist, album_artist, album, \
-     track_number, disc_number, year, genre, duration_ms, bitrate_kbps, has_cover";
+     track_number, disc_number, year, genre, duration_ms, bitrate_kbps, has_cover, composer, \
+     sample_rate, bit_depth, codec, lossless, details, read_version";
+
+/// How many `FILE_COLUMNS` there are.
+const FILE_COLUMN_COUNT: usize = 22;
 
 /// A track's identity in the index: the same after its file is renamed or
 /// moved, and never given to another track.
@@ -69,6 +73,9 @@ pub struct Known {
     /// gone, so that the playlist shows it with its last tags, and finds it
     /// again when the file comes back.
     pub kept: bool,
+    /// The `READ_VERSION` of its last reading (KAN-26): an older one is
+    /// read again, its print kept.
+    pub read_version: i64,
 }
 
 /// An indexed track with the same content as a file being scanned.
@@ -90,6 +97,9 @@ pub struct Changes {
     /// Files read again or moved: new path and tags for an existing track,
     /// present again.
     pub update: Vec<(TrackId, Track)>,
+    /// Unchanged files read again for what a newer Kanade reads (KAN-26):
+    /// the same sound, so their print stays.
+    pub refresh: Vec<(TrackId, Track)>,
     /// Tracks that became unreadable or missing.
     pub mark: Vec<(TrackId, TrackStatus)>,
     /// New size and date of a damaged file, so it is not read again until
@@ -159,8 +169,8 @@ impl Index {
         let mut stmt = self.conn.prepare(
             "SELECT id, path, size, modified_ms, status, status_since_ms, status_reason, \
              status_kind, excluded_ms, \
-             EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id) \
-             FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
+             EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id), \
+             read_version FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
         )?;
         let rows = stmt.query_map([paths::like_under(&root)], |r| {
             Ok(Known {
@@ -173,6 +183,7 @@ impl Index {
                 status: status_from_row(r, 4)?,
                 excluded_ms: r.get(8)?,
                 kept: r.get(9)?,
+                read_version: r.get(10)?,
             })
         })?;
         let mut known = HashMap::new();
@@ -227,7 +238,8 @@ impl Index {
                 delete.execute([id.0])?;
             }
         }
-        update_tracks(&tx, &changes.update)?;
+        update_tracks(&tx, &changes.update, Print::Reset)?;
+        update_tracks(&tx, &changes.refresh, Print::Keep)?;
         insert_tracks(&tx, &changes.insert, changes.added_ms)?;
         {
             let mut mark = tx.prepare(
@@ -324,9 +336,12 @@ impl Index {
 }
 
 fn insert_tracks(tx: &Transaction<'_>, tracks: &[Track], added_ms: i64) -> rusqlite::Result<()> {
+    let places: Vec<String> = (1..=FILE_COLUMN_COUNT + 1)
+        .map(|n| format!("?{n}"))
+        .collect();
     let mut insert = tx.prepare(&format!(
-        "INSERT INTO tracks ({FILE_COLUMNS}, added_ms) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
+        "INSERT INTO tracks ({FILE_COLUMNS}, added_ms) VALUES ({})",
+        places.join(", ")
     ))?;
     for t in tracks {
         let mut values = file_values(t);
@@ -336,18 +351,36 @@ fn insert_tracks(tx: &Transaction<'_>, tracks: &[Track], added_ms: i64) -> rusql
     Ok(())
 }
 
+/// Whether a file read again keeps its print (KAN-41).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Print {
+    /// The file changed: its sound may have.
+    Reset,
+    /// The same file, read again for its tags.
+    Keep,
+}
+
 /// New path and tags for existing tracks, which become present again.
 pub(super) fn update_tracks(
     tx: &Transaction<'_>,
     updates: &[(TrackId, Track)],
+    print: Print,
 ) -> rusqlite::Result<()> {
-    let mut update = tx.prepare(
-        "UPDATE tracks SET path = ?1, size = ?2, modified_ms = ?3, format = ?4, title = ?5, \
-         artist = ?6, album_artist = ?7, album = ?8, track_number = ?9, disc_number = ?10, \
-         year = ?11, genre = ?12, duration_ms = ?13, bitrate_kbps = ?14, has_cover = ?15, \
-         status = 'present', status_since_ms = NULL, status_reason = NULL, status_kind = NULL, \
-         excluded_ms = NULL, print = NULL WHERE id = ?16",
-    )?;
+    let set: Vec<String> = FILE_COLUMNS
+        .split(',')
+        .enumerate()
+        .map(|(i, column)| format!("{} = ?{}", column.trim(), i + 1))
+        .collect();
+    let print = match print {
+        Print::Reset => ", print = NULL",
+        Print::Keep => "",
+    };
+    let mut update = tx.prepare(&format!(
+        "UPDATE tracks SET {}, status = 'present', status_since_ms = NULL, \
+         status_reason = NULL, status_kind = NULL, excluded_ms = NULL{print} WHERE id = ?{}",
+        set.join(", "),
+        FILE_COLUMN_COUNT + 1
+    ))?;
     for (id, t) in updates {
         let mut values = file_values(t);
         values.push(id.0.into());
@@ -374,6 +407,13 @@ fn file_values(t: &Track) -> Vec<Value> {
         t.duration_ms.map(size_column).into(),
         t.bitrate_kbps.into(),
         t.has_cover.into(),
+        t.composer.clone().into(),
+        t.sample_rate.into(),
+        t.bit_depth.into(),
+        t.codec.clone().into(),
+        t.lossless.into(),
+        serde_json::to_string(&t.details).unwrap_or_default().into(),
+        READ_VERSION.into(),
     ]
 }
 
@@ -465,6 +505,17 @@ fn indexed_from_row(r: &Row<'_>) -> rusqlite::Result<IndexedTrack> {
                 .and_then(|d| u64::try_from(d).ok()),
             bitrate_kbps: r.get(FILE + 13)?,
             has_cover: r.get(FILE + 14)?,
+            composer: r.get(FILE + 15)?,
+            sample_rate: r.get(FILE + 16)?,
+            bit_depth: r.get(FILE + 17)?,
+            codec: r.get(FILE + 18)?,
+            lossless: r.get(FILE + 19)?,
+            // Not read yet (a row of an older Kanade): the details come
+            // with the next reading of the file.
+            details: r
+                .get::<_, Option<String>>(FILE + 20)?
+                .and_then(|json| serde_json::from_str(&json).ok())
+                .unwrap_or_default(),
         },
     })
 }
@@ -492,6 +543,24 @@ mod tests {
             duration_ms: Some(337_000),
             bitrate_kbps: Some(900),
             has_cover: true,
+            composer: Some("Bill Evans".to_owned()),
+            sample_rate: Some(96_000),
+            bit_depth: Some(24),
+            codec: None,
+            lossless: Some(true),
+            details: crate::library::track::TrackDetails {
+                channels: Some(2),
+                track_total: Some(5),
+                original_date: Some("1959-08-17".to_owned()),
+                tag_types: vec!["Vorbis".to_owned()],
+                cover: Some(crate::library::track::CoverInfo {
+                    width: Some(1200),
+                    height: Some(1200),
+                    bytes: 245_000,
+                    hash: u64::MAX,
+                }),
+                ..Default::default()
+            },
         }
     }
 

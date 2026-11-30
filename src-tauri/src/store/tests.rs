@@ -26,6 +26,12 @@ fn sample(path: &str) -> Track {
         duration_ms: Some(337_000),
         bitrate_kbps: Some(900),
         has_cover: false,
+        composer: None,
+        sample_rate: None,
+        bit_depth: None,
+        codec: None,
+        lossless: None,
+        details: Default::default(),
     }
 }
 

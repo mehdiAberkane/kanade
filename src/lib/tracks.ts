@@ -29,6 +29,12 @@ export type TrackRow = [
   untitled: boolean,
   favorite: boolean,
   rating: number,
+  // KAN-26: the « Compositeur » and « Qualité » columns.
+  composer: string | null,
+  sampleRate: number | null,
+  bitDepth: number | null,
+  codec: string | null,
+  lossless: boolean | null,
 ];
 
 type TrackStatus = "present" | "unreadable" | "missing";
@@ -62,6 +68,15 @@ export interface Track {
   favorite: boolean;
   /** The user's rating, 0 to 5 stars, 0 for none. */
   rating: number;
+  composer: string | null;
+  /** In hertz. */
+  sampleRate: number | null;
+  /** Bits per sample: none in an MP3 or an AAC. */
+  bitDepth: number | null;
+  /** The codec inside an MP4 (AAC, ALAC); null for the other formats. */
+  codec: string | null;
+  /** Kept without loss; null when unknown (WMA, a file not read yet). */
+  lossless: boolean | null;
 }
 
 const STATUSES: TrackStatus[] = ["present", "unreadable", "missing"];
@@ -91,6 +106,11 @@ export function fromRow(row: TrackRow): Track {
     untitled: row[20],
     favorite: row[21],
     rating: row[22],
+    composer: row[23],
+    sampleRate: row[24],
+    bitDepth: row[25],
+    codec: row[26],
+    lossless: row[27],
   };
 }
 
@@ -129,6 +149,31 @@ export function formatSize(bytes: number): string {
   return `${unit === 0 ? value : decimal.format(value)} ${units[unit]}`;
 }
 
+const kilohertz = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+
+/** « Sans perte · 24 bits · 96 kHz », « Avec perte (AAC) · 44,1 kHz »; empty when unknown. */
+function qualityText(track: Track): string {
+  if (track.lossless === null) return "";
+  const kind =
+    (track.lossless ? "Sans perte" : "Avec perte") + (track.codec ? ` (${track.codec})` : "");
+  return [
+    kind,
+    track.bitDepth !== null && `${String(track.bitDepth)} bits`,
+    track.sampleRate !== null && `${kilohertz.format(track.sampleRate / 1000)} kHz`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Lossless first, by bits then rate; lossy after, by bitrate then rate. */
+function qualityRank(track: Track): number | null {
+  if (track.lossless === null) return null;
+  const rate = track.sampleRate ?? 0;
+  return track.lossless
+    ? 2e9 + (track.bitDepth ?? 0) * 1e6 + rate
+    : 1e9 + (track.bitrateKbps ?? 0) * 1e3 + rate / 1000;
+}
+
 const shortDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" });
 
 export function formatDate(ms: number | null, timeZone?: string): string {
@@ -144,6 +189,7 @@ type ColumnId =
   | "title"
   | "artist"
   | "albumArtist"
+  | "composer"
   | "album"
   | "track"
   | "disc"
@@ -152,6 +198,7 @@ type ColumnId =
   | "genre"
   | "format"
   | "bitrate"
+  | "quality"
   | "size"
   | "added"
   | "modified"
@@ -206,6 +253,8 @@ export const COLUMNS: Column[] = [
   ),
   column("artist", "Artiste", 200, "articles", (t) => t.artist),
   column("albumArtist", "Artiste de l'album", 200, "articles", (t) => t.albumArtist),
+  // KAN-26: hidden at first.
+  column("composer", "Compositeur", 180, "articles", (t) => t.composer),
   column("album", "Album", 220, "album", (t) => t.album),
   column("track", "N°", 56, "number", (t) => t.track),
   column("disc", "Disque", 64, "number", (t) => t.disc),
@@ -236,6 +285,7 @@ export const COLUMNS: Column[] = [
     (t) => t.bitrateKbps,
     (t) => (t.bitrateKbps === null ? "" : `${t.bitrateKbps} kb/s`),
   ),
+  column("quality", "Qualité", 210, "number", qualityRank, qualityText),
   column(
     "size",
     "Taille",

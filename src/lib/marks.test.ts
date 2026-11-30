@@ -19,6 +19,11 @@ let nextId = 1;
 function track(fields: Partial<Track> = {}): Track {
   const id = nextId++;
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id,
     libraryId: 1,
     status: "present",
@@ -168,6 +173,11 @@ describe("export and import", () => {
       false,
       false,
       0,
+      null,
+      null,
+      null,
+      null,
+      null,
     ];
   }
 

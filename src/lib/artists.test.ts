@@ -20,6 +20,11 @@ function track(fields: Partial<Track> = {}): Track {
   const id = nextId++;
   const album = fields.album === undefined ? "Album" : fields.album;
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id,
     libraryId: 1,
     status: "present",

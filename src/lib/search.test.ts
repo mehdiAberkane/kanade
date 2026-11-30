@@ -7,6 +7,7 @@ import {
   haystack,
   isActive,
   isLossless,
+  isLossy,
   matcher,
   NO_FILTERS,
   searchText,
@@ -23,6 +24,11 @@ let nextId = 1;
 function track(fields: Partial<Track> = {}): Track {
   const id = nextId++;
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id,
     libraryId: 1,
     status: "present",
@@ -81,6 +87,7 @@ describe("matcher, the search", () => {
       path: "D:\\Musique\\Inconnus\\bootleg_tokyo_1994.mp3",
     }),
     track({ title: "Feat", albumArtist: "Various Artists" }),
+    track({ title: "Gymnopédie n° 1", artist: "Pascal Rogé", composer: "Érik Satie" }),
   ];
 
   it("needs every word, in any field and any order", () => {
@@ -90,6 +97,8 @@ describe("matcher, the search", () => {
     expect(found(tracks, "kind")).toEqual(["Blue in Green"]);
     expect(found(tracks, "various")).toEqual(["Feat"]);
     expect(found(tracks, "hard")).toEqual(["Highway to Hell"]);
+    // KAN-26: the composer too.
+    expect(found(tracks, "satie")).toEqual(["Gymnopédie n° 1"]);
   });
 
   it("ignores case, accents and punctuation", () => {
@@ -160,6 +169,11 @@ describe("matcher, the filters", () => {
     expect(only({ quality: ["lossless"] })).toContain("alac");
     expect(isLossless(track({ format: "Other" }))).toBe(false);
     expect(only({ quality: ["lossless", "lossy"] })).not.toContain("other");
+    // Once read by this Kanade (KAN-26), the index says it: no guess.
+    const alacRead = track({ format: "MP4", bitrateKbps: 300, lossless: true });
+    expect([isLossless(alacRead), isLossy(alacRead)]).toEqual([true, false]);
+    const wma = track({ format: "WMA", lossless: false });
+    expect([isLossless(wma), isLossy(wma)]).toEqual([false, true]);
   });
 
   it("filters by duration, date added, cover and tags", () => {
