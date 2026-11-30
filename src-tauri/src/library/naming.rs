@@ -70,20 +70,23 @@ enum Field {
     Format,
 }
 
+/// The fields, as the user types them between braces; the interface offers
+/// them in this order (src/lib/tidy.ts).
+const FIELDS: &[(&str, Field)] = &[
+    ("artiste de l'album", Field::AlbumArtist),
+    ("artiste", Field::Artist),
+    ("album", Field::Album),
+    ("année", Field::Year),
+    ("disque", Field::Disc),
+    ("piste", Field::Track),
+    ("titre", Field::Title),
+    ("genre", Field::Genre),
+    ("format", Field::Format),
+];
+
 impl Field {
     fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "artiste de l'album" => Self::AlbumArtist,
-            "artiste" => Self::Artist,
-            "album" => Self::Album,
-            "année" => Self::Year,
-            "disque" => Self::Disc,
-            "piste" => Self::Track,
-            "titre" => Self::Title,
-            "genre" => Self::Genre,
-            "format" => Self::Format,
-            _ => return None,
-        })
+        FIELDS.iter().find(|(n, _)| *n == name).map(|(_, f)| *f)
     }
 }
 
@@ -575,6 +578,20 @@ mod tests {
         );
         assert!(names.iter().all(|n| !n.is_empty()));
         assert!(names.last().unwrap().ends_with(".mp3"));
+    }
+
+    /// The interface offers a button per field (src/lib/tidy.ts): the two
+    /// lists stay the same.
+    #[test]
+    fn the_interface_offers_every_field() {
+        let interface = include_str!("../../../src/lib/tidy.ts");
+        let offered: Vec<&str> = interface
+            .split("token: \"{")
+            .skip(1)
+            .map(|rest| rest.split('}').next().unwrap())
+            .collect();
+        let fields: Vec<&str> = FIELDS.iter().map(|(name, _)| *name).collect();
+        assert_eq!(offered, fields);
     }
 
     #[test]

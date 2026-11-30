@@ -173,6 +173,82 @@ fn two_files_that_would_swap_names_stay_as_they_are() {
     assert_eq!(before, after, "neither replaced");
 }
 
+/// The files the plan leaves are said; a cover waits for its track, and
+/// stays with it when it cannot move.
+#[test]
+fn files_left_and_a_cycle_keep_their_neighbours() {
+    let s = library(|root| {
+        // Two tracks to one name.
+        song(root, r"C\one.flac", SO_WHAT);
+        song(root, r"C\two.flac", SO_WHAT);
+        // A cycle: each one's new name is the other's.
+        song(
+            root,
+            r"Rip\a.flac",
+            Song {
+                album: "X",
+                title: "b",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            r"X\b.flac",
+            Song {
+                album: "Rip",
+                title: "a",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+        // A chain: Out\c.flac goes once In\c.flac has left, its cover after it.
+        song(
+            root,
+            r"Out\c.flac",
+            Song {
+                album: "In",
+                title: "c",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Out\cover.png"), b"png").unwrap();
+        song(
+            root,
+            r"In\c.flac",
+            Song {
+                album: "In",
+                title: "d",
+                ..SO_WHAT
+            },
+        );
+    });
+    let report = s
+        .service
+        .tidy(&s.all(), r"{album}\{titre}", |_| {})
+        .unwrap();
+    let mut left: Vec<(&str, &Left)> = report
+        .left
+        .iter()
+        .map(|l| (l.name.as_str(), &l.left))
+        .collect();
+    left.sort_by_key(|l| l.0);
+    assert_eq!(
+        left,
+        [
+            ("a.flac", &Left::Exists),
+            ("b.flac", &Left::Exists),
+            ("cover.jpg", &Left::AlbumLeft),
+            ("one.flac", &Left::Collision),
+            ("two.flac", &Left::Collision),
+        ]
+    );
+    assert_eq!((report.moved, report.neighbours), (2, 1));
+    assert!(s.root.join(r"In\c.flac").is_file());
+    assert!(s.root.join(r"In\d.flac").is_file());
+    assert!(s.root.join(r"In\cover.png").is_file());
+    assert!(s.root.join(r"Rip\cover.jpg").is_file());
+}
+
 #[test]
 fn a_chain_of_names_moves_in_turn() {
     let s = library(|root| {
