@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from "../lib/albums";
 import { errorText } from "../lib/libraries";
 import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
+import { useCoverEditing } from "../lib/useCoverEditor";
 import { Cover } from "./AlbumGrid";
 import { AddToPlaylist } from "./PlaylistChooser";
 
@@ -31,6 +32,7 @@ interface Props {
 export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Props) {
   const back = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const covers = useCoverEditing();
   const missing = missingTracks(album);
   const discs = [...new Set(album.tracks.map((t) => t.disc))];
   const title = album.title || NO_ALBUM;
@@ -89,6 +91,20 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
           </p>
           <div className="settings-row">
             <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
+            {covers && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  covers.open(
+                    album.tracks.map((t) => t.track),
+                    title,
+                  );
+                }}
+              >
+                Pochette…
+              </button>
+            )}
             <button type="button" className="btn" onClick={() => void reveal()}>
               Afficher dans l'Explorateur
             </button>

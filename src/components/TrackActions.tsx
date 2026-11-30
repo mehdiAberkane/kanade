@@ -2,11 +2,13 @@
 // « Listes » (KAN-31): play them, mark them, edit their tags, tidy their
 // files. The lists and their menus reach these through the contexts.
 import { useCallback, type ReactNode } from "react";
+import { CoverEditingContext, useCoverEditor } from "../lib/useCoverEditor";
 import { MarksContext, type Marker } from "../lib/marks";
 import { onlineQuestion, PlayerContext } from "../lib/player";
 import { usePlayer } from "../lib/usePlayer";
 import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
 import { TidyingContext, useTidy } from "../lib/useTidy";
+import { CoverWindow } from "./CoverWindow";
 import { TagEditor } from "./TagEditor";
 import { TidyDialog } from "./TidyDialog";
 
@@ -15,7 +17,13 @@ export type TrackActions = ReturnType<typeof useTrackActions>;
 /** The player, the tag editor and the tidying; `refresh` reads the list again after them. */
 export function useTrackActions(refresh: () => Promise<void>) {
   const reread = useCallback(() => void refresh(), [refresh]);
-  return { player: usePlayer(), tagEditor: useTagEditor(reread), tidy: useTidy(reread) };
+  return {
+    player: usePlayer(),
+    tagEditor: useTagEditor(reread),
+    tidy: useTidy(reread),
+    covers: useCoverEditor(),
+    reread,
+  };
 }
 
 /** The contexts the lists and their menus reach. */
@@ -32,7 +40,11 @@ export function TrackContexts({
     <PlayerContext.Provider value={actions.player.playback}>
       <MarksContext.Provider value={mark}>
         <TagEditingContext.Provider value={actions.tagEditor.editing}>
-          <TidyingContext.Provider value={actions.tidy.tidying}>{children}</TidyingContext.Provider>
+          <TidyingContext.Provider value={actions.tidy.tidying}>
+            <CoverEditingContext.Provider value={actions.covers.editing}>
+              {children}
+            </CoverEditingContext.Provider>
+          </TidyingContext.Provider>
         </TagEditingContext.Provider>
       </MarksContext.Provider>
     </PlayerContext.Provider>
@@ -67,9 +79,9 @@ export function PlayerNotices({ actions }: { actions: TrackActions }) {
   );
 }
 
-/** The tag editor's and the tidying's windows, when open. */
+/** The tag editor's, the tidying's and the cover's windows, when open. */
 export function TrackDialogs({ actions }: { actions: TrackActions }) {
-  const { tagEditor, tidy } = actions;
+  const { tagEditor, tidy, covers } = actions;
   return (
     <>
       {tagEditor.open && (
@@ -92,6 +104,14 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
           onUndo={tidy.undo}
           onCancel={tidy.cancel}
           onClose={tidy.close}
+        />
+      )}
+      {covers.target && (
+        <CoverWindow
+          tracks={covers.target.tracks}
+          title={covers.target.title}
+          onWritten={actions.reread}
+          onClose={covers.close}
         />
       )}
     </>
