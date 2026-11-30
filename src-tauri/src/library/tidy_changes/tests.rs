@@ -359,6 +359,261 @@ fn a_file_open_elsewhere_stays_and_the_rest_moves() {
 }
 
 #[test]
+fn names_of_emojis_go_onto_the_disk_and_back() {
+    let sax = "🎷".repeat(300);
+    let s = library(|root| {
+        let famille = Song {
+            artist: "Måneskin 🔥",
+            album: "👨‍👩‍👧 Famille 🇫🇷",
+            title: "Café ☕ 東京",
+            ..SO_WHAT
+        };
+        song(root, r"Rip\track01.flac", famille);
+        let long = Song {
+            track: Some(2),
+            title: &sax,
+            ..famille
+        };
+        song(root, r"Rip\track02.flac", long);
+    });
+    let first = s.id(r"Rip\track01.flac");
+    let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    assert_eq!((report.moved, report.left.len()), (2, 0));
+    let album = s.root.join(r"Måneskin 🔥\1959 - 👨‍👩‍👧 Famille 🇫🇷");
+    let moved = album.join("01 - Café ☕ 東京.flac");
+    assert!(moved.is_file());
+    assert_eq!(path_of(&s, first), moved.to_string_lossy());
+    // The long one, cut where Windows wants it: whole saxophones only.
+    let names: Vec<String> = fs::read_dir(&album)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("02 - "))
+        .collect();
+    assert_eq!(names.len(), 1);
+    assert!(names[0].ends_with("🎷.flac"), "{}", names[0]);
+    assert!(names[0].encode_utf16().count() <= crate::library::naming::MAX_NAME_UNITS);
+
+    s.service.undo_tidy(|_| {}).unwrap();
+    assert!(s.root.join(r"Rip\track01.flac").is_file());
+    assert!(s.root.join(r"Rip\track02.flac").is_file());
+    assert!(!s.root.join("Måneskin 🔥").exists());
+}
+
+/// Marks `path` read-only, as a copy from a CD often is, or not.
+#[cfg(windows)]
+#[allow(
+    clippy::permissions_set_readonly_false,
+    reason = "on Windows, it only clears the read-only attribute"
+)]
+fn read_only(path: &Path, on: bool) {
+    let mut permissions = fs::metadata(path).unwrap().permissions();
+    permissions.set_readonly(on);
+    fs::set_permissions(path, permissions).unwrap();
+}
+
+/// A read-only file moves, as the Explorer would move it: only its name
+/// changes, never what it holds. It stays read-only.
+#[cfg(windows)]
+#[test]
+fn a_read_only_file_or_folder_is_tidied_and_put_back() {
+    let s = library(rip);
+    let file = s.root.join(r"Rip\track01.flac");
+    read_only(&file, true);
+    // A folder marked read-only, too, where the album goes.
+    let album = s.root.join(ALBUM);
+    fs::create_dir_all(&album).unwrap();
+    read_only(&album, true);
+    let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    assert_eq!(
+        (report.moved, report.neighbours, report.left.len()),
+        (2, 3, 0)
+    );
+    let moved = album.join("01 - So What.flac");
+    assert!(fs::metadata(&moved).unwrap().permissions().readonly());
+
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!((undone.moved, undone.left.len()), (2, 0));
+    assert!(fs::metadata(&file).unwrap().permissions().readonly());
+    read_only(&file, false);
+    if album.exists() {
+        read_only(&album, false);
+    }
+}
+
+/// Rights of Windows denied to everyone on a file or a folder, until
+/// dropped (`icacls`, as an administrator would set them).
+#[cfg(windows)]
+struct Denied(std::path::PathBuf);
+
+#[cfg(windows)]
+impl Denied {
+    fn new(path: &Path, rights: &str) -> Self {
+        icacls(path, &["/deny", &format!("*S-1-1-0:{rights}")]);
+        Self(path.to_owned())
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Denied {
+    fn drop(&mut self) {
+        icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+    }
+}
+
+#[cfg(windows)]
+fn icacls(path: &Path, args: &[&str]) {
+    let status = std::process::Command::new("icacls")
+        .arg(path)
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success(), "icacls {} {args:?}", path.display());
+}
+
+/// A folder Kanade may not write to keeps its files, said in the report,
+/// and the rest is tidied: no empty file nor folder of Kanade's left.
+#[cfg(windows)]
+#[test]
+fn a_folder_kanade_may_not_write_to_keeps_its_files() {
+    let s = library(|root| {
+        song(root, r"Verrou\track01.flac", SO_WHAT);
+        let portrait = Song {
+            artist: "Bill Evans",
+            album: "Portrait in Jazz",
+            title: "Blue in Green",
+            ..SO_WHAT
+        };
+        song(root, r"Autre\track01.flac", portrait);
+        let giant = Song {
+            artist: "John Coltrane",
+            album: "Giant Steps",
+            title: "Giant Steps",
+            ..SO_WHAT
+        };
+        song(root, r"Ailleurs\track01.flac", giant);
+        fs::create_dir(root.join("Bill Evans")).unwrap();
+    });
+    // Nothing may leave « Verrou », nor go into « Bill Evans ».
+    let locked = s.root.join("Verrou");
+    let _file = Denied::new(&locked.join("track01.flac"), "(D)");
+    let _folder = Denied::new(&locked, "(DC)");
+    let _artist = Denied::new(&s.root.join("Bill Evans"), "(WD,AD)");
+    let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    assert_eq!(report.moved, 1);
+    assert!(
+        s.root
+            .join(r"John Coltrane\1959 - Giant Steps\01 - Giant Steps.flac")
+            .is_file()
+    );
+    let mut left: Vec<&str> = report.left.iter().map(|l| l.name.as_str()).collect();
+    left.sort_unstable();
+    assert_eq!(left, ["track01.flac", "track01.flac"]);
+    for l in &report.left {
+        // Access denied, in the words of Windows.
+        assert!(
+            matches!(&l.left, Left::Failed { message } if message.contains("os error 5")),
+            "{:?}",
+            l.left
+        );
+    }
+    assert!(locked.join("track01.flac").is_file());
+    assert!(s.root.join(r"Autre\track01.flac").is_file());
+    assert!(!s.root.join("Miles Davis").exists());
+    assert_eq!(fs::read_dir(s.root.join("Bill Evans")).unwrap().count(), 0);
+
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved, 1);
+    assert!(s.root.join(r"Ailleurs\track01.flac").is_file());
+}
+
+/// Five hundred files, in 25 albums with their covers: all tidied, all put
+/// back, each track keeping its id.
+#[test]
+fn five_hundred_files_tidied_are_all_put_back() {
+    const ALBUMS: u32 = 25;
+    const TRACKS: u32 = 20;
+    let s = library(|root| {
+        for a in 0..ALBUMS {
+            let (artist, album) = (format!("Artiste {a}"), format!("Album {a}"));
+            for t in 1..=TRACKS {
+                let title = format!("Titre {t}");
+                let tagged = Song {
+                    artist: &artist,
+                    album: &album,
+                    year: Some(2000 + a),
+                    disc: None,
+                    track: Some(t),
+                    title: &title,
+                };
+                song(root, &format!(r"Rip {a}\track{t:02}.flac"), tagged);
+            }
+            fs::write(root.join(format!(r"Rip {a}\cover.jpg")), b"jpg").unwrap();
+        }
+    });
+    let ids = s.all();
+    assert_eq!(ids.len(), 500);
+    let before: Vec<String> = ids.iter().map(|&id| path_of(&s, id)).collect();
+    let mut last = None;
+    let report = s
+        .service
+        .tidy(&ids, DEFAULT_TEMPLATE, |p| last = Some(p))
+        .unwrap();
+    assert_eq!(
+        report,
+        TidyReport {
+            moved: 500,
+            neighbours: 25,
+            folders_removed: 25,
+            ..TidyReport::default()
+        }
+    );
+    assert_eq!(
+        last,
+        Some(TidyProgress {
+            done: 525,
+            total: 525
+        })
+    );
+    for a in 0..ALBUMS {
+        let folder = s
+            .root
+            .join(format!(r"Artiste {a}\{} - Album {a}", 2000 + a));
+        assert!(folder.join("cover.jpg").is_file());
+        for t in 1..=TRACKS {
+            assert!(folder.join(format!("{t:02} - Titre {t}.flac")).is_file());
+        }
+        assert!(!s.root.join(format!("Rip {a}")).exists());
+    }
+    assert!(
+        ids.iter()
+            .zip(&before)
+            .all(|(&id, b)| path_of(&s, id) != *b)
+    );
+
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(
+        undone,
+        TidyReport {
+            moved: 500,
+            neighbours: 25,
+            // Each album's folder, then its artist's.
+            folders_removed: 50,
+            ..TidyReport::default()
+        }
+    );
+    assert_eq!(s.all(), ids);
+    for (&id, b) in ids.iter().zip(&before) {
+        assert_eq!(path_of(&s, id), *b);
+        assert!(Path::new(b).is_file(), "{b}");
+    }
+    for a in 0..ALBUMS {
+        assert!(s.root.join(format!(r"Rip {a}\cover.jpg")).is_file());
+        assert!(!s.root.join(format!("Artiste {a}")).exists());
+    }
+}
+
+#[test]
 fn the_undo_survives_a_restart() {
     let Setup {
         _dir: dir,
