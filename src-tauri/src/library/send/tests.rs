@@ -327,3 +327,71 @@ fn a_copy_that_fails_leaves_nothing_behind() {
     assert!(!to.exists());
     assert_eq!(fs::read_dir(dir.path().join("a")).unwrap().count(), 0);
 }
+
+/// A file there with the same bytes but another date is the same file; the
+/// same size with other bytes is another; a source another program holds
+/// is left, the others sent.
+#[test]
+fn compares_the_bytes_when_the_dates_differ_and_leaves_a_file_held_elsewhere() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let s = setup();
+    let ids = s.ids();
+    let sent = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    s.service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800);
+    // The first copy: same bytes, another date.
+    let same = s.key.join(&sent.items[0].to);
+    fs::File::options()
+        .write(true)
+        .open(&same)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    // The second: same size, other bytes, another date.
+    let other = s.key.join(&sent.items[1].to);
+    let mut bytes = fs::read(&other).unwrap();
+    bytes[0] ^= 0xFF;
+    fs::write(&other, &bytes).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&other)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let again = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    assert_eq!(
+        [again.items[0].state, again.items[1].state],
+        [ItemState::There, ItemState::Taken]
+    );
+
+    // A third copy gone from the key, its source held by another program.
+    fs::remove_file(s.key.join(&sent.items[2].to)).unwrap();
+    let source = s.service.index().track(ids[2]).unwrap().unwrap().track.path;
+    let _held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&source)
+        .unwrap();
+    let report = s
+        .service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    assert!(matches!(
+        report
+            .left
+            .iter()
+            .find(|l| l.id == ids[2])
+            .map(|l| &l.failure),
+        Some(SendFailure::Failed { .. })
+    ));
+    assert!(!s.key.join(&sent.items[2].to).exists());
+}
