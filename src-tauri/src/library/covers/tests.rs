@@ -233,3 +233,29 @@ fn sizes_come_from_the_interface_by_name() {
     );
     assert!(serde_json::from_str::<CoverSize>("\"huge\"").is_err());
 }
+
+/// KAN-33: what is written into the files is always an image decoded then
+/// made anew, a JPEG of 3,000 px at most; anything else is refused.
+#[test]
+fn a_cover_to_write_is_a_jpeg_made_anew_or_refused() {
+    let small = prepare(&png(40, 30)).unwrap();
+    assert_eq!(size_of_jpeg(&small), (40, 30));
+    let big = prepare(&png(MAX_COVER_SIDE + 600, 1_800)).unwrap();
+    assert_eq!(size_of_jpeg(&big), (MAX_COVER_SIDE, 1_500));
+
+    // A file of 33 MB, a text named .png, a JPEG cut short, an image too
+    // wide, a GIF (animated or not, not a format Kanade reads).
+    let heavy = vec![0_u8; usize::try_from(MAX_IMAGE_BYTES).unwrap() + 1];
+    let mut cut = prepare(&png(200, 200)).unwrap();
+    cut.truncate(cut.len() / 3);
+    let gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x00\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+    for refused in [
+        &heavy[..],
+        b"pas une image, juste du texte",
+        &cut,
+        &png(MAX_DIMENSION + 1, 1),
+        &gif[..],
+    ] {
+        assert_eq!(prepare(refused), Err(LibraryError::NotACover));
+    }
+}

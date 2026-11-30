@@ -1,5 +1,5 @@
-//! The changes Kanade makes to the files themselves: their tags (KAN-7) and
-//! their names and folders (KAN-29). One at a time, whichever it is: a file
+//! The changes Kanade makes to the files themselves: their tags (KAN-7),
+//! their names and folders (KAN-29), and their covers (KAN-33). One at a time, whichever it is: a file
 //! is never renamed while its tags are written beside it. Each can be asked
 //! to stop after the file it is on.
 
@@ -13,6 +13,7 @@ use super::scan::LibraryError;
 pub enum Work {
     Tags = 1,
     Tidy = 2,
+    Covers = 3,
 }
 
 /// Whether a change of the files runs, which, and whether it was asked to
@@ -45,7 +46,8 @@ impl FileJob {
                 Ok(Running(&self.running))
             }
             Err(running) if running == Work::Tags as u8 => Err(LibraryError::TagsBusy),
-            Err(_) => Err(LibraryError::TidyBusy),
+            Err(running) if running == Work::Tidy as u8 => Err(LibraryError::TidyBusy),
+            Err(_) => Err(LibraryError::CoversBusy),
         }
     }
 
@@ -82,6 +84,10 @@ mod tests {
             let _tidy = job.start(Work::Tidy).unwrap();
             assert!(!job.cancelled(), "a new change starts unstopped");
             assert_eq!(job.start(Work::Tags).err(), Some(LibraryError::TidyBusy));
+        }
+        {
+            let _covers = job.start(Work::Covers).unwrap();
+            assert_eq!(job.start(Work::Tidy).err(), Some(LibraryError::CoversBusy));
         }
         // Ended: the next one starts.
         drop(job.start(Work::Tags).unwrap());

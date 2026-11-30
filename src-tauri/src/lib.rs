@@ -119,6 +119,10 @@ pub fn run() {
             let covers = cache.join("cache").join("covers");
             app.manage(Covers(covers.clone()));
             app.manage(commands::Playlists(cache.join("cache").join("playlists")));
+            app.manage(commands::CoverJournal(
+                cache.join("cache").join("cover-undo"),
+            ));
+            app.manage(commands::StagedCover::default());
             // The covers of tracks gone or changed, off the main thread.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -185,6 +189,14 @@ pub fn run() {
             commands::playlists_edit,
             commands::playlist_export,
             commands::playlist_import,
+            commands::cover_pictures,
+            commands::cover_picture,
+            commands::cover_stage,
+            commands::cover_set,
+            commands::cover_extract,
+            commands::cover_undo,
+            commands::cover_last,
+            commands::cover_cancel,
             commands::health_ignored_get,
             commands::health_ignored_set,
             commands::tracks_without_folder_cover,

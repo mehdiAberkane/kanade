@@ -2,7 +2,10 @@
 //! on a thread of their own, and the tags of their audio files kept in a
 //! local SQLite index, so the app does not re-read every file at each launch.
 
+pub mod album_covers;
 pub mod appearance;
+pub mod cover_changes;
+pub mod cover_write;
 pub mod covers;
 pub mod exclusions;
 pub mod file_job;

@@ -55,7 +55,7 @@ pub struct TagReport {
 }
 
 impl TagReport {
-    fn refuse(&mut self, track: &IndexedTrack, refusal: Refusal) {
+    pub(super) fn refuse(&mut self, track: &IndexedTrack, refusal: Refusal) {
         if self.refused.len() < MAX_REFUSED {
             let name = Path::new(&track.track.path)
                 .file_name()

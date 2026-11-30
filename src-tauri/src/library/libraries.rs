@@ -619,6 +619,11 @@ mod tests {
             LibraryError::PlaylistNameEmpty,
             LibraryError::PlaylistFull { max: 1 },
             LibraryError::NotPlaylistFile,
+            LibraryError::NotACover,
+            LibraryError::NoFolderImage,
+            LibraryError::NoStagedCover,
+            LibraryError::CoversBusy,
+            LibraryError::NoCoverChange,
             LibraryError::Io {
                 message: "denied".into(),
             },

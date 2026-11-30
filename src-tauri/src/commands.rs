@@ -20,6 +20,9 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, 
 
 use crate::audio::{Engine, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers};
 use crate::background;
+use crate::library::album_covers::AlbumPictures;
+use crate::library::cover_changes::{CoverChange, ExtractReport};
+use crate::library::covers;
 use crate::library::m3u::ExportOptions;
 use crate::library::marks;
 use crate::library::playback::PlayerChoice;
@@ -47,6 +50,48 @@ pub struct Covers(pub PathBuf);
 /// (`cache\playlists`, KAN-45).
 pub struct Playlists(pub PathBuf);
 
+/// Where the covers a change replaced are kept to undo it
+/// (`cache\cover-undo`, KAN-33).
+pub struct CoverJournal(pub PathBuf);
+
+/// The image dropped on the window or pasted, made into a cover, until the
+/// cover window uses it (KAN-33). Never a path: the bytes, made anew.
+#[derive(Default)]
+pub struct StagedCover(pub std::sync::Mutex<Option<Vec<u8>>>);
+
+impl StagedCover {
+    fn put(&self, jpeg: Vec<u8>) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(jpeg);
+    }
+
+    fn take(&self) -> Option<Vec<u8>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+}
+
+/// Where a cover comes from (KAN-33): a file picked in Windows' dialog,
+/// the image dropped or pasted, or a picture of the tracks (`folder`: their
+/// folder's image).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CoverSource {
+    File,
+    Staged,
+    Picture { key: String },
+}
+
+/// What became of an image dropped on the window (KAN-33).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct CoverDropped {
+    error: Option<LibraryError>,
+}
+
 /// The background image's file (`background.rs`), in the data folder; none
 /// when that folder is unknown, as the database then is.
 pub struct Background(pub Option<PathBuf>);
@@ -71,6 +116,10 @@ const LIBRARY_UPDATED: &str = "library-updated";
 const TAGS_PROGRESS: &str = "tags-progress";
 /// Where a tidying of the files stands (KAN-29), a few times a second.
 const TIDY_PROGRESS: &str = "tidy-progress";
+/// Where a change of covers stands (KAN-33), a few times a second.
+const COVERS_PROGRESS: &str = "covers-progress";
+/// An image dropped on the window, made into a cover (or why not).
+const COVER_DROPPED: &str = "cover-dropped";
 /// The built-in player's track, queue or settings changed (KAN-8).
 const PLAYER_STATE: &str = "player-state";
 /// Where its track is, a few times a second while it plays.
@@ -172,6 +221,8 @@ trait Dialogs {
     fn save_png(&self, title: &str, file_name: &str) -> Option<PathBuf>;
     /// A JSON file to save (`save`) or to open.
     fn json_file(&self, title: &str, save: Option<&str>) -> Option<PathBuf>;
+    /// An image, to make a cover of (KAN-33).
+    fn pick_image(&self, title: &str) -> Option<PathBuf>;
     /// A M3U playlist to save (`save`), or a file to import playlists
     /// from: a M3U playlist, or Ongaku's backup (KAN-31).
     fn playlist_file(&self, title: &str, save: Option<&str>) -> Option<PathBuf>;
@@ -222,6 +273,21 @@ impl<R: Runtime> Dialogs for WindowDialogs<R> {
     /// The end-to-end test build opens no dialog: nothing chosen.
     #[cfg(feature = "e2e")]
     fn pick_program(&self, _: &str) -> Option<PathBuf> {
+        None
+    }
+
+    #[cfg(not(feature = "e2e"))]
+    fn pick_image(&self, title: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(title)
+            .add_filter("Images", &["jpg", "jpeg", "png", "webp"])
+            .set_parent(&self.0)
+            .pick_file()
+    }
+
+    /// The end-to-end test build opens no dialog: nothing chosen.
+    #[cfg(feature = "e2e")]
+    fn pick_image(&self, _: &str) -> Option<PathBuf> {
         None
     }
 
@@ -652,6 +718,56 @@ fn import_playlists(
     lists::read_import(&path).map(Some)
 }
 
+/// The cover the source gives (KAN-33); None when the dialog is closed.
+fn cover_of(
+    libraries: &Libraries,
+    dialogs: &impl Dialogs,
+    staged: &StagedCover,
+    ids: &[TrackId],
+    source: &CoverSource,
+) -> Result<Option<Vec<u8>>, LibraryError> {
+    let service = libraries.get()?;
+    match source {
+        CoverSource::File => {
+            let Some(path) = dialogs.pick_image("Choisir une pochette") else {
+                return Ok(None);
+            };
+            let bytes = covers::read_bounded(&path).ok_or(LibraryError::NotACover)?;
+            covers::prepare(&bytes).map(Some)
+        }
+        CoverSource::Staged => staged.take().ok_or(LibraryError::NoStagedCover).map(Some),
+        CoverSource::Picture { key } => service.cover_from(ids, key).map(Some),
+    }
+}
+
+/// Whether every path dropped is an image: a cover, not a library.
+fn all_images(paths: &[PathBuf]) -> bool {
+    !paths.is_empty()
+        && paths.iter().all(|path| {
+            path.is_file()
+                && path.extension().is_some_and(|e| {
+                    ["jpg", "jpeg", "png", "webp"]
+                        .iter()
+                        .any(|image| e.eq_ignore_ascii_case(image))
+                })
+        })
+}
+
+/// An image dropped on the window, made into the cover the cover window
+/// will use; the error when it is not one.
+fn drop_cover(staged: &StagedCover, path: &Path) -> Option<LibraryError> {
+    let made = covers::read_bounded(path)
+        .ok_or(LibraryError::NotACover)
+        .and_then(|bytes| covers::prepare(&bytes));
+    match made {
+        Ok(jpeg) => {
+            staged.put(jpeg);
+            None
+        }
+        Err(error) => Some(error),
+    }
+}
+
 fn dropped(libraries: &Libraries, paths: &[PathBuf]) -> DropReport {
     match libraries.get() {
         Ok(service) => service.add_dropped(paths),
@@ -1043,6 +1159,104 @@ pub fn playlist_import(
     import_playlists(&libraries, &WindowDialogs(window))
 }
 
+/// Every picture of the tracks of `ids` (an album), and their folder's
+/// image (KAN-33).
+#[tauri::command(async)]
+pub fn cover_pictures(
+    ids: Vec<TrackId>,
+    libraries: State<'_, Libraries>,
+) -> Result<AlbumPictures, LibraryError> {
+    libraries.get()?.cover_pictures(&ids)
+}
+
+/// One picture of the tracks of `ids` (`folder`: their folder's image),
+/// as a JPEG thumbnail; empty when none.
+#[tauri::command(async)]
+pub fn cover_picture(
+    ids: Vec<TrackId>,
+    key: String,
+    size: CoverSize,
+    libraries: State<'_, Libraries>,
+) -> Result<tauri::ipc::Response, LibraryError> {
+    let jpeg = libraries.get()?.cover_picture(&ids, &key, size)?;
+    Ok(tauri::ipc::Response::new(jpeg))
+}
+
+/// A pasted image, as the raw body of the call, made into the cover the
+/// next `cover_set` from `staged` uses. Refused when it does not decode.
+#[tauri::command(async)]
+pub fn cover_stage(
+    request: tauri::ipc::Request<'_>,
+    staged: State<'_, StagedCover>,
+) -> Result<(), LibraryError> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(LibraryError::NotACover);
+    };
+    staged.put(covers::prepare(bytes)?);
+    Ok(())
+}
+
+/// Writes a cover into the files of `ids`; None when the dialog was closed.
+/// Its progress comes as `covers-progress`.
+#[tauri::command(async)]
+pub fn cover_set<R: Runtime>(
+    window: WebviewWindow<R>,
+    ids: Vec<TrackId>,
+    source: CoverSource,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    journal: State<'_, CoverJournal>,
+    staged: State<'_, StagedCover>,
+) -> Result<Option<TagReport>, LibraryError> {
+    let Some(jpeg) = cover_of(&libraries, &WindowDialogs(window), &staged, &ids, &source)? else {
+        return Ok(None);
+    };
+    libraries
+        .get()?
+        .write_cover(&ids, jpeg, &journal.0, |progress| {
+            let _ = app.emit(COVERS_PROGRESS, progress);
+        })
+        .map(Some)
+}
+
+/// The tracks' cover written as `cover.jpg` into their folders that have
+/// none.
+#[tauri::command(async)]
+pub fn cover_extract(
+    ids: Vec<TrackId>,
+    libraries: State<'_, Libraries>,
+) -> Result<ExtractReport, LibraryError> {
+    libraries.get()?.extract_cover(&ids)
+}
+
+/// The last change of covers undone.
+#[tauri::command(async)]
+pub fn cover_undo<R: Runtime>(
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    journal: State<'_, CoverJournal>,
+) -> Result<TagReport, LibraryError> {
+    libraries.get()?.undo_cover(&journal.0, |progress| {
+        let _ = app.emit(COVERS_PROGRESS, progress);
+    })
+}
+
+/// The change of covers the next undo would undo, if any.
+#[tauri::command(async)]
+pub fn cover_last(
+    libraries: State<'_, Libraries>,
+    journal: State<'_, CoverJournal>,
+) -> Result<Option<CoverChange>, LibraryError> {
+    Ok(libraries.get()?.last_cover_change(&journal.0))
+}
+
+/// Stops the change of covers running after the file it is on.
+#[tauri::command(async)]
+pub fn cover_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
+    libraries.get()?.cancel_cover();
+    Ok(())
+}
+
 /// The health reports the user chose to ignore (KAN-28).
 #[tauri::command(async)]
 pub fn health_ignored_get(libraries: State<'_, Libraries>) -> Result<Vec<String>, LibraryError> {
@@ -1297,6 +1511,12 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     let paths = paths.clone();
     // Off the event loop: reaching the folders may take a moment.
     tauri::async_runtime::spawn_blocking(move || {
+        // Images: a cover for the cover window, not libraries (KAN-33).
+        if all_images(&paths) {
+            let error = drop_cover(&app.state::<StagedCover>(), &paths[0]);
+            let _ = app.emit(COVER_DROPPED, CoverDropped { error });
+            return;
+        }
         let report = dropped(&app.state::<Libraries>(), &paths);
         let _ = app.emit(LIBRARY_DROPPED, report);
     });
@@ -1332,6 +1552,9 @@ mod tests {
             self.0.clone()
         }
         fn json_file(&self, _: &str, _: Option<&str>) -> Option<PathBuf> {
+            self.0.clone()
+        }
+        fn pick_image(&self, _: &str) -> Option<PathBuf> {
             self.0.clone()
         }
         fn playlist_file(&self, _: &str, _: Option<&str>) -> Option<PathBuf> {
@@ -1372,6 +1595,90 @@ mod tests {
         let none = Libraries(None);
         assert!(export_marks(&none, &Answer(None)).is_err());
         assert!(import_marks(&none, &Answer(None)).is_err());
+    }
+
+    /// A cover comes from a file picked, an image dropped or pasted, or a
+    /// picture of the tracks (KAN-33); a closed picker gives none.
+    #[test]
+    fn a_cover_comes_from_a_file_an_image_dropped_or_the_tracks() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "Un");
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music.clone()))).unwrap();
+        let service = libraries.get().unwrap();
+        service.wait_idle();
+        let ids = vec![TrackId(service.tracks().unwrap()[0].0)];
+        let staged = StagedCover::default();
+        let image = dir.path().join("pochette.PNG");
+        fs::write(&image, crate::library::track::tests::PNG_1X1).unwrap();
+
+        let from_file = cover_of(
+            &libraries,
+            &Answer(Some(image.clone())),
+            &staged,
+            &ids,
+            &CoverSource::File,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(&from_file[..2], [0xFF, 0xD8]);
+        assert_eq!(
+            cover_of(&libraries, &Answer(None), &staged, &ids, &CoverSource::File),
+            Ok(None)
+        );
+        let text = dir.path().join("faux.png");
+        fs::write(&text, "du texte").unwrap();
+        assert_eq!(
+            cover_of(
+                &libraries,
+                &Answer(Some(text.clone())),
+                &staged,
+                &ids,
+                &CoverSource::File
+            ),
+            Err(LibraryError::NotACover)
+        );
+
+        // Dropped: images only, made into the staged cover, used once.
+        assert!(all_images(std::slice::from_ref(&image)));
+        assert!(!all_images(&[image.clone(), music]));
+        assert!(!all_images(&[]));
+        assert_eq!(drop_cover(&staged, &text), Some(LibraryError::NotACover));
+        assert_eq!(drop_cover(&staged, &image), None);
+        let staged_once = cover_of(
+            &libraries,
+            &Answer(None),
+            &staged,
+            &ids,
+            &CoverSource::Staged,
+        );
+        assert!(matches!(staged_once, Ok(Some(_))));
+        assert_eq!(
+            cover_of(
+                &libraries,
+                &Answer(None),
+                &staged,
+                &ids,
+                &CoverSource::Staged
+            ),
+            Err(LibraryError::NoStagedCover)
+        );
+
+        let key = service.cover_pictures(&ids).unwrap().pictures[0]
+            .key
+            .clone();
+        let from_track = cover_of(
+            &libraries,
+            &Answer(None),
+            &staged,
+            &ids,
+            &CoverSource::Picture { key },
+        );
+        assert!(matches!(from_track, Ok(Some(_))));
+        let none = Libraries(None);
+        assert!(cover_of(&none, &Answer(None), &staged, &ids, &CoverSource::Staged).is_err());
     }
 
     /// A playlist goes out to a M3U file and comes back from it, its paths
