@@ -614,6 +614,11 @@ mod tests {
             LibraryError::NotFound,
             LibraryError::EmptyName,
             LibraryError::TrackNotFound,
+            LibraryError::PlaylistNotFound,
+            LibraryError::PlaylistNameTaken { name: "J".into() },
+            LibraryError::PlaylistNameEmpty,
+            LibraryError::PlaylistFull { max: 1 },
+            LibraryError::NotPlaylistFile,
             LibraryError::Io {
                 message: "denied".into(),
             },

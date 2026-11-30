@@ -65,6 +65,10 @@ pub struct Known {
     /// Since when the track is left out by its library (KAN-43): hidden,
     /// and gone from the index after `KEEP_GONE_MS`.
     pub excluded_ms: Option<i64>,
+    /// In a playlist (KAN-31): kept in the index however long its file is
+    /// gone, so that the playlist shows it with its last tags, and finds it
+    /// again when the file comes back.
+    pub kept: bool,
 }
 
 /// An indexed track with the same content as a file being scanned.
@@ -154,7 +158,9 @@ impl Index {
         let root = root.to_string_lossy();
         let mut stmt = self.conn.prepare(
             "SELECT id, path, size, modified_ms, status, status_since_ms, status_reason, \
-             status_kind, excluded_ms FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
+             status_kind, excluded_ms, \
+             EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id) \
+             FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
         )?;
         let rows = stmt.query_map([paths::like_under(&root)], |r| {
             Ok(Known {
@@ -166,6 +172,7 @@ impl Index {
                 },
                 status: status_from_row(r, 4)?,
                 excluded_ms: r.get(8)?,
+                kept: r.get(9)?,
             })
         })?;
         let mut known = HashMap::new();
