@@ -103,6 +103,9 @@ struct State {
     stopping: bool,
     /// Tracks may be without a print (KAN-41): made when no scan waits.
     prints_due: bool,
+    /// Libraries whose files Kanade is moving (KAN-29): their scans wait,
+    /// and no print is made meanwhile. Once per hold.
+    held: Vec<LibraryId>,
 }
 
 /// What the scan thread does next.
@@ -212,6 +215,14 @@ impl Scanner {
         self.queue.state_of(library)
     }
 
+    /// Holds the scans of `library` until the hold is dropped: a running
+    /// one is stopped first, and asked again afterwards; one asked meanwhile
+    /// waits. A watch update running is let finish. Kanade moves the files
+    /// of the library meanwhile (KAN-29): no scan sees them half moved.
+    pub fn hold(&self, library: LibraryId) -> ScanHold {
+        self.queue.hold(library)
+    }
+
     /// Waits until no scan waits or runs, and every track that can be is
     /// printed: no file of the libraries is open any more (Windows does not
     /// rename the folder of a file open).
@@ -309,6 +320,24 @@ impl ScanQueue {
         f()
     }
 
+    fn hold(&self, library: LibraryId) -> ScanHold {
+        let mut state = self.shared.lock();
+        state.held.push(library);
+        let mut rescan = false;
+        while let Some(running) = state.running.as_ref().filter(|r| r.library == library) {
+            if !running.quiet {
+                running.cancel.store(true, Ordering::Relaxed);
+                rescan = true;
+            }
+            state = self.shared.wait(state);
+        }
+        ScanHold {
+            queue: self.clone(),
+            library,
+            rescan,
+        }
+    }
+
     /// A watch update is not shown: the library stays idle.
     fn state_of(&self, library: LibraryId) -> ScanState {
         let state = self.shared.lock();
@@ -324,6 +353,29 @@ impl ScanQueue {
             ScanState::Queued
         } else {
             ScanState::Idle
+        }
+    }
+}
+
+/// The scans of a library held (`Scanner::hold`), until dropped.
+pub struct ScanHold {
+    queue: ScanQueue,
+    library: LibraryId,
+    /// A scan was stopped for the hold: asked again after it.
+    rescan: bool,
+}
+
+impl Drop for ScanHold {
+    fn drop(&mut self) {
+        {
+            let mut state = self.queue.shared.lock();
+            if let Some(at) = state.held.iter().position(|l| *l == self.library) {
+                state.held.swap_remove(at);
+            }
+        }
+        self.queue.shared.wake.notify_all();
+        if self.rescan {
+            self.queue.enqueue(self.library, false);
         }
     }
 }
@@ -396,7 +448,11 @@ fn next_task(shared: &Shared) -> Task {
         if state.stopping {
             return Task::Stop;
         }
-        if let Some(job) = state.queue.pop_front() {
+        let free = state
+            .queue
+            .iter()
+            .position(|j| !state.held.contains(&j.library));
+        if let Some(job) = free.and_then(|at| state.queue.remove(at)) {
             let cancel = Arc::new(AtomicBool::new(false));
             state.running = Some(Running {
                 library: job.library,
@@ -406,7 +462,7 @@ fn next_task(shared: &Shared) -> Task {
             });
             return Task::Scan(job, cancel);
         }
-        if state.prints_due {
+        if state.prints_due && state.held.is_empty() {
             return Task::Prints;
         }
         state = shared.wait(state);
@@ -424,7 +480,7 @@ fn print_some(shared: &Shared, index: &mut Index, after: &mut TrackId) -> bool {
     for item in &batch {
         {
             let state = shared.lock();
-            if state.stopping || !state.queue.is_empty() {
+            if state.stopping || !state.queue.is_empty() || !state.held.is_empty() {
                 return true;
             }
         }
@@ -782,6 +838,70 @@ mod tests {
             .unwrap();
         assert_eq!(last.outcome, ScanOutcome::Cancelled);
         assert!(last.added < FIXTURES.len(), "{last:?}");
+    }
+
+    /// KAN-29: while Kanade moves a library's files, its scans wait; one
+    /// stopped for it is asked again afterwards. The other libraries go on.
+    #[test]
+    fn the_scans_of_a_library_held_wait_for_it() {
+        let s = setup();
+        let mut index = s.index;
+        let library = index.add_library(&s.root, &TooBroad::default(), 1).unwrap();
+        let other = s.root.with_file_name("Autre");
+        fs::create_dir(&other).unwrap();
+        let second = index.add_library(&other, &TooBroad::default(), 1).unwrap();
+        drop(s.scanner);
+        let (reached_tx, reached) = mpsc::channel();
+        let (open, open_rx) = mpsc::channel();
+        let writer = store::open_writer(&s.root.with_file_name("data")).unwrap();
+        let scanner = Scanner::start(
+            writer,
+            Gate {
+                reached: Mutex::new(Some(reached_tx)),
+                open: Mutex::new(open_rx),
+            },
+        );
+        scanner.enqueue(library.id, false);
+        reached.recv().unwrap();
+
+        // Held while it scans: stopped, then the hold is there.
+        let releaser = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            open.send(()).unwrap();
+        });
+        let hold = scanner.hold(library.id);
+        releaser.join().unwrap();
+        assert_eq!(scanner.state_of(library.id), ScanState::Idle);
+        let stopped = index.library(library.id).unwrap().unwrap().last_scan;
+        assert_eq!(stopped.map(|l| l.outcome), Some(ScanOutcome::Cancelled));
+        // A scan asked meanwhile waits; another library's goes.
+        scanner.enqueue(library.id, false);
+        scanner.enqueue(second.id, false);
+        let other_done = || {
+            index
+                .library(second.id)
+                .unwrap()
+                .unwrap()
+                .last_scan
+                .is_some()
+        };
+        let start = Instant::now();
+        while !other_done() && start.elapsed() < Duration::from_secs(10) {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(other_done());
+        assert_eq!(scanner.state_of(library.id), ScanState::Queued);
+
+        drop(hold);
+        scanner.wait_idle();
+        let last = index
+            .library(library.id)
+            .unwrap()
+            .unwrap()
+            .last_scan
+            .unwrap();
+        assert_eq!(last.outcome, ScanOutcome::Done);
+        assert_eq!(last.added, FIXTURES.len());
     }
 
     #[test]
