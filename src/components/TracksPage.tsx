@@ -1,11 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { cardState, formatNumber, type Settings } from "../lib/libraries";
-import { MarksContext } from "../lib/marks";
-import { onlineQuestion, PlayerContext } from "../lib/player";
-import { usePlayer } from "../lib/usePlayer";
-import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
-import { TidyingContext, useTidy } from "../lib/useTidy";
 import {
   filterCount,
   matcher,
@@ -14,15 +9,14 @@ import {
   warmSearch,
   type Filters,
 } from "../lib/search";
-import { sortTracks, type Context } from "../lib/tracks";
-import { useAddLibrary, useLibraries, useWatchNews } from "../lib/useLibraries";
+import { sortTracks } from "../lib/tracks";
+import { useAddLibrary, useLibraries, useLibraryContext, useWatchNews } from "../lib/useLibraries";
 import { useTracks, useTrackView } from "../lib/useTracks";
 import { AlbumsView } from "./AlbumsView";
 import type { TracksStart } from "./StatsPage";
 import { ArtistsView } from "./ArtistsView";
 import { SearchBar } from "./SearchBar";
-import { TagEditor } from "./TagEditor";
-import { TidyDialog } from "./TidyDialog";
+import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
 const BADGES = { scanning: "scan", queued: "en attente", offline: "hors ligne", idle: null };
@@ -52,9 +46,7 @@ export function TracksPage({
   const [tab, setTab] = useState<Tab>("tracks");
   const { libraries } = useLibraries();
   const { tracks, error, mark, markError, refresh } = useTracks();
-  const player = usePlayer();
-  const tagEditor = useTagEditor(useCallback(() => void refresh(), [refresh]));
-  const tidy = useTidy(useCallback(() => void refresh(), [refresh]));
+  const actions = useTrackActions(refresh);
   const news = useWatchNews();
   const { view, update } = useTrackView();
   const { add, adding, refusal } = useAddLibrary();
@@ -79,21 +71,7 @@ export function TracksPage({
     );
   }, []);
 
-  // The names change seldom, the libraries' state four times a second
-  // during a scan: the sort follows the names only.
-  const names = (libraries ?? [])
-    .map((l) => `${l.id}\u0000${l.name}\u0000${l.root}`)
-    .join("\u0001");
-  const context = useMemo<Context>(() => {
-    const entries = names
-      .split("\u0001")
-      .filter(Boolean)
-      .map((entry) => entry.split("\u0000"));
-    return {
-      libraryNames: new Map(entries.map(([id, name]) => [Number(id), name])),
-      libraryRoots: new Map(entries.map(([id, , root]) => [Number(id), root])),
-    };
-  }, [names]);
+  const context = useLibraryContext(libraries);
   // A library removed while shown: back to all of them.
   const library = libraries?.find((l) => l.id === chosen) ?? null;
   const libraryId = library?.id ?? null;
@@ -296,25 +274,7 @@ export function TracksPage({
             Impossible de lire les morceaux : {error}
           </p>
         )}
-        {player.asking && (
-          <div className="notice play-ask" role="alertdialog" aria-label="Fichiers sur OneDrive">
-            <span>{onlineQuestion(player.asking.online)}</span>
-            <button type="button" className="btn" onClick={player.asking.confirm}>
-              Les lire
-            </button>
-            <button type="button" className="btn" onClick={player.asking.cancel}>
-              Annuler
-            </button>
-          </div>
-        )}
-        {player.status && (
-          <p
-            className={`status ${player.status.error ? "status-error" : "status-info"}`}
-            role={player.status.error ? "alert" : "status"}
-          >
-            {player.status.text}
-          </p>
-        )}
+        <PlayerNotices actions={actions} />
         {markError && (
           <p className="status status-error" role="alert">
             Favori ou note non enregistré : {markError}
@@ -331,36 +291,11 @@ export function TracksPage({
           </p>
         )}
         <div className="view-panel" id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          <PlayerContext.Provider value={player.playback}>
-            <MarksContext.Provider value={mark}>
-              <TagEditingContext.Provider value={tagEditor.editing}>
-                <TidyingContext.Provider value={tidy.tidying}>{main}</TidyingContext.Provider>
-              </TagEditingContext.Provider>
-            </MarksContext.Provider>
-          </PlayerContext.Provider>
+          <TrackContexts actions={actions} mark={mark}>
+            {main}
+          </TrackContexts>
         </div>
-        {tagEditor.open && (
-          <TagEditor
-            tracks={tagEditor.tracks}
-            run={tagEditor.run}
-            onWrite={tagEditor.write}
-            onUndo={tagEditor.undo}
-            onCancel={tagEditor.cancel}
-            onClose={tagEditor.close}
-          />
-        )}
-        {tidy.open && (
-          <TidyDialog
-            tracks={tidy.tracks}
-            run={tidy.run}
-            templates={tidy.templates}
-            template={tidy.template}
-            onApply={tidy.apply}
-            onUndo={tidy.undo}
-            onCancel={tidy.cancel}
-            onClose={tidy.close}
-          />
-        )}
+        <TrackDialogs actions={actions} />
       </section>
     </div>
   );

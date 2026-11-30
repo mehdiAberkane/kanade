@@ -1,7 +1,7 @@
 // The libraries as the Rust side lists them, kept up to date by its events:
 // the list is read again when it changes, and a running scan's progress
 // arrives a few times a second.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
@@ -13,6 +13,28 @@ import {
   type ScanProgress,
   type UpdatedEvent,
 } from "./libraries";
+import type { Context } from "./tracks";
+
+/**
+ * The libraries' names and folders, for the lists' sort and menus. The
+ * names change seldom, the libraries' state four times a second during a
+ * scan: a new context only when a name or a folder changes.
+ */
+export function useLibraryContext(libraries: LibraryView[] | null): Context {
+  const names = (libraries ?? [])
+    .map((l) => `${String(l.id)}\u0000${l.name}\u0000${l.root}`)
+    .join("\u0001");
+  return useMemo<Context>(() => {
+    const entries = names
+      .split("\u0001")
+      .filter(Boolean)
+      .map((entry) => entry.split("\u0000"));
+    return {
+      libraryNames: new Map(entries.map(([id, name]) => [Number(id), name])),
+      libraryRoots: new Map(entries.map(([id, , root]) => [Number(id), root])),
+    };
+  }, [names]);
+}
 
 /** How long « 12 morceaux ajoutés » stays. */
 const NEWS_MS = 6000;
