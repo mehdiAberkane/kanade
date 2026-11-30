@@ -10,15 +10,18 @@ import viteConfig from "./vite.config";
 export default defineConfig((env) =>
   mergeConfig(viteConfig(env), {
     test: {
+      // The first test of a component file loads the whole App: under
+      // coverage, on a busy machine, it went past the 5 s of the default.
+      testTimeout: 15_000,
       coverage: {
         provider: "v8",
         include: ["src/**/*.{ts,tsx}"],
         // main.tsx only mounts App; it runs in the real app and the preview.
         exclude: ["src/**/*.test.{ts,tsx}", "src/main.tsx", "src/vite-env.d.ts"],
         reporter: ["text", "html"],
-        // Reached on 30/11/2026, with the playlists (KAN-31): 99.88 / 99.38 /
-        // 99.87 / 99.93 %.
-        thresholds: { statements: 99.8, branches: 99.3, functions: 99.8, lines: 99.9 },
+        // Reached on 30/11/2026, with the duplicates (KAN-9): 99.89 / 99.41 /
+        // 99.88 / 99.94 %.
+        thresholds: { statements: 99.85, branches: 99.35, functions: 99.85, lines: 99.9 },
       },
     },
   }),

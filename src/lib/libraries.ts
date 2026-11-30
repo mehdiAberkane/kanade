@@ -107,6 +107,8 @@ export type LibraryError =
   | { code: "no_staged_cover" }
   | { code: "covers_busy" }
   | { code: "no_cover_change" }
+  | { code: "trash_busy" }
+  | { code: "no_trash_change" }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
@@ -281,6 +283,10 @@ export function errorText(error: unknown): string {
       return "Aucune image à utiliser : dépose-la de nouveau, ou colle-la.";
     case "covers_busy":
       return "Des pochettes sont déjà en cours d'écriture : attends la fin, ou arrête-la.";
+    case "trash_busy":
+      return "Des fichiers partent déjà à la corbeille : attends la fin.";
+    case "no_trash_change":
+      return "Aucune mise à la corbeille à annuler.";
     case "no_cover_change":
       return "Aucune modification des pochettes à annuler.";
     case "not_in_library":
