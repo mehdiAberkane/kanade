@@ -71,6 +71,21 @@ async function allTracks() {
   );
 }
 
+/**
+ * Waits for the list to show the test files, or more: the scenarios share
+ * the library, and one copies a file into it.
+ */
+function listed() {
+  let seen = [];
+  return waitFor(
+    async () => {
+      seen = await rows();
+      return seen.length >= files.length;
+    },
+    () => `the tracks in the list, ${seen.length} shown`,
+  );
+}
+
 /** The names of the libraries in the music page's side panel. */
 function sideLibraries() {
   return kanade.run(`
@@ -284,14 +299,7 @@ function holds(path, text) {
 // then the undo takes it out again.
 it("writes a title into the file from the tag editor, and undoes it", async () => {
   await launch();
-  let seen = [];
-  await waitFor(
-    async () => {
-      seen = await rows();
-      return seen.length >= files.length;
-    },
-    () => `the tracks in the list, ${seen.length} shown`,
-  );
+  await listed();
   const id = await menuOnFirstRow();
   const path = await kanade.run(
     `return window.__TAURI_INTERNALS__.invoke("tracks_list").then(
@@ -336,14 +344,7 @@ function nowPlaying() {
 // has no sound card: the player says so, and keeps its queue all the same.
 it("plays a track from the list, and finds it again paused after a restart", async () => {
   await launch();
-  let seen = [];
-  await waitFor(
-    async () => {
-      seen = await rows();
-      return seen.length >= files.length;
-    },
-    () => `the tracks in the list, ${seen.length} shown`,
-  );
+  await listed();
   const title = await kanade.run(`
     const row = document.querySelector('[role="row"][aria-rowindex="2"]');
     row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
@@ -411,14 +412,7 @@ async function clickOnceShown(text) {
 // the tidying made.
 it("tidies a file from its menu, and puts it back after a restart", async () => {
   await launch();
-  let seen = [];
-  await waitFor(
-    async () => {
-      seen = await rows();
-      return seen.length >= files.length;
-    },
-    () => `the tracks in the list, ${seen.length} shown`,
-  );
+  await listed();
   const id = await menuOnFirstRow();
   const path = () =>
     kanade.run(
@@ -448,7 +442,7 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
 
   await kanade.quit();
   await launch();
-  await allTracks();
+  await listed();
   await menuOnFirstRow();
   // The menu offers it once the last tidying is read, a moment after launch.
   await clickOnceShown("Annuler le dernier rangement");
