@@ -381,6 +381,31 @@ function tidyTitle(title) {
   );
 }
 
+/**
+ * Clicks the button that says `text`, once it shows and can be clicked: a
+ * click finds the button only once. Past the time, tells what the window or
+ * the menu showed.
+ */
+async function clickOnceShown(text) {
+  let shown = "";
+  await waitFor(
+    async () => {
+      shown = await kanade.run(
+        `return [...document.querySelectorAll('[role="dialog"], [role="menu"]')]
+          .map((e) => e.innerText).join(" | ");`,
+      );
+      return kanade.run(
+        `return [...document.querySelectorAll("button")].some(
+          (b) => b.textContent.trim() === arguments[0] && !b.disabled,
+        );`,
+        text,
+      );
+    },
+    () => `the button « ${text} », the window showing: ${shown}`,
+  );
+  await kanade.click(`//button[normalize-space()="${text}"]`);
+}
+
 // KAN-29: a file tidied from its menu moves on the disk, under its library's
 // folder; the undo, after a restart, puts it back and removes the folders
 // the tidying made.
@@ -405,8 +430,10 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   const before = await path();
   await kanade.click(`//button[normalize-space()="Ranger le fichier…"]`);
   await tidyTitle("Ranger les fichiers");
+  // The preview comes a moment after the window, and the button says how
+  // many files it moves only then.
   // The test files have no tags: their artist and album are unknown.
-  await kanade.click(`//button[normalize-space()="Ranger 1 fichier"]`);
+  await clickOnceShown("Ranger 1 fichier");
   await tidyTitle("Fichiers rangés");
   const name = before.slice(before.lastIndexOf("\\") + 1);
   const tidied = join(libraryPath, "Artiste inconnu", "Album inconnu", name);
@@ -423,7 +450,8 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   await launch();
   await allTracks();
   await menuOnFirstRow();
-  await kanade.click(`//button[normalize-space()="Annuler le dernier rangement"]`);
+  // The menu offers it once the last tidying is read, a moment after launch.
+  await clickOnceShown("Annuler le dernier rangement");
   await tidyTitle("Rangement annulé");
   expect(existsSync(before)).toBe(true);
   expect(existsSync(join(libraryPath, "Artiste inconnu"))).toBe(false);
