@@ -240,6 +240,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le tri passe par `Intl.Collator` (accents, casse, nombres) sur des rangs calculés une
   fois par valeur distincte ; ajouter un champ = l'ajouter à `TrackRow` des deux côtés,
   dans le même ordre.
+- Ce que Kanade lit d'un fichier (KAN-26, `library/track.rs`) :
+  - le format vient du contenu, l'extension seulement quand le contenu ne dit rien. Un
+    fichier dont l'extension ment se lit, marqué `extension_mismatch`. Un MP4 est lu
+    comme tel, pour son codec (AAC, ALAC) ;
+  - la liste reçoit le compositeur et la qualité : fréquence, bits, codec d'un MP4,
+    sans perte. Avec eux, mesuré sur 50 000 morceaux (`list_cost`) : 123 ms et
+    14,8 Mo, contre 13,5 Mo sans ;
+  - le reste est en JSON dans la colonne `details` (`TrackDetails`), sans les valeurs
+    vides : tags de tri, totaux, compilation, dates, ReplayGain, MusicBrainz, paroles
+    en tag, blocs de tags et leur désaccord, pochette (taille, poids, empreinte), date
+    de création. Il sert aux cartes à venir (KAN-30, 35, 37, 47) ;
+  - lire plus d'un fichier = monter `READ_VERSION`. Le scan suivant relit alors une fois
+    les fichiers inchangés, sans toucher à leur empreinte du son, et son résumé le dit
+    (`reread`) ;
+  - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change (KAN-37) ;
+  - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
+    pour un fichier pas encore relu (`isLossless`).
 - Albums (`src/lib/albums.ts`, onglet « Albums » de la page Musique) : regroupés dans
   l'interface, à partir des mêmes lignes que la liste. Règles :
   - un album = titre + artiste de l'album, sans casse ni accents ;
