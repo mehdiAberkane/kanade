@@ -49,6 +49,14 @@ impl Fnv {
     }
 }
 
+/// FNV-1a of `bytes`: the same bytes give the same number in every
+/// version of Kanade (a cover's hash, KAN-26).
+pub(super) fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut fnv = Fnv::new();
+    fnv.eat(bytes);
+    fnv.0
+}
+
 /// The print of the file at `path`; none when its sound cannot be decoded
 /// (a format Symphonia does not read, a damaged file, a hostile one).
 pub fn print(path: &Path) -> Option<Print> {

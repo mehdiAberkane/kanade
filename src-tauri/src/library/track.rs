@@ -8,19 +8,25 @@
 use std::cell::Cell;
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Read, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use lofty::config::{GlobalOptions, ParseOptions, ParsingMode, apply_global_options};
 use lofty::error::AllocationError;
 use lofty::file::{FileType, TaggedFile};
+use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::picture::PictureType;
 use lofty::prelude::*;
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, Tag};
-use serde::Serialize;
+use lofty::tag::{ItemKey, Tag, TagType};
+use serde::{Deserialize, Serialize};
+
+/// What a reading of a file gives (KAN-26): a file indexed by a Kanade
+/// that read less is read again at the next scan, its print kept (the
+/// sound did not change). Reading more of the files = raising it.
+pub const READ_VERSION: i64 = 1;
 
 /// Extensions of the audio files Kanade lists, in lower case.
 pub(super) const AUDIO_EXTENSIONS: &[&str] = &[
@@ -59,6 +65,105 @@ pub struct Track {
     pub duration_ms: Option<u64>,
     pub bitrate_kbps: Option<u32>,
     pub has_cover: bool,
+    // KAN-26: the list's « Compositeur » and « Qualité » columns.
+    pub composer: Option<String>,
+    pub sample_rate: Option<u32>,
+    pub bit_depth: Option<u8>,
+    /// The codec inside an MP4 (AAC, ALAC), which its format alone does
+    /// not tell; None for the other formats.
+    pub codec: Option<String>,
+    /// Whether the sound is kept without loss (FLAC, ALAC, WAV…); None
+    /// when unknown (a file not read).
+    pub lossless: Option<bool>,
+    /// The rest of what was read, for the screens that will need it.
+    pub details: TrackDetails,
+}
+
+/// What the index keeps of a file beyond the list's columns (KAN-26), as
+/// JSON: for ReplayGain (KAN-35), MusicBrainz (KAN-30), the lyrics
+/// (KAN-37) and the health checks (KAN-47). A value missing is left out of
+/// the JSON, and read as missing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TrackDetails {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u8>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub compilation: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_total: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disc_total: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_album_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_album: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grouping: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// The recording date as the tag writes it (2021, 2021-06-04).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    /// The first release's date: a reissue keeps the original's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_date: Option<String>,
+    /// ReplayGain as the tags write it (-6.20 dB, 0.988525).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replay_gain_track: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replay_gain_track_peak: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replay_gain_album: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replay_gain_album_peak: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_recording: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_release: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_artist: Option<String>,
+    /// Lyrics in the tags. A `.lrc` beside the file is KAN-37's: it comes
+    /// and goes without the file changing, so it is not read here.
+    #[serde(skip_serializing_if = "is_false")]
+    pub lyrics: bool,
+    /// The blocks of tags the file holds, in its order: ID3v2.3, ID3v1…
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tag_types: Vec<String>,
+    /// Two blocks say different things (`tags_disagree`).
+    #[serde(skip_serializing_if = "is_false")]
+    pub tags_disagree: bool,
+    /// The cover Kanade shows, as found in the tags.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover: Option<CoverInfo>,
+    /// The content is not what the extension says (an MP3 named `.flac`).
+    #[serde(skip_serializing_if = "is_false")]
+    pub extension_mismatch: bool,
+    /// When the file was created on this disk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_ms: Option<i64>,
+}
+
+/// A track's cover, for the health checks (too small, too heavy, not
+/// square, different within an album).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoverInfo {
+    /// None when the image's header does not read.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub bytes: u64,
+    /// FNV-1a of its bytes: the same image in two tracks has the same one.
+    pub hash: u64,
+}
+
+/// For serde, which passes a reference.
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl Track {
@@ -83,6 +188,12 @@ impl Track {
             duration_ms: None,
             bitrate_kbps: None,
             has_cover: false,
+            composer: None,
+            sample_rate: None,
+            bit_depth: None,
+            codec: None,
+            lossless: None,
+            details: TrackDetails::default(),
         }
     }
 
@@ -109,8 +220,8 @@ impl FileStamp {
         let modified_ms = metadata
             .modified()
             .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+            .and_then(ms_since_epoch)
+            .unwrap_or(0);
         Self {
             size: metadata.len(),
             modified_ms,
@@ -210,7 +321,7 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
     }
 
     configure_lofty();
-    let tagged = match parse(path, true) {
+    let parsed = match parse(path, true) {
         Err(failure) if failure.allocation => {
             // A cover (or a tag item) bigger than ALLOCATION_LIMIT: the
             // tags without the covers, and the file does have one.
@@ -219,7 +330,9 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
         }
         other => other.map_err(|f| f.error)?,
     };
-    track.format = format_name(tagged.file_type()).to_owned();
+    let tagged = &parsed.file;
+    let file_type = tagged.file_type();
+    track.format = format_name(file_type).to_owned();
 
     let properties = tagged.properties();
     let duration_ms = u64::try_from(properties.duration().as_millis()).unwrap_or(u64::MAX);
@@ -228,11 +341,31 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
         .audio_bitrate()
         .or_else(|| properties.overall_bitrate())
         .filter(|b| *b > 0);
+    track.sample_rate = properties.sample_rate().filter(|r| *r > 0);
+    track.bit_depth = properties.bit_depth().filter(|b| *b > 0);
+    track.codec = parsed.mp4_codec.map(|c| codec_name(c).to_owned());
+    track.lossless = lossless(file_type, parsed.mp4_codec);
     track.has_cover |= tagged.tags().iter().any(|t| t.picture_count() > 0);
 
     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
         fill_from_tag(&mut track, tag);
+        details_from_tag(&mut track.details, tag);
     }
+    let details = &mut track.details;
+    details.channels = properties.channels().filter(|c| *c > 0);
+    details.tag_types = tagged
+        .tags()
+        .iter()
+        .map(|t| tag_type_name(t.tag_type(), parsed.id3v2_version))
+        .collect();
+    details.tags_disagree = tags_disagree(tagged.tags());
+    // The image crate reads the cover's header: a panic there is a cover
+    // without its size, not a file that does not read.
+    details.cover = catch_unwind(AssertUnwindSafe(|| cover_info(tagged)))
+        .ok()
+        .flatten();
+    details.extension_mismatch = extension_mismatch(path, file_type);
+    details.created_ms = parsed.created_ms;
     Ok(track)
 }
 
@@ -241,7 +374,7 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
 /// `ALLOCATION_LIMIT` (lofty refuses it).
 pub fn read_cover(path: &Path) -> Option<Vec<u8>> {
     configure_lofty();
-    let tagged = parse(path, true).ok()?;
+    let tagged = parse(path, true).ok()?.file;
     let pictures = || tagged.tags().iter().flat_map(Tag::pictures);
     pictures()
         .find(|p| p.pic_type() == PictureType::CoverFront)
@@ -254,7 +387,7 @@ pub fn read_cover(path: &Path) -> Option<Vec<u8>> {
 /// not read (KAN-33).
 pub fn read_pictures(path: &Path) -> Option<Vec<(lofty::picture::Picture, bool)>> {
     configure_lofty();
-    let tagged = parse(path, true).ok()?;
+    let tagged = parse(path, true).ok()?.file;
     let fronts = super::cover_write::front_covers(&tagged);
     Some(
         tagged
@@ -272,28 +405,68 @@ pub(super) struct ParseFailure {
     pub(super) allocation: bool,
 }
 
-/// One lofty read, with its panics caught.
-fn parse(path: &Path, read_covers: bool) -> Result<TaggedFile, ParseFailure> {
+/// One lofty read, and what it tells beyond lofty's generic file.
+pub(super) struct Parsed {
+    pub(super) file: TaggedFile,
+    /// The codec inside an MP4.
+    mp4_codec: Option<Mp4Codec>,
+    /// The version of the ID3v2 block the file starts with (3 for v2.3).
+    id3v2_version: Option<u8>,
+    created_ms: Option<i64>,
+}
+
+/// One lofty read, with its panics caught. The content says the format,
+/// the extension only when the content does not: a FLAC named `.mp3`
+/// reads, and `extension_mismatch` says it.
+fn parse(path: &Path, read_covers: bool) -> Result<Parsed, ParseFailure> {
     // Opening is where a locked file or a lost share fails: an access
     // problem. Past it, what goes wrong is in the file. The \\?\ form
     // reaches long paths and names such as "NUL.mp3" or "song. ".
-    let file = fs::File::open(super::paths::for_io(path)).map_err(|e| ParseFailure {
+    let access = |e: io::Error| ParseFailure {
         error: ReadError::access(e.to_string()),
         allocation: false,
-    })?;
+    };
+    let mut file = fs::File::open(super::paths::for_io(path)).map_err(access)?;
+    let created_ms = file
+        .metadata()
+        .and_then(|m| m.created())
+        .ok()
+        .and_then(ms_since_epoch);
+    let mut head = [0_u8; 4];
+    let id3v2_version = match file.read_exact(&mut head) {
+        Ok(()) if head.starts_with(b"ID3") => Some(head[3]),
+        _ => None,
+    };
+    file.rewind().map_err(access)?;
     let options = ParseOptions::new()
         .parsing_mode(ParsingMode::BestAttempt)
         .read_cover_art(read_covers);
-    let read = catch_unwind(AssertUnwindSafe(|| {
-        let reader = io::BufReader::new(file);
-        let probe = match FileType::from_path(path) {
-            Some(file_type) => Probe::with_file_type(reader, file_type),
-            None => Probe::new(reader).guess_file_type()?,
-        };
-        probe.options(options).read()
-    }));
+    let read = catch_unwind(AssertUnwindSafe(
+        || -> Result<_, lofty::error::FileParseError> {
+            let mut probe = Probe::new(io::BufReader::new(file))
+                .options(options)
+                .guess_file_type()?;
+            if probe.file_type().is_none()
+                && let Some(by_name) = FileType::from_path(path)
+            {
+                probe = probe.set_file_type(by_name);
+            }
+            if probe.file_type() == Some(FileType::Mp4) {
+                // Read as an MP4 for its codec, which the generic file drops.
+                let mp4 = Mp4File::read_from(&mut probe.into_inner(), options)?;
+                let codec = mp4.properties().codec();
+                return Ok((TaggedFile::from(mp4), codec));
+            }
+            Ok((probe.read()?, None))
+        },
+    ));
     match read {
-        Ok(Ok(tagged)) => Ok(tagged),
+        Ok(Ok((file, mp4_codec))) => Ok(Parsed {
+            file,
+            mp4_codec,
+            id3v2_version,
+            created_ms,
+        }),
         Ok(Err(e)) => Err(classify(&e)),
         Err(payload) => Err(ParseFailure {
             error: ReadError {
@@ -357,6 +530,167 @@ pub(super) fn fill_from_tag(track: &mut Track, tag: &Tag) {
     track.track_number = tag.track();
     track.disc_number = tag.disk();
     track.year = tag.date().map(|d| u32::from(d.year));
+    track.composer = clean(tag.get_string(ItemKey::Composer));
+}
+
+/// What the main block of tags says beyond the list's fields (KAN-26).
+fn details_from_tag(details: &mut TrackDetails, tag: &Tag) {
+    let text = |key: ItemKey| clean(tag.get_string(key));
+    details.compilation = tag
+        .get_string(ItemKey::FlagCompilation)
+        .map(str::trim)
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    details.track_total = tag.track_total();
+    details.disc_total = tag.disk_total();
+    details.sort_title = text(ItemKey::TrackTitleSortOrder);
+    details.sort_artist = text(ItemKey::TrackArtistSortOrder);
+    details.sort_album_artist = text(ItemKey::AlbumArtistSortOrder);
+    details.sort_album = text(ItemKey::AlbumTitleSortOrder);
+    details.grouping = text(ItemKey::ContentGroup);
+    details.comment = text(ItemKey::Comment);
+    details.date = text(ItemKey::RecordingDate);
+    details.original_date = text(ItemKey::OriginalReleaseDate);
+    details.replay_gain_track = text(ItemKey::ReplayGainTrackGain);
+    details.replay_gain_track_peak = text(ItemKey::ReplayGainTrackPeak);
+    details.replay_gain_album = text(ItemKey::ReplayGainAlbumGain);
+    details.replay_gain_album_peak = text(ItemKey::ReplayGainAlbumPeak);
+    details.musicbrainz_recording = text(ItemKey::MusicBrainzRecordingId);
+    details.musicbrainz_release = text(ItemKey::MusicBrainzReleaseId);
+    details.musicbrainz_artist = text(ItemKey::MusicBrainzArtistId);
+    details.lyrics = text(ItemKey::Lyrics)
+        .or_else(|| text(ItemKey::UnsyncLyrics))
+        .is_some();
+}
+
+/// A block of tags as the health checks name it; an ID3v2 one with its
+/// version when the file starts with it.
+fn tag_type_name(tag_type: TagType, id3v2_version: Option<u8>) -> String {
+    match tag_type {
+        TagType::Id3v2 => match id3v2_version {
+            Some(v @ 2..=4) => format!("ID3v2.{v}"),
+            _ => "ID3v2".to_owned(),
+        },
+        TagType::Id3v1 => "ID3v1".to_owned(),
+        TagType::Ape => "APE".to_owned(),
+        TagType::VorbisComments => "Vorbis".to_owned(),
+        TagType::Mp4Ilst => "MP4".to_owned(),
+        TagType::RiffInfo => "RIFF INFO".to_owned(),
+        TagType::AiffText => "AIFF".to_owned(),
+        _ => "Other".to_owned(),
+    }
+}
+
+/// Whether two blocks of tags of the file say different things about the
+/// title, the artist, the album, the year or the track number (for
+/// KAN-47). Case and spaces aside. An ID3v1 block keeps 30 Latin-1
+/// characters of a text: it agrees with a longer value it starts, and is
+/// not compared with one it cannot hold.
+pub(super) fn tags_disagree(tags: &[Tag]) -> bool {
+    tags.iter()
+        .enumerate()
+        .any(|(i, a)| tags[i + 1..].iter().any(|b| blocks_disagree(a, b)))
+}
+
+/// One of a block's texts (its title, its artist…).
+type TextOf = fn(&Tag) -> Option<std::borrow::Cow<'_, str>>;
+
+fn blocks_disagree(a: &Tag, b: &Tag) -> bool {
+    let id3v1 = a.tag_type() == TagType::Id3v1 || b.tag_type() == TagType::Id3v1;
+    let texts: [TextOf; 3] = [Tag::title, Tag::artist, Tag::album];
+    let text_differs =
+        texts.iter().any(
+            |get| match (clean(get(a).as_deref()), clean(get(b).as_deref())) {
+                (Some(x), Some(y)) => !same_text(&x, &y, id3v1),
+                _ => false,
+            },
+        );
+    text_differs
+        || differ(a.date().map(|d| d.year), b.date().map(|d| d.year))
+        || differ(a.track(), b.track())
+}
+
+fn differ<T: PartialEq>(a: Option<T>, b: Option<T>) -> bool {
+    matches!((a, b), (Some(x), Some(y)) if x != y)
+}
+
+/// Two values of a text from two blocks, case aside; through ID3v1, both
+/// cut to 30 characters, unless one holds a character ID3v1 cannot.
+fn same_text(a: &str, b: &str, id3v1: bool) -> bool {
+    let fold = |s: &str| s.trim().to_lowercase();
+    if !id3v1 {
+        return fold(a) == fold(b);
+    }
+    if a.chars().chain(b.chars()).any(|c| u32::from(c) > 0xFF) {
+        return true;
+    }
+    let cut = |s: &str| fold(&s.chars().take(30).collect::<String>());
+    cut(a) == cut(b)
+}
+
+/// The cover Kanade shows (`read_cover`): its size, weight and hash.
+fn cover_info(file: &TaggedFile) -> Option<CoverInfo> {
+    let picture = super::cover_write::front_covers(file)
+        .first()
+        .copied()
+        .or_else(|| file.tags().iter().flat_map(Tag::pictures).next())?;
+    let data = picture.data();
+    let size = image::ImageReader::new(io::Cursor::new(data))
+        .with_guessed_format()
+        .ok()
+        .and_then(|reader| reader.into_dimensions().ok());
+    Some(CoverInfo {
+        width: size.map(|s| s.0),
+        height: size.map(|s| s.1),
+        bytes: u64::try_from(data.len()).unwrap_or(u64::MAX),
+        hash: super::fingerprint::fnv1a(data),
+    })
+}
+
+/// Whether the file's content is not what its extension says. The Ogg
+/// formats share their extensions: an Opus file named `.ogg` is no
+/// surprise.
+fn extension_mismatch(path: &Path, read_as: FileType) -> bool {
+    let family = |t: FileType| match t {
+        FileType::Opus | FileType::Speex => FileType::Vorbis,
+        other => other,
+    };
+    FileType::from_path(path).is_some_and(|by_name| family(by_name) != family(read_as))
+}
+
+/// Whether the format keeps the sound without loss; an MP4 says it by its
+/// codec. A WAV or a WavPack file can hold a lossy sound: rare, and taken
+/// for lossless.
+fn lossless(file_type: FileType, mp4_codec: Option<Mp4Codec>) -> Option<bool> {
+    match file_type {
+        FileType::Flac | FileType::Wav | FileType::Aiff | FileType::Ape | FileType::WavPack => {
+            Some(true)
+        }
+        FileType::Mpeg
+        | FileType::Aac
+        | FileType::Vorbis
+        | FileType::Opus
+        | FileType::Speex
+        | FileType::Mpc => Some(false),
+        FileType::Mp4 => mp4_codec.map(|c| matches!(c, Mp4Codec::ALAC | Mp4Codec::FLAC)),
+        _ => None,
+    }
+}
+
+fn codec_name(codec: Mp4Codec) -> &'static str {
+    match codec {
+        Mp4Codec::AAC => "AAC",
+        Mp4Codec::ALAC => "ALAC",
+        Mp4Codec::MP3 => "MP3",
+        Mp4Codec::FLAC => "FLAC",
+        _ => "Other",
+    }
+}
+
+/// A time as milliseconds since 1970; None before it.
+fn ms_since_epoch(time: SystemTime) -> Option<i64> {
+    time.duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 /// Trims a tag value and keeps its first `MAX_TAG_CHARS` characters; an
