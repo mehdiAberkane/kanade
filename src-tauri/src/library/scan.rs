@@ -199,6 +199,21 @@ pub enum LibraryError {
     InvalidTemplate {
         problem: TemplateError,
     },
+    /// No playlist, nor folder of playlists, has this id (KAN-31).
+    PlaylistNotFound,
+    /// Another playlist, or folder of playlists, has this name.
+    PlaylistNameTaken {
+        name: String,
+    },
+    /// A playlist or a folder of playlists needs a name.
+    PlaylistNameEmpty,
+    /// A playlist holds `max` tracks at most.
+    PlaylistFull {
+        max: usize,
+    },
+    /// The file chosen to import is neither a M3U playlist nor a backup
+    /// of Ongaku's.
+    NotPlaylistFile,
     /// A file could not be written (the export of the errors).
     Io {
         message: String,
@@ -239,6 +254,11 @@ impl fmt::Display for LibraryError {
             Self::TidyBusy => f.write_str("files are already being tidied"),
             Self::NothingToTidyBack => f.write_str("no tidying to undo"),
             Self::InvalidTemplate { problem } => write!(f, "template not usable: {problem:?}"),
+            Self::PlaylistNotFound => f.write_str("no such playlist"),
+            Self::PlaylistNameTaken { name } => write!(f, "a playlist is already named {name}"),
+            Self::PlaylistNameEmpty => f.write_str("a playlist needs a name"),
+            Self::PlaylistFull { max } => write!(f, "a playlist holds {max} tracks at most"),
+            Self::NotPlaylistFile => f.write_str("not a playlist file"),
             Self::Io { message } => write!(f, "file error: {message}"),
             Self::Database { message } => write!(f, "library database error: {message}"),
         }
@@ -536,7 +556,7 @@ impl Scan {
         } = known.status
             && error.kind == ReadErrorKind::Access
         {
-            self.expire(known.id, since_ms);
+            self.expire(known, since_ms);
             return;
         }
         self.changes
@@ -550,10 +570,11 @@ impl Scan {
         self.report.unreadable += 1;
     }
 
-    /// Removes a track marked since `since_ms` once that is too long ago.
-    fn expire(&mut self, id: TrackId, since_ms: i64) {
-        if self.now_ms.saturating_sub(since_ms) > KEEP_GONE_MS {
-            self.changes.remove.push(id);
+    /// Removes a track marked since `since_ms` once that is too long ago,
+    /// unless a playlist holds it (KAN-31).
+    fn expire(&mut self, known: &Known, since_ms: i64) {
+        if !known.kept && self.now_ms.saturating_sub(since_ms) > KEEP_GONE_MS {
+            self.changes.remove.push(known.id);
             self.report.removed += 1;
         }
     }
@@ -568,16 +589,16 @@ impl Scan {
     ) -> Result<(), LibraryError> {
         // Left out, a track is hidden, not missing: it comes back with the
         // folder, unless it stays out for KEEP_GONE_MS.
-        let left_out: Vec<(TrackId, Option<i64>)> = self
+        let left_out: Vec<Known> = self
             .known
             .iter()
             .filter(|(key, known)| !self.seen.contains(*key) && excluded.file(&known.path))
-            .map(|(_, known)| (known.id, known.excluded_ms))
+            .map(|(_, known)| known.clone())
             .collect();
-        for (id, since_ms) in left_out {
-            match since_ms {
-                Some(since_ms) => self.expire(id, since_ms),
-                None => self.changes.exclude.push((id, self.now_ms)),
+        for known in left_out {
+            match known.excluded_ms {
+                Some(since_ms) => self.expire(&known, since_ms),
+                None => self.changes.exclude.push((known.id, self.now_ms)),
             }
         }
 
@@ -618,7 +639,7 @@ impl Scan {
 
         for known in gone.values().filter(|k| !claimed.contains(&k.id)) {
             match known.status {
-                TrackStatus::Missing { since_ms } => self.expire(known.id, since_ms),
+                TrackStatus::Missing { since_ms } => self.expire(known, since_ms),
                 _ => {
                     self.changes.mark.push((
                         known.id,

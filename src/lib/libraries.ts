@@ -95,6 +95,11 @@ export type LibraryError =
   | { code: "tidy_busy" }
   | { code: "nothing_to_tidy_back" }
   | { code: "invalid_template"; problem: TemplateProblem }
+  | { code: "playlist_not_found" }
+  | { code: "playlist_name_taken"; name: string }
+  | { code: "playlist_name_empty" }
+  | { code: "playlist_full"; max: number }
+  | { code: "not_playlist_file" }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
@@ -173,6 +178,14 @@ function isLibraryError(error: unknown): error is LibraryError {
   return typeof error === "object" && error !== null && "code" in error;
 }
 
+/**
+ * What went wrong, in words: an Error already says it (a playlist's edit,
+ * usePlaylists.ts), an error of the Rust side is told.
+ */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : errorText(error);
+}
+
 /** What to tell about a refused folder or a failed command. */
 export function errorText(error: unknown): string {
   if (!isLibraryError(error)) return `Erreur inattendue : ${String(error)}`;
@@ -237,6 +250,19 @@ export function errorText(error: unknown): string {
     case "invalid_template":
       // The tidying's window says why, under the template.
       return "Ce modèle de nom ne peut pas servir.";
+    case "playlist_not_found":
+      return "Cette liste de lecture, ou ce dossier, n'existe plus.";
+    case "playlist_name_taken":
+      return `Le nom « ${error.name} » est déjà pris : choisis-en un autre.`;
+    case "playlist_name_empty":
+      return "Il faut un nom.";
+    case "playlist_full":
+      return `Une liste de lecture contient au plus ${formatNumber(error.max)} morceaux.`;
+    case "not_playlist_file":
+      return (
+        "Ce fichier n'est pas une liste de lecture : choisis un fichier M3U ou M3U8, ou une " +
+        "sauvegarde d'Ongaku."
+      );
     case "not_in_library":
       return `Ce dossier n'est pas dans la bibliothèque « ${error.name} » : choisis un de ses sous-dossiers.`;
     case "io":

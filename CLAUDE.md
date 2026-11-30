@@ -64,7 +64,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   hors ligne et une avec des fichiers OneDrive), et l'image de fond :
   `?background=light` (une image claire, pour vérifier le texte dessus), et la
   surveillance des dossiers : `?watch=live` (12 fichiers arrivent dans « Musique » toutes
-  les 8 s). Ils se combinent
+  les 8 s), et les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
+  « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku). Ils se
+  combinent
   (`?update=available&db=restored`). Le zoom de la fenêtre y est imité par le zoom CSS de
   la page. Le faux sélecteur de dossier (`src/dev/mockLibraries.ts`)
   donne un dossier par clic, dont certains refusés, et les faux scans jouent leur
@@ -306,6 +308,31 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   - une colonne d'une nouvelle version se place après celle qu'elle suit par défaut
     (`completeView`) ;
   - lire et écrire les notes dans les fichiers : KAN-49, avec KAN-7.
+- Listes de lecture (KAN-31, `library/playlists.rs`, `m3u.rs`, `ongaku.rs`,
+  `src/lib/playlists.ts`, page « Listes ») :
+  - une liste tient ses morceaux par identifiant, dans l'ordre, chacun une fois
+    (100 000 au plus). Les dossiers de listes n'ont qu'un niveau ; les noms sont uniques
+    sans la casse (`name_key`), les listes d'un côté, les dossiers de l'autre ;
+  - tables `playlists`, `playlist_folders`, `playlist_tracks` (étape 12). Un changement
+    est un `PlaylistEdit` (`playlists_edit`), tout ou rien, qui renvoie toutes les
+    listes ;
+  - un morceau d'une liste reste dans l'index au-delà de `KEEP_GONE_MS` (`Known::kept`) :
+    la liste le montre grisé avec ses derniers tags, et le retrouve avec son fichier.
+    Retiré avec sa bibliothèque, il quitte ses listes ;
+  - l'interface : `usePlaylistsState` dans `App`, atteint par `PlaylistsContext` (menu
+    d'un morceau, album, artiste, file d'attente). Ce qui est ajouté se dit en bas de la
+    fenêtre ;
+  - le tableau d'une liste (`ordered` de `TrackTable`) : pas de tri, Suppr retire,
+    Alt+↑/↓ et le glisser déplacent. Le glisser passe par les évènements de pointeur :
+    le glisser-déposer HTML ne marche pas dans la fenêtre, que Tauri réserve aux
+    dossiers déposés (`DropZone`) ;
+  - export M3U8 et import (M3U, M3U8, sauvegarde d'Ongaku en ZIP ou en JSON) : les
+    dialogues s'ouvrent côté Rust (`playlist_export`, `playlist_import`). Rust lit le
+    fichier et le borne, l'interface retrouve les morceaux. Les règles sont communes
+    avec Ongaku (`docs/listes.md`) : les garder pareilles ;
+  - la crate `zip`, déjà là par le module de mise à jour, lit la sauvegarde d'Ongaku
+    (option `deflate-flate2` seulement) ; ses favoris aussi (KAN-32) ;
+  - listes par règle, listes automatiques, dossier d'exports tenu à jour : KAN-57.
 - Pochettes (`library/covers.rs`, `src/lib/covers.ts`) :
   - `track_cover` reçoit un identifiant de morceau et renvoie un JPEG de 400 ou 900 px,
     jamais l'image d'origine ni un chemin ;

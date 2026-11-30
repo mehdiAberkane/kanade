@@ -4,6 +4,7 @@ import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from 
 import { errorText } from "../lib/libraries";
 import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
+import { AddToPlaylist } from "./PlaylistChooser";
 
 const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
@@ -87,6 +88,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
             {album.folders.length > 1 ? "Dossiers" : "Dossier"} : {album.folders.join(" ; ")}
           </p>
           <div className="settings-row">
+            <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
             <button type="button" className="btn" onClick={() => void reveal()}>
               Afficher dans l'Explorateur
             </button>

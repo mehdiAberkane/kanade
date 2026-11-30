@@ -11,6 +11,7 @@ import {
   librariesScenario,
   LIVE_WATCH,
   NOT_MINE,
+  playlistsEmpty,
   watchScenario,
   type MockLibraries,
 } from "./mockLibraries";
@@ -163,7 +164,10 @@ export function handleMockCommand(
 }
 
 export function installMockBackend(): void {
-  const libraries = createMockLibraries({ scenario: librariesScenario(window.location.search) });
+  const libraries = createMockLibraries({
+    scenario: librariesScenario(window.location.search),
+    noPlaylists: playlistsEmpty(window.location.search),
+  });
   if (watchScenario(window.location.search)) {
     setInterval(() => {
       libraries.simulateWatch(1, LIVE_WATCH.added);

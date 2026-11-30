@@ -4,6 +4,7 @@ import {
   count,
   dropLines,
   errorText,
+  messageOf,
   updateLine,
   watchLine,
   formatNumber,
@@ -116,10 +117,27 @@ describe("errorText", () => {
       "Des tags sont déjà en cours d'écriture : attends la fin, ou arrête-la.",
     ],
     [{ code: "nothing_to_undo" }, "Aucune modification des tags à annuler."],
+    [{ code: "playlist_not_found" }, "Cette liste de lecture, ou ce dossier, n'existe plus."],
+    [
+      { code: "playlist_name_taken", name: "Jazz" },
+      "Le nom « Jazz » est déjà pris : choisis-en un autre.",
+    ],
+    [{ code: "playlist_name_empty" }, "Il faut un nom."],
+    [{ code: "playlist_full", max: 100 }, "Une liste de lecture contient au plus 100 morceaux."],
+    [
+      { code: "not_playlist_file" },
+      "Ce fichier n'est pas une liste de lecture : choisis un fichier M3U ou M3U8, ou une " +
+        "sauvegarde d'Ongaku.",
+    ],
     [{ code: "io", message: "denied" }, "Erreur de fichier : denied"],
     [{ code: "database", message: "locked" }, "Erreur de la base de Kanade : locked"],
   ])("tells %o in French", (error, text) => {
     expect(errorText(error)).toBe(text);
+  });
+
+  it("tells an Error by its message, and the Rust side's errors in French", () => {
+    expect(messageOf(new Error("Déjà pris."))).toBe("Déjà pris.");
+    expect(messageOf({ code: "playlist_name_empty" })).toBe("Il faut un nom.");
   });
 
   it("shows what came when it is not an error of the libraries", () => {

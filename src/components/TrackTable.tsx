@@ -20,6 +20,7 @@ import { ColumnsMenu } from "./ColumnsMenu";
 import { TrackMenu } from "./TrackMenu";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { usePlayback } from "../lib/player";
+import { dropBefore, stepBefore } from "../lib/playlists";
 import { useRowHeight } from "../lib/useAppearance";
 
 /** Every row has this height: the table draws only the rows on screen. */
@@ -29,6 +30,10 @@ const FALLBACK_HEIGHT = 600;
 /** Letters typed within this delay search together (« bea » for Beatles). */
 const TYPE_AHEAD_MS = 1000;
 const RESIZE_STEP = 16;
+/** A row pressed then moved this far is dragged (a playlist's, KAN-31). */
+const DRAG_START = 5;
+/** Dragged this near the top or bottom, the list scrolls. */
+const DRAG_EDGE = 32;
 
 const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
@@ -115,6 +120,14 @@ function Stars({ track, mark }: { track: Track; mark: Marker }) {
   );
 }
 
+/** A playlist's tracks, in its order (KAN-31): they move and leave it. */
+export interface Ordered {
+  /** Takes these tracks out of the list. */
+  onRemove: (ids: number[]) => void;
+  /** Moves these tracks, in their order, before that one, or to the end (null). */
+  onMove: (ids: number[], before: number | null) => void;
+}
+
 interface Props {
   /** In the order shown. */
   tracks: Track[];
@@ -126,6 +139,8 @@ interface Props {
   offline: Set<number>;
   /** Name of the list, for screen readers. */
   label: string;
+  /** A playlist: in its own order, not sorted by a column. */
+  ordered?: Ordered;
 }
 
 export function TrackTable({
@@ -136,6 +151,7 @@ export function TrackTable({
   ignoreArticles,
   offline,
   label,
+  ordered,
 }: Props) {
   const rowHeight = useRowHeight("track");
   const mark = useMarks();
@@ -151,6 +167,10 @@ export function TrackTable({
     tracks: Track[];
   } | null>(null);
   const typed = useRef({ text: "", at: 0 });
+  /** Where dragged rows would go: before the row at this index. */
+  const [dropAt, setDropAt] = useState<number | null>(null);
+  /** A drag just ended: the click it makes is not a selection. */
+  const dragged = useRef(false);
 
   const columns = view.columns
     .filter((c) => c.visible)
@@ -182,6 +202,11 @@ export function TrackTable({
   // screen stays where it is.
   const anchor = useRef<{ id: number; index: number } | null>(null);
   useLayoutEffect(() => {
+    // A playlist reordered: the row moved stays on screen, the others too.
+    if (ordered) {
+      if (focusIndex >= 0) reveal(focusIndex);
+      return;
+    }
     const kept = anchor.current;
     const index = kept ? tracks.findIndex((t) => t.id === kept.id) : -1;
     if (kept && index >= 0 && index !== kept.index) {
@@ -231,6 +256,10 @@ export function TrackTable({
   }
 
   function onClick(event: MouseEvent) {
+    if (dragged.current) {
+      dragged.current = false;
+      return;
+    }
     const index = rowAt(event);
     if (index < 0) return;
     const modifiers = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey };
@@ -284,9 +313,33 @@ export function TrackTable({
     openMenu(event.clientX, event.clientY, track, next);
   }
 
+  /** In a playlist: Delete takes the tracks out, Alt+↑ or ↓ moves them one step. */
+  function onOrderKey(event: KeyboardEvent<HTMLDivElement>, list: Ordered): boolean {
+    // The selection, else the focused row.
+    const ids = toPlay();
+    if (ids.length === 0) return false;
+    if (event.key === "Delete") {
+      list.onRemove(ids);
+      return true;
+    }
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (!event.altKey || step === undefined) return false;
+    const before = stepBefore(
+      tracks.map((t) => t.id),
+      new Set(ids),
+      step as -1 | 1,
+    );
+    if (before !== undefined) list.onMove(ids, before);
+    return true;
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Keys pressed on a header button or a column edge are theirs.
     if (event.target !== event.currentTarget || tracks.length === 0) return;
+    if (ordered && onOrderKey(event, ordered)) {
+      event.preventDefault();
+      return;
+    }
     const clamp = (index: number) => Math.max(0, Math.min(tracks.length - 1, index));
     const moves: Record<string, number> = {
       ArrowDown: focusIndex + 1,
@@ -341,6 +394,56 @@ export function TrackTable({
       const index = findByTitle(tracks, text, ignoreArticles);
       if (index >= 0) select(moveTo(selection, tracks, index, false), index);
     }
+  }
+
+  /** Where rows dragged to `clientY` over `body` would go: before the row at this index. */
+  function dropIndex(clientY: number, body: HTMLElement): number {
+    const top = body.getBoundingClientRect().top;
+    return Math.max(0, Math.min(tracks.length, Math.round((clientY - top) / rowHeight)));
+  }
+
+  /**
+   * A row of a playlist pressed: moved far enough, it is dragged, with the
+   * rest of the selection if it is in it, and dropped between two rows.
+   * Pointer events, not HTML drag and drop: Tauri takes the drops of the
+   * window for folders (DropZone).
+   */
+  function onPointerDown(event: PointerEvent<HTMLDivElement>, list: Ordered) {
+    if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.metaKey) return;
+    // A heart or a star is pressed, not dragged.
+    if ((event.target as HTMLElement).closest("button")) return;
+    const index = rowAt(event);
+    if (index < 0) return;
+    const pressed = tracks[index].id;
+    const ids = selection.ids.has(pressed)
+      ? tracks.filter((t) => selection.ids.has(t.id)).map((t) => t.id)
+      : [pressed];
+    const startY = event.clientY;
+    const body = event.currentTarget;
+    let moving = false;
+    const move = (e: globalThis.PointerEvent) => {
+      if (!moving && Math.abs(e.clientY - startY) < DRAG_START) return;
+      moving = true;
+      setDropAt(dropIndex(e.clientY, body));
+      const box = scroller.current?.getBoundingClientRect();
+      if (box && box.height > 0 && scroller.current) {
+        if (e.clientY < box.top + DRAG_EDGE) scrollTo(scroller.current.scrollTop - rowHeight);
+        else if (e.clientY > box.bottom - DRAG_EDGE) {
+          scrollTo(scroller.current.scrollTop + rowHeight);
+        }
+      }
+    };
+    const up = (e: globalThis.PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setDropAt(null);
+      if (!moving) return;
+      dragged.current = true;
+      const order = tracks.map((t) => t.id);
+      list.onMove(ids, dropBefore(order, new Set(ids), dropIndex(e.clientY, body)));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   }
 
   function sortBy(id: string) {
@@ -402,7 +505,8 @@ export function TrackTable({
             style={{ gridTemplateColumns: template }}
           >
             {columns.map((c) => {
-              const sorted = view.sort?.column === c.id;
+              // A playlist keeps its own order.
+              const sorted = !ordered && view.sort?.column === c.id;
               return (
                 <div
                   key={c.id}
@@ -413,6 +517,7 @@ export function TrackTable({
                   <button
                     type="button"
                     className="sort-btn"
+                    disabled={ordered !== undefined}
                     onClick={() => {
                       sortBy(c.id);
                     }}
@@ -446,7 +551,17 @@ export function TrackTable({
           className="track-body"
           role="rowgroup"
           style={{ height: tracks.length * rowHeight, width }}
+          onPointerDown={
+            ordered
+              ? (event) => {
+                  onPointerDown(event, ordered);
+                }
+              : undefined
+          }
         >
+          {dropAt !== null && (
+            <div className="drop-line" style={{ top: dropAt * rowHeight - 1 }} aria-hidden="true" />
+          )}
           {rows.map((track, k) => {
             const index = first + k;
             const isSelected = selection.ids.has(track.id);
@@ -493,6 +608,13 @@ export function TrackTable({
           tracks={menu.tracks}
           focus={menu.focus}
           root={context.libraryRoots?.get(menu.focus.libraryId)}
+          onRemove={
+            ordered
+              ? () => {
+                  ordered.onRemove(menu.tracks.map((t) => t.id));
+                }
+              : undefined
+          }
           onClose={() => {
             setMenu(null);
             scroller.current?.focus();

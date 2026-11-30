@@ -13,6 +13,9 @@ import {
 } from "../lib/audio";
 import { useCover } from "../lib/covers";
 import { count, errorText, formatNumber } from "../lib/libraries";
+import { addedText, nameTaken } from "../lib/playlists";
+import { usePlaylists } from "../lib/usePlaylists";
+import { NameForm } from "./NameForm";
 
 /**
  * The built-in player's bar, at the bottom of every page (KAN-8): the track
@@ -225,6 +228,9 @@ function QueuePanel({
 }) {
   const [entries, setEntries] = useState<Playable[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Naming the playlist the queue is saved as (KAN-31). */
+  const [saving, setSaving] = useState(false);
+  const playlists = usePlaylists();
   const panel = useRef<HTMLDivElement>(null);
   const from = Math.max(0, (state.at ?? 0) - BEFORE);
   const version = state.queueVersion;
@@ -265,6 +271,17 @@ function QueuePanel({
     >
       <div className="queue-head">
         <h2>File d'attente</h2>
+        {playlists && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setSaving(true);
+            }}
+          >
+            Enregistrer comme liste…
+          </button>
+        )}
         <button
           type="button"
           className="btn"
@@ -278,6 +295,27 @@ function QueuePanel({
           Fermer
         </button>
       </div>
+      {saving && playlists && (
+        <NameForm
+          label="Nom de la nouvelle liste"
+          submitLabel="Enregistrer"
+          taken={(name) => nameTaken(playlists.playlists?.playlists ?? [], name)}
+          onSubmit={async (name) => {
+            // The whole queue, not only the part shown.
+            const queue = await invoke<Playable[]>("audio_queue", {
+              from: 0,
+              count: state.queueLength,
+            });
+            const tracks = queue.map((t) => t.id);
+            const outcome = await playlists.edit({ kind: "create", name, folder: null, tracks });
+            playlists.say(addedText(name, outcome));
+            setSaving(false);
+          }}
+          onCancel={() => {
+            setSaving(false);
+          }}
+        />
+      )}
       {error && (
         <p className="status status-error" role="alert">
           {error}

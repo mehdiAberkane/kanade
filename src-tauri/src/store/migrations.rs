@@ -7,14 +7,15 @@
 //! (precious: the user's data will point at them), and their tags as the
 //! last scan read them. `libraries` are the folders the user follows, with
 //! the errors of their last scan in `scan_errors`; `settings` holds the
-//! user's choices. Playlists and ratings will come next to them.
+//! user's choices; `playlists` hold tracks by their id, in
+//! `playlist_folders`.
 
 use rusqlite::Connection;
 
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 11;
+pub const LATEST_VERSION: i32 = 12;
 
 struct Migration {
     version: i32,
@@ -193,6 +194,33 @@ CREATE TABLE tidy_moves (
     to_path   TEXT NOT NULL,
     PRIMARY KEY (change_id, seq)
 );",
+    },
+    // KAN-31: the playlists, in folders or not, and their tracks by id, in
+    // order, each once. Names are unique without case (`name_key`). A track
+    // in a playlist stays in the index (scan.rs); one that leaves it, with
+    // its library, leaves its playlists.
+    Migration {
+        version: 12,
+        sql: "
+CREATE TABLE playlist_folders (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE
+);
+CREATE TABLE playlists (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    name_key   TEXT NOT NULL UNIQUE,
+    folder_id  INTEGER REFERENCES playlist_folders (id) ON DELETE SET NULL,
+    changed_ms INTEGER NOT NULL
+);
+CREATE TABLE playlist_tracks (
+    playlist_id INTEGER NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,
+    track_id    INTEGER NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+    PRIMARY KEY (playlist_id, track_id)
+);
+CREATE INDEX playlist_tracks_track ON playlist_tracks (track_id);",
     },
 ];
 
@@ -476,6 +504,59 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(moves, [None], "the move stays, as a plain file's");
+    }
+
+    #[test]
+    fn step_12_starts_without_playlists_and_follows_the_tracks() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate_to(&mut conn, 11).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tracks (path, size, modified_ms, format, has_cover)
+             VALUES ('D:\\Musique\\a.flac', 1, 1, 'FLAC', 0),
+                    ('D:\\Musique\\b.flac', 1, 1, 'FLAC', 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let count = |conn: &Connection, table: &str| -> i64 {
+            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(count(&conn, "playlists"), 0);
+        conn.execute_batch(
+            "INSERT INTO playlist_folders (name, name_key) VALUES ('Soirées', 'soirées');
+             INSERT INTO playlists (name, name_key, folder_id, changed_ms)
+             VALUES ('Jazz', 'jazz', 1, 1);
+             INSERT INTO playlist_tracks (playlist_id, position, track_id)
+             SELECT 1, id, id FROM tracks;",
+        )
+        .unwrap();
+        // Each name once, without case; each track once in a playlist.
+        assert!(
+            conn.execute_batch(
+                "INSERT INTO playlists (name, name_key, changed_ms) VALUES ('JAZZ', 'jazz', 1);"
+            )
+            .is_err()
+        );
+        assert!(
+            conn.execute_batch(
+                "INSERT INTO playlist_tracks (playlist_id, position, track_id) VALUES (1, 9, 1);"
+            )
+            .is_err()
+        );
+        conn.execute_batch("DELETE FROM tracks WHERE id = 1; DELETE FROM playlist_folders;")
+            .unwrap();
+        assert_eq!(
+            count(&conn, "playlist_tracks"),
+            1,
+            "the track's entry goes with it"
+        );
+        let folder: Option<i64> = conn
+            .query_row("SELECT folder_id FROM playlists", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(folder, None, "a folder removed leaves its playlists");
+        conn.execute_batch("DELETE FROM playlists;").unwrap();
+        assert_eq!(count(&conn, "playlist_tracks"), 0);
     }
 
     #[test]

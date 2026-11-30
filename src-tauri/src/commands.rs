@@ -20,8 +20,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, 
 
 use crate::audio::{Engine, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers};
 use crate::background;
+use crate::library::m3u::ExportOptions;
 use crate::library::marks;
 use crate::library::playback::PlayerChoice;
+use crate::library::playlists::{self as lists, EditOutcome, Imported, PlaylistEdit, PlaylistId};
 use crate::library::tag_changes::TagReport;
 use crate::library::tag_journal::TagChange;
 use crate::library::tag_write::{TagEdit, TagField};
@@ -170,6 +172,9 @@ trait Dialogs {
     fn save_png(&self, title: &str, file_name: &str) -> Option<PathBuf>;
     /// A JSON file to save (`save`) or to open.
     fn json_file(&self, title: &str, save: Option<&str>) -> Option<PathBuf>;
+    /// A M3U playlist to save (`save`), or a file to import playlists
+    /// from: a M3U playlist, or Ongaku's backup (KAN-31).
+    fn playlist_file(&self, title: &str, save: Option<&str>) -> Option<PathBuf>;
 }
 
 /// The dialogs of Windows, over the window.
@@ -246,6 +251,25 @@ impl<R: Runtime> Dialogs for WindowDialogs<R> {
         match save {
             Some(file_name) => dialog.set_file_name(file_name).save_file(),
             None => dialog.pick_file(),
+        }
+    }
+
+    fn playlist_file(&self, title: &str, save: Option<&str>) -> Option<PathBuf> {
+        let dialog = rfd::FileDialog::new().set_title(title).set_parent(&self.0);
+        match save {
+            Some(file_name) => dialog
+                .add_filter("Liste M3U8 (UTF-8)", &["m3u8"])
+                .add_filter("Liste M3U (UTF-8)", &["m3u"])
+                .set_file_name(file_name)
+                .save_file(),
+            None => dialog
+                .add_filter(
+                    "Listes de lecture et sauvegardes d'Ongaku",
+                    &["m3u8", "m3u", "zip", "json"],
+                )
+                .add_filter("Listes de lecture", &["m3u8", "m3u"])
+                .add_filter("Sauvegarde d'Ongaku", &["zip", "json"])
+                .pick_file(),
         }
     }
 }
@@ -597,6 +621,35 @@ fn import_marks(
         return Ok(None);
     };
     marks::read_file(&path).map(Some)
+}
+
+fn export_playlist(
+    libraries: &Libraries,
+    dialogs: &impl Dialogs,
+    id: PlaylistId,
+    options: ExportOptions,
+) -> Result<Option<Exported>, LibraryError> {
+    let service = libraries.get()?;
+    let name = lists::file_name(&service.playlist_name(id)?);
+    let Some(path) = dialogs.playlist_file(
+        "Exporter la liste de lecture",
+        Some(&format!("{name}.m3u8")),
+    ) else {
+        return Ok(None);
+    };
+    let tracks = service.export_playlist(id, &path, options)?;
+    Ok(Some(Exported { tracks }))
+}
+
+fn import_playlists(
+    libraries: &Libraries,
+    dialogs: &impl Dialogs,
+) -> Result<Option<Imported>, LibraryError> {
+    libraries.get()?;
+    let Some(path) = dialogs.playlist_file("Importer des listes de lecture", None) else {
+        return Ok(None);
+    };
+    lists::read_import(&path).map(Some)
 }
 
 fn dropped(libraries: &Libraries, paths: &[PathBuf]) -> DropReport {
@@ -952,6 +1005,44 @@ pub fn marks_import(
     import_marks(&libraries, &WindowDialogs(window))
 }
 
+/// Every playlist and folder of playlists (KAN-31).
+#[tauri::command(async)]
+pub fn playlists_get(libraries: State<'_, Libraries>) -> Result<lists::Playlists, LibraryError> {
+    libraries.get()?.playlists()
+}
+
+/// Changes the playlists, all or nothing; answers with them all.
+#[tauri::command(async)]
+pub fn playlists_edit(
+    edit: PlaylistEdit,
+    libraries: State<'_, Libraries>,
+) -> Result<EditOutcome, LibraryError> {
+    libraries.get()?.edit_playlists(edit)
+}
+
+/// Writes a playlist to a M3U file the user picks; None when the dialog is
+/// closed.
+#[tauri::command(async)]
+pub fn playlist_export(
+    window: WebviewWindow,
+    id: PlaylistId,
+    options: ExportOptions,
+    libraries: State<'_, Libraries>,
+) -> Result<Option<Exported>, LibraryError> {
+    export_playlist(&libraries, &WindowDialogs(window), id, options)
+}
+
+/// Reads a file the user picks to import playlists from (M3U, or Ongaku's
+/// backup); the interface finds the tracks, then makes the playlists. None
+/// when the dialog is closed.
+#[tauri::command(async)]
+pub fn playlist_import(
+    window: WebviewWindow,
+    libraries: State<'_, Libraries>,
+) -> Result<Option<Imported>, LibraryError> {
+    import_playlists(&libraries, &WindowDialogs(window))
+}
+
 /// The health reports the user chose to ignore (KAN-28).
 #[tauri::command(async)]
 pub fn health_ignored_get(libraries: State<'_, Libraries>) -> Result<Vec<String>, LibraryError> {
@@ -1243,6 +1334,9 @@ mod tests {
         fn json_file(&self, _: &str, _: Option<&str>) -> Option<PathBuf> {
             self.0.clone()
         }
+        fn playlist_file(&self, _: &str, _: Option<&str>) -> Option<PathBuf> {
+            self.0.clone()
+        }
     }
 
     /// The favourites and ratings go out to a file and come back from it
@@ -1278,6 +1372,71 @@ mod tests {
         let none = Libraries(None);
         assert!(export_marks(&none, &Answer(None)).is_err());
         assert!(import_marks(&none, &Answer(None)).is_err());
+    }
+
+    /// A playlist goes out to a M3U file and comes back from it, its paths
+    /// relative to the file (KAN-31); a closed dialog does nothing.
+    #[test]
+    fn a_playlist_goes_out_to_a_file_and_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        for name in ["a.mp3", "b.mp3"] {
+            crate::library::track::tests::tagged_copy("tone.mp3", &music.join(name), name);
+        }
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music))).unwrap();
+        let service = libraries.get().unwrap();
+        service.wait_idle();
+        let mut rows = service.tracks().unwrap();
+        // b, then a: the playlist's order, not the folder's.
+        rows.sort_by(|x, y| y.4.cmp(&x.4));
+        let ids: Vec<TrackId> = rows.iter().map(|r| TrackId(r.0)).collect();
+        let created = service
+            .edit_playlists(PlaylistEdit::Create {
+                name: "Soirée : AC/DC".into(),
+                folder: None,
+                tracks: ids.clone(),
+            })
+            .unwrap();
+        let id = PlaylistId(created.created.unwrap());
+        assert_eq!(service.playlists().unwrap().playlists[0].tracks, ids);
+
+        let options = ExportOptions {
+            relative: true,
+            slash: false,
+        };
+        assert_eq!(
+            export_playlist(&libraries, &Answer(None), id, options).unwrap(),
+            None
+        );
+        let file = dir.path().join("Listes").join("soirée.m3u8");
+        fs::create_dir(dir.path().join("Listes")).unwrap();
+        assert_eq!(
+            export_playlist(&libraries, &Answer(Some(file.clone())), id, options).unwrap(),
+            Some(Exported { tracks: 2 })
+        );
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\r\n..\\Musique\\b.mp3\r\n"), "{text}");
+
+        let Some(Imported::M3u { name, read }) =
+            import_playlists(&libraries, &Answer(Some(file))).unwrap()
+        else {
+            panic!("not read back as a M3U playlist");
+        };
+        assert_eq!(name, "soirée");
+        let read: Vec<&str> = read.entries.iter().map(|e| e.path.as_str()).collect();
+        let indexed: Vec<&str> = rows.iter().map(|r| r.4.as_str()).collect();
+        assert_eq!(read, indexed);
+
+        assert_eq!(import_playlists(&libraries, &Answer(None)).unwrap(), None);
+        assert_eq!(
+            export_playlist(&libraries, &Answer(None), PlaylistId(99), options),
+            Err(LibraryError::PlaylistNotFound)
+        );
+        let none = Libraries(None);
+        assert!(export_playlist(&none, &Answer(None), id, options).is_err());
+        assert!(import_playlists(&none, &Answer(None)).is_err());
     }
 
     /// A folder left out from the picker (KAN-43): its tracks are hidden;

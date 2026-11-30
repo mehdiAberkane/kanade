@@ -5,7 +5,8 @@
 //! They go out and come back in a file each track is described in by its
 //! title, artist and album, as Ongaku's backup describes its favourites;
 //! the interface finds the tracks again (src/lib/marks.ts). Ongaku's own
-//! backup is read too, for its favourites.
+//! backup is read too, for its favourites: its archive or its JSON
+//! (ongaku.rs).
 
 use std::path::Path;
 
@@ -13,6 +14,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
+use super::ongaku;
 use super::scan::LibraryError;
 
 /// Stars a track may have; 0 is none.
@@ -26,7 +28,6 @@ const MAX_TEXT_CHARS: usize = 1024;
 
 const FORMAT: &str = "kanade-marks";
 const VERSION: u32 = 1;
-const ONGAKU: &str = "ongaku-backup";
 
 /// One track of an exchange file: how to find it again, and its marks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,7 +42,7 @@ pub struct Mark {
 
 impl Mark {
     /// What a file says, made safe: texts bounded, rating in range.
-    fn sanitized(self) -> Self {
+    pub(super) fn sanitized(self) -> Self {
         let bounded = |text: String| text.chars().take(MAX_TEXT_CHARS).collect::<String>();
         Self {
             title: bounded(self.title),
@@ -84,9 +85,10 @@ pub fn to_file(marks: Vec<Mark>) -> String {
     serde_json::to_string_pretty(&file).unwrap_or_default()
 }
 
-/// The marks of a file Kanade or Ongaku wrote, made safe; refused when it
-/// is neither, or too big.
+/// The marks of a file Kanade or Ongaku wrote (Ongaku's archive too),
+/// made safe; refused when it is neither, or too big.
 pub fn from_file(bytes: &[u8]) -> Result<Vec<Mark>, LibraryError> {
+    let bytes = &ongaku::json_of(bytes).ok_or(LibraryError::NotMarksFile)?;
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(LibraryError::NotMarksFile);
     }
@@ -97,7 +99,7 @@ pub fn from_file(bytes: &[u8]) -> Result<Vec<Mark>, LibraryError> {
                 .map_err(|_| LibraryError::NotMarksFile)?
                 .tracks
         }
-        ONGAKU => serde_json::from_slice::<OngakuBackup>(bytes)
+        ongaku::FORMAT => serde_json::from_slice::<OngakuBackup>(bytes)
             .map_err(|_| LibraryError::NotMarksFile)?
             .favorites
             .into_iter()
@@ -117,13 +119,10 @@ pub fn from_file(bytes: &[u8]) -> Result<Vec<Mark>, LibraryError> {
 
 /// Reads an exchange file chosen by the user.
 pub fn read_file(path: &Path) -> Result<Vec<Mark>, LibraryError> {
-    let io = |e: std::io::Error| LibraryError::Io {
-        message: e.to_string(),
-    };
-    if std::fs::metadata(path).map_err(io)?.len() > MAX_FILE_BYTES {
-        return Err(LibraryError::NotMarksFile);
-    }
-    from_file(&std::fs::read(path).map_err(io)?)
+    from_file(&ongaku::read_exchange_file(
+        path,
+        &LibraryError::NotMarksFile,
+    )?)
 }
 
 impl Index {
@@ -298,6 +297,19 @@ mod tests {
         }
         let heavy = vec![b' '; usize::try_from(MAX_FILE_BYTES).unwrap() + 1];
         assert_eq!(from_file(&heavy), Err(LibraryError::NotMarksFile));
+    }
+
+    #[test]
+    fn reads_the_favourites_of_ongakus_archive() {
+        let json = serde_json::json!({
+            "format": "ongaku-backup",
+            "favorites": [{ "title": "Yesterday", "artist": "The Beatles", "album": "Help!" }]
+        });
+        let archive = crate::library::ongaku::tests::archive(&json.to_string());
+        let marks = from_file(&archive).unwrap();
+        assert_eq!(marks.len(), 1);
+        assert!(marks[0].favorite);
+        assert_eq!(from_file(b"PK broken"), Err(LibraryError::NotMarksFile));
     }
 
     #[test]

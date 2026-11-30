@@ -6,8 +6,10 @@ import { errorText } from "../lib/libraries";
 import { MAX_RATING, ratingText, useMarks } from "../lib/marks";
 import { usePlayback } from "../lib/player";
 import type { Track } from "../lib/tracks";
+import { usePlaylists } from "../lib/usePlaylists";
 import { useTagEditing } from "../lib/useTagEditor";
 import { useTidying } from "../lib/useTidy";
+import { PlaylistChooser } from "./PlaylistChooser";
 
 interface Props {
   x: number;
@@ -18,21 +20,23 @@ interface Props {
   focus: Track;
   /** The folder of its library, when known: to leave a sub-folder out. */
   root?: string;
+  /** In a playlist (KAN-31): takes the tracks out of it. */
+  onRemove?: () => void;
   onClose: () => void;
 }
 
 const ITEMS = "[role=menuitem], [role=menuitemradio]";
 const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
-/**
- * The right-click menu of the list. Only what works today: playlists will
- * add their entries.
- */
-export function TrackMenu({ x, y, tracks, focus, root, onClose }: Props) {
+/** The right-click menu of the list. */
+export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<string | null>(null);
   /** Asking before the focused track's folder is left out (KAN-43). */
   const [excluding, setExcluding] = useState(false);
+  /** Choosing the playlist to add them to (KAN-31). */
+  const [adding, setAdding] = useState(false);
+  const playlists = usePlaylists();
   const mark = useMarks();
   const playback = usePlayback();
   const tagging = useTagEditing();
@@ -48,7 +52,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onClose }: Props) {
   useEffect(() => {
     // Asking: the safe answer has the focus, as in a dialog of Windows.
     menu.current?.querySelector<HTMLButtonElement>(excluding ? "[data-safe]" : ITEMS)?.focus();
-  }, [excluding]);
+  }, [excluding, adding]);
 
   useEffect(() => {
     const outside = (event: globalThis.MouseEvent) => {
@@ -94,7 +98,9 @@ export function TrackMenu({ x, y, tracks, focus, root, onClose }: Props) {
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
-      {excluding && folder !== null ? (
+      {adding && playlists ? (
+        <PlaylistChooser api={playlists} tracks={ids} itemRole="menuitem" onDone={onClose} />
+      ) : excluding && folder !== null ? (
         <div className="menu-confirm">
           <p>
             <strong>Exclure le dossier « {folderName(folder)} » ?</strong>
@@ -196,6 +202,32 @@ export function TrackMenu({ x, y, tracks, focus, root, onClose }: Props) {
                 </button>
               )}
             </>
+          )}
+          {playlists && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setStatus(null);
+                setAdding(true);
+              }}
+            >
+              Ajouter à une liste…
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onRemove();
+                onClose();
+              }}
+            >
+              {tracks.length > 1
+                ? `Retirer les ${tracks.length} morceaux de cette liste`
+                : "Retirer de cette liste"}
+            </button>
           )}
           <button
             type="button"
