@@ -54,6 +54,10 @@ file_icon_provider = "1.0.2"
 # Apache-2.0). Symphonia does not decode Opus, APE, WavPack nor Musepack:
 # those go to Windows' own player (chosen on 27/11/2026).
 rodio = { version = "0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav", "symphonia-alac", "symphonia-aiff"] }
+# Ongaku's backup, a ZIP archive, read for its favourites and playlists
+# (KAN-31, library/ongaku.rs). Already in the tree through the updater;
+# deflate through flate2, already there too (lofty, png): no new crate.
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -48,6 +48,48 @@ fn path_of(s: &Setup, id: TrackId) -> String {
     s.service.index().track(id).unwrap().unwrap().track.path
 }
 
+/// KAN-31: a playlist keeps its tracks, in its order, when their files are
+/// tidied, then put back; its file names them where they now are.
+#[test]
+fn a_playlist_follows_its_files_tidied() {
+    use crate::library::m3u::ExportOptions;
+    use crate::library::playlists::{PlaylistEdit, PlaylistId};
+
+    let s = library(rip);
+    let mut ids = s.all();
+    ids.reverse();
+    let created = s
+        .service
+        .edit_playlists(PlaylistEdit::Create {
+            name: "Kind of Blue".into(),
+            folder: None,
+            tracks: ids.clone(),
+        })
+        .unwrap();
+    let list = PlaylistId(created.created.unwrap());
+    let export = |at: &str| {
+        let file = s.root.join(at);
+        let options = ExportOptions {
+            relative: true,
+            slash: false,
+        };
+        s.service.export_playlist(list, &file, options).unwrap();
+        fs::read_to_string(file).unwrap()
+    };
+
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    assert_eq!(s.service.playlists().unwrap().playlists[0].tracks, ids);
+    let text = export("tidied.m3u8");
+    let freddie = text.find(r"Miles Davis\1959 - Kind of Blue\02 - Freddie Freeloader.flac");
+    let so_what = text.find(r"Miles Davis\1959 - Kind of Blue\01 - So What.flac");
+    assert!(freddie.is_some() && freddie < so_what, "{text}");
+
+    s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(s.service.playlists().unwrap().playlists[0].tracks, ids);
+    let text = export("back.m3u8");
+    assert!(text.contains("\r\nRip\\track02.flac\r\n"), "{text}");
+}
+
 #[test]
 fn tidies_the_files_keeps_their_tracks_and_puts_them_back() {
     let s = library(rip);

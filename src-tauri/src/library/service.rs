@@ -21,9 +21,11 @@ use super::file_job::FileJob;
 use super::index::{Index, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId, Settings, TooBroad};
 use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
+use super::m3u::{self, ExportOptions};
 use super::marks;
 use super::paths;
 use super::playback::PlayerChoice;
+use super::playlists::{EditOutcome, PlaylistEdit, PlaylistId, Playlists};
 use super::scan::{LibraryError, ScanError};
 use super::scanner::{ScanEvents, ScanState, Scanner};
 use super::watcher::{Timing, WatchState, Watcher};
@@ -527,6 +529,39 @@ impl LibraryService {
             message: e.to_string(),
         })?;
         Ok(count)
+    }
+
+    /// Every playlist and folder of playlists (KAN-31).
+    pub fn playlists(&self) -> Result<Playlists, LibraryError> {
+        Ok(self.index().playlists()?)
+    }
+
+    /// Changes the playlists, all or nothing.
+    pub fn edit_playlists(&self, edit: PlaylistEdit) -> Result<EditOutcome, LibraryError> {
+        self.index().edit_playlists(edit, store::now_ms())
+    }
+
+    pub fn playlist_name(&self, id: PlaylistId) -> Result<String, LibraryError> {
+        self.index().playlist_name(id)
+    }
+
+    /// Writes playlist `id` to `to`, as a M3U playlist; returns how many
+    /// tracks it holds.
+    pub fn export_playlist(
+        &self,
+        id: PlaylistId,
+        to: &Path,
+        options: ExportOptions,
+    ) -> Result<usize, LibraryError> {
+        let tracks = self.index().playlist_export(id)?;
+        // As the index writes its paths (real case, long names): the
+        // relative ones then go up no further than needed.
+        let folder = to.parent().unwrap_or_else(|| Path::new(""));
+        let folder = paths::normalize_root(folder).unwrap_or_else(|_| folder.to_path_buf());
+        fs::write(to, m3u::write(&tracks, &folder, options)).map_err(|e| LibraryError::Io {
+            message: e.to_string(),
+        })?;
+        Ok(tracks.len())
     }
 
     /// Every track of every library, for the list (listing.rs).
