@@ -660,9 +660,11 @@ mod tests {
     use crate::library::track::tests::{FIXTURES, tagged_copy};
 
     struct Setup {
-        dir: tempfile::TempDir,
         service: LibraryService,
         events: Recorder,
+        /// Last: the fields go in their order, and Windows removes no
+        /// folder whose files the service still has open.
+        dir: tempfile::TempDir,
     }
 
     fn setup() -> Setup {

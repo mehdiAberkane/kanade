@@ -643,11 +643,13 @@ mod tests {
     use crate::library::track::tests::{FIXTURES, tagged_copy};
 
     struct Setup {
-        _dir: tempfile::TempDir,
         root: std::path::PathBuf,
         index: Index,
         scanner: Scanner,
         events: Recorder,
+        /// Last: the fields go in their order, and Windows removes no
+        /// folder whose files the scanner still has open.
+        _dir: tempfile::TempDir,
     }
 
     /// A database with one library of every fixture, and a scanner on it.

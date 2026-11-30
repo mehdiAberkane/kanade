@@ -9,9 +9,11 @@ use crate::library::tag_write::TagField;
 use crate::library::track::tests::{FIXTURES, tagged_copy};
 
 struct Setup {
-    _dir: tempfile::TempDir,
     root: PathBuf,
     service: LibraryService,
+    /// Last: the fields go in their order, and Windows removes no folder
+    /// whose files the service still has open.
+    _dir: tempfile::TempDir,
 }
 
 /// A library of the fixtures, tagged, scanned.
