@@ -14,6 +14,8 @@ pub enum Work {
     Tags = 1,
     Tidy = 2,
     Covers = 3,
+    /// Duplicates sent to the recycle bin (KAN-9).
+    Trash = 4,
 }
 
 /// Whether a change of the files runs, which, and whether it was asked to
@@ -47,6 +49,7 @@ impl FileJob {
             }
             Err(running) if running == Work::Tags as u8 => Err(LibraryError::TagsBusy),
             Err(running) if running == Work::Tidy as u8 => Err(LibraryError::TidyBusy),
+            Err(running) if running == Work::Trash as u8 => Err(LibraryError::TrashBusy),
             Err(_) => Err(LibraryError::CoversBusy),
         }
     }
@@ -88,6 +91,10 @@ mod tests {
         {
             let _covers = job.start(Work::Covers).unwrap();
             assert_eq!(job.start(Work::Tidy).err(), Some(LibraryError::CoversBusy));
+        }
+        {
+            let _trash = job.start(Work::Trash).unwrap();
+            assert_eq!(job.start(Work::Covers).err(), Some(LibraryError::TrashBusy));
         }
         // Ended: the next one starts.
         drop(job.start(Work::Tags).unwrap());

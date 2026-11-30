@@ -58,6 +58,10 @@ rodio = { version = "0.23.0", default-features = false, features = ["playback", 
 # (KAN-31, library/ongaku.rs). Already in the tree through the updater;
 # deflate through flate2, already there too (lofty, png): no new crate.
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
+# Windows' recycle bin for the duplicates let go (KAN-9): its unsafe code stays
+# in the crate. On Windows it needs only crates already here (windows 0.62,
+# scopeguard, log); its default features are for Linux.
+trash = { version = "5.4.0", default-features = false, features = ["coinit_apartmentthreaded"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
