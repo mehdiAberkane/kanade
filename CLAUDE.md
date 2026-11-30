@@ -128,6 +128,44 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   barre des tâches, sélecteur de dossier, lecture audio réelle. Demande d'abord ; si je
   refuse ou ne réponds pas, mets-le dans « À vérifier » du compte rendu.
 
+## Sécurité
+
+Les tags, les noms de fichiers et les paroles viennent de n'importe où. L'interface est
+donc traitée comme si un script pouvait s'y glisser : ce qu'elle demande à Rust ne doit
+pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN-23) :
+
+- **Jamais de chemin de l'interface vers Rust.**
+  - Elle désigne un morceau, une bibliothèque, une liste ou un lecteur par son
+    identifiant, et Rust retrouve le chemin dans son index.
+  - Un dossier ou un fichier vient d'un sélecteur ouvert côté Rust, ou d'un dépôt que
+    Windows remet au Rust. Une image collée arrive en octets.
+  - Rust peut envoyer des chemins à l'interface, qui les affiche ; elle ne les renvoie
+    jamais.
+  - Le test `no_command_takes_a_path` (`src-tauri/src/command_rules.rs`) lit chaque
+    commande avec syn. Il échoue sur un `PathBuf`, `Path`, `OsString` ou `OsStr`, même
+    au fond d'un type reçu, ou sur un argument nommé « path ».
+- Ce que Kanade écrit reste sous la racine d'une bibliothèque : le scan ne suit ni liens
+  ni jonctions (`follow_links(false)`), le rangement vérifie le chemin final. Une
+  commande à venir (mettre à la corbeille, copier vers un appareil) prendra elle aussi
+  des identifiants.
+- Pas de protocole `asset:`, pas d'extension « système de fichiers » de Tauri :
+  pochettes, images et son passent par des commandes.
+- Un texte lu dans un fichier est une donnée :
+  - React l'affiche comme texte, jamais par `dangerouslySetInnerHTML` ;
+  - il est coupé à la lecture (1 024 caractères par valeur de tag).
+
+  Une image est bornée avant décodage, puis réencodée.
+- Politique de contenu (`tauri.conf.json`) : `script-src 'self'`, aucun accès réseau.
+  - Une PR qui l'élargit dit pourquoi.
+  - Un accès réseau à venir (MusicBrainz, pochettes en ligne) passe par Rust, pas par
+    `connect-src`.
+- Une seule fenêtre, `main`, qui reçoit toutes les commandes. **Une deuxième fenêtre**
+  (mini-lecteur…) oblige à faire deux choses :
+  - déclarer les commandes dans `build.rs` (`AppManifest::commands`) ;
+  - donner à chaque fenêtre ses propres capacités (`capabilities/`).
+- Pas de code `unsafe`, paniques de lofty rattrapées, lecture des fichiers abîmés
+  fuzzée : voir « À savoir ».
+
 ## À savoir
 
 - Rust embarque l'interface construite : sur un clone neuf, lance `npm run build` avant

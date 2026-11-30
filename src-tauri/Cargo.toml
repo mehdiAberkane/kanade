@@ -71,6 +71,9 @@ strip = true
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# Reads the crate's source to check that no command takes a path (KAN-23);
+# already there for serde's and Tauri's macros: no new crate.
+syn = { version = "2.0.119", features = ["full", "visit"] }
 # Mock runtime: the commands are tested through Tauri's IPC (commands.rs).
 tauri = { version = "2", features = ["test"] }
 

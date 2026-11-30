@@ -67,6 +67,20 @@ Microsoft, signature vérifiée, dans `src-tauri/target/edgedriver`. Quand un te
 une capture de la fenêtre va dans `src-tauri/target/e2e-screenshots` (et dans les
 artefacts du run, en CI).
 
+## Sécurité
+
+Kanade lit des fichiers venus de n'importe où, et le traite comme tel :
+- un fichier abîmé ou piégé ne le fait pas tomber : il est marqué illisible ;
+- une image est bornée avant d'être décodée, puis réencodée ;
+- un texte de tag n'est jamais lu comme du code.
+
+L'interface ne passe jamais de chemin à la partie Rust : elle désigne un morceau ou une
+bibliothèque par son identifiant, et un test le vérifie pour chaque commande. Kanade ne
+touche qu'aux fichiers de tes bibliothèques, et à ceux que tu enregistres toi-même
+(exports). Les tags et les pochettes sont écrits sur une copie, vérifiée avant de
+remplacer l'original. Kanade ne se connecte à rien, sauf aux Releases GitHub pour les
+mises à jour.
+
 ## Mises à jour
 
 Kanade cherche une nouvelle version sur les Releases GitHub du dépôt : au lancement, puis

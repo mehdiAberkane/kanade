@@ -4,6 +4,8 @@
 
 mod audio;
 mod background;
+#[cfg(test)]
+mod command_rules;
 mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
