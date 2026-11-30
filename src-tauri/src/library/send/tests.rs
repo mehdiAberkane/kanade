@@ -1,0 +1,397 @@
+use super::*;
+use crate::library::libraries::TooBroad;
+use crate::library::naming::DEFAULT_TEMPLATE;
+use crate::library::playlists::PlaylistEdit;
+use crate::library::scanner::Recorder;
+use crate::library::track::tests::{FIXTURES, tagged_copy};
+use crate::store;
+
+struct Setup {
+    root: PathBuf,
+    /// The folder music is sent to: a USB key.
+    key: PathBuf,
+    service: LibraryService,
+    /// Last: Windows removes no folder whose files the service has open.
+    _dir: tempfile::TempDir,
+}
+
+/// A library of the fixtures, each a track of « Test Album », scanned.
+fn setup() -> Setup {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let opened = store::open(&data, store::now_ms()).unwrap();
+    let service = LibraryService::new(
+        opened.index,
+        store::open_writer(&data).unwrap(),
+        Recorder::default(),
+        TooBroad::default(),
+    );
+    let root = dir.path().join("Musique");
+    fs::create_dir(&root).unwrap();
+    for (file, _) in FIXTURES {
+        tagged_copy(file, &root.join(file), &format!("Titre {file}"));
+    }
+    service.add(&root).unwrap();
+    service.wait_idle();
+    let key = dir.path().join("Clé");
+    fs::create_dir(&key).unwrap();
+    Setup {
+        root,
+        key,
+        service,
+        _dir: dir,
+    }
+}
+
+impl Setup {
+    fn ids(&self) -> Vec<TrackId> {
+        FIXTURES
+            .iter()
+            .map(|(file, _)| {
+                let path = paths::normalize_root(&self.root.join(file)).unwrap();
+                self.service
+                    .index()
+                    .track_by_path(path.to_str().unwrap())
+                    .unwrap()
+                    .unwrap()
+                    .id
+            })
+            .collect()
+    }
+
+    fn request(&self, ids: Vec<TrackId>) -> SendRequest {
+        SendRequest {
+            ids,
+            playlists: Vec::new(),
+            template: DEFAULT_TEMPLATE.to_owned(),
+        }
+    }
+
+    /// Every file under the key, relative to it.
+    fn on_key(&self) -> Vec<String> {
+        let mut found: Vec<String> = walkdir::WalkDir::new(&self.key)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_file())
+            .map(|e| {
+                e.path()
+                    .strip_prefix(&self.key)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        found.sort();
+        found
+    }
+}
+
+#[test]
+fn sends_the_files_named_by_the_template_then_skips_them_the_next_time() {
+    let s = setup();
+    let ids = s.ids();
+    let preview = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    assert_eq!(preview.copy_files, FIXTURES.len());
+    assert_eq!((preview.there, preview.playlists.len()), (0, 0));
+    assert!(preview.free.is_some_and(|f| f > 0));
+    // « Various Artists » as the album artist (tagged_copy), track 3 of
+    // disc 2.
+    assert_eq!(
+        preview.items[0].to,
+        r"Artistes divers\2021 - Test Album\2-03 - Titre tone.mp3.mp3"
+    );
+    assert_eq!(
+        preview.copy_bytes,
+        preview.items.iter().map(|i| i.size).sum::<u64>()
+    );
+
+    let mut heard = Vec::new();
+    let report = s
+        .service
+        .send(&s.request(ids.clone()), &s.key, |p| heard.push(p))
+        .unwrap();
+    assert_eq!((report.copied, report.there), (FIXTURES.len(), 0));
+    assert!(report.left.is_empty() && !report.cancelled && report.stopped.is_none());
+    assert_eq!(
+        heard.last(),
+        Some(&SendProgress {
+            done: FIXTURES.len(),
+            total: FIXTURES.len()
+        })
+    );
+    // The same bytes and the same date as the originals; nothing of
+    // Kanade's left beside them.
+    for item in &preview.items {
+        let copy = s.key.join(&item.to);
+        let original = s
+            .service
+            .index()
+            .track(item.id)
+            .unwrap()
+            .unwrap()
+            .track
+            .path;
+        assert_eq!(fs::read(&copy).unwrap(), fs::read(&original).unwrap());
+        assert_eq!(
+            FileStamp::of(&fs::metadata(&copy).unwrap()),
+            FileStamp::of(&fs::metadata(&original).unwrap())
+        );
+    }
+    assert!(s.on_key().iter().all(|f| !f.ends_with(".kanade-send")));
+    assert_eq!(s.service.send_template().unwrap(), DEFAULT_TEMPLATE);
+
+    // Sent again: everything is there already.
+    let again = s.service.send(&s.request(ids), &s.key, |_| {}).unwrap();
+    assert_eq!((again.copied, again.there), (0, FIXTURES.len()));
+}
+
+#[test]
+fn writes_the_playlists_at_the_root_with_relative_paths() {
+    let s = setup();
+    let ids = s.ids();
+    let made = s
+        .service
+        .edit_playlists(PlaylistEdit::Create {
+            name: "Soir: calme".to_owned(),
+            folder: None,
+            tracks: vec![ids[1], ids[0]],
+        })
+        .unwrap();
+    let list = made.playlists.playlists[0].id;
+    let request = SendRequest {
+        ids: Vec::new(),
+        playlists: vec![list],
+        template: DEFAULT_TEMPLATE.to_owned(),
+    };
+    let preview = s.service.send_preview(&request, &s.key).unwrap();
+    assert_eq!(preview.playlists, ["Soir_ calme.m3u8"]);
+    assert_eq!(preview.copy_files, 2);
+
+    let report = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!(report.playlists, ["Soir_ calme.m3u8"]);
+    let text = fs::read_to_string(s.key.join("Soir_ calme.m3u8")).unwrap();
+    let read = m3u::read(&text, &s.key);
+    let paths: Vec<PathBuf> = read
+        .entries
+        .iter()
+        .map(|e| PathBuf::from(&e.path))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            s.key.join(&preview.items[0].to),
+            s.key.join(&preview.items[1].to)
+        ]
+    );
+    assert!(text.contains(r"Artistes divers\2021 - Test Album\"));
+    assert!(!text.contains(&*s.key.to_string_lossy()));
+
+    // The same again: the file stays. Another file of that name: left.
+    let again = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!(again.playlists, ["Soir_ calme.m3u8"]);
+    fs::write(s.key.join("Soir_ calme.m3u8"), "#EXTM3U\r\nautre.mp3\r\n").unwrap();
+    let taken = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!(taken.playlists_taken, ["Soir_ calme.m3u8"]);
+    // A folder in its place: the sending says it could not write.
+    fs::remove_file(s.key.join("Soir_ calme.m3u8")).unwrap();
+    fs::create_dir(s.key.join("Soir_ calme.m3u8")).unwrap();
+    assert!(matches!(
+        s.service.send(&request, &s.key, |_| {}),
+        Err(LibraryError::Io { .. })
+    ));
+}
+
+#[test]
+fn leaves_another_file_two_tracks_to_one_name_and_a_track_gone() {
+    let s = setup();
+    let ids = s.ids();
+    // The MP3's place taken by another file.
+    let first = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    let taken = s.key.join(&first.items[0].to);
+    fs::create_dir_all(taken.parent().unwrap()).unwrap();
+    fs::write(&taken, b"un autre fichier").unwrap();
+    // A second MP3 tagged as the first: the same name.
+    tagged_copy("tone.mp3", &s.root.join("copie.mp3"), "Titre tone.mp3");
+    // The WAV gone.
+    fs::remove_file(s.root.join("tone.wav")).unwrap();
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.scan(library, false).unwrap();
+    s.service.wait_idle();
+    let copy = {
+        let path = paths::normalize_root(&s.root.join("copie.mp3")).unwrap();
+        s.service
+            .index()
+            .track_by_path(path.to_str().unwrap())
+            .unwrap()
+            .unwrap()
+            .id
+    };
+    let mut asked = ids.clone();
+    asked.push(copy);
+    // An unknown id is no track: left out.
+    asked.push(TrackId(999));
+
+    let report = s.service.send(&s.request(asked), &s.key, |_| {}).unwrap();
+    let wav = ids[FIXTURES.iter().position(|(f, _)| *f == "tone.wav").unwrap()];
+    let left: Vec<(TrackId, SendFailure)> = report
+        .left
+        .iter()
+        .map(|l| (l.id, l.failure.clone()))
+        .collect();
+    assert_eq!(
+        left,
+        [
+            (ids[0], SendFailure::Taken),
+            (wav, SendFailure::Gone),
+            (copy, SendFailure::Twice),
+        ]
+    );
+    assert_eq!(report.copied, FIXTURES.len() - 2);
+    assert_eq!(fs::read(&taken).unwrap(), b"un autre fichier");
+}
+
+#[test]
+fn stops_when_asked_or_when_the_key_is_gone() {
+    let s = setup();
+    let ids = s.ids();
+    let stopped = s
+        .service
+        .send(&s.request(ids.clone()), &s.key, |p| {
+            if p.done == 0 {
+                assert_eq!(
+                    s.service.send(&s.request(Vec::new()), &s.key, |_| {}),
+                    Err(LibraryError::SendBusy)
+                );
+                s.service.cancel_send();
+            }
+        })
+        .unwrap();
+    assert!(stopped.cancelled);
+    assert_eq!(stopped.copied, 0);
+    assert!(s.on_key().is_empty());
+
+    // The key unplugged: the sending stops at once, and says it.
+    fs::remove_dir(&s.key).unwrap();
+    let unplugged = s.service.send(&s.request(ids), &s.key, |_| {}).unwrap();
+    assert_eq!(unplugged.stopped, Some(SendStop::Unplugged));
+    assert_eq!(unplugged.copied, 0);
+}
+
+#[test]
+fn tells_a_full_or_protected_key_from_a_file_too_big() {
+    let dir = tempfile::tempdir().unwrap();
+    let error = |kind: io::ErrorKind| io::Error::from(kind);
+    assert_eq!(
+        classify(&error(io::ErrorKind::StorageFull), dir.path()),
+        Err(SendStop::Full)
+    );
+    assert_eq!(
+        classify(&io::Error::from_raw_os_error(19), dir.path()),
+        Err(SendStop::Protected)
+    );
+    assert_eq!(
+        classify(&error(io::ErrorKind::PermissionDenied), dir.path()),
+        Err(SendStop::Protected)
+    );
+    assert_eq!(
+        classify(&io::Error::from_raw_os_error(223), dir.path()),
+        Ok(SendFailure::TooBig)
+    );
+    assert_eq!(
+        classify(&error(io::ErrorKind::AlreadyExists), dir.path()),
+        Ok(SendFailure::Taken)
+    );
+    assert!(matches!(
+        classify(&io::Error::other("bruit"), dir.path()),
+        Ok(SendFailure::Failed { .. })
+    ));
+    assert_eq!(
+        classify(&io::Error::other("bruit"), &dir.path().join("absent")),
+        Err(SendStop::Unplugged)
+    );
+    assert_eq!(failure_of(ItemState::Online), SendFailure::Online);
+}
+
+#[test]
+fn a_copy_that_fails_leaves_nothing_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    // The source is gone: no file, no temporary one, no empty one.
+    let to = dir.path().join("a").join("b.mp3");
+    assert!(copy_one(&dir.path().join("absent.mp3"), &to).is_err());
+    assert!(!to.exists());
+    assert_eq!(fs::read_dir(dir.path().join("a")).unwrap().count(), 0);
+}
+
+/// A file there with the same bytes but another date is the same file; the
+/// same size with other bytes is another; a source another program holds
+/// is left, the others sent.
+#[test]
+fn compares_the_bytes_when_the_dates_differ_and_leaves_a_file_held_elsewhere() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let s = setup();
+    let ids = s.ids();
+    let sent = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    s.service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800);
+    // The first copy: same bytes, another date.
+    let same = s.key.join(&sent.items[0].to);
+    fs::File::options()
+        .write(true)
+        .open(&same)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    // The second: same size, other bytes, another date.
+    let other = s.key.join(&sent.items[1].to);
+    let mut bytes = fs::read(&other).unwrap();
+    bytes[0] ^= 0xFF;
+    fs::write(&other, &bytes).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&other)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let again = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    assert_eq!(
+        [again.items[0].state, again.items[1].state],
+        [ItemState::There, ItemState::Taken]
+    );
+
+    // A third copy gone from the key, its source held by another program.
+    fs::remove_file(s.key.join(&sent.items[2].to)).unwrap();
+    let source = s.service.index().track(ids[2]).unwrap().unwrap().track.path;
+    let _held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&source)
+        .unwrap();
+    let report = s
+        .service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    assert!(matches!(
+        report
+            .left
+            .iter()
+            .find(|l| l.id == ids[2])
+            .map(|l| &l.failure),
+        Some(SendFailure::Failed { .. })
+    ));
+    assert!(!s.key.join(&sent.items[2].to).exists());
+}

@@ -125,6 +125,7 @@ pub fn run() {
                 cache.join("cache").join("cover-undo"),
             ));
             app.manage(commands::StagedCover::default());
+            app.manage(commands::SendFolder::default());
             // The covers of tracks gone or changed, off the main thread.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -203,6 +204,11 @@ pub fn run() {
             commands::duplicates_trash,
             commands::duplicates_last,
             commands::duplicates_undo,
+            commands::send_folder,
+            commands::send_state,
+            commands::send_preview,
+            commands::send_start,
+            commands::send_cancel,
             commands::health_ignored_get,
             commands::health_ignored_set,
             commands::tracks_without_folder_cover,

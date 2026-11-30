@@ -29,6 +29,7 @@ use crate::library::marks;
 use crate::library::paths as library_paths;
 use crate::library::playback::PlayerChoice;
 use crate::library::playlists::{self as lists, EditOutcome, Imported, PlaylistEdit, PlaylistId};
+use crate::library::send::{SendPreview, SendReport, SendRequest};
 use crate::library::tag_changes::TagReport;
 use crate::library::tag_journal::TagChange;
 use crate::library::tag_write::{TagEdit, TagField};
@@ -55,6 +56,43 @@ pub struct Playlists(pub PathBuf);
 /// Where the covers a change replaced are kept to undo it
 /// (`cache\cover-undo`, KAN-33).
 pub struct CoverJournal(pub PathBuf);
+
+/// The folder chosen to send music to (KAN-34), in a dialog of the Rust
+/// side: the interface never gives it.
+#[derive(Default)]
+pub struct SendFolder(pub std::sync::Mutex<Option<PathBuf>>);
+
+impl SendFolder {
+    fn get(&self) -> Result<PathBuf, LibraryError> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+            .ok_or(LibraryError::NoSendFolder)
+    }
+
+    fn set(&self, folder: PathBuf) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(folder);
+    }
+}
+
+/// The folder chosen to send to, as the interface shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SendTarget {
+    pub folder: String,
+    /// Free space there, when Windows tells it.
+    pub free: Option<u64>,
+}
+
+/// The templates to name the files sent, and the one used last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SendState {
+    pub template: String,
+    pub templates: Vec<String>,
+}
 
 /// The image dropped on the window or pasted, made into a cover, until the
 /// cover window uses it (KAN-33). Never a path: the bytes, made anew.
@@ -120,6 +158,8 @@ const TAGS_PROGRESS: &str = "tags-progress";
 const TIDY_PROGRESS: &str = "tidy-progress";
 /// Where a change of covers stands (KAN-33), a few times a second.
 const COVERS_PROGRESS: &str = "covers-progress";
+/// Where a sending to a folder stands (KAN-34).
+const SEND_PROGRESS: &str = "send-progress";
 /// An image dropped on the window, made into a cover (or why not).
 const COVER_DROPPED: &str = "cover-dropped";
 /// The built-in player's track, queue or settings changed (KAN-8).
@@ -1482,6 +1522,86 @@ pub fn tidy_preview(
     libraries: State<'_, Libraries>,
 ) -> Result<TidyPreview, LibraryError> {
     libraries.get()?.tidy_preview(&ids, &template)
+}
+
+/// The folder to send music to, chosen in Windows' dialog; None when it is
+/// closed. A library's folder, or one holding a library, is refused.
+fn choose_send_folder(
+    libraries: &Libraries,
+    dialogs: &impl Dialogs,
+    chosen: &SendFolder,
+) -> Result<Option<SendTarget>, LibraryError> {
+    let Some(picked) = dialogs.pick_folder("Envoyer la musique vers…") else {
+        return Ok(None);
+    };
+    // The form the libraries' folders are kept in (real case, long names),
+    // to compare them: a short name (RUNNER~1) would not match.
+    let folder = library_paths::normalize_root(&picked).unwrap_or(picked);
+    let text = folder.to_string_lossy().into_owned();
+    for view in libraries.get()?.list()? {
+        let root = &view.library.root;
+        if library_paths::is_under(&text, root) || library_paths::is_under(root, &text) {
+            return Err(LibraryError::SendIntoLibrary {
+                name: view.library.name,
+            });
+        }
+    }
+    chosen.set(folder.clone());
+    Ok(Some(SendTarget {
+        free: fs4::available_space(library_paths::for_io(&folder)).ok(),
+        folder: text,
+    }))
+}
+
+#[tauri::command(async)]
+pub fn send_folder<R: Runtime>(
+    window: WebviewWindow<R>,
+    libraries: State<'_, Libraries>,
+    chosen: State<'_, SendFolder>,
+) -> Result<Option<SendTarget>, LibraryError> {
+    choose_send_folder(&libraries, &WindowDialogs(window), &chosen)
+}
+
+#[tauri::command(async)]
+pub fn send_state(libraries: State<'_, Libraries>) -> Result<SendState, LibraryError> {
+    Ok(SendState {
+        template: libraries.get()?.send_template()?,
+        templates: crate::library::naming::TEMPLATES
+            .iter()
+            .map(|t| (*t).to_owned())
+            .collect(),
+    })
+}
+
+/// What sending `request` to the folder chosen would do.
+#[tauri::command(async)]
+pub fn send_preview(
+    request: SendRequest,
+    libraries: State<'_, Libraries>,
+    chosen: State<'_, SendFolder>,
+) -> Result<SendPreview, LibraryError> {
+    libraries.get()?.send_preview(&request, &chosen.get()?)
+}
+
+/// Sends `request` to the folder chosen; its progress comes as
+/// `send-progress`.
+#[tauri::command(async)]
+pub fn send_start<R: Runtime>(
+    request: SendRequest,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    chosen: State<'_, SendFolder>,
+) -> Result<SendReport, LibraryError> {
+    libraries.get()?.send(&request, &chosen.get()?, |progress| {
+        let _ = app.emit(SEND_PROGRESS, progress);
+    })
+}
+
+/// Stops the sending after the file it is copying.
+#[tauri::command(async)]
+pub fn send_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
+    libraries.get()?.cancel_send();
+    Ok(())
 }
 
 /// Tidies the files of `ids` with `template`, the plan made again here;
@@ -2907,6 +3027,85 @@ mod tests {
         assert_eq!(
             invoke(&webview, "cover_stage", serde_json::json!({})).unwrap_err(),
             serde_json::json!({ "code": "not_a_cover" })
+        );
+    }
+
+    /// The folder to send to (KAN-34) comes from the dialog; a library's
+    /// folder, or one holding a library, is refused; a closed dialog gives
+    /// none. Then the sending goes through Tauri.
+    #[test]
+    fn music_is_sent_to_a_folder_chosen_in_the_dialog() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music.clone()))).unwrap();
+        libraries.get().unwrap().wait_idle();
+        let chosen = SendFolder::default();
+        assert_eq!(
+            choose_send_folder(&libraries, &Answer(None), &chosen),
+            Ok(None)
+        );
+        // Given as the dialog may give them: on GitHub's runners the temp
+        // folder has a short name (RUNNER~1), the library its long one.
+        fs::create_dir(music.join("Sous")).unwrap();
+        for refused in [music.join("Sous"), dir.path().to_path_buf()] {
+            assert!(matches!(
+                choose_send_folder(&libraries, &Answer(Some(refused)), &chosen),
+                Err(LibraryError::SendIntoLibrary { .. })
+            ));
+        }
+        assert_eq!(chosen.get(), Err(LibraryError::NoSendFolder));
+        let key = tempfile::tempdir().unwrap();
+        let target =
+            choose_send_folder(&libraries, &Answer(Some(key.path().to_path_buf())), &chosen)
+                .unwrap()
+                .unwrap();
+        assert_eq!(
+            target.folder,
+            library_paths::normalize_root(key.path())
+                .unwrap()
+                .to_string_lossy()
+        );
+        assert!(target.free.is_some());
+
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                send_state,
+                send_preview,
+                send_start,
+                send_cancel
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (told, heard) = mpsc::channel();
+        app.listen_any(SEND_PROGRESS, move |event| {
+            let _ = told.send(event.payload().to_owned());
+        });
+        let id = libraries.get().unwrap().tracks().unwrap()[0].0;
+        app.manage(libraries);
+        app.manage(chosen);
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let state = invoke(&webview, "send_state", serde_json::json!({})).unwrap();
+        assert_eq!(state["templates"].as_array().unwrap().len(), 3);
+        let request = serde_json::json!({
+            "request": { "ids": [id], "template": state["template"] }
+        });
+        let preview = invoke(&webview, "send_preview", request.clone()).unwrap();
+        assert_eq!(preview["copyFiles"], 1);
+        let report = invoke(&webview, "send_start", request).unwrap();
+        assert_eq!(report["copied"], 1);
+        assert!(heard.recv_timeout(Duration::from_secs(10)).is_ok());
+        assert_eq!(
+            invoke(&webview, "send_cancel", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
         );
     }
 

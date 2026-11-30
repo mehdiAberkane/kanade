@@ -109,6 +109,9 @@ export type LibraryError =
   | { code: "no_cover_change" }
   | { code: "trash_busy" }
   | { code: "no_trash_change" }
+  | { code: "send_busy" }
+  | { code: "no_send_folder" }
+  | { code: "send_into_library"; name: string }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
@@ -287,6 +290,12 @@ export function errorText(error: unknown): string {
       return "Des fichiers partent déjà à la corbeille : attends la fin.";
     case "no_trash_change":
       return "Aucune mise à la corbeille à annuler.";
+    case "send_busy":
+      return "De la musique est déjà en cours d'envoi : attends la fin, ou arrête-la.";
+    case "no_send_folder":
+      return "Choisis d'abord le dossier où envoyer la musique.";
+    case "send_into_library":
+      return `Ce dossier fait partie de la bibliothèque « ${error.name} » : choisis-en un autre (une clé, une carte, un dossier à part).`;
     case "no_cover_change":
       return "Aucune modification des pochettes à annuler.";
     case "not_in_library":

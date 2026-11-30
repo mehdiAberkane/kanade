@@ -4,6 +4,7 @@ import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from 
 import { errorText } from "../lib/libraries";
 import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
+import { useSending } from "../lib/useSend";
 import { Cover } from "./AlbumGrid";
 import { AddToPlaylist } from "./PlaylistChooser";
 
@@ -33,6 +34,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   const back = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState<string | null>(null);
   const covers = useCoverEditing();
+  const sending = useSending();
   const missing = missingTracks(album);
   const discs = [...new Set(album.tracks.map((t) => t.disc))];
   const title = album.title || NO_ALBUM;
@@ -103,6 +105,21 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
                 }}
               >
                 Pochette…
+              </button>
+            )}
+            {sending && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  sending.open({
+                    tracks: album.tracks.map((t) => t.track),
+                    playlists: [],
+                    title,
+                  });
+                }}
+              >
+                Envoyer vers un dossier…
               </button>
             )}
             <button type="button" className="btn" onClick={() => void reveal()}>

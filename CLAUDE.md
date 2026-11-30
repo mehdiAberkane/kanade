@@ -542,7 +542,25 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Annuler le dernier rangement » remet tout, même après une relance, sauf un
     fichier déplacé depuis ou dont l'ancien nom est pris. Tags et rangement : un seul
     à la fois (`file_job.rs`).
-  - Copier en rangeant vers un autre dossier ou un appareil : KAN-56.
+  - Copier en rangeant vers un autre dossier ou un appareil : KAN-34, ci-dessous.
+- Envoyer vers un dossier (KAN-34, `library/send.rs`, `src/lib/send.ts`, `SendDialog.tsx`) :
+  « Envoyer vers un dossier… » d'un morceau ou d'une sélection, d'un album, d'un artiste,
+  d'une liste.
+  - Le dossier vient du sélecteur ouvert côté Rust et reste côté Rust (`SendFolder`).
+    Celui d'une bibliothèque, ou qui en contient une, est refusé.
+  - Noms donnés par les modèles du rangement (KAN-29). Le dernier utilisé est gardé à
+    part (`send_template`), sinon celui du rangement.
+  - Rien n'est écrasé :
+    - un fichier déjà là est sauté s'il est le même (même taille et même date à 2 s
+      près, sinon mêmes octets) ;
+    - sinon il est signalé, comme deux morceaux vers un même nom.
+  - Chaque copie s'écrit à côté de son nom (`.kanade-send`), est relue et comparée
+    (FNV-1a), puis prend son nom, tenu entre-temps par un fichier vide de Kanade.
+  - Arrêt, reprise (ce qui est là est sauté), clé débranchée, disque plein ou protégé :
+    arrêt propre et bilan. Fichier de plus de 4 Go sur FAT32 : laissé.
+  - Listes en M3U8 à la racine, chemins relatifs, jamais par-dessus une autre liste.
+  - Place libre lue par la crate `fs4`.
+  - Synchronisation, MTP et conversion : KAN-60, KAN-61, KAN-62.
 - Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant

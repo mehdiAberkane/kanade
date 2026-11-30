@@ -107,9 +107,9 @@ fn is_disc_folder(name: &str) -> bool {
 
 /// An album's key, to know whether it has several discs: its artist, title
 /// and year, without case.
-type AlbumKey = (String, String, Option<u32>);
+pub(super) type AlbumKey = (String, String, Option<u32>);
 
-fn album_key(t: &IndexedTrack) -> AlbumKey {
+pub(super) fn album_key(t: &IndexedTrack) -> AlbumKey {
     let fold = |v: &Option<String>| v.as_deref().unwrap_or("").trim().to_lowercase();
     let artist = match fold(&t.track.album_artist) {
         a if a.is_empty() => fold(&t.track.artist),
