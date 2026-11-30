@@ -24,6 +24,7 @@ pub mod playback;
 pub mod playlists;
 pub mod scan;
 pub mod scanner;
+pub mod send;
 pub mod service;
 pub mod tag_changes;
 pub mod tag_journal;

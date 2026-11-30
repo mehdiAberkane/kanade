@@ -100,7 +100,7 @@ pub struct TidyState {
     pub last: Option<TidyChange>,
 }
 
-fn template(text: &str) -> Result<Template, LibraryError> {
+pub(super) fn template(text: &str) -> Result<Template, LibraryError> {
     Template::parse(text).map_err(|problem| LibraryError::InvalidTemplate { problem })
 }
 

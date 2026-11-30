@@ -235,6 +235,15 @@ pub enum LibraryError {
     TrashBusy,
     /// No sending to the recycle bin is left to undo.
     NoTrashChange,
+    /// Music is already being sent to a folder (KAN-34).
+    SendBusy,
+    /// No folder was chosen to send the music to.
+    NoSendFolder,
+    /// The folder chosen to send to is a library's, or holds one: its files
+    /// would come back as duplicates.
+    SendIntoLibrary {
+        name: String,
+    },
     /// A file could not be written (the export of the errors).
     Io {
         message: String,
@@ -286,6 +295,9 @@ impl fmt::Display for LibraryError {
             Self::CoversBusy => f.write_str("covers are already being written"),
             Self::TrashBusy => f.write_str("files are already being sent to the recycle bin"),
             Self::NoTrashChange => f.write_str("no sending to the recycle bin to undo"),
+            Self::SendBusy => f.write_str("music is already being sent to a folder"),
+            Self::NoSendFolder => f.write_str("no folder chosen to send to"),
+            Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),
             Self::Io { message } => write!(f, "file error: {message}"),
             Self::Database { message } => write!(f, "library database error: {message}"),

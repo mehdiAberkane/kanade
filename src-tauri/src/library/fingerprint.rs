@@ -34,14 +34,18 @@ pub struct Print(pub i64);
 
 /// FNV-1a over 64 bits: stable from one version of Kanade to the next,
 /// unlike the hashers of the standard library.
-struct Fnv(u64);
+pub(super) struct Fnv(u64);
 
 impl Fnv {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self(0xcbf2_9ce4_8422_2325)
     }
 
-    fn eat(&mut self, bytes: &[u8]) {
+    pub(super) fn finish(&self) -> u64 {
+        self.0
+    }
+
+    pub(super) fn eat(&mut self, bytes: &[u8]) {
         for byte in bytes {
             self.0 ^= u64::from(*byte);
             self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
