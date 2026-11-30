@@ -451,3 +451,46 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   expect(existsSync(join(libraryPath, "Artiste inconnu"))).toBe(false);
   expect(await path()).toBe(before);
 });
+
+/** The playlists as the Rust side keeps them: name and track ids. */
+function playlists() {
+  return kanade.run(
+    `return window.__TAURI_INTERNALS__.invoke("playlists_get").then((all) =>
+      all.playlists.map((p) => ({ name: p.name, tracks: p.tracks.map(String) })),
+    );`,
+  );
+}
+
+// KAN-31: a track added to a new playlist from its menu is held by its id:
+// the « Listes » page shows it, and the playlist comes back after a restart,
+// from the database.
+it("adds a track to a new playlist from its menu, and keeps it after a restart", async () => {
+  await launch();
+  await listed();
+  const id = await menuOnFirstRow();
+  await kanade.click(`//button[normalize-space()="Ajouter à une liste…"]`);
+  await clickOnceShown("Nouvelle liste…");
+  await kanade.type(`//form[contains(@class, "name-form")]//input`, "Soirée de test");
+  await kanade.click(`//button[normalize-space()="Créer"]`);
+  const made = [{ name: "Soirée de test", tracks: [id] }];
+  let seen = [];
+  await waitFor(
+    async () => {
+      seen = await playlists();
+      return JSON.stringify(seen) === JSON.stringify(made);
+    },
+    () => `the new playlist kept, got ${JSON.stringify(seen)}`,
+  );
+
+  await kanade.click(`//button[normalize-space()="Listes"]`);
+  await waitFor(
+    async () => (await rows()).length === 1,
+    "the playlist's track on the « Listes » page",
+  );
+
+  await kanade.quit();
+  await launch();
+  expect(await playlists()).toEqual(made);
+  await kanade.click(`//button[normalize-space()="Listes"]`);
+  await waitFor(async () => (await rows()).length === 1, "the playlist's track after the restart");
+});
