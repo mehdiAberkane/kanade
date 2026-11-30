@@ -31,12 +31,13 @@ pub const UNKNOWN_ARTIST: &str = "Artiste inconnu";
 pub const UNKNOWN_ALBUM: &str = "Album inconnu";
 pub const VARIOUS_ARTISTS: &str = "Artistes divers";
 
-/// The longest folder or file name made, in characters (Windows takes 255;
-/// a path of several of them must stay usable by other programs).
-pub const MAX_NAME_CHARS: usize = 120;
+/// The longest folder or file name made, in units of UTF-16 as Windows
+/// counts them, where an emoji counts two (Windows takes 255; a path of
+/// several of them must stay usable by other programs).
+pub const MAX_NAME_UNITS: usize = 120;
 
-/// The longest path made under the library's folder, in characters.
-pub const MAX_RELATIVE_CHARS: usize = 200;
+/// The longest path made under the library's folder, in units of UTF-16.
+pub const MAX_RELATIVE_UNITS: usize = 200;
 
 /// The names that mean « several artists », as the interface groups them
 /// (src/lib/artists.ts): « Artistes divers ».
@@ -301,7 +302,7 @@ pub fn relative_path(template: &Template, values: &Values<'_>, extension: &str) 
             if i == last {
                 file_name(&filled, extension)
             } else {
-                clean_name(&filled, MAX_NAME_CHARS)
+                clean_name(&filled, MAX_NAME_UNITS)
             }
         })
         .collect();
@@ -311,7 +312,7 @@ pub fn relative_path(template: &Template, values: &Values<'_>, extension: &str) 
 
 /// A file's name: its stem cleaned and bounded, its extension kept.
 fn file_name(stem: &str, extension: &str) -> String {
-    let room = MAX_NAME_CHARS.saturating_sub(extension.chars().count() + 1);
+    let room = MAX_NAME_UNITS.saturating_sub(units(extension) + 1);
     let stem = clean_name(stem, room);
     if extension.is_empty() {
         stem
@@ -320,9 +321,27 @@ fn file_name(stem: &str, extension: &str) -> String {
     }
 }
 
+/// A text's length as Windows counts it: in units of UTF-16, where an emoji
+/// counts two.
+fn units(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// The start of `text` that holds in `max` units of UTF-16, cut where a
+/// character ends.
+fn take_units(text: &str, max: usize) -> String {
+    let mut used = 0;
+    text.chars()
+        .take_while(|c| {
+            used += c.len_utf16();
+            used <= max
+        })
+        .collect()
+}
+
 /// A name Windows takes: its forbidden characters replaced, no dot nor
-/// space at its end, not a device's name, at most `max` characters, never
-/// empty (nor `.` or `..`).
+/// space at its end, not a device's name, at most `max` units of UTF-16,
+/// never empty (nor `.` or `..`).
 pub fn clean_name(text: &str, max: usize) -> String {
     let replaced: String = text
         .chars()
@@ -332,7 +351,7 @@ pub fn clean_name(text: &str, max: usize) -> String {
             c => c,
         })
         .collect();
-    let mut name: String = replaced.trim().chars().take(max).collect();
+    let mut name = take_units(replaced.trim(), max);
     while name.ends_with(['.', ' ']) {
         name.pop();
     }
@@ -348,29 +367,28 @@ pub fn clean_name(text: &str, max: usize) -> String {
 }
 
 /// Folders shortened, deepest first, until the whole path fits
-/// `MAX_RELATIVE_CHARS`; the file's name is kept as long as it can be.
+/// `MAX_RELATIVE_UNITS`; the file's name is kept as long as it can be.
 fn shorten(names: &mut [String], extension: &str) {
     let total = |names: &[String]| {
-        names.iter().map(|n| n.chars().count()).sum::<usize>() + names.len().saturating_sub(1)
+        names.iter().map(|n| units(n)).sum::<usize>() + names.len().saturating_sub(1)
     };
     let file = names.len() - 1;
     // Folders first, then the file's name, down to a few characters each.
     let order: Vec<usize> = (0..file).rev().chain(std::iter::once(file)).collect();
     for i in order {
-        let over = total(names).saturating_sub(MAX_RELATIVE_CHARS);
+        let over = total(names).saturating_sub(MAX_RELATIVE_UNITS);
         if over == 0 {
             return;
         }
-        let len = names[i].chars().count();
-        let keep = len.saturating_sub(over).max(8);
+        let keep = units(&names[i]).saturating_sub(over).max(8);
         if i == file {
-            let stem_len = keep.saturating_sub(extension.chars().count() + 1).max(1);
+            let stem_len = keep.saturating_sub(units(extension) + 1).max(2);
             let stem = names[i]
                 .strip_suffix(&format!(".{extension}"))
                 .unwrap_or(&names[i]);
-            names[i] = file_name(&stem.chars().take(stem_len).collect::<String>(), extension);
+            names[i] = file_name(&take_units(stem, stem_len), extension);
         } else {
-            names[i] = clean_name(&names[i].chars().take(keep).collect::<String>(), keep);
+            names[i] = clean_name(&names[i], keep);
         }
     }
 }
@@ -539,6 +557,37 @@ mod tests {
     }
 
     #[test]
+    fn counts_emojis_as_windows_does() {
+        // One character for Rust, two units of UTF-16 for Windows.
+        let sax = "🎷".repeat(300);
+        let t = track(&[
+            ("title", &sax),
+            ("artist", &sax),
+            ("album", &sax),
+            ("track", "3"),
+        ]);
+        let template = Template::parse(DEFAULT_TEMPLATE).unwrap();
+        let names = relative_path(
+            &template,
+            &Values {
+                track: &t,
+                several_discs: false,
+            },
+            "flac",
+        );
+        assert!(units(&names.join(r"\")) <= MAX_RELATIVE_UNITS);
+        assert!(names.iter().all(|n| units(n) <= MAX_NAME_UNITS));
+        assert!(names[2].starts_with("03 - 🎷"), "{}", names[2]);
+        assert!(names[2].ends_with("🎷.flac"), "{}", names[2]);
+
+        // Emojis of several characters, joined or paired, kept whole.
+        assert_eq!(clean_name("👨‍👩‍👧 🇫🇷 Été ☕", 50), "👨‍👩‍👧 🇫🇷 Été ☕");
+        // Cut where a character ends: 9 units hold four saxophones.
+        assert_eq!(clean_name(&sax, 9), "🎷".repeat(4));
+        assert_eq!(clean_name(&format!("ab{sax}"), 3), "ab");
+    }
+
+    #[test]
     fn keeps_long_paths_short_enough() {
         let long = "Très long titre ".repeat(30);
         let t = track(&[
@@ -558,11 +607,15 @@ mod tests {
         );
         let path = names.join(r"\");
         assert!(
-            path.chars().count() <= MAX_RELATIVE_CHARS,
+            path.encode_utf16().count() <= MAX_RELATIVE_UNITS,
             "{}",
-            path.chars().count()
+            path.encode_utf16().count()
         );
-        assert!(names.iter().all(|n| n.chars().count() <= MAX_NAME_CHARS));
+        assert!(
+            names
+                .iter()
+                .all(|n| n.encode_utf16().count() <= MAX_NAME_UNITS)
+        );
         assert!(names[2].starts_with("03 - Très long titre"), "{}", names[2]);
         assert!(names[2].ends_with(".flac"));
         assert!(names.iter().all(|n| !n.ends_with(' ') && !n.ends_with('.')));
