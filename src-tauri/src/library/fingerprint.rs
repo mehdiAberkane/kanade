@@ -57,6 +57,20 @@ pub(super) fn fnv1a(bytes: &[u8]) -> u64 {
     fnv.0
 }
 
+/// FNV-1a of everything `reader` gives, read in blocks (a whole file:
+/// the duplicates of KAN-9).
+pub(super) fn fnv1a_of(mut reader: impl std::io::Read) -> std::io::Result<u64> {
+    let mut fnv = Fnv::new();
+    let mut block = vec![0_u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut block)?;
+        if n == 0 {
+            return Ok(fnv.0);
+        }
+        fnv.eat(&block[..n]);
+    }
+}
+
 /// The print of the file at `path`; none when its sound cannot be decoded
 /// (a format Symphonia does not read, a damaged file, a hostile one).
 pub fn print(path: &Path) -> Option<Print> {

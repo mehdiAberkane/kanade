@@ -14,6 +14,7 @@ import {
   watchScenario,
   type MockLibraries,
 } from "./mockLibraries";
+import type { Found, TrashReport } from "../lib/duplicates";
 import type { LibraryView } from "../lib/libraries";
 import type { Players } from "../lib/player";
 import type { TrackRow } from "../lib/tracks";
@@ -426,5 +427,24 @@ describe("installMockBackend", () => {
       checkUpdates: true,
       groupFeaturing: true,
     });
+  });
+});
+
+describe("the fake duplicates of the sample libraries", () => {
+  it("finds the sample copies, sends one to the bin with its marks, and undoes it", async () => {
+    setup();
+    const found = await invoke<Found>("duplicates_find");
+    expect(found.groups.some((g) => g.kind === "sound")).toBe(true);
+    const identical = found.groups.find((g) => g.kind === "identical");
+    const [keep, copy] = identical?.ids ?? [];
+    await invoke("tracks_mark", { ids: [copy], favorite: true, rating: null });
+    const report = await invoke<TrashReport>("duplicates_trash", {
+      groups: [{ keep, trash: [copy] }],
+    });
+    expect(report.trashed).toBe(1);
+    const rows = await invoke<TrackRow[]>("tracks_list");
+    expect(rows.find((r) => r[0] === keep)?.[21]).toBe(true);
+    expect(rows.find((r) => r[0] === copy)?.[2]).toBe(2);
+    expect(await invoke("duplicates_undo")).toEqual({ restored: 1, missing: 0 });
   });
 });

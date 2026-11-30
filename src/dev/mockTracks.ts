@@ -202,5 +202,43 @@ export function mockTracks(
       ]);
     }
   }
+  // A few duplicates (KAN-9), each made from the track before it without
+  // drawing, so the other values stay: a file copied, an MP3 made from a
+  // FLAC, a copy retagged.
+  for (let i = 1; i < rows.length; i++) {
+    if (i % 2003 === 2002) rows[i] = copyOf(rows[i - 1], rows[i][0], " (1)", "");
+    else if (i % 4001 === 4000) rows[i] = copyOf(rows[i - 1], rows[i][0], " (copie)", " (copie)");
+    else if (i % 3001 === 3000) rows[i] = mp3Of(rows[i - 1], rows[i][0]);
+  }
   return rows;
+}
+
+/** A copy of `row` as track `id`, its file name marked with `suffix`, its title with `retag`. */
+function copyOf(row: TrackRow, id: number, suffix: string, retag: string): TrackRow {
+  const copy: TrackRow = [...row];
+  copy[0] = id;
+  copy[4] = row[4].replace(/(\.\w+)$/, `${suffix}$1`);
+  copy[5] = `${row[5]}${retag}`;
+  // A retagged copy is a few bytes longer.
+  if (retag) copy[16] = row[16] + 2048;
+  copy[21] = false;
+  copy[22] = 0;
+  return copy;
+}
+
+/** `row` made into an MP3 of 320 kb/s, in a « MP3 » folder beside it. */
+function mp3Of(row: TrackRow, id: number): TrackRow {
+  const copy = copyOf(row, id, "", "");
+  // A track without duration (unreadable) gets one: 0 s, then 0.7 s.
+  const duration = Number(row[14]) + 700;
+  copy[4] = row[4].replace(/\\([^\\]+)\.\w+$/, "\\MP3\\$1.mp3");
+  copy[13] = "MP3";
+  copy[14] = duration;
+  copy[15] = 320;
+  copy[16] = Math.round((duration / 1000) * 320 * 125);
+  copy[24] = 44_100;
+  copy[25] = null;
+  copy[26] = null;
+  copy[27] = false;
+  return copy;
 }

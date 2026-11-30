@@ -23,8 +23,10 @@ use crate::background;
 use crate::library::album_covers::AlbumPictures;
 use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
+use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::m3u::ExportOptions;
 use crate::library::marks;
+use crate::library::paths as library_paths;
 use crate::library::playback::PlayerChoice;
 use crate::library::playlists::{self as lists, EditOutcome, Imported, PlaylistEdit, PlaylistId};
 use crate::library::tag_changes::TagReport;
@@ -1255,6 +1257,74 @@ pub fn cover_last(
 pub fn cover_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
     libraries.get()?.cancel_cover();
     Ok(())
+}
+
+/// The duplicates the index knows (KAN-9): the same file, the same sound.
+#[tauri::command(async)]
+pub fn duplicates_find(libraries: State<'_, Libraries>) -> Result<Duplicates, LibraryError> {
+    libraries.get()?.find_duplicates()
+}
+
+/// Sends the duplicates let go to Windows' recycle bin, their marks and
+/// playlists to the track kept.
+#[tauri::command(async)]
+pub fn duplicates_trash(
+    groups: Vec<LetGo>,
+    libraries: State<'_, Libraries>,
+) -> Result<TrashReport, LibraryError> {
+    libraries.get()?.trash_duplicates(&groups, &RecycleBin)
+}
+
+/// The last sending to the bin, if it can still be undone.
+#[tauri::command(async)]
+pub fn duplicates_last(
+    libraries: State<'_, Libraries>,
+) -> Result<Option<TrashChange>, LibraryError> {
+    libraries.get()?.last_trash()
+}
+
+/// Puts back the files of the last sending to the bin.
+#[tauri::command(async)]
+pub fn duplicates_undo(libraries: State<'_, Libraries>) -> Result<RestoreReport, LibraryError> {
+    libraries.get()?.undo_trash(&RecycleBin)
+}
+
+/// Windows' recycle bin, by the `trash` crate.
+struct RecycleBin;
+
+impl Bin for RecycleBin {
+    fn delete(&self, path: &Path) -> std::io::Result<()> {
+        trash::delete(path).map_err(std::io::Error::other)
+    }
+
+    fn restore(&self, paths: &[PathBuf], since_ms: i64) -> std::io::Result<Vec<PathBuf>> {
+        let items = trash::os_limited::list().map_err(std::io::Error::other)?;
+        let since = since_ms / 1000;
+        let mut chosen = Vec::new();
+        let mut back = Vec::new();
+        for path in paths {
+            let key = library_paths::compare_key(&path.to_string_lossy());
+            // The last one sent from there, unless its place is taken.
+            let found = items
+                .iter()
+                .filter(|item| {
+                    item.time_deleted >= since
+                        && library_paths::compare_key(&item.original_path().to_string_lossy())
+                            == key
+                })
+                .max_by_key(|item| item.time_deleted);
+            if let Some(item) = found
+                && !path.exists()
+            {
+                chosen.push(item.clone());
+                back.push(path.clone());
+            }
+        }
+        if !chosen.is_empty() {
+            trash::os_limited::restore_all(chosen).map_err(std::io::Error::other)?;
+        }
+        Ok(back)
+    }
 }
 
 /// The health reports the user chose to ignore (KAN-28).
@@ -2837,6 +2907,37 @@ mod tests {
         assert_eq!(
             invoke(&webview, "cover_stage", serde_json::json!({})).unwrap_err(),
             serde_json::json!({ "code": "not_a_cover" })
+        );
+    }
+
+    /// The duplicates through Tauri (KAN-9): the same file twice is found;
+    /// nothing sent to the bin, nothing to undo. Sending to the bin itself
+    /// is tested with a folder (duplicates/tests.rs): never the user's bin.
+    #[test]
+    fn the_duplicates_go_through_tauri() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
+        fs::copy(music.join("a.mp3"), music.join("a (1).mp3")).unwrap();
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![duplicates_find, duplicates_last])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music))).unwrap();
+        libraries.get().unwrap().wait_idle();
+        app.manage(libraries);
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let found = invoke(&webview, "duplicates_find", serde_json::json!({})).unwrap();
+        assert_eq!(found["groups"][0]["kind"], "identical");
+        assert_eq!(found["groups"][0]["ids"].as_array().unwrap().len(), 2);
+        assert_eq!(found["unprinted"], 0);
+        assert_eq!(
+            invoke(&webview, "duplicates_last", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
         );
     }
 

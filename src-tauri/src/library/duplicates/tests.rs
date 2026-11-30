@@ -1,0 +1,340 @@
+use super::*;
+use crate::library::libraries::TooBroad;
+use crate::library::playlists::PlaylistEdit;
+use crate::library::scanner::Recorder;
+use crate::library::track::tests::{fixture, tagged_copy};
+
+/// A folder for a bin: the tests never touch the user's recycle bin.
+struct FolderBin {
+    dir: PathBuf,
+    /// A file name the bin refuses.
+    refuse: Option<&'static str>,
+}
+
+impl Bin for FolderBin {
+    fn delete(&self, path: &Path) -> io::Result<()> {
+        if self.refuse.is_some_and(|name| path.ends_with(name)) {
+            return Err(io::Error::other("refusé par Windows"));
+        }
+        fs::rename(path, self.dir.join(path.file_name().unwrap()))
+    }
+
+    fn restore(&self, paths: &[PathBuf], _since_ms: i64) -> io::Result<Vec<PathBuf>> {
+        let mut back = Vec::new();
+        for path in paths {
+            let kept = self.dir.join(path.file_name().unwrap());
+            if kept.exists() && !path.exists() {
+                fs::rename(kept, path)?;
+                back.push(path.clone());
+            }
+        }
+        Ok(back)
+    }
+}
+
+struct Setup {
+    root: PathBuf,
+    bin: FolderBin,
+    service: LibraryService,
+    /// Last: Windows removes no folder whose files the service has open.
+    _dir: tempfile::TempDir,
+}
+
+/// A library holding:
+/// - `x.mp3` and `x (1).mp3`: the same file;
+/// - `y.ogg` and `y2.ogg`: the same sound, tagged apart;
+/// - `z.opus` and `z (1).opus`: the same file of a format without print;
+/// - `w.wav`, alone.
+fn setup() -> Setup {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let opened = store::open(&data, store::now_ms()).unwrap();
+    let service = LibraryService::new(
+        opened.index,
+        store::open_writer(&data).unwrap(),
+        Recorder::default(),
+        TooBroad::default(),
+    );
+    let root = dir.path().join("Musique");
+    fs::create_dir(&root).unwrap();
+    tagged_copy("tone.mp3", &root.join("x.mp3"), "X");
+    fs::copy(root.join("x.mp3"), root.join("x (1).mp3")).unwrap();
+    tagged_copy("tone.ogg", &root.join("y.ogg"), "Y");
+    tagged_copy("tone.ogg", &root.join("y2.ogg"), "Y, une copie retaguée");
+    tagged_copy("tone.opus", &root.join("z.opus"), "Z");
+    fs::copy(root.join("z.opus"), root.join("z (1).opus")).unwrap();
+    tagged_copy("tone.wav", &root.join("w.wav"), "W");
+    service.add(&root).unwrap();
+    service.wait_idle();
+    let bin = dir.path().join("Corbeille");
+    fs::create_dir(&bin).unwrap();
+    Setup {
+        root,
+        bin: FolderBin {
+            dir: bin,
+            refuse: None,
+        },
+        service,
+        _dir: dir,
+    }
+}
+
+impl Setup {
+    fn id(&self, name: &str) -> TrackId {
+        let path = paths::normalize_root(&self.root.join(name)).unwrap();
+        self.service
+            .index()
+            .track_by_path(path.to_str().unwrap())
+            .unwrap()
+            .unwrap()
+            .id
+    }
+
+    fn status(&self, id: TrackId) -> TrackStatus {
+        self.service.index().track(id).unwrap().unwrap().status
+    }
+
+    /// Every print made, as the scan thread does it in the background.
+    fn print_all(&self) {
+        let mut index = self.service.index();
+        for item in index.to_print(TrackId(0), usize::MAX).unwrap() {
+            let print = fingerprint::print(Path::new(&item.path));
+            index.set_print(item.id, item.stamp, print).unwrap();
+        }
+    }
+}
+
+#[test]
+fn finds_the_same_file_and_the_same_sound() {
+    let s = setup();
+    // The scan thread may have printed some already.
+    let before = s.service.find_duplicates().unwrap();
+    assert!(before.unprinted <= 7);
+    s.print_all();
+    let found = s.service.find_duplicates().unwrap();
+    assert_eq!(found.unprinted, 0);
+    let named = |ids: &[&str]| ids.iter().map(|n| s.id(n)).collect::<Vec<_>>();
+    let mut expected = vec![
+        DuplicateGroup {
+            kind: DuplicateKind::Identical,
+            ids: named(&["x.mp3", "x (1).mp3"]),
+        },
+        DuplicateGroup {
+            kind: DuplicateKind::Identical,
+            ids: named(&["z.opus", "z (1).opus"]),
+        },
+        DuplicateGroup {
+            kind: DuplicateKind::Sound,
+            ids: named(&["y.ogg", "y2.ogg"]),
+        },
+    ];
+    for group in &mut expected {
+        group.ids.sort();
+    }
+    expected.sort_by_key(|g| (g.kind == DuplicateKind::Sound, g.ids[0]));
+    assert_eq!(found.groups, expected);
+}
+
+#[test]
+fn sends_the_ones_let_go_to_the_bin_and_gives_their_marks_and_playlists_to_the_one_kept() {
+    let s = setup();
+    let (keep, copy) = (s.id("x.mp3"), s.id("x (1).mp3"));
+    s.service
+        .index()
+        .mark_tracks(&[copy], Some(true), Some(4))
+        .unwrap();
+    for (name, tracks) in [("Soir", vec![copy]), ("Matin", vec![keep, copy])] {
+        s.service
+            .edit_playlists(PlaylistEdit::Create {
+                name: name.to_owned(),
+                folder: None,
+                tracks,
+            })
+            .unwrap();
+    }
+    let size = fs::metadata(s.root.join("x (1).mp3")).unwrap().len();
+
+    let report = s
+        .service
+        .trash_duplicates(
+            &[LetGo {
+                keep,
+                trash: vec![copy, keep, copy],
+            }],
+            &s.bin,
+        )
+        .unwrap();
+    assert_eq!((report.trashed, report.freed), (1, size));
+    assert!(report.refused.is_empty());
+    assert!(!s.root.join("x (1).mp3").exists());
+    assert!(s.bin.dir.join("x (1).mp3").exists());
+    assert!(matches!(s.status(copy), TrackStatus::Missing { .. }));
+    let marks: (bool, i64) = s
+        .service
+        .index()
+        .conn
+        .query_row(
+            "SELECT favorite, rating FROM tracks WHERE id = ?1",
+            [keep.0],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(marks, (true, 4));
+    let lists = s.service.playlists().unwrap().playlists;
+    assert!(lists.iter().all(|p| p.tracks == [keep]), "{lists:?}");
+    assert_eq!(s.service.last_trash().unwrap().map(|c| c.files), Some(1));
+
+    // Undone: the file is back, its track too, same id.
+    let restored = s.service.undo_trash(&s.bin).unwrap();
+    assert_eq!(
+        restored,
+        RestoreReport {
+            restored: 1,
+            missing: 0
+        }
+    );
+    s.service.wait_idle();
+    assert!(s.root.join("x (1).mp3").exists());
+    assert_eq!(s.status(copy), TrackStatus::Present);
+    assert_eq!(s.service.last_trash().unwrap(), None);
+    assert_eq!(
+        s.service.undo_trash(&s.bin),
+        Err(LibraryError::NoTrashChange)
+    );
+}
+
+#[test]
+fn lets_go_of_nothing_that_changed_left_or_is_not_its_to_take() {
+    let mut s = setup();
+    let ids = |names: &[&str]| names.iter().map(|n| s.id(n)).collect::<Vec<_>>();
+    let [keep, changed, gone, refused, outside] =
+        ids(&["x.mp3", "x (1).mp3", "y.ogg", "y2.ogg", "w.wav"])[..]
+    else {
+        unreachable!()
+    };
+    // Changed since it was read: another program wrote it.
+    fs::write(s.root.join("x (1).mp3"), b"autre chose").unwrap();
+    // Gone since it was read.
+    fs::remove_file(s.root.join("y.ogg")).unwrap();
+    // Refused by the bin.
+    s.bin.refuse = Some("y2.ogg");
+    // Under no library: never touched.
+    let elsewhere = s.bin.dir.parent().unwrap().join("w.wav");
+    fs::copy(fixture("tone.wav"), &elsewhere).unwrap();
+    s.service
+        .index()
+        .conn
+        .execute(
+            "UPDATE tracks SET path = ?2 WHERE id = ?1",
+            params![outside.0, elsewhere.to_str().unwrap()],
+        )
+        .unwrap();
+
+    let report = s
+        .service
+        .trash_duplicates(
+            &[
+                LetGo {
+                    keep,
+                    trash: vec![changed, gone, refused, outside, TrackId(999)],
+                },
+                // The track kept is not there: nothing goes for it.
+                LetGo {
+                    keep: TrackId(998),
+                    trash: vec![keep],
+                },
+            ],
+            &s.bin,
+        )
+        .unwrap();
+    assert_eq!(report.trashed, 0);
+    let reasons: Vec<(TrackId, TrashRefusal)> = report
+        .refused
+        .into_iter()
+        .map(|r| (r.id, r.refusal))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            (changed, TrashRefusal::Changed),
+            (gone, TrashRefusal::Gone),
+            (
+                refused,
+                TrashRefusal::Failed {
+                    message: "refusé par Windows".to_owned()
+                }
+            ),
+            (outside, TrashRefusal::Outside),
+            (TrackId(999), TrashRefusal::Gone),
+            (keep, TrashRefusal::KeptGone),
+        ]
+    );
+    assert!(elsewhere.exists() && s.root.join("y2.ogg").exists());
+    // Nothing sent: nothing to undo.
+    assert_eq!(s.service.last_trash().unwrap(), None);
+}
+
+#[test]
+fn an_undo_says_the_files_the_bin_no_longer_has() {
+    let s = setup();
+    let (keep, copy) = (s.id("z.opus"), s.id("z (1).opus"));
+    s.service
+        .trash_duplicates(
+            &[LetGo {
+                keep,
+                trash: vec![copy],
+            }],
+            &s.bin,
+        )
+        .unwrap();
+    // The bin emptied meanwhile.
+    fs::remove_file(s.bin.dir.join("z (1).opus")).unwrap();
+    let restored = s.service.undo_trash(&s.bin).unwrap();
+    assert_eq!(
+        restored,
+        RestoreReport {
+            restored: 0,
+            missing: 1
+        }
+    );
+}
+
+/// The cost of the search, on `KANADE_DUPLICATE_ROWS` tracks (1,000 in
+/// the tests), one in a hundred printed like the one before it:
+/// `$env:KANADE_DUPLICATE_ROWS=50000; cargo test --release --lib duplicates_cost -- --nocapture`.
+#[test]
+fn duplicates_cost() {
+    let count: i64 = std::env::var("KANADE_DUPLICATE_ROWS").map_or(1_000, |n| n.parse().unwrap());
+    let mut index = Index::open_in_memory().unwrap();
+    let tracks = (0..count)
+        .map(|i| {
+            let mut t = crate::library::Track::bare(
+                format!(r"D:\Musique\{:03}\{i:05}.flac", i / 100),
+                FileStamp {
+                    size: 30_000_000 + u64::try_from(i).unwrap(),
+                    modified_ms: 1,
+                },
+            );
+            t.format = "FLAC".to_owned();
+            t
+        })
+        .collect();
+    index
+        .apply(&crate::library::index::Changes {
+            insert: tracks,
+            ..Default::default()
+        })
+        .unwrap();
+    index
+        .conn
+        .execute_batch("UPDATE tracks SET print = CASE WHEN id % 100 = 0 THEN id - 1 ELSE id END")
+        .unwrap();
+    let start = std::time::Instant::now();
+    let groups = groups_of(&index.duplicate_candidates().unwrap());
+    eprintln!(
+        "DUPLICATES {count} rows: {:?}, {} groups",
+        start.elapsed(),
+        groups.len()
+    );
+    assert_eq!(groups.len(), usize::try_from(count / 100).unwrap());
+}

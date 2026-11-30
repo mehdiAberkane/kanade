@@ -1,7 +1,7 @@
 // The Santé page (KAN-28): what is wrong in the collection, check by check,
 // from the gravest to the mildest; a click opens the list. Read only: it
 // shows, explains and proposes, and changes nothing in the files.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   CHECKS,
@@ -14,6 +14,7 @@ import {
   type Issue,
   type Severity,
 } from "../lib/health";
+import { duplicateGroups, type Found } from "../lib/duplicates";
 import { formatNumber } from "../lib/libraries";
 import type { Track } from "../lib/tracks";
 import { useHealth } from "../lib/useHealth";
@@ -27,7 +28,7 @@ const SEVERITY: Record<Severity, string> = {
 /** Lines of a list shown at once, then more on demand. */
 const PAGE = 100;
 
-export function HealthPage() {
+export function HealthPage(props: { onDuplicates?: () => void }) {
   const { tracks, health, coversPending, ignored, toggleIgnored, error } = useHealth();
   const [open, setOpen] = useState<CheckId | null>(null);
   const check = CHECKS.find((c) => c.id === open);
@@ -67,6 +68,7 @@ export function HealthPage() {
           coversPending={coversPending}
           ignored={ignored}
           onOpen={show}
+          onDuplicates={props.onDuplicates}
         />
       )}
     </section>
@@ -79,6 +81,7 @@ function Dashboard(props: {
   coversPending: boolean;
   ignored: Set<string>;
   onOpen: (check: CheckId) => void;
+  onDuplicates?: () => void;
 }) {
   const { health, ignored } = props;
   return (
@@ -116,7 +119,30 @@ function Dashboard(props: {
           );
         })}
       </ul>
+      {props.onDuplicates && (
+        <DuplicatesLink tracks={props.tracks} ignored={ignored} onOpen={props.onDuplicates} />
+      )}
     </>
+  );
+}
+
+/** How many groups of duplicates there are (KAN-9), and the way to them. */
+function DuplicatesLink(props: { tracks: Track[]; ignored: Set<string>; onOpen: () => void }) {
+  const [found, setFound] = useState<Found | null>(null);
+  useEffect(() => {
+    invoke<Found>("duplicates_find").then(setFound, () => {
+      setFound(null);
+    });
+  }, [props.tracks]);
+  if (!found) return null;
+  const groups = duplicateGroups(found, props.tracks).filter((g) => !props.ignored.has(g.key));
+  return (
+    <p className="health-duplicates">
+      <button className="btn" onClick={props.onOpen}>
+        Doublons : {groups.length === 0 ? "aucun" : formatNumber(groups.length)}
+        {groups.length > 1 ? " groupes" : groups.length === 1 ? " groupe" : ""}
+      </button>
+    </p>
   );
 }
 

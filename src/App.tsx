@@ -5,6 +5,7 @@ import { AppearanceProvider } from "./components/AppearanceProvider";
 import { DatabaseBanner } from "./components/DatabaseBanner";
 import { NowPlaying } from "./components/NowPlaying";
 import { DropZone } from "./components/DropZone";
+import { DuplicatesPage } from "./components/DuplicatesPage";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { HealthPage } from "./components/HealthPage";
 import { LibrariesPage } from "./components/LibrariesPage";
@@ -18,7 +19,15 @@ import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
 import "./App.css";
 
-type Page = "tracks" | "playlists" | "libraries" | "health" | "stats" | "appearance" | "settings";
+type Page =
+  | "tracks"
+  | "playlists"
+  | "libraries"
+  | "health"
+  | "duplicates"
+  | "stats"
+  | "appearance"
+  | "settings";
 
 function App() {
   const [version, setVersion] = useState("");
@@ -65,6 +74,9 @@ function App() {
               <NavButton current={page} page="health" onSelect={select}>
                 Santé
               </NavButton>
+              <NavButton current={page} page="duplicates" onSelect={select}>
+                Doublons
+              </NavButton>
               <NavButton current={page} page="stats" onSelect={select}>
                 Statistiques
               </NavButton>
@@ -90,7 +102,14 @@ function App() {
             )}
             {page === "playlists" && <PlaylistsPage />}
             {page === "libraries" && <LibrariesPage />}
-            {page === "health" && <HealthPage />}
+            {page === "health" && (
+              <HealthPage
+                onDuplicates={() => {
+                  select("duplicates");
+                }}
+              />
+            )}
+            {page === "duplicates" && <DuplicatesPage />}
             {page === "stats" && (
               <StatsPage
                 onShow={(next) => {

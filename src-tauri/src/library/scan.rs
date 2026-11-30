@@ -230,6 +230,11 @@ pub enum LibraryError {
     CoversBusy,
     /// No change of covers is left to undo.
     NoCoverChange,
+    /// Files are already being sent to the recycle bin (KAN-9): one change
+    /// of the files at a time.
+    TrashBusy,
+    /// No sending to the recycle bin is left to undo.
+    NoTrashChange,
     /// A file could not be written (the export of the errors).
     Io {
         message: String,
@@ -279,6 +284,8 @@ impl fmt::Display for LibraryError {
             Self::NoFolderImage => f.write_str("no cover image in the album's folder"),
             Self::NoStagedCover => f.write_str("no image dropped or pasted"),
             Self::CoversBusy => f.write_str("covers are already being written"),
+            Self::TrashBusy => f.write_str("files are already being sent to the recycle bin"),
+            Self::NoTrashChange => f.write_str("no sending to the recycle bin to undo"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),
             Self::Io { message } => write!(f, "file error: {message}"),
             Self::Database { message } => write!(f, "library database error: {message}"),

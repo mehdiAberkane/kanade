@@ -292,6 +292,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `docs/sante.md`, à garder pareilles qu'Ongaku (ONG-59). Les signalements ignorés vont
   dans `settings` (`health_ignored`). Mesuré sur 50 000 morceaux : albums en 95 ms, puis
   contrôles en 100 ms, lancés juste après l'affichage de la page.
+- Doublons (KAN-9, page « Doublons », `library/duplicates.rs`, `src/lib/duplicates.ts`) :
+  - trois niveaux, règles dans `docs/sante.md` (communes avec ONG-59) :
+    - le Rust trouve les fichiers identiques (empreinte du fichier entier, seulement entre
+      fichiers de même taille et de même format) et le même son (`print` de KAN-41) ;
+    - l'interface trouve les « probables » d'après les tags, et propose celui à garder.
+  - « Ce ne sont pas des doublons » va avec les signalements ignorés (`doublons|12,40`).
+  - Corbeille de Windows par la crate `trash`, derrière le trait `Bin` : les tests
+    utilisent un dossier, jamais la corbeille du PC.
+  - Un fichier ne part que s'il est sous une bibliothèque et tel que l'index l'a lu.
+    Favori, note et listes passent au morceau gardé, le morceau envoyé devient manquant.
+  - « Annuler » remet les fichiers de la dernière mise à la corbeille (`trash_journal`
+    dans `settings`) et relit leurs dossiers : mêmes identifiants.
+  - Mesuré sur 50 000 morceaux : les probables en 160 à 220 ms dans l'interface.
 - Lire avec un lecteur installé (KAN-45, `src-tauri/src/player/`, `src/lib/player.ts`) :
   - les lecteurs sont lus dans le registre (`player/registry.rs`, crate
     `windows-registry` en 0.100 ; le module de mise à jour amène aussi la 0.6, gardée

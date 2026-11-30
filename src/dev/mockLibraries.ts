@@ -21,6 +21,7 @@ import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
+import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
 import { createMockPlaylists, NOT_MINE as NOT_A_PLAYLIST } from "./mockPlaylists";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
 import { createMockTidy, NOT_MINE as NOT_TIDY } from "./mockTidy";
@@ -367,6 +368,14 @@ export function createMockLibraries({
   let running: Running | null = null;
 
   const changed = () => void emit(LIBRARY_EVENTS.changed);
+  const duplicates = createMockDuplicates(
+    () => listed(),
+    rowById,
+    (id, favorite, rating) => {
+      mark({ ids: [id], favorite, rating });
+    },
+    changed,
+  );
 
   /** A folder that cannot be a library, as the Rust side checks it. */
   function overlap(root: string): LibraryError | null {
@@ -504,6 +513,8 @@ export function createMockLibraries({
     if (listedIn !== NOT_A_PLAYLIST) return listedIn;
     const covered = covers.handle(cmd, args);
     if (covered !== NOT_A_COVER) return covered;
+    const doubled = duplicates.handle(cmd, args);
+    if (doubled !== NOT_A_DUPLICATE) return doubled;
     switch (cmd) {
       case "libraries_list":
         // By name, as the Rust side lists them; the tracks left out not counted.

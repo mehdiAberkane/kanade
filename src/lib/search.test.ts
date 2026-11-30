@@ -172,6 +172,8 @@ describe("matcher, the filters", () => {
     // Once read by this Kanade (KAN-26), the index says it: no guess.
     const alacRead = track({ format: "MP4", bitrateKbps: 300, lossless: true });
     expect([isLossless(alacRead), isLossy(alacRead)]).toEqual([true, false]);
+    // An MP4 not read yet, without bitrate: not taken for ALAC.
+    expect(isLossless(track({ format: "MP4", bitrateKbps: null, lossless: null }))).toBe(false);
     const wma = track({ format: "WMA", lossless: false });
     expect([isLossless(wma), isLossy(wma)]).toEqual([false, true]);
   });
