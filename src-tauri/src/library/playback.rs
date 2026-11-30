@@ -46,7 +46,10 @@ impl Index {
         self.save_json(PLAYER_MEMORY, memory)
     }
 
-    fn json<T: serde::de::DeserializeOwned>(&self, key: &str) -> rusqlite::Result<Option<T>> {
+    pub(super) fn json<T: serde::de::DeserializeOwned>(
+        &self,
+        key: &str,
+    ) -> rusqlite::Result<Option<T>> {
         let json: Option<String> = self
             .conn
             .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {

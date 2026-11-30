@@ -1,0 +1,594 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use lofty::config::WriteOptions;
+use lofty::prelude::*;
+use lofty::tag::Tag;
+
+use super::*;
+use crate::library::libraries::TooBroad;
+use crate::library::naming::DEFAULT_TEMPLATE;
+use crate::library::scanner::Recorder;
+use crate::library::service::LibraryService;
+use crate::library::track::tests::fixture;
+use crate::store;
+
+pub(crate) struct Setup {
+    pub _dir: tempfile::TempDir,
+    pub root: PathBuf,
+    pub service: LibraryService,
+}
+
+/// A song's tags.
+#[derive(Clone, Copy)]
+pub(crate) struct Song<'a> {
+    pub artist: &'a str,
+    pub album: &'a str,
+    pub year: Option<u32>,
+    pub disc: Option<u32>,
+    pub track: Option<u32>,
+    pub title: &'a str,
+}
+
+pub(crate) const SO_WHAT: Song<'static> = Song {
+    artist: "Miles Davis",
+    album: "Kind of Blue",
+    year: Some(1959),
+    disc: None,
+    track: Some(1),
+    title: "So What",
+};
+
+/// A copy of the FLAC fixture at `at` under `root`, tagged as `song`.
+pub(crate) fn song(root: &Path, at: &str, song: Song<'_>) -> PathBuf {
+    song_of("tone.flac", root, at, song)
+}
+
+pub(crate) fn song_of(fixture_name: &str, root: &Path, at: &str, song: Song<'_>) -> PathBuf {
+    let dest = root.join(at);
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    fs::copy(fixture(fixture_name), &dest).unwrap();
+    let mut file = lofty::read_from_path(&dest).unwrap();
+    let mut tag = Tag::new(file.primary_tag_type());
+    tag.set_artist(song.artist.to_owned());
+    tag.set_album(song.album.to_owned());
+    tag.set_title(song.title.to_owned());
+    if let Some(n) = song.track {
+        tag.set_track(n);
+    }
+    if let Some(d) = song.disc {
+        tag.set_disk(d);
+    }
+    if let Some(y) = song.year {
+        tag.insert_text(ItemKey::RecordingDate, y.to_string());
+    }
+    file.insert_tag(tag);
+    file.save_to_path(&dest, WriteOptions::default()).unwrap();
+    dest
+}
+
+/// A library at `Musique`, with what `fill` puts in it, scanned.
+pub(crate) fn library(fill: impl FnOnce(&Path)) -> Setup {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let opened = store::open(&data, store::now_ms()).unwrap();
+    let service = LibraryService::new(
+        opened.index,
+        store::open_writer(&data).unwrap(),
+        Recorder::default(),
+        TooBroad::default(),
+    );
+    let root = dir.path().join("Musique");
+    fs::create_dir(&root).unwrap();
+    fill(&root);
+    service.add(&root).unwrap();
+    service.wait_idle();
+    let root = paths::normalize_root(&root).unwrap();
+    Setup {
+        _dir: dir,
+        root,
+        service,
+    }
+}
+
+impl Setup {
+    pub(crate) fn id(&self, at: &str) -> TrackId {
+        let path = self.root.join(at);
+        self.service
+            .index()
+            .track_by_path(path.to_str().unwrap())
+            .unwrap()
+            .unwrap_or_else(|| panic!("{at} not indexed"))
+            .id
+    }
+
+    pub(crate) fn all(&self) -> Vec<TrackId> {
+        self.service
+            .index()
+            .tracks()
+            .unwrap()
+            .into_iter()
+            .map(|t| t.id)
+            .collect()
+    }
+
+    fn preview(&self, ids: &[TrackId], template: &str) -> TidyPreview {
+        let template = Template::parse(template).unwrap();
+        plan(&self.service.index(), ids, &template)
+            .unwrap()
+            .preview()
+    }
+}
+
+/// The moves of a preview as (from, to, why it stays).
+fn moves(preview: &TidyPreview) -> Vec<(&str, &str, Option<Left>)> {
+    preview
+        .moves
+        .iter()
+        .map(|m| (m.from.as_str(), m.to.as_str(), m.left.clone()))
+        .collect()
+}
+
+#[test]
+fn plans_each_track_where_the_template_puts_it() {
+    let s = library(|root| {
+        song(root, r"Nouveau dossier (3)\track01.flac", SO_WHAT);
+        song(
+            root,
+            r"Nouveau dossier (3)\track02.flac",
+            Song {
+                track: Some(2),
+                title: "Freddie Freeloader",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            r"Miles Davis\1959 - Kind of Blue\03 - Blue in Green.flac",
+            Song {
+                track: Some(3),
+                title: "Blue in Green",
+                ..SO_WHAT
+            },
+        );
+    });
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    assert_eq!(preview.unchanged, 1);
+    assert_eq!(
+        moves(&preview),
+        [
+            (
+                r"Nouveau dossier (3)\track01.flac",
+                r"Miles Davis\1959 - Kind of Blue\01 - So What.flac",
+                None
+            ),
+            (
+                r"Nouveau dossier (3)\track02.flac",
+                r"Miles Davis\1959 - Kind of Blue\02 - Freddie Freeloader.flac",
+                None
+            ),
+        ]
+    );
+    assert!(
+        preview
+            .moves
+            .iter()
+            .all(|m| m.library == "Musique" && m.id.is_some())
+    );
+    // Only the tracks asked for, each once.
+    let one = s.id(r"Nouveau dossier (3)\track02.flac");
+    let preview = s.preview(&[one, one, TrackId(999)], r"{artiste}\{titre}");
+    assert_eq!(
+        moves(&preview),
+        [(
+            r"Nouveau dossier (3)\track02.flac",
+            r"Miles Davis\Freddie Freeloader.flac",
+            None
+        )]
+    );
+    assert_eq!(
+        libraries_of(&s.service.index(), &[one, TrackId(999)])
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn numbers_with_the_disc_only_an_album_of_several() {
+    let s = library(|root| {
+        for (disc, track) in [(1, 1), (1, 2), (2, 1)] {
+            song(
+                root,
+                &format!(r"Box\d{disc}t{track}.flac"),
+                Song {
+                    disc: Some(disc),
+                    track: Some(track),
+                    title: "T",
+                    album: "Box",
+                    ..SO_WHAT
+                },
+            );
+        }
+        song(
+            root,
+            r"Single\a.flac",
+            Song {
+                disc: Some(1),
+                ..SO_WHAT
+            },
+        );
+    });
+    let preview = s.preview(&s.all(), r"{album}\[{piste} - ]{titre}");
+    let mut targets: Vec<&str> = preview.moves.iter().map(|m| m.to.as_str()).collect();
+    targets.sort_unstable();
+    assert_eq!(
+        targets,
+        [
+            r"Box\1-01 - T.flac",
+            r"Box\1-02 - T.flac",
+            r"Box\2-01 - T.flac",
+            r"Kind of Blue\01 - So What.flac"
+        ]
+    );
+}
+
+#[test]
+fn a_hostile_tag_never_leads_out_of_the_library() {
+    let s = library(|root| {
+        song(
+            root,
+            "a.flac",
+            Song {
+                artist: r"..\..",
+                album: "..",
+                title: r"..\..\Windows\System32\evil",
+                ..SO_WHAT
+            },
+        );
+    });
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    let (_, to, left) = moves(&preview)[0].clone();
+    assert_eq!(left, None);
+    // The album « .. » is the end of its folder's name: its dots go.
+    assert_eq!(to, r".._\1959 -\01 - .._.._Windows_System32_evil.flac");
+    let template = Template::parse(DEFAULT_TEMPLATE).unwrap();
+    let ids = s.all();
+    let plan = plan(&s.service.index(), &ids, &template).unwrap();
+    assert!(paths::is_under(
+        &plan.moves[0].to.to_string_lossy(),
+        &s.root.to_string_lossy()
+    ));
+}
+
+#[test]
+fn two_files_to_one_name_or_a_name_taken_stay() {
+    let s = library(|root| {
+        // The same song twice: neither knows which one keeps the name.
+        song(root, r"A\x.flac", SO_WHAT);
+        song(root, r"B\x.flac", SO_WHAT);
+        // A name taken by a file the tidying leaves.
+        let freddie = Song {
+            track: Some(2),
+            title: "Freddie Freeloader",
+            ..SO_WHAT
+        };
+        song(root, r"C\y.flac", freddie);
+        fs::create_dir_all(root.join(r"Miles Davis\1959 - Kind of Blue")).unwrap();
+        fs::write(
+            root.join(r"Miles Davis\1959 - Kind of Blue\02 - Freddie Freeloader.flac"),
+            b"not music",
+        )
+        .unwrap();
+    });
+    let ids = [s.id(r"A\x.flac"), s.id(r"B\x.flac"), s.id(r"C\y.flac")];
+    let preview = s.preview(&ids, DEFAULT_TEMPLATE);
+    let mut got = moves(&preview);
+    got.sort_by_key(|m| m.0);
+    assert_eq!(
+        got,
+        [
+            (
+                r"A\x.flac",
+                r"Miles Davis\1959 - Kind of Blue\01 - So What.flac",
+                Some(Left::Collision)
+            ),
+            (
+                r"B\x.flac",
+                r"Miles Davis\1959 - Kind of Blue\01 - So What.flac",
+                Some(Left::Collision)
+            ),
+            (
+                r"C\y.flac",
+                r"Miles Davis\1959 - Kind of Blue\02 - Freddie Freeloader.flac",
+                Some(Left::Exists)
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_name_freed_by_the_tidying_is_not_taken() {
+    let s = library(|root| {
+        // b.flac goes away, a.flac takes its name: a chain, not a clash.
+        song(
+            root,
+            "a.flac",
+            Song {
+                title: "b",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            "b.flac",
+            Song {
+                title: "c",
+                ..SO_WHAT
+            },
+        );
+    });
+    let preview = s.preview(&s.all(), "{titre}");
+    assert_eq!(
+        moves(&preview),
+        [("a.flac", "b.flac", None), ("b.flac", "c.flac", None)]
+    );
+    // Only one of them: the other keeps its name.
+    let a = s.id("a.flac");
+    assert_eq!(
+        moves(&s.preview(&[a], "{titre}")),
+        [("a.flac", "b.flac", Some(Left::Exists))]
+    );
+}
+
+#[test]
+fn a_name_differing_only_by_case_is_a_rename() {
+    let s = library(|root| {
+        song(root, "so what.flac", SO_WHAT);
+    });
+    let preview = s.preview(&s.all(), "{titre}");
+    assert_eq!(moves(&preview), [("so what.flac", "So What.flac", None)]);
+}
+
+#[test]
+fn a_track_gone_or_unreadable_stays() {
+    let s = library(|root| {
+        song(root, "gone.flac", SO_WHAT);
+        song(
+            root,
+            "damaged.flac",
+            Song {
+                title: "Other",
+                ..SO_WHAT
+            },
+        );
+    });
+    let (gone, damaged) = (s.id("gone.flac"), s.id("damaged.flac"));
+    fs::remove_file(s.root.join("gone.flac")).unwrap();
+    fs::write(s.root.join("damaged.flac"), b"no longer flac").unwrap();
+    s.service
+        .scan(s.service.list().unwrap()[0].library.id, false)
+        .unwrap();
+    s.service.wait_idle();
+    let preview = s.preview(&[gone, damaged], "{titre}");
+    let mut got = moves(&preview);
+    got.sort_by_key(|m| m.0);
+    assert_eq!(
+        got,
+        [
+            ("damaged.flac", "Other.flac", Some(Left::Damaged)),
+            ("gone.flac", "So What.flac", Some(Left::Gone)),
+        ]
+    );
+}
+
+#[test]
+fn neighbours_follow_their_album() {
+    let s = library(|root| {
+        song(root, r"Rip\track01.flac", SO_WHAT);
+        song(
+            root,
+            r"Rip\track02.flac",
+            Song {
+                track: Some(2),
+                title: "Freddie",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+        fs::write(root.join(r"Rip\booklet.pdf"), b"pdf").unwrap();
+        fs::write(root.join(r"Rip\track01.lrc"), b"[00:01]So").unwrap();
+        fs::create_dir(root.join(r"Rip\Scans")).unwrap();
+        fs::write(root.join(r"Rip\Scans\back.png"), b"png").unwrap();
+    });
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    let album = r"Miles Davis\1959 - Kind of Blue";
+    let expected: Vec<(String, String)> = [
+        (r"Rip\track01.flac", r"01 - So What.flac"),
+        (r"Rip\track02.flac", r"02 - Freddie.flac"),
+        (r"Rip\track01.lrc", r"01 - So What.lrc"),
+        (r"Rip\booklet.pdf", "booklet.pdf"),
+        (r"Rip\cover.jpg", "cover.jpg"),
+        (r"Rip\Scans\back.png", r"Scans\back.png"),
+    ]
+    .iter()
+    .map(|(from, to)| ((*from).to_owned(), format!(r"{album}\{to}")))
+    .collect();
+    let got: Vec<(String, String)> = preview
+        .moves
+        .iter()
+        .map(|m| (m.from.clone(), m.to.clone()))
+        .collect();
+    assert_eq!(got, expected);
+    assert!(preview.moves.iter().all(|m| m.left.is_none()));
+    assert_eq!(preview.moves.iter().filter(|m| m.id.is_none()).count(), 4);
+}
+
+#[test]
+fn neighbours_stay_when_their_folder_does_not_go_whole() {
+    let s = library(|root| {
+        // Two albums in one folder: whose is the cover?
+        song(root, r"Mixed\a.flac", SO_WHAT);
+        song(
+            root,
+            r"Mixed\b.flac",
+            Song {
+                album: "Sketches of Spain",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Mixed\cover.jpg"), b"jpg").unwrap();
+        // A track asked for, another not: the folder stays.
+        song(
+            root,
+            r"Half\a.flac",
+            Song {
+                album: "Half",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            r"Half\b.flac",
+            Song {
+                album: "Half",
+                title: "B",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Half\cover.jpg"), b"jpg").unwrap();
+        // A file Kanade cannot read, which stays: the folder stays too.
+        song(
+            root,
+            r"Odd\a.flac",
+            Song {
+                album: "Odd",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Odd\extra.mp3"), b"not music").unwrap();
+        fs::write(root.join(r"Odd\cover.jpg"), b"jpg").unwrap();
+        // Tracks right in the library's folder: its files are not an album's.
+        song(
+            root,
+            "root.flac",
+            Song {
+                album: "Root",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join("notes.txt"), b"mine").unwrap();
+    });
+    let mut ids = s.all();
+    ids.retain(|id| *id != s.id(r"Half\b.flac"));
+    let preview = s.preview(&ids, DEFAULT_TEMPLATE);
+    assert!(
+        preview.moves.iter().all(|m| m.id.is_some()),
+        "{:?}",
+        moves(&preview)
+    );
+    assert_eq!(preview.moves.len(), 6);
+}
+
+#[test]
+fn an_album_in_disc_folders_takes_its_neighbours_along() {
+    let s = library(|root| {
+        for disc in [1, 2] {
+            song(
+                root,
+                &format!(r"Box\CD{disc}\t1.flac"),
+                Song {
+                    album: "Box",
+                    disc: Some(disc),
+                    ..SO_WHAT
+                },
+            );
+            // The same name in each disc's folder: they would clash.
+            fs::write(root.join(format!(r"Box\CD{disc}\folder.jpg")), b"jpg").unwrap();
+        }
+        fs::write(root.join(r"Box\cover.jpg"), b"jpg").unwrap();
+    });
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    let album = r"Miles Davis\1959 - Box";
+    let mut neighbours: Vec<(&str, &str, Option<Left>)> = moves(&preview)
+        .into_iter()
+        .filter(|m| !m.0.ends_with(".flac"))
+        .collect();
+    neighbours.sort_by_key(|m| m.0);
+    assert_eq!(
+        neighbours,
+        [
+            (
+                r"Box\CD1\folder.jpg",
+                &*format!(r"{album}\folder.jpg"),
+                Some(Left::Collision)
+            ),
+            (
+                r"Box\CD2\folder.jpg",
+                &*format!(r"{album}\folder.jpg"),
+                Some(Left::Collision)
+            ),
+            (r"Box\cover.jpg", &*format!(r"{album}\cover.jpg"), None),
+        ]
+    );
+}
+
+#[test]
+fn a_neighbour_never_takes_a_name_taken() {
+    let s = library(|root| {
+        song(root, r"Rip\a.flac", SO_WHAT);
+        fs::write(root.join(r"Rip\cover.jpg"), b"new").unwrap();
+        fs::create_dir_all(root.join(r"Miles Davis\1959 - Kind of Blue")).unwrap();
+        fs::write(
+            root.join(r"Miles Davis\1959 - Kind of Blue\cover.jpg"),
+            b"old",
+        )
+        .unwrap();
+    });
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    assert_eq!(preview.moves[1].left, Some(Left::Exists));
+}
+
+#[test]
+fn knows_the_folders_of_a_disc() {
+    for name in [
+        "CD1", "cd 2", "Disc 3", "disc-04", "Disk_1", "Disque 2", "CD.2",
+    ] {
+        assert!(is_disc_folder(name), "{name}");
+    }
+    for name in [
+        "CD",
+        "Disco",
+        "CD1 bonus",
+        "Discography",
+        "Kind of Blue",
+        "2",
+    ] {
+        assert!(!is_disc_folder(name), "{name}");
+    }
+}
+
+#[test]
+fn a_preview_says_where_the_left_files_are_kept() {
+    let left = serde_json::to_value(Left::Failed {
+        message: "x".into(),
+    })
+    .unwrap();
+    assert_eq!(
+        left,
+        serde_json::json!({ "reason": "failed", "message": "x" })
+    );
+    assert_eq!(
+        serde_json::to_value(Left::AlbumLeft).unwrap(),
+        serde_json::json!({ "reason": "album_left" })
+    );
+}
+
+#[test]
+fn a_taken_name_is_anything_there() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!taken(&dir.path().join("none")));
+    fs::write(dir.path().join("file"), b"").unwrap();
+    assert!(taken(&dir.path().join("file")));
+    assert!(taken(dir.path()));
+}
