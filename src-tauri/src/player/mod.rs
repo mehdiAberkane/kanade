@@ -73,8 +73,10 @@ fn known(path: &Path) -> Option<&'static Known> {
     KNOWN.iter().find(|k| k.exe == file)
 }
 
-/// Paths longer than this open in few players (`MAX_PATH`).
-pub const MAX_PATH_CHARS: usize = 259;
+/// Paths longer than this open in few players (`MAX_PATH`, its last unit
+/// for the null). Counted as Windows counts them: in UTF-16 units, where an
+/// emoji takes two.
+pub const MAX_PATH_UNITS: usize = 259;
 
 /// A player as the interface shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -260,7 +262,7 @@ impl<R: Registry, L: Launcher> Environment<'_, R, L> {
         }
         if let Some(long) = files
             .iter()
-            .find(|f| f.path.chars().count() > MAX_PATH_CHARS)
+            .find(|f| f.path.encode_utf16().count() > MAX_PATH_UNITS)
         {
             return Err(LibraryError::PathTooLong {
                 name: file_name(&long.path),
@@ -524,9 +526,16 @@ pub(crate) mod tests {
                 name: "parti.mp3".into()
             })
         );
-        let long = file(&format!(r"D:\{}.mp3", "x".repeat(MAX_PATH_CHARS)));
+        let long = file(&format!(r"D:\{}.mp3", "x".repeat(MAX_PATH_UNITS)));
         assert!(matches!(
             env.play(&vlc(), &[long], false, true),
+            Err(LibraryError::PathTooLong { .. })
+        ));
+        // An emoji takes two units: 127 of them pass the bound, in 134
+        // characters; 126 make 259 units, the most Windows opens.
+        let emojis = |n| file(&format!(r"D:\{}.mp3", "🎷".repeat(n)));
+        assert!(matches!(
+            env.play(&vlc(), &[emojis(127)], false, true),
             Err(LibraryError::PathTooLong { .. })
         ));
         let cloud = TrackFile {
@@ -543,6 +552,11 @@ pub(crate) mod tests {
         );
         assert!(launcher.started.borrow().is_empty());
         assert!(env.play(&vlc(), &[cloud], false, true).unwrap().launched);
+        assert!(
+            env.play(&vlc(), &[emojis(126)], false, true)
+                .unwrap()
+                .launched
+        );
         assert_eq!(env.play(&vlc(), &[], false, false), Ok(Outcome::default()));
         assert_eq!(
             env.open_with(&gone),
