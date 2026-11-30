@@ -14,9 +14,11 @@ use crate::library::track::tests::fixture;
 use crate::store;
 
 pub(crate) struct Setup {
-    pub _dir: tempfile::TempDir,
     pub root: PathBuf,
     pub service: LibraryService,
+    /// Last: the fields go in their order, and Windows removes no folder
+    /// whose files the service still has open.
+    pub _dir: tempfile::TempDir,
 }
 
 /// A song's tags.

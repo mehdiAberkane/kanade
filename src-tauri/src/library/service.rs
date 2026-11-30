@@ -660,9 +660,11 @@ mod tests {
     use crate::library::track::tests::{FIXTURES, tagged_copy};
 
     struct Setup {
-        dir: tempfile::TempDir,
         service: LibraryService,
         events: Recorder,
+        /// Last: the fields go in their order, and Windows removes no
+        /// folder whose files the service still has open.
+        dir: tempfile::TempDir,
     }
 
     fn setup() -> Setup {
@@ -934,7 +936,8 @@ mod tests {
 
     /// KAN-27, as the ticket checks it: an album of 200 files copied into a
     /// watched library comes as one update; its folder renamed, its tracks
-    /// keep their ids.
+    /// keep their ids. With Kanade's own calm (2 s): a copy on a busy runner,
+    /// other tests writing beside it, can pause longer than a shorter one.
     #[test]
     fn a_watched_library_follows_a_copied_album_then_its_renamed_folder() {
         let dir = tempfile::tempdir().unwrap();
@@ -947,9 +950,8 @@ mod tests {
             events.clone(),
             TooBroad::default(),
             Timing {
-                quiet: Duration::from_millis(500),
-                max_wait: Duration::from_secs(20),
                 fallback: Duration::from_secs(3600),
+                ..Timing::default()
             },
         );
         let music = dir.path().join("Musique");

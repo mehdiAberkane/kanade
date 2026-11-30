@@ -404,12 +404,15 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
     dernier utilisé est gardé dans `settings`. La liste des champs existe des deux
     côtés : un test Rust vérifie qu'elles restent pareilles.
   - Noms nettoyés pour Windows (caractères interdits, point ou espace final, noms
-    réservés), 120 caractères par nom, 200 sous la bibliothèque. Un tag `..\..` donne un
-    nom, jamais une sortie : le chemin final est vérifié sous la racine.
+    réservés), 120 par nom, 200 sous la bibliothèque, comptés comme Windows : en unités
+    UTF-16, où un émoji en vaut deux. Un tag `..\..` donne un nom, jamais une sortie :
+    le chemin final est vérifié sous la racine.
   - Le plan est refait côté Rust depuis les identifiants et le modèle, à l'aperçu puis
     au rangement : l'interface ne donne aucun chemin. Restent en place, et le disent :
     deux fichiers vers un même nom, un nom déjà pris (sur le disque ou dans l'index),
-    un fichier introuvable, illisible, modifié depuis sa lecture ou ouvert ailleurs.
+    un fichier introuvable, illisible, modifié depuis sa lecture ou ouvert ailleurs, un
+    dossier où Windows refuse d'écrire. Un fichier en lecture seule se range (seul son
+    nom change, comme dans l'Explorateur) et garde son attribut.
   - Voisins : un `.lrc` du même nom suit son morceau, renommé ; les autres fichiers du
     dossier de l'album (ou du dossier au-dessus de « CD1 », « CD2 ») suivent quand tous
     ses morceaux vont dans un même dossier, avec ses sous-dossiers sans musique. Un
