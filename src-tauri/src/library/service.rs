@@ -17,6 +17,7 @@ use serde::Serialize;
 use super::appearance::Appearance;
 use super::covers::{self, CoverSize};
 use super::exclusions::{self, Exclusions};
+use super::file_job::FileJob;
 use super::index::{Index, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId, Settings, TooBroad};
 use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
@@ -25,7 +26,6 @@ use super::paths;
 use super::playback::PlayerChoice;
 use super::scan::{LibraryError, ScanError};
 use super::scanner::{ScanEvents, ScanState, Scanner};
-use super::tag_changes::TagJob;
 use super::watcher::{Timing, WatchState, Watcher};
 use crate::audio::{self, Memory, Playable, Skip};
 use crate::store;
@@ -82,8 +82,9 @@ impl DropReport {
 
 pub struct LibraryService {
     index: Mutex<Index>,
-    /// The change of tags running, if one does (KAN-7).
-    tags: TagJob,
+    /// The change of the files running, if one does: tags (KAN-7) or
+    /// tidying (KAN-29).
+    files: FileJob,
     /// Before the scanner: stopped first, it asks no more scans.
     watcher: Watcher,
     scanner: Scanner,
@@ -113,7 +114,7 @@ impl LibraryService {
         let scanner = Scanner::start(scan_index, events);
         let service = Self {
             index: Mutex::new(index),
-            tags: TagJob::default(),
+            files: FileJob::default(),
             watcher: Watcher::start(scanner.queue(), timing),
             scanner,
             too_broad,
@@ -136,8 +137,12 @@ impl LibraryService {
         self.index.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn tags(&self) -> &TagJob {
-        &self.tags
+    pub(super) fn files(&self) -> &FileJob {
+        &self.files
+    }
+
+    pub(super) fn scanner(&self) -> &Scanner {
+        &self.scanner
     }
 
     /// At launch: every library scanned, if the settings say so.

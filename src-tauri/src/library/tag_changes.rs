@@ -3,11 +3,11 @@
 //! what was written, left as it was, or refused and why.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use super::file_job::Work;
 use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::scan::LibraryError;
 use super::service::LibraryService;
@@ -21,32 +21,6 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
 /// The files refused that a report lists; past them, only their count.
 pub const MAX_REFUSED: usize = 500;
-
-/// Whether a change of tags runs, and whether it was asked to stop.
-#[derive(Debug, Default)]
-pub struct TagJob {
-    running: AtomicBool,
-    cancel: AtomicBool,
-}
-
-/// Puts `running` back down when the change ends, however it ends.
-struct Running<'a>(&'a AtomicBool);
-
-impl Drop for Running<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
-}
-
-impl TagJob {
-    fn start(&self) -> Result<Running<'_>, LibraryError> {
-        if self.running.swap(true, Ordering::SeqCst) {
-            return Err(LibraryError::TagsBusy);
-        }
-        self.cancel.store(false, Ordering::SeqCst);
-        Ok(Running(&self.running))
-    }
-}
 
 /// Where a change stands: `done` files of `total`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -106,7 +80,7 @@ impl LibraryService {
         edit: &TagEdit,
         progress: impl FnMut(TagProgress),
     ) -> Result<TagReport, LibraryError> {
-        let _running = self.tags().start()?;
+        let _running = self.files().start(Work::Tags)?;
         let mut seen = std::collections::HashSet::new();
         let files: Vec<(TrackId, &TagEdit)> = ids
             .iter()
@@ -125,7 +99,7 @@ impl LibraryService {
     /// it held, unless one was changed since. Stopped, the rest is undone by
     /// the next undo.
     pub fn undo_tags(&self, progress: impl FnMut(TagProgress)) -> Result<TagReport, LibraryError> {
-        let _running = self.tags().start()?;
+        let _running = self.files().start(Work::Tags)?;
         let change = self
             .index()
             .last_tag_change()?
@@ -151,7 +125,7 @@ impl LibraryService {
 
     /// Asks the running change to stop after the file it is writing.
     pub fn cancel_tags(&self) {
-        self.tags().cancel.store(true, Ordering::SeqCst);
+        self.files().cancel(Work::Tags);
     }
 
     /// The change the next undo would undo.
@@ -173,7 +147,7 @@ impl LibraryService {
         let mut sent = Instant::now();
         progress(TagProgress { done, total });
         for (id, change) in files {
-            if self.tags().cancel.load(Ordering::SeqCst) {
+            if self.files().cancelled() {
                 report.cancelled = true;
                 break;
             }

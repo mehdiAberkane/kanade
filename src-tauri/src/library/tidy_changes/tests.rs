@@ -1,0 +1,564 @@
+use std::fs;
+use std::path::Path;
+
+use super::*;
+use crate::library::file_job::Work;
+use crate::library::libraries::TooBroad;
+use crate::library::naming::{DEFAULT_TEMPLATE, TemplateError};
+use crate::library::scanner::Recorder;
+use crate::library::tidy::tests::{SO_WHAT, Setup, Song, library, song};
+
+const ALBUM: &str = r"Miles Davis\1959 - Kind of Blue";
+
+/// An album ripped in a folder of its own, with its neighbours.
+fn rip(root: &Path) {
+    song(root, r"Rip\track01.flac", SO_WHAT);
+    song(
+        root,
+        r"Rip\track02.flac",
+        Song {
+            track: Some(2),
+            title: "Freddie Freeloader",
+            ..SO_WHAT
+        },
+    );
+    fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+    fs::write(root.join(r"Rip\track01.lrc"), b"[00:01]So").unwrap();
+    fs::create_dir(root.join(r"Rip\Scans")).unwrap();
+    fs::write(root.join(r"Rip\Scans\back.png"), b"png").unwrap();
+}
+
+const RIPPED: &[&str] = &[
+    r"Rip\track01.flac",
+    r"Rip\track02.flac",
+    r"Rip\cover.jpg",
+    r"Rip\track01.lrc",
+    r"Rip\Scans\back.png",
+];
+
+const TIDIED: &[&str] = &[
+    r"01 - So What.flac",
+    r"02 - Freddie Freeloader.flac",
+    "cover.jpg",
+    "01 - So What.lrc",
+    r"Scans\back.png",
+];
+
+fn path_of(s: &Setup, id: TrackId) -> String {
+    s.service.index().track(id).unwrap().unwrap().track.path
+}
+
+#[test]
+fn tidies_the_files_keeps_their_tracks_and_puts_them_back() {
+    let s = library(rip);
+    let ids = s.all();
+    let first = s.id(r"Rip\track01.flac");
+    let mut heard = Vec::new();
+    let report = s
+        .service
+        .tidy(&ids, DEFAULT_TEMPLATE, |p| heard.push(p))
+        .unwrap();
+    assert_eq!(
+        report,
+        TidyReport {
+            moved: 2,
+            neighbours: 3,
+            // Rip\Scans, then Rip.
+            folders_removed: 2,
+            ..TidyReport::default()
+        }
+    );
+    assert_eq!(heard.first(), Some(&TidyProgress { done: 0, total: 5 }));
+    assert_eq!(heard.last(), Some(&TidyProgress { done: 5, total: 5 }));
+    for name in TIDIED {
+        assert!(s.root.join(ALBUM).join(name).is_file(), "{name}");
+    }
+    assert!(!s.root.join("Rip").exists());
+    // The same track, at its new path: nothing for a scan to find.
+    let moved = s.root.join(ALBUM).join("01 - So What.flac");
+    assert_eq!(path_of(&s, first), moved.to_string_lossy());
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.scan(library, false).unwrap();
+    s.service.wait_idle();
+    assert_eq!(s.all(), ids);
+    assert_eq!(path_of(&s, first), moved.to_string_lossy());
+    let state = s.service.tidy_state().unwrap();
+    assert_eq!(state.template, DEFAULT_TEMPLATE);
+    assert_eq!(state.last.as_ref().map(|c| c.files), Some(5));
+
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(
+        undone,
+        TidyReport {
+            moved: 2,
+            neighbours: 3,
+            // Kind of Blue\Scans, Kind of Blue, Miles Davis.
+            folders_removed: 3,
+            ..TidyReport::default()
+        }
+    );
+    for name in RIPPED {
+        assert!(s.root.join(name).is_file(), "{name}");
+    }
+    assert!(!s.root.join("Miles Davis").exists());
+    assert_eq!(
+        path_of(&s, first),
+        s.root.join(r"Rip\track01.flac").to_string_lossy()
+    );
+    assert_eq!(s.service.tidy_state().unwrap().last, None);
+    assert_eq!(
+        s.service.undo_tidy(|_| {}),
+        Err(LibraryError::NothingToTidyBack)
+    );
+}
+
+#[test]
+fn already_tidy_files_are_left_and_said() {
+    let s = library(|root| {
+        song(
+            root,
+            r"Miles Davis\1959 - Kind of Blue\01 - So What.flac",
+            SO_WHAT,
+        );
+    });
+    let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    assert_eq!(
+        report,
+        TidyReport {
+            unchanged: 1,
+            ..TidyReport::default()
+        }
+    );
+    // Nothing moved: nothing to undo.
+    assert_eq!(s.service.tidy_state().unwrap().last, None);
+}
+
+#[test]
+fn two_files_that_would_swap_names_stay_as_they_are() {
+    let s = library(|root| {
+        song(
+            root,
+            "a.flac",
+            Song {
+                title: "b",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            "b.flac",
+            Song {
+                title: "a",
+                ..SO_WHAT
+            },
+        );
+    });
+    let before = (
+        fs::read(s.root.join("a.flac")).unwrap(),
+        fs::read(s.root.join("b.flac")).unwrap(),
+    );
+    let report = s.service.tidy(&s.all(), "{titre}", |_| {}).unwrap();
+    assert_eq!(report.moved, 0);
+    let mut left: Vec<(&str, &Left)> = report
+        .left
+        .iter()
+        .map(|l| (l.name.as_str(), &l.left))
+        .collect();
+    left.sort_by_key(|l| l.0);
+    assert_eq!(left, [("a.flac", &Left::Exists), ("b.flac", &Left::Exists)]);
+    let after = (
+        fs::read(s.root.join("a.flac")).unwrap(),
+        fs::read(s.root.join("b.flac")).unwrap(),
+    );
+    assert_eq!(before, after, "neither replaced");
+}
+
+/// The files the plan leaves are said; a cover waits for its track, and
+/// stays with it when it cannot move.
+#[test]
+fn files_left_and_a_cycle_keep_their_neighbours() {
+    let s = library(|root| {
+        // Two tracks to one name.
+        song(root, r"C\one.flac", SO_WHAT);
+        song(root, r"C\two.flac", SO_WHAT);
+        // A cycle: each one's new name is the other's.
+        song(
+            root,
+            r"Rip\a.flac",
+            Song {
+                album: "X",
+                title: "b",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            r"X\b.flac",
+            Song {
+                album: "Rip",
+                title: "a",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+        // A chain: Out\c.flac goes once In\c.flac has left, its cover after it.
+        song(
+            root,
+            r"Out\c.flac",
+            Song {
+                album: "In",
+                title: "c",
+                ..SO_WHAT
+            },
+        );
+        fs::write(root.join(r"Out\cover.png"), b"png").unwrap();
+        song(
+            root,
+            r"In\c.flac",
+            Song {
+                album: "In",
+                title: "d",
+                ..SO_WHAT
+            },
+        );
+    });
+    let report = s
+        .service
+        .tidy(&s.all(), r"{album}\{titre}", |_| {})
+        .unwrap();
+    let mut left: Vec<(&str, &Left)> = report
+        .left
+        .iter()
+        .map(|l| (l.name.as_str(), &l.left))
+        .collect();
+    left.sort_by_key(|l| l.0);
+    assert_eq!(
+        left,
+        [
+            ("a.flac", &Left::Exists),
+            ("b.flac", &Left::Exists),
+            ("cover.jpg", &Left::AlbumLeft),
+            ("one.flac", &Left::Collision),
+            ("two.flac", &Left::Collision),
+        ]
+    );
+    assert_eq!((report.moved, report.neighbours), (2, 1));
+    assert!(s.root.join(r"In\c.flac").is_file());
+    assert!(s.root.join(r"In\d.flac").is_file());
+    assert!(s.root.join(r"In\cover.png").is_file());
+    assert!(s.root.join(r"Rip\cover.jpg").is_file());
+}
+
+#[test]
+fn a_chain_of_names_moves_in_turn() {
+    let s = library(|root| {
+        song(
+            root,
+            "a.flac",
+            Song {
+                title: "b",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            "b.flac",
+            Song {
+                title: "c",
+                ..SO_WHAT
+            },
+        );
+    });
+    let (a, b) = (s.id("a.flac"), s.id("b.flac"));
+    let report = s.service.tidy(&[a, b], "{titre}", |_| {}).unwrap();
+    assert_eq!((report.moved, report.left.len()), (2, 0));
+    assert_eq!(path_of(&s, a), s.root.join("b.flac").to_string_lossy());
+    assert_eq!(path_of(&s, b), s.root.join("c.flac").to_string_lossy());
+    // Put back in the other order.
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved, 2);
+    assert_eq!(path_of(&s, a), s.root.join("a.flac").to_string_lossy());
+    assert_eq!(path_of(&s, b), s.root.join("b.flac").to_string_lossy());
+}
+
+#[test]
+fn a_name_changed_only_in_case_is_renamed() {
+    let s = library(|root| {
+        song(root, "so what.flac", SO_WHAT);
+    });
+    let report = s.service.tidy(&s.all(), "{titre}", |_| {}).unwrap();
+    assert_eq!(report.moved, 1);
+    let names: Vec<String> = fs::read_dir(&s.root)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["So What.flac"]);
+}
+
+#[test]
+fn a_file_changed_since_it_was_read_stays() {
+    let s = library(rip);
+    // Not watched: no update reads the file again before the tidying.
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.set_watch(library, false).unwrap();
+    let changed = s.root.join(r"Rip\track02.flac");
+    let mut bytes = fs::read(&changed).unwrap();
+    bytes.extend_from_slice(b"more");
+    fs::write(&changed, bytes).unwrap();
+    let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    assert_eq!(report.moved, 1);
+    let left: Vec<(&str, &Left)> = report
+        .left
+        .iter()
+        .map(|l| (l.name.as_str(), &l.left))
+        .collect();
+    // Its album's neighbours stay with it; the lyrics follow theirs.
+    assert_eq!(
+        left,
+        [
+            ("track02.flac", &Left::Changed),
+            ("cover.jpg", &Left::AlbumLeft),
+            ("back.png", &Left::AlbumLeft),
+        ]
+    );
+    assert_eq!(report.neighbours, 1);
+    assert!(s.root.join(r"Rip\cover.jpg").is_file());
+    assert!(s.root.join(ALBUM).join("01 - So What.lrc").is_file());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_open_elsewhere_stays_and_the_rest_moves() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let s = library(rip);
+    // Opened as some players do: no one may delete or rename it meanwhile.
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(s.root.join(r"Rip\track01.flac"))
+        .unwrap();
+    let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    drop(held);
+    assert_eq!((report.moved, report.neighbours), (1, 0));
+    let left: Vec<(&str, &Left)> = report
+        .left
+        .iter()
+        .map(|l| (l.name.as_str(), &l.left))
+        .collect();
+    assert_eq!(
+        left,
+        [
+            ("track01.flac", &Left::InUse),
+            ("track01.lrc", &Left::AlbumLeft),
+            ("cover.jpg", &Left::AlbumLeft),
+            ("back.png", &Left::AlbumLeft),
+        ]
+    );
+    // No empty file of Kanade's left where it was to go.
+    assert!(!s.root.join(ALBUM).join("01 - So What.flac").exists());
+}
+
+#[test]
+fn the_undo_survives_a_restart() {
+    let Setup {
+        _dir: dir,
+        root,
+        service,
+    } = library(rip);
+    let ids: Vec<TrackId> = service
+        .index()
+        .tracks()
+        .unwrap()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    service.tidy(&ids, DEFAULT_TEMPLATE, |_| {}).unwrap();
+    service.wait_idle();
+    drop(service);
+
+    let data = dir.path().join("data");
+    let opened = store::open(&data, store::now_ms()).unwrap();
+    let service = LibraryService::new(
+        opened.index,
+        store::open_writer(&data).unwrap(),
+        Recorder::default(),
+        TooBroad::default(),
+    );
+    assert_eq!(service.tidy_state().unwrap().last.map(|c| c.files), Some(5));
+    let undone = service.undo_tidy(|_| {}).unwrap();
+    assert_eq!((undone.moved, undone.neighbours), (2, 3));
+    for name in RIPPED {
+        assert!(root.join(name).is_file(), "{name}");
+    }
+    service.wait_idle();
+}
+
+#[test]
+fn a_tidying_asked_to_stop_stops() {
+    let s = library(rip);
+    let report = s
+        .service
+        .tidy(&s.all(), DEFAULT_TEMPLATE, |_| s.service.cancel_tidy())
+        .unwrap();
+    assert!(report.cancelled);
+    assert_eq!(report.moved, 0);
+    assert!(s.root.join(r"Rip\track01.flac").is_file());
+    assert_eq!(s.service.tidy_state().unwrap().last, None);
+}
+
+#[test]
+fn an_undo_stopped_is_finished_by_the_next() {
+    let s = library(rip);
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let stopped = s.service.undo_tidy(|_| s.service.cancel_tidy()).unwrap();
+    assert!(stopped.cancelled);
+    // Still the last tidying: the next undo puts back what is left.
+    assert!(s.service.tidy_state().unwrap().last.is_some());
+    // One file put back by hand meanwhile: already back, not a failure.
+    fs::create_dir(s.root.join("Rip")).unwrap();
+    fs::rename(
+        s.root.join(ALBUM).join("cover.jpg"),
+        s.root.join(r"Rip\cover.jpg"),
+    )
+    .unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(
+        (undone.moved, undone.neighbours, undone.left.len()),
+        (2, 2, 0)
+    );
+    for name in RIPPED {
+        assert!(s.root.join(name).is_file(), "{name}");
+    }
+}
+
+#[test]
+fn an_undo_leaves_a_file_moved_since_or_whose_name_is_taken() {
+    let s = library(rip);
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let album = s.root.join(ALBUM);
+    fs::remove_file(album.join("cover.jpg")).unwrap();
+    fs::create_dir(s.root.join("Rip")).unwrap();
+    fs::write(s.root.join(r"Rip\track01.lrc"), b"new lyrics").unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    let mut left: Vec<(&str, &Left)> = undone
+        .left
+        .iter()
+        .map(|l| (l.name.as_str(), &l.left))
+        .collect();
+    left.sort_by_key(|l| l.0);
+    assert_eq!(
+        left,
+        [
+            ("01 - So What.lrc", &Left::Exists),
+            ("cover.jpg", &Left::Gone)
+        ]
+    );
+    assert_eq!(
+        fs::read(s.root.join(r"Rip\track01.lrc")).unwrap(),
+        b"new lyrics"
+    );
+    assert!(album.join("01 - So What.lrc").is_file());
+}
+
+#[test]
+fn one_change_of_the_files_at_a_time_and_a_template_that_works() {
+    let s = library(rip);
+    {
+        let _tags = s.service.files().start(Work::Tags).unwrap();
+        assert_eq!(
+            s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}),
+            Err(LibraryError::TagsBusy)
+        );
+        assert_eq!(s.service.undo_tidy(|_| {}), Err(LibraryError::TagsBusy));
+    }
+    let wrong = LibraryError::InvalidTemplate {
+        problem: TemplateError::NoTitle,
+    };
+    assert_eq!(
+        s.service.tidy(&s.all(), r"{album}", |_| {}),
+        Err(wrong.clone())
+    );
+    assert_eq!(s.service.tidy_preview(&s.all(), r"{album}"), Err(wrong));
+    assert_eq!(
+        s.service
+            .tidy_preview(&s.all(), DEFAULT_TEMPLATE)
+            .unwrap()
+            .moves
+            .len(),
+        5
+    );
+    assert_eq!(
+        serde_json::to_value(LibraryError::InvalidTemplate {
+            problem: TemplateError::UnknownField { name: "x".into() }
+        })
+        .unwrap(),
+        serde_json::json!({
+            "code": "invalid_template",
+            "problem": { "problem": "unknown_field", "name": "x" }
+        })
+    );
+}
+
+#[test]
+fn moves_a_file_only_where_nothing_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+    fs::write(&a, b"a").unwrap();
+    fs::write(&b, b"b").unwrap();
+    let mut made = Vec::new();
+    assert_eq!(move_file(&a, &b, None, &mut made), Err(Left::Exists));
+    assert_eq!(fs::read(&b).unwrap(), b"b");
+    // Changed since it was read.
+    let stamp = FileStamp::of(&fs::metadata(&a).unwrap());
+    let other = FileStamp {
+        size: stamp.size + 1,
+        ..stamp
+    };
+    let c = dir.path().join(r"x\y\c");
+    assert_eq!(
+        move_file(&a, &c, Some(other), &mut made),
+        Err(Left::Changed)
+    );
+    assert_eq!(
+        move_file(&dir.path().join("none"), &c, None, &mut made),
+        Err(Left::Gone)
+    );
+    // A folder is not moved as a file.
+    assert_eq!(move_file(dir.path(), &c, None, &mut made), Err(Left::Gone));
+    // Where a file stands in the way of a folder: refused, nothing made.
+    let under_a_file = b.join("c");
+    assert!(matches!(
+        move_file(&a, &under_a_file, None, &mut made),
+        Err(Left::Failed { .. })
+    ));
+    assert!(made.is_empty());
+    move_file(&a, &c, Some(stamp), &mut made).unwrap();
+    assert_eq!(fs::read(&c).unwrap(), b"a");
+    assert_eq!(made, [dir.path().join(r"x\y"), dir.path().join("x")]);
+    assert_eq!(
+        remove_emptied(made.into_iter(), &[&dir.path().to_string_lossy()]),
+        0
+    );
+}
+
+#[test]
+fn removes_only_folders_left_empty_under_a_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Musique");
+    for folder in [r"a\b", r"c", r"d"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::write(root.join(r"c\desktop.ini"), b"").unwrap();
+    let root_text = root.to_string_lossy().into_owned();
+    let folders = [
+        root.join(r"a\b"),
+        root.join("c"),
+        root.clone(),
+        dir.path().to_path_buf(),
+    ];
+    assert_eq!(remove_emptied(folders.into_iter(), &[&root_text]), 2);
+    assert!(!root.join("a").exists());
+    assert!(root.join("c").is_dir(), "a hidden file is something");
+    assert!(root.join("d").is_dir(), "not one of the tidying's");
+    assert!(root.is_dir());
+}

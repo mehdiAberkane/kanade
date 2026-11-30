@@ -1,0 +1,92 @@
+//! The changes Kanade makes to the files themselves: their tags (KAN-7) and
+//! their names and folders (KAN-29). One at a time, whichever it is: a file
+//! is never renamed while its tags are written beside it. Each can be asked
+//! to stop after the file it is on.
+
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+
+use super::scan::LibraryError;
+
+/// What changes the files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Work {
+    Tags = 1,
+    Tidy = 2,
+}
+
+/// Whether a change of the files runs, which, and whether it was asked to
+/// stop.
+#[derive(Debug, Default)]
+pub struct FileJob {
+    /// 0 when none runs, else the `Work` running.
+    running: AtomicU8,
+    cancel: AtomicBool,
+}
+
+/// Puts `running` back down when the change ends, however it ends.
+pub struct Running<'a>(&'a AtomicU8);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.0.store(0, Ordering::SeqCst);
+    }
+}
+
+impl FileJob {
+    /// `work` starts, unless a change already runs: refused, saying which.
+    pub fn start(&self, work: Work) -> Result<Running<'_>, LibraryError> {
+        match self
+            .running
+            .compare_exchange(0, work as u8, Ordering::SeqCst, Ordering::SeqCst)
+        {
+            Ok(_) => {
+                self.cancel.store(false, Ordering::SeqCst);
+                Ok(Running(&self.running))
+            }
+            Err(running) if running == Work::Tags as u8 => Err(LibraryError::TagsBusy),
+            Err(_) => Err(LibraryError::TidyBusy),
+        }
+    }
+
+    /// Asks `work` to stop, if it is the one running.
+    pub fn cancel(&self, work: Work) {
+        if self.running.load(Ordering::SeqCst) == work as u8 {
+            self.cancel.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_change_of_the_files_at_a_time() {
+        let job = FileJob::default();
+        {
+            let _tags = job.start(Work::Tags).unwrap();
+            assert_eq!(job.start(Work::Tidy).err(), Some(LibraryError::TagsBusy));
+            assert_eq!(job.start(Work::Tags).err(), Some(LibraryError::TagsBusy));
+            // Stopping the other one stops nothing.
+            job.cancel(Work::Tidy);
+            assert!(!job.cancelled());
+            job.cancel(Work::Tags);
+            assert!(job.cancelled());
+        }
+        {
+            let _tidy = job.start(Work::Tidy).unwrap();
+            assert!(!job.cancelled(), "a new change starts unstopped");
+            assert_eq!(job.start(Work::Tags).err(), Some(LibraryError::TidyBusy));
+        }
+        // Ended: the next one starts.
+        drop(job.start(Work::Tags).unwrap());
+        // Not running: nothing to stop.
+        job.cancel(Work::Tags);
+        assert!(!job.cancelled());
+    }
+}

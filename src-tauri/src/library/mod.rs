@@ -5,12 +5,14 @@
 pub mod appearance;
 pub mod covers;
 pub mod exclusions;
+pub mod file_job;
 pub mod fingerprint;
 pub mod health;
 pub mod index;
 pub mod libraries;
 pub mod listing;
 pub mod marks;
+pub mod naming;
 pub mod paths;
 pub mod playback;
 pub mod scan;
@@ -19,6 +21,9 @@ pub mod service;
 pub mod tag_changes;
 pub mod tag_journal;
 pub mod tag_write;
+pub mod tidy;
+pub mod tidy_changes;
+pub mod tidy_journal;
 pub mod track;
 pub mod watcher;
 

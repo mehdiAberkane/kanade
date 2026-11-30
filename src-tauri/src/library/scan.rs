@@ -14,6 +14,7 @@ use walkdir::WalkDir;
 use super::exclusions::Excluded;
 use super::fingerprint::{self, Print};
 use super::index::{Candidate, Changes, Index, Known, TrackId, TrackStatus};
+use super::naming::TemplateError;
 use super::paths;
 use super::tag_write::TagField;
 use super::track::{FileStamp, ReadError, ReadErrorKind, Track, is_audio_file, read_track};
@@ -189,6 +190,15 @@ pub enum LibraryError {
     TagsBusy,
     /// No change of tags is left to undo.
     NothingToUndo,
+    /// Files are already being tidied (KAN-29): one change of the files at
+    /// a time, tags included.
+    TidyBusy,
+    /// No tidying is left to undo.
+    NothingToTidyBack,
+    /// The template of the new names cannot be used (KAN-29).
+    InvalidTemplate {
+        problem: TemplateError,
+    },
     /// A file could not be written (the export of the errors).
     Io {
         message: String,
@@ -226,6 +236,9 @@ impl fmt::Display for LibraryError {
             Self::InvalidTag { field } => write!(f, "invalid value for the tag {field:?}"),
             Self::TagsBusy => f.write_str("tags are already being written"),
             Self::NothingToUndo => f.write_str("no change of tags to undo"),
+            Self::TidyBusy => f.write_str("files are already being tidied"),
+            Self::NothingToTidyBack => f.write_str("no tidying to undo"),
+            Self::InvalidTemplate { problem } => write!(f, "template not usable: {problem:?}"),
             Self::Io { message } => write!(f, "file error: {message}"),
             Self::Database { message } => write!(f, "library database error: {message}"),
         }

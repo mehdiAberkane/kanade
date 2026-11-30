@@ -25,6 +25,8 @@ use crate::library::playback::PlayerChoice;
 use crate::library::tag_changes::TagReport;
 use crate::library::tag_journal::TagChange;
 use crate::library::tag_write::{TagEdit, TagField};
+use crate::library::tidy::TidyPreview;
+use crate::library::tidy_changes::{TidyReport, TidyState};
 use crate::library::{
     AlbumView, Appearance, CoverSize, DropReport, Library, LibraryError, LibraryId, LibraryService,
     LibraryView, Mark, RevealTarget, ScanErrors, ScanEvents, ScanProgress, Settings, TrackId,
@@ -65,6 +67,8 @@ const LIBRARY_DROPPED: &str = "library-dropped";
 const LIBRARY_UPDATED: &str = "library-updated";
 /// Where a change of tags stands (KAN-7), a few times a second.
 const TAGS_PROGRESS: &str = "tags-progress";
+/// Where a tidying of the files stands (KAN-29), a few times a second.
+const TIDY_PROGRESS: &str = "tidy-progress";
 /// The built-in player's track, queue or settings changed (KAN-8).
 const PLAYER_STATE: &str = "player-state";
 /// Where its track is, a few times a second while it plays.
@@ -1087,6 +1091,57 @@ pub fn tags_last_change(
     libraries.get()?.last_tag_change()
 }
 
+/// What the tidying needs to open (KAN-29): the template last used, the
+/// ones offered, and the tidying an undo would undo.
+#[tauri::command(async)]
+pub fn tidy_state(libraries: State<'_, Libraries>) -> Result<TidyState, LibraryError> {
+    libraries.get()?.tidy_state()
+}
+
+/// What tidying the files of `ids` with `template` would do: their new
+/// paths, and why some stay. Nothing is moved.
+#[tauri::command(async)]
+pub fn tidy_preview(
+    ids: Vec<TrackId>,
+    template: String,
+    libraries: State<'_, Libraries>,
+) -> Result<TidyPreview, LibraryError> {
+    libraries.get()?.tidy_preview(&ids, &template)
+}
+
+/// Tidies the files of `ids` with `template`, the plan made again here;
+/// the report once every file is done. Its progress comes as
+/// `tidy-progress`.
+#[tauri::command(async)]
+pub fn tidy_apply<R: Runtime>(
+    ids: Vec<TrackId>,
+    template: String,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+) -> Result<TidyReport, LibraryError> {
+    libraries.get()?.tidy(&ids, &template, |progress| {
+        let _ = app.emit(TIDY_PROGRESS, progress);
+    })
+}
+
+/// « Annuler le dernier rangement »: its files put back.
+#[tauri::command(async)]
+pub fn tidy_undo<R: Runtime>(
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+) -> Result<TidyReport, LibraryError> {
+    libraries.get()?.undo_tidy(|progress| {
+        let _ = app.emit(TIDY_PROGRESS, progress);
+    })
+}
+
+/// Stops the tidying running after the file it is moving.
+#[tauri::command(async)]
+pub fn tidy_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
+    libraries.get()?.cancel_tidy();
+    Ok(())
+}
+
 /// Every track of every library, for the list.
 #[tauri::command(async)]
 pub fn tracks_list(libraries: State<'_, Libraries>) -> Result<Vec<TrackRow>, LibraryError> {
@@ -2048,6 +2103,127 @@ mod tests {
         assert_eq!(
             invoke(&webview, "tags_undo", serde_json::json!({})).unwrap_err(),
             serde_json::json!({ "code": "nothing_to_undo" })
+        );
+    }
+
+    /// KAN-29: the tidying through Tauri: what it opens with, its preview,
+    /// the files moved with their progress heard, then put back.
+    #[test]
+    fn the_files_are_tidied_and_put_back_through_tauri() {
+        use crate::library::tidy::tests::{SO_WHAT, song};
+        use std::sync::{Arc, Mutex};
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        song(&music, r"Rip\track01.flac", SO_WHAT);
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                tidy_state,
+                tidy_preview,
+                tidy_apply,
+                tidy_undo,
+                tidy_cancel,
+                tracks_list,
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let told = Arc::clone(&heard);
+        app.listen_any(TIDY_PROGRESS, move |event| {
+            told.lock().unwrap().push(event.payload().to_owned());
+        });
+        let data = dir.path().join("data");
+        let opened = store::open(&data, store::now_ms()).unwrap();
+        let service = LibraryService::new(
+            opened.index,
+            store::open_writer(&data).unwrap(),
+            Recorder::default(),
+            TooBroad::default(),
+        );
+        service.add(&music).unwrap();
+        service.wait_idle();
+        app.manage(Libraries(Some(Arc::new(service))));
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let rows = invoke(&webview, "tracks_list", serde_json::json!({})).unwrap();
+        let ids = [rows[0][0].as_i64().unwrap()];
+
+        let state = invoke(&webview, "tidy_state", serde_json::json!({})).unwrap();
+        let template = crate::library::naming::DEFAULT_TEMPLATE;
+        assert_eq!(state["template"], template);
+        assert_eq!(state["templates"].as_array().unwrap().len(), 3);
+        assert_eq!(state["last"], serde_json::Value::Null);
+        assert_eq!(
+            invoke(
+                &webview,
+                "tidy_preview",
+                serde_json::json!({ "ids": ids, "template": "{album}" })
+            )
+            .unwrap_err(),
+            serde_json::json!({ "code": "invalid_template", "problem": { "problem": "no_title" } })
+        );
+        let preview = invoke(
+            &webview,
+            "tidy_preview",
+            serde_json::json!({ "ids": ids, "template": template }),
+        )
+        .unwrap();
+        assert_eq!(
+            preview,
+            serde_json::json!({
+                "moves": [{
+                    "id": ids[0],
+                    "library": "Musique",
+                    "from": r"Rip\track01.flac",
+                    "to": r"Miles Davis\1959 - Kind of Blue\01 - So What.flac",
+                    "left": null
+                }],
+                "unchanged": 0
+            })
+        );
+        let report = invoke(
+            &webview,
+            "tidy_apply",
+            serde_json::json!({ "ids": ids, "template": template }),
+        )
+        .unwrap();
+        assert_eq!(
+            report,
+            serde_json::json!({
+                "moved": 1,
+                "neighbours": 0,
+                "unchanged": 0,
+                "left": [],
+                "moreLeft": 0,
+                "foldersRemoved": 1,
+                "cancelled": false
+            })
+        );
+        assert!(
+            music
+                .join(r"Miles Davis\1959 - Kind of Blue\01 - So What.flac")
+                .is_file()
+        );
+        let last = heard.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&last).unwrap(),
+            serde_json::json!({ "done": 1, "total": 1 })
+        );
+        let state = invoke(&webview, "tidy_state", serde_json::json!({})).unwrap();
+        assert_eq!(state["last"]["files"], 1);
+
+        assert_eq!(
+            invoke(&webview, "tidy_cancel", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+        let undone = invoke(&webview, "tidy_undo", serde_json::json!({})).unwrap();
+        assert_eq!(undone["moved"], 1);
+        assert!(music.join(r"Rip\track01.flac").is_file());
+        assert_eq!(
+            invoke(&webview, "tidy_undo", serde_json::json!({})).unwrap_err(),
+            serde_json::json!({ "code": "nothing_to_tidy_back" })
         );
     }
 

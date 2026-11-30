@@ -14,7 +14,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 10;
+pub const LATEST_VERSION: i32 = 11;
 
 struct Migration {
     version: i32,
@@ -173,6 +173,26 @@ CREATE INDEX tag_edits_track ON tag_edits (track_id);",
         sql: "
 ALTER TABLE tracks ADD COLUMN print INTEGER;
 CREATE INDEX tracks_sound ON tracks (format, duration_ms) WHERE print IS NOT NULL AND print != 0;",
+    },
+    // KAN-29: the tidyings of the files after their tags, and each file
+    // they moved, in order, to put them back. A track that leaves the
+    // index keeps its moves, as a plain file's: they can still be undone.
+    Migration {
+        version: 11,
+        sql: "
+CREATE TABLE tidy_changes (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    done_ms   INTEGER NOT NULL,
+    undone_ms INTEGER
+);
+CREATE TABLE tidy_moves (
+    change_id INTEGER NOT NULL REFERENCES tidy_changes (id) ON DELETE CASCADE,
+    seq       INTEGER NOT NULL,
+    track_id  INTEGER REFERENCES tracks (id) ON DELETE SET NULL,
+    from_path TEXT NOT NULL,
+    to_path   TEXT NOT NULL,
+    PRIMARY KEY (change_id, seq)
+);",
     },
 ];
 
@@ -424,6 +444,38 @@ mod tests {
             .query_row("SELECT print FROM tracks", [], |r| r.get(0))
             .unwrap();
         assert_eq!(print, None);
+    }
+
+    #[test]
+    fn step_11_starts_an_empty_journal_of_tidyings() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate_to(&mut conn, 10).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tracks (path, size, modified_ms, format, has_cover)
+             VALUES ('D:\\Musique\\a.flac', 1, 1, 'FLAC', 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let changes: i64 = conn
+            .query_row("SELECT COUNT(*) FROM tidy_changes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(changes, 0);
+        conn.execute_batch(
+            "INSERT INTO tidy_changes (done_ms) VALUES (1);
+             INSERT INTO tidy_moves (change_id, seq, track_id, from_path, to_path)
+             SELECT 1, 0, id, path, 'D:\\Musique\\b.flac' FROM tracks;
+             DELETE FROM tracks;",
+        )
+        .unwrap();
+        let moves: Vec<Option<i64>> = conn
+            .prepare("SELECT track_id FROM tidy_moves")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(moves, [None], "the move stays, as a plain file's");
     }
 
     #[test]

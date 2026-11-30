@@ -71,6 +71,21 @@ async function allTracks() {
   );
 }
 
+/**
+ * Waits for the list to show the test files, or more: the scenarios share
+ * the library, and one copies a file into it.
+ */
+function listed() {
+  let seen = [];
+  return waitFor(
+    async () => {
+      seen = await rows();
+      return seen.length >= files.length;
+    },
+    () => `the tracks in the list, ${seen.length} shown`,
+  );
+}
+
 /** The names of the libraries in the music page's side panel. */
 function sideLibraries() {
   return kanade.run(`
@@ -284,14 +299,7 @@ function holds(path, text) {
 // then the undo takes it out again.
 it("writes a title into the file from the tag editor, and undoes it", async () => {
   await launch();
-  let seen = [];
-  await waitFor(
-    async () => {
-      seen = await rows();
-      return seen.length >= files.length;
-    },
-    () => `the tracks in the list, ${seen.length} shown`,
-  );
+  await listed();
   const id = await menuOnFirstRow();
   const path = await kanade.run(
     `return window.__TAURI_INTERNALS__.invoke("tracks_list").then(
@@ -336,14 +344,7 @@ function nowPlaying() {
 // has no sound card: the player says so, and keeps its queue all the same.
 it("plays a track from the list, and finds it again paused after a restart", async () => {
   await launch();
-  let seen = [];
-  await waitFor(
-    async () => {
-      seen = await rows();
-      return seen.length >= files.length;
-    },
-    () => `the tracks in the list, ${seen.length} shown`,
-  );
+  await listed();
   const title = await kanade.run(`
     const row = document.querySelector('[role="row"][aria-rowindex="2"]');
     row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
@@ -367,4 +368,86 @@ it("plays a track from the list, and finds it again paused after a restart", asy
     },
     () => `« ${title} » paused after the restart, got ${JSON.stringify(now)}`,
   );
+});
+
+/** The title of the tidying's window, once it shows one. */
+function tidyTitle(title) {
+  return waitFor(
+    () =>
+      kanade.run(
+        `return document.getElementById("tidy-title")?.textContent === arguments[0];`,
+        title,
+      ),
+    `the tidying's « ${title} »`,
+  );
+}
+
+/**
+ * Clicks the button that says `text`, once it shows and can be clicked: a
+ * click finds the button only once. Past the time, tells what the window or
+ * the menu showed.
+ */
+async function clickOnceShown(text) {
+  let shown = "";
+  await waitFor(
+    async () => {
+      shown = await kanade.run(
+        `return [...document.querySelectorAll('[role="dialog"], [role="menu"]')]
+          .map((e) => e.innerText).join(" | ");`,
+      );
+      return kanade.run(
+        `return [...document.querySelectorAll("button")].some(
+          (b) => b.textContent.trim() === arguments[0] && !b.disabled,
+        );`,
+        text,
+      );
+    },
+    () => `the button « ${text} », the window showing: ${shown}`,
+  );
+  await kanade.click(`//button[normalize-space()="${text}"]`);
+}
+
+// KAN-29: a file tidied from its menu moves on the disk, under its library's
+// folder; the undo, after a restart, puts it back and removes the folders
+// the tidying made.
+it("tidies a file from its menu, and puts it back after a restart", async () => {
+  await launch();
+  await listed();
+  const id = await menuOnFirstRow();
+  const path = () =>
+    kanade.run(
+      `return window.__TAURI_INTERNALS__.invoke("tracks_list").then(
+        (rows) => rows.find((r) => String(r[0]) === arguments[0])[4],
+      );`,
+      id,
+    );
+  const before = await path();
+  await kanade.click(`//button[normalize-space()="Ranger le fichier…"]`);
+  await tidyTitle("Ranger les fichiers");
+  // The preview comes a moment after the window, and the button says how
+  // many files it moves only then.
+  // The test files have no tags: their artist and album are unknown.
+  await clickOnceShown("Ranger 1 fichier");
+  await tidyTitle("Fichiers rangés");
+  const name = before.slice(before.lastIndexOf("\\") + 1);
+  const tidied = join(libraryPath, "Artiste inconnu", "Album inconnu", name);
+  expect(existsSync(tidied)).toBe(true);
+  expect(existsSync(before)).toBe(false);
+  // The same track, at its new path.
+  // Compared from the library on: on GitHub, the temporary folder has a
+  // short name (RUNNER~1) that the index does not keep.
+  const under = join("Artiste inconnu", "Album inconnu", name);
+  await waitFor(async () => (await path()).endsWith(`\\${under}`), "its new path");
+  await kanade.click(`//button[normalize-space()="Fermer"]`);
+
+  await kanade.quit();
+  await launch();
+  await listed();
+  await menuOnFirstRow();
+  // The menu offers it once the last tidying is read, a moment after launch.
+  await clickOnceShown("Annuler le dernier rangement");
+  await tidyTitle("Rangement annulé");
+  expect(existsSync(before)).toBe(true);
+  expect(existsSync(join(libraryPath, "Artiste inconnu"))).toBe(false);
+  expect(await path()).toBe(before);
 });

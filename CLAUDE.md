@@ -237,7 +237,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   contrôles en 100 ms, lancés juste après l'affichage de la page.
 - Lire avec un lecteur installé (KAN-45, `src-tauri/src/player/`, `src/lib/player.ts`) :
   - les lecteurs sont lus dans le registre (`player/registry.rs`, crate
-    `windows-registry` déjà amenée par Tauri) : `RegisteredApplications`, les
+    `windows-registry` en 0.100 ; le module de mise à jour amène aussi la 0.6, gardée
+    par choix le 30/11/2026, aucune faille connue dans l'une ni l'autre) :
+    `RegisteredApplications`, les
     « Ouvrir avec » des extensions audio, et le choix de Windows (`UserChoice`) ;
   - le registre et le lancement passent par des traits (`Registry`, `Launcher`),
     simulés dans les tests ; aucun vrai lecteur ne démarre en test ;
@@ -393,6 +395,36 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   - lofty garde ses options par fil : `configure_lofty` les pose sur chaque fil qui lit.
   - Outils de lot (numéroter, casse…) : KAN-53 ; historique et corrections depuis la
     Santé : KAN-54 ; pochette : KAN-33.
+- Ranger les fichiers d'après leurs tags (KAN-29, `library/naming.rs`, `tidy.rs`,
+  `tidy_changes.rs`, `tidy_journal.rs`, `src/lib/tidy.ts`, `TidyDialog.tsx`) : « Ranger
+  le fichier… » du menu d'un morceau.
+  - Modèle : les champs en français entre accolades (`{artiste de l'album}`, `{année}`,
+    `{piste}`, `{titre}`…), `\` entre les dossiers, `[…]` disparaît quand un champ y
+    est vide. Trois modèles proposés (`naming::TEMPLATES`) et un modèle libre ; le
+    dernier utilisé est gardé dans `settings`. La liste des champs existe des deux
+    côtés : un test Rust vérifie qu'elles restent pareilles.
+  - Noms nettoyés pour Windows (caractères interdits, point ou espace final, noms
+    réservés), 120 caractères par nom, 200 sous la bibliothèque. Un tag `..\..` donne un
+    nom, jamais une sortie : le chemin final est vérifié sous la racine.
+  - Le plan est refait côté Rust depuis les identifiants et le modèle, à l'aperçu puis
+    au rangement : l'interface ne donne aucun chemin. Restent en place, et le disent :
+    deux fichiers vers un même nom, un nom déjà pris (sur le disque ou dans l'index),
+    un fichier introuvable, illisible, modifié depuis sa lecture ou ouvert ailleurs.
+  - Voisins : un `.lrc` du même nom suit son morceau, renommé ; les autres fichiers du
+    dossier de l'album (ou du dossier au-dessus de « CD1 », « CD2 ») suivent quand tous
+    ses morceaux vont dans un même dossier, avec ses sous-dossiers sans musique. Un
+    `.cue` garde son contenu : les noms de fichiers qu'il cite ne sont pas réécrits.
+  - Un renommage, jamais une copie. Le nouveau nom est d'abord pris par un fichier vide
+    de Kanade, que le renommage remplace : un fichier arrivé entre-temps n'est jamais
+    écrasé. Une chaîne (a → b, b → c) se fait dans l'ordre ; un échange (a ↔ b) reste.
+  - Les scans de la bibliothèque attendent (`Scanner::hold`, un scan arrêté est relancé
+    après). Chaque fichier déplacé va dans l'index et le journal (`tidy_changes`,
+    `tidy_moves`) d'une même transaction : l'identifiant du morceau ne change pas, la
+    surveillance n'a rien à relire. Les dossiers vidés sont retirés, jamais la racine.
+  - « Annuler le dernier rangement » remet tout, même après une relance, sauf un
+    fichier déplacé depuis ou dont l'ancien nom est pris. Tags et rangement : un seul
+    à la fois (`file_job.rs`).
+  - Copier en rangeant vers un autre dossier ou un appareil : KAN-56.
 - Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant
