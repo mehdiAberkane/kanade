@@ -1,29 +1,30 @@
 //! A track's new path from its tags (KAN-29): a template such as
-//! `{albumArtist}\[{year} - ]{album}\[{track} - ]{title}`, its fields
+//! `{artiste de l'album}\[{année} - ]{album}\[{piste} - ]{titre}`, its fields
 //! filled, every folder and file name made a name Windows takes. Pure: the
 //! moves are planned and made elsewhere.
 //!
 //! The template: `\` between folders; `{field}` the value of a field; text
 //! between `[` and `]` is left out when a field in it is empty (« 1959 - »
-//! goes with an unknown year). Fields: albumArtist, artist, album, year,
-//! disc, track, title, genre, format.
+//! goes with an unknown year). The fields are named in French, as the
+//! user types them: artiste de l'album, artiste, album, année, disque,
+//! piste, titre, genre, format.
 //!
 //! Tags come from anywhere: a title of `..\..\Windows` gives a name, never a
 //! way out of the library (each name is cleaned, and the caller checks the
 //! final path is under the library's folder).
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::track::Track;
 
 /// The template Kanade proposes first (chosen on 28/11/2026).
-pub const DEFAULT_TEMPLATE: &str = r"{albumArtist}\[{year} - ]{album}\[{track} - ]{title}";
+pub const DEFAULT_TEMPLATE: &str = r"{artiste de l'album}\[{année} - ]{album}\[{piste} - ]{titre}";
 
 /// The other templates offered.
 pub const TEMPLATES: &[&str] = &[
     DEFAULT_TEMPLATE,
-    r"{albumArtist}\{album}\[{track} - ]{title}",
-    r"{albumArtist} - {album}\[{track} - ]{title}",
+    r"{artiste de l'album}\{album}\[{piste} - ]{titre}",
+    r"{artiste de l'album} - {album}\[{piste} - ]{titre}",
 ];
 
 pub const UNKNOWN_ARTIST: &str = "Artiste inconnu";
@@ -56,8 +57,7 @@ const RESERVED: &[&str] = &[
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
     AlbumArtist,
     Artist,
@@ -73,13 +73,13 @@ enum Field {
 impl Field {
     fn named(name: &str) -> Option<Self> {
         Some(match name {
-            "albumArtist" => Self::AlbumArtist,
-            "artist" => Self::Artist,
+            "artiste de l'album" => Self::AlbumArtist,
+            "artiste" => Self::Artist,
             "album" => Self::Album,
-            "year" => Self::Year,
-            "disc" => Self::Disc,
-            "track" => Self::Track,
-            "title" => Self::Title,
+            "année" => Self::Year,
+            "disque" => Self::Disc,
+            "piste" => Self::Track,
+            "titre" => Self::Title,
             "genre" => Self::Genre,
             "format" => Self::Format,
             _ => return None,
@@ -443,7 +443,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            path_of(r"{genre}\{artist} - {title} [({format})]", &t, false),
+            path_of(r"{genre}\{artiste} - {titre} [({format})]", &t, false),
             r"Jazz\Miles Davis - So What (FLAC).flac"
         );
     }
@@ -463,7 +463,7 @@ mod tests {
             r"Artiste inconnu\Album inconnu\track01.flac"
         );
         assert_eq!(
-            path_of(r"{artist}\{title}", &bare, false),
+            path_of(r"{artiste}\{titre}", &bare, false),
             r"Artiste inconnu\track01.flac"
         );
         // A compilation: one folder for all of them.
@@ -475,8 +475,11 @@ mod tests {
             );
         }
         // An empty genre outside brackets: a name all the same.
-        assert_eq!(path_of(r"{genre}\{title}", &bare, false), r"_\track01.flac");
-        assert_eq!(path_of(r"[{disc}-]{title}", &bare, false), r"track01.flac");
+        assert_eq!(path_of(r"{genre}\{titre}", &bare, false), r"_\track01.flac");
+        assert_eq!(
+            path_of(r"[{disque}-]{titre}", &bare, false),
+            r"track01.flac"
+        );
     }
 
     #[test]
@@ -561,7 +564,7 @@ mod tests {
         assert!(names[2].ends_with(".flac"));
         assert!(names.iter().all(|n| !n.ends_with(' ') && !n.ends_with('.')));
         // Even with no room left, every name keeps a few characters.
-        let deep = Template::parse(&format!("{}{{title}}", r"{album}\".repeat(30))).unwrap();
+        let deep = Template::parse(&format!("{}{{titre}}", r"{album}\".repeat(30))).unwrap();
         let names = relative_path(
             &deep,
             &Values {
@@ -577,25 +580,25 @@ mod tests {
     #[test]
     fn refuses_a_template_that_cannot_be_used() {
         assert_eq!(
-            Template::parse(r"{artist}\{nope}"),
+            Template::parse(r"{artiste}\{nope}"),
             Err(TemplateError::UnknownField {
                 name: "nope".into()
             })
         );
-        for broken in [r"[{title}", r"{title}]", r"{title}}", r"{title"] {
+        for broken in [r"[{titre}", r"{titre}]", r"{titre}}", r"{title"] {
             assert!(Template::parse(broken).is_err(), "{broken}");
         }
         assert_eq!(Template::parse(r"{title"), Err(TemplateError::Unbalanced));
         assert_eq!(Template::parse(""), Err(TemplateError::NoFileName));
         assert_eq!(
-            Template::parse(r"{artist}\"),
+            Template::parse(r"{artiste}\"),
             Err(TemplateError::NoFileName)
         );
         assert_eq!(
-            Template::parse(r"{artist}\{album}"),
+            Template::parse(r"{artiste}\{album}"),
             Err(TemplateError::NoTitle)
         );
-        assert!(Template::parse(r"{artist}\[{track}]").is_ok());
+        assert!(Template::parse(r"{artiste}\[{piste}]").is_ok());
         let json = serde_json::to_value(TemplateError::UnknownField { name: "x".into() }).unwrap();
         assert_eq!(
             json,
