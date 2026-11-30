@@ -41,6 +41,11 @@ function row(id: number, title: string): TrackRow {
     false,
     false,
     0,
+    null,
+    null,
+    null,
+    null,
+    null,
   ];
 }
 

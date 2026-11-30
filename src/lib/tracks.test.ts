@@ -32,6 +32,11 @@ let nextId = 1;
 function track(fields: Partial<Track> = {}): Track {
   const id = nextId++;
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id,
     libraryId: 1,
     status: "present",
@@ -89,6 +94,11 @@ describe("rows", () => {
       false,
       false,
       0,
+      "Bill Evans",
+      96_000,
+      24,
+      "ALAC",
+      true,
     ];
     expect(fromRow(row)).toEqual({
       id: 7,
@@ -114,6 +124,11 @@ describe("rows", () => {
       untitled: false,
       favorite: false,
       rating: 0,
+      composer: "Bill Evans",
+      sampleRate: 96_000,
+      bitDepth: 24,
+      codec: "ALAC",
+      lossless: true,
     });
     expect(fromRow([...row.slice(0, 2), 1, ...row.slice(3)] as TrackRow).status).toBe("unreadable");
     expect(fromRow([...row.slice(0, 2), 9, ...row.slice(3)] as TrackRow).status).toBe("present");
@@ -187,10 +202,33 @@ describe("formats", () => {
       "year",
       "rating",
       "bitrate",
+      "quality",
       "size",
       "added",
       "modified",
     ]);
+  });
+
+  it("tell the quality of the sound, and sort it", () => {
+    const quality = (fields: Partial<Track>) => {
+      const t = track(fields);
+      const column = columnById("quality");
+      return [column?.text(t, context), column?.value(t, context)];
+    };
+    expect(quality({ lossless: true, bitDepth: 24, sampleRate: 96_000 })).toEqual([
+      "Sans perte · 24 bits · 96 kHz",
+      2_024_096_000,
+    ]);
+    expect(
+      quality({ lossless: false, codec: "AAC", sampleRate: 44_100, bitrateKbps: 256 }),
+    ).toEqual(["Avec perte (AAC) · 44,1 kHz", 1_000_256_044.1]);
+    // Without a bitrate nor a rate: still ranked, after the others.
+    expect(quality({ lossless: false, bitrateKbps: null })).toEqual(["Avec perte", 1e9]);
+    expect(quality({ lossless: true })).toEqual(["Sans perte", 2e9]);
+    // Not read yet by this Kanade: nothing said, sorted last.
+    expect(quality({ lossless: null })).toEqual(["", null]);
+    const composer = track({ composer: "Érik Satie" });
+    expect(columnById("composer")?.text(composer, context)).toBe("Érik Satie");
   });
 });
 

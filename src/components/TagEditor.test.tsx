@@ -47,6 +47,11 @@ function row(fields: {
     false,
     false,
     0,
+    null,
+    null,
+    null,
+    null,
+    null,
   ];
 }
 

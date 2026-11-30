@@ -38,6 +38,8 @@ export interface LastScan {
   errors: number;
   /** Files kept online only (OneDrive...), not read. */
   onlineOnly: number;
+  /** Unchanged files read again once, for what a newer Kanade reads (KAN-26). */
+  reread: number;
 }
 
 type ScanState =
@@ -328,6 +330,12 @@ function changes(last: LastScan): string {
     last.missing && count(last.missing, "introuvable", "introuvables"),
     last.removed && count(last.removed, "retiré", "retirés"),
     last.errors && `${numbers.format(last.errors)} en erreur`,
+    last.reread &&
+      count(
+        last.reread,
+        "relu une fois pour la qualité du son et le compositeur",
+        "relus une fois pour la qualité du son et le compositeur",
+      ),
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(", ") : "aucun changement";
 }

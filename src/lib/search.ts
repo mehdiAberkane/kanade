@@ -50,6 +50,7 @@ export function haystack(track: Track): string {
         track.artist,
         track.albumArtist,
         track.album,
+        track.composer,
         track.genre,
         fileName(track.path),
       ].join("\n"),
@@ -89,18 +90,21 @@ function matchesWords(track: Track, words: string[]): boolean {
 
 // --- Filters --------------------------------------------------------------
 
-/** Formats that keep all of the sound. MP4 may be ALAC: see isLossless. */
+/** Formats that keep all of the sound, for a file not read yet. MP4 may be ALAC: see isLossless. */
 const LOSSLESS = new Set(["FLAC", "WAV", "AIFF", "APE", "WavPack"]);
 /** An MP4 this rich is ALAC; AAC stays well under it. */
 const ALAC_FROM_KBPS = 500;
 const LOSSY = new Set(["MP3", "AAC", "MP4", "Ogg Vorbis", "Opus", "Musepack", "Speex"]);
 
+/** What the index says (KAN-26), else a guess from the format: a file not read yet. */
 export function isLossless(track: Track): boolean {
+  if (track.lossless !== null) return track.lossless;
   if (track.format === "MP4") return (track.bitrateKbps ?? 0) >= ALAC_FROM_KBPS;
   return LOSSLESS.has(track.format);
 }
 
 export function isLossy(track: Track): boolean {
+  if (track.lossless !== null) return !track.lossless;
   return LOSSY.has(track.format) && !isLossless(track);
 }
 

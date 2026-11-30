@@ -32,6 +32,7 @@ function last(fields: Partial<LastScan> = {}): LastScan {
     removed: 0,
     errors: 0,
     onlineOnly: 0,
+    reread: 0,
     ...fields,
   };
 }
@@ -203,6 +204,11 @@ describe("lastScanLine", () => {
     );
     expect(lastScanLine(last({ unchanged: 40 }), "UTC")).toBe(
       "Dernier scan le 23 nov. 2026, 12:00 : aucun changement.",
+    );
+    // KAN-26: the files of an older Kanade, read again once.
+    expect(plain(lastScanLine(last({ reread: 12_345 }), "UTC"))).toBe(
+      "Dernier scan le 23 nov. 2026, 12:00 : 12 345 relus une fois pour la qualité du son et " +
+        "le compositeur.",
     );
   });
 

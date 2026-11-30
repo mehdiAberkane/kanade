@@ -7,7 +7,7 @@ import { createMockPlaylists, NOT_MINE } from "./mockPlaylists";
 /** Rows of the list, as many as needed: only the id and the path matter. */
 function rows(n: number): TrackRow[] {
   return Array.from({ length: n }, (_, i) => {
-    const row = new Array<unknown>(23).fill(null) as unknown as TrackRow;
+    const row = new Array<unknown>(28).fill(null) as unknown as TrackRow;
     row[0] = i + 1;
     row[4] = `D:\\Musique\\Album ${String(i % 7)}\\${String(i)}.flac`;
     row[5] = `Titre ${String(i % 300)}`;

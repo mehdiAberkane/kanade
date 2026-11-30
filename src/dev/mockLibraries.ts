@@ -109,6 +109,7 @@ function lastScan(endedMs: number, outcome: ScanOutcome, fields: Partial<LastSca
     removed: 0,
     errors: 0,
     onlineOnly: 0,
+    reread: 0,
     ...fields,
   };
 }

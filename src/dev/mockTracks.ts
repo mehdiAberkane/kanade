@@ -65,6 +65,39 @@ const GENRES = [
   "Folk",
 ];
 
+const COMPOSERS = [
+  "Johann Sebastian Bach",
+  "Claude Debussy",
+  "Érik Satie",
+  "Maurice Ravel",
+  "Frédéric Chopin",
+  "Lili Boulanger",
+];
+
+/**
+ * What KAN-26 reads of the sound and the composer. Drawn from the track's
+ * id, not from the generator: the other fake values stay as they were.
+ */
+function soundOf(id: number, format: string, artist: string, genre: string, tagged: boolean) {
+  const composer = !tagged
+    ? null
+    : genre === "Classique"
+      ? COMPOSERS[id % COMPOSERS.length]
+      : id % 4 === 0
+        ? artist
+        : null;
+  // Now and then a hi-res FLAC; an MP4 is ALAC one time in three.
+  const hiRes = format === "FLAC" && id % 5 === 0;
+  const alac = format === "MP4" && id % 3 === 0;
+  return {
+    composer,
+    sampleRate: hiRes ? (id % 2 ? 96_000 : 48_000) : 44_100,
+    bitDepth: format === "FLAC" ? (hiRes ? 24 : 16) : alac ? 16 : null,
+    codec: format === "MP4" ? (alac ? "ALAC" : "AAC") : null,
+    lossless: format === "FLAC" || alac,
+  };
+}
+
 /** A small generator that gives the same numbers for the same seed. */
 function random(seed: number) {
   let state = (seed % 2147483646) + 1;
@@ -135,6 +168,7 @@ export function mockTracks(
                 : genre,
         bitrate: format === "MP3" && id % 173 === 0 ? 96 : bitrate,
       };
+      const sound = soundOf(id, format, performer, genre, !untagged);
       rows.push([
         id,
         libraryId,
@@ -160,6 +194,11 @@ export function mockTracks(
         // Now and then a favourite, a rating (KAN-32).
         id % 37 === 0,
         id % 9 === 0 ? 1 + (id % 5) : 0,
+        sound.composer,
+        sound.sampleRate,
+        sound.bitDepth,
+        sound.codec,
+        sound.lossless,
       ]);
     }
   }

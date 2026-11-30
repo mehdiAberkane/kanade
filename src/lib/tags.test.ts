@@ -15,6 +15,11 @@ import type { Track } from "./tracks";
 
 function track(fields: Partial<Track> = {}): Track {
   return {
+    composer: null,
+    sampleRate: null,
+    bitDepth: null,
+    codec: null,
+    lossless: null,
     id: 1,
     libraryId: 1,
     status: "present",
