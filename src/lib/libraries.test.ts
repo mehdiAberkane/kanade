@@ -129,6 +129,21 @@ describe("errorText", () => {
       "Ce fichier n'est pas une liste de lecture : choisis un fichier M3U ou M3U8, ou une " +
         "sauvegarde d'Ongaku.",
     ],
+    [
+      { code: "not_a_cover" },
+      "Cette image ne peut pas servir de pochette : choisis une image JPEG, PNG ou WebP " +
+        "de moins de 32 Mo et de 8 000 pixels de côté.",
+    ],
+    [
+      { code: "no_folder_image" },
+      "Le dossier de l'album n'a pas d'image de pochette (cover.jpg, folder.jpg…).",
+    ],
+    [{ code: "no_staged_cover" }, "Aucune image à utiliser : dépose-la de nouveau, ou colle-la."],
+    [
+      { code: "covers_busy" },
+      "Des pochettes sont déjà en cours d'écriture : attends la fin, ou arrête-la.",
+    ],
+    [{ code: "no_cover_change" }, "Aucune modification des pochettes à annuler."],
     [{ code: "io", message: "denied" }, "Erreur de fichier : denied"],
     [{ code: "database", message: "locked" }, "Erreur de la base de Kanade : locked"],
   ])("tells %o in French", (error, text) => {

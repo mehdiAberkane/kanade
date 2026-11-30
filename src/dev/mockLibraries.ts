@@ -20,6 +20,7 @@ import type { Mark } from "../lib/marks";
 import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
+import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
 import { createMockPlaylists, NOT_MINE as NOT_A_PLAYLIST } from "./mockPlaylists";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
 import { createMockTidy, NOT_MINE as NOT_TIDY } from "./mockTidy";
@@ -360,6 +361,7 @@ export function createMockLibraries({
     stepMs,
   );
   const lists = createMockPlaylists(() => listed(), { empty: noPlaylists });
+  const covers = createMockCovers(rowById, stepMs / 4);
   const queue: Job[] = [];
   let running: Running | null = null;
 
@@ -499,6 +501,8 @@ export function createMockLibraries({
     if (tidied !== NOT_TIDY) return tidied;
     const listedIn = lists.handle(cmd, args);
     if (listedIn !== NOT_A_PLAYLIST) return listedIn;
+    const covered = covers.handle(cmd, args);
+    if (covered !== NOT_A_COVER) return covered;
     switch (cmd) {
       case "libraries_list":
         // By name, as the Rust side lists them; the tracks left out not counted.

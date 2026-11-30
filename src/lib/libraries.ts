@@ -100,6 +100,11 @@ export type LibraryError =
   | { code: "playlist_name_empty" }
   | { code: "playlist_full"; max: number }
   | { code: "not_playlist_file" }
+  | { code: "not_a_cover" }
+  | { code: "no_folder_image" }
+  | { code: "no_staged_cover" }
+  | { code: "covers_busy" }
+  | { code: "no_cover_change" }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
@@ -263,6 +268,19 @@ export function errorText(error: unknown): string {
         "Ce fichier n'est pas une liste de lecture : choisis un fichier M3U ou M3U8, ou une " +
         "sauvegarde d'Ongaku."
       );
+    case "not_a_cover":
+      return (
+        "Cette image ne peut pas servir de pochette : choisis une image JPEG, PNG ou WebP " +
+        "de moins de 32 Mo et de 8 000 pixels de côté."
+      );
+    case "no_folder_image":
+      return "Le dossier de l'album n'a pas d'image de pochette (cover.jpg, folder.jpg…).";
+    case "no_staged_cover":
+      return "Aucune image à utiliser : dépose-la de nouveau, ou colle-la.";
+    case "covers_busy":
+      return "Des pochettes sont déjà en cours d'écriture : attends la fin, ou arrête-la.";
+    case "no_cover_change":
+      return "Aucune modification des pochettes à annuler.";
     case "not_in_library":
       return `Ce dossier n'est pas dans la bibliothèque « ${error.name} » : choisis un de ses sous-dossiers.`;
     case "io":
