@@ -16,9 +16,9 @@ export default defineConfig((env) =>
         // main.tsx only mounts App; it runs in the real app and the preview.
         exclude: ["src/**/*.test.{ts,tsx}", "src/main.tsx", "src/vite-env.d.ts"],
         reporter: ["text", "html"],
-        // Reached in November 2026, with the libraries (KAN-2): 99.57 / 99.65 /
-        // 100 / 99.52 %.
-        thresholds: { statements: 99, branches: 99, functions: 99, lines: 99 },
+        // Reached on 30/11/2026, with the playlists (KAN-31): 99.88 / 99.38 /
+        // 99.87 / 99.93 %.
+        thresholds: { statements: 99.8, branches: 99.3, functions: 99.8, lines: 99.9 },
       },
     },
   }),

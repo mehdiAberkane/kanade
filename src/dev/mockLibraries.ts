@@ -20,6 +20,7 @@ import type { Mark } from "../lib/marks";
 import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
+import { createMockPlaylists, NOT_MINE as NOT_A_PLAYLIST } from "./mockPlaylists";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
 import { createMockTidy, NOT_MINE as NOT_TIDY } from "./mockTidy";
 import { mockTracks } from "./mockTracks";
@@ -41,6 +42,11 @@ export function watchScenario(search: string): boolean {
 
 /** How often `?watch=live` brings files, and how many. */
 export const LIVE_WATCH = { everyMs: 8000, added: 12 };
+
+/** ?playlists=empty: no playlist at first (KAN-31); four sample ones otherwise. */
+export function playlistsEmpty(search: string): boolean {
+  return new URLSearchParams(search).get("playlists") === "empty";
+}
 
 /** Answer of `handle` for a command that is not about the libraries. */
 export const NOT_MINE = Symbol("not a library command");
@@ -248,6 +254,8 @@ export interface MockLibraryOptions {
    * the tests take a few hundred).
    */
   trackScale?: number;
+  /** No playlist at first. */
+  noPlaylists?: boolean;
 }
 
 export type MockLibraries = ReturnType<typeof createMockLibraries>;
@@ -256,6 +264,7 @@ export function createMockLibraries({
   scenario = "sample",
   stepMs = 400,
   trackScale = 1,
+  noPlaylists = false,
 }: MockLibraryOptions = {}) {
   const entries: Entry[] = scenario === "empty" ? [] : sample(Date.now());
   let nextId = entries.length + 1;
@@ -350,6 +359,7 @@ export function createMockLibraries({
     },
     stepMs,
   );
+  const lists = createMockPlaylists(() => listed(), { empty: noPlaylists });
   const queue: Job[] = [];
   let running: Running | null = null;
 
@@ -487,6 +497,8 @@ export function createMockLibraries({
     if (tagged !== NOT_A_TAG) return tagged;
     const tidied = tidy.handle(cmd, args);
     if (tidied !== NOT_TIDY) return tidied;
+    const listedIn = lists.handle(cmd, args);
+    if (listedIn !== NOT_A_PLAYLIST) return listedIn;
     switch (cmd) {
       case "libraries_list":
         // By name, as the Rust side lists them; the tracks left out not counted.

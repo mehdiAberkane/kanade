@@ -8,15 +8,17 @@ import { DropZone } from "./components/DropZone";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { HealthPage } from "./components/HealthPage";
 import { LibrariesPage } from "./components/LibrariesPage";
+import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { StatsPage, type TracksStart } from "./components/StatsPage";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { statusLine } from "./lib/updater";
+import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
 import "./App.css";
 
-type Page = "tracks" | "libraries" | "health" | "stats" | "appearance" | "settings";
+type Page = "tracks" | "playlists" | "libraries" | "health" | "stats" | "appearance" | "settings";
 
 function App() {
   const [version, setVersion] = useState("");
@@ -33,6 +35,8 @@ function App() {
     setConfirming(true);
   };
   useBackgroundUpdateCheck();
+  /** The playlists, the same on every page (KAN-31). */
+  const playlists = usePlaylistsState();
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -44,67 +48,79 @@ function App() {
 
   return (
     <AppearanceProvider>
-      <div className="app">
-        <header className="topbar">
-          <span className="brand">Kanade</span>
-          <nav className="nav">
-            <NavButton current={page} page="tracks" onSelect={select}>
-              Musique
-            </NavButton>
-            <NavButton current={page} page="libraries" onSelect={select}>
-              Bibliothèques
-            </NavButton>
-            <NavButton current={page} page="health" onSelect={select}>
-              Santé
-            </NavButton>
-            <NavButton current={page} page="stats" onSelect={select}>
-              Statistiques
-            </NavButton>
-            <NavButton current={page} page="appearance" onSelect={select}>
-              Apparence
-            </NavButton>
-            <NavButton current={page} page="settings" onSelect={select}>
-              Réglages
-            </NavButton>
-          </nav>
-          <UpdateButton onOpen={confirm} />
-        </header>
-        <DatabaseBanner />
+      <PlaylistsContext.Provider value={playlists}>
+        <div className="app">
+          <header className="topbar">
+            <span className="brand">Kanade</span>
+            <nav className="nav">
+              <NavButton current={page} page="tracks" onSelect={select}>
+                Musique
+              </NavButton>
+              <NavButton current={page} page="playlists" onSelect={select}>
+                Listes
+              </NavButton>
+              <NavButton current={page} page="libraries" onSelect={select}>
+                Bibliothèques
+              </NavButton>
+              <NavButton current={page} page="health" onSelect={select}>
+                Santé
+              </NavButton>
+              <NavButton current={page} page="stats" onSelect={select}>
+                Statistiques
+              </NavButton>
+              <NavButton current={page} page="appearance" onSelect={select}>
+                Apparence
+              </NavButton>
+              <NavButton current={page} page="settings" onSelect={select}>
+                Réglages
+              </NavButton>
+            </nav>
+            <UpdateButton onOpen={confirm} />
+          </header>
+          <DatabaseBanner />
 
-        <main>
-          {page === "tracks" && (
-            <TracksPage
-              start={start}
-              onManage={() => {
-                select("libraries");
+          <main>
+            {page === "tracks" && (
+              <TracksPage
+                start={start}
+                onManage={() => {
+                  select("libraries");
+                }}
+              />
+            )}
+            {page === "playlists" && <PlaylistsPage />}
+            {page === "libraries" && <LibrariesPage />}
+            {page === "health" && <HealthPage />}
+            {page === "stats" && (
+              <StatsPage
+                onShow={(next) => {
+                  setStart(next);
+                  setPage("tracks");
+                }}
+              />
+            )}
+            {page === "appearance" && <AppearancePage />}
+            {page === "settings" && <SettingsPage version={version} onInstall={confirm} />}
+          </main>
+          <NowPlaying />
+          {/* What was added to a playlist, said for a moment. */}
+          {playlists.notice && (
+            <p className="playlist-notice" role="status">
+              {playlists.notice}
+            </p>
+          )}
+          <DropZone />
+          <UpdateNotice onOpen={confirm} />
+          {confirming && (
+            <UpdateDialog
+              version={version}
+              onClose={() => {
+                setConfirming(false);
               }}
             />
           )}
-          {page === "libraries" && <LibrariesPage />}
-          {page === "health" && <HealthPage />}
-          {page === "stats" && (
-            <StatsPage
-              onShow={(next) => {
-                setStart(next);
-                setPage("tracks");
-              }}
-            />
-          )}
-          {page === "appearance" && <AppearancePage />}
-          {page === "settings" && <SettingsPage version={version} onInstall={confirm} />}
-        </main>
-        <NowPlaying />
-        <DropZone />
-        <UpdateNotice onOpen={confirm} />
-        {confirming && (
-          <UpdateDialog
-            version={version}
-            onClose={() => {
-              setConfirming(false);
-            }}
-          />
-        )}
-      </div>
+        </div>
+      </PlaylistsContext.Provider>
     </AppearanceProvider>
   );
 }

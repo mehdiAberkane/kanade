@@ -10,6 +10,7 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
+import { AddToPlaylist } from "./PlaylistChooser";
 import { TrackTable } from "./TrackTable";
 
 interface Props {
@@ -96,6 +97,9 @@ export function ArtistPage({
           <p className="hint">
             {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
           </p>
+          <div className="settings-row">
+            <AddToPlaylist tracks={tracks.map((t) => t.id)} />
+          </div>
         </div>
       </header>
       {artist.albums.length > 0 && (

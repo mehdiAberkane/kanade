@@ -880,10 +880,10 @@ describe("Track menu", () => {
     expect(document.activeElement?.textContent).toBe("Ouvrir avec…");
     await app.user.keyboard("{ArrowDown}");
     expect(document.activeElement?.textContent).toBe("Copier le chemin");
-    // Down past the player's four entries and the favourite, then right,
-    // along the stars.
+    // Down past the player's four entries, « Ajouter à une liste… » and
+    // the favourite, then right, along the stars.
     await app.user.keyboard(
-      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}",
+      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}",
     );
     expect(document.activeElement?.getAttribute("aria-label")).toBe("2 étoiles");
     await app.user.keyboard("{ArrowLeft}");
