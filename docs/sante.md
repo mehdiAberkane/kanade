@@ -64,3 +64,40 @@ Un signalement ignoré est gardé dans la base sous la forme `contrôle|clé`, l
 désignant un morceau (`track:12`), un album (`album:…`), un album dans un dossier
 (`folder:…`), un artiste (`artist:…`) ou un genre (`genre:…`). Il ne revient pas, et
 peut être montré de nouveau puis remis.
+
+## Doublons
+
+Les morceaux présents plusieurs fois (KAN-9, page « Doublons » ; ONG-59 chez Ongaku), du
+plus sûr au plus douteux. Seuls les morceaux présents comptent.
+
+1. **Fichiers identiques** : les mêmes octets. Kanade compare d'abord les tailles, puis
+   une empreinte du fichier entier, seulement pour les fichiers de même taille et de même
+   format. Un fichier seulement en ligne (OneDrive) n'est pas lu.
+2. **Même son, tags différents** : la même empreinte du son (les 10 premières secondes
+   décodées, KAN-41), des tags ou une pochette différents. Un groupe dont tous les
+   fichiers ont les mêmes octets est dit identique. Les formats sans empreinte (Opus,
+   APE, WavPack…) ne passent que par le premier niveau.
+3. **Probablement le même morceau** : même titre et même artiste (à défaut, l'artiste de
+   l'album), une fois normalisés (sans casse, sans accents, sans ponctuation), et des
+   durées à 2 secondes près de la plus courte du groupe.
+   - Les mots entre parenthèses restent : « So What (Live) » n'est pas « So What ».
+   - Ne comptent pas : un morceau sans tag de titre, sans artiste ou sans durée, et un
+     titre générique fait d'un numéro (« Piste 5 », « Track 05 », « 12 »).
+   - Un morceau déjà dans un groupe des niveaux 1 ou 2 n'est pas regroupé de nouveau.
+   - Ce niveau n'est jamais présenté comme certain : à écouter avant de choisir.
+
+Le morceau **proposé** à garder, critère après critère, le premier qui les départage :
+sans perte avant avec perte, puis le débit le plus haut, puis les tags les plus complets
+(artiste, album, année, numéro, genre), puis le fichier rangé dans le dossier de son
+album (le nom du dossier contient celui de l'album) ; sinon le premier trouvé.
+
+**« Ce ne sont pas des doublons »** : le groupe est gardé avec les signalements ignorés,
+sous la forme `doublons|12,40` (ses identifiants, triés). Un groupe qui gagne ou perd un
+morceau est un autre groupe.
+
+**Corbeille** : rien n'est coché d'avance. Un fichier part à la corbeille de Windows,
+jamais supprimé, seulement s'il est sous une bibliothèque et tel que Kanade l'a lu
+(taille et date). Son favori, sa note et ses listes passent sur le morceau gardé. La
+dernière mise à la corbeille s'annule : les fichiers reviennent à leur place, et leurs
+morceaux avec, mêmes identifiants (leurs favoris et leurs listes restent au morceau
+gardé).
