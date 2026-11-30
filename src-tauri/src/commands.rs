@@ -1531,9 +1531,12 @@ fn choose_send_folder(
     dialogs: &impl Dialogs,
     chosen: &SendFolder,
 ) -> Result<Option<SendTarget>, LibraryError> {
-    let Some(folder) = dialogs.pick_folder("Envoyer la musique vers…") else {
+    let Some(picked) = dialogs.pick_folder("Envoyer la musique vers…") else {
         return Ok(None);
     };
+    // The form the libraries' folders are kept in (real case, long names),
+    // to compare them: a short name (RUNNER~1) would not match.
+    let folder = library_paths::normalize_root(&picked).unwrap_or(picked);
     let text = folder.to_string_lossy().into_owned();
     for view in libraries.get()?.list()? {
         let root = &view.library.root;
@@ -3048,6 +3051,9 @@ mod tests {
             choose_send_folder(&libraries, &Answer(None), &chosen),
             Ok(None)
         );
+        // Given as the dialog may give them: on GitHub's runners the temp
+        // folder has a short name (RUNNER~1), the library its long one.
+        fs::create_dir(music.join("Sous")).unwrap();
         for refused in [music.join("Sous"), dir.path().to_path_buf()] {
             assert!(matches!(
                 choose_send_folder(&libraries, &Answer(Some(refused)), &chosen),
@@ -3060,7 +3066,12 @@ mod tests {
             choose_send_folder(&libraries, &Answer(Some(key.path().to_path_buf())), &chosen)
                 .unwrap()
                 .unwrap();
-        assert_eq!(target.folder, key.path().to_string_lossy());
+        assert_eq!(
+            target.folder,
+            library_paths::normalize_root(key.path())
+                .unwrap()
+                .to_string_lossy()
+        );
         assert!(target.free.is_some());
 
         let app = tauri::test::mock_builder()
