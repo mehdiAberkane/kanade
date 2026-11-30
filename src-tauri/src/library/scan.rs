@@ -214,6 +214,17 @@ pub enum LibraryError {
     /// The file chosen to import is neither a M3U playlist nor a backup
     /// of Ongaku's.
     NotPlaylistFile,
+    /// The image given as a cover does not decode within the limits
+    /// (KAN-33): not a JPEG, PNG or WebP, damaged, or too big.
+    NotACover,
+    /// The album's folder holds no cover image to put into its files.
+    NoFolderImage,
+    /// No image was dropped or pasted to use as a cover.
+    NoStagedCover,
+    /// Covers are already being written: one change of the files at a time.
+    CoversBusy,
+    /// No change of covers is left to undo.
+    NoCoverChange,
     /// A file could not be written (the export of the errors).
     Io {
         message: String,
@@ -259,6 +270,11 @@ impl fmt::Display for LibraryError {
             Self::PlaylistNameEmpty => f.write_str("a playlist needs a name"),
             Self::PlaylistFull { max } => write!(f, "a playlist holds {max} tracks at most"),
             Self::NotPlaylistFile => f.write_str("not a playlist file"),
+            Self::NotACover => f.write_str("not an image Kanade can use as a cover"),
+            Self::NoFolderImage => f.write_str("no cover image in the album's folder"),
+            Self::NoStagedCover => f.write_str("no image dropped or pasted"),
+            Self::CoversBusy => f.write_str("covers are already being written"),
+            Self::NoCoverChange => f.write_str("no change of covers to undo"),
             Self::Io { message } => write!(f, "file error: {message}"),
             Self::Database { message } => write!(f, "library database error: {message}"),
         }

@@ -1,0 +1,496 @@
+// @vitest-environment jsdom
+// The cover window (KAN-33) as a user meets it: an album's pictures, a new
+// cover from a file, the clipboard, an image dropped or one of its pictures,
+// the cover written as cover.jpg, the last change undone. The fake backend of
+// the covers answers (src/dev/mockCovers.ts); some tests answer by hand.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
+import type { InvokeArgs } from "@tauri-apps/api/core";
+import { handleMockCommand } from "../dev/mockBackend";
+import { createMockCovers, NOT_MINE } from "../dev/mockCovers";
+import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { COVER_EVENTS } from "../lib/coverEdit";
+import type { TagReport } from "../lib/tags";
+import { fromRow, type TrackRow } from "../lib/tracks";
+
+type Override = (args: InvokeArgs | undefined) => unknown;
+
+function refuse(error: unknown): () => Promise<never> {
+  // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
+  return () => Promise.reject(error);
+}
+
+/** A track of « Kind of Blue », its cover in its tags or not. */
+function row(id: number, title: string, hasCover = true, album = "Kind of Blue"): TrackRow {
+  return [
+    id,
+    1,
+    0,
+    null,
+    `D:\\Musique\\${album}\\${title}.flac`,
+    title,
+    "Miles Davis",
+    "Miles Davis",
+    album,
+    id,
+    1,
+    1959,
+    "Jazz",
+    "FLAC",
+    300_000,
+    900,
+    30_000_000,
+    null,
+    1_700_000_000_000,
+    hasCover,
+    false,
+    false,
+    0,
+  ];
+}
+
+const ALBUM = [
+  row(1, "So What"),
+  row(2, "Freddie Freeloader"),
+  row(3, "Blue in Green"),
+  row(4, "All Blues"),
+];
+
+function backend(rows: TrackRow[] = ALBUM, overrides: Partial<Record<string, Override>> = {}) {
+  const calls: { cmd: string; args: InvokeArgs | undefined }[] = [];
+  const byId = new Map(rows.map((r) => [r[0], r]));
+  const covers = createMockCovers((id) => byId.get(id as number), 1);
+  mockIPC(
+    (cmd, args) => {
+      calls.push({ cmd, args });
+      const override = overrides[cmd];
+      if (override) return override(args);
+      const answer = covers.handle(cmd, args);
+      if (answer === NOT_MINE) throw new Error(`no answer for ${cmd}`);
+      return answer;
+    },
+    { shouldMockEvents: true },
+  );
+  return { calls, covers };
+}
+
+async function renderWindow(rows: TrackRow[] = ALBUM, title = "Kind of Blue") {
+  vi.resetModules();
+  const rtl = await import("@testing-library/react");
+  const { default: userEvent } = await import("@testing-library/user-event");
+  const { CoverWindow } = await import("./CoverWindow");
+  const onWritten = vi.fn();
+  const onClose = vi.fn();
+  rtl.render(
+    <CoverWindow
+      tracks={rows.map(fromRow)}
+      title={title}
+      onWritten={onWritten}
+      onClose={onClose}
+    />,
+  );
+  const dialog = await rtl.screen.findByRole("dialog");
+  return { ...rtl, user: userEvent.setup(), onWritten, onClose, dialog: rtl.within(dialog) };
+}
+
+type Window = Awaited<ReturnType<typeof renderWindow>>;
+
+/**
+ * The clipboard, set after user-event's: its setup puts a clipboard of its
+ * own on the navigator.
+ */
+function clipboard(read: () => Promise<unknown>) {
+  Object.defineProperty(window.navigator, "clipboard", { value: { read }, configurable: true });
+}
+
+/** The window back on the album's pictures. */
+async function pictures(app: Window) {
+  return app.within(
+    await app.screen.findByRole("list", { name: "Images des pistes et du dossier" }),
+  );
+}
+
+afterEach(async () => {
+  const { cleanup } = await import("@testing-library/react");
+  cleanup();
+  vi.unstubAllGlobals();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  clearMocks();
+});
+
+describe("Cover window", () => {
+  it("shows the album's pictures and gives every track one of them, then undoes it", async () => {
+    const { calls } = backend();
+    const app = await renderWindow();
+    expect(app.dialog.getByRole("heading").textContent).toBe("Pochette · Kind of Blue");
+    const list = await pictures(app);
+    expect(
+      app.dialog.getByText("Les pistes n'ont pas toutes la même pochette : 2 différentes."),
+    ).toBeTruthy();
+    const items = list.getAllByRole("button");
+    expect(items.map((b) => b.textContent.replace(/\s+/g, " "))).toEqual([
+      expect.stringMatching(/^Pochette dans 3 pistes sur 4/),
+      expect.stringMatching(/^Pochette dans 1 piste sur 4/),
+      expect.stringMatching(/^Dos dans 1 piste sur 4/),
+      expect.stringMatching(/^Image du dossier cover.jpg/),
+    ]);
+    // The album's cover in large, at first.
+    expect(items[0].getAttribute("aria-pressed")).toBe("true");
+    expect(
+      app.dialog.getByText(/^Pochette · 1 200 × 1 200 px .* dans 3 pistes sur 4$/),
+    ).toBeTruthy();
+    await app.user.click(items[2]);
+    expect(app.dialog.getByText(/^Dos · 600 × 600 px/)).toBeTruthy();
+    await app.user.click(items[0]);
+
+    await app.user.click(
+      app.dialog.getByRole("button", { name: "Mettre cette image sur toutes les pistes" }),
+    );
+    expect(await app.dialog.findByRole("heading", { name: "Pochette enregistrée" })).toBeTruthy();
+    expect(app.dialog.getByRole("status").textContent).toBe("4 fichiers modifiés");
+    expect(app.onWritten).toHaveBeenCalled();
+    const set = calls.find((c) => c.cmd === "cover_set")?.args as { source: unknown };
+    expect(set.source).toEqual({ kind: "picture", key: "pochette-Kind of Blue" });
+
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à la pochette" }));
+    await app.waitFor(() => {
+      expect(app.dialog.getByText("Toutes les pistes ont la même pochette.")).toBeTruthy();
+    });
+    // Already every track's only cover: nothing to give them.
+    expect(
+      app.dialog.getByRole("button", { name: "Mettre cette image sur toutes les pistes" }),
+    ).toHaveProperty("disabled", true);
+    await app.user.click(
+      app.dialog.getByRole("button", { name: "Annuler la dernière modification" }),
+    );
+    expect(await app.dialog.findByRole("heading", { name: "Pochettes rétablies" })).toBeTruthy();
+    expect(app.dialog.queryByRole("button", { name: "Annuler cette modification" })).toBeNull();
+    await app.user.click(app.dialog.getByRole("button", { name: "Fermer" }));
+    expect(app.onClose).toHaveBeenCalled();
+  });
+
+  it("writes an image picked, or nothing when the dialog is closed, and undoes it from the report", async () => {
+    let answer: TagReport | null = null;
+    const { covers } = backend(ALBUM, {
+      cover_set: () => answer,
+    });
+    const app = await renderWindow();
+    await pictures(app);
+    await app.user.click(app.dialog.getByRole("button", { name: "Choisir une image…" }));
+    // Closed: back to the pictures.
+    expect(await pictures(app)).toBeTruthy();
+    answer = await (covers.handle("cover_set", {
+      ids: [1, 2],
+      source: { kind: "file" },
+    }) as Promise<TagReport>);
+    answer = {
+      ...answer,
+      written: 1,
+      refused: [{ id: 2, name: "Freddie.flac", kind: "read_only" }],
+      moreRefused: 2,
+    };
+    await app.user.click(app.dialog.getByRole("button", { name: "Choisir une image…" }));
+    expect(await app.dialog.findByRole("heading", { name: "Pochette enregistrée" })).toBeTruthy();
+    expect(app.dialog.getByText("fichier en lecture seule", { exact: false })).toBeTruthy();
+    expect(app.dialog.getByText("Et 2 autres.")).toBeTruthy();
+    await app.user.click(app.dialog.getByRole("button", { name: "Annuler cette modification" }));
+    expect(await app.dialog.findByRole("heading", { name: "Pochettes rétablies" })).toBeTruthy();
+  });
+
+  it("pastes an image from the clipboard, and says when there is none", async () => {
+    const { calls } = backend();
+    let items: { types: string[]; getType: (t: string) => Promise<Blob> }[] = [];
+    let fail: Error | null = null;
+    const app = await renderWindow();
+    clipboard(() => (fail ? Promise.reject(fail) : Promise.resolve(items)));
+    await pictures(app);
+    const paste = () => app.user.click(app.dialog.getByRole("button", { name: "Coller l'image" }));
+    await paste();
+    expect((await app.dialog.findByRole("alert")).textContent).toBe(
+      "Le presse-papiers ne contient pas d'image.",
+    );
+    fail = new Error("NotAllowedError");
+    await paste();
+    await app.waitFor(() => {
+      expect(app.dialog.getByRole("alert").textContent).toBe(
+        "Kanade n'a pas pu lire le presse-papiers.",
+      );
+    });
+    fail = null;
+    items = [
+      { types: ["text/plain"], getType: () => Promise.resolve(new Blob(["texte"])) },
+      {
+        types: ["image/png"],
+        getType: () => Promise.resolve(new Blob([new Uint8Array([1, 2, 3])])),
+      },
+    ];
+    await paste();
+    expect(await app.dialog.findByRole("heading", { name: "Pochette enregistrée" })).toBeTruthy();
+    const staged = calls.find((c) => c.cmd === "cover_stage")?.args;
+    expect(Array.from(staged as Uint8Array)).toEqual([1, 2, 3]);
+  });
+
+  it("says why a pasted image was refused", async () => {
+    backend(ALBUM, {
+      cover_stage: refuse({ code: "not_a_cover" }),
+    });
+    const app = await renderWindow();
+    clipboard(() =>
+      Promise.resolve([{ types: ["image/png"], getType: () => Promise.resolve(new Blob(["x"])) }]),
+    );
+    await pictures(app);
+    await app.user.click(app.dialog.getByRole("button", { name: "Coller l'image" }));
+    expect((await app.dialog.findByRole("alert")).textContent).toContain(
+      "Cette image ne peut pas servir de pochette",
+    );
+  });
+
+  it("takes an image dropped on the window, or says why not", async () => {
+    const { covers } = backend();
+    const app = await renderWindow();
+    await pictures(app);
+    await emit(COVER_EVENTS.dropped, { error: { code: "not_a_cover" } });
+    expect((await app.dialog.findByRole("alert")).textContent).toContain(
+      "Cette image ne peut pas servir de pochette",
+    );
+    // The Rust side made it the cover to use.
+    covers.handle("cover_stage");
+    await emit(COVER_EVENTS.dropped, { error: null });
+    expect(await app.dialog.findByRole("heading", { name: "Pochette enregistrée" })).toBeTruthy();
+    // Gone meanwhile: said.
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à la pochette" }));
+    await emit(COVER_EVENTS.dropped, { error: null });
+    expect(await app.dialog.findByRole("heading", { name: "Pochette non écrite" })).toBeTruthy();
+    expect(app.dialog.getByRole("alert").textContent).toBe(
+      "Aucune image à utiliser : dépose-la de nouveau, ou colle-la.",
+    );
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à la pochette" }));
+    expect(await pictures(app)).toBeTruthy();
+  });
+
+  it("extracts the cover as cover.jpg, or says why not", async () => {
+    let fail = false;
+    const { covers } = backend(ALBUM, {
+      cover_extract: (args) =>
+        fail ? refuse({ code: "covers_busy" })() : covers.handle("cover_extract", args),
+    });
+    const app = await renderWindow();
+    await pictures(app);
+    await app.user.click(app.dialog.getByRole("button", { name: "Extraire en cover.jpg" }));
+    expect(await app.dialog.findByRole("heading", { name: "Extraction" })).toBeTruthy();
+    expect(app.dialog.getByText(/« Kind of Blue »/)).toBeTruthy();
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à la pochette" }));
+    fail = true;
+    await app.user.click(await app.dialog.findByRole("button", { name: "Extraire en cover.jpg" }));
+    expect(await app.dialog.findByRole("heading", { name: "Extraction impossible" })).toBeTruthy();
+  });
+
+  it("offers the folder's image, and nothing to extract without a cover", async () => {
+    // « Arrival » has a cover.jpg in its folder, and no cover in its tags.
+    const arrival = [row(7, "Dancing Queen", false, "Arrival"), row(8, "Money", false, "Arrival")];
+    const { calls } = backend(arrival);
+    const app = await renderWindow(arrival, "Arrival");
+    const list = await pictures(app);
+    expect(app.dialog.getByText("Aucune piste n'a de pochette.")).toBeTruthy();
+    expect(app.dialog.getByRole("button", { name: "Extraire en cover.jpg" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await app.user.click(list.getByRole("button", { name: /Image du dossier cover\.jpg/ }));
+    expect(app.dialog.getByText(/^Image du dossier : cover\.jpg · 1 400 × 1 400 px/)).toBeTruthy();
+    await app.user.click(
+      app.dialog.getByRole("button", { name: "Mettre l'image du dossier dans les pistes" }),
+    );
+    expect(await app.dialog.findByRole("heading", { name: "Pochette enregistrée" })).toBeTruthy();
+    expect(calls.find((c) => c.cmd === "cover_set")?.args).toMatchObject({
+      source: { kind: "picture", key: "folder" },
+    });
+  });
+
+  it("says when the pictures cannot be read, and draws none it did not get", async () => {
+    backend(ALBUM, {
+      cover_pictures: refuse({ code: "database", message: "locked" }),
+    });
+    const app = await renderWindow();
+    expect((await app.dialog.findByRole("alert")).textContent).toBe(
+      "Erreur de la base de Kanade : locked",
+    );
+    expect(app.dialog.queryByText("Lecture des images…")).toBeNull();
+    app.cleanup();
+
+    const empty = [row(9, "Seul", false, "Sans pochette")];
+    backend(empty, {
+      cover_picture: () => new Uint8Array(0),
+      cover_pictures: () => ({ tracks: 1, read: 1, without: 1, pictures: [], folder: null }),
+      cover_last: refuse({ code: "database", message: "locked" }),
+    });
+    const none = await renderWindow(empty, "Seul");
+    expect(await none.dialog.findByText("Aucune piste n'a de pochette.")).toBeTruthy();
+    expect(none.dialog.getByRole("img", { name: "Aucune image" })).toBeTruthy();
+    expect(none.dialog.queryByRole("list")).toBeNull();
+  });
+
+  it("draws no thumbnail it could not read, nor one that comes once closed", async () => {
+    let late: (bytes: Uint8Array) => void = () => undefined;
+    backend(ALBUM, {
+      cover_picture: (args) =>
+        (args as { size: string }).size === "large"
+          ? refuse({ code: "track_not_found" })()
+          : new Promise((resolve) => {
+              late = resolve;
+            }),
+    });
+    const app = await renderWindow();
+    await pictures(app);
+    await app.waitFor(() => {
+      expect(app.dialog.getAllByRole("img").length).toBeGreaterThan(0);
+    });
+    expect(app.dialog.queryAllByRole("img").every((img) => img.tagName === "SPAN")).toBe(true);
+    app.cleanup();
+    late(new TextEncoder().encode("<svg/>"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  it("can be stopped while it writes, closes on Escape, and keeps Tab inside", async () => {
+    let finish: (report: TagReport) => void = () => undefined;
+    const { calls } = backend(ALBUM, {
+      cover_set: () =>
+        new Promise<TagReport>((resolve) => {
+          finish = resolve;
+        }),
+      cover_cancel: () => Promise.reject(new Error("gone")),
+    });
+    const app = await renderWindow();
+    await pictures(app);
+    // Tab and Shift+Tab go round the buttons.
+    await app.waitFor(() => {
+      expect(document.activeElement?.textContent).toBe("Choisir une image…");
+    });
+    const buttons = app.dialog.getAllByRole("button");
+    buttons[buttons.length - 1].focus();
+    await app.user.keyboard("{Tab}");
+    expect(document.activeElement).toBe(buttons[0]);
+    await app.user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
+    (document.activeElement as HTMLElement).blur();
+    await app.user.keyboard("{Tab}");
+    expect(document.activeElement).toBe(buttons[0]);
+
+    await app.user.click(app.dialog.getByRole("button", { name: "Choisir une image…" }));
+    expect(await app.dialog.findByText("Préparation…")).toBeTruthy();
+    await emit(COVER_EVENTS.progress, { done: 1, total: 4 });
+    expect(await app.dialog.findByText("1 sur 4 fichiers")).toBeTruthy();
+    // Escape does not close it while it writes.
+    await app.user.keyboard("{Escape}");
+    expect(app.onClose).not.toHaveBeenCalled();
+    await app.user.click(app.dialog.getByRole("button", { name: "Arrêter" }));
+    expect(calls.some((c) => c.cmd === "cover_cancel")).toBe(true);
+    finish({ written: 1, unchanged: 0, refused: [], moreRefused: 0, cancelled: true });
+    expect(await app.dialog.findByRole("status")).toBeTruthy();
+    expect(app.dialog.getByRole("status").textContent).toBe("Arrêté : 1 fichier modifié");
+    await app.user.keyboard("a{Escape}");
+    expect(app.onClose).toHaveBeenCalled();
+  });
+
+  it("says why a cover was not written", async () => {
+    backend(ALBUM, { cover_undo: refuse({ code: "no_cover_change" }) });
+    const app = await renderWindow();
+    await pictures(app);
+    // The undo, offered by an earlier change: none left.
+    await emit(COVER_EVENTS.progress, { done: 0, total: 1 });
+    await app.user.click(app.dialog.getByRole("button", { name: "Choisir une image…" }));
+    await app.user.click(
+      await app.dialog.findByRole("button", { name: "Annuler cette modification" }),
+    );
+    expect(await app.dialog.findByRole("heading", { name: "Pochette non écrite" })).toBeTruthy();
+    expect(app.dialog.getByRole("alert").textContent).toBe(
+      "Aucune modification des pochettes à annuler.",
+    );
+  });
+});
+
+describe("Opening the cover window", () => {
+  let libraries: MockLibraries | undefined;
+
+  afterEach(() => {
+    libraries?.dispose();
+  });
+
+  function app() {
+    libraries = createMockLibraries({ stepMs: 5, trackScale: 0.002 });
+    const mock = libraries;
+    mockIPC((cmd, args) => handleMockCommand(cmd, args, { libraries: mock }), {
+      shouldMockEvents: true,
+    });
+  }
+
+  async function renderApp() {
+    vi.resetModules();
+    const rtl = await import("@testing-library/react");
+    const { default: userEvent } = await import("@testing-library/user-event");
+    const { default: App } = await import("../App");
+    rtl.render(<App />);
+    return { ...rtl, user: userEvent.setup() };
+  }
+
+  it("opens from an album's page and from a track's menu, and takes the images dropped", async () => {
+    app();
+    const page = await renderApp();
+    const grid = await page.screen.findByRole("grid", { name: "Toute la musique" });
+    await page.waitFor(() => {
+      expect(page.within(grid).getAllByRole("row").length).toBeGreaterThan(3);
+    });
+    const rows = page.within(grid).getAllByRole("row").slice(1);
+    // No cover window: an image dropped says where to drop it.
+    await emit(COVER_EVENTS.dropped, { error: null });
+    expect(await page.screen.findByText(/ouvre « Pochette… » sur un album/)).toBeTruthy();
+    await emit(COVER_EVENTS.dropped, { error: { code: "not_a_cover" } });
+    expect(await page.screen.findByText(/Cette image ne peut pas servir de pochette/)).toBeTruthy();
+    await page.act(() => emit("tauri://drag-enter", { paths: [], position: { x: 0, y: 0 } }));
+    expect(
+      await page.screen.findByText("Dépose un dossier pour l'ajouter comme bibliothèque"),
+    ).toBeTruthy();
+    await page.act(() => emit("tauri://drag-leave"));
+
+    await page.user.click(rows[0]);
+    await page.user.keyboard("{Shift>}");
+    await page.user.click(rows[1]);
+    await page.user.keyboard("{/Shift}");
+    await page.user.pointer({ keys: "[MouseRight]", target: rows[1] });
+    await page.user.click(page.screen.getByRole("menuitem", { name: "Pochette…" }));
+    expect((await page.screen.findByRole("heading", { name: /^Pochette · / })).textContent).toBe(
+      "Pochette · 2 morceaux",
+    );
+    // Open: an image dropped is for it, not for the drop zone.
+    await emit(COVER_EVENTS.dropped, { error: { code: "no_staged_cover" } });
+    expect(
+      await page.within(page.screen.getByRole("dialog")).findByText(/Aucune image à utiliser/),
+    ).toBeTruthy();
+    // Open: an image dragged over the window is for it.
+    await page.act(() => emit("tauri://drag-enter", { paths: [], position: { x: 0, y: 0 } }));
+    expect(await page.screen.findByText("Dépose l'image pour en faire la pochette")).toBeTruthy();
+    await page.act(() => emit("tauri://drag-drop", { paths: [], position: { x: 0, y: 0 } }));
+    await page.user.click(
+      page.within(page.screen.getByRole("dialog")).getByRole("button", { name: "Fermer" }),
+    );
+
+    await page.user.pointer({ keys: "[MouseRight]", target: rows[3] });
+    await page.user.click(page.screen.getByRole("menuitem", { name: "Pochette…" }));
+    const title = rows[3].querySelector("[role=gridcell]")?.firstChild?.textContent ?? "";
+    expect((await page.screen.findByRole("heading", { name: /^Pochette · / })).textContent).toBe(
+      `Pochette · ${title}`,
+    );
+    await page.user.keyboard("{Escape}");
+
+    await page.user.click(page.screen.getByRole("tab", { name: "Albums" }));
+    const albums = await page.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
+    const tile = (await page.within(albums).findAllByRole("option"))[1];
+    await page.user.click(tile);
+    await page.user.click(await page.screen.findByRole("button", { name: "Pochette…" }));
+    const heading = await page.screen.findByRole("heading", { name: /^Pochette · / });
+    expect(heading.textContent).toBe(
+      `Pochette · ${page.screen.getByRole("heading", { level: 2, name: /^(?!Pochette)/ }).textContent}`,
+    );
+  });
+});

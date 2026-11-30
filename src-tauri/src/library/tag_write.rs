@@ -315,6 +315,85 @@ pub fn write(
     stamp: FileStamp,
     change: &impl Change,
 ) -> Result<Option<Written>, Refusal> {
+    Ok(
+        rewrite(path, stamp, &TagRewrite(change))?.map(|((before, after), track)| Written {
+            before,
+            after,
+            track,
+        }),
+    )
+}
+
+/// How a file is rewritten: what to write given its tags, how the copy is
+/// edited, how the copy is checked. Tag values here; a front cover in
+/// cover_write.rs (KAN-33).
+pub(super) trait Rewrite {
+    /// What is written, decided from the tags the file holds.
+    type Plan;
+    /// `None` when the file already is as asked: it is left alone.
+    fn plan(&self, before: &TaggedFile) -> Result<Option<Self::Plan>, Refusal>;
+    fn edit(
+        &self,
+        io: &mut fs::File,
+        file_type: FileType,
+        mode: ParsingMode,
+        plan: &Self::Plan,
+    ) -> Result<(), Refusal>;
+    /// The copy is the file as planned, and nothing else changed.
+    fn check(
+        &self,
+        before: &TaggedFile,
+        after: &TaggedFile,
+        plan: &Self::Plan,
+    ) -> Result<(), Refusal>;
+}
+
+/// The values of a `Change`: those found before and those written.
+struct TagRewrite<'a, C>(&'a C);
+
+impl<C: Change> Rewrite for TagRewrite<'_, C> {
+    type Plan = (Values, Values);
+
+    fn plan(&self, before: &TaggedFile) -> Result<Option<Self::Plan>, Refusal> {
+        let current = text_of(before);
+        let values = self.0.values(&current)?;
+        if values.is_empty() {
+            return Ok(None);
+        }
+        let found = Values::of(&current, values.0.keys().copied());
+        Ok(Some((found, values)))
+    }
+
+    fn edit(
+        &self,
+        io: &mut fs::File,
+        file_type: FileType,
+        mode: ParsingMode,
+        (_, values): &Self::Plan,
+    ) -> Result<(), Refusal> {
+        edit_blocks(io, file_type, mode, values)
+    }
+
+    fn check(
+        &self,
+        before: &TaggedFile,
+        after: &TaggedFile,
+        (_, values): &Self::Plan,
+    ) -> Result<(), Refusal> {
+        check(before, after, values)
+    }
+}
+
+/// Rewrites the file at `path` as `rewrite` plans it, never in place: a
+/// copy is edited, read again and checked, then put in its place by one
+/// rename. Refused when the file changed since the index read it (`stamp`).
+/// The plan and the file as the index now keeps it; `None` when there was
+/// nothing to write.
+pub(super) fn rewrite<R: Rewrite>(
+    path: &Path,
+    stamp: FileStamp,
+    rewrite: &R,
+) -> Result<Option<(R::Plan, Track)>, Refusal> {
     let io_path = paths::for_io(path);
     let metadata = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
     if FileStamp::of(&metadata) != stamp {
@@ -332,12 +411,9 @@ pub fn write(
     let file_type = FileType::from_path(path).ok_or(Refusal::Unsupported)?;
     track::configure_lofty();
     let (before, mode) = read_tagged(&io_path, file_type)?;
-    let current = text_of(&before);
-    let values = change.values(&current)?;
-    if values.is_empty() {
+    let Some(plan) = rewrite.plan(&before)? else {
         return Ok(None);
-    }
-    let found = Values::of(&current, values.0.keys().copied());
+    };
 
     let temp = io_path.with_file_name(TEMP_NAME);
     let replaced = write_copy(
@@ -345,7 +421,7 @@ pub fn write(
         &temp,
         &metadata,
         (file_type, mode),
-        &values,
+        (rewrite, &plan),
         &before,
     )
     .and_then(|()| {
@@ -365,20 +441,16 @@ pub fn write(
     let written = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
     let track = track::read_track(path, FileStamp::of(&written))
         .map_err(|e| Refusal::Failed { message: e.message })?;
-    Ok(Some(Written {
-        before: found,
-        after: values,
-        track,
-    }))
+    Ok(Some((plan, track)))
 }
 
-/// Copies the file to `temp`, writes `values` into the copy and checks it.
-fn write_copy(
+/// Copies the file to `temp`, edits the copy as planned and checks it.
+fn write_copy<R: Rewrite>(
     original: &Path,
     temp: &Path,
     metadata: &fs::Metadata,
     (file_type, mode): (FileType, ParsingMode),
-    values: &Values,
+    (rewrite, plan): (&R, &R::Plan),
     before: &TaggedFile,
 ) -> Result<(), Refusal> {
     fs::copy(original, temp).map_err(|e| in_use_or_failed(&e))?;
@@ -388,14 +460,14 @@ fn write_copy(
             .write(true)
             .open(temp)
             .map_err(|e| failed(&e))?;
-        edit_blocks(&mut file, file_type, mode, values)?;
+        rewrite.edit(&mut file, file_type, mode, plan)?;
         keep_created(&file, metadata);
         file.sync_all().map_err(|e| failed(&e))?;
     }
     let (after, _) = read_tagged(temp, file_type).map_err(|refusal| Refusal::Failed {
         message: format!("the copy written does not read back: {refusal:?}"),
     })?;
-    check(before, &after, values)
+    rewrite.check(before, &after, plan)
 }
 
 /// The tags written keep the file's creation date (Explorer shows it); its
@@ -412,7 +484,7 @@ fn keep_created(file: &fs::File, metadata: &fs::Metadata) {
 #[cfg(not(windows))]
 fn keep_created(_file: &fs::File, _metadata: &fs::Metadata) {}
 
-fn parse_options(mode: ParsingMode) -> ParseOptions {
+pub(super) fn parse_options(mode: ParsingMode) -> ParseOptions {
     ParseOptions::new().parsing_mode(mode).read_cover_art(true)
 }
 
@@ -518,7 +590,7 @@ impl<R: Seek> Seek for Cut<R> {
 }
 
 /// Runs lofty, a panic caught as damaged content.
-fn lofty_safely<T>(run: impl FnOnce() -> T) -> Result<T, Refusal> {
+pub(super) fn lofty_safely<T>(run: impl FnOnce() -> T) -> Result<T, Refusal> {
     catch_unwind(AssertUnwindSafe(run)).map_err(|_| Refusal::Damaged)
 }
 
@@ -598,13 +670,13 @@ fn edit_blocks(
 }
 
 /// A block of tags as a generic `Tag`, to seed the first block from.
-fn to_tag<T: Clone + Into<Tag>>(tag: &T) -> Tag {
+pub(super) fn to_tag<T: Clone + Into<Tag>>(tag: &T) -> Tag {
     tag.clone().into()
 }
 
 /// The first block of a file that has none: the text of the first other
 /// block (not its pictures, which stay where they are), or nothing.
-fn seed<const N: usize>(tag_type: TagType, others: [Option<Tag>; N]) -> Tag {
+pub(super) fn seed<const N: usize>(tag_type: TagType, others: [Option<Tag>; N]) -> Tag {
     others.into_iter().flatten().next().map_or_else(
         || Tag::new(tag_type),
         |other| retyped(tag_type, other.items()),
@@ -692,7 +764,7 @@ fn apply(tag: &mut Tag, values: &Values) {
     }
 }
 
-fn save<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+pub(super) fn save<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
     file.rewind().map_err(|e| failed(&e))?;
     audio
         .save_to(file, write_options())
@@ -720,19 +792,7 @@ fn check(before: &TaggedFile, after: &TaggedFile, values: &Values) -> Result<(),
             message: format!("the copy written differs: {what}"),
         })
     };
-    // Not the bitrate: lofty estimates it from the file's size (Opus), which
-    // the tags change. The audio bytes themselves are compared by the tests.
-    let audio = |file: &TaggedFile| {
-        let p = file.properties();
-        (
-            p.duration(),
-            p.sample_rate(),
-            p.bit_depth(),
-            p.channels(),
-            p.channel_mask(),
-        )
-    };
-    if audio(before) != audio(after) {
+    if !same_audio(before, after) {
         return differs("audio properties");
     }
     let touched = values.touched();
@@ -771,6 +831,23 @@ fn check(before: &TaggedFile, after: &TaggedFile, values: &Values) -> Result<(),
     Ok(())
 }
 
+/// The same audio, as lofty reads it. Not the bitrate: lofty estimates it
+/// from the file's size (Opus), which the tags change. The audio bytes
+/// themselves are compared by the tests.
+pub(super) fn same_audio(before: &TaggedFile, after: &TaggedFile) -> bool {
+    let audio = |file: &TaggedFile| {
+        let p = file.properties();
+        (
+            p.duration(),
+            p.sample_rate(),
+            p.bit_depth(),
+            p.channels(),
+            p.channel_mask(),
+        )
+    };
+    audio(before) == audio(after)
+}
+
 fn kept_items<'a>(tag: &'a Tag, touched: &[ItemKey]) -> Vec<&'a TagItem> {
     tag.items()
         .filter(|i| !touched.contains(&i.key()))
@@ -778,7 +855,7 @@ fn kept_items<'a>(tag: &'a Tag, touched: &[ItemKey]) -> Vec<&'a TagItem> {
 }
 
 /// The same items, in any order.
-fn same<T: PartialEq>(left: Vec<T>, mut right: Vec<T>) -> bool {
+pub(super) fn same<T: PartialEq>(left: Vec<T>, mut right: Vec<T>) -> bool {
     for item in left {
         match right.iter().position(|r| *r == item) {
             Some(at) => {
@@ -803,7 +880,7 @@ fn shown(tag: &Tag) -> Track {
     track
 }
 
-fn unreadable(error: &dyn std::error::Error) -> Refusal {
+pub(super) fn unreadable(error: &dyn std::error::Error) -> Refusal {
     refusal_of(track::classify(error))
 }
 

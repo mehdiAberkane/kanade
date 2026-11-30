@@ -20,6 +20,7 @@ use image::{ImageReader, Limits};
 use serde::Deserialize;
 
 use super::paths;
+use super::scan::LibraryError;
 use super::track::read_cover;
 
 /// The grid's tiles, or the album page.
@@ -32,7 +33,7 @@ pub enum CoverSize {
 
 impl CoverSize {
     /// The longest side, in pixels: sharp on a screen scaled up to 200 %.
-    const fn pixels(self) -> u32 {
+    pub(super) const fn pixels(self) -> u32 {
         match self {
             Self::Small => 400,
             Self::Large => 900,
@@ -152,6 +153,11 @@ pub fn has_folder_image(track: &Path) -> bool {
     folder_image(track).is_some()
 }
 
+/// The cover image of the track's folder, if it has one (KAN-33).
+pub fn folder_image_path(track: &Path) -> Option<PathBuf> {
+    folder_image(track).map(|image| image.path)
+}
+
 /// The cover image of the track's folder (`cover.jpg`, `Folder.JPG`…), if
 /// one is on the disk and small enough to read.
 fn folder_image(track: &Path) -> Option<FolderImage> {
@@ -200,7 +206,7 @@ fn folder_image(track: &Path) -> Option<FolderImage> {
 }
 
 /// The file, unless it is bigger than an image should be.
-fn read_bounded(path: &Path) -> Option<Vec<u8>> {
+pub fn read_bounded(path: &Path) -> Option<Vec<u8>> {
     if fs::metadata(path).ok()?.len() > MAX_IMAGE_BYTES {
         return None;
     }
@@ -211,6 +217,22 @@ fn read_bounded(path: &Path) -> Option<Vec<u8>> {
 /// their size). None for anything that is not a sound JPEG, PNG or WebP
 /// within the limits.
 pub fn thumbnail(bytes: &[u8], max_side: u32) -> Option<Vec<u8>> {
+    encode(bytes, max_side, JPEG_QUALITY)
+}
+
+/// The cover Kanade writes into the files from an image it is given
+/// (KAN-33): decoded within the limits, then a JPEG of quality 90, its
+/// longest side at most `MAX_COVER_SIDE`. Never the bytes as they came: a
+/// file only named `.jpg` is refused.
+pub fn prepare(bytes: &[u8]) -> Result<Vec<u8>, LibraryError> {
+    encode(bytes, MAX_COVER_SIDE, COVER_QUALITY).ok_or(LibraryError::NotACover)
+}
+
+/// The longest side of a cover written into the files.
+pub const MAX_COVER_SIDE: u32 = 3_000;
+const COVER_QUALITY: u8 = 90;
+
+fn encode(bytes: &[u8], max_side: u32, quality: u8) -> Option<Vec<u8>> {
     if u64::try_from(bytes.len()).ok()? > MAX_IMAGE_BYTES {
         return None;
     }
@@ -230,7 +252,7 @@ pub fn thumbnail(bytes: &[u8], max_side: u32) -> Option<Vec<u8>> {
             image
         };
         let mut jpeg = Vec::new();
-        JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY)
+        JpegEncoder::new_with_quality(&mut jpeg, quality)
             .encode_image(&image.to_rgb8())
             .ok()?;
         Some(jpeg)
@@ -274,8 +296,12 @@ pub fn purge(cache: &Path, live: &HashSet<(i64, i64)>, now: SystemTime) -> usize
 /// FNV-1a, 64 bits: a stable name for a folder image (the standard hasher
 /// may change between Rust versions, and the names outlive them).
 fn fnv1a(text: &str) -> u64 {
+    fnv1a_bytes(text.as_bytes())
+}
+
+pub(super) fn fnv1a_bytes(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.bytes() {
+    for &byte in bytes {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }

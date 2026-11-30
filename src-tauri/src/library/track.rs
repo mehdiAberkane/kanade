@@ -249,6 +249,23 @@ pub fn read_cover(path: &Path) -> Option<Vec<u8>> {
         .map(|p| p.data().to_vec())
 }
 
+/// Every picture in the file's tags, each with whether Kanade takes it for
+/// a front cover (cover_write.rs, `front_covers`); None when the file does
+/// not read (KAN-33).
+pub fn read_pictures(path: &Path) -> Option<Vec<(lofty::picture::Picture, bool)>> {
+    configure_lofty();
+    let tagged = parse(path, true).ok()?;
+    let fronts = super::cover_write::front_covers(&tagged);
+    Some(
+        tagged
+            .tags()
+            .iter()
+            .flat_map(Tag::pictures)
+            .map(|p| (p.clone(), fronts.iter().any(|f| std::ptr::eq(*f, p))))
+            .collect(),
+    )
+}
+
 pub(super) struct ParseFailure {
     pub(super) error: ReadError,
     /// lofty refused an item bigger than ALLOCATION_LIMIT.
