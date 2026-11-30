@@ -298,3 +298,43 @@ fn an_undo_says_the_files_the_bin_no_longer_has() {
         }
     );
 }
+
+/// The cost of the search, on `KANADE_DUPLICATE_ROWS` tracks (1,000 in
+/// the tests), one in a hundred printed like the one before it:
+/// `$env:KANADE_DUPLICATE_ROWS=50000; cargo test --release --lib duplicates_cost -- --nocapture`.
+#[test]
+fn duplicates_cost() {
+    let count: i64 = std::env::var("KANADE_DUPLICATE_ROWS").map_or(1_000, |n| n.parse().unwrap());
+    let mut index = Index::open_in_memory().unwrap();
+    let tracks = (0..count)
+        .map(|i| {
+            let mut t = crate::library::Track::bare(
+                format!(r"D:\Musique\{:03}\{i:05}.flac", i / 100),
+                FileStamp {
+                    size: 30_000_000 + u64::try_from(i).unwrap(),
+                    modified_ms: 1,
+                },
+            );
+            t.format = "FLAC".to_owned();
+            t
+        })
+        .collect();
+    index
+        .apply(&crate::library::index::Changes {
+            insert: tracks,
+            ..Default::default()
+        })
+        .unwrap();
+    index
+        .conn
+        .execute_batch("UPDATE tracks SET print = CASE WHEN id % 100 = 0 THEN id - 1 ELSE id END")
+        .unwrap();
+    let start = std::time::Instant::now();
+    let groups = groups_of(&index.duplicate_candidates().unwrap());
+    eprintln!(
+        "DUPLICATES {count} rows: {:?}, {} groups",
+        start.elapsed(),
+        groups.len()
+    );
+    assert_eq!(groups.len(), usize::try_from(count / 100).unwrap());
+}
