@@ -47,7 +47,7 @@ notify = "8.2.0"
 # registry tells the players, already in the tree through Tauri; the
 # icons are asked of Windows as the Explorer does (MIT, chosen on
 # 27/11/2026). Neither puts unsafe code in Kanade.
-windows-registry = "0.6.1"
+windows-registry = "0.100.0"
 file_icon_provider = "1.0.2"
 # The built-in player (KAN-8, audio/): the sound decoded by Symphonia (MPL-2.0)
 # and sent to Windows by cpal (WASAPI), both through rodio (MIT or
