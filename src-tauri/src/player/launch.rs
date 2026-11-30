@@ -35,12 +35,14 @@ pub fn windows_program(relative: &str, root: Option<String>) -> PathBuf {
     Path::new(&root.unwrap_or_else(|| r"C:\Windows".to_owned())).join(relative)
 }
 
-/// Windows' command lines hold 32,767 characters; a margin for the program
-/// and its options.
+/// Windows' command lines hold 32,767 UTF-16 units; a margin for the
+/// program and its options.
 pub const MAX_COMMAND_CHARS: usize = 32_000;
 
 /// The length of the command line Windows would make: each argument
-/// quoted, with a space before it.
+/// quoted, with a space before it. Counted in bytes, never fewer than the
+/// units of UTF-16 Windows counts (an emoji takes four, not two): a long
+/// selection goes to a playlist a little sooner, never too late.
 pub fn command_length(program: &Path, args: &[OsString]) -> usize {
     program.as_os_str().len() + 2 + args.iter().map(|a| a.len() + 3).sum::<usize>()
 }
@@ -67,6 +69,11 @@ mod tests {
     fn measures_a_command_line_and_writes_a_playlist() {
         let args = [OsString::from("a b.mp3"), OsString::from("x")];
         assert_eq!(command_length(Path::new("vlc.exe"), &args), 7 + 2 + 10 + 4);
+        let wide = "🎷 Été 東京.mp3";
+        assert!(
+            command_length(Path::new("vlc.exe"), &[OsString::from(wide)])
+                >= 7 + 2 + wide.encode_utf16().count() + 3
+        );
         let dir = tempfile::tempdir().unwrap();
         let file = write_playlist(
             &dir.path().join("listes"),
