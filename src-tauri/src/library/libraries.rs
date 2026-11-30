@@ -61,6 +61,9 @@ pub struct LastScan {
     pub errors: usize,
     /// Files kept online only, not read (OneDrive...).
     pub online_only: usize,
+    /// Unchanged files read again once, for what a newer Kanade reads of
+    /// them (KAN-26).
+    pub reread: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +98,7 @@ impl LastScan {
             removed: report.removed,
             errors: report.error_count(),
             online_only: report.online_only,
+            reread: report.reread,
         }
     }
 

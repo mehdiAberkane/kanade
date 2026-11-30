@@ -17,7 +17,9 @@ use super::index::{Candidate, Changes, Index, Known, TrackId, TrackStatus};
 use super::naming::TemplateError;
 use super::paths;
 use super::tag_write::TagField;
-use super::track::{FileStamp, ReadError, ReadErrorKind, Track, is_audio_file, read_track};
+use super::track::{
+    FileStamp, READ_VERSION, ReadError, ReadErrorKind, Track, is_audio_file, read_track,
+};
 use crate::store::{self, StoreError};
 
 /// Changes written to the index per transaction, so a long first scan saves
@@ -59,6 +61,9 @@ pub struct ScanReport {
     /// reading would download them, unless the user asked for it
     /// (`ScanControl::read_online_only`).
     pub online_only: usize,
+    /// Unchanged files read again once, for what a newer Kanade reads of
+    /// them (KAN-26).
+    pub reread: usize,
     /// The scan was stopped before the end: what it read is written, and no
     /// track was marked missing, since not every folder was walked.
     pub cancelled: bool,
@@ -483,6 +488,21 @@ impl Scan {
             && known.stamp == stamp
             && !retry(&known.status)
         {
+            // Read by an older Kanade, which read less of it (KAN-26): read
+            // once more, its print kept, since its sound did not change.
+            if known.read_version < READ_VERSION && known.status == TrackStatus::Present {
+                match read_track(entry.path(), stamp) {
+                    Ok(track) => {
+                        self.changes.refresh.push((known.id, track));
+                        self.report.reread += 1;
+                    }
+                    Err(error) => {
+                        self.unreadable(known, &error, Some(stamp));
+                        self.report.error(path, error.message);
+                    }
+                }
+                return Ok(());
+            }
             self.report.unchanged += 1;
             return Ok(());
         }
@@ -892,6 +912,100 @@ mod tests {
         assert_eq!(report.unchanged, listed() + 1);
         assert_eq!((report.added, report.updated, report.missing), (0, 0, 0));
         assert!(report.errors.is_empty(), "{:?}", report.errors);
+    }
+
+    /// KAN-26: the rows of an older Kanade (no quality, no details) are
+    /// read again once, same ids, prints and marks kept; a damaged file
+    /// waits for its change, as before.
+    #[test]
+    fn a_file_read_by_an_older_kanade_is_read_again_once_keeping_its_print() {
+        let dir = library();
+        let mut index = Index::open_in_memory().unwrap();
+        scan(&mut index, dir.path());
+        print_all(&mut index);
+        let flac = id_of(&index, &dir.path().join("tone.flac"));
+        index.mark_tracks(&[flac], Some(true), Some(4)).unwrap();
+        let prints_before = prints(&index);
+        index
+            .conn
+            .execute_batch(
+                "UPDATE tracks SET read_version = 0, details = NULL, sample_rate = NULL, \
+                 lossless = NULL, composer = NULL",
+            )
+            .unwrap();
+        assert_eq!(index.track(flac).unwrap().unwrap().track.lossless, None);
+
+        let report = scan(&mut index, dir.path());
+        assert_eq!(report.reread, listed());
+        // broken.mp3: damaged, not read again until it changes.
+        assert_eq!((report.unchanged, report.updated), (1, 0));
+        assert_eq!(
+            crate::library::libraries::LastScan::of(&report, NOW).reread,
+            listed()
+        );
+        let track = index.track(flac).unwrap().unwrap().track;
+        assert_eq!(
+            (track.sample_rate, track.lossless),
+            (Some(44_100), Some(true))
+        );
+        assert_eq!(track.details.tag_types, ["Vorbis"]);
+        assert_eq!(prints(&index), prints_before);
+        let marks: (bool, i64) = index
+            .conn
+            .query_row(
+                "SELECT favorite, rating FROM tracks WHERE id = ?1",
+                [flac.0],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(marks, (true, 4));
+
+        let again = scan(&mut index, dir.path());
+        assert_eq!((again.reread, again.unchanged), (0, listed() + 1));
+    }
+
+    /// A file of an older Kanade that no longer reads, though its size and
+    /// date did not change: marked damaged, as at any reading.
+    #[test]
+    fn a_file_of_an_older_kanade_that_no_longer_reads_is_marked() {
+        let dir = library();
+        let mut index = Index::open_in_memory().unwrap();
+        scan(&mut index, dir.path());
+        let path = dir.path().join("tone.ogg");
+        let id = id_of(&index, &path);
+        index
+            .conn
+            .execute("UPDATE tracks SET read_version = 0 WHERE id = ?1", [id.0])
+            .unwrap();
+        // The same size and date, a damaged content.
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let size = fs::metadata(&path).unwrap().len();
+        fs::write(&path, vec![0_u8; usize::try_from(size).unwrap()]).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+
+        let report = scan(&mut index, dir.path());
+        assert_eq!((report.reread, report.errors.len()), (0, 1));
+        assert!(matches!(
+            status_of(&index, id),
+            TrackStatus::Unreadable { .. }
+        ));
+    }
+
+    /// Every track's print, by id.
+    fn prints(index: &Index) -> Vec<(i64, Option<i64>)> {
+        let mut stmt = index
+            .conn
+            .prepare("SELECT id, print FROM tracks ORDER BY id")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
     }
 
     #[test]

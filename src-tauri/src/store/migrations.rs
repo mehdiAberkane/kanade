@@ -15,7 +15,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 12;
+pub const LATEST_VERSION: i32 = 13;
 
 struct Migration {
     version: i32,
@@ -221,6 +221,21 @@ CREATE TABLE playlist_tracks (
     PRIMARY KEY (playlist_id, track_id)
 );
 CREATE INDEX playlist_tracks_track ON playlist_tracks (track_id);",
+    },
+    // KAN-26: what the list shows of the sound (quality columns) and the
+    // composer; the rest of what is read, as JSON (track.rs, TrackDetails);
+    // and the version of the reading. The rows of before have version 0:
+    // the next scan reads their files again, keeping their prints.
+    Migration {
+        version: 13,
+        sql: "
+ALTER TABLE tracks ADD COLUMN composer TEXT;
+ALTER TABLE tracks ADD COLUMN sample_rate INTEGER;
+ALTER TABLE tracks ADD COLUMN bit_depth INTEGER;
+ALTER TABLE tracks ADD COLUMN codec TEXT;
+ALTER TABLE tracks ADD COLUMN lossless INTEGER;
+ALTER TABLE tracks ADD COLUMN details TEXT;
+ALTER TABLE tracks ADD COLUMN read_version INTEGER NOT NULL DEFAULT 0;",
     },
 ];
 
@@ -557,6 +572,35 @@ mod tests {
         assert_eq!(folder, None, "a folder removed leaves its playlists");
         conn.execute_batch("DELETE FROM playlists;").unwrap();
         assert_eq!(count(&conn, "playlist_tracks"), 0);
+    }
+
+    #[test]
+    fn step_13_leaves_every_track_to_read_again_with_its_print_and_marks() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 12).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tracks (path, size, modified_ms, format, has_cover, favorite, rating, print)
+             VALUES ('D:\\Musique\\a.flac', 1, 1, 'FLAC', 0, 1, 4, 77);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let row: (i64, i64, i64, i64, Option<String>, Option<i64>) = conn
+            .query_row(
+                "SELECT id, read_version, rating, print, details, lossless FROM tracks",
+                [],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(row, (1, 0, 4, 77, None, None));
     }
 
     #[test]

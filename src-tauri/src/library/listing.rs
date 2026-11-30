@@ -7,6 +7,10 @@
 //! 1 to 2 ms each, but every sort, selection or jump would have been a
 //! round trip, with sort keys (accents, articles, numbers) kept in the
 //! database. The list only draws the rows on screen.
+//!
+//! The five fields of KAN-26 (composer and quality), measured on 50,000
+//! tracks (30/11/2026, `list_cost`): 123 ms and 14.8 MB, against 13.5 MB
+//! without them. The rest of what is read stays in the database.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -69,6 +73,16 @@ pub struct TrackRow(
     pub bool,
     /// The user's rating, 0 to 5 stars, 0 for none (KAN-32).
     pub u8,
+    /// Composer (KAN-26).
+    pub Option<String>,
+    /// Sample rate, in hertz.
+    pub Option<u32>,
+    /// Bits per sample, for the formats that keep them (not MP3 nor AAC).
+    pub Option<u8>,
+    /// The codec inside an MP4 (AAC, ALAC); null for the other formats.
+    pub Option<String>,
+    /// Kept without loss; null when unknown (WMA, a file not read yet).
+    pub Option<bool>,
 );
 
 /// Where « Afficher dans l'Explorateur » goes: the file, selected, or its
@@ -183,8 +197,8 @@ impl Index {
         let mut stmt = self.conn.prepare(
             "SELECT id, status, status_since_ms, path, title, artist, album_artist, album, \
              track_number, disc_number, year, genre, format, duration_ms, bitrate_kbps, size, \
-             added_ms, modified_ms, has_cover, favorite, rating FROM tracks \
-             WHERE excluded_ms IS NULL",
+             added_ms, modified_ms, has_cover, favorite, rating, composer, sample_rate, \
+             bit_depth, codec, lossless FROM tracks WHERE excluded_ms IS NULL",
         )?;
         let mut rows = stmt.query([])?;
         let mut list = Vec::new();
@@ -234,6 +248,11 @@ impl Index {
                 untitled,
                 r.get(19)?,
                 r.get(20)?,
+                r.get(21)?,
+                r.get(22)?,
+                r.get(23)?,
+                r.get(24)?,
+                r.get(25)?,
             ));
         }
         Ok(list)
@@ -345,6 +364,78 @@ mod tests {
 
     const NOW: i64 = 1_800_000_000_000;
 
+    /// The cost of the list, with and without the fields of KAN-26: 1,000
+    /// tracks in the tests, 50,000 to measure, in release:
+    /// `$env:KANADE_LIST_ROWS=50000; cargo test --release --lib list_cost -- --nocapture`.
+    #[test]
+    fn list_cost() {
+        let count: usize = std::env::var("KANADE_LIST_ROWS").map_or(1_000, |n| n.parse().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Musique");
+        fs::create_dir(&root).unwrap();
+        let mut index = Index::open_in_memory().unwrap();
+        index.add_library(&root, &TooBroad::default(), NOW).unwrap();
+        let root = paths::normalize_root(&root).unwrap();
+        let tracks: Vec<Track> = (0..count)
+            .map(|i| {
+                let path = root.join(format!(
+                    "Artiste {}\\{} - Album {}\\{:02} - Titre {i}.flac",
+                    i / 500,
+                    1960 + i % 60,
+                    i / 12,
+                    i % 12 + 1
+                ));
+                let mut t = Track::bare(
+                    path.to_string_lossy().into_owned(),
+                    crate::library::FileStamp {
+                        size: 30_000_000,
+                        modified_ms: NOW,
+                    },
+                );
+                t.format = "FLAC".to_owned();
+                t.title = Some(format!("Titre {i}"));
+                t.artist = Some(format!("Artiste {}", i / 500));
+                t.album = Some(format!("Album {}", i / 12));
+                t.track_number = u32::try_from(i % 12 + 1).ok();
+                t.year = u32::try_from(1960 + i % 60).ok();
+                t.genre = Some("Jazz".to_owned());
+                t.duration_ms = Some(300_000);
+                t.bitrate_kbps = Some(900);
+                t.has_cover = true;
+                t.composer = (i % 4 == 0).then(|| format!("Compositeur {}", i / 500));
+                t.sample_rate = Some(44_100);
+                t.bit_depth = Some(16);
+                t.lossless = Some(true);
+                t.details.channels = Some(2);
+                t.details.tag_types = vec!["Vorbis".to_owned()];
+                t
+            })
+            .collect();
+        let changes = crate::library::index::Changes {
+            insert: tracks,
+            added_ms: NOW,
+            ..Default::default()
+        };
+        index.apply(&changes).unwrap();
+        let start = std::time::Instant::now();
+        let rows = index.track_rows().unwrap();
+        let json = serde_json::to_vec(&rows).unwrap();
+        let after = start.elapsed();
+        // The same rows without the five fields of KAN-26.
+        let value: Vec<Vec<serde_json::Value>> = serde_json::from_slice(&json).unwrap();
+        let before: Vec<&[serde_json::Value]> = value.iter().map(|r| &r[..23]).collect();
+        let before = serde_json::to_vec(&before).unwrap();
+        eprintln!(
+            "LIST {} rows: {after:?}, {:.1} MB (without KAN-26's fields: {:.1} MB)",
+            rows.len(),
+            f64::from(u32::try_from(json.len()).unwrap()) / 1e6,
+            f64::from(u32::try_from(before.len()).unwrap()) / 1e6,
+        );
+        assert_eq!(rows.len(), count);
+        // About 10 % more: the five fields, mostly short.
+        assert!(json.len() > before.len() && json.len() < before.len() * 6 / 5);
+    }
+
     #[test]
     fn every_track_of_every_library_is_listed_with_its_library() {
         let dir = tempfile::tempdir().unwrap();
@@ -402,7 +493,7 @@ mod tests {
         let json = serde_json::to_value(mp3).unwrap();
         assert_eq!(json[0], mp3.0);
         assert_eq!(json[5], "Title of tone.mp3");
-        assert_eq!(json.as_array().unwrap().len(), 23);
+        assert_eq!(json.as_array().unwrap().len(), 28);
         assert_eq!(json[19], true);
         assert_eq!(json[20], false);
         // No favourite, no rating until the user gives them (KAN-32).
@@ -410,6 +501,18 @@ mod tests {
             (json[21].clone(), json[22].clone()),
             (false.into(), 0.into())
         );
+        // KAN-26: no composer; 44.1 kHz; no bits in an MP3; no codec
+        // beyond its format; with loss.
+        assert_eq!(
+            json.as_array().unwrap()[23..],
+            serde_json::json!([null, 44_100, null, null, false])
+                .as_array()
+                .unwrap()[..]
+        );
+        let flac = rows.iter().find(|r| r.4.ends_with("tone.flac")).unwrap();
+        assert_eq!((flac.25, flac.27), (Some(16), Some(true)));
+        let m4a = rows.iter().find(|r| r.4.ends_with("tone.m4a")).unwrap();
+        assert_eq!((m4a.26.as_deref(), m4a.27), (Some("AAC"), Some(false)));
     }
 
     #[test]
