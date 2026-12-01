@@ -125,7 +125,9 @@ mod tests {
         ];
         System.spawn(&program, &args).unwrap();
         let mut read = String::new();
-        for _ in 0..100 {
+        // Up to 30 s: on a busy machine, PowerShell took more than 10 s to
+        // start (seen on GitHub while a release built).
+        for _ in 0..300 {
             // Set-Content makes the file empty first, then writes: waiting
             // for the file alone can read it in between (seen on GitHub).
             if let Ok(text) = fs::read_to_string(&out)

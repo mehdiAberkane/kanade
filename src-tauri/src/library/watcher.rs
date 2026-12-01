@@ -483,10 +483,18 @@ mod tests {
 
     #[test]
     fn a_copied_album_comes_as_one_batch_once_calm_without_its_cover() {
+        // A calm and a longest wait closer to the real ones: on a busy
+        // machine, writing the 200 files outlasted FAST's (three batches,
+        // seen on GitHub while a release built).
+        const CALM: Timing = Timing {
+            quiet: Duration::from_secs(1),
+            max_wait: Duration::from_secs(30),
+            fallback: Duration::from_secs(3600),
+        };
         let dir = tempfile::tempdir().unwrap();
         let music = root(&dir, "Musique");
         let sink = Sink::default();
-        let watcher = Watcher::start(sink.clone(), FAST);
+        let watcher = Watcher::start(sink.clone(), CALM);
         watcher.set_libraries(&[library(1, &music, true)]);
         assert_eq!(watcher.state_of(LibraryId(1)), WatchState::Watching);
 
@@ -498,7 +506,7 @@ mod tests {
         fs::write(album.join("cover.jpg"), b"jpeg").unwrap();
         let calls = sink.wait(|c| !c.is_empty());
         // Time for a second batch to come, if there were one.
-        thread::sleep(FAST.quiet * 3);
+        thread::sleep(CALM.quiet * 2);
         assert_eq!(sink.calls().len(), 1, "{calls:?}");
         let Call::Folders(id, paths) = &calls[0] else {
             panic!("{calls:?}");

@@ -179,7 +179,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - `cargo clippy --locked --all-targets -- -D warnings`, avec et sans `--features e2e`,
     puis `cargo test --locked` et `cargo llvm-cov` dans `src-tauri` ; corriger ce que le
     nouveau Clippy relève ;
-  - rien à monter dans le cache Rust : sa clé suit la version de `rustc`.
+  - rien à monter dans le cache Rust : sa clé suit la version de `rustc` ;
+  - sur le PC, supprimer `src-tauri/target/llvm-cov-target` avant de mesurer la
+    couverture : les binaires de test de l'ancienne version y restent (`cargo llvm-cov
+    clean` ne les retire pas), et le rapport les compte comme jamais lancés (91 % au
+    lieu de 95 %).
 - La partie Rust de la CI tourne sur Windows (job `rust`), comme l'app : pas de paquets
   système à installer pour Tauri. L'interface tourne sur Ubuntu (job `interface`), en
   parallèle.
