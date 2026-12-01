@@ -67,6 +67,7 @@ function row(id: number, path: string, tags: Partial<Tags> = {}): TrackRow {
     null,
     null,
     null,
+    0,
   ];
 }
 

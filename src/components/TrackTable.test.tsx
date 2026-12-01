@@ -20,6 +20,7 @@ function track(id: number, title: string): Track {
     lossless: null,
     trackGain: null,
     albumGain: null,
+    lyrics: 0,
     id,
     libraryId: 1,
     status: "present",
