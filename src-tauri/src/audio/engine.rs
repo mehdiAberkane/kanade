@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::gain::{Applied, Level, Leveling, Tags};
 use super::queue::{Queue, Repeat, Shuffler};
 use crate::library::TrackId;
 
@@ -40,8 +41,9 @@ pub trait Output: Send {
 /// A queue of decoded tracks that plays on the output; dropped, it stops at
 /// once (emptying it in place would wait for the output).
 pub trait Sink: Send {
-    /// Decodes `path` and queues it after the tracks already queued.
-    fn append(&mut self, path: &std::path::Path) -> Result<(), AudioError>;
+    /// Decodes `path` and queues it after the tracks already queued, its
+    /// samples multiplied by `level` (its ReplayGain, KAN-63) as it plays.
+    fn append(&mut self, path: &std::path::Path, level: &Level) -> Result<(), AudioError>;
     fn play(&self);
     fn pause(&self);
     /// Seeks in the track playing.
@@ -54,7 +56,7 @@ pub trait Sink: Send {
 }
 
 /// A track as the player needs it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Playable {
     #[serde(skip)]
@@ -68,6 +70,13 @@ pub struct Playable {
     /// Why the player cannot play it, if it cannot: its file is gone, or its
     /// format is one the decoder does not read.
     pub skip: Option<Skip>,
+    /// Its ReplayGain tags (KAN-63).
+    #[serde(skip)]
+    pub gain: Tags,
+    /// Its album, as `gain::album_key` names it: whether the tracks played
+    /// around it are of its album.
+    #[serde(skip)]
+    pub album_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -86,6 +95,8 @@ pub struct Memory {
     pub volume: f32,
     pub muted: bool,
     pub repeat: Repeat,
+    /// The loudness evened out (KAN-63).
+    pub leveling: Leveling,
 }
 
 /// Where the player finds the tracks, and keeps what it remembers.
@@ -138,6 +149,19 @@ pub struct PlayerState {
     pub queue_version: u64,
     pub at: Option<usize>,
     pub notice: Option<Notice>,
+    pub leveling: Leveling,
+    /// The gain the track playing has; none until it is loaded.
+    pub gain: Option<Applied>,
+}
+
+/// A track in the sink, and the gain it plays with.
+struct Loaded {
+    id: TrackId,
+    tags: Tags,
+    /// The track before or after it, as they play, is of its album.
+    in_album: bool,
+    applied: Applied,
+    level: Level,
 }
 
 pub struct Engine<O: Output, L: Library> {
@@ -146,7 +170,7 @@ pub struct Engine<O: Output, L: Library> {
     sink: Option<O::Sink>,
     /// The tracks in the sink, in order: the current one, then the one
     /// added to follow it.
-    loaded: Vec<TrackId>,
+    loaded: Vec<Loaded>,
     /// The track playing or paused, as shown.
     current: Option<Playable>,
     queue: Queue,
@@ -162,6 +186,10 @@ pub struct Engine<O: Output, L: Library> {
     start_at: Duration,
     failures: usize,
     notice: Option<Notice>,
+    leveling: Leveling,
+    /// While the current track is loaded again where it is: whether it was
+    /// played as part of its album, kept so that its volume does not jump.
+    kept_album: Option<(TrackId, bool)>,
 }
 
 impl<O: Output, L: Library> Engine<O, L> {
@@ -187,6 +215,8 @@ impl<O: Output, L: Library> Engine<O, L> {
             start_at: Duration::from_millis(memory.position_ms),
             failures: 0,
             notice: None,
+            leveling: memory.leveling.checked(),
+            kept_album: None,
         };
         engine.current = engine
             .queue
@@ -208,6 +238,8 @@ impl<O: Output, L: Library> Engine<O, L> {
             queue_version: self.queue_version,
             at: self.queue.position(),
             notice: self.notice.clone(),
+            leveling: self.leveling,
+            gain: self.loaded.first().map(|loaded| loaded.applied),
         }
     }
 
@@ -236,6 +268,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             volume: self.volume,
             muted: self.muted,
             repeat: self.repeat,
+            leveling: self.leveling,
         }
     }
 
@@ -375,6 +408,16 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.follow_queue();
     }
 
+    /// Evens out the loudness otherwise (KAN-63): heard at once, on the
+    /// track playing and on the one added to follow it.
+    pub fn set_leveling(&mut self, leveling: Leveling) {
+        self.leveling = leveling.checked();
+        for loaded in &mut self.loaded {
+            loaded.applied = self.leveling.apply(&loaded.tags, loaded.in_album);
+            loaded.level.set(loaded.applied.factor());
+        }
+    }
+
     /// Called a few times a second while it plays: the next track added
     /// before the end of the current one, and the queue moved on when it
     /// ends. True when the track changed (or the player stopped).
@@ -389,7 +432,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             self.loaded.drain(..ended);
             let next = self.queue.advance(self.repeat, false, &mut self.rng);
             self.failures = 0;
-            if next.is_some() && next == self.loaded.first().copied() {
+            if next.is_some() && next == self.loaded.first().map(|loaded| loaded.id) {
                 self.current = next.and_then(|id| self.library.playable(id));
             } else {
                 self.go_to(next);
@@ -481,13 +524,45 @@ impl<O: Output, L: Library> Engine<O, L> {
             }
         }
         self.apply_volume();
+        let loaded = self.leveled(&track, false);
         let sink = self.sink.as_mut().ok_or(None)?;
-        if sink.append(&track.path).is_err() {
+        if sink.append(&track.path, &loaded.level).is_err() {
             self.skipped(&track, SkipReason::Unreadable);
             return Err(None);
         }
-        self.loaded = vec![id];
+        self.loaded = vec![loaded];
         Ok(())
+    }
+
+    /// `track`, the current one or the one to follow it (`upcoming`), with
+    /// the gain it plays with.
+    fn leveled(&self, track: &Playable, upcoming: bool) -> Loaded {
+        let kept = self
+            .kept_album
+            .filter(|(id, _)| !upcoming && *id == track.id)
+            .map(|(_, in_album)| in_album);
+        let in_album = kept.unwrap_or_else(|| {
+            track.album_key.is_some()
+                && self
+                    .queue
+                    .around(upcoming, self.repeat)
+                    .into_iter()
+                    .flatten()
+                    .filter(|&id| id != track.id)
+                    .any(|id| {
+                        self.library
+                            .playable(id)
+                            .is_some_and(|other| other.album_key == track.album_key)
+                    })
+        });
+        let applied = self.leveling.apply(&track.gain, in_album);
+        Loaded {
+            id: track.id,
+            tags: track.gain,
+            in_album,
+            applied,
+            level: Level::new(applied.factor()),
+        }
     }
 
     fn skipped(&mut self, track: &Playable, reason: SkipReason) {
@@ -516,17 +591,19 @@ impl<O: Output, L: Library> Engine<O, L> {
         let Some(track) = self.library.playable(next).filter(|t| t.skip.is_none()) else {
             return;
         };
+        let loaded = self.leveled(&track, true);
         if let Some(sink) = &mut self.sink
-            && sink.append(&track.path).is_ok()
+            && sink.append(&track.path, &loaded.level).is_ok()
         {
-            self.loaded.push(next);
+            self.loaded.push(loaded);
         }
     }
 
     /// The queue changed: a track added to follow the current one that no
     /// longer comes next is dropped (the current one reloaded where it is).
     fn follow_queue(&mut self) {
-        if self.loaded.len() > 1 && self.loaded.get(1).copied() != self.queue.upcoming(self.repeat)
+        if self.loaded.len() > 1
+            && self.loaded.get(1).map(|loaded| loaded.id) != self.queue.upcoming(self.repeat)
         {
             self.drop_preloaded();
         }
@@ -541,7 +618,12 @@ impl<O: Output, L: Library> Engine<O, L> {
         }
         let at = self.position();
         let playing = self.playing;
+        self.kept_album = self
+            .loaded
+            .first()
+            .map(|loaded| (loaded.id, loaded.in_album));
         self.start_current(at);
+        self.kept_album = None;
         if !playing {
             self.pause();
         }

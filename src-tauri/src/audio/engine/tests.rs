@@ -3,11 +3,14 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use super::*;
+use crate::audio::gain::{Mode, Source, album_key};
 
 /// What the fake output holds: the paths queued, where the first is.
 #[derive(Debug, Default)]
 struct Sound {
     queued: Vec<PathBuf>,
+    /// The gain each track queued plays with.
+    levels: Vec<Level>,
     position: Duration,
     paused: bool,
     volume: f32,
@@ -28,6 +31,7 @@ impl Drop for FakeSink {
     fn drop(&mut self) {
         let mut sound = self.0.sound();
         sound.queued.clear();
+        sound.levels.clear();
         sound.position = Duration::ZERO;
     }
 }
@@ -41,7 +45,17 @@ impl Fake {
     pub(crate) fn finish(&self) {
         let mut sound = self.sound();
         sound.queued.remove(0);
+        sound.levels.remove(0);
         sound.position = Duration::ZERO;
+    }
+
+    /// The gain of each track queued, in dB.
+    fn gains(&self) -> Vec<f32> {
+        self.sound()
+            .levels
+            .iter()
+            .map(|level| (20.0 * level.get().log10() * 100.0).round() / 100.0)
+            .collect()
     }
 
     fn at(&self, ms: u64) {
@@ -82,7 +96,7 @@ impl Output for Fake {
 }
 
 impl Sink for FakeSink {
-    fn append(&mut self, path: &Path) -> Result<(), AudioError> {
+    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
         let mut sound = self.0.sound();
         if sound.broken.iter().any(|b| b == path) {
             return Err(AudioError::Unreadable {
@@ -90,6 +104,7 @@ impl Sink for FakeSink {
             });
         }
         sound.queued.push(path.to_path_buf());
+        sound.levels.push(level.clone());
         Ok(())
     }
     fn play(&self) {
@@ -113,24 +128,32 @@ impl Sink for FakeSink {
     }
 }
 
-/// Tracks 1 to 9, three minutes each; some gone or in a format not read.
+/// Tracks 1 to 9, three minutes each; some gone or in a format not read,
+/// some of an album, some with ReplayGain.
 #[derive(Clone, Default)]
 pub(crate) struct Shelf {
     skip: HashMap<i64, Skip>,
+    albums: HashMap<i64, &'static str>,
+    /// Track and album gains, as the tags write them.
+    gains: HashMap<i64, (&'static str, &'static str)>,
     kept: Arc<Mutex<Option<Memory>>>,
 }
 
 impl Library for Shelf {
     fn playable(&self, id: TrackId) -> Option<Playable> {
+        let album = self.albums.get(&id.0).copied();
+        let gains = self.gains.get(&id.0);
         (1..=9).contains(&id.0).then(|| Playable {
             path: PathBuf::from(format!("{}.flac", id.0)),
             id,
             title: format!("Track {}", id.0),
             artist: Some("Artist".into()),
-            album: None,
+            album: album.map(String::from),
             duration_ms: Some(180_000),
             has_cover: false,
             skip: self.skip.get(&id.0).copied(),
+            gain: Tags::read(gains.map(|g| g.0), None, gains.map(|g| g.1), None),
+            album_key: album_key(album, Some("Artist")),
         })
     }
     fn remember(&self, memory: &Memory) {
@@ -409,4 +432,112 @@ fn starts_again_where_it_was_left_paused() {
     assert!(!paused.playing());
     paused.previous();
     assert_eq!(paused.position(), Duration::ZERO);
+}
+
+/// Tracks 1 to 3 an album, 4 alone on another one, 5 without ReplayGain.
+fn album_shelf() -> Shelf {
+    Shelf {
+        albums: [(1, "A"), (2, "A"), (3, "A"), (4, "B")].into(),
+        gains: [
+            (1, ("-8.00 dB", "-6.00 dB")),
+            (2, ("-7.00 dB", "-6.00 dB")),
+            (3, ("-5.00 dB", "-6.00 dB")),
+            (4, ("-9.00 dB", "-4.00 dB")),
+        ]
+        .into(),
+        ..Shelf::default()
+    }
+}
+
+#[test]
+fn each_track_plays_at_its_gain_even_the_one_added_to_follow() {
+    let (mut e, out) = engine(album_shelf());
+    let source = |e: &Engine<Fake, Shelf>| e.state().gain.map(|g| g.source);
+    // Automatic: an album in order plays at the album's gain.
+    e.play(ids(&[1, 2, 3, 4, 5]), 0);
+    assert_eq!(out.gains(), [-6.0]);
+    assert_eq!(source(&e), Some(Source::Album));
+    out.at(176_000);
+    e.tick();
+    assert_eq!(out.gains(), [-6.0, -6.0]);
+    out.finish();
+    e.tick();
+    assert_eq!(source(&e), Some(Source::Album));
+    // The last of the album: the track before it is of its album.
+    e.jump(2);
+    assert_eq!(out.gains(), [-6.0]);
+    // Then a track alone between others: its own gain, added to follow.
+    out.at(176_000);
+    e.tick();
+    assert_eq!(out.gains(), [-6.0, -9.0]);
+    out.finish();
+    e.tick();
+    assert_eq!(current(&e), Some(4));
+    assert_eq!(source(&e), Some(Source::Track));
+    // No ReplayGain: the gain of the tracks without one.
+    out.at(176_000);
+    e.tick();
+    assert_eq!(out.gains(), [-9.0, -6.0]);
+
+    // Another setting while it plays: heard on both tracks at once.
+    e.set_leveling(Leveling {
+        mode: Mode::Track,
+        preamp_db: 2.0,
+        fallback_db: -3.0,
+    });
+    assert_eq!(out.gains(), [-7.0, -3.0]);
+    e.set_leveling(Leveling {
+        mode: Mode::Off,
+        ..Leveling::default()
+    });
+    assert_eq!(out.gains(), [0.0, 0.0]);
+    assert_eq!(source(&e), Some(Source::Off));
+    // Kept for the next launch, out-of-bounds values brought back.
+    e.set_leveling(Leveling {
+        mode: Mode::Album,
+        preamp_db: 99.0,
+        fallback_db: -6.0,
+    });
+    assert_eq!(e.memory().leveling.preamp_db, 12.0);
+    assert_eq!(e.state().leveling.mode, Mode::Album);
+}
+
+#[test]
+fn shuffled_over_the_library_each_track_plays_at_its_own_gain() {
+    let (mut e, out) = engine(album_shelf());
+    // Tracks of an album that do not play side by side.
+    e.play(ids(&[1, 4, 3]), 0);
+    assert_eq!(out.gains(), [-8.0]);
+    e.next();
+    e.next();
+    assert_eq!(current(&e), Some(3));
+    assert_eq!(out.gains(), [-5.0]);
+    // By album, whatever plays around it.
+    e.set_leveling(Leveling {
+        mode: Mode::Album,
+        ..Leveling::default()
+    });
+    assert_eq!(out.gains(), [-6.0]);
+    // The queue changed as it plays: the track playing keeps its gain, even
+    // loaded again because the one added after it no longer comes next.
+    let (mut e, out) = engine(album_shelf());
+    e.play(ids(&[1, 2, 4]), 0);
+    out.at(176_000);
+    e.tick();
+    assert_eq!(out.gains(), [-6.0, -6.0]);
+    e.move_track(1, 2);
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert_eq!(out.gains(), [-6.0]);
+    // Added after it now: a track of another album, at its own gain.
+    e.tick();
+    assert_eq!(out.gains(), [-6.0, -9.0]);
+
+    // The same track again does not make an album.
+    let (mut e, out) = engine(album_shelf());
+    e.set_repeat(Repeat::One);
+    e.play(ids(&[2]), 0);
+    assert_eq!(out.gains(), [-7.0]);
+    // Nothing loaded: no gain to tell.
+    e.clear();
+    assert_eq!(e.state().gain, None);
 }

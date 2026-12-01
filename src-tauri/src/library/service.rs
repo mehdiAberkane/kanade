@@ -278,6 +278,17 @@ impl LibraryService {
         } else {
             Some(Skip::Format)
         };
+        let details = &track.details;
+        let gain = audio::gain::Tags::read(
+            details.replay_gain_track.as_deref(),
+            details.replay_gain_track_peak.as_deref(),
+            details.replay_gain_album.as_deref(),
+            details.replay_gain_album_peak.as_deref(),
+        );
+        let album_key = audio::gain::album_key(
+            track.album.as_deref(),
+            track.album_artist.as_deref().or(track.artist.as_deref()),
+        );
         Ok(Some(Playable {
             title: track.display_title(),
             path: PathBuf::from(track.path),
@@ -287,6 +298,8 @@ impl LibraryService {
             duration_ms: track.duration_ms,
             has_cover: track.has_cover,
             skip,
+            gain,
+            album_key,
         }))
     }
 
@@ -304,6 +317,8 @@ impl LibraryService {
                     duration_ms: None,
                     has_cover: false,
                     skip: Some(Skip::Gone),
+                    gain: audio::gain::Tags::default(),
+                    album_key: None,
                 }))
             })
             .collect()

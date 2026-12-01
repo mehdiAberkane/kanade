@@ -406,6 +406,14 @@ fn writes_the_gains_of_an_album_measured_whole() {
             indexed.track.details.replay_gain_track.as_ref(),
             Some(&gain)
         );
+        // The built-in player plays it at its gain (KAN-63).
+        let playable = s.service.playable(id).unwrap().unwrap();
+        let in_db =
+            |text: &str| gain_of(text).map(|h| f32::from(i16::try_from(h).unwrap()) / 100.0);
+        assert_eq!(playable.gain.track, in_db(&gain), "{file}");
+        assert_eq!(playable.gain.album, in_db(&album), "{file}");
+        assert!(playable.gain.track_peak.is_some() && playable.gain.album_peak.is_some());
+        assert!(playable.album_key.is_some(), "{file}");
     }
     let rows = s.service.index().track_rows().unwrap();
     let flac = s.id("tone.flac").0;
