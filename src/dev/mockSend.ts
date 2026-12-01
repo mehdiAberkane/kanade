@@ -15,7 +15,7 @@ import {
   type SendState,
   type SendTarget,
 } from "../lib/send";
-import type { TrackRow } from "../lib/tracks";
+import { LYRICS_FILE, type TrackRow } from "../lib/tracks";
 import { relativePath, TEMPLATES } from "./mockTidy";
 
 /** Commands this fake answers, or NOT_MINE. */
@@ -45,6 +45,9 @@ export function createMockSend(
   /** Read anew each time: TypeScript would keep the value it last saw. */
   const stopAsked = () => stop.asked;
 
+  /** A `.lrc` beside the track (KAN-37), as its row says. */
+  const hasLrc = (id: number) => ((rowById(id)?.[30] ?? 0) & LYRICS_FILE) !== 0;
+
   function preview(request: SendRequest): SendPreview {
     const lists = playlists().filter((p) => request.playlists.includes(p.id));
     const ids = [...new Set([...request.ids, ...lists.flatMap((p) => p.tracks)])];
@@ -69,6 +72,8 @@ export function createMockSend(
       there: items.filter((i) => i.state === "there").length,
       free: KEY.free,
       playlists: lists.map((p) => `${p.name}.m3u8`),
+      // KAN-37: the tracks with a `.lrc` beside them take it along.
+      lyrics: items.filter((i) => i.state !== "taken" && i.state !== "gone" && hasLrc(i.id)).length,
     };
   }
 
@@ -86,6 +91,8 @@ export function createMockSend(
         .map((i) => ({ id: i.id, failure: { code: i.state === "taken" ? "taken" : "gone" } })),
       playlists: [],
       playlistsTaken: [],
+      lyrics: 0,
+      lyricsLeft: 0,
       stopped: null,
       cancelled: false,
     };
@@ -98,6 +105,7 @@ export function createMockSend(
       }
       sent.add(item.id);
       report.copied += 1;
+      if (hasLrc(item.id)) report.lyrics += 1;
       report.copiedBytes += item.size;
       await emit(SEND_EVENTS.progress, { done: report.copied, total: copying.length });
     }
