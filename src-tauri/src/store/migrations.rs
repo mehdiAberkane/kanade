@@ -15,7 +15,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 13;
+pub const LATEST_VERSION: i32 = 14;
 
 struct Migration {
     version: i32,
@@ -236,6 +236,12 @@ ALTER TABLE tracks ADD COLUMN codec TEXT;
 ALTER TABLE tracks ADD COLUMN lossless INTEGER;
 ALTER TABLE tracks ADD COLUMN details TEXT;
 ALTER TABLE tracks ADD COLUMN read_version INTEGER NOT NULL DEFAULT 0;",
+    },
+    // KAN-37: a `.lrc` file beside the track, named like it. The rows of
+    // before have none: the next scan of their folder finds theirs.
+    Migration {
+        version: 14,
+        sql: "ALTER TABLE tracks ADD COLUMN lrc INTEGER NOT NULL DEFAULT 0;",
     },
 ];
 
@@ -601,6 +607,24 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, (1, 0, 4, 77, None, None));
+    }
+
+    #[test]
+    fn step_14_gives_the_tracks_before_no_lyrics_file_until_scanned() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 13).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tracks (path, size, modified_ms, format, has_cover, details)
+             VALUES ('D:\\Musique\\a.flac', 1, 1, 'FLAC', 0, '{\"lyrics\":true}');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let row: (i64, i64, String) = conn
+            .query_row("SELECT id, lrc, details FROM tracks", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(row, (1, 0, r#"{"lyrics":true}"#.to_owned()));
     }
 
     #[test]

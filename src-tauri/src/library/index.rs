@@ -76,6 +76,8 @@ pub struct Known {
     /// The `READ_VERSION` of its last reading (KAN-26): an older one is
     /// read again, its print kept.
     pub read_version: i64,
+    /// A `.lrc` beside its file (KAN-37), as the last scan saw it.
+    pub lrc: bool,
 }
 
 /// An indexed track with the same content as a file being scanned.
@@ -110,6 +112,12 @@ pub struct Changes {
     pub exclude: Vec<(TrackId, i64)>,
     /// Tracks seen again in a folder no longer left out.
     pub include: Vec<TrackId>,
+    /// Tracks whose `.lrc` came or went (KAN-37).
+    pub lrc: Vec<(TrackId, bool)>,
+    /// New files by their path, and whether a `.lrc` is beside them:
+    /// written last, once they are in. A file that may be a track moved
+    /// (KAN-21, KAN-41) is there either way, since its track had one or not.
+    pub lrc_new: Vec<(String, bool)>,
     /// When the new tracks were found: their date added, which a move or
     /// a new reading of the file does not change.
     pub added_ms: i64,
@@ -125,6 +133,8 @@ impl Changes {
             + self.remove.len()
             + self.exclude.len()
             + self.include.len()
+            + self.lrc.len()
+            + self.lrc_new.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -140,6 +150,8 @@ impl Changes {
         self.remove.clear();
         self.exclude.clear();
         self.include.clear();
+        self.lrc.clear();
+        self.lrc_new.clear();
     }
 }
 
@@ -170,7 +182,7 @@ impl Index {
             "SELECT id, path, size, modified_ms, status, status_since_ms, status_reason, \
              status_kind, excluded_ms, \
              EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id), \
-             read_version FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
+             read_version, lrc FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
         )?;
         let rows = stmt.query_map([paths::like_under(&root)], |r| {
             Ok(Known {
@@ -184,6 +196,7 @@ impl Index {
                 excluded_ms: r.get(8)?,
                 kept: r.get(9)?,
                 read_version: r.get(10)?,
+                lrc: r.get(11)?,
             })
         })?;
         let mut known = HashMap::new();
@@ -272,6 +285,17 @@ impl Index {
             }
             for id in &changes.include {
                 excluded.execute(params![id.0, None::<i64>])?;
+            }
+        }
+        {
+            let mut lrc = tx.prepare("UPDATE tracks SET lrc = ?2 WHERE id = ?1")?;
+            for (id, has) in &changes.lrc {
+                lrc.execute(params![id.0, has])?;
+            }
+            // Last: a new or moved track has its path once written above.
+            let mut lrc_new = tx.prepare("UPDATE tracks SET lrc = ?2 WHERE path = ?1")?;
+            for (path, has) in &changes.lrc_new {
+                lrc_new.execute(params![path, has])?;
             }
         }
         tx.commit()

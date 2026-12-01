@@ -89,7 +89,15 @@ pub struct TrackRow(
     pub Option<i32>,
     /// The album's ReplayGain, in hundredths of a dB.
     pub Option<i32>,
+    /// Lyrics (KAN-37): 1 in the tags, 2 a `.lrc` beside the file, 3 both,
+    /// 0 none.
+    pub u8,
 );
+
+/// The lyrics of a track for the list (`TrackRow`), in SQLite: the tags'
+/// flag in `details` (`TrackDetails::lyrics`), and a `.lrc` beside. A
+/// text value in `details` escapes its quotes, so cannot hold the key.
+const LYRICS_SQL: &str = "(instr(coalesce(details, ''), '\"lyrics\":true') > 0) + 2 * lrc";
 
 /// Where « Afficher dans l'Explorateur » goes: the file, selected, or its
 /// folder when the file is gone.
@@ -204,8 +212,8 @@ impl Index {
             "SELECT id, status, status_since_ms, path, title, artist, album_artist, album, \
              track_number, disc_number, year, genre, format, duration_ms, bitrate_kbps, size, \
              added_ms, modified_ms, has_cover, favorite, rating, composer, sample_rate, \
-             bit_depth, codec, lossless, {TRACK_GAIN_SQL}, {ALBUM_GAIN_SQL} FROM tracks \
-             WHERE excluded_ms IS NULL"
+             bit_depth, codec, lossless, {TRACK_GAIN_SQL}, {ALBUM_GAIN_SQL}, {LYRICS_SQL} \
+             FROM tracks WHERE excluded_ms IS NULL"
         ))?;
         let mut rows = stmt.query([])?;
         let mut list = Vec::new();
@@ -262,6 +270,7 @@ impl Index {
                 r.get(25)?,
                 gain_after(r.get_ref(26)?.as_str_or_null()?),
                 gain_after(r.get_ref(27)?.as_str_or_null()?),
+                r.get(28)?,
             ));
         }
         Ok(list)
@@ -366,6 +375,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::library::index::Changes;
     use crate::library::libraries::TooBroad;
     use crate::library::scan::scan_folder_at;
     use crate::library::track::tests::{FIXTURES, fixture, tagged_copy};
@@ -537,7 +547,9 @@ mod tests {
         let json = serde_json::to_value(mp3).unwrap();
         assert_eq!(json[0], mp3.0);
         assert_eq!(json[5], "Title of tone.mp3");
-        assert_eq!(json.as_array().unwrap().len(), 30);
+        assert_eq!(json.as_array().unwrap().len(), 31);
+        // KAN-37: no lyrics in the tags written by the tests, nor beside.
+        assert_eq!(json[30], 0);
         // KAN-35: no ReplayGain in the tags written by the tests.
         assert_eq!(
             (json[28].clone(), json[29].clone()),
@@ -562,6 +574,47 @@ mod tests {
         assert_eq!((flac.25, flac.27), (Some(16), Some(true)));
         let m4a = rows.iter().find(|r| r.4.ends_with("tone.m4a")).unwrap();
         assert_eq!((m4a.26.as_deref(), m4a.27), (Some("AAC"), Some(false)));
+    }
+
+    #[test]
+    fn lyrics_in_the_tags_and_beside_the_file_are_told_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Musique");
+        fs::create_dir(&root).unwrap();
+        for name in ["none.mp3", "tags.mp3", "lrc.mp3", "both.mp3", "comment.mp3"] {
+            fs::copy(fixture("tone.mp3"), root.join(name)).unwrap();
+        }
+        fs::write(root.join("lrc.lrc"), "[00:01.00]So").unwrap();
+        fs::write(root.join("both.lrc"), "[00:01.00]So").unwrap();
+        let mut index = Index::open_in_memory().unwrap();
+        index.add_library(&root, &TooBroad::default(), NOW).unwrap();
+        scan_folder_at(&mut index, &root, NOW).unwrap();
+        // What a reading of their tags would say.
+        let mut refresh = Vec::new();
+        for indexed in index.tracks().unwrap() {
+            let mut track = indexed.track;
+            if track.path.ends_with("tags.mp3") || track.path.ends_with("both.mp3") {
+                track.details.lyrics = true;
+            }
+            if track.path.ends_with("comment.mp3") {
+                // Text that looks like the key: escaped, so not taken for it.
+                track.details.comment = Some(r#""lyrics":true"#.to_owned());
+            }
+            refresh.push((indexed.id, track));
+        }
+        index
+            .apply(&Changes {
+                refresh,
+                ..Changes::default()
+            })
+            .unwrap();
+
+        let rows = index.track_rows().unwrap();
+        let lyrics = |name: &str| rows.iter().find(|r| r.4.ends_with(name)).unwrap().30;
+        assert_eq!(
+            ["none.mp3", "tags.mp3", "lrc.mp3", "both.mp3", "comment.mp3"].map(lyrics),
+            [0, 1, 2, 3, 0]
+        );
     }
 
     #[test]
