@@ -1,6 +1,7 @@
 import { statusLine } from "../lib/updater";
 import { useSettings } from "../lib/useSettings";
 import { useUpdater } from "../lib/useUpdater";
+import { LevelingSettings } from "./LevelingSettings";
 import { LibrarySettings } from "./LibrarySettings";
 import { MarksSettings } from "./MarksSettings";
 import { PlayerSettings } from "./PlayerSettings";
@@ -30,6 +31,8 @@ export function SettingsPage({ version, onInstall }: Props) {
       <LibrarySettings settings={settings} save={save} />
 
       <PlayerSettings />
+
+      <LevelingSettings />
 
       <MarksSettings />
 

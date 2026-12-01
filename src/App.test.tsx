@@ -411,6 +411,81 @@ describe("Lecture", () => {
     );
     expect(screen.getByRole("button", { name: "Essayer" })).toHaveProperty("disabled", true);
   });
+
+  it("evens out the loudness by ReplayGain, as chosen (KAN-63)", async () => {
+    const { calls } = backend();
+    const { screen, user, waitFor, within, fireEvent } = await openSettings();
+    const group = await screen.findByRole("radiogroup", { name: "Volume égalisé" });
+    const mode = (name: RegExp) => within(group).getByRole<HTMLInputElement>("radio", { name });
+    // Automatic by default, −6 dB for the tracks without ReplayGain.
+    await waitFor(() => {
+      expect(mode(/^Automatique/).checked).toBe(true);
+    });
+    const preamp = screen.getByRole<HTMLInputElement>("slider", { name: /^Préamplification/ });
+    const fallback = screen.getByRole<HTMLInputElement>("slider", {
+      name: /^Morceaux sans ReplayGain/,
+    });
+    expect(fallback.value).toBe("-6");
+    expect(fallback.parentElement?.textContent).toContain("−6,00 dB");
+    const sent = () => calls.filter((c) => c === "audio_control").length;
+
+    // A slider moved: shown at once, sent once, when it stops.
+    fireEvent.change(preamp, { target: { value: "2.5" } });
+    fireEvent.change(preamp, { target: { value: "3" } });
+    expect(preamp.parentElement?.textContent).toContain("+3,00 dB");
+    expect(sent()).toBe(0);
+    await waitFor(() => {
+      expect(sent()).toBe(1);
+    });
+    await user.click(mode(/^Par album/));
+    await waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    expect(mode(/^Par album/).checked).toBe(true);
+    expect(preamp.value).toBe("3");
+    // Off: nothing to set.
+    await user.click(mode(/^Désactivé/));
+    expect(preamp.disabled).toBe(true);
+    expect(fallback.disabled).toBe(true);
+    await waitFor(() => {
+      expect(sent()).toBe(3);
+    });
+
+    // Left before it was sent: sent all the same.
+    await user.click(mode(/^Par morceau/));
+    fireEvent.change(fallback, { target: { value: "-4" } });
+    await user.click(screen.getByRole("button", { name: "Musique" }));
+    await waitFor(() => {
+      expect(sent()).toBe(4);
+    });
+    await user.click(screen.getByRole("button", { name: "Réglages" }));
+    const again = await screen.findByRole<HTMLInputElement>("slider", {
+      name: /^Morceaux sans ReplayGain/,
+    });
+    await waitFor(() => {
+      expect(again.value).toBe("-4");
+    });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: /^Par morceau/ }).checked).toBe(
+      true,
+    );
+  });
+
+  it("says why the loudness setting was refused", async () => {
+    backend("none", VERSION, "ready", {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
+      audio_control: () => Promise.reject({ code: "database", message: "verrouillée" }),
+    });
+    const { screen, user, waitFor, within } = await openSettings();
+    const group = await screen.findByRole("radiogroup", { name: "Volume égalisé" });
+    const byTrack = within(group).getByRole<HTMLInputElement>("radio", { name: /^Par morceau/ });
+    await waitFor(() => {
+      expect(byTrack.disabled).toBe(false);
+    });
+    await user.click(byTrack);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Erreur de la base de Kanade : verrouillée",
+    );
+  });
 });
 
 describe("Database banner", () => {

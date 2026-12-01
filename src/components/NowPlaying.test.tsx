@@ -78,6 +78,10 @@ describe("Built-in player", () => {
     const player = await app.screen.findByRole("region", { name: "Lecteur" });
     const on = app.within(player);
     expect(on.getByText(titleOf(list[1]))).toBeTruthy();
+    // The gain it plays with (KAN-63), said over the volume.
+    expect(on.getByRole("slider", { name: "Volume" }).getAttribute("title")).toMatch(
+      /^Volume égalisé : [−+]?\d+,\d\d dB \((gain du morceau|gain de l'album|morceau sans ReplayGain)\)$/,
+    );
     expect(on.getByRole("button", { name: "File d'attente" }).textContent).toBe(
       `☰${String(list.length)}`,
     );
@@ -170,6 +174,8 @@ describe("Built-in player", () => {
       queueVersion: 1,
       at: 100,
       notice: { kind: "stopped" },
+      leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
+      gain: null,
     };
     const { calls } = backend({
       audio_state: () => state,
@@ -241,6 +247,8 @@ describe("Built-in player", () => {
         queueVersion: 1,
         at: null,
         notice: null,
+        leveling: { mode: "off", preampDb: 0, fallbackDb: -6 },
+        gain: null,
       }),
       audio_queue: refuse({ code: "database", message: "fermée" }),
     });

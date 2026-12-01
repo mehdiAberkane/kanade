@@ -2,7 +2,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { listen } from "@tauri-apps/api/event";
-import { PLAYER_EVENTS, type Control, type Playable, type PlayerState } from "../lib/audio";
+import {
+  PLAYER_EVENTS,
+  type Control,
+  type Leveling,
+  type Playable,
+  type PlayerState,
+} from "../lib/audio";
 import type { TrackRow } from "../lib/tracks";
 import { createMockAudio, NOT_MINE } from "./mockAudio";
 
@@ -153,6 +159,64 @@ describe("the fake built-in player", () => {
     player.handle("audio_add", { ids: [1, 2], start: 0, mode: "play" });
     await wait(20);
     expect(state()).toMatchObject({ at: 0, playing: true });
+  });
+
+  it("plays each track at its gain, by the rules of the Rust side (KAN-63)", async () => {
+    const tagged = (
+      r: TrackRow,
+      album: string | null,
+      gain: number | null,
+      albumGain: number | null,
+    ) => {
+      r[8] = album;
+      r[28] = gain;
+      r[29] = albumGain;
+      return r;
+    };
+    // The album's artist, else the track's: 1 and 2 are of one album.
+    const noAlbumArtist = (r: TrackRow) => {
+      r[7] = null;
+      return r;
+    };
+    const noArtist = (r: TrackRow) => {
+      r[6] = null;
+      return noAlbumArtist(r);
+    };
+    const rows = [
+      tagged(row(1), "A", -800, -600),
+      noAlbumArtist(tagged(row(2), "A", -700, -600)),
+      tagged(row(3), "B", -900, -400),
+      noArtist(tagged(row(4), "C", null, null)),
+    ];
+    const { player, control, state } = await setup(rows);
+    expect(state()).toMatchObject({
+      gain: null,
+      leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
+    });
+    player.handle("audio_add", { ids: [1, 2, 3, 4], start: 0, mode: "play" });
+    // Automatic: an album in order at the album's gain, a track alone at its own.
+    expect(state().gain).toEqual({ source: "album", db: -6, limited: false });
+    control({ action: "jump", position: 2 });
+    expect(state().gain).toMatchObject({ source: "track", db: -9 });
+    control({ action: "jump", position: 3 });
+    expect(state().gain).toMatchObject({ source: "fallback", db: -6 });
+
+    const set = (leveling: Leveling) => control({ action: "leveling", leveling });
+    expect(set({ mode: "track", preampDb: 40, fallbackDb: -3 }).leveling).toEqual({
+      mode: "track",
+      preampDb: 12,
+      fallbackDb: -3,
+    });
+    expect(state().gain).toMatchObject({ source: "fallback", db: -3 });
+    control({ action: "jump", position: 0 });
+    expect(state().gain).toMatchObject({ source: "track", db: 4 });
+    set({ mode: "album", preampDb: 0, fallbackDb: -6 });
+    control({ action: "jump", position: 2 });
+    expect(state().gain).toMatchObject({ source: "album", db: -4 });
+    expect(set({ mode: "off", preampDb: 0, fallbackDb: -20 })).toMatchObject({
+      leveling: { fallbackDb: -12 },
+      gain: { source: "off", db: 0 },
+    });
   });
 
   it("asks before a track to start that is only on OneDrive", async () => {
