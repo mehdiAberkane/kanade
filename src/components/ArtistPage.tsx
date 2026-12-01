@@ -10,6 +10,7 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
+import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { AddToPlaylist } from "./PlaylistChooser";
 import { TrackTable } from "./TrackTable";
@@ -66,6 +67,7 @@ export function ArtistPage({
 }: Props) {
   const back = useRef<HTMLButtonElement>(null);
   const sending = useSending();
+  const analysing = useAnalysing();
   const tracks = useMemo(
     () => sortTracks(artist.tracks, view.sort, { ignoreArticles, context }),
     [artist.tracks, view.sort, ignoreArticles, context],
@@ -110,6 +112,17 @@ export function ArtistPage({
                 }}
               >
                 Envoyer vers un dossier…
+              </button>
+            )}
+            {analysing && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  analysing.open({ tracks, title: artist.name });
+                }}
+              >
+                Analyser le volume…
               </button>
             )}
           </div>

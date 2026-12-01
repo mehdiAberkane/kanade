@@ -7,6 +7,7 @@ import { MAX_RATING, ratingText, useMarks } from "../lib/marks";
 import { usePlayback } from "../lib/player";
 import type { Track } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
+import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { usePlaylists } from "../lib/usePlaylists";
 import { useTagEditing } from "../lib/useTagEditor";
@@ -45,6 +46,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
   const tidying = useTidying();
   const covers = useCoverEditing();
   const sending = useSending();
+  const analysing = useAnalysing();
   const ids = tracks.map((t) => t.id);
   const allFavorite = tracks.every((t) => t.favorite);
   const several = tracks.length > 1 ? `les ${tracks.length} morceaux ` : "";
@@ -321,6 +323,22 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               }}
             >
               Envoyer vers un dossier…
+            </button>
+          )}
+          {analysing && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                analysing.open({
+                  tracks,
+                  title:
+                    tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
+                });
+                onClose();
+              }}
+            >
+              Analyser le volume…
             </button>
           )}
           {tidying && (

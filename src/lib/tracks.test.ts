@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockTracks } from "../dev/mockTracks";
 import {
+  formatGain,
   byCode,
   clickRow,
   columnById,
@@ -37,6 +38,8 @@ function track(fields: Partial<Track> = {}): Track {
     bitDepth: null,
     codec: null,
     lossless: null,
+    trackGain: null,
+    albumGain: null,
     id,
     libraryId: 1,
     status: "present",
@@ -99,6 +102,8 @@ describe("rows", () => {
       24,
       "ALAC",
       true,
+      -620,
+      -510,
     ];
     expect(fromRow(row)).toEqual({
       id: 7,
@@ -129,6 +134,8 @@ describe("rows", () => {
       bitDepth: 24,
       codec: "ALAC",
       lossless: true,
+      trackGain: -620,
+      albumGain: -510,
     });
     expect(fromRow([...row.slice(0, 2), 1, ...row.slice(3)] as TrackRow).status).toBe("unreadable");
     expect(fromRow([...row.slice(0, 2), 9, ...row.slice(3)] as TrackRow).status).toBe("present");
@@ -203,10 +210,23 @@ describe("formats", () => {
       "rating",
       "bitrate",
       "quality",
+      "replayGain",
       "size",
       "added",
       "modified",
     ]);
+  });
+
+  it("tell the ReplayGain of a track and of its album (KAN-35)", () => {
+    const gain = (fields: Partial<Track>) => {
+      const t = track(fields);
+      const column = columnById("replayGain");
+      return [column?.text(t, context), column?.value(t, context)];
+    };
+    expect(gain({})).toEqual(["", null]);
+    expect(gain({ trackGain: -620 })).toEqual(["−6,20 dB", -620]);
+    expect(gain({ trackGain: 150, albumGain: -35 })).toEqual(["+1,50 dB (album −0,35 dB)", 150]);
+    expect(formatGain(0)).toBe("0,00 dB");
   });
 
   it("tell the quality of the sound, and sort it", () => {

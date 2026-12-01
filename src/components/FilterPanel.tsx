@@ -207,6 +207,19 @@ export function FilterPanel({ facets, filters, onFilters }: Props) {
               <span className="count">{formatNumber(facets.incomplete)}</span>
             </label>
           </li>
+          <li>
+            <label>
+              <input
+                type="checkbox"
+                checked={filters.noGain}
+                onChange={(event) => {
+                  set("noGain")(event.target.checked);
+                }}
+              />{" "}
+              Sans ReplayGain (volume à analyser){" "}
+              <span className="count">{formatNumber(facets.noGain)}</span>
+            </label>
+          </li>
         </ul>
       </fieldset>
     </div>

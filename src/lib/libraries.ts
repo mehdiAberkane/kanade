@@ -112,6 +112,7 @@ export type LibraryError =
   | { code: "send_busy" }
   | { code: "no_send_folder" }
   | { code: "send_into_library"; name: string }
+  | { code: "loudness_busy" }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
@@ -296,6 +297,8 @@ export function errorText(error: unknown): string {
       return "Choisis d'abord le dossier où envoyer la musique.";
     case "send_into_library":
       return `Ce dossier fait partie de la bibliothèque « ${error.name} » : choisis-en un autre (une clé, une carte, un dossier à part).`;
+    case "loudness_busy":
+      return "Le volume de morceaux est en cours d'analyse : attends la fin, ou arrête-la.";
     case "no_cover_change":
       return "Aucune modification des pochettes à annuler.";
     case "not_in_library":

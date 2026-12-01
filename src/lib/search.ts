@@ -145,6 +145,8 @@ export interface Filters {
   noCover: boolean;
   /** No artist, album, year or track number in the tags. */
   incomplete: boolean;
+  /** No ReplayGain in the tags: the loudness to analyse (KAN-35). */
+  noGain: boolean;
   /** The user's favourites only (KAN-32). */
   favorite: boolean;
   minRating: MinRating | null;
@@ -160,6 +162,7 @@ export const NO_FILTERS: Filters = {
   recent: null,
   noCover: false,
   incomplete: false,
+  noGain: false,
   favorite: false,
   minRating: null,
 };
@@ -217,6 +220,8 @@ function passes(track: Track, group: FilterGroup, filters: Filters, now: number)
         track.year === null ||
         track.track === null
       );
+    case "noGain":
+      return !filters.noGain || track.trackGain === null;
     case "favorite":
       return !filters.favorite || track.favorite;
     case "minRating":
@@ -272,6 +277,7 @@ export interface Facets {
   recent: Choice<Recent>[];
   noCover: number;
   incomplete: number;
+  noGain: number;
   favorite: number;
   minRating: Choice<MinRating>[];
 }
@@ -366,6 +372,7 @@ export function facets(tracks: Track[], query: string, filters: Filters, now: nu
       "incomplete",
       (t) => !t.artist || !t.album || t.year === null || t.track === null,
     ),
+    noGain: count("noGain", (t) => t.trackGain === null),
     favorite: count("favorite", (t) => t.favorite),
     minRating: MIN_RATINGS.map((value) => ({
       value,
@@ -459,6 +466,7 @@ export function chips(filters: Filters, genreLabels: Map<string, string>): Chip[
   if (filters.incomplete) {
     list.push({ label: "Tags incomplets", without: drop("incomplete", false) });
   }
+  if (filters.noGain) list.push({ label: "Sans ReplayGain", without: drop("noGain", false) });
   if (filters.favorite) list.push({ label: "Favoris", without: drop("favorite", false) });
   if (filters.minRating !== null) {
     list.push({ label: minRatingText(filters.minRating), without: drop("minRating", null) });

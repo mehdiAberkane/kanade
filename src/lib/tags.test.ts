@@ -20,6 +20,8 @@ function track(fields: Partial<Track> = {}): Track {
     bitDepth: null,
     codec: null,
     lossless: null,
+    trackGain: null,
+    albumGain: null,
     id: 1,
     libraryId: 1,
     status: "present",
