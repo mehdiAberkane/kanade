@@ -27,6 +27,7 @@ use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
+use crate::library::lyrics::TrackLyrics;
 use crate::library::m3u::ExportOptions;
 use crate::library::marks;
 use crate::library::paths as library_paths;
@@ -1491,6 +1492,16 @@ pub fn track_cover(
     Ok(tauri::ipc::Response::new(jpeg))
 }
 
+/// The lyrics of track `id` (KAN-37): the `.lrc` beside its file, and the
+/// lyrics in its tags, each decoded and bounded (`library/lyrics.rs`).
+#[tauri::command(async)]
+pub fn track_lyrics(
+    id: TrackId,
+    libraries: State<'_, Libraries>,
+) -> Result<TrackLyrics, LibraryError> {
+    libraries.get()?.lyrics(id)
+}
+
 /// Writes the tag editor's fields into the files of `ids` (KAN-7), an
 /// empty value removing its field; the report once every file is done.
 /// Its progress comes as `tags-progress`.
@@ -2297,6 +2308,58 @@ mod tests {
         }
         assert_eq!(
             request(serde_json::json!({ "id": 9999, "size": "large" })).unwrap_err(),
+            serde_json::json!({ "code": "track_not_found" })
+        );
+    }
+
+    /// A track's lyrics, by its id (KAN-37): the `.lrc` beside it, decoded,
+    /// and its tags'. The list knows of the `.lrc` once scanned.
+    #[test]
+    fn the_lyrics_of_a_track_go_through_tauri() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
+        let (shift_jis, _, _) = encoding_rs::SHIFT_JIS.encode("[00:01.00]夜に駆ける\n");
+        fs::write(music.join("a.lrc"), &shift_jis).unwrap();
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music))).unwrap();
+        libraries.get().unwrap().wait_idle();
+        let row = libraries.get().unwrap().tracks().unwrap().remove(0);
+        assert_eq!(row.30, 2, "a .lrc beside, nothing in the tags");
+
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![track_lyrics])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        app.manage(libraries);
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let request = |id: i64| {
+            tauri::test::get_ipc_response(
+                &webview,
+                tauri::webview::InvokeRequest {
+                    cmd: "track_lyrics".into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: "http://tauri.localhost".parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::Json(serde_json::json!({ "id": id })),
+                    headers: tauri::http::HeaderMap::default(),
+                    invoke_key: tauri::test::INVOKE_KEY.to_owned(),
+                },
+            )
+            .map(|body| body.deserialize::<serde_json::Value>().unwrap())
+        };
+        assert_eq!(
+            request(row.0).unwrap(),
+            serde_json::json!({
+                "lrc": { "state": "text", "text": "[00:01.00]夜に駆ける\n", "encoding": "Shift_JIS" },
+                "tags": { "state": "none" },
+            })
+        );
+        assert_eq!(
+            request(9999).unwrap_err(),
             serde_json::json!({ "code": "track_not_found" })
         );
     }

@@ -170,6 +170,7 @@ pub fn run() {
             commands::settings_set,
             commands::backup_before_update,
             commands::track_cover,
+            commands::track_lyrics,
             commands::tracks_list,
             commands::track_reveal,
             commands::track_view_get,

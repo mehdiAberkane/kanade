@@ -71,6 +71,12 @@ fs4 = "1.1.0"
 # brings only dasp_frame (MIT or Apache-2.0), the rest is already here
 # (chosen on 01/12/2026).
 ebur128 = "0.1.11"
+# The encoding of an old `.lrc` that is not UTF-8 (KAN-37, library/lyrics.rs):
+# Firefox's detector (MIT or Apache-2.0), and encoding_rs to decode, already
+# in the tree through Tauri. chardetng brings no other crate (chosen on
+# 01/12/2026).
+chardetng = "1.0.0"
+encoding_rs = "0.8.44"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
