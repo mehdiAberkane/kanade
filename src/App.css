@@ -2536,6 +2536,91 @@ fieldset.settings-section legend + * {
   font-size: 0.8rem;
 }
 
+/* The lyrics (KAN-37): a panel above the player's bar, on its left, the
+   queue's being on its right. */
+.lyrics-dock {
+  position: relative;
+  height: 0;
+}
+
+.lyrics-panel {
+  position: absolute;
+  left: 1rem;
+  bottom: 0.5rem;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: 65vh;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+}
+
+.lyrics-track {
+  display: flex;
+  flex-direction: column;
+  margin: 0.4rem 0 0;
+}
+
+.lyrics-title {
+  font-weight: 600;
+}
+
+.lyrics-artist {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.lyrics-sources {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.4rem;
+}
+
+.lyrics-panel .hint {
+  margin: 0.4rem 0 0;
+}
+
+.lyrics-lines {
+  overflow-y: auto;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scroll-behavior: smooth;
+}
+
+.lyrics-lines li.lyrics-gap {
+  height: 0.8em;
+}
+
+.lyrics-line {
+  display: block;
+  width: 100%;
+  border: none;
+  border-radius: 6px;
+  padding: 0.15rem 0.4rem;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lyrics-line:hover {
+  background: var(--bg);
+}
+
+.lyrics-synced li[aria-current="true"] .lyrics-line {
+  color: var(--text);
+  font-weight: 700;
+}
+
 .queue-panel {
   position: absolute;
   right: 1rem;

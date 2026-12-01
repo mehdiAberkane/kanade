@@ -16,6 +16,7 @@ import {
 } from "./mockLibraries";
 import type { Found, TrashReport } from "../lib/duplicates";
 import type { LibraryView } from "../lib/libraries";
+import type { TrackLyrics } from "../lib/lyrics";
 import type { Players } from "../lib/player";
 import type { TrackRow } from "../lib/tracks";
 
@@ -295,6 +296,14 @@ describe("fake tracks", () => {
     const loose = sample.findIndex((row) => row[8] === null);
     expect(covers[loose]).toHaveLength(0);
     await expect(invoke("track_cover", { id: -1, size: "small" })).rejects.toEqual({
+      code: "track_not_found",
+    });
+    // KAN-37: lyrics where the row says.
+    const sung = sample.find((row) => row[30] !== 0);
+    expect(sung).toBeDefined();
+    const lyrics = await invoke<TrackLyrics>("track_lyrics", { id: sung?.[0] });
+    expect([lyrics.lrc.state, lyrics.tags.state]).toContain("text");
+    await expect(invoke("track_lyrics", { id: -1 })).rejects.toEqual({
       code: "track_not_found",
     });
 
