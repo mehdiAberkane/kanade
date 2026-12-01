@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 use std::thread;
 
 use rodio::Source;
@@ -53,11 +54,21 @@ fn a_speaker_plays_each_format_it_reads_one_after_the_other() {
     assert!(speaker.position() - at <= Duration::from_millis(10));
     speaker.play();
 
-    // A seek is taken by the output as it plays.
+    // A seek is taken by the output as it plays. The sound is pulled once
+    // the seek is asked only: on a busy machine its thread may start late,
+    // and the first track would end before, the seek landing in the next.
+    let asked = AtomicBool::new(false);
     thread::scope(|s| {
-        let seeking = s.spawn(|| speaker.seek(Duration::from_millis(700)));
+        let seeking = s.spawn(|| {
+            asked.store(true, Ordering::SeqCst);
+            speaker.seek(Duration::from_millis(700))
+        });
         while !seeking.is_finished() {
-            pull(&mut output, 5);
+            if asked.load(Ordering::SeqCst) {
+                pull(&mut output, 5);
+            } else {
+                thread::yield_now();
+            }
         }
         seeking.join().unwrap().unwrap();
     });

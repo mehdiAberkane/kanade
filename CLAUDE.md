@@ -30,8 +30,8 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   puis dans `src-tauri` : `cargo llvm-cov --locked --fail-under-lines 95` (seuil dans
   `ci.yml`). Les seuils sont posés juste sous le niveau atteint : monte-les quand des
   tests s'ajoutent, ne les baisse jamais. Installer l'outil :
-  `rustup component add llvm-tools-preview` puis
-  `cargo install cargo-llvm-cov --locked --version 0.9.2`.
+  `cargo install cargo-llvm-cov --locked --version 0.9.2` (ce qu'il mesure,
+  `llvm-tools-preview`, vient avec la version de Rust du projet).
 - Typage : `npm run typecheck`
 - Lint / format : `npm run lint` et `npm run format` (Prettier ; la CI lance
   `npm run format:check`), puis dans `src-tauri` : `cargo fmt` et
@@ -171,6 +171,15 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Rust embarque l'interface construite : sur un clone neuf, lance `npm run build` avant
   `cargo clippy` ou `cargo test` (sinon `../dist` manque).
 - Cargo est dans `%USERPROFILE%\.cargo\bin` : l'ajouter au PATH du shell s'il n'y est pas.
+- Version de Rust (KAN-40) : fixée dans `rust-toolchain.toml`, à la racine, la même pour
+  le PC et la CI (`rustc --version` dans le dépôt, et l'étape « Install Rust » de chaque
+  job). rustup l'installe seul, avec Clippy, rustfmt et `llvm-tools-preview`. La changer
+  se fait par une PR à elle :
+  - monter `channel` (une version exacte, jamais `stable`) ;
+  - `cargo clippy --locked --all-targets -- -D warnings`, avec et sans `--features e2e`,
+    puis `cargo test --locked` et `cargo llvm-cov` dans `src-tauri` ; corriger ce que le
+    nouveau Clippy relève ;
+  - rien à monter dans le cache Rust : sa clé suit la version de `rustc`.
 - La partie Rust de la CI tourne sur Windows (job `rust`), comme l'app : pas de paquets
   système à installer pour Tauri. L'interface tourne sur Ubuntu (job `interface`), en
   parallèle.

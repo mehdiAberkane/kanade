@@ -80,7 +80,12 @@ jobs:
           # key, and CI runs can write it. The release builds from scratch.
           package-manager-cache: false
 
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      # The Rust of rust-toolchain.toml, with its components: the same as on
+      # the PC (KAN-40). Its version shows in the log.
+      - name: Install Rust
+        run: |
+          rustup toolchain install --no-self-update
+          rustc --version
 
       - run: npm ci --ignore-scripts
 
