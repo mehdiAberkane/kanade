@@ -561,6 +561,31 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Listes en M3U8 à la racine, chemins relatifs, jamais par-dessus une autre liste.
   - Place libre lue par la crate `fs4`.
   - Synchronisation, MTP et conversion : KAN-60, KAN-61, KAN-62.
+- Volume égalisé, l'analyse (KAN-35, `library/loudness.rs`, `src/lib/loudness.ts`,
+  `useLoudness.ts`, `LoudnessDialog.tsx`) : « Analyser le volume… » d'un morceau ou
+  d'une sélection, d'un album, d'un artiste.
+  - Le son décodé par rodio (Symphonia) est mesuré selon EBU R 128 par la crate
+    `ebur128` (MIT ; son code `unsafe` reste dans la crate). ReplayGain 2.0 : le gain qui
+    ramène à −18 LUFS (« -6.20 dB »), et le pic d'échantillon. Un fichier mono compte
+    pour un canal (le défaut de libebur128).
+  - Un album est mesuré en entier : l'interface, qui forme les albums, envoie tous ses
+    morceaux présents (`loudnessGroups`). Un morceau sans album n'a que son propre gain.
+    Un album dont tous les morceaux ont déjà leurs gains est sauté, sauf « Réanalyser ».
+  - Écrit par le chemin sûr des tags (`tag_write`, clés `ReplayGain*` que l'éditeur ne
+    propose pas, relues à l'identique), dans l'index et le journal : « Annuler la
+    dernière modification des tags » les retire.
+  - Mesure sur la moitié des fils du processeur (8 au plus), écriture album par album.
+    L'analyse tient les fichiers jusqu'à sa fin (`Work::Loudness`) : tags, rangement,
+    pochettes et envoi attendent. Arrêtée, ce qui est écrit reste, et la suivante
+    reprend là.
+  - En arrière-plan : l'état vit dans `App`, un avis en bas à droite dit où elle en est,
+    et `libraries-changed` relit la liste à la fin.
+  - Opus, APE, WavPack, Musepack et WMA ne sont pas décodés : laissés, et dits.
+  - La liste reçoit les gains en centièmes de dB (champs 28 et 29 de `TrackRow`),
+    découpés par SQLite dans `details` (`TRACK_GAIN_SQL`). Mesuré sur 50 000 morceaux :
+    120 ms, 150 ms quand tous en ont. Colonne « ReplayGain », filtre « Sans
+    ReplayGain ».
+  - Appliquer le gain à la lecture : KAN-63.
 - Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant
