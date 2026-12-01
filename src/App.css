@@ -791,6 +791,7 @@ main {
   position: fixed;
   z-index: 10;
   display: flex;
+  overflow-y: auto;
   flex-direction: column;
   min-width: 14rem;
   border: 1px solid var(--border);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { folderName, folderUnder } from "../lib/exclusions";
 import { count, errorText } from "../lib/libraries";
@@ -30,6 +30,20 @@ interface Props {
 }
 
 const ITEMS = "[role=menuitem], [role=menuitemradio]";
+/** Space kept between the menu and the window's edge. */
+const EDGE = 8;
+
+/**
+ * Where the menu opened at height `y` stays in the window: under the click
+ * in the window's upper half, above it in the lower half, and scrolled when
+ * taller than the room there.
+ */
+function placed(x: number, y: number): CSSProperties {
+  const height = window.innerHeight;
+  return y <= height / 2
+    ? { left: x, top: y, maxHeight: height - y - EDGE }
+    : { left: x, bottom: height - y, maxHeight: y - EDGE };
+}
 const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 /** The right-click menu of the list. */
@@ -102,7 +116,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
       className="track-menu"
       role="menu"
       aria-label="Actions sur les morceaux"
-      style={{ left: x, top: y }}
+      style={placed(x, y)}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
