@@ -1,0 +1,9 @@
+# The Rust that builds Kanade, the same on the PC and in the CI (KAN-40):
+# rustup reads this file in any folder of the repository and installs the
+# version, with these components, when it is missing. Raised on purpose, by a
+# pull request that fixes what the new Clippy finds: see CLAUDE.md.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+# llvm-tools-preview: what cargo-llvm-cov measures the coverage with.
+components = ["clippy", "rustfmt", "llvm-tools-preview"]
