@@ -99,6 +99,15 @@ function soundOf(id: number, format: string, artist: string, genre: string, tagg
 }
 
 /** A small generator that gives the same numbers for the same seed. */
+/**
+ * Where a track's lyrics are (KAN-37), from its id: about one track in
+ * seven has a `.lrc`, one in eleven lyrics in its tags, some both. The
+ * fake `track_lyrics` reads the row's field.
+ */
+function lyricsOf(id: number): number {
+  return (id % 7 === 0 ? 2 : 0) + (id % 11 === 0 ? 1 : 0);
+}
+
 function random(seed: number) {
   let state = (seed % 2147483646) + 1;
   return (n: number) => {
@@ -206,6 +215,8 @@ export function mockTracks(
         sound.lossless,
         analysed ? -(300 + ((id * 37) % 900)) : null,
         analysed ? albumGain : null,
+        // KAN-37: lyrics now and then, in a `.lrc`, in the tags, or both.
+        untagged || status === 1 ? 0 : lyricsOf(id),
       ]);
     }
   }

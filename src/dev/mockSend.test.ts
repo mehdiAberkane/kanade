@@ -6,12 +6,14 @@ import type { TrackRow } from "../lib/tracks";
 import { createMockSend, NOT_MINE } from "./mockSend";
 
 function row(id: number, status = 0): TrackRow {
-  const made = new Array<unknown>(28).fill(null) as unknown as TrackRow;
+  const made = new Array<unknown>(31).fill(null) as unknown as TrackRow;
   made[0] = id;
   made[2] = status;
   made[4] = `D:\\Musique\\${String(id)}.flac`;
   made[5] = `Titre ${String(id)}`;
   made[16] = 1000;
+  // KAN-37: a `.lrc` beside track 2.
+  made[30] = id === 2 ? 2 : 0;
   return made;
 }
 
@@ -56,9 +58,11 @@ describe("the fake sending", () => {
       [3, "gone"],
     ]);
     expect(preview.playlists).toEqual(["Soir.m3u8"]);
+    expect(preview.lyrics).toBe(1);
     const report = (await fake.handle("send_start", request([1, 2], [7]))) as SendReport;
-    expect([report.copied, report.playlists, report.left]).toEqual([
+    expect([report.copied, report.lyrics, report.playlists, report.left]).toEqual([
       2,
+      1,
       ["Soir.m3u8"],
       [{ id: 3, failure: { code: "gone" } }],
     ]);

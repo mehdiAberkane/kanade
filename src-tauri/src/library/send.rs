@@ -8,6 +8,9 @@
 //! temporary name, read back and compared (FNV-1a of its bytes), then takes
 //! its name, which an empty file of Kanade's own held meanwhile. Sending
 //! again goes on where it stopped: what is there is skipped.
+//!
+//! A track's `.lrc` goes along (KAN-37), named like the track sent, by the
+//! same rules: Ongaku finds it there (ONG-29).
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -23,7 +26,7 @@ use super::m3u::{self, ExportOptions, ExportTrack};
 use super::naming::{self, Template, Values};
 use super::paths;
 use super::playlists::{self, PlaylistId};
-use super::scan::LibraryError;
+use super::scan::{LibraryError, lyrics_path};
 use super::service::LibraryService;
 use super::tidy;
 use super::tidy_changes;
@@ -84,6 +87,8 @@ pub struct SendPreview {
     pub free: Option<u64>,
     /// The playlist files to write.
     pub playlists: Vec<String>,
+    /// The `.lrc` files going along with their track (KAN-37).
+    pub lyrics: usize,
 }
 
 /// Why a sending stopped before its end.
@@ -125,6 +130,11 @@ pub struct SendReport {
     pub copied_bytes: u64,
     pub there: usize,
     pub left: Vec<Left>,
+    /// The `.lrc` files copied with their track (KAN-37).
+    pub lyrics: usize,
+    /// The `.lrc` files left: another file had their name, or the copy
+    /// failed. Their track is sent.
+    pub lyrics_left: usize,
     /// The playlist files written.
     pub playlists: Vec<String>,
     /// The playlist files another file of the same name kept from being
@@ -144,6 +154,9 @@ struct Planned {
     item: SendItem,
     from: PathBuf,
     to: PathBuf,
+    /// The `.lrc` beside `from`, to send beside `to` (KAN-37). Not one kept
+    /// online only: reading it would download it.
+    lyrics: Option<PathBuf>,
 }
 
 struct Plan {
@@ -229,6 +242,12 @@ fn plan(
             }
             _ => ItemState::Gone,
         };
+        let lyrics = matches!(state, ItemState::Copy | ItemState::There)
+            .then(|| lyrics_path(&from))
+            .filter(|lrc| {
+                fs::metadata(paths::for_io(lrc))
+                    .is_ok_and(|m| m.is_file() && !paths::is_online_only(&m))
+            });
         planned.push(Planned {
             item: SendItem {
                 id,
@@ -238,6 +257,7 @@ fn plan(
             },
             from,
             to,
+            lyrics,
         });
     }
     Ok(Plan { planned, lists })
@@ -311,6 +331,34 @@ fn classify(error: &io::Error, folder: &Path) -> Result<SendFailure, SendStop> {
     }
 }
 
+/// What became of a track's `.lrc`.
+#[derive(Debug, PartialEq, Eq)]
+enum LyricsSent {
+    Copied,
+    /// Already there: the same file.
+    There,
+    /// Another file has its name, or the copy failed: left.
+    Left,
+}
+
+/// Sends the `.lrc` `from` beside the track sent, named like it (`to`), by
+/// a track's rules: never over another file. A full or protected disk, or
+/// one unplugged, stops the whole sending.
+fn send_lyrics(from: &Path, to: &Path, folder: &Path) -> Result<LyricsSent, SendStop> {
+    let Ok(from_meta) = fs::metadata(paths::for_io(from)) else {
+        return Ok(LyricsSent::Left);
+    };
+    match fs::metadata(paths::for_io(to)) {
+        Ok(there) if same_file(from, &from_meta, to, &there) => return Ok(LyricsSent::There),
+        Ok(_) => return Ok(LyricsSent::Left),
+        Err(_) => {}
+    }
+    match copy_one(from, to) {
+        Ok(()) => Ok(LyricsSent::Copied),
+        Err(e) => classify(&e, folder).map(|_| LyricsSent::Left),
+    }
+}
+
 fn failure_of(state: ItemState) -> SendFailure {
     match state {
         ItemState::Taken => SendFailure::Taken,
@@ -373,6 +421,7 @@ impl LibraryService {
                 .count(),
             free: fs4::available_space(paths::for_io(folder)).ok(),
             playlists: plan.lists.iter().map(|(name, _)| name.clone()).collect(),
+            lyrics: plan.planned.iter().filter(|p| p.lyrics.is_some()).count(),
             items: plan.planned.into_iter().map(|p| p.item).collect(),
         })
     }
@@ -400,10 +449,11 @@ impl LibraryService {
         let mut done = 0;
         progress(SendProgress { done, total });
         for p in &plan.planned {
-            match p.item.state {
+            let sent = match p.item.state {
                 ItemState::There => {
                     report.there += 1;
                     placed.insert(p.item.id, p);
+                    true
                 }
                 ItemState::Copy => {
                     if self.files().cancelled() {
@@ -415,28 +465,47 @@ impl LibraryService {
                     } else {
                         Err(Err(SendStop::Unplugged))
                     };
-                    match outcome {
+                    let sent = match outcome {
                         Ok(()) => {
                             report.copied += 1;
                             report.copied_bytes += p.item.size;
                             placed.insert(p.item.id, p);
+                            true
                         }
-                        Err(Ok(failure)) => report.left.push(Left {
-                            id: p.item.id,
-                            failure,
-                        }),
+                        Err(Ok(failure)) => {
+                            report.left.push(Left {
+                                id: p.item.id,
+                                failure,
+                            });
+                            false
+                        }
                         Err(Err(stop)) => {
                             report.stopped = Some(stop);
                             break;
                         }
-                    }
+                    };
                     done += 1;
                     progress(SendProgress { done, total });
+                    sent
                 }
-                state => report.left.push(Left {
-                    id: p.item.id,
-                    failure: failure_of(state),
-                }),
+                state => {
+                    report.left.push(Left {
+                        id: p.item.id,
+                        failure: failure_of(state),
+                    });
+                    false
+                }
+            };
+            if let (true, Some(lrc)) = (sent, &p.lyrics) {
+                match send_lyrics(lrc, &lyrics_path(&p.to), folder) {
+                    Ok(LyricsSent::Copied) => report.lyrics += 1,
+                    Ok(LyricsSent::There) => {}
+                    Ok(LyricsSent::Left) => report.lyrics_left += 1,
+                    Err(stop) => {
+                        report.stopped = Some(stop);
+                        break;
+                    }
+                }
             }
         }
         if report.cancelled || report.stopped.is_some() {

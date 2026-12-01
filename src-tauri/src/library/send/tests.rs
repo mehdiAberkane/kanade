@@ -149,6 +149,43 @@ fn sends_the_files_named_by_the_template_then_skips_them_the_next_time() {
 }
 
 #[test]
+fn a_tracks_lrc_goes_along_named_like_it_and_never_over_another_file() {
+    let s = setup();
+    let ids = s.ids();
+    // Beside every `tone.*`: each takes it along under its own name.
+    fs::write(s.root.join("tone.lrc"), "[00:01.00]So what").unwrap();
+    let album = s.key.join(r"Artistes divers\2021 - Test Album");
+    fs::create_dir_all(&album).unwrap();
+    // Another `.lrc` where the FLAC's goes: kept, the FLAC sent all the same.
+    fs::write(album.join("2-03 - Titre tone.flac.lrc"), "mine").unwrap();
+    // Another file where the M4A goes: the track left, so its `.lrc` too.
+    fs::write(album.join("2-03 - Titre tone.m4a.m4a"), "mine").unwrap();
+    let request = s.request(ids[..3].to_vec());
+
+    let preview = s.service.send_preview(&request, &s.key).unwrap();
+    assert_eq!((preview.copy_files, preview.lyrics), (2, 2));
+    let report = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!(
+        (
+            report.copied,
+            report.left.len(),
+            report.lyrics,
+            report.lyrics_left
+        ),
+        (2, 1, 1, 1)
+    );
+    let read = |name: &str| fs::read_to_string(album.join(name)).unwrap();
+    assert_eq!(read("2-03 - Titre tone.mp3.lrc"), "[00:01.00]So what");
+    assert_eq!(read("2-03 - Titre tone.flac.lrc"), "mine");
+    assert!(!album.join("2-03 - Titre tone.m4a.lrc").exists());
+    assert!(s.on_key().iter().all(|f| !f.ends_with(".kanade-send")));
+
+    // Sent again: the MP3's is there already; the FLAC's still left.
+    let again = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!((again.there, again.lyrics, again.lyrics_left), (2, 0, 1));
+}
+
+#[test]
 fn writes_the_playlists_at_the_root_with_relative_paths() {
     let s = setup();
     let ids = s.ids();

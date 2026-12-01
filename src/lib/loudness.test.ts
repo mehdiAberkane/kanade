@@ -45,6 +45,7 @@ function track(album: string | null, fields: Partial<Track> = {}): Track {
     lossless: true,
     trackGain: null,
     albumGain: null,
+    lyrics: 0,
     ...fields,
   };
 }

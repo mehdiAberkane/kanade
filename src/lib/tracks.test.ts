@@ -40,6 +40,7 @@ function track(fields: Partial<Track> = {}): Track {
     lossless: null,
     trackGain: null,
     albumGain: null,
+    lyrics: 0,
     id,
     libraryId: 1,
     status: "present",
@@ -104,6 +105,7 @@ describe("rows", () => {
       true,
       -620,
       -510,
+      3,
     ];
     expect(fromRow(row)).toEqual({
       id: 7,
@@ -136,6 +138,7 @@ describe("rows", () => {
       lossless: true,
       trackGain: -620,
       albumGain: -510,
+      lyrics: 3,
     });
     expect(fromRow([...row.slice(0, 2), 1, ...row.slice(3)] as TrackRow).status).toBe("unreadable");
     expect(fromRow([...row.slice(0, 2), 9, ...row.slice(3)] as TrackRow).status).toBe("present");
@@ -211,9 +214,24 @@ describe("formats", () => {
       "bitrate",
       "quality",
       "replayGain",
+      "lyrics",
       "size",
       "added",
       "modified",
+    ]);
+  });
+
+  it("tell where a track's lyrics are (KAN-37)", () => {
+    const lyrics = (where: number) => {
+      const t = track({ lyrics: where });
+      const column = columnById("lyrics");
+      return [column?.text(t, context), column?.value(t, context)];
+    };
+    expect([0, 1, 2, 3].map(lyrics)).toEqual([
+      ["", null],
+      ["Tags", 1],
+      ["Fichier .lrc", 2],
+      [".lrc et tags", 3],
     ]);
   });
 

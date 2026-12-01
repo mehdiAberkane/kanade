@@ -28,6 +28,7 @@ use serde::Serialize;
 use super::exclusions::Excluded;
 use super::libraries::{Library, LibraryId};
 use super::paths;
+use super::scan::is_lyrics_file;
 use super::scanner::ScanQueue;
 use super::track::is_audio_file;
 
@@ -260,10 +261,11 @@ fn plain(path: &Path) -> String {
     paths::strip_verbatim(&path.to_string_lossy())
 }
 
-/// A change worth a look: a folder, an audio file, or something gone (it
-/// may have been either). A cover or a text file changing is not.
+/// A change worth a look: a folder, an audio file, a lyrics file (KAN-37),
+/// or something gone (it may have been either). A cover or a text file
+/// changing is not.
 fn relevant(path: &Path) -> bool {
-    !path.exists() || path.is_dir() || is_audio_file(path)
+    !path.exists() || path.is_dir() || is_audio_file(path) || is_lyrics_file(path)
 }
 
 /// Changes gathered, by library, until things calm down.
@@ -683,12 +685,14 @@ mod tests {
     }
 
     #[test]
-    fn folders_audio_files_and_what_is_gone_are_worth_a_look() {
+    fn folders_audio_files_lyrics_and_what_is_gone_are_worth_a_look() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("a.flac"), b"x").unwrap();
+        fs::write(dir.path().join("a.LRC"), b"x").unwrap();
         fs::write(dir.path().join("cover.jpg"), b"x").unwrap();
         assert!(relevant(dir.path()));
         assert!(relevant(&dir.path().join("a.flac")));
+        assert!(relevant(&dir.path().join("a.LRC")));
         assert!(relevant(&dir.path().join("gone")));
         assert!(!relevant(&dir.path().join("cover.jpg")));
     }

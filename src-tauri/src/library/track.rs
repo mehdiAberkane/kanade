@@ -369,6 +369,30 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
     Ok(track)
 }
 
+/// The lyrics in the file's tags (KAN-37), from the block the other fields
+/// come from (`details_from_tag`): `Lyrics`, or else `UnsyncLyrics`, which
+/// ID3v2 keeps them in (USLT). The whole text, unlike `clean`: the caller
+/// bounds it. None when the file has none.
+pub fn read_lyrics(path: &Path) -> Result<Option<String>, ReadError> {
+    if extension(path)
+        .is_some_and(|e| UNTAGGED_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+    {
+        return Ok(None);
+    }
+    configure_lofty();
+    let tagged = parse(path, false).map_err(|f| f.error)?.file;
+    Ok(tagged
+        .primary_tag()
+        .or_else(|| tagged.first_tag())
+        .and_then(|tag| {
+            [ItemKey::Lyrics, ItemKey::UnsyncLyrics]
+                .into_iter()
+                .filter_map(|key| tag.get_string(key))
+                .find(|text| !text.trim().is_empty())
+                .map(str::to_owned)
+        }))
+}
+
 /// The cover in a file's tags: the front cover, or else the first picture.
 /// None when the file has none, cannot be read, or holds one bigger than
 /// `ALLOCATION_LIMIT` (lofty refuses it).

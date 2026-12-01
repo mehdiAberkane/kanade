@@ -21,6 +21,7 @@ import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
+import { mockLyrics } from "./mockLyrics";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
 import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
 import { createMockSend, NOT_MINE as NOT_SENT } from "./mockSend";
@@ -609,6 +610,10 @@ export function createMockLibraries({
       case "track_cover": {
         const row = rowById(idOf(args));
         return row ? coverOf(row) : refuse({ code: "track_not_found" });
+      }
+      case "track_lyrics": {
+        const row = rowById(idOf(args));
+        return row ? mockLyrics(row) : refuse({ code: "track_not_found" });
       }
       case "health_ignored_get":
         return [...healthIgnored];

@@ -121,6 +121,8 @@ describe("Envoyer vers un dossier", () => {
           left: [],
           playlists: [],
           playlistsTaken: [],
+          lyrics: 0,
+          lyricsLeft: 0,
           stopped: null,
           cancelled: true,
         });
@@ -156,6 +158,7 @@ describe("Envoyer vers un dossier", () => {
       there: 0,
       free: 1024,
       playlists: [],
+      lyrics: 0,
     };
     backend({
       send_folder: () =>

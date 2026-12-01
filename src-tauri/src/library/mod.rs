@@ -16,6 +16,7 @@ pub mod index;
 pub mod libraries;
 pub mod listing;
 pub mod loudness;
+pub mod lyrics;
 pub mod m3u;
 pub mod marks;
 pub mod naming;

@@ -38,6 +38,8 @@ export type TrackRow = [
   // KAN-35: ReplayGain, in hundredths of a dB (-620 for -6.20 dB).
   trackGain: number | null,
   albumGain: number | null,
+  // KAN-37: 1 in the tags, 2 a `.lrc` beside the file, 3 both, 0 none.
+  lyrics: number,
 ];
 
 type TrackStatus = "present" | "unreadable" | "missing";
@@ -84,7 +86,14 @@ export interface Track {
   trackGain: number | null;
   /** Its album's ReplayGain, in hundredths of a dB. */
   albumGain: number | null;
+  /** Its lyrics (KAN-37): `LYRICS_IN_TAGS`, `LYRICS_FILE`, both, or 0 for none. */
+  lyrics: number;
 }
+
+/** Lyrics in the tags (`Track.lyrics`). */
+export const LYRICS_IN_TAGS = 1;
+/** A `.lrc` beside the file, named like it. */
+export const LYRICS_FILE = 2;
 
 const STATUSES: TrackStatus[] = ["present", "unreadable", "missing"];
 
@@ -120,6 +129,7 @@ export function fromRow(row: TrackRow): Track {
     lossless: row[27],
     trackGain: row[28],
     albumGain: row[29],
+    lyrics: row[30],
   };
 }
 
@@ -201,6 +211,15 @@ function gainText(track: Track): string {
   return track.albumGain === null ? own : `${own} (album ${formatGain(track.albumGain)})`;
 }
 
+/** Where the lyrics are: « Fichier .lrc », « Tags », « .lrc et tags »; empty without. */
+function lyricsText(track: Track): string {
+  const file = (track.lyrics & LYRICS_FILE) !== 0;
+  const tags = (track.lyrics & LYRICS_IN_TAGS) !== 0;
+  if (file && tags) return ".lrc et tags";
+  if (file) return "Fichier .lrc";
+  return tags ? "Tags" : "";
+}
+
 const shortDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" });
 
 export function formatDate(ms: number | null, timeZone?: string): string {
@@ -227,6 +246,7 @@ type ColumnId =
   | "bitrate"
   | "quality"
   | "replayGain"
+  | "lyrics"
   | "size"
   | "added"
   | "modified"
@@ -316,6 +336,8 @@ export const COLUMNS: Column[] = [
   column("quality", "Qualité", 210, "number", qualityRank, qualityText),
   // KAN-35: hidden at first; the loudest tracks (the most taken down) first.
   column("replayGain", "ReplayGain", 200, "number", (t) => t.trackGain, gainText),
+  // KAN-37: hidden at first; the tracks with both first, then a `.lrc`.
+  column("lyrics", "Paroles", 120, "number", (t) => t.lyrics || null, lyricsText),
   column(
     "size",
     "Taille",

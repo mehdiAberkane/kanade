@@ -12,6 +12,7 @@ function preview(fields: Partial<SendPreview> = {}): SendPreview {
     there: 0,
     free: null,
     playlists: [],
+    lyrics: 0,
     ...fields,
   };
 }
@@ -40,6 +41,13 @@ describe("the sending's texts", () => {
     ).toBe("2 fichiers à copier (2 Ko), 1 déjà là, 1 laissé.");
     expect(previewLine(preview({ items: [item("copy")], copyFiles: 1, copyBytes: 10 }))).toBe(
       "1 fichier à copier (10 octets).",
+    );
+    // KAN-37: the `.lrc` beside the tracks go along.
+    expect(
+      previewLine(preview({ items: [item("copy")], copyFiles: 1, copyBytes: 10, lyrics: 1 })),
+    ).toBe("1 fichier à copier (10 octets). Avec leurs paroles : 1 fichier de paroles (.lrc).");
+    expect(plain(previewLine(preview({ lyrics: 3 })))).toBe(
+      "Rien à copier. Avec leurs paroles : 3 fichiers de paroles (.lrc).",
     );
   });
 
@@ -78,6 +86,8 @@ describe("the sending's texts", () => {
           ],
           playlists: ["Soir.m3u8"],
           playlistsTaken: ["Matin.m3u8"],
+          lyrics: 2,
+          lyricsLeft: 2,
           stopped: "full",
           cancelled: false,
         },
@@ -87,6 +97,8 @@ describe("the sending's texts", () => {
       "Le disque est plein : l'envoi s'est arrêté.",
       "3 fichiers copiés (3 Ko).",
       "2 fichiers déjà là, laissés tels quels.",
+      "2 fichiers de paroles (.lrc) copiés avec leurs morceaux.",
+      "2 fichiers de paroles (.lrc) laissés : un autre fichier porte déjà leur nom, ou la copie a échoué. Leurs morceaux sont envoyés.",
       "Liste « Soir.m3u8 » écrite.",
       "Liste « Matin.m3u8 » laissée : un autre fichier porte ce nom.",
       "« So What » laissé : trop gros pour ce disque (FAT32 : 4 Go par fichier).",
@@ -99,6 +111,8 @@ describe("the sending's texts", () => {
       left: [],
       playlists: [],
       playlistsTaken: [],
+      lyrics: 0,
+      lyricsLeft: 0,
       stopped: null,
       cancelled: true,
     };
@@ -113,7 +127,23 @@ describe("the sending's texts", () => {
       /protégé en écriture/,
     );
     expect(
-      reportLines({ ...empty, cancelled: false, copied: 1, copiedBytes: 5, there: 1 }, titles),
-    ).toEqual(["1 fichier copié (5 octets).", "1 fichier déjà là, laissé tel quel."]);
+      reportLines(
+        {
+          ...empty,
+          cancelled: false,
+          copied: 1,
+          copiedBytes: 5,
+          there: 1,
+          lyrics: 1,
+          lyricsLeft: 1,
+        },
+        titles,
+      ),
+    ).toEqual([
+      "1 fichier copié (5 octets).",
+      "1 fichier déjà là, laissé tel quel.",
+      "1 fichier de paroles (.lrc) copié avec son morceau.",
+      "1 fichier de paroles (.lrc) laissé : un autre fichier porte déjà son nom, ou la copie a échoué. Son morceau est envoyé.",
+    ]);
   });
 });

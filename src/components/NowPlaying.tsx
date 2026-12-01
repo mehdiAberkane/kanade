@@ -15,6 +15,7 @@ import {
 import { useCover } from "../lib/covers";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { addedText, nameTaken } from "../lib/playlists";
+import { useLyrics } from "../lib/useLyrics";
 import { usePlaylists } from "../lib/usePlaylists";
 import { NameForm } from "./NameForm";
 
@@ -26,6 +27,7 @@ import { NameForm } from "./NameForm";
 export function NowPlaying() {
   const { state, control, error } = useAudio();
   const [queueOpen, setQueueOpen] = useState(false);
+  const lyrics = useLyrics();
   if (!state || (state.current === null && state.queueLength === 0)) return null;
   const { current } = state;
 
@@ -128,6 +130,22 @@ export function NowPlaying() {
             control({ action: "volume", volume: Number(event.target.value) / 100 });
           }}
         />
+        {lyrics && (
+          <button
+            type="button"
+            className="now-btn"
+            aria-label="Paroles"
+            aria-expanded={lyrics.target !== null}
+            title="Paroles"
+            onClick={() => {
+              // Open on a track of the list: back to the one playing.
+              if (lyrics.target?.follow) lyrics.close();
+              else lyrics.open({ follow: true });
+            }}
+          >
+            🎤
+          </button>
+        )}
         <button
           type="button"
           className="now-btn"

@@ -29,6 +29,8 @@ export interface SendPreview {
   there: number;
   free: number | null;
   playlists: string[];
+  /** The `.lrc` files going along with their track (KAN-37). */
+  lyrics: number;
 }
 
 export interface SendTarget {
@@ -51,6 +53,10 @@ export interface SendReport {
   left: { id: number; failure: Failure }[];
   playlists: string[];
   playlistsTaken: string[];
+  /** The `.lrc` files copied with their track (KAN-37). */
+  lyrics: number;
+  /** The `.lrc` files left: another file has their name, or the copy failed. */
+  lyricsLeft: number;
   stopped: "unplugged" | "full" | "protected" | null;
   cancelled: boolean;
 }
@@ -63,8 +69,9 @@ export interface SendProgress {
 export const SEND_EVENTS = { progress: "send-progress" } as const;
 
 const files = (n: number) => (n > 1 ? `${formatNumber(n)} fichiers` : `${String(n)} fichier`);
+const lyricsFiles = (n: number) => `${files(n)} de paroles (.lrc)`;
 
-/** « 12 fichiers à copier (240 Mo), 3 déjà là. » */
+/** « 12 fichiers à copier (240 Mo), 3 déjà là. », and the lyrics going along. */
 export function previewLine(preview: SendPreview): string {
   const parts = [
     preview.copyFiles === 0
@@ -74,7 +81,8 @@ export function previewLine(preview: SendPreview): string {
   if (preview.there > 0) parts.push(`${formatNumber(preview.there)} déjà là`);
   const left = preview.items.length - preview.copyFiles - preview.there;
   if (left > 0) parts.push(`${formatNumber(left)} ${left > 1 ? "laissés" : "laissé"}`);
-  return `${parts.join(", ")}.`;
+  const lyrics = preview.lyrics > 0 ? ` Avec leurs paroles : ${lyricsFiles(preview.lyrics)}.` : "";
+  return `${parts.join(", ")}.${lyrics}`;
 }
 
 /** The free space, and whether the copy fits; null when Windows does not tell it. */
@@ -129,6 +137,20 @@ export function reportLines(report: SendReport, titles: Map<number, string>): st
   );
   if (report.there > 1) lines.push(`${files(report.there)} déjà là, laissés tels quels.`);
   else if (report.there === 1) lines.push("1 fichier déjà là, laissé tel quel.");
+  if (report.lyrics > 0) {
+    lines.push(
+      report.lyrics > 1
+        ? `${lyricsFiles(report.lyrics)} copiés avec leurs morceaux.`
+        : "1 fichier de paroles (.lrc) copié avec son morceau.",
+    );
+  }
+  if (report.lyricsLeft > 0) {
+    lines.push(
+      report.lyricsLeft > 1
+        ? `${lyricsFiles(report.lyricsLeft)} laissés : un autre fichier porte déjà leur nom, ou la copie a échoué. Leurs morceaux sont envoyés.`
+        : "1 fichier de paroles (.lrc) laissé : un autre fichier porte déjà son nom, ou la copie a échoué. Son morceau est envoyé.",
+    );
+  }
   for (const name of report.playlists) lines.push(`Liste « ${name} » écrite.`);
   for (const name of report.playlistsTaken) {
     lines.push(`Liste « ${name} » laissée : un autre fichier porte ce nom.`);
