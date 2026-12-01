@@ -254,7 +254,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - lire plus d'un fichier = monter `READ_VERSION`. Le scan suivant relit alors une fois
     les fichiers inchangés, sans toucher à leur empreinte du son, et son résumé le dit
     (`reread`) ;
-  - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change (KAN-37) ;
+  - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change. Le scan
+    note seulement s'il existe (colonne `lrc`, KAN-37) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
     pour un fichier pas encore relu (`isLossless`).
 - Albums (`src/lib/albums.ts`, onglet « Albums » de la page Musique) : regroupés dans
@@ -560,6 +561,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     arrêt propre et bilan. Fichier de plus de 4 Go sur FAT32 : laissé.
   - Listes en M3U8 à la racine, chemins relatifs, jamais par-dessus une autre liste.
   - Place libre lue par la crate `fs4`.
+  - Le `.lrc` d'un morceau envoyé le suit, sous son nouveau nom, par les mêmes règles
+    (KAN-37).
   - Synchronisation, MTP et conversion : KAN-60, KAN-61, KAN-62.
 - Volume égalisé, l'analyse (KAN-35, `library/loudness.rs`, `src/lib/loudness.ts`,
   `useLoudness.ts`, `LoudnessDialog.tsx`) : « Analyser le volume… » d'un morceau ou
@@ -601,6 +604,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     cours et la suivante déjà ajoutée, sans recharger. Le gain est posé au chargement :
     la file qui change ne le touche pas.
   - Le gain du morceau en cours (`PlayerState::gain`) s'affiche au survol du volume.
+- Paroles (KAN-37, `library/lyrics.rs`, `src/lib/lyrics.ts`, `LyricsPanel.tsx`) : règles
+  communes avec Ongaku (ONG-29) dans `docs/paroles.md`, à garder pareilles.
+  - Le `.lrc` du même nom à côté du morceau (`scan::lyrics_path`), sinon les paroles du
+    bloc de tags principal. 512 Ko au plus chacun ; un `.lrc` est décodé quel que soit
+    son encodage (marque d'ordre des octets, UTF-16 sans marque, UTF-8, sinon la crate
+    `chardetng`, avec `encoding_rs`). `track_lyrics` les renvoie tous les deux, par
+    identifiant ; l'interface analyse le LRC et l'affiche comme du texte.
+  - Index : colonne `lrc` (étape 14), tenue par le scan après le parcours de chaque
+    dossier, car un `.lrc` arrive ou part sans que son morceau change. La surveillance
+    regarde aussi les `.lrc`. La liste reçoit où sont les paroles (champ 30 de
+    `TrackRow` : 1 tags, 2 `.lrc`, 3 les deux), d'où la colonne et le filtre
+    « Paroles ».
+  - Panneau : bouton « Paroles » de la barre du lecteur (suit le morceau en cours) ou
+    menu d'un morceau ; état dans `App` (`LyricsContext`), à gauche au-dessus de la
+    barre, la file d'attente étant à droite. Seule la liste synchronisée écoute la
+    position.
+  - Modifier, coller, enregistrer et convertir en masse : KAN-64.
 - Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant

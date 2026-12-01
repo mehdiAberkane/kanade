@@ -125,6 +125,10 @@ export type Recent = 7 | 30 | 90;
 const MIN_BITRATES = [128, 192, 256, 320] as const;
 export type MinBitrate = (typeof MIN_BITRATES)[number];
 
+/** With lyrics, in the tags or a `.lrc` (KAN-37), or without. */
+type Lyrics = "with" | "without";
+const LYRICS_LABELS: Record<Lyrics, string> = { with: "Avec paroles", without: "Sans paroles" };
+
 const MIN_RATINGS = [1, 2, 3, 4, 5] as const;
 export type MinRating = (typeof MIN_RATINGS)[number];
 const minRatingText = (n: MinRating) => (n === 5 ? "5 étoiles" : `${ratingText(n)} ou plus`);
@@ -137,6 +141,7 @@ export interface Filters {
   decades: number[];
   formats: string[];
   quality: ("lossless" | "lossy")[];
+  lyrics: Lyrics[];
   minBitrate: MinBitrate | null;
   durations: Duration[];
   /** Added in the last 7, 30 or 90 days. */
@@ -157,6 +162,7 @@ export const NO_FILTERS: Filters = {
   decades: [],
   formats: [],
   quality: [],
+  lyrics: [],
   minBitrate: null,
   durations: [],
   recent: null,
@@ -196,6 +202,12 @@ function passes(track: Track, group: FilterGroup, filters: Filters, now: number)
         filters.quality.length === 0 ||
         (filters.quality.includes("lossless") && isLossless(track)) ||
         (filters.quality.includes("lossy") && isLossy(track))
+      );
+    case "lyrics":
+      return (
+        filters.lyrics.length === 0 ||
+        (filters.lyrics.includes("with") && track.lyrics !== 0) ||
+        (filters.lyrics.includes("without") && track.lyrics === 0)
       );
     case "minBitrate":
       return filters.minBitrate === null || (track.bitrateKbps ?? 0) >= filters.minBitrate;
@@ -272,6 +284,7 @@ export interface Facets {
   decades: Choice<number>[];
   formats: Choice<string>[];
   quality: Choice<"lossless" | "lossy">[];
+  lyrics: Choice<Lyrics>[];
   minBitrate: Choice<MinBitrate>[];
   durations: Choice<Duration>[];
   recent: Choice<Recent>[];
@@ -350,6 +363,11 @@ export function facets(tracks: Track[], query: string, filters: Filters, now: nu
       },
       { value: "lossy", label: "Avec perte", count: qualityTracks.filter(isLossy).length },
     ],
+    lyrics: (["with", "without"] as const).map((value) => ({
+      value,
+      label: LYRICS_LABELS[value],
+      count: count("lyrics", (t) => (t.lyrics !== 0) === (value === "with")),
+    })),
     minBitrate: MIN_BITRATES.map((value) => ({
       value,
       label: `${value} kb/s ou plus`,
@@ -441,6 +459,15 @@ export function chips(filters: Filters, genreLabels: Map<string, string>): Chip[
       without: drop(
         "quality",
         filters.quality.filter((x) => x !== q),
+      ),
+    });
+  }
+  for (const l of filters.lyrics) {
+    list.push({
+      label: LYRICS_LABELS[l],
+      without: drop(
+        "lyrics",
+        filters.lyrics.filter((x) => x !== l),
       ),
     });
   }

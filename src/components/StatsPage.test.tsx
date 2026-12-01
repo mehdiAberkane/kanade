@@ -64,6 +64,7 @@ function row(
     null,
     null,
     null,
+    0,
   ];
 }
 

@@ -158,6 +158,12 @@ export function FilterPanel({ facets, filters, onFilters }: Props) {
         chosen={filters.quality}
         onChosen={set("quality")}
       />
+      <Boxes
+        legend="Paroles"
+        choices={facets.lyrics}
+        chosen={filters.lyrics}
+        onChosen={set("lyrics")}
+      />
       <Radios<MinBitrate>
         legend="Débit minimal"
         name="filter-bitrate"

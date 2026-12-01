@@ -62,6 +62,7 @@ function row(fields: {
     null,
     null,
     null,
+    0,
   ];
 }
 
@@ -847,6 +848,37 @@ describe("Playing with a player (KAN-45)", () => {
 });
 
 describe("Track menu", () => {
+  it("stays in the window: under the click high in it, above it low in it", async () => {
+    backend();
+    const app = await renderApp();
+    await grid(app);
+    const row = app.screen.getByRole("row", { name: /Andy/ });
+    const height = window.innerHeight;
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: row,
+      coords: { clientX: 40, clientY: 100 },
+    });
+    let menu = app.screen.getByRole("menu");
+    expect([menu.style.top, menu.style.bottom, menu.style.maxHeight]).toEqual([
+      "100px",
+      "",
+      `${String(height - 108)}px`,
+    ]);
+    await app.user.keyboard("{Escape}");
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: row,
+      coords: { clientX: 40, clientY: height - 50 },
+    });
+    menu = app.screen.getByRole("menu");
+    expect([menu.style.top, menu.style.bottom, menu.style.maxHeight]).toEqual([
+      "",
+      "50px",
+      `${String(height - 58)}px`,
+    ]);
+  });
+
   it("copies the paths and shows a track in the Explorer", async () => {
     const { calls } = backend({ overrides: { track_reveal: () => null } });
     const app = await renderApp();

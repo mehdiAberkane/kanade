@@ -47,6 +47,7 @@ function row(
     null,
     null,
     null,
+    0,
   ];
   return r;
 }

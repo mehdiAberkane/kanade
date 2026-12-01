@@ -21,6 +21,7 @@ use super::file_job::FileJob;
 use super::index::{Index, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId, Settings, TooBroad};
 use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
+use super::lyrics::{self, TrackLyrics};
 use super::m3u::{self, ExportOptions};
 use super::marks;
 use super::paths;
@@ -599,6 +600,13 @@ impl LibraryService {
     ) -> Result<Vec<u8>, LibraryError> {
         let source = self.index().cover_source(id)?;
         Ok(covers::cover(&source, size, cache))
+    }
+
+    /// The lyrics of track `id` (KAN-37): its `.lrc`, and its tags'. The
+    /// index is free again before the disk is read.
+    pub fn lyrics(&self, id: TrackId) -> Result<TrackLyrics, LibraryError> {
+        let indexed = self.index().track(id)?.ok_or(LibraryError::TrackNotFound)?;
+        Ok(lyrics::read(Path::new(&indexed.track.path)))
     }
 
     /// Removes from `cache` the covers no track uses any more; returns how many.

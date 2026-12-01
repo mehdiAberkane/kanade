@@ -54,6 +54,7 @@ function row(id: number, title: string, hasCover = true, album = "Kind of Blue")
     null,
     null,
     null,
+    0,
   ];
 }
 
