@@ -31,13 +31,14 @@ fn reads_the_formats_symphonia_decodes() {
 fn a_speaker_plays_each_format_it_reads_one_after_the_other() {
     let (mut speaker, mut output) = Speaker::detached();
     let mut queued = 0;
+    let level = Level::new(1.0);
     for (name, format) in FIXTURES {
-        let appended = speaker.append(&fixture(name));
+        let appended = speaker.append(&fixture(name), &level);
         assert_eq!(appended.is_ok(), reads(format), "{name}: {appended:?}");
         queued += usize::from(appended.is_ok());
     }
     assert!(matches!(
-        speaker.append(&fixture("gone.mp3")),
+        speaker.append(&fixture("gone.mp3"), &level),
         Err(AudioError::Unreadable { .. })
     ));
     assert_eq!(speaker.len(), queued);
@@ -72,6 +73,39 @@ fn a_speaker_plays_each_format_it_reads_one_after_the_other() {
         speaker.seek(Duration::ZERO),
         Err(AudioError::NoOutput { .. })
     ));
+}
+
+/// How loud `b` is beside `a`, over the next `ms` of their sound.
+fn loudness_ratio(a: &mut SourcesQueueOutput, b: &mut SourcesQueueOutput, ms: u64) -> f32 {
+    let per_ms = u64::from(a.sample_rate().get()) * u64::from(a.channels().get()) / 1000;
+    let (mut sum_a, mut sum_b) = (0.0, 0.0);
+    for _ in 0..per_ms * ms {
+        sum_a += a.next().unwrap_or(0.0).abs();
+        sum_b += b.next().unwrap_or(0.0).abs();
+    }
+    sum_b / sum_a
+}
+
+#[test]
+fn a_track_plays_at_its_gain_changed_as_it_plays() {
+    let (wav, _) = FIXTURES
+        .iter()
+        .find(|(_, format)| *format == "WAV")
+        .unwrap();
+    let (mut full, mut heard_full) = Speaker::detached();
+    let (mut lowered, mut heard_lowered) = Speaker::detached();
+    let level = Level::new(0.5);
+    full.append(&fixture(wav), &Level::new(1.0)).unwrap();
+    lowered.append(&fixture(wav), &level).unwrap();
+    full.play();
+    lowered.play();
+    let ratio = loudness_ratio(&mut heard_full, &mut heard_lowered, 200);
+    assert!((ratio - 0.5).abs() < 0.01, "{ratio}");
+    // Another setting: heard within a few milliseconds, the track going on.
+    level.set(0.25);
+    loudness_ratio(&mut heard_full, &mut heard_lowered, 30);
+    let ratio = loudness_ratio(&mut heard_full, &mut heard_lowered, 200);
+    assert!((ratio - 0.25).abs() < 0.01, "{ratio}");
 }
 
 #[test]

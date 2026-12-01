@@ -18,7 +18,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, WindowEvent};
 
-use crate::audio::{Engine, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers};
+use crate::audio::{
+    Engine, Leveling, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
+};
 use crate::background;
 use crate::library::album_covers::AlbumPictures;
 use crate::library::cover_changes::{CoverChange, ExtractReport};
@@ -593,15 +595,36 @@ pub enum Control {
     Toggle,
     Next,
     Previous,
-    Seek { ms: u64 },
-    Jump { position: usize },
-    Remove { position: usize },
-    Move { from: usize, to: usize },
+    Seek {
+        ms: u64,
+    },
+    Jump {
+        position: usize,
+    },
+    Remove {
+        position: usize,
+    },
+    Move {
+        from: usize,
+        to: usize,
+    },
     Clear,
-    Volume { volume: f32 },
-    Mute { muted: bool },
-    Repeat { repeat: Repeat },
-    Shuffle { shuffle: bool },
+    Volume {
+        volume: f32,
+    },
+    Mute {
+        muted: bool,
+    },
+    Repeat {
+        repeat: Repeat,
+    },
+    Shuffle {
+        shuffle: bool,
+    },
+    /// Settings › Lecture › Volume égalisé (KAN-63).
+    Leveling {
+        leveling: Leveling,
+    },
 }
 
 fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control) {
@@ -618,6 +641,7 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::Mute { muted } => engine.set_muted(muted),
         Control::Repeat { repeat } => engine.set_repeat(repeat),
         Control::Shuffle { shuffle } => engine.set_shuffle(shuffle),
+        Control::Leveling { leveling } => engine.set_leveling(leveling),
     }
 }
 
@@ -2656,6 +2680,21 @@ mod tests {
             control(serde_json::json!({ "action": "shuffle", "shuffle": true }))["shuffle"],
             true
         );
+        // KAN-63: evened out by default; the fixtures have no ReplayGain.
+        let state = invoke(&webview, "audio_state", serde_json::json!({})).unwrap();
+        assert_eq!(
+            state["leveling"],
+            serde_json::json!({ "mode": "auto", "preampDb": 0.0, "fallbackDb": -6.0 })
+        );
+        assert_eq!(state["gain"]["source"], "fallback");
+        assert_eq!(state["gain"]["db"], -6.0);
+        let leveled = control(serde_json::json!({
+            "action": "leveling",
+            "leveling": { "mode": "off", "preampDb": 3.0, "fallbackDb": -40.0 },
+        }));
+        assert_eq!(leveled["leveling"]["mode"], "off");
+        assert_eq!(leveled["leveling"]["fallbackDb"], -12.0);
+        assert_eq!(leveled["gain"]["source"], "off");
         let queue = invoke(
             &webview,
             "audio_queue",

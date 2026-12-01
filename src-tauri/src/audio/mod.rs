@@ -6,9 +6,11 @@
 //! - `queue`: what plays and in which order (shuffle, repeat);
 //! - `engine`: the queue played on an output, the next track added before
 //!   the end of the current one so that they follow without a gap;
+//! - `gain`: the loudness evened out by ReplayGain (KAN-63);
 //! - here: the real output, and the thread that moves the engine on.
 
 pub mod engine;
+pub mod gain;
 pub mod queue;
 
 use std::fs;
@@ -18,13 +20,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player};
+use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 pub use engine::{AudioError, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip};
+pub use gain::{Level, Leveling};
 pub use queue::Repeat;
 
 /// How often the engine moves on, and the position is sent while it plays.
 pub const TICK: Duration = Duration::from_millis(250);
+/// How often a track's gain is read again while it plays: a setting changed
+/// is heard this soon.
+const LEVEL_EVERY: Duration = Duration::from_millis(20);
 /// How often what the player has is kept while it plays (and at each change).
 const REMEMBER_EVERY: Duration = Duration::from_secs(10);
 
@@ -121,13 +127,20 @@ fn unreadable(error: impl std::fmt::Display) -> AudioError {
 }
 
 impl Sink for Speaker {
-    fn append(&mut self, path: &Path) -> Result<(), AudioError> {
+    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
         let file = fs::File::open(crate::library::paths::for_io(path)).map_err(unreadable)?;
         // A hostile file must not take Kanade down: a panic is a file not read.
         let decoder = catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
             .map_err(|_| unreadable("the decoder panicked"))?
             .map_err(unreadable)?;
-        self.player.append(decoder);
+        // The track's own gain, before the volume of the whole player.
+        let level = level.clone();
+        let leveled = decoder
+            .amplify(level.get())
+            .periodic_access(LEVEL_EVERY, move |source| {
+                source.set_factor(level.get());
+            });
+        self.player.append(leveled);
         Ok(())
     }
 

@@ -5,10 +5,13 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import {
+  MAX_ADJUST_DB,
   PLAYER_EVENTS,
   type AddMode,
+  type AppliedGain,
   type AudioOutcome,
   type Control,
+  type Leveling,
   type Playable,
   type PlayerState,
   type Repeat,
@@ -33,6 +36,37 @@ function playable(row: TrackRow): Playable {
   };
 }
 
+/** An album, for the automatic mode: its title and artist, without case. */
+function albumOf(row: TrackRow | undefined): string | null {
+  if (!row?.[8]) return null;
+  return `${row[8]}|${row[7] ?? row[6] ?? ""}`.toLowerCase();
+}
+
+/**
+ * The gain a fake track plays with, by the rules of audio/gain.rs: the fake
+ * rows have gains but no peaks, so nothing is ever limited.
+ */
+function mockGain(
+  leveling: Leveling,
+  row: TrackRow,
+  around: (TrackRow | undefined)[],
+): AppliedGain {
+  if (leveling.mode === "off") return { source: "off", db: 0, limited: false };
+  const album = albumOf(row);
+  const inAlbum =
+    album !== null && around.some((other) => other?.[0] !== row[0] && albumOf(other) === album);
+  const byAlbum = leveling.mode === "album" || (leveling.mode === "auto" && inAlbum);
+  const track = row[28] === null ? null : { source: "track" as const, gain: row[28] };
+  const own = row[29] === null ? null : { source: "album" as const, gain: row[29] };
+  const chosen = byAlbum ? (own ?? track) : (track ?? own);
+  if (!chosen) return { source: "fallback", db: leveling.fallbackDb, limited: false };
+  return {
+    source: chosen.source,
+    db: Math.min(chosen.gain / 100 + leveling.preampDb, 15),
+    limited: false,
+  };
+}
+
 /**
  * `rowById` finds a track of the fake libraries; the position moves on by
  * `TICK_MS` every `tickMs` of real time while it plays.
@@ -48,9 +82,11 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
   let shuffle = false;
   let version = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let leveling: Leveling = { mode: "auto", preampDb: 0, fallbackDb: -6 };
 
   function state(): PlayerState {
     const row = at === null ? undefined : rowById(queue[at]);
+    const around = at === null ? [] : [queue[at - 1], queue[at + 1]].map(rowById);
     return {
       current: row ? playable(row) : null,
       playing,
@@ -63,6 +99,9 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
       queueVersion: version,
       at,
       notice: null,
+      leveling,
+      // As on the Rust side: known once the track is loaded, as it plays.
+      gain: row && playing ? mockGain(leveling, row, around) : null,
     };
   }
 
@@ -187,6 +226,15 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
       case "shuffle":
         shuffle = sent.shuffle;
         break;
+      case "leveling": {
+        const within = (db: number) => Math.min(MAX_ADJUST_DB, Math.max(-MAX_ADJUST_DB, db));
+        leveling = {
+          mode: sent.leveling.mode,
+          preampDb: within(sent.leveling.preampDb),
+          fallbackDb: within(sent.leveling.fallbackDb),
+        };
+        break;
+      }
     }
     told();
     return state();

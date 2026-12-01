@@ -225,6 +225,26 @@ impl Queue {
         }
     }
 
+    /// The tracks played just before and just after the current one, or the
+    /// `upcoming` one, in the play order: whether an album plays in order
+    /// (KAN-63).
+    pub fn around(&self, upcoming: bool, repeat: Repeat) -> [Option<TrackId>; 2] {
+        let Some(at) = self.at else {
+            return [None, None];
+        };
+        let at = if !upcoming || repeat == Repeat::One {
+            at
+        } else if at + 1 < self.order.len() {
+            at + 1
+        } else if repeat == Repeat::All && !self.shuffle {
+            0
+        } else {
+            return [None, None];
+        };
+        let get = |i: usize| self.order.get(i).map(|&p| self.tracks[p]);
+        [at.checked_sub(1).and_then(get), get(at + 1)]
+    }
+
     /// Goes on to the next track: at the end of one (`by_user` false), or on
     /// « suivant ». None at the end of the queue, which then stays on its
     /// last track.
@@ -416,6 +436,30 @@ mod tests {
 
         q.clear();
         assert_eq!((q.tracks().len(), q.current()), (0, None));
+    }
+
+    #[test]
+    fn knows_the_tracks_played_around_the_current_and_the_upcoming_one() {
+        let ids = |list: [Option<i64>; 2]| list.map(|id| id.map(TrackId));
+        let mut q = queue(4, 1);
+        assert_eq!(q.around(false, Repeat::Off), ids([Some(1), Some(3)]));
+        assert_eq!(q.around(true, Repeat::Off), ids([Some(2), Some(4)]));
+        // The same track again: around it, as it plays.
+        assert_eq!(q.around(true, Repeat::One), ids([Some(1), Some(3)]));
+        q.jump(3);
+        assert_eq!(q.around(false, Repeat::Off), ids([Some(3), None]));
+        assert_eq!(q.around(true, Repeat::Off), ids([None, None]));
+        // Round again in order: the first one follows.
+        assert_eq!(q.around(true, Repeat::All), ids([None, Some(2)]));
+        // Shuffled, at the end of a round: the next round is not known yet.
+        let mut rng = Shuffler::new(4);
+        q.set_shuffle(true, &mut rng);
+        while q.advance(Repeat::Off, true, &mut rng).is_some() {}
+        assert_eq!(q.around(true, Repeat::All), ids([None, None]));
+        assert_eq!(
+            Queue::default().around(false, Repeat::Off),
+            ids([None, None])
+        );
     }
 
     #[test]

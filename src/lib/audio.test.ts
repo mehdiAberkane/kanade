@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { addedText, clock, nextRepeat, noticeText, REPEAT_LABELS } from "./audio";
+import {
+  addedText,
+  appliedText,
+  clock,
+  decibels,
+  LEVELING_MODES,
+  nextRepeat,
+  noticeText,
+  REPEAT_LABELS,
+} from "./audio";
 
 describe("the built-in player's texts", () => {
   it("shows times as a clock", () => {
@@ -26,6 +35,23 @@ describe("the built-in player's texts", () => {
     expect(noticeText({ kind: "no_output", message: "no device" })).toBe(
       "Aucune sortie audio : no device",
     );
+  });
+
+  it("says the gain a track plays with (KAN-63)", () => {
+    expect(decibels(-6)).toBe("−6,00 dB");
+    expect(decibels(1.5)).toBe("+1,50 dB");
+    expect(decibels(0)).toBe("0,00 dB");
+    expect(appliedText({ source: "album", db: -6.2, limited: false })).toBe(
+      "Volume égalisé : −6,20 dB (gain de l'album)",
+    );
+    expect(appliedText({ source: "track", db: 2.04, limited: true })).toBe(
+      "Volume égalisé : +2,04 dB (gain du morceau, réduit pour ne pas saturer)",
+    );
+    expect(appliedText({ source: "fallback", db: -6, limited: false })).toBe(
+      "Volume égalisé : −6,00 dB (morceau sans ReplayGain)",
+    );
+    expect(appliedText({ source: "off", db: 0, limited: false })).toBe("Volume égalisé désactivé");
+    expect(LEVELING_MODES.map((m) => m.mode)).toEqual(["auto", "track", "album", "off"]);
   });
 
   it("says what adding tracks did, when there is something to say", () => {

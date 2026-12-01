@@ -344,8 +344,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     seconde, écouté par la seule barre de progression.
   - Double clic : la liste depuis la ligne ; seule la piste de départ, si elle n'est que
     sur OneDrive, fait poser la question. Un autre lecteur lancé met Kanade en pause.
-  - File, position, volume et répétition gardés dans `settings` (`player_memory`),
-    retrouvés en pause au lancement.
+  - File, position, volume, répétition et volume égalisé gardés dans `settings`
+    (`player_memory`), retrouvés en pause au lancement.
   - Touches multimédia, pastille de Windows, boutons de la vignette, sortie changée :
     KAN-55.
 - Statistiques (KAN-36, page « Statistiques », `src/lib/stats.ts`) :
@@ -585,7 +585,22 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     découpés par SQLite dans `details` (`TRACK_GAIN_SQL`). Mesuré sur 50 000 morceaux :
     120 ms, 150 ms quand tous en ont. Colonne « ReplayGain », filtre « Sans
     ReplayGain ».
-  - Appliquer le gain à la lecture : KAN-63.
+- Volume égalisé, la lecture (KAN-63, `audio/gain.rs`, `LevelingSettings.tsx`) :
+  Réglages › Lecture › Volume égalisé. Règles communes avec Ongaku (ONG-27) :
+  `docs/volume.md`, à garder pareilles.
+  - Modes : désactivé, par morceau, par album, automatique (le défaut : l'album quand
+    le morceau d'avant ou d'après, dans l'ordre de lecture, est du même album,
+    `Queue::around`). Préamplification et gain des morceaux sans ReplayGain (−6 dB par
+    défaut) entre ±12 dB ; jamais au-delà du pic, ni de +15 dB.
+  - Les tags viennent de `details` (`Playable::gain`, lus par `Tags::read`), l'album de
+    `album_key`. Le réglage est dans `Memory` (`player_memory`), envoyé par
+    `audio_control` (`leveling`) ; l'interface attend 150 ms de calme avant de
+    l'envoyer, car `remember` écrit toute la file.
+  - Chaque piste ajoutée à rodio porte son `Level` (un f32 partagé), relu toutes les
+    20 ms par `periodic_access` : un réglage changé s'entend aussitôt, sur la piste en
+    cours et la suivante déjà ajoutée, sans recharger. Le gain est posé au chargement :
+    la file qui change ne le touche pas.
+  - Le gain du morceau en cours (`PlayerState::gain`) s'affiche au survol du volume.
 - Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant

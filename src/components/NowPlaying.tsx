@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  appliedText,
   clock,
   nextRepeat,
   noticeText,
@@ -119,6 +120,7 @@ export function NowPlaying() {
           type="range"
           className="now-volume"
           aria-label="Volume"
+          title={state.gain ? appliedText(state.gain) : undefined}
           min={0}
           max={100}
           value={Math.round(state.volume * 100)}

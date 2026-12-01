@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { count, errorText } from "./libraries";
+import { formatGain } from "./tracks";
 import { useTauriEvents } from "./useLibraries";
 
 export const PLAYER_EVENTS = {
@@ -49,6 +50,68 @@ export interface PlayerState {
   queueVersion: number;
   at: number | null;
   notice: Notice | null;
+  leveling: Leveling;
+  /** The gain the track playing has; none until it is loaded. */
+  gain: AppliedGain | null;
+}
+
+/** Which ReplayGain a track gets (audio/gain.rs: Mode). */
+export type LevelingMode = "auto" | "track" | "album" | "off";
+
+/** Settings › Lecture › Volume égalisé (KAN-63; audio/gain.rs: Leveling). */
+export interface Leveling {
+  mode: LevelingMode;
+  /** Added to the gain of every track that has one. */
+  preampDb: number;
+  /** The gain of a track without ReplayGain. */
+  fallbackDb: number;
+}
+
+/** The gain a track plays with (audio/gain.rs: Applied). */
+export interface AppliedGain {
+  source: "off" | "track" | "album" | "fallback";
+  db: number;
+  /** Lowered below what was asked, to stay under the peak. */
+  limited: boolean;
+}
+
+/** The pre-amplification and the gain without ReplayGain stay within ±12 dB. */
+export const MAX_ADJUST_DB = 12;
+
+export const LEVELING_MODES: { mode: LevelingMode; label: string; hint: string }[] = [
+  {
+    mode: "auto",
+    label: "Automatique",
+    hint: "Le gain de l'album quand un album s'écoute dans l'ordre, celui du morceau sinon",
+  },
+  {
+    mode: "track",
+    label: "Par morceau",
+    hint: "Chaque morceau au même volume, même dans un album",
+  },
+  {
+    mode: "album",
+    label: "Par album",
+    hint: "Les écarts voulus entre les morceaux d'un album restent",
+  },
+  { mode: "off", label: "Désactivé", hint: "Le son tel que le fichier l'a" },
+];
+
+/** « −6,20 dB » for a gain in dB. */
+export function decibels(db: number): string {
+  return formatGain(Math.round(db * 100));
+}
+
+/** What the player says of the gain of the track playing. */
+export function appliedText(gain: AppliedGain): string {
+  if (gain.source === "off") return "Volume égalisé désactivé";
+  const from = {
+    track: "gain du morceau",
+    album: "gain de l'album",
+    fallback: "morceau sans ReplayGain",
+  }[gain.source];
+  const limited = gain.limited ? ", réduit pour ne pas saturer" : "";
+  return `Volume égalisé : ${decibels(gain.db)} (${from}${limited})`;
 }
 
 /** A button of the player (commands.rs: Control). */
@@ -60,7 +123,8 @@ export type Control =
   | { action: "volume"; volume: number }
   | { action: "mute"; muted: boolean }
   | { action: "repeat"; repeat: Repeat }
-  | { action: "shuffle"; shuffle: boolean };
+  | { action: "shuffle"; shuffle: boolean }
+  | { action: "leveling"; leveling: Leveling };
 
 /** Where tracks go: instead of the queue, after the track playing, at its end. */
 export type AddMode = "play" | "next" | "last";

@@ -250,9 +250,12 @@ describe("the Santé page", () => {
     app.act(() => {
       answer([1]);
     });
-    expect((await line(app, "Albums sans pochette")).textContent).toBe(
-      "À corrigerAlbums sans pochette1",
-    );
+    // Drawn once the answer is in: a slow machine takes a moment more.
+    await app.waitFor(async () => {
+      expect((await line(app, "Albums sans pochette")).textContent).toBe(
+        "À corrigerAlbums sans pochette1",
+      );
+    });
   });
 
   it("says when there is nothing to check, or when the Rust side refuses", async () => {
