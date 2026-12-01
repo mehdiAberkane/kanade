@@ -18,6 +18,10 @@ pub enum Work {
     Trash = 4,
     /// Files copied to a folder (KAN-34).
     Send = 5,
+    /// The loudness measured and written as ReplayGain (KAN-35). It holds
+    /// the files for the whole analysis, however long: an undo of the tags
+    /// never runs half way through it.
+    Loudness = 6,
 }
 
 /// Whether a change of the files runs, which, and whether it was asked to
@@ -53,6 +57,7 @@ impl FileJob {
             Err(running) if running == Work::Tidy as u8 => Err(LibraryError::TidyBusy),
             Err(running) if running == Work::Trash as u8 => Err(LibraryError::TrashBusy),
             Err(running) if running == Work::Send as u8 => Err(LibraryError::SendBusy),
+            Err(running) if running == Work::Loudness as u8 => Err(LibraryError::LoudnessBusy),
             Err(_) => Err(LibraryError::CoversBusy),
         }
     }
@@ -102,6 +107,13 @@ mod tests {
         {
             let _send = job.start(Work::Send).unwrap();
             assert_eq!(job.start(Work::Tags).err(), Some(LibraryError::SendBusy));
+        }
+        {
+            let _loudness = job.start(Work::Loudness).unwrap();
+            assert_eq!(
+                job.start(Work::Tags).err(),
+                Some(LibraryError::LoudnessBusy)
+            );
         }
         // Ended: the next one starts.
         drop(job.start(Work::Tags).unwrap());

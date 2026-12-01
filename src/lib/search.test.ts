@@ -29,6 +29,8 @@ function track(fields: Partial<Track> = {}): Track {
     bitDepth: null,
     codec: null,
     lossless: null,
+    trackGain: null,
+    albumGain: null,
     id,
     libraryId: 1,
     status: "present",
@@ -271,6 +273,7 @@ describe("chips", () => {
       recent: 30,
       noCover: true,
       incomplete: true,
+      noGain: true,
       favorite: true,
       minRating: 3,
     };
@@ -288,6 +291,7 @@ describe("chips", () => {
       "Ajoutés : 30 derniers jours",
       "Sans pochette",
       "Tags incomplets",
+      "Sans ReplayGain",
       "Favoris",
       "3 étoiles ou plus",
     ]);
@@ -295,8 +299,9 @@ describe("chips", () => {
     expect(list[7].without.minBitrate).toBeNull();
     expect(list[10].without.noCover).toBe(false);
     expect(list[11].without).toEqual({ ...filters, incomplete: false });
-    expect(list[12].without.favorite).toBe(false);
-    expect(list[13].without.minRating).toBeNull();
+    expect(list[12].without.noGain).toBe(false);
+    expect(list[13].without.favorite).toBe(false);
+    expect(list[14].without.minRating).toBeNull();
     expect(chips({ ...NO_FILTERS, genres: ["blues"] }, new Map())[0].label).toBe("blues");
     expect(chips(NO_FILTERS, new Map())).toEqual([]);
   });

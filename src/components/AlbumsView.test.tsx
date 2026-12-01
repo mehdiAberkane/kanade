@@ -64,6 +64,8 @@ function row(fields: {
     null,
     null,
     null,
+    null,
+    null,
   ];
 }
 

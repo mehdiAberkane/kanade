@@ -65,6 +65,12 @@ trash = { version = "5.4.0", default-features = false, features = ["coinit_apart
 # Free space of the folder music is sent to (KAN-34): on Windows it needs
 # only windows-sys 0.61, already here.
 fs4 = "1.1.0"
+# The loudness of the tracks, measured as EBU R 128 says, for ReplayGain
+# (KAN-35, library/loudness.rs). MIT; its unsafe code (the processor's
+# flush-to-zero while filtering, unchecked indexes) stays in the crate. It
+# brings only dasp_frame (MIT or Apache-2.0), the rest is already here
+# (chosen on 01/12/2026).
+ebur128 = "0.1.11"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

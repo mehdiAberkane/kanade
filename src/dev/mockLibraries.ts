@@ -22,6 +22,7 @@ import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
+import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
 import { createMockSend, NOT_MINE as NOT_SENT } from "./mockSend";
 import { createMockPlaylists, NOT_MINE as NOT_A_PLAYLIST } from "./mockPlaylists";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
@@ -389,6 +390,8 @@ export function createMockLibraries({
     },
     changed,
   );
+  // A tenth of a step per album: a whole library takes its time, as it would.
+  const loudness = createMockLoudness(rowById, changed, stepMs / 10);
 
   /** A folder that cannot be a library, as the Rust side checks it. */
   function overlap(root: string): LibraryError | null {
@@ -530,6 +533,8 @@ export function createMockLibraries({
     if (doubled !== NOT_A_DUPLICATE) return doubled;
     const sentTo = send.handle(cmd, args);
     if (sentTo !== NOT_SENT) return sentTo;
+    const measured = loudness.handle(cmd, args);
+    if (measured !== NOT_LOUDNESS) return measured;
     switch (cmd) {
       case "libraries_list":
         // By name, as the Rust side lists them; the tracks left out not counted.

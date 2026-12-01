@@ -237,6 +237,8 @@ pub enum LibraryError {
     NoTrashChange,
     /// Music is already being sent to a folder (KAN-34).
     SendBusy,
+    /// The loudness of tracks is already being analysed (KAN-35).
+    LoudnessBusy,
     /// No folder was chosen to send the music to.
     NoSendFolder,
     /// The folder chosen to send to is a library's, or holds one: its files
@@ -296,6 +298,7 @@ impl fmt::Display for LibraryError {
             Self::TrashBusy => f.write_str("files are already being sent to the recycle bin"),
             Self::NoTrashChange => f.write_str("no sending to the recycle bin to undo"),
             Self::SendBusy => f.write_str("music is already being sent to a folder"),
+            Self::LoudnessBusy => f.write_str("the loudness of tracks is already being analysed"),
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),
             Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),

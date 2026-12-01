@@ -24,6 +24,7 @@ use crate::library::album_covers::AlbumPictures;
 use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
+use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
 use crate::library::m3u::ExportOptions;
 use crate::library::marks;
 use crate::library::paths as library_paths;
@@ -160,6 +161,8 @@ const TIDY_PROGRESS: &str = "tidy-progress";
 const COVERS_PROGRESS: &str = "covers-progress";
 /// Where a sending to a folder stands (KAN-34).
 const SEND_PROGRESS: &str = "send-progress";
+/// Where an analysis of the loudness stands (KAN-35), a few times a second.
+const LOUDNESS_PROGRESS: &str = "loudness-progress";
 /// An image dropped on the window, made into a cover (or why not).
 const COVER_DROPPED: &str = "cover-dropped";
 /// The built-in player's track, queue or settings changed (KAN-8).
@@ -1601,6 +1604,42 @@ pub fn send_start<R: Runtime>(
 #[tauri::command(async)]
 pub fn send_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
     libraries.get()?.cancel_send();
+    Ok(())
+}
+
+/// What « Analyser le volume… » would do (KAN-35): what is measured, what
+/// already has its gains, what is left.
+#[tauri::command(async)]
+pub fn loudness_preview(
+    request: LoudnessRequest,
+    libraries: State<'_, Libraries>,
+) -> Result<LoudnessPreview, LibraryError> {
+    libraries.get()?.loudness_preview(&request)
+}
+
+/// Measures the loudness of `request`'s tracks and writes their ReplayGain;
+/// the report at the end, however long. Its progress comes as
+/// `loudness-progress`; the lists read the tracks again once gains are
+/// written.
+#[tauri::command(async)]
+pub fn loudness_start<R: Runtime>(
+    request: LoudnessRequest,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+) -> Result<LoudnessReport, LibraryError> {
+    let report = libraries.get()?.analyse_loudness(&request, |progress| {
+        let _ = app.emit(LOUDNESS_PROGRESS, progress);
+    })?;
+    if report.written > 0 {
+        let _ = app.emit(LIBRARIES_CHANGED, ());
+    }
+    Ok(report)
+}
+
+/// Stops the analysis once the album it is writing is written.
+#[tauri::command(async)]
+pub fn loudness_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
+    libraries.get()?.cancel_loudness();
     Ok(())
 }
 
@@ -3105,6 +3144,83 @@ mod tests {
         assert!(heard.recv_timeout(Duration::from_secs(10)).is_ok());
         assert_eq!(
             invoke(&webview, "send_cancel", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+    }
+
+    /// The loudness through Tauri (KAN-35): an album previewed, measured and
+    /// its gains written, its progress heard, the lists told to read again.
+    #[test]
+    fn the_loudness_of_an_album_is_measured_and_written() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        for file in ["tone.flac", "tone.mp3"] {
+            crate::library::track::tests::tagged_copy(file, &music.join(file), file);
+        }
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music))).unwrap();
+        libraries.get().unwrap().wait_idle();
+        let ids: Vec<i64> = libraries
+            .get()
+            .unwrap()
+            .tracks()
+            .unwrap()
+            .iter()
+            .map(|r| r.0)
+            .collect();
+
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                loudness_preview,
+                loudness_start,
+                loudness_cancel
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (told, heard) = mpsc::channel();
+        let progress = told.clone();
+        app.listen_any(LOUDNESS_PROGRESS, move |_| {
+            let _ = progress.send(LOUDNESS_PROGRESS);
+        });
+        app.listen_any(LIBRARIES_CHANGED, move |_| {
+            let _ = told.send(LIBRARIES_CHANGED);
+        });
+        app.manage(libraries);
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let request = serde_json::json!({
+            "request": { "groups": [{ "ids": ids, "album": true }], "redo": false }
+        });
+        let preview = invoke(&webview, "loudness_preview", request.clone()).unwrap();
+        assert_eq!(
+            (preview["albums"].as_u64(), preview["files"].as_u64()),
+            (Some(1), Some(2))
+        );
+        let report = invoke(&webview, "loudness_start", request.clone()).unwrap();
+        assert_eq!(report["written"], 2);
+        let mut told = Vec::new();
+        while let Ok(name) = heard.recv_timeout(Duration::from_secs(10)) {
+            told.push(name);
+            if name == LIBRARIES_CHANGED {
+                break;
+            }
+        }
+        assert!(told.contains(&LOUDNESS_PROGRESS), "{told:?}");
+        assert_eq!(told.last(), Some(&LIBRARIES_CHANGED), "{told:?}");
+        // Done: the next time, nothing to measure, nothing changed.
+        let again = invoke(&webview, "loudness_start", request).unwrap();
+        assert_eq!(
+            (again["written"].as_u64(), again["done"].as_u64()),
+            (Some(0), Some(2))
+        );
+        assert_eq!(
+            invoke(&webview, "loudness_cancel", serde_json::json!({})).unwrap(),
             serde_json::Value::Null
         );
     }

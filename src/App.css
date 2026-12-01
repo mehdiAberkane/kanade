@@ -3062,3 +3062,42 @@ fieldset.settings-section legend + * {
   margin: 8px 0;
   padding-left: 1.2rem;
 }
+
+/* --- The analysis of the loudness (KAN-35) ------------------------------- */
+
+.loudness-dialog {
+  width: min(44rem, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.loudness-dialog progress {
+  width: 100%;
+}
+
+.loudness-report {
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 8px 0;
+  padding-left: 1.2rem;
+}
+
+/* Where an analysis stands while its window is closed: at the right, clear
+   of the playlists' notice in the middle. */
+.loudness-notice {
+  position: fixed;
+  right: 1rem;
+  bottom: 5rem;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 0.4rem 0.35rem 1rem;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  font-size: 0.9rem;
+}

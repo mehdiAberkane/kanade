@@ -138,6 +138,10 @@ export function mockTracks(
     const compilation = pick(15) === 0;
     const albumArtist = compilation ? "Various Artists" : artist;
     const folder = compilation ? "Compilations" : artist;
+    // KAN-35: three albums in five already have their ReplayGain. Drawn from
+    // the album's first id, not from the generator.
+    const first = libraryId * 1_000_000 + rows.length + 1;
+    const albumGain = first % 5 < 3 ? -(400 + ((first * 53) % 700)) : null;
     for (let number = 1; number <= length; number++) {
       const id = libraryId * 1_000_000 + rows.length + 1;
       const title = numbered
@@ -169,6 +173,7 @@ export function mockTracks(
         bitrate: format === "MP3" && id % 173 === 0 ? 96 : bitrate,
       };
       const sound = soundOf(id, format, performer, genre, !untagged);
+      const analysed = albumGain !== null && !untagged && status === 0;
       rows.push([
         id,
         libraryId,
@@ -199,6 +204,8 @@ export function mockTracks(
         sound.bitDepth,
         sound.codec,
         sound.lossless,
+        analysed ? -(300 + ((id * 37) % 900)) : null,
+        analysed ? albumGain : null,
       ]);
     }
   }

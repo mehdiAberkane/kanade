@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use super::covers::CoverSource;
 use super::index::{Index, TrackId, TrackStatus};
+use super::loudness::{ALBUM_GAIN_SQL, TRACK_GAIN_SQL, gain_after};
 use super::paths;
 use super::scan::LibraryError;
 
@@ -83,6 +84,11 @@ pub struct TrackRow(
     pub Option<String>,
     /// Kept without loss; null when unknown (WMA, a file not read yet).
     pub Option<bool>,
+    /// The track's ReplayGain, in hundredths of a dB (-620 for -6.20 dB);
+    /// null when its tags hold none (KAN-35).
+    pub Option<i32>,
+    /// The album's ReplayGain, in hundredths of a dB.
+    pub Option<i32>,
 );
 
 /// Where « Afficher dans l'Explorateur » goes: the file, selected, or its
@@ -194,12 +200,13 @@ impl Index {
                 (l.id.0, prefix)
             })
             .collect();
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.conn.prepare(&format!(
             "SELECT id, status, status_since_ms, path, title, artist, album_artist, album, \
              track_number, disc_number, year, genre, format, duration_ms, bitrate_kbps, size, \
              added_ms, modified_ms, has_cover, favorite, rating, composer, sample_rate, \
-             bit_depth, codec, lossless FROM tracks WHERE excluded_ms IS NULL",
-        )?;
+             bit_depth, codec, lossless, {TRACK_GAIN_SQL}, {ALBUM_GAIN_SQL} FROM tracks \
+             WHERE excluded_ms IS NULL"
+        ))?;
         let mut rows = stmt.query([])?;
         let mut list = Vec::new();
         while let Some(r) = rows.next()? {
@@ -253,6 +260,8 @@ impl Index {
                 r.get(23)?,
                 r.get(24)?,
                 r.get(25)?,
+                gain_after(r.get_ref(26)?.as_str_or_null()?),
+                gain_after(r.get_ref(27)?.as_str_or_null()?),
             ));
         }
         Ok(list)
@@ -411,6 +420,31 @@ mod tests {
                 t
             })
             .collect();
+        // The same tracks, each with its ReplayGain (KAN-35): every row's
+        // details read, the most it costs.
+        let gained: Vec<Track> = tracks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| {
+                let mut t = t.clone();
+                t.details.replay_gain_track = Some(format!("-{}.{:02} dB", 3 + i % 9, i % 100));
+                t.details.replay_gain_track_peak = Some("0.988525".to_owned());
+                t.details.replay_gain_album = Some(format!("-{}.{:02} dB", 4 + i % 7, i % 97));
+                t.details.replay_gain_album_peak = Some("1.000000".to_owned());
+                t
+            })
+            .collect();
+        let mut with_gains = Index::open_in_memory().unwrap();
+        with_gains
+            .add_library(&root, &TooBroad::default(), NOW)
+            .unwrap();
+        with_gains
+            .apply(&crate::library::index::Changes {
+                insert: gained,
+                added_ms: NOW,
+                ..Default::default()
+            })
+            .unwrap();
         let changes = crate::library::index::Changes {
             insert: tracks,
             added_ms: NOW,
@@ -421,6 +455,16 @@ mod tests {
         let rows = index.track_rows().unwrap();
         let json = serde_json::to_vec(&rows).unwrap();
         let after = start.elapsed();
+        let start = std::time::Instant::now();
+        let gains = with_gains.track_rows().unwrap();
+        let gains_json = serde_json::to_vec(&gains).unwrap();
+        let with_gains_took = start.elapsed();
+        eprintln!(
+            "LIST with every ReplayGain: {with_gains_took:?}, {:.1} MB",
+            f64::from(u32::try_from(gains_json.len()).unwrap()) / 1e6
+        );
+        assert!(gains.iter().all(|r| r.28.is_some() && r.29.is_some()));
+        assert!(rows.iter().all(|r| r.28.is_none() && r.29.is_none()));
         // The same rows without the five fields of KAN-26.
         let value: Vec<Vec<serde_json::Value>> = serde_json::from_slice(&json).unwrap();
         let before: Vec<&[serde_json::Value]> = value.iter().map(|r| &r[..23]).collect();
@@ -493,7 +537,12 @@ mod tests {
         let json = serde_json::to_value(mp3).unwrap();
         assert_eq!(json[0], mp3.0);
         assert_eq!(json[5], "Title of tone.mp3");
-        assert_eq!(json.as_array().unwrap().len(), 28);
+        assert_eq!(json.as_array().unwrap().len(), 30);
+        // KAN-35: no ReplayGain in the tags written by the tests.
+        assert_eq!(
+            (json[28].clone(), json[29].clone()),
+            (serde_json::Value::Null, serde_json::Value::Null)
+        );
         assert_eq!(json[19], true);
         assert_eq!(json[20], false);
         // No favourite, no rating until the user gives them (KAN-32).
@@ -504,7 +553,7 @@ mod tests {
         // KAN-26: no composer; 44.1 kHz; no bits in an MP3; no codec
         // beyond its format; with loss.
         assert_eq!(
-            json.as_array().unwrap()[23..],
+            json.as_array().unwrap()[23..28],
             serde_json::json!([null, 44_100, null, null, false])
                 .as_array()
                 .unwrap()[..]

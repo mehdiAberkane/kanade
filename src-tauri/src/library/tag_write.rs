@@ -97,6 +97,12 @@ pub enum Key {
     Date,
     Year,
     Genre,
+    /// ReplayGain (KAN-35), written by the analysis of the loudness, never
+    /// by the editor: « -6.20 dB » and « 0.988525 ».
+    ReplayGainTrackGain,
+    ReplayGainTrackPeak,
+    ReplayGainAlbumGain,
+    ReplayGainAlbumPeak,
 }
 
 impl Key {
@@ -111,19 +117,29 @@ impl Key {
             Self::Date => ItemKey::RecordingDate,
             Self::Year => ItemKey::Year,
             Self::Genre => ItemKey::Genre,
+            Self::ReplayGainTrackGain => ItemKey::ReplayGainTrackGain,
+            Self::ReplayGainTrackPeak => ItemKey::ReplayGainTrackPeak,
+            Self::ReplayGainAlbumGain => ItemKey::ReplayGainAlbumGain,
+            Self::ReplayGainAlbumPeak => ItemKey::ReplayGainAlbumPeak,
         }
     }
 
-    fn field(self) -> TagField {
+    /// The editor's field it belongs to; none for the items only Kanade
+    /// writes (ReplayGain).
+    fn field(self) -> Option<TagField> {
         match self {
-            Self::Title => TagField::Title,
-            Self::Artist => TagField::Artist,
-            Self::AlbumArtist => TagField::AlbumArtist,
-            Self::Album => TagField::Album,
-            Self::Track => TagField::Track,
-            Self::Disc => TagField::Disc,
-            Self::Date | Self::Year => TagField::Year,
-            Self::Genre => TagField::Genre,
+            Self::Title => Some(TagField::Title),
+            Self::Artist => Some(TagField::Artist),
+            Self::AlbumArtist => Some(TagField::AlbumArtist),
+            Self::Album => Some(TagField::Album),
+            Self::Track => Some(TagField::Track),
+            Self::Disc => Some(TagField::Disc),
+            Self::Date | Self::Year => Some(TagField::Year),
+            Self::Genre => Some(TagField::Genre),
+            Self::ReplayGainTrackGain
+            | Self::ReplayGainTrackPeak
+            | Self::ReplayGainAlbumGain
+            | Self::ReplayGainAlbumPeak => None,
         }
     }
 }
@@ -145,7 +161,7 @@ impl Values {
     }
 
     /// Only the items whose values differ from `tag`'s.
-    fn differing(mut self, tag: &Tag) -> Self {
+    pub(super) fn differing(mut self, tag: &Tag) -> Self {
         self.0.retain(|key, list| values(tag, *key) != *list);
         self
     }
@@ -159,8 +175,11 @@ impl Values {
     fn touched(&self) -> Vec<ItemKey> {
         self.0
             .keys()
-            .flat_map(|key| key.field().keys())
-            .map(|key| key.item())
+            .flat_map(|key| {
+                key.field()
+                    .map_or_else(|| vec![*key], |f| f.keys().to_vec())
+            })
+            .map(Key::item)
             .collect()
     }
 }
@@ -825,7 +844,17 @@ fn check(before: &TaggedFile, after: &TaggedFile, values: &Values) -> Result<(),
     }
     let mut expected = text_of(before);
     apply(&mut expected, values);
-    if shown(&expected) != shown(&text_of(after)) {
+    let read = text_of(after);
+    if shown(&expected) != shown(&read) {
+        return differs("the new values");
+    }
+    // What Kanade does not show (ReplayGain) reads back as written.
+    let exact = values
+        .0
+        .iter()
+        .filter(|(key, _)| key.field().is_none())
+        .all(|(key, list)| self::values(&read, *key) == *list);
+    if !exact {
         return differs("the new values");
     }
     Ok(())

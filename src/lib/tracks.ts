@@ -35,6 +35,9 @@ export type TrackRow = [
   bitDepth: number | null,
   codec: string | null,
   lossless: boolean | null,
+  // KAN-35: ReplayGain, in hundredths of a dB (-620 for -6.20 dB).
+  trackGain: number | null,
+  albumGain: number | null,
 ];
 
 type TrackStatus = "present" | "unreadable" | "missing";
@@ -77,6 +80,10 @@ export interface Track {
   codec: string | null;
   /** Kept without loss; null when unknown (WMA, a file not read yet). */
   lossless: boolean | null;
+  /** Its ReplayGain, in hundredths of a dB; null when its tags hold none (KAN-35). */
+  trackGain: number | null;
+  /** Its album's ReplayGain, in hundredths of a dB. */
+  albumGain: number | null;
 }
 
 const STATUSES: TrackStatus[] = ["present", "unreadable", "missing"];
@@ -111,6 +118,8 @@ export function fromRow(row: TrackRow): Track {
     bitDepth: row[25],
     codec: row[26],
     lossless: row[27],
+    trackGain: row[28],
+    albumGain: row[29],
   };
 }
 
@@ -174,6 +183,24 @@ function qualityRank(track: Track): number | null {
     : 1e9 + (track.bitrateKbps ?? 0) * 1e3 + rate / 1000;
 }
 
+const hundredths = new Intl.NumberFormat("fr-FR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** A ReplayGain (KAN-35), given in hundredths of a dB: « −6,20 dB », « +1,50 dB ». */
+export function formatGain(gain: number): string {
+  const sign = gain < 0 ? "−" : gain > 0 ? "+" : "";
+  return `${sign}${hundredths.format(Math.abs(gain) / 100)} dB`;
+}
+
+/** « −6,20 dB (album −5,80 dB) »; empty without ReplayGain. */
+function gainText(track: Track): string {
+  if (track.trackGain === null) return "";
+  const own = formatGain(track.trackGain);
+  return track.albumGain === null ? own : `${own} (album ${formatGain(track.albumGain)})`;
+}
+
 const shortDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" });
 
 export function formatDate(ms: number | null, timeZone?: string): string {
@@ -199,6 +226,7 @@ type ColumnId =
   | "format"
   | "bitrate"
   | "quality"
+  | "replayGain"
   | "size"
   | "added"
   | "modified"
@@ -286,6 +314,8 @@ export const COLUMNS: Column[] = [
     (t) => (t.bitrateKbps === null ? "" : `${t.bitrateKbps} kb/s`),
   ),
   column("quality", "Qualité", 210, "number", qualityRank, qualityText),
+  // KAN-35: hidden at first; the loudest tracks (the most taken down) first.
+  column("replayGain", "ReplayGain", 200, "number", (t) => t.trackGain, gainText),
   column(
     "size",
     "Taille",

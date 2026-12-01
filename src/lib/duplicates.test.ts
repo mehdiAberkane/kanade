@@ -47,6 +47,8 @@ function track(fields: Partial<Track> = {}): Track {
     bitDepth: 16,
     codec: null,
     lossless: true,
+    trackGain: null,
+    albumGain: null,
     ...fields,
   };
 }
