@@ -2068,6 +2068,12 @@ mod tests {
                 tracks: vec![deux, un],
             })
             .unwrap();
+        // A player this PC does not have stays behind.
+        service
+            .save_player_choice(&PlayerChoice::Program {
+                path: dir.path().join("lecteur.exe").display().to_string(),
+            })
+            .unwrap();
 
         let file = dir.path().join("sauvegarde.json");
         assert_eq!(export_backup(&first, &Answer(None), 0).unwrap(), None);
@@ -2100,6 +2106,7 @@ mod tests {
             (preview.libraries.added.len(), preview.tracks.at_scan),
             (1, 2)
         );
+        assert_eq!(preview.settings.refused, vec![backup::SettingId::Player]);
         let marks_only = Sections {
             marks: true,
             ..Sections::default()

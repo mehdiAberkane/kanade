@@ -808,7 +808,8 @@ fn a_player_not_found_on_this_pc_is_not_chosen() {
             ..Memory::default()
         })
         .unwrap();
-    let backup = source.backup("1", NOW).unwrap();
+    // Read back from its file, as an import does.
+    let backup = from_bytes(to_json(&source.backup("1", NOW).unwrap()).as_bytes()).unwrap();
     let too_broad = TooBroad::default();
 
     let mut index = Index::open_in_memory().unwrap();
@@ -974,4 +975,54 @@ fn names_compare_trimmed_without_case_and_durations_within_two_seconds() {
     assert!(!plain_path(r"D:\Musique\..\a.mp3"));
     assert!(!plain_path("D:/Musique/../a.mp3"));
     assert!(!plain_path(r"Musique\a.mp3"));
+}
+
+#[test]
+fn the_columns_of_the_list_and_the_albums_grid_come_with_the_settings() {
+    use crate::library::listing::{ColumnPref, SortPref};
+    let mut source = Index::open_in_memory().unwrap();
+    let track_view = TrackView {
+        columns: vec![ColumnPref {
+            id: "title".into(),
+            width: 320,
+            visible: true,
+        }],
+        sort: Some(SortPref {
+            column: "artist".into(),
+            descending: true,
+        }),
+    };
+    let album_view = AlbumView {
+        sort: SortPref {
+            column: "year".into(),
+            descending: false,
+        },
+        size: 200,
+    };
+    source.save_track_view(track_view.clone()).unwrap();
+    source.save_album_view(album_view.clone()).unwrap();
+    let backup = from_bytes(to_json(&source.backup("1", NOW).unwrap()).as_bytes()).unwrap();
+    assert_eq!(
+        (&backup.settings.track_view, &backup.settings.album_view),
+        (&Some(track_view.clone()), &Some(album_view.clone()))
+    );
+    let too_broad = TooBroad::default();
+
+    let mut index = Index::open_in_memory().unwrap();
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    for id in [SettingId::TrackView, SettingId::AlbumView] {
+        assert!(plan.preview.settings.replaced.contains(&id), "{id:?}");
+    }
+    index.apply_import(&plan, NOW).unwrap();
+    assert_eq!(index.track_view().unwrap(), Some(track_view));
+    assert_eq!(index.album_view().unwrap(), Some(album_view));
+
+    let again = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    for id in [SettingId::TrackView, SettingId::AlbumView] {
+        assert!(again.preview.settings.same.contains(&id), "{id:?}");
+    }
 }
