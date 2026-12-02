@@ -150,6 +150,17 @@ impl Index {
         Ok(changed)
     }
 
+    /// How many favourites the list shows (KAN-52): not the tracks their
+    /// library leaves out.
+    pub fn favorite_count(&self) -> rusqlite::Result<u64> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM tracks WHERE favorite <> 0 AND excluded_ms IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(n.try_into().unwrap_or(0))
+    }
+
     /// Every track with a favourite or a rating, as the exchange file
     /// describes it: the title shown (the file's name without a tag).
     pub fn marked_tracks(&self) -> rusqlite::Result<Vec<Mark>> {
@@ -253,6 +264,26 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn counts_the_favourites_the_list_shows() {
+        let (mut index, ids) = index_with(&[Some("Un"), Some("Deux"), Some("Trois")]);
+        assert_eq!(index.favorite_count().unwrap(), 0);
+        index.mark_tracks(&ids, Some(true), None).unwrap();
+        index.mark_tracks(&ids[..1], None, Some(4)).unwrap();
+        assert_eq!(index.favorite_count().unwrap(), 3);
+        index.mark_tracks(&ids[2..], Some(false), None).unwrap();
+        assert_eq!(index.favorite_count().unwrap(), 2);
+        // Left out by its library: not in the list, not counted.
+        index
+            .conn
+            .execute(
+                "UPDATE tracks SET excluded_ms = 1 WHERE id = ?1",
+                [ids[1].0],
+            )
+            .unwrap();
+        assert_eq!(index.favorite_count().unwrap(), 1);
     }
 
     #[test]

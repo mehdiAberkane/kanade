@@ -1171,6 +1171,12 @@ pub fn tracks_mark(
     libraries.get()?.mark(&ids, favorite, rating)
 }
 
+/// How many favourites the list has, for the entry of their page (KAN-52).
+#[tauri::command(async)]
+pub fn favorites_count(libraries: State<'_, Libraries>) -> Result<u64, LibraryError> {
+    libraries.get()?.favorite_count()
+}
+
 /// Saves the favourites and ratings in a file the user picks; none when
 /// the dialog is closed.
 #[tauri::command(async)]
@@ -3448,6 +3454,7 @@ mod tests {
                 tracks_without_folder_cover,
                 health_details,
                 tracks_mark,
+                favorites_count,
                 players_list,
                 player_set,
                 player_icon,
@@ -3643,6 +3650,10 @@ mod tests {
                 serde_json::json!({ "ids": [9999], "favorite": true, "rating": null })
             )
             .unwrap(),
+            0
+        );
+        assert_eq!(
+            invoke(&webview, "favorites_count", serde_json::json!({})).unwrap(),
             0
         );
         // KAN-43: what the library leaves out.
