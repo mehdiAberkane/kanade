@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { previewOf, sampleBackup } from "../dev/mockBackup";
+import {
+  anyTicked,
+  historyText,
+  importedText,
+  joinWords,
+  missingLines,
+  originText,
+  savedText,
+  sectionLines,
+  tracksText,
+  type BackupPreview,
+} from "./backup";
+
+const NONE = { libraries: false, settings: false, playlists: false, marks: false };
+
+/** A backup that changes nothing here. */
+function nothing(): BackupPreview {
+  return previewOf(NONE);
+}
+
+describe("the texts of a backup (KAN-42)", () => {
+  it("joins words as French does", () => {
+    expect(joinWords([])).toBe("");
+    expect(joinWords(["a"])).toBe("a");
+    expect(joinWords(["a", "b"])).toBe("a et b");
+    expect(joinWords(["a", "b", "c"])).toBe("a, b et c");
+  });
+
+  it("says what an export wrote", () => {
+    expect(savedText({ libraries: 1, playlists: 0, favorites: 1_200, ratings: 3 })).toBe(
+      "Sauvegarde enregistrée : 1 bibliothèque, 0 liste de lecture, 1 200 favoris et 3 notes, avec tes réglages.",
+    );
+  });
+
+  it("says when and by which Kanade a backup was written", () => {
+    expect(originText(sampleBackup(), "UTC")).toBe(
+      "Sauvegarde du 28 nov. 2026, 18:30, faite par Kanade 0.9.0.",
+    );
+    expect(originText({ ...sampleBackup(), exportedMs: 0, app: "" })).toBe("Sauvegarde.");
+  });
+
+  it("says what each part would add or replace", () => {
+    const all = sampleBackup();
+    expect(sectionLines(all, "settings")).toEqual([
+      "Remplacés : l'apparence, les colonnes de la liste des morceaux et le volume égalisé.",
+      "Déjà pareils : les réglages de la bibliothèque et des mises à jour, l'affichage des albums et le modèle de rangement.",
+      "Le lecteur de la sauvegarde n'est pas installé sur ce PC : celui d'ici reste.",
+      "12 signalements ignorés de la page Santé ajoutés.",
+    ]);
+    expect(sectionLines(all, "playlists")).toEqual([
+      "2 listes ajoutées : Road trip, Calme du dimanche.",
+      "1 liste remplacée par celle du même nom : Années 80.",
+      "1 dossier de listes créé.",
+    ]);
+    expect(sectionLines(all, "marks")).toEqual([
+      "38 favoris ajoutés (82 déjà là).",
+      "14 notes ajoutées, 3 notes remplacées et 28 déjà pareilles.",
+    ]);
+    for (const section of ["libraries", "settings", "playlists", "marks"] as const) {
+      expect(sectionLines(nothing(), section)).toEqual([]);
+    }
+  });
+
+  it("names a refused folder once, and a long list in part", () => {
+    const preview = nothing();
+    preview.libraries.refused = [
+      { root: "D:\\Musique", error: { code: "inside_library", name: "Tout" } },
+      { root: "E:\\", error: { code: "too_broad", root: "E:\\" } },
+    ];
+    preview.libraries.already = Array.from({ length: 25 }, (_, i) => `B${String(i)}`);
+    const lines = sectionLines(preview, "libraries");
+    expect(lines[0]).toMatch(/^Déjà là : B0, B1, .+, B19 et 5 autres$/);
+    expect(lines[1]).toMatch(/^Laissée : D:\\Musique\. /);
+    expect(lines[2]).toMatch(/^Laissée\. .*E:\\/);
+    expect(lines[2]).not.toContain("Laissée : E:");
+
+    preview.marks = { ...preview.marks, favoritesAlready: 2, ratingsSame: 1 };
+    expect(sectionLines(preview, "marks")).toEqual([
+      "0 favori ajouté (2 déjà là).",
+      "1 déjà pareille.",
+    ]);
+    preview.marks = { ...preview.marks, favorites: 2, favoritesAlready: 0, ratingsSame: 0 };
+    expect(sectionLines(preview, "marks")).toEqual(["2 favoris ajoutés."]);
+  });
+
+  it("says where the tracks land, and names the ones not found", () => {
+    const all = sampleBackup();
+    expect(tracksText(all)).toBe(
+      "Morceaux : 1 204 retrouvés à leur emplacement, 37 retrouvés par leurs tags et leur durée, " +
+        "18 retrouvés au prochain scan de leur bibliothèque et 4 introuvables.",
+    );
+    expect(tracksText(nothing())).toBeNull();
+    expect(missingLines(all)).toEqual([
+      "Blue in Green — Miles Davis",
+      "Naima — John Coltrane",
+      "Gnossienne n° 1 — Erik Satie",
+      "Interlude",
+    ]);
+    const many = missingLines({ ...all, tracks: { ...all.tracks, missing: 54 } });
+    expect(many[many.length - 1]).toBe("… et 50 autres");
+  });
+
+  it("keeps the history for the record", () => {
+    expect(historyText(sampleBackup())).toBe(
+      "L'historique (9 modifications de tags et 2 rangements) reste dans le fichier pour mémoire : il ne s'importe pas.",
+    );
+    const one = { ...sampleBackup(), history: { tags: 0, tidyings: 1 } };
+    expect(historyText(one)).toMatch(/^L'historique \(1 rangement\)/);
+    expect(historyText({ ...one, history: { tags: 0, tidyings: 0 } })).toBeNull();
+  });
+
+  it("says what an import did", () => {
+    expect(importedText(sampleBackup())).toBe(
+      "Sauvegarde importée : 1 bibliothèque, 3 réglages, 3 listes de lecture, 38 favoris et 17 notes. " +
+        "Les morceaux pas encore dans l'index arrivent avec le scan de leur bibliothèque.",
+    );
+    expect(importedText(nothing())).toBe("Rien à importer : tout était déjà là.");
+  });
+
+  it("imports only when a part is ticked", () => {
+    expect(anyTicked(NONE)).toBe(false);
+    expect(anyTicked({ ...NONE, marks: true })).toBe(true);
+  });
+});
