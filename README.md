@@ -26,6 +26,12 @@ dernier run de `main` :
 gh run download (gh run list -R mehdiAberkane/kanade -w CI -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId') -R mehdiAberkane/kanade -D "$env:TEMP\kanade-ci"
 ```
 
+La fenêtre rouvre où elle a été fermée : taille, place, écran, agrandie ou non. C'est
+retenu par ordinateur, hors de la base, dans `.window-state.json`
+(`%APPDATA%\fr.devsecopsforce.kanade`). Pour revenir à la taille de départ, supprimer
+ce fichier, Kanade fermé. Une fenêtre qui tomberait hors de vue, par exemple sur un
+écran débranché, revient au centre de l'écran principal.
+
 ## Tester
 
 ```bash
