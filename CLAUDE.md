@@ -354,6 +354,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la lecture continue fenêtre réduite. Formats lus : MP3, FLAC, MP4 (AAC, ALAC), Ogg
     Vorbis, WAV, AIFF (`audio::reads`). L'Opus, l'APE, le WavPack, le Musepack et le
     WMA sont laissés de côté ; s'il n'y a qu'eux, le lecteur de Windows les lit.
+  - Décodé en avance (KAN-65, `audio/ahead.rs`) : rodio tire le son sur le fil de la
+    carte son, qui n'en garde qu'environ 50 ms ; une lecture lente du disque y coupait
+    le son. Chaque morceau est donc lu et décodé par un fil à lui, 3 s avant d'être
+    entendu, et la carte son ne prend que ce qui est prêt. En retard, elle attend
+    500 ms au plus, puis prend du silence jusqu'au retour du son : rien n'est perdu,
+    et la pause ou le volume répondent pendant qu'un disque ne répond pas. Un seek est
+    fait par ce fil ; une panique du décodeur y termine le morceau.
   - `queue.rs` : la file par identifiant, aléatoire sans répétition avant d'avoir fait
     le tour, répéter (non, tout, un). `engine.rs` : la piste suivante est ajoutée à rodio
     5 s avant la fin de la courante, d'où l'enchaînement sans blanc ; un morceau
