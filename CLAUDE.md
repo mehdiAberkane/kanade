@@ -66,7 +66,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   `?mica=unsupported` (un Windows 10 ; ailleurs la page imite Mica par un dégradé), et la
   surveillance des dossiers : `?watch=live` (12 fichiers arrivent dans « Musique » toutes
   les 8 s), et les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
-  « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku). Dans
+  « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku), et
+  MusicBrainz : `?online=offline` (injoignable) ou `?online=none` (aucune édition ; trois
+  sinon, dont une de deux disques et une pirate avec la moitié des pistes). Dans
   Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
   PC et celle d'une version plus récente, refusée. Ils se
   combinent
@@ -160,8 +162,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Une image est bornée avant décodage, puis réencodée.
 - Politique de contenu (`tauri.conf.json`) : `script-src 'self'`, aucun accès réseau.
   - Une PR qui l'élargit dit pourquoi.
-  - Un accès réseau à venir (MusicBrainz, pochettes en ligne) passe par Rust, pas par
-    `connect-src`.
+  - Le réseau passe par Rust (`online.rs`, KAN-30), jamais par `connect-src` : HTTPS
+    seulement, vers les seuls hôtes de `HOSTS` (musicbrainz.org), chaque redirection
+    vérifiée (3 au plus), réponse bornée (4 Mo), délais, une requête par seconde,
+    User-Agent de Kanade avec l'adresse du dépôt (jamais une adresse personnelle).
+  - Un nouvel hôte (pochettes en ligne, KAN-69) s'ajoute à `HOSTS`, et la PR dit
+    pourquoi. Rien ne part sans un geste de l'utilisateur et un réglage activé.
 - Une seule fenêtre, `main`, qui reçoit toutes les commandes. **Une deuxième fenêtre**
   (mini-lecteur…) oblige à faire deux choses :
   - déclarer les commandes dans `build.rs` (`AppManifest::commands`) ;
@@ -631,6 +637,25 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - lofty garde ses options par fil : `configure_lofty` les pose sur chaque fil qui lit.
   - Outils de lot (numéroter, casse…) : KAN-53 ; historique et corrections depuis la
     Santé : KAN-54 ; pochette : KAN-33.
+- Tags trouvés en ligne (KAN-30, `online.rs`, `library/musicbrainz.rs`, `lookup.rs`,
+  `src/lib/online.ts`, `OnlineLookup.tsx`) : « Chercher les tags en ligne… » d'un album
+  ou du menu d'un morceau.
+  - Réglage `online_lookup` (Réglages › Recherche en ligne), désactivé par défaut : Rust
+    refuse la recherche tant qu'il l'est (`online_off`), et la fenêtre dit alors ce qui
+    part et à qui, avec « Activer et chercher ».
+  - MusicBrainz reçoit le titre de l'album et l'artiste les plus fréquents des morceaux,
+    ou l'identifiant de l'édition qu'ils portent déjà. Ses réponses sont des données :
+    bornées (40 éditions, 30 disques, 300 pistes), textes coupés comme un tag.
+  - Le réseau passe par le trait `Fetch` (`Web` pour de vrai, `FakeWeb` dans les tests) :
+    aucun test ne sort du PC ; ceux de `online.rs` parlent à un serveur local.
+  - Les éditions et leur comparaison restent côté Rust (`StagedLookup`) : l'interface
+    choisit une édition par son identifiant et des champs, jamais une valeur.
+  - Appariement (`lookup.rs`) : par numéro de disque et de piste, puis par titre
+    normalisé, à 15 s de durée près ; un fichier sans piste reste tel quel.
+  - Écrit par le chemin sûr de KAN-7 (`write_each`, un `Change` par fichier) : les champs
+    cochés de l'éditeur (pas le genre), avec les totaux, et toujours les six
+    identifiants MusicBrainz (`Key::MusicBrainz*`). « Annuler la dernière
+    modification » les retire. Pochettes en ligne : KAN-69.
 - Ranger les fichiers d'après leurs tags (KAN-29, `library/naming.rs`, `tidy.rs`,
   `tidy_changes.rs`, `tidy_journal.rs`, `src/lib/tidy.ts`, `TidyDialog.tsx`) : « Ranger
   le fichier… » du menu d'un morceau.
