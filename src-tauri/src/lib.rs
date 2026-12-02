@@ -125,6 +125,7 @@ pub fn run() {
                 cache.join("cache").join("cover-undo"),
             ));
             app.manage(commands::StagedCover::default());
+            app.manage(commands::StagedBackup::default());
             app.manage(commands::SendFolder::default());
             // The covers of tracks gone or changed, off the main thread.
             let handle = app.handle().clone();
@@ -190,6 +191,11 @@ pub fn run() {
             commands::tidy_cancel,
             commands::marks_export,
             commands::marks_import,
+            commands::backup_export,
+            commands::backup_open,
+            commands::backup_preview,
+            commands::backup_import,
+            commands::backup_close,
             commands::playlists_get,
             commands::playlists_edit,
             commands::playlist_export,
