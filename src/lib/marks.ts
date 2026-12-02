@@ -22,9 +22,16 @@ export function markArgs(ids: number[], change: MarkChange) {
 
 export type Marker = (ids: number[], change: MarkChange) => void;
 
+/** Said on the window once favourites or ratings were kept, from any page (KAN-52). */
+export const MARKS_CHANGED = "kanade-marks-changed";
+
+export function announceMarks() {
+  window.dispatchEvent(new Event(MARKS_CHANGED));
+}
+
 /** Without the music's page (a list on its own): straight to the Rust side. */
 export const MarksContext = createContext<Marker>((ids, change) => {
-  invoke("tracks_mark", markArgs(ids, change)).catch(() => undefined);
+  invoke("tracks_mark", markArgs(ids, change)).then(announceMarks, () => undefined);
 });
 
 export function useMarks(): Marker {
@@ -133,6 +140,7 @@ export async function importMarks(): Promise<string | null> {
   const found = findMarks(rows.map(fromRow), marks);
   if (found.favorites.length > 0) {
     await invoke("tracks_mark", markArgs(found.favorites, { favorite: true }));
+    announceMarks();
   }
   for (const [rating, ids] of found.ratings) {
     await invoke("tracks_mark", markArgs(ids, { rating }));

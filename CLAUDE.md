@@ -407,6 +407,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - une colonne d'une nouvelle version se place après celle qu'elle suit par défaut
     (`completeView`) ;
   - lire et écrire les notes dans les fichiers : KAN-49, avec KAN-7.
+- Page Favoris (KAN-52, `FavoritesPage.tsx`) : les favoris de toutes les bibliothèques,
+  dans la liste de la Musique (mêmes colonnes et tri, `useTrackView`), avec sa recherche
+  dans la barre du haut. Mesuré sur 50 000 morceaux dont 5 000 favoris : la liste en
+  3 ms, le tri par titre en 12 ms.
+  - Un cœur retiré sur la page garde sa ligne jusqu'à ce qu'on la quitte (`Kept` :
+    chaque nouvelle liste ajoute ses favoris, aucun n'en sort).
+  - Le nombre à côté de l'entrée vient de `favorites_count` (les favoris que la liste
+    montre : pas ceux des exclusions), relu par `useFavoriteCount` à
+    `libraries-changed`, `library-updated` et à `MARKS_CHANGED`. Ce dernier, un
+    évènement de la fenêtre, est dit après chaque `tracks_mark` réussi
+    (`announceMarks`) : tout nouvel appel à `tracks_mark` l'annonce aussi.
 - Listes de lecture (KAN-31, `library/playlists.rs`, `m3u.rs`, `ongaku.rs`,
   `src/lib/playlists.ts`, page « Listes ») :
   - une liste tient ses morceaux par identifiant, dans l'ordre, chacun une fois

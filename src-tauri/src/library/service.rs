@@ -538,6 +538,10 @@ impl LibraryService {
         Ok(self.index().mark_tracks(ids, favorite, rating)?)
     }
 
+    pub fn favorite_count(&self) -> Result<u64, LibraryError> {
+        Ok(self.index().favorite_count()?)
+    }
+
     /// Writes the favourites and ratings to `to`, in the exchange file.
     pub fn export_marks(&self, to: &Path) -> Result<usize, LibraryError> {
         let marked = self.index().marked_tracks()?;

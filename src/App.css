@@ -3623,6 +3623,24 @@ fieldset.settings-section legend + * {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* The favourites (KAN-52): their heading, then the list down to the bottom. */
+.favorites-page {
+  height: 100%;
+}
+
+/* The number of favourites, beside their page's name. */
+.nav-count {
+  margin-left: 0.4rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.pages-nav .nav-count {
+  margin-left: auto;
+}
+
 .app-library .tracks-main {
   padding: 1rem 1.25rem 0.75rem;
 }

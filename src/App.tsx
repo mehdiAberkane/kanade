@@ -6,6 +6,7 @@ import { DatabaseBanner } from "./components/DatabaseBanner";
 import { NowPlaying } from "./components/NowPlaying";
 import { DropZone } from "./components/DropZone";
 import { DuplicatesPage } from "./components/DuplicatesPage";
+import { FavoritesPage } from "./components/FavoritesPage";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { HealthPage } from "./components/HealthPage";
 import { Icon, type IconName } from "./components/Icon";
@@ -30,17 +31,20 @@ import {
   type Navigation,
   type Page,
 } from "./lib/navigation";
+import { formatNumber } from "./lib/libraries";
 import { statusLine } from "./lib/updater";
 import { useLibraryLayout } from "./lib/useAppearance";
 import { LoudnessContext, useLoudness } from "./lib/useLoudness";
 import { LyricsContext, useLyricsState } from "./lib/useLyrics";
 import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
+import { useFavoriteCount } from "./lib/useTracks";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
 import "./App.css";
 
 /** The pages, in the order of the bar or of the column. */
 const PAGES: { page: Page; label: string; icon: IconName }[] = [
   { page: "tracks", label: "Musique", icon: "music" },
+  { page: "favorites", label: "Favoris", icon: "heart" },
   { page: "playlists", label: "Listes", icon: "playlists" },
   { page: "libraries", label: "Bibliothèques", icon: "libraries" },
   { page: "health", label: "Santé", icon: "health" },
@@ -91,6 +95,8 @@ function Frame() {
   const loudness = useLoudness();
   /** The lyrics panel, opened from the player or a track's menu (KAN-37). */
   const lyrics = useLyricsState();
+  /** The number beside « Favoris » (KAN-52). */
+  const favorites = useFavoriteCount();
 
   const navigation = useMemo<Navigation>(
     () => ({
@@ -171,6 +177,7 @@ function Frame() {
       current={page}
       page={p.page}
       icon={libraryLayout ? p.icon : undefined}
+      count={p.page === "favorites" ? favorites : null}
       onSelect={(next) => {
         go({ page: next });
       }}
@@ -182,6 +189,7 @@ function Frame() {
   const main = (
     <main>
       {page === "tracks" && <TracksPage />}
+      {page === "favorites" && <FavoritesPage />}
       {page === "playlists" && <PlaylistsPage />}
       {page === "libraries" && <LibrariesPage />}
       {page === "health" && (
@@ -248,8 +256,8 @@ function Frame() {
                       >
                         <Icon name="home" size={22} />
                       </button>
-                      {/* On the music's page, its search field comes here. */}
-                      {page === "tracks" ? (
+                      {/* On the music's page or the favourites', its search field comes here. */}
+                      {page === "tracks" || page === "favorites" ? (
                         <div ref={setSearchSlot} className="top-search" />
                       ) : (
                         <button
@@ -355,10 +363,13 @@ function NavButton(props: {
   current: Page;
   page: Page;
   icon?: IconName;
+  /** A number said beside the name: the favourites'. Not shown at 0. */
+  count?: number | null;
   onSelect: (page: Page) => void;
   children: string;
 }) {
   const active = props.current === props.page;
+  const count = props.count ?? 0;
   return (
     <button
       className={`nav-btn${active ? " active" : ""}`}
@@ -369,6 +380,7 @@ function NavButton(props: {
     >
       {props.icon && <Icon name={props.icon} />}
       {props.icon ? <span>{props.children}</span> : props.children}
+      {count > 0 && <span className="nav-count">{formatNumber(count)}</span>}
     </button>
   );
 }

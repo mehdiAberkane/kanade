@@ -562,6 +562,8 @@ export function createMockLibraries({
         return listed();
       case "tracks_mark":
         return mark(args as MarkArgs);
+      case "favorites_count":
+        return listed().filter((row) => row[21]).length;
       case "track_exclude_folder": {
         const row = rowById(idOf(args));
         const entry = entries.find((e) => e.view.id === row?.[1]);
