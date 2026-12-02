@@ -81,6 +81,7 @@ function fake(rows: TrackRow[]) {
   );
   mockIPC(() => null, { shouldMockEvents: true });
   return {
+    tidy,
     call: (cmd: string, args?: Record<string, unknown>) => tidy.handle(cmd, args),
     preview: (ids: number[], template: string) =>
       tidy.handle("tidy_preview", { ids, template }) as TidyPreview,
@@ -231,6 +232,27 @@ describe("Fake tidying", () => {
     expect(call("tidy_state")).toMatchObject({ last: null });
     await expect(call("tidy_undo")).rejects.toEqual({ code: "nothing_to_tidy_back" });
     unlisten();
+  });
+
+  it("says the files the last tidying's template would move, none before one (KAN-47)", async () => {
+    const rows = [
+      row(1, String.raw`\Kind of Blue\So What.flac`),
+      row(2, String.raw`\Rip\b.flac`, { track: 2, title: "B", disc: 2 }),
+      row(3, String.raw`\Rip\c.flac`, { status: 2 }),
+      row(4, String.raw`\Rip\d.flac`, { library: 9 }),
+      // Already where the template puts it.
+      row(5, String.raw`\Kind of Blue\03 C.flac`, { track: 3, title: "C" }),
+    ];
+    const { call, tidy } = fake(rows);
+    expect([tidy.chosenTemplate(), tidy.misnamed(rows)]).toEqual([null, []]);
+    const template = "{album}\\{piste} {titre}";
+    await call("tidy_apply", { ids: [3], template });
+    expect(tidy.chosenTemplate()).toBe(template);
+    // Of two discs: its number says the disc. Gone, or of no library: left.
+    expect(tidy.misnamed(rows)).toEqual([
+      [1, String.raw`Kind of Blue\01 So What.flac`],
+      [2, String.raw`Kind of Blue\2-02 B.flac`],
+    ]);
   });
 
   it("reports the files left, one tidying at a time, and stops when asked", async () => {

@@ -216,6 +216,7 @@ pub fn run() {
             commands::health_ignored_get,
             commands::health_ignored_set,
             commands::tracks_without_folder_cover,
+            commands::health_details,
             commands::appearance_get,
             commands::appearance_set,
             commands::background_get,

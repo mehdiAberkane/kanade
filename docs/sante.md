@@ -10,7 +10,9 @@ deux apps disent la même chose de la même collection. Le code est dans
 - **Lecture seule** : l'écran montre, explique et propose ; il ne modifie aucun fichier.
   La correction passera par l'édition des tags (KAN-7).
 - **Rien n'est relu** : tout vient de l'index, sauf la présence d'une image de pochette
-  dans un dossier, que seul le disque connaît (Rust, `tracks_without_folder_cover`).
+  dans un dossier, que seul le disque connaît (Rust, `tracks_without_folder_cover`). Ce
+  que la liste n'a pas (la pochette des tags, les blocs de tags, l'extension, le total de
+  pistes, les noms selon le modèle) vient aussi de l'index, par `health_details` (KAN-47).
 - **Morceaux pris en compte** : ceux présents. Un fichier disparu n'est jamais signalé ;
   un illisible n'est signalé qu'en « Fichiers illisibles ».
 - **Même nom** : deux textes sont le même nom quand ils sont égaux sans casse, sans
@@ -41,11 +43,31 @@ deux apps disent la même chose de la même collection. Le code est dans
 | À corriger | Genres en chiffres | Un genre fait d'un numéro, avec ou sans parenthèses : « (17) », « 17 ». Le nom proposé vient de la table d'ID3v1 et de Winamp (192 genres, de 0 « Blues » à 191 « Psybient ») ; au-delà, « un numéro inconnu ». |
 | À corriger | Genres écrits de plusieurs façons | Le même genre écrit de plusieurs façons (les genres en chiffres à part). |
 | À corriger | Albums sans pochette | Aucune piste de l'album n'a d'image dans ses tags, et son dossier n'a pas de `cover`, `folder`, `front` ou `albumart` en `.jpg`, `.jpeg`, `.png` ou `.webp`. |
+| À corriger | Pochettes différentes dans un album | Les pistes de l'album qui ont une image dans leurs tags n'ont pas toutes la même (voir « Pochettes »). Fautives : celles dont l'image n'est pas la plus fréquente. |
+| À corriger | Extension trompeuse | Le contenu du fichier n'est pas le format que dit son extension (un FLAC nommé `.mp3`). |
+| À corriger | Tags ID3v1 seulement | Le seul bloc de tags du fichier est un ID3v1. |
+| À corriger | Blocs de tags qui se contredisent | Deux blocs de tags du fichier donnent un titre, un artiste, un album, une année ou un numéro différents, à la casse et aux espaces près ; un ID3v1, qui garde 30 caractères, s'accorde avec une valeur plus longue qu'il commence. |
+| À corriger | Caractères cassés | Un titre, un artiste, un artiste de l'album, un album, un genre ou un compositeur qui, écrit en octets Windows-1252 puis lu en UTF-8, donne un autre texte (de l'UTF-8 lu comme du Windows-1252 : « Ã© » pour « é ») ; cette lecture est proposée. Ou un caractère de remplacement « � ». |
 | À voir | Formats mélangés dans un album | Plusieurs formats dans un album. |
+| À voir | Total de pistes différent | Sur un disque d'un album, le total de pistes que donnent les tags (le plus fréquent) n'est pas le nombre de ses fichiers présents ou illisibles. |
 | À voir | Débit bas | MP3, MP4 ou AAC sous 128 kb/s, Ogg Vorbis sous 112, Opus sous 64. Les formats sans perte ne sont pas concernés. |
+| À voir | Version avec perte en trop | Un morceau avec perte dont un doublon probable (règle 3 des doublons) est sans perte. |
 | À voir | Sans année | Dans un album, sans année. |
 | À voir | Sans genre | Pas de genre, ou seulement des espaces. |
 | À voir | Genres très rares | Parmi au moins 200 morceaux avec un genre : un genre porté par un ou deux morceaux, qui n'est ni un numéro ni une autre écriture d'un genre plus fréquent. |
+| À voir | Pochettes trop petites | Une image des tags de moins de 300 px sur son petit côté. |
+| À voir | Pochettes trop lourdes | Une image des tags de plus de 1 Mo (1 048 576 octets). |
+| À voir | Pochettes non carrées | Une image des tags dont les côtés diffèrent de plus de 2 % du plus grand. |
+| À voir | Noms qui ne suivent pas le modèle | Le chemin que donnerait « Ranger le fichier… » avec le modèle du dernier rangement n'est pas celui du fichier (la casse compte, comme pour le rangement). Avant un premier rangement, rien n'est signalé. |
+
+## Pochettes
+
+L'image regardée est celle que Kanade montre : dans les tags, la couverture avant, sinon
+la première image. Sa taille vient de l'en-tête de l'image ; une taille qui ne se lit pas
+n'est ni petite ni non carrée. Deux images sont les mêmes quand leurs octets ont la même
+empreinte (FNV-1a). Les contrôles de pochettes se font album par album ; les morceaux
+sans album ne sont pas regroupés. Ces contrôles ne baissent pas le score, sauf des
+pochettes différentes dans un album.
 
 ## Score
 

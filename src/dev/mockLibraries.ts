@@ -21,6 +21,7 @@ import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
+import { mockHealthDetails } from "./mockHealth";
 import { mockLyrics } from "./mockLyrics";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
 import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
@@ -610,6 +611,10 @@ export function createMockLibraries({
       case "track_cover": {
         const row = rowById(idOf(args));
         return row ? coverOf(row) : refuse({ code: "track_not_found" });
+      }
+      case "health_details": {
+        const rows = listed();
+        return mockHealthDetails(rows, tidy.chosenTemplate(), tidy.misnamed(rows));
       }
       case "track_lyrics": {
         const row = rowById(idOf(args));

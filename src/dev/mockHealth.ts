@@ -1,0 +1,77 @@
+// The fake health_details (KAN-47): what the index would keep of the fake
+// tracks beyond their rows. Album by album, from a hash of the album, now
+// and then: a cover too small, too heavy or not square, one track with
+// another picture, a track total that is not the files'; track by track, a
+// file with ID3v1 tags only, blocks of tags that disagree, an extension
+// that lies.
+import {
+  EXTENSION_MISMATCH,
+  ONLY_ID3V1,
+  TAGS_DISAGREE,
+  type DetailRow,
+  type HealthDetails,
+} from "../lib/healthDetails";
+import type { TrackRow } from "../lib/tracks";
+
+/** A number from a text, the same each time (FNV-1a, 32 bits). */
+function hashOf(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+const hex = (n: number) => n.toString(16).padStart(16, "0");
+
+/** The details of `rows`, the template of the last tidying, and the files it would move. */
+export function mockHealthDetails(
+  rows: TrackRow[],
+  template: string | null,
+  misnamed: [number, string][],
+): HealthDetails {
+  // Without case, as Kanade groups the albums.
+  const albumOf = (r: TrackRow) =>
+    r[8] ? `${r[7] ?? r[6] ?? ""}|${r[8]}|${String(r[11])}`.toLowerCase() : null;
+  const lengths = new Map<string, number>();
+  for (const r of rows) {
+    const album = albumOf(r);
+    if (album) lengths.set(album, (lengths.get(album) ?? 0) + 1);
+  }
+  const tracks: DetailRow[] = [];
+  for (const r of rows) {
+    if (r[2] !== 0) continue;
+    const id = r[0];
+    const album = albumOf(r);
+    const seed = hashOf(album ?? String(id));
+    let cover: [number, number, number, string] | null = null;
+    if (r[19]) {
+      const kind = seed % 29;
+      const side = kind === 0 ? 240 : kind === 1 ? 1600 : 600;
+      const width = kind === 2 ? 800 : side;
+      const bytes = kind === 1 ? 1_850_000 : 45_000 + (seed % 120_000);
+      // Now and then one track of an album with another picture.
+      const other = kind === 3 && id % 4 === 0;
+      cover = [width, side, bytes, hex(other ? seed + 1 : seed)];
+    }
+    let flags = 0;
+    if (r[13] === "MP3" && id % 389 === 0) flags |= ONLY_ID3V1;
+    if (id % 433 === 0) flags |= TAGS_DISAGREE;
+    if (id % 1009 === 0) flags |= EXTENSION_MISMATCH;
+    // Most albums announce their own length; some, two tracks more.
+    const length = album ? lengths.get(album) : undefined;
+    const total = length === undefined ? null : seed % 17 === 0 ? length + 2 : length;
+    if (!cover && flags === 0 && total === null) continue;
+    tracks.push([
+      id,
+      cover?.[0] ?? null,
+      cover?.[1] ?? null,
+      cover?.[2] ?? null,
+      cover?.[3] ?? null,
+      flags,
+      total,
+    ]);
+  }
+  return { tracks, template, misnamed };
+}

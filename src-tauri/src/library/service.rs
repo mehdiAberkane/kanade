@@ -18,6 +18,7 @@ use super::appearance::Appearance;
 use super::covers::{self, CoverSize};
 use super::exclusions::{self, Exclusions};
 use super::file_job::FileJob;
+use super::health::HealthDetails;
 use super::index::{Index, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId, Settings, TooBroad};
 use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
@@ -643,6 +644,11 @@ impl LibraryService {
     /// Of these tracks, those present whose folder holds no cover image
     /// (KAN-28): the interface asks for one track per album without a
     /// picture in its tags. The disk is read off the database's lock.
+    /// What the health checks of KAN-47 need beyond the list's rows.
+    pub fn health_details(&self) -> Result<HealthDetails, LibraryError> {
+        self.index().health_details()
+    }
+
     pub fn without_folder_cover(&self, ids: &[TrackId]) -> Result<Vec<TrackId>, LibraryError> {
         let sources: Vec<_> = {
             let index = self.index();

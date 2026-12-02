@@ -8,6 +8,7 @@ import {
   ID3V1_GENRES,
   ignoredKey,
   looseKey,
+  repairedText,
   score,
   shown,
   type CheckId,
@@ -119,6 +120,70 @@ describe("track by track", () => {
     const health = check([...low, ...fine]);
     expect(ids(health, "low-bitrate")).toEqual(low.map((t) => t.id));
     expect(issues(health, "low-bitrate")[0].detail).toBe("MP3 à 96 kb/s");
+  });
+});
+
+describe("text and copies (KAN-47)", () => {
+  it("repairs text read with the wrong encoding, and leaves right text alone", () => {
+    expect(repairedText("Ã‰dith Piaf")).toBe("Édith Piaf");
+    expect(repairedText("LÃ©a")).toBe("Léa");
+    expect(repairedText("Donâ€™t Stop")).toBe("Don’t Stop");
+    expect(repairedText("BjÃ¶rk")).toBe("Björk");
+    expect(repairedText("Ã¿")).toBe("ÿ");
+    // Right text: ASCII, accents, characters Windows-1252 has no byte for,
+    // even beside what looks broken.
+    for (const right of [
+      "So What",
+      "Café",
+      "ÉTÉ",
+      "Sigur Rós",
+      "夜に駆ける",
+      "Ça été là",
+      "Ã© 夜",
+      "Ã© 🎵",
+      // Looks broken, but its bytes are no UTF-8: nothing to propose.
+      "Ã© Ã",
+    ]) {
+      expect(repairedText(right), right).toBeNull();
+    }
+  });
+
+  it("finds broken characters in the tags of present tracks, field by field", () => {
+    const broken = track({ artist: "Ã‰dith Piaf", album: "La vie en rose" });
+    const replaced = track({ title: "Caf\uFFFD noir" });
+    const both = track({ genre: "VariÃ©tÃ©", composer: "LÃ©o FerrÃ©" });
+    const gone = track({ artist: "Ã‰dith Piaf", status: "missing" });
+    // A file named that way: no title tag, nothing to say of its name.
+    const untitled = track({ title: "Ã‰dith", untitled: true });
+    const health = check([broken, replaced, both, gone, untitled, track()]);
+    expect(issues(health, "broken-text").map((i) => [i.key, i.detail])).toEqual([
+      [`track:${String(broken.id)}`, "Artiste « Ã‰dith Piaf » → « Édith Piaf »"],
+      [`track:${String(replaced.id)}`, "Titre « Caf\uFFFD noir »"],
+      [
+        `track:${String(both.id)}`,
+        "Genre « VariÃ©tÃ© » → « Variété » ; Compositeur « LÃ©o FerrÃ© » → « Léo Ferré »",
+      ],
+    ]);
+    expect(issues(health, "broken-text")[0].faulty).toEqual([broken.id]);
+  });
+
+  it("finds the lossy tracks that have a lossless version too", () => {
+    const flac = track({ title: "So What", artist: "Miles Davis", format: "FLAC", lossless: true });
+    const mp3 = track({
+      title: "So What",
+      artist: "Miles Davis",
+      format: "MP3",
+      lossless: false,
+      durationMs: 201_000,
+    });
+    // Both lossy: nothing to say; nor of a lossless pair.
+    const a = track({ title: "Blue", artist: "Joni", format: "MP3", lossless: false });
+    const b = track({ title: "Blue", artist: "Joni", format: "MP4", lossless: false });
+    const health = check([flac, mp3, a, b]);
+    const found = issues(health, "lossy-copy");
+    expect(found.map((i) => i.trackIds)).toEqual([[mp3.id, flac.id]]);
+    expect(found[0].detail).toBe(`Aussi en FLAC : ${flac.path}`);
+    expect(found[0].faulty).toEqual([]);
   });
 });
 
