@@ -181,6 +181,7 @@ pub fn run() {
             commands::tracks_mark,
             commands::favorites_count,
             commands::tags_write,
+            commands::tags_write_ratings,
             commands::tags_undo,
             commands::tags_cancel,
             commands::tags_last_change,

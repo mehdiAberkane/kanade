@@ -37,12 +37,12 @@ use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OpusFile, SpeexFile, VorbisFile};
 use lofty::prelude::*;
-use lofty::probe::Probe;
 use lofty::tag::{ItemValue, Tag, TagItem, TagType};
 use lofty::wavpack::WavPackFile;
 use serde::{Deserialize, Serialize};
 
 use super::paths;
+use super::rating::{self, Rated};
 use super::scan::LibraryError;
 use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_TAG_CHARS, Track};
 
@@ -103,6 +103,9 @@ pub enum Key {
     ReplayGainTrackPeak,
     ReplayGainAlbumGain,
     ReplayGainAlbumPeak,
+    /// The rating (KAN-49), in stars: « 4 », none to remove it. Written in
+    /// each block in its own scale (rating.rs), never by the editor.
+    Rating,
 }
 
 impl Key {
@@ -121,11 +124,14 @@ impl Key {
             Self::ReplayGainTrackPeak => ItemKey::ReplayGainTrackPeak,
             Self::ReplayGainAlbumGain => ItemKey::ReplayGainAlbumGain,
             Self::ReplayGainAlbumPeak => ItemKey::ReplayGainAlbumPeak,
+            // Only in the generic view `text_of` makes: never written by
+            // lofty (`apply`).
+            Self::Rating => ItemKey::Popularimeter,
         }
     }
 
     /// The editor's field it belongs to; none for the items only Kanade
-    /// writes (ReplayGain).
+    /// writes (ReplayGain, the rating).
     fn field(self) -> Option<TagField> {
         match self {
             Self::Title => Some(TagField::Title),
@@ -139,7 +145,8 @@ impl Key {
             Self::ReplayGainTrackGain
             | Self::ReplayGainTrackPeak
             | Self::ReplayGainAlbumGain
-            | Self::ReplayGainAlbumPeak => None,
+            | Self::ReplayGainAlbumPeak
+            | Self::Rating => None,
         }
     }
 }
@@ -168,6 +175,14 @@ impl Values {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// What to do with the ratings of each block: left as they are when
+    /// these values do not touch the rating.
+    fn rating(&self) -> rating::Write {
+        self.0
+            .get(&Key::Rating)
+            .map(|list| list.first().and_then(|stars| stars.parse().ok()))
     }
 
     /// The items of every field these values touch: the ones the check of
@@ -350,7 +365,7 @@ pub(super) trait Rewrite {
     /// What is written, decided from the tags the file holds.
     type Plan;
     /// `None` when the file already is as asked: it is left alone.
-    fn plan(&self, before: &TaggedFile) -> Result<Option<Self::Plan>, Refusal>;
+    fn plan(&self, before: &Tagged) -> Result<Option<Self::Plan>, Refusal>;
     fn edit(
         &self,
         io: &mut fs::File,
@@ -359,12 +374,14 @@ pub(super) trait Rewrite {
         plan: &Self::Plan,
     ) -> Result<(), Refusal>;
     /// The copy is the file as planned, and nothing else changed.
-    fn check(
-        &self,
-        before: &TaggedFile,
-        after: &TaggedFile,
-        plan: &Self::Plan,
-    ) -> Result<(), Refusal>;
+    fn check(&self, before: &Tagged, after: &Tagged, plan: &Self::Plan) -> Result<(), Refusal>;
+}
+
+/// A file as lofty reads it, and its rating, which lofty's generic view
+/// does not read as the players do (rating.rs).
+pub(super) struct Tagged {
+    pub(super) file: TaggedFile,
+    pub(super) stars: Option<u8>,
 }
 
 /// The values of a `Change`: those found before and those written.
@@ -373,7 +390,7 @@ struct TagRewrite<'a, C>(&'a C);
 impl<C: Change> Rewrite for TagRewrite<'_, C> {
     type Plan = (Values, Values);
 
-    fn plan(&self, before: &TaggedFile) -> Result<Option<Self::Plan>, Refusal> {
+    fn plan(&self, before: &Tagged) -> Result<Option<Self::Plan>, Refusal> {
         let current = text_of(before);
         let values = self.0.values(&current)?;
         if values.is_empty() {
@@ -395,8 +412,8 @@ impl<C: Change> Rewrite for TagRewrite<'_, C> {
 
     fn check(
         &self,
-        before: &TaggedFile,
-        after: &TaggedFile,
+        before: &Tagged,
+        after: &Tagged,
         (_, values): &Self::Plan,
     ) -> Result<(), Refusal> {
         check(before, after, values)
@@ -470,7 +487,7 @@ fn write_copy<R: Rewrite>(
     metadata: &fs::Metadata,
     (file_type, mode): (FileType, ParsingMode),
     (rewrite, plan): (&R, &R::Plan),
-    before: &TaggedFile,
+    before: &Tagged,
 ) -> Result<(), Refusal> {
     fs::copy(original, temp).map_err(|e| in_use_or_failed(&e))?;
     {
@@ -514,14 +531,14 @@ fn write_options() -> WriteOptions {
 /// The size of an ID3v1 block, always last in its file.
 const ID3V1_SIZE: u64 = 128;
 
-/// Reads the whole file as lofty's generic view, strictly, with the mode the
-/// file is to be read in to write it.
+/// Reads the whole file as lofty's generic view and its rating, strictly,
+/// with the mode the file is to be read in to write it.
 ///
 /// One exception: an ID3v1 block whose year is empty (lofty itself writes
 /// it as zeros) or not a year. There is nothing to lose in it, so the rest
 /// of the file is checked strictly without it, then the whole file read
 /// leniently, which gives the same blocks with no year in the ID3v1.
-fn read_tagged(path: &Path, file_type: FileType) -> Result<(TaggedFile, ParsingMode), Refusal> {
+fn read_tagged(path: &Path, file_type: FileType) -> Result<(Tagged, ParsingMode), Refusal> {
     match probe(path, file_type, None, ParsingMode::Strict)? {
         Ok(tagged) => Ok((tagged, ParsingMode::Strict)),
         Err(error) if !in_id3v1(&error) => Err(unreadable(&error)),
@@ -547,21 +564,22 @@ fn probe(
     file_type: FileType,
     len: Option<u64>,
     mode: ParsingMode,
-) -> Result<Result<TaggedFile, lofty::error::FileParseError>, Refusal> {
+) -> Result<Result<Tagged, lofty::error::FileParseError>, Refusal> {
     let file = fs::File::open(path).map_err(|e| in_use_or_failed(&e))?;
     let len = match len {
         Some(len) => len,
         None => file.metadata().map_err(|e| failed(&e))?.len(),
     };
-    let reader = Cut {
+    let mut reader = Cut {
         inner: io::BufReader::new(file),
         len,
         pos: 0,
     };
     lofty_safely(|| {
-        Probe::with_file_type(reader, file_type)
-            .options(parse_options(mode))
-            .read()
+        track::read_typed(&mut reader, file_type, parse_options(mode)).map(|typed| Tagged {
+            file: typed.file,
+            stars: typed.stars,
+        })
     })
 }
 
@@ -624,10 +642,10 @@ macro_rules! edit_file {
         let first = f
             .$remove()
             .unwrap_or_else(|| seed($tag_type, [$(f.$seed().map(to_tag)),*]).into());
-        f.$set(edited(first, $values));
+        f.$set(edited(first, $values, true));
         $(
             if let Some(tag) = f.$remove_other() {
-                f.$set_other(edited(tag, $values));
+                f.$set_other(edited(tag, $values, false));
             }
         )*
         save(&f, $io)
@@ -639,7 +657,7 @@ macro_rules! edit_ogg {
     ($file:ty, $io:ident, $mode:ident, $values:ident) => {{
         let mut f = <$file>::read_from($io, parse_options($mode)).map_err(|e| unreadable(&e))?;
         let tag = f.remove_vorbis_comments();
-        f.set_vorbis_comments(edited(tag, $values));
+        f.set_vorbis_comments(edited(tag, $values, true));
         save(&f, $io)
     }};
 }
@@ -704,9 +722,10 @@ pub(super) fn seed<const N: usize>(tag_type: TagType, others: [Option<Tag>; N]) 
 
 /// `items` as a block of `tag_type`, without the ones it cannot hold. The
 /// year of an ID3v1 block becomes a date, where the other blocks keep it.
+/// Not the ratings, which lofty reads its own way (rating.rs).
 fn retyped<'a>(tag_type: TagType, items: impl Iterator<Item = &'a TagItem>) -> Tag {
     let mut tag = Tag::new(tag_type);
-    for item in items {
+    for item in items.filter(|i| i.key() != ItemKey::Popularimeter) {
         if !tag.push(item.clone()) && item.key() == ItemKey::Year {
             tag.push(TagItem::new(ItemKey::RecordingDate, item.value().clone()));
         }
@@ -714,29 +733,35 @@ fn retyped<'a>(tag_type: TagType, items: impl Iterator<Item = &'a TagItem>) -> T
     tag
 }
 
-/// A block of tags with values written in.
+/// A block of tags with values written in; the `main` one (the block the
+/// format reads first) gets a rating when it has none.
 trait Edit: Sized {
-    fn edited(self, values: &Values) -> Self;
+    fn edited(self, values: &Values, main: bool) -> Self;
 }
 
 /// `tag` with `values` written in: lofty keeps aside what a generic `Tag`
-/// cannot hold, and puts it back.
-fn split_edited<T>(tag: T, values: &Values) -> T
+/// cannot hold, and puts it back. The ratings are kept aside by Kanade,
+/// since lofty would round them or drop them (rating.rs), and put back as
+/// they were or with the stars written.
+fn split_edited<T>(mut tag: T, values: &Values, main: bool) -> T
 where
-    T: SplitTag,
+    T: SplitTag + Rated,
     T::Remainder: MergeTag<Merged = T>,
 {
+    let ratings = tag.take();
     let (rest, mut generic) = tag.split_tag();
     apply(&mut generic, values);
-    rest.merge_tag(generic)
+    let mut edited = rest.merge_tag(generic);
+    edited.put_back(ratings, values.rating(), main);
+    edited
 }
 
 macro_rules! split_edit {
     ($($tag:ty),*) => {
         $(
             impl Edit for $tag {
-                fn edited(self, values: &Values) -> Self {
-                    split_edited(self, values)
+                fn edited(self, values: &Values, main: bool) -> Self {
+                    split_edited(self, values, main)
                 }
             }
         )*
@@ -755,10 +780,10 @@ split_edit!(
 /// lofty turns an ENCODER field into the vendor string of Vorbis comments,
 /// and the vendor string is lost: both are kept aside here.
 impl Edit for VorbisComments {
-    fn edited(mut self, values: &Values) -> Self {
+    fn edited(mut self, values: &Values, main: bool) -> Self {
         let vendor = self.vendor().to_owned();
         let encoders: Vec<String> = self.remove("ENCODER").collect();
-        let mut edited = split_edited(self, values);
+        let mut edited = split_edited(self, values, main);
         edited.set_vendor(vendor);
         for encoder in encoders {
             edited.push("ENCODER".to_owned(), encoder);
@@ -767,14 +792,15 @@ impl Edit for VorbisComments {
     }
 }
 
-fn edited<T: Edit>(tag: T, values: &Values) -> T {
-    tag.edited(values)
+fn edited<T: Edit>(tag: T, values: &Values, main: bool) -> T {
+    tag.edited(values, main)
 }
 
 /// Sets each item of `values` in `tag`. An item the block cannot hold
-/// (an album artist in ID3v1) is left out of it.
+/// (an album artist in ID3v1) is left out of it. Not the rating: each
+/// block puts it back in its own scale (`split_edited`).
 fn apply(tag: &mut Tag, values: &Values) {
-    for (key, list) in &values.0 {
+    for (key, list) in values.0.iter().filter(|(key, _)| **key != Key::Rating) {
         let item = key.item();
         tag.remove_key(item);
         for value in list {
@@ -793,26 +819,41 @@ pub(super) fn save<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), R
 }
 
 /// The text items of the block Kanade reads (the first, else the first
-/// found), as that block: no pictures, no copy of a cover.
-fn text_of(file: &TaggedFile) -> Tag {
+/// found), as that block: no pictures, no copy of a cover. The rating is
+/// the stars Kanade reads, as a `Key::Rating` item.
+fn text_of(tagged: &Tagged) -> Tag {
+    let file = &tagged.file;
     let tag_type = file.primary_tag_type();
-    file.primary_tag().or_else(|| file.first_tag()).map_or_else(
+    let mut tag = file.primary_tag().or_else(|| file.first_tag()).map_or_else(
         || Tag::new(tag_type),
         |found| retyped(tag_type, found.items()),
-    )
+    );
+    if let Some(stars) = tagged.stars {
+        // Unchecked: an APE block has no generic key for its rating.
+        tag.push_unchecked(TagItem::new(
+            Key::Rating.item(),
+            ItemValue::Text(stars.to_string()),
+        ));
+    }
+    tag
 }
 
 /// The copy is the file with the new values, and nothing else changed:
 /// the same audio, every block of tags still there with its other items and
-/// its pictures, and the new values read as Kanade reads them.
-fn check(before: &TaggedFile, after: &TaggedFile, values: &Values) -> Result<(), Refusal> {
+/// its pictures, the same rating, and the new values read as Kanade reads
+/// them.
+fn check(tagged: &Tagged, copy: &Tagged, values: &Values) -> Result<(), Refusal> {
     let differs = |what: &str| {
         Err(Refusal::Failed {
             message: format!("the copy written differs: {what}"),
         })
     };
+    let (before, after) = (&tagged.file, &copy.file);
     if !same_audio(before, after) {
         return differs("audio properties");
+    }
+    if values.rating().is_none() && copy.stars != tagged.stars {
+        return differs("the rating");
     }
     let touched = values.touched();
     for tag in before.tags() {
@@ -842,13 +883,14 @@ fn check(before: &TaggedFile, after: &TaggedFile, values: &Values) -> Result<(),
     {
         return differs("a block of tags was added");
     }
-    let mut expected = text_of(before);
+    let mut expected = text_of(tagged);
     apply(&mut expected, values);
-    let read = text_of(after);
+    let read = text_of(copy);
     if shown(&expected) != shown(&read) {
         return differs("the new values");
     }
-    // What Kanade does not show (ReplayGain) reads back as written.
+    // What Kanade does not show (ReplayGain, the rating) reads back as
+    // written.
     let exact = values
         .0
         .iter()

@@ -713,3 +713,82 @@ fn names_the_blocks_codecs_and_formats_kept_without_loss() {
     assert_eq!(lossless(FileType::Ape, None), Some(true));
     assert_eq!(lossless(FileType::Mpc, None), Some(false));
 }
+
+/// KAN-49: the rating each player writes reads as its stars, whatever the
+/// block and the scale; a play counter alone is no rating.
+#[test]
+fn reads_the_rating_each_player_writes() {
+    use crate::library::rating::tests::{Ratings, add_ratings, popm, txxx};
+    use crate::library::rating::{PICARD_EMAIL, WMP_EMAIL};
+    use lofty::mp4::AtomData;
+
+    let dir = tempfile::tempdir().unwrap();
+    let cases: Vec<(&str, Ratings, Option<u8>)> = vec![
+        // Windows Media Player and the Explorer, MusicBee, MediaMonkey's
+        // half star, Picard, a play counter only.
+        (
+            "tone.mp3",
+            Ratings::Id3v2(vec![popm(WMP_EMAIL, 196, 0)]),
+            Some(4),
+        ),
+        (
+            "tone.mp3",
+            Ratings::Id3v2(vec![popm("MusicBee", 128, 9)]),
+            Some(3),
+        ),
+        (
+            "tone.mp3",
+            Ratings::Id3v2(vec![popm("no@email", 54, 7)]),
+            Some(2),
+        ),
+        (
+            "tone.mp3",
+            Ratings::Id3v2(vec![popm(PICARD_EMAIL, 153, 0)]),
+            Some(3),
+        ),
+        ("tone.mp3", Ratings::Id3v2(vec![popm("x@y", 0, 12)]), None),
+        // Strawberry, Clementine: FMPS; an APE block.
+        (
+            "tone.mp3",
+            Ratings::Id3v2(vec![txxx("FMPS_Rating", "0.8")]),
+            Some(4),
+        ),
+        ("tone.mp3", Ratings::Ape("60"), Some(3)),
+        (
+            "tone.wav",
+            Ratings::Id3v2(vec![popm(WMP_EMAIL, 64, 0)]),
+            Some(2),
+        ),
+        // foobar2000 (1 to 5), MusicBee and MediaMonkey (0 to 100).
+        ("tone.flac", Ratings::Vorbis(vec![("RATING", "5")]), Some(5)),
+        (
+            "tone.flac",
+            Ratings::Vorbis(vec![("RATING", "60")]),
+            Some(3),
+        ),
+        (
+            "tone.ogg",
+            Ratings::Vorbis(vec![("FMPS_RATING", "0.4")]),
+            Some(2),
+        ),
+        (
+            "tone.opus",
+            Ratings::Vorbis(vec![("RATING:quodlibet@lists.sacredchao.net", "0.6")]),
+            Some(3),
+        ),
+        (
+            "tone.m4a",
+            Ratings::Mp4(AtomData::UTF8("80".into())),
+            Some(4),
+        ),
+    ];
+    for (i, (name, ratings, stars)) in cases.into_iter().enumerate() {
+        let path = dir.path().join(format!("{i}-{name}"));
+        tagged_copy(name, &path, "Rated");
+        assert_eq!(read(&path).unwrap().details.rating, None, "{name}");
+        add_ratings(&path, ratings);
+        let track = read(&path).unwrap();
+        assert_eq!(track.details.rating, stars, "{i}: {name}");
+        assert_eq!(track.title.as_deref(), Some("Rated"));
+    }
+}

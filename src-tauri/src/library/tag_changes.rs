@@ -2,9 +2,11 @@
 //! after file, with their progress, a way to stop them, and a report of
 //! what was written, left as it was, or refused and why.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use lofty::tag::Tag;
 use serde::Serialize;
 
 use super::file_job::Work;
@@ -12,7 +14,7 @@ use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::scan::LibraryError;
 use super::service::LibraryService;
 use super::tag_journal::TagChange;
-use super::tag_write::{self, Change, Refusal, TagEdit, Undo, Written};
+use super::tag_write::{self, Change, Key, Refusal, TagEdit, Undo, Values, Written};
 use crate::store;
 
 /// How often the progress is sent at most: a change of 50,000 files does
@@ -86,6 +88,30 @@ impl LibraryService {
             .iter()
             .filter(|id| seen.insert(**id))
             .map(|id| (*id, edit))
+            .collect();
+        let change = self.index().start_tag_change(store::now_ms())?;
+        let report = self.each_file(&files, progress, |index, id, written| {
+            index.record_tag_edit(change, id, written)
+        });
+        self.index().end_tag_change(change)?;
+        report
+    }
+
+    /// Writes the ratings Kanade holds into the files of `ids`, in this
+    /// order, or of every rated track when `None` (KAN-49), each block of
+    /// tags in its own scale (rating.rs). A track without a rating is left
+    /// out: its file keeps what it holds. Undone as any change of tags.
+    pub fn write_ratings(
+        &self,
+        ids: Option<&[TrackId]>,
+        progress: impl FnMut(TagProgress),
+    ) -> Result<TagReport, LibraryError> {
+        let _running = self.files().start(Work::Tags)?;
+        let files: Vec<(TrackId, Stars)> = self
+            .index()
+            .ratings(ids)?
+            .into_iter()
+            .map(|(id, stars)| (id, Stars(stars)))
             .collect();
         let change = self.index().start_tag_change(store::now_ms())?;
         let report = self.each_file(&files, progress, |index, id, written| {
@@ -172,6 +198,16 @@ impl LibraryService {
         }
         progress(TagProgress { done, total });
         Ok(report)
+    }
+}
+
+/// The stars Kanade holds for a track, to write into its file.
+struct Stars(u8);
+
+impl Change for Stars {
+    fn values(&self, current: &Tag) -> Result<Values, Refusal> {
+        let rating = Values(BTreeMap::from([(Key::Rating, vec![self.0.to_string()])]));
+        Ok(rating.differing(current))
     }
 }
 

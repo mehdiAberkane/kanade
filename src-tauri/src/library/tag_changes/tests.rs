@@ -292,3 +292,64 @@ fn writes_a_file_once_when_it_is_asked_twice() {
         .unwrap();
     assert_eq!(report.written, 1);
 }
+
+/// KAN-49: the ratings Kanade holds written into the files, the tracks
+/// without one left out, those whose file is gone left out of « all »;
+/// the index keeps them, and the undo takes them out of the files again.
+#[test]
+fn writes_the_ratings_kanade_holds_and_undoes_them() {
+    let s = setup();
+    let ids = s.ids();
+    let stars_in_file = |s: &Setup, id: TrackId| {
+        s.service
+            .index()
+            .track(id)
+            .unwrap()
+            .unwrap()
+            .track
+            .details
+            .rating
+    };
+    let none = s.service.write_ratings(None, |_| {}).unwrap();
+    assert_eq!(none, TagReport::default());
+    assert_eq!(s.service.last_tag_change().unwrap(), None);
+
+    s.service.mark(&ids[..3], None, Some(5)).unwrap();
+    s.service.mark(&ids[3..4], None, Some(1)).unwrap();
+    // Gone: left out of « all », refused when asked by its id.
+    let gone = ids[4];
+    let gone_path = s.service.index().track(gone).unwrap().unwrap().track.path;
+    s.service.mark(&[gone], None, Some(2)).unwrap();
+    fs::remove_file(&gone_path).unwrap();
+    s.service
+        .scan(s.service.list().unwrap()[0].library.id, false)
+        .unwrap();
+    s.service.wait_idle();
+
+    let mut heard = Vec::new();
+    let all = s.service.write_ratings(None, |p| heard.push(p)).unwrap();
+    assert_eq!((all.written, all.refused.len()), (4, 0));
+    assert_eq!(heard.last(), Some(&TagProgress { done: 4, total: 4 }));
+    for (id, stars) in ids[..4].iter().zip([5, 5, 5, 1]) {
+        assert_eq!(stars_in_file(&s, *id), Some(stars));
+    }
+    assert_eq!(stars_in_file(&s, ids[5]), None, "not rated: left out");
+    let asked = s
+        .service
+        .write_ratings(Some(&[gone, ids[5]]), |_| {})
+        .unwrap();
+    assert_eq!(asked.refused[0].refusal, Refusal::Gone);
+    assert_eq!(asked.written, 0);
+
+    let undone = s.service.undo_tags(|_| {}).unwrap();
+    assert_eq!(undone.written, 4);
+    for id in &ids[..4] {
+        assert_eq!(stars_in_file(&s, *id), None);
+    }
+    let rows = s.service.tracks().unwrap();
+    let kept: Vec<u8> = ids[..4]
+        .iter()
+        .map(|id| rows.iter().find(|r| r.0 == id.0).unwrap().22)
+        .collect();
+    assert_eq!(kept, [5, 5, 5, 1], "the index keeps its ratings");
+}

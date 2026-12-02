@@ -1700,6 +1700,20 @@ pub fn tags_write<R: Runtime>(
     })
 }
 
+/// « Écrire les notes dans les fichiers… » (KAN-49): the ratings Kanade
+/// holds written into the files of `ids`, or of every rated track when
+/// none are given. Undone by `tags_undo`; its progress is `tags-progress`.
+#[tauri::command(async)]
+pub fn tags_write_ratings<R: Runtime>(
+    ids: Option<Vec<TrackId>>,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+) -> Result<TagReport, LibraryError> {
+    libraries.get()?.write_ratings(ids.as_deref(), |progress| {
+        let _ = app.emit(TAGS_PROGRESS, progress);
+    })
+}
+
 /// « Annuler la dernière modification »: the last change of tags undone.
 #[tauri::command(async)]
 pub fn tags_undo<R: Runtime>(
@@ -3173,10 +3187,12 @@ mod tests {
         let app = tauri::test::mock_builder()
             .invoke_handler(tauri::generate_handler![
                 tags_write,
+                tags_write_ratings,
                 tags_undo,
                 tags_cancel,
                 tags_last_change,
                 tracks_list,
+                tracks_mark,
             ])
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
@@ -3252,6 +3268,43 @@ mod tests {
             invoke(&webview, "tags_undo", serde_json::json!({})).unwrap_err(),
             serde_json::json!({ "code": "nothing_to_undo" })
         );
+
+        // KAN-49: the ratings written, every rated track or those asked.
+        let none = invoke(&webview, "tags_write_ratings", serde_json::json!({})).unwrap();
+        assert_eq!(none["written"], 0);
+        invoke(
+            &webview,
+            "tracks_mark",
+            serde_json::json!({ "ids": ids, "favorite": null, "rating": 4 }),
+        )
+        .unwrap();
+        let all = invoke(&webview, "tags_write_ratings", serde_json::json!({})).unwrap();
+        assert_eq!(all["written"], FIXTURES.len());
+        assert_eq!(all["refused"], serde_json::json!([]));
+        invoke(
+            &webview,
+            "tracks_mark",
+            serde_json::json!({ "ids": [ids[0]], "favorite": null, "rating": 2 }),
+        )
+        .unwrap();
+        let one = invoke(
+            &webview,
+            "tags_write_ratings",
+            serde_json::json!({ "ids": [ids[0], ids[0], ids[1]] }),
+        )
+        .unwrap();
+        assert_eq!(
+            (one["written"].clone(), one["unchanged"].clone()),
+            (1.into(), 1.into())
+        );
+        let rows = invoke(&webview, "tracks_list", serde_json::json!({})).unwrap();
+        let path = rows.as_array().unwrap()[0][4].as_str().unwrap().to_owned();
+        let read = crate::library::track::read_track(
+            std::path::Path::new(&path),
+            crate::library::track::tests::stamp_of(std::path::Path::new(&path)),
+        )
+        .unwrap();
+        assert_eq!(read.details.rating, Some(2), "{path}");
     }
 
     /// KAN-29: the tidying through Tauri: what it opens with, its preview,

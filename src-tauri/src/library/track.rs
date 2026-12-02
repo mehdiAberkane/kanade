@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use lofty::config::{GlobalOptions, ParseOptions, ParsingMode, apply_global_options};
-use lofty::error::AllocationError;
+use lofty::error::{AllocationError, FileParseError};
 use lofty::file::{FileType, TaggedFile};
 use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::picture::PictureType;
@@ -23,10 +23,13 @@ use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag, TagType};
 use serde::{Deserialize, Serialize};
 
+use super::rating::Rated;
+
 /// What a reading of a file gives (KAN-26): a file indexed by a Kanade
 /// that read less is read again at the next scan, its print kept (the
-/// sound did not change). Reading more of the files = raising it.
-pub const READ_VERSION: i64 = 1;
+/// sound did not change). Reading more of the files = raising it: 2 reads
+/// the ratings (KAN-49).
+pub const READ_VERSION: i64 = 2;
 
 /// Extensions of the audio files Kanade lists, in lower case.
 pub(super) const AUDIO_EXTENSIONS: &[&str] = &[
@@ -146,6 +149,10 @@ pub struct TrackDetails {
     /// When the file was created on this disk.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_ms: Option<i64>,
+    /// The rating in the file's tags, in stars (KAN-49, rating.rs): the
+    /// index takes it for a track that has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u8>,
 }
 
 /// A track's cover, for the health checks (too small, too heavy, not
@@ -366,6 +373,7 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
         .flatten();
     details.extension_mismatch = extension_mismatch(path, file_type);
     details.created_ms = parsed.created_ms;
+    details.rating = parsed.stars;
     Ok(track)
 }
 
@@ -434,6 +442,8 @@ pub(super) struct Parsed {
     pub(super) file: TaggedFile,
     /// The codec inside an MP4.
     mp4_codec: Option<Mp4Codec>,
+    /// The rating in the tags, in stars.
+    stars: Option<u8>,
     /// The version of the ID3v2 block the file starts with (3 for v2.3).
     id3v2_version: Option<u8>,
     created_ms: Option<i64>,
@@ -465,29 +475,25 @@ fn parse(path: &Path, read_covers: bool) -> Result<Parsed, ParseFailure> {
     let options = ParseOptions::new()
         .parsing_mode(ParsingMode::BestAttempt)
         .read_cover_art(read_covers);
-    let read = catch_unwind(AssertUnwindSafe(
-        || -> Result<_, lofty::error::FileParseError> {
-            let mut probe = Probe::new(io::BufReader::new(file))
-                .options(options)
-                .guess_file_type()?;
-            if probe.file_type().is_none()
-                && let Some(by_name) = FileType::from_path(path)
-            {
-                probe = probe.set_file_type(by_name);
-            }
-            if probe.file_type() == Some(FileType::Mp4) {
-                // Read as an MP4 for its codec, which the generic file drops.
-                let mp4 = Mp4File::read_from(&mut probe.into_inner(), options)?;
-                let codec = mp4.properties().codec();
-                return Ok((TaggedFile::from(mp4), codec));
-            }
-            Ok((probe.read()?, None))
-        },
-    ));
+    let read = catch_unwind(AssertUnwindSafe(|| -> Result<_, FileParseError> {
+        let mut probe = Probe::new(io::BufReader::new(file))
+            .options(options)
+            .guess_file_type()?;
+        if probe.file_type().is_none()
+            && let Some(by_name) = FileType::from_path(path)
+        {
+            probe = probe.set_file_type(by_name);
+        }
+        match probe.file_type() {
+            Some(file_type) => read_typed(&mut probe.into_inner(), file_type, options),
+            None => probe.read().map(Typed::generic),
+        }
+    }));
     match read {
-        Ok(Ok((file, mp4_codec))) => Ok(Parsed {
-            file,
-            mp4_codec,
+        Ok(Ok(typed)) => Ok(Parsed {
+            file: typed.file,
+            mp4_codec: typed.mp4_codec,
+            stars: typed.stars,
             id3v2_version,
             created_ms,
         }),
@@ -500,6 +506,93 @@ fn parse(path: &Path, read_covers: bool) -> Result<Parsed, ParseFailure> {
             allocation: false,
         }),
     }
+}
+
+/// A file read as its own type, for what lofty's generic file drops: the
+/// rating of its blocks of tags (KAN-49) and an MP4's codec.
+pub(super) struct Typed {
+    pub(super) file: TaggedFile,
+    /// The rating of the first block that has one, the block the format
+    /// reads first before the others.
+    pub(super) stars: Option<u8>,
+    mp4_codec: Option<Mp4Codec>,
+}
+
+impl Typed {
+    /// A format Kanade does not read the blocks of.
+    fn generic(file: TaggedFile) -> Self {
+        Self {
+            file,
+            stars: None,
+            mp4_codec: None,
+        }
+    }
+}
+
+/// Reads the file as its own type, as `Probe::read` does, keeping what the
+/// generic file drops.
+pub(super) fn read_typed<R: Read + Seek>(
+    reader: &mut R,
+    file_type: FileType,
+    options: ParseOptions,
+) -> Result<Typed, FileParseError> {
+    use lofty::aac::AacFile;
+    use lofty::ape::ApeFile;
+    use lofty::flac::FlacFile;
+    use lofty::iff::aiff::AiffFile;
+    use lofty::iff::wav::WavFile;
+    use lofty::mpeg::MpegFile;
+    use lofty::musepack::MpcFile;
+    use lofty::ogg::{OpusFile, SpeexFile, VorbisFile};
+    use lofty::wavpack::WavPackFile;
+
+    /// `$file` read, the stars of its blocks in the order given.
+    macro_rules! typed {
+        ($file:ty, |$f:ident| $stars:expr) => {{
+            let $f = <$file>::read_from(reader, options)?;
+            let stars = $stars;
+            Typed {
+                stars,
+                mp4_codec: None,
+                file: TaggedFile::from($f),
+            }
+        }};
+    }
+    fn first(blocks: impl IntoIterator<Item = Option<u8>>) -> Option<u8> {
+        blocks.into_iter().flatten().next()
+    }
+    fn of<T: Rated>(block: Option<&T>) -> Option<u8> {
+        block.and_then(Rated::stars)
+    }
+    Ok(match file_type {
+        FileType::Mpeg => typed!(MpegFile, |f| first([of(f.id3v2()), of(f.ape())])),
+        FileType::Aac => typed!(AacFile, |f| of(f.id3v2())),
+        FileType::Flac => typed!(FlacFile, |f| first([
+            of(f.vorbis_comments()),
+            of(f.id3v2())
+        ])),
+        FileType::Wav => typed!(WavFile, |f| of(f.id3v2())),
+        FileType::Aiff => typed!(AiffFile, |f| of(f.id3v2())),
+        FileType::WavPack => typed!(WavPackFile, |f| of(f.ape())),
+        FileType::Ape => typed!(ApeFile, |f| first([of(f.ape()), of(f.id3v2())])),
+        FileType::Mpc => typed!(MpcFile, |f| first([of(f.ape()), of(f.id3v2())])),
+        FileType::Vorbis => typed!(VorbisFile, |f| f.vorbis_comments().stars()),
+        FileType::Opus => typed!(OpusFile, |f| f.vorbis_comments().stars()),
+        FileType::Speex => typed!(SpeexFile, |f| f.vorbis_comments().stars()),
+        FileType::Mp4 => {
+            let mp4 = Mp4File::read_from(reader, options)?;
+            Typed {
+                stars: of(mp4.ilst()),
+                mp4_codec: mp4.properties().codec(),
+                file: TaggedFile::from(mp4),
+            }
+        }
+        _ => Typed::generic(
+            Probe::with_file_type(reader, file_type)
+                .options(options)
+                .read()?,
+        ),
+    })
 }
 
 /// The message of a caught panic (`panic!("...")` or `panic!("{x}")`).
