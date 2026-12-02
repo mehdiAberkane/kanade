@@ -1,7 +1,9 @@
 //! How Kanade looks (KAN-44, the Appearance page): theme, main colour, font,
 //! density, contrast, animations, the background's veil, the neon light, the
-//! zoom, and the layout of the window (KAN-66). Kept as one JSON value in `settings`, like the views of the
-//! lists; the background image itself is a file apart (`background.rs`).
+//! zoom, the layout of the window (KAN-66), the size of the text, Mica and
+//! the cover as the background (KAN-46). Kept as one JSON value in
+//! `settings`, like the views of the lists; the background image itself is a
+//! file apart (`background.rs`).
 //!
 //! The interface applies all of it; this side only keeps what it sends,
 //! made safe: a value it does not know gives way to the default.
@@ -25,6 +27,9 @@ const DEFAULT_ACCENT: &str = "#7c3aed";
 pub const BACKGROUND_DIMS: std::ops::RangeInclusive<u8> = 0..=90;
 /// The zoom of the whole window, in percent.
 pub const ZOOMS: std::ops::RangeInclusive<u16> = 50..=300;
+/// The size of the text alone, in percent (KAN-46); the interface offers the
+/// same (src/lib/appearance.ts).
+const TEXT_SIZES: &[u16] = &[90, 100, 115, 130];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -48,6 +53,13 @@ pub struct Appearance {
     pub zoom: u16,
     /// "library" (the default) or "classic".
     pub layout: String,
+    /// The text alone, in percent: one of `TEXT_SIZES`, 100 by default.
+    pub text_size: u16,
+    /// Windows 11's Mica behind the window, where no image is shown.
+    pub mica: bool,
+    /// The cover of the track loaded in the player, blurred, in place of the
+    /// background image.
+    pub cover_background: bool,
 }
 
 /// A light that sweeps across the background like a wave.
@@ -74,6 +86,9 @@ impl Default for Appearance {
             neon: Neon::default(),
             zoom: 100,
             layout: "library".to_owned(),
+            text_size: 100,
+            mica: false,
+            cover_background: false,
         }
     }
 }
@@ -125,6 +140,13 @@ impl Appearance {
             },
             zoom: self.zoom.clamp(*ZOOMS.start(), *ZOOMS.end()),
             layout: one_of(self.layout, LAYOUTS, &default.layout),
+            text_size: if TEXT_SIZES.contains(&self.text_size) {
+                self.text_size
+            } else {
+                default.text_size
+            },
+            mica: self.mica,
+            cover_background: self.cover_background,
         }
     }
 }
@@ -180,6 +202,9 @@ mod tests {
             },
             zoom: 125,
             layout: "classic".to_owned(),
+            text_size: 130,
+            mica: true,
+            cover_background: true,
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
         assert_eq!(saved.accent, "#2563eb", "kept in lower case");
@@ -207,6 +232,7 @@ mod tests {
             },
             zoom: 1000,
             layout: "grid".to_owned(),
+            text_size: 120,
             ..Appearance::default()
         }
         .sanitized();
@@ -220,12 +246,30 @@ mod tests {
         assert_eq!(odd.neon.speed, default.neon.speed);
         assert!(odd.neon.enabled);
         assert_eq!(odd.zoom, *ZOOMS.end());
+        assert_eq!(odd.text_size, 100, "only the sizes offered");
         let small = Appearance {
             zoom: 10,
             ..Appearance::default()
         }
         .sanitized();
         assert_eq!(small.zoom, *ZOOMS.start());
+    }
+
+    /// The sizes of the text the Appearance page offers
+    /// (src/lib/appearance.ts): the two lists stay the same.
+    #[test]
+    fn the_interface_offers_the_same_text_sizes() {
+        let interface = include_str!("../../../src/lib/appearance.ts");
+        // The values, past the list's type (`{ size: number; … }[]`).
+        let declared = interface.find("export const TEXT_SIZES").unwrap();
+        let start = declared + interface[declared..].find("= [").unwrap();
+        let end = start + interface[start..].find("];").unwrap();
+        let offered: Vec<u16> = interface[start..end]
+            .split("size: ")
+            .skip(1)
+            .map(|rest| rest[..rest.find(',').unwrap()].parse().unwrap())
+            .collect();
+        assert_eq!(offered, TEXT_SIZES);
     }
 
     #[test]
@@ -242,7 +286,8 @@ mod tests {
         index
             .save_json(APPEARANCE, &serde_json::json!({ "theme": "light" }))
             .unwrap();
-        // Saved before KAN-66: the médiathèque, the new layout.
+        // Saved before KAN-66: the médiathèque, the new layout; before
+        // KAN-46: the text at its size, no Mica, no cover behind.
         assert_eq!(
             index.appearance().unwrap(),
             Appearance {

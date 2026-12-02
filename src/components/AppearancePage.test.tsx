@@ -11,8 +11,10 @@ import {
   cacheAppearance,
   DEFAULT_APPEARANCE,
   ROW_HEIGHTS,
+  rowHeight,
   type Appearance,
 } from "../lib/appearance";
+import type { TrackRow } from "../lib/tracks";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
@@ -104,7 +106,7 @@ afterEach(async () => {
 describe("the Appearance page", () => {
   it("shows each change at once, keeps it, and finds it again after a restart", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, view } = await openAppearance();
+    const { screen, user, waitFor, view, fireEvent } = await openAppearance();
     expect(screen.getByRole("heading", { name: "Apparence" })).toBeTruthy();
     // Dark by default since the médiathèque (KAN-66).
     expect(root().dataset.theme).toBe("dark");
@@ -131,7 +133,18 @@ describe("the Appearance page", () => {
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toMatchObject({ theme: "light", compact: true });
     });
-    expect(calls.filter((c) => c === "appearance_set").length).toBeLessThanOrEqual(3);
+    // Changes in a row are kept once, when they rest: made at once here, as
+    // the time between two clicks depends on the machine.
+    const saves = () => calls.filter((c) => c === "appearance_set").length;
+    const before = saves();
+    fireEvent.click(screen.getByRole("radio", { name: "Sombre" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Comme Windows" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Clair" }));
+    await waitFor(() => {
+      expect(saves()).toBe(before + 1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(saves()).toBe(before + 1);
 
     // A restart: the saved appearance, the list's rows compact.
     view.unmount();
@@ -276,6 +289,215 @@ describe("the Appearance page", () => {
     expect((await screen.findByText(/ne peut pas servir de fond/)).getAttribute("role")).toBe(
       "alert",
     );
+  });
+
+  it("makes the text alone bigger, the lists' rows with it, and keeps it (KAN-46)", async () => {
+    backend();
+    const { screen, user, waitFor, view } = await openAppearance();
+    expect(screen.getByRole("radio", { name: "Normale" })).toHaveProperty("checked", true);
+    await user.click(screen.getByRole("radio", { name: "Très grande" }));
+    expect(variable("--text-scale")).toBe("1.3");
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ textSize: 130 });
+    });
+    // The text alone: the window keeps its zoom.
+    expect(appearance.window.zoom).toBe(1);
+
+    // The list's rows, at once, then after a restart.
+    await user.click(screen.getByRole("button", { name: "Musique" }));
+    const top = async (app: { screen: typeof screen }) => {
+      const rows = await app.screen.findAllByRole("row");
+      return rows.filter((row) => row.style.top !== "")[1].style.top;
+    };
+    const tall = `${String(rowHeight("airy", { compact: false, textSize: 130 }))}px`;
+    expect(await top({ screen })).toBe(tall);
+    view.unmount();
+    const again = await renderApp();
+    expect(await top(again)).toBe(tall);
+    expect(variable("--text-scale")).toBe("1.3");
+  });
+
+  it("lets Windows 11's Mica through where no image is shown (KAN-46)", async () => {
+    backend();
+    const { screen, user, waitFor, fireEvent } = await openAppearance(() => Promise.resolve(JPEG));
+    const box = () => screen.getByRole("checkbox", { name: /Effet Mica/ });
+    await waitFor(() => {
+      expect(box()).toHaveProperty("disabled", false);
+    });
+    expect(screen.getByText(/Les couleurs de ton bureau/)).toBeTruthy();
+    expect(appearance.window.mica).toBeNull();
+
+    await user.click(box());
+    await waitFor(() => {
+      expect(root().dataset.mica).toBe("");
+    });
+    expect(root().dataset.backdrop).toBe("");
+    expect(appearance.window.mica).toEqual({ on: true, dark: true });
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    await waitFor(() => {
+      expect(appearance.window.mica).toEqual({ on: true, dark: false });
+    });
+    expect(root().dataset.mica).toBe("");
+
+    // An image hides it, and the box says why it cannot be changed.
+    fireEvent.change(screen.getByLabelText("Image de fond"), {
+      target: { files: [new File(["x"], "fond.png", { type: "image/png" })] },
+    });
+    await waitFor(() => {
+      expect(box()).toHaveProperty("disabled", true);
+    });
+    expect(root().dataset.mica).toBeUndefined();
+    expect(screen.getByText("Sans image de fond : retire l'image pour le voir.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
+    await waitFor(() => {
+      expect(root().dataset.mica).toBe("");
+    });
+
+    await user.click(box());
+    expect(root().dataset.mica).toBeUndefined();
+    expect(root().dataset.backdrop).toBeUndefined();
+    await waitFor(() => {
+      expect(appearance.window.mica).toBeNull();
+      expect(appearance.handle("appearance_get")).toMatchObject({ mica: false });
+    });
+  });
+
+  it("keeps Mica off where Windows does not have it", async () => {
+    appearance = createMockAppearance({ mica: false });
+    backend();
+    saved({ mica: true });
+    const { screen } = await openAppearance();
+    const box = screen.getByRole("checkbox", { name: /Effet Mica/ });
+    await screen.findByText("Seulement sous Windows 11.");
+    expect(box).toHaveProperty("disabled", true);
+    expect(root().dataset.mica).toBeUndefined();
+    expect(root().dataset.backdrop).toBeUndefined();
+  });
+
+  it("keeps Mica off when the Rust side does not answer", async () => {
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
+    backend({ window_mica: () => Promise.reject({ code: "window" }) });
+    saved({ mica: true });
+    const { screen } = await openAppearance();
+    await screen.findByText("Seulement sous Windows 11.");
+    expect(root().dataset.mica).toBeUndefined();
+  });
+
+  it("shows the cover of the track loaded, blurred, in place of the image (KAN-46)", async () => {
+    backend();
+    appearance.handle("background_set", JPEG);
+    const { screen, user, waitFor, act } = await openAppearance();
+    const { invoke } = await import("@tauri-apps/api/core");
+    const backdrop = () => document.querySelector<HTMLElement>(".backdrop-image");
+    await waitFor(() => {
+      expect(backdrop()).not.toBeNull();
+    });
+    const image = backdrop()?.style.backgroundImage;
+
+    const rows = await invoke<TrackRow[]>("tracks_list");
+    const playable = rows.filter((row) => row[2] === 0);
+    const covered = playable.find((row) => row[19]);
+    const bare = playable.find((row) => !row[19]);
+    if (!covered || !bare) throw new Error("the fake tracks have covers and tracks without");
+    /** A track loaded in the player, then paused: still loaded. */
+    const load = (row: TrackRow) =>
+      act(async () => {
+        await invoke("audio_add", { ids: [row[0]], mode: "play", allowOnline: true });
+        await invoke("audio_control", { control: { action: "toggle" } });
+      });
+
+    // Not asked for yet: the image stays.
+    await load(covered);
+    expect(backdrop()?.classList.contains("is-cover")).toBe(false);
+
+    await user.click(screen.getByRole("checkbox", { name: /Pochette du morceau en cours/ }));
+    await waitFor(() => {
+      expect(backdrop()?.classList.contains("is-cover")).toBe(true);
+    });
+    const cover = backdrop()?.style.backgroundImage;
+    expect(cover).toContain("blob:fond-");
+    expect(cover).not.toBe(image);
+
+    // A track without a cover: the image comes back.
+    await load(bare);
+    await waitFor(() => {
+      expect(backdrop()?.classList.contains("is-cover")).toBe(false);
+    });
+    expect(backdrop()?.style.backgroundImage).toBe(image);
+    await load(covered);
+    await waitFor(() => {
+      expect(backdrop()?.style.backgroundImage).toBe(cover);
+    });
+
+    // The queue emptied: nothing loaded, the image again.
+    await act(async () => {
+      await invoke("audio_control", { control: { action: "clear" } });
+    });
+    await waitFor(() => {
+      expect(backdrop()?.style.backgroundImage).toBe(image);
+    });
+
+    // Without an image, the cover alone, under the veil.
+    await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
+    await waitFor(() => {
+      expect(backdrop()).toBeNull();
+    });
+    expect(root().dataset.backdrop).toBeUndefined();
+    await load(covered);
+    await waitFor(() => {
+      expect(backdrop()?.style.backgroundImage).toBe(cover);
+    });
+    expect(document.querySelector(".backdrop-veil")).not.toBeNull();
+    expect(root().dataset.backdrop).toBe("");
+    await user.click(screen.getByRole("checkbox", { name: /Pochette du morceau en cours/ }));
+    expect(backdrop()).toBeNull();
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ coverBackground: false });
+    });
+  });
+
+  it("keeps the last track's cover when an earlier one comes late", async () => {
+    let slow: number | null = null;
+    backend({
+      track_cover: async (args) => {
+        if ((args as { id: number }).id === slow) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        return handleMockCommand("track_cover", args as never, { libraries, appearance });
+      },
+    });
+    saved({ coverBackground: true });
+    const { waitFor, act } = await openAppearance();
+    const { invoke } = await import("@tauri-apps/api/core");
+    const rows = await invoke<TrackRow[]>("tracks_list");
+    const [first, second] = rows.filter((row) => row[2] === 0 && row[19]);
+    slow = first[0];
+    await act(async () => {
+      await invoke("audio_add", { ids: [first[0]], mode: "play", allowOnline: true });
+      await invoke("audio_control", { control: { action: "toggle" } });
+    });
+    await act(async () => {
+      await invoke("audio_add", { ids: [second[0]], mode: "play", allowOnline: true });
+      await invoke("audio_control", { control: { action: "toggle" } });
+    });
+    const backdrop = () => document.querySelector<HTMLElement>(".backdrop-image");
+    await waitFor(() => {
+      expect(backdrop()).not.toBeNull();
+    });
+    const shown = backdrop()?.style.backgroundImage;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(backdrop()?.style.backgroundImage).toBe(shown);
+  });
+
+  it("shows no cover when the player cannot be read", async () => {
+    backend({ audio_state: () => Promise.reject(new Error("no database")) });
+    saved({ coverBackground: true });
+    const { screen } = await openAppearance();
+    expect(screen.getByRole("checkbox", { name: /Pochette du morceau/ })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(document.querySelector(".backdrop")).toBeNull();
   });
 
   it("zooms the whole window from the page, the keyboard and the wheel", async () => {

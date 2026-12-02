@@ -14,7 +14,8 @@
       {
         "title": "Kanade",
         "width": 1200,
-        "height": 800
+        "height": 800,
+        "transparent": true
       }
     ],
     "security": {

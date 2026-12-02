@@ -32,6 +32,12 @@ export interface Appearance {
   /** In percent, one of ZOOM_LEVELS. */
   zoom: number;
   layout: Layout;
+  /** The text alone, in percent: one of TEXT_SIZES (KAN-46). */
+  textSize: number;
+  /** Windows 11's Mica behind the window, where no image is shown. */
+  mica: boolean;
+  /** The cover of the track loaded in the player, blurred, in place of the image. */
+  coverBackground: boolean;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -45,6 +51,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   neon: { enabled: false, color: "", speed: "medium" },
   zoom: 100,
   layout: "library",
+  textSize: 100,
+  mica: false,
+  coverBackground: false,
 };
 
 /** The layouts of the window (KAN-66), the Rust side knows the same ids. */
@@ -238,7 +247,18 @@ export function stepZoom(current: number, steps: number): number {
   return ZOOM_LEVELS[i];
 }
 
-/** Heights of the virtualised lists' rows, in pixels, which JS and CSS share. */
+/**
+ * The sizes of the text alone (KAN-46), in percent: the rest of the window
+ * keeps its size, unlike the zoom. The Rust side knows the same sizes.
+ */
+export const TEXT_SIZES: { size: number; label: string }[] = [
+  { size: 90, label: "Petite" },
+  { size: 100, label: "Normale" },
+  { size: 115, label: "Grande" },
+  { size: 130, label: "Très grande" },
+];
+
+/** Heights of the virtualised lists' rows, in pixels, at the normal text size. */
 export const ROW_HEIGHTS = {
   track: { normal: 28, compact: 24 },
   artist: { normal: 56, compact: 50 },
@@ -247,6 +267,18 @@ export const ROW_HEIGHTS = {
   /** A playlist's there: its cover and the artist beside the title. */
   covered: { normal: 56, compact: 46 },
 };
+
+/**
+ * The height of a virtualised list's rows, in whole pixels, as JS and CSS
+ * share it: compact or not, and grown or shrunk with the text.
+ */
+export function rowHeight(
+  list: keyof typeof ROW_HEIGHTS,
+  appearance: Pick<Appearance, "compact" | "textSize">,
+): number {
+  const base = ROW_HEIGHTS[list][appearance.compact ? "compact" : "normal"];
+  return Math.round((base * appearance.textSize) / 100);
+}
 
 export function resolveTheme(choice: ThemeChoice, systemDark: boolean): Theme {
   if (choice === "system") return systemDark ? "dark" : "light";
@@ -309,7 +341,6 @@ export function neonSeconds(speed: NeonSpeed): number {
 /** What the page shows for an appearance: attributes and CSS variables of <html>. */
 export function applyAppearance(root: HTMLElement, appearance: Appearance, theme: Theme): void {
   const { accent, accentText } = accentColors(appearance, theme);
-  const density = appearance.compact ? "compact" : "normal";
   const set = (name: string, value: string) => {
     root.style.setProperty(name, value);
   };
@@ -324,8 +355,9 @@ export function applyAppearance(root: HTMLElement, appearance: Appearance, theme
   set("--veil", veilColor(theme, appearance.backgroundDim));
   set("--neon", appearance.neon.color || accent);
   set("--neon-duration", `${String(neonSeconds(appearance.neon.speed))}s`);
-  set("--track-row-height", `${String(ROW_HEIGHTS.track[density])}px`);
-  set("--artist-row-height", `${String(ROW_HEIGHTS.artist[density])}px`);
+  set("--text-scale", String(appearance.textSize / 100));
+  set("--track-row-height", `${String(rowHeight("track", appearance))}px`);
+  set("--artist-row-height", `${String(rowHeight("artist", appearance))}px`);
 }
 
 function toggle(root: HTMLElement, name: string, value: string | null) {

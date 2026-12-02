@@ -2,7 +2,13 @@
 // AppearanceProvider, which loads, applies and saves it. Without the
 // provider (a component tested alone), the default appearance.
 import { createContext, useContext } from "react";
-import { DEFAULT_APPEARANCE, ROW_HEIGHTS, type Appearance, type Theme } from "./appearance";
+import {
+  DEFAULT_APPEARANCE,
+  rowHeight,
+  ROW_HEIGHTS,
+  type Appearance,
+  type Theme,
+} from "./appearance";
 
 interface BackgroundState {
   /** An object URL of the image, or null without one. */
@@ -30,6 +36,8 @@ export interface AppearanceState {
   /** Everything back to the default, the background image removed. */
   reset: () => Promise<void>;
   background: BackgroundState;
+  /** Whether Windows has Mica (Windows 11); null until the Rust side says. */
+  micaSupported: boolean | null;
 }
 
 const nothing = () => Promise.resolve();
@@ -44,15 +52,16 @@ export const AppearanceContext = createContext<AppearanceState>({
   zoomTo: () => undefined,
   reset: nothing,
   background: { url: null, busy: false, error: null, choose: nothing, clear: nothing },
+  micaSupported: false,
 });
 
 export function useAppearance(): AppearanceState {
   return useContext(AppearanceContext);
 }
 
-/** The height of a virtualised list's rows, compact or not (App.css reads the same). */
+/** The height of a virtualised list's rows, with the density and the text size. */
 export function useRowHeight(list: keyof typeof ROW_HEIGHTS): number {
-  return ROW_HEIGHTS[list][useAppearance().appearance.compact ? "compact" : "normal"];
+  return rowHeight(list, useAppearance().appearance);
 }
 
 /** The médiathèque's layout (KAN-66), rather than the classic one. */

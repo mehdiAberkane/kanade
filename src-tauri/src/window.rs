@@ -8,10 +8,17 @@
 //! data backup, since another PC has other screens. Nothing is granted to the
 //! page: the plugin's commands stay out of `capabilities/`, the place is read
 //! and written on the Rust side only.
+//!
+//! Also Windows 11's Mica behind the window (KAN-46), which the Appearance
+//! page turns on: the window is made transparent (tauri.conf.json), and the
+//! page lets Mica through only once this side said Windows has it.
 
 use tauri::plugin::TauriPlugin;
+use tauri::window::{Effect, EffectsBuilder};
 use tauri::{LogicalSize, Monitor, PhysicalPosition, Runtime, WebviewWindow};
 use tauri_plugin_window_state::{Builder, StateFlags};
+
+use crate::player::registry::{Registry, Root, WindowsRegistry};
 
 /// The label of Kanade's one window (tauri.conf.json).
 const MAIN: &str = "main";
@@ -133,9 +140,51 @@ pub fn keep_in_view<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window.center();
 }
 
+/// Where Windows keeps its build number.
+const CURRENT_VERSION: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+/// The first build of Windows 11, the first with Mica.
+const WINDOWS_11: u32 = 22_000;
+
+/// Whether this Windows has Mica: Windows 11. Tauri says nothing when it
+/// cannot apply it, and the page would then let the desktop show through.
+fn has_mica(registry: &impl Registry) -> bool {
+    registry
+        .string(Root::Machine, CURRENT_VERSION, "CurrentBuildNumber")
+        .and_then(|build| build.trim().parse::<u32>().ok())
+        .is_some_and(|build| build >= WINDOWS_11)
+}
+
+/// Mica behind the window (KAN-46): on with `on`, in the theme the page
+/// shows (`dark`), else taken off. Says whether this Windows has Mica:
+/// without it nothing is put, and the page keeps its own background.
+#[tauri::command]
+// Tauri hands a command its arguments by value, the window included.
+#[allow(clippy::needless_pass_by_value)]
+pub fn window_mica<R: Runtime>(window: WebviewWindow<R>, on: bool, dark: bool) -> bool {
+    set_mica(&window, &WindowsRegistry, on, dark)
+}
+
+fn set_mica<R: Runtime>(
+    window: &WebviewWindow<R>,
+    registry: &impl Registry,
+    on: bool,
+    dark: bool,
+) -> bool {
+    let supported = has_mica(registry);
+    let effect = if dark {
+        Effect::MicaDark
+    } else {
+        Effect::MicaLight
+    };
+    let effects = (on && supported).then(|| EffectsBuilder::new().effect(effect).build());
+    let _ = window.set_effects(effects);
+    supported
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::registry::tests::FakeRegistry;
 
     const fn screen(x: i32, y: i32, width: u32, height: u32) -> Screen {
         Screen {
@@ -215,15 +264,18 @@ mod tests {
         assert_eq!(out_of_view((-5000, -5000), (1200, 800), &[], None), None);
     }
 
-    /// The size given back is the one Kanade first opens at.
+    /// The size given back is the one Kanade first opens at, and the window
+    /// is made so that Mica can show.
     #[test]
-    fn the_first_size_is_the_configured_one() {
+    fn the_window_is_configured_as_this_side_expects() {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let window = &conf["app"]["windows"][0];
         assert_eq!(window["label"].as_str().unwrap_or(MAIN), MAIN);
         assert_eq!(window["width"].as_f64(), Some(FIRST_SIZE.0));
         assert_eq!(window["height"].as_f64(), Some(FIRST_SIZE.1));
+        // Mica shows only through a transparent window (KAN-46).
+        assert_eq!(window["transparent"], true);
     }
 
     /// The window's place is read and written by the Rust side alone: no
@@ -256,6 +308,72 @@ mod tests {
         assert_eq!(
             window.outer_position().unwrap(),
             PhysicalPosition::new(0, 0)
+        );
+    }
+
+    fn windows(build: &str) -> FakeRegistry {
+        let mut registry = FakeRegistry::default();
+        registry.set(Root::Machine, CURRENT_VERSION, "CurrentBuildNumber", build);
+        registry
+    }
+
+    #[test]
+    fn mica_is_windows_11s() {
+        // Windows 11: its first build, 24H2, 25H2.
+        for build in ["22000", "26100", "26200"] {
+            assert!(has_mica(&windows(build)), "{build}");
+        }
+        // Windows 10, its server, a build that does not read, none said.
+        for build in ["19045", "20348", "", "26100.1"] {
+            assert!(!has_mica(&windows(build)), "{build}");
+        }
+        assert!(!has_mica(&FakeRegistry::default()));
+    }
+
+    /// The window is asked for Mica, or for none, and the page told whether
+    /// this Windows has it; the mock runtime only takes the request.
+    #[test]
+    fn mica_is_put_only_where_windows_has_it() {
+        let app = tauri::test::mock_builder()
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, MAIN, tauri::WebviewUrl::default())
+            .build()
+            .unwrap();
+        for (on, dark) in [(true, true), (true, false), (false, true)] {
+            assert!(set_mica(&window, &windows("26200"), on, dark));
+            assert!(!set_mica(&window, &windows("19045"), on, dark));
+        }
+    }
+
+    /// The command itself, on this PC's Windows, whatever it is.
+    #[test]
+    fn the_command_says_what_this_windows_has() {
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![window_mica])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, MAIN, tauri::WebviewUrl::default())
+            .build()
+            .unwrap();
+        let answer = tauri::test::get_ipc_response(
+            &window,
+            tauri::webview::InvokeRequest {
+                cmd: "window_mica".into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: "http://tauri.localhost".parse().unwrap(),
+                body: tauri::ipc::InvokeBody::Json(
+                    serde_json::json!({ "on": false, "dark": true }),
+                ),
+                headers: tauri::http::HeaderMap::default(),
+                invoke_key: tauri::test::INVOKE_KEY.to_owned(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            answer.deserialize::<bool>().unwrap(),
+            has_mica(&WindowsRegistry)
         );
     }
 }
