@@ -139,6 +139,8 @@ export function createMockTidy(
 ) {
   const journal: Change[] = [];
   let template = TEMPLATES[0];
+  /** A tidying was asked: its template checks the names (KAN-47). */
+  let chosen = false;
   const job = { running: false, cancel: false };
   const stopped = () => job.cancel;
   let nextChange = 1;
@@ -261,6 +263,7 @@ export function createMockTidy(
     return busy(async () => {
       const planned = plan(ids, text);
       template = text;
+      chosen = true;
       const change: Change = { id: nextChange++, doneMs: Date.now(), moves: [], undone: false };
       const folders = new Set<string>();
       const report = await run(planned.moves, (m, report) => {
@@ -303,7 +306,28 @@ export function createMockTidy(
     });
   }
 
+  /**
+   * The present tracks of `rows` not where the last tidying's template puts
+   * them, with the path it gives (KAN-47); none before a tidying.
+   */
+  function misnamed(rows: TrackRow[]): [number, string][] {
+    if (!chosen) return [];
+    const albumOf = (r: TrackRow) => `${String(r[1])}|${r[7] ?? r[6]}|${r[8]}|${r[11]}`;
+    const several = new Set(rows.filter((r) => (r[10] ?? 0) > 1).map(albumOf));
+    const found: [number, string][] = [];
+    for (const row of rows) {
+      const library = libraryOf(row[1]);
+      if (!library || row[2] !== 0) continue;
+      const to = relativePath(template, row, several.has(albumOf(row)));
+      if (to !== row[4].slice(library.root.length + 1)) found.push([row[0], to]);
+    }
+    return found;
+  }
+
   return {
+    /** The template of the last tidying; null before one (KAN-47). */
+    chosenTemplate: () => (chosen ? template : null),
+    misnamed,
     /** Answers a tidy command, or NOT_MINE. */
     handle(cmd: string, args?: InvokeArgs): unknown {
       const given = (args ?? {}) as { ids?: unknown[]; template?: string };
