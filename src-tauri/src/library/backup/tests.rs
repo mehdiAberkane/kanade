@@ -1,0 +1,1028 @@
+use std::fs::{self, File};
+use std::path::Path;
+
+use super::*;
+use crate::audio::Memory;
+use crate::audio::gain::Mode;
+use crate::library::index::{Changes, TrackStatus};
+use crate::library::naming;
+use crate::library::playlists::{FolderId, PlaylistEdit};
+
+const NOW: i64 = 1_800_000_000_000;
+
+fn track(path: &str, title: &str, artist: &str, album: &str, duration_ms: u64) -> Track {
+    let mut track = Track::bare(
+        path.to_owned(),
+        FileStamp {
+            size: 1000,
+            modified_ms: 1,
+        },
+    );
+    track.title = Some(title.to_owned());
+    track.artist = Some(artist.to_owned());
+    track.album = Some(album.to_owned());
+    track.duration_ms = Some(duration_ms);
+    track
+}
+
+/// Adds the tracks to the index; their ids in order.
+fn insert(index: &mut Index, tracks: &[Track]) -> Vec<TrackId> {
+    index
+        .apply(&Changes {
+            insert: tracks.to_vec(),
+            ..Changes::default()
+        })
+        .unwrap();
+    tracks
+        .iter()
+        .map(|t| index.track_by_path(&t.path).unwrap().unwrap().id)
+        .collect()
+}
+
+fn set_missing(index: &Index, id: TrackId) {
+    index
+        .conn
+        .execute(
+            "UPDATE tracks SET status = 'missing', status_since_ms = 1 WHERE id = ?1",
+            [id.0],
+        )
+        .unwrap();
+}
+
+fn anywhere(_: &str) -> bool {
+    true
+}
+
+fn cx(too_broad: &TooBroad) -> Context<'_> {
+    Context {
+        too_broad,
+        player_found: &anywhere,
+    }
+}
+
+/// A PC where the user made something of everything: the library
+/// « Musique » of `dir`, five tracks (the fifth neither marked nor in a
+/// playlist, nor ignored), favourites and ratings, a playlist in a folder,
+/// settings, reports ignored, a change of tags and a tidying.
+fn source(dir: &Path) -> (Index, String, Vec<TrackId>) {
+    let music = dir.join("Musique");
+    fs::create_dir(&music).unwrap();
+    let mut index = Index::open_in_memory().unwrap();
+    let root = index
+        .add_library(&music, &TooBroad::default(), NOW)
+        .unwrap()
+        .root;
+    let ids = insert(
+        &mut index,
+        &[
+            track(
+                &format!(r"{root}\A\01.mp3"),
+                "Un",
+                "Alpha",
+                "Premier",
+                200_000,
+            ),
+            track(
+                &format!(r"{root}\A\02.mp3"),
+                "Deux",
+                "Alpha",
+                "Premier",
+                180_000,
+            ),
+            track(
+                &format!(r"{root}\B\01.flac"),
+                "Trois",
+                "Beta",
+                "Second",
+                240_000,
+            ),
+            track(
+                &format!(r"{root}\B\02.flac"),
+                "Quatre",
+                "Beta",
+                "Second",
+                300_000,
+            ),
+            track(
+                &format!(r"{root}\B\03.flac"),
+                "Cinq",
+                "Beta",
+                "Second",
+                310_000,
+            ),
+        ],
+    );
+    index.mark_tracks(&[ids[0]], Some(true), Some(5)).unwrap();
+    index.mark_tracks(&[ids[1]], None, Some(3)).unwrap();
+    let folder = index
+        .edit_playlists(
+            PlaylistEdit::CreateFolder {
+                name: "Soirées".into(),
+            },
+            NOW,
+        )
+        .unwrap()
+        .created
+        .unwrap();
+    index
+        .edit_playlists(
+            PlaylistEdit::Create {
+                name: "Jazz".into(),
+                folder: Some(FolderId(folder)),
+                tracks: vec![ids[2], ids[0]],
+            },
+            NOW,
+        )
+        .unwrap();
+    index
+        .save_health_ignored(vec![
+            format!("tags|track:{}", ids[3].0),
+            format!("doublons|{},{}", ids[0].0, ids[1].0),
+            "sans-pochette|album:premier".into(),
+        ])
+        .unwrap();
+    index
+        .save_settings(&Settings {
+            scan_on_startup: false,
+            ..Settings::default()
+        })
+        .unwrap();
+    index
+        .save_appearance(Appearance {
+            theme: "light".into(),
+            ..Appearance::default()
+        })
+        .unwrap();
+    index.save_player_choice(&PlayerChoice::Default).unwrap();
+    index
+        .save_player_memory(&Memory {
+            leveling: Leveling {
+                mode: Mode::Album,
+                ..Leveling::default()
+            },
+            ..Memory::default()
+        })
+        .unwrap();
+    index.save_tidy_template(naming::TEMPLATES[1]).unwrap();
+    index
+        .save_json(send::TEMPLATE, &naming::TEMPLATES[2])
+        .unwrap();
+
+    index
+        .conn
+        .execute("INSERT INTO tag_changes (done_ms) VALUES (?1)", [NOW])
+        .unwrap();
+    index
+        .conn
+        .execute(
+            "INSERT INTO tag_edits (change_id, track_id, before, after) \
+             VALUES (1, ?1, '{\"title\":\"1\"}', '{\"title\":\"Un\"}')",
+            [ids[0].0],
+        )
+        .unwrap();
+    let change = index.start_tidy_change(NOW).unwrap();
+    index
+        .conn
+        .execute(
+            "INSERT INTO tidy_moves (change_id, seq, track_id, from_path, to_path) \
+             VALUES (?1, 0, ?2, 'D:\\avant.mp3', 'D:\\après.mp3')",
+            params![change, ids[1].0],
+        )
+        .unwrap();
+    (index, root, ids)
+}
+
+/// What a backup says, each track's id replaced by its rank among their
+/// paths: the same data reads the same on any PC. The history and the
+/// leveling, which the index does not take back, are left out.
+fn by_path(mut backup: Backup) -> Backup {
+    let mut paths: Vec<String> = backup.tracks.iter().map(|t| t.path.clone()).collect();
+    paths.sort();
+    let rank: HashMap<i64, i64> = backup
+        .tracks
+        .iter()
+        .map(|t| {
+            let at = paths.iter().position(|p| *p == t.path).unwrap();
+            (t.id, i64::try_from(at).unwrap())
+        })
+        .collect();
+    for track in &mut backup.tracks {
+        track.id = rank[&track.id];
+    }
+    backup.tracks.sort_by_key(|t| t.id);
+    for list in &mut backup.playlists {
+        list.tracks = list.tracks.iter().map(|id| rank[id]).collect();
+    }
+    if let Some(ignored) = &mut backup.settings.health_ignored {
+        for key in ignored {
+            *key = match id_key(key) {
+                Some(IdKey::Track { check, id }) => format!("{check}|track:{}", rank[&id]),
+                Some(IdKey::Duplicates(ids)) => {
+                    let mut ids: Vec<i64> = ids.iter().map(|id| rank[id]).collect();
+                    ids.sort_unstable();
+                    format!("{DUPLICATES}|{ids:?}")
+                }
+                None => key.clone(),
+            };
+        }
+    }
+    backup.history = History::default();
+    backup.settings.leveling = None;
+    backup
+}
+
+#[test]
+fn a_backup_holds_what_the_user_made_and_reads_back_as_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let (index, root, ids) = source(dir.path());
+    let backup = index.backup("1.2.3", NOW).unwrap();
+
+    assert_eq!(
+        (backup.format.as_str(), backup.version, backup.app.as_str()),
+        (FORMAT, VERSION, "1.2.3")
+    );
+    assert_eq!(backup.exported_ms, NOW);
+    assert_eq!(
+        backup.libraries,
+        vec![LibraryEntry {
+            name: "Musique".into(),
+            root: root.clone(),
+            watch: true,
+            exclusions: Exclusions::default(),
+        }]
+    );
+    // Marked, in a playlist, or named by a report ignored: not the fifth.
+    let exported: Vec<i64> = backup.tracks.iter().map(|t| t.id).collect();
+    assert_eq!(exported, ids[..4].iter().map(|id| id.0).collect::<Vec<_>>());
+    let first = &backup.tracks[0];
+    assert_eq!(
+        (
+            first.path.as_str(),
+            first.title.as_deref(),
+            first.duration_ms,
+            first.size,
+            first.favorite,
+            first.rating
+        ),
+        (
+            format!(r"{root}\A\01.mp3").as_str(),
+            Some("Un"),
+            Some(200_000),
+            1000,
+            true,
+            5
+        )
+    );
+    assert_eq!(backup.playlist_folders, vec!["Soirées".to_owned()]);
+    assert_eq!(
+        backup.playlists,
+        vec![PlaylistEntry {
+            name: "Jazz".into(),
+            folder: Some("Soirées".into()),
+            changed_ms: NOW,
+            tracks: vec![ids[2].0, ids[0].0],
+        }]
+    );
+    let settings = &backup.settings;
+    assert!(!settings.general.as_ref().unwrap().scan_on_startup);
+    assert_eq!(settings.appearance.as_ref().unwrap().theme, "light");
+    assert_eq!(settings.player, Some(PlayerChoice::Default));
+    assert_eq!(settings.leveling.unwrap().mode, Mode::Album);
+    assert_eq!(
+        settings.tidy_template.as_deref(),
+        Some(naming::TEMPLATES[1])
+    );
+    assert_eq!(
+        settings.send_template.as_deref(),
+        Some(naming::TEMPLATES[2])
+    );
+    assert_eq!(settings.health_ignored.as_ref().unwrap().len(), 3);
+    assert_eq!(
+        (settings.track_view.as_ref(), settings.album_view.as_ref()),
+        (None, None)
+    );
+    assert_eq!(backup.history.tags.len(), 1);
+    assert_eq!(backup.history.tags[0].files[0].path, first.path);
+    assert_eq!(
+        backup.history.tags[0].files[0].after,
+        serde_json::json!({ "title": "Un" })
+    );
+    assert_eq!(
+        backup.history.tidyings[0].moves,
+        vec![MoveEntry {
+            from: r"D:\avant.mp3".into(),
+            to: r"D:\après.mp3".into(),
+        }]
+    );
+    assert_eq!(
+        backup.saved(),
+        Saved {
+            libraries: 1,
+            playlists: 1,
+            favorites: 1,
+            ratings: 2
+        }
+    );
+
+    let json = to_json(&backup);
+    assert!(json.contains("\"format\": \"kanade-data\""), "{json}");
+    assert_eq!(from_bytes(json.as_bytes()).unwrap(), backup);
+}
+
+#[test]
+fn a_file_that_is_no_backup_or_of_a_newer_kanade_is_refused() {
+    let refused = |text: &str| from_bytes(text.as_bytes());
+    assert_eq!(refused("pas du JSON"), Err(LibraryError::NotBackupFile));
+    assert_eq!(refused("[1, 2]"), Err(LibraryError::NotBackupFile));
+    assert_eq!(
+        refused(r#"{"format": "kanade-marks", "version": 1}"#),
+        Err(LibraryError::NotBackupFile)
+    );
+    assert_eq!(
+        refused(r#"{"format": "kanade-data", "version": 2, "libraries": "?"}"#),
+        Err(LibraryError::BackupTooNew { version: 2 })
+    );
+    assert_eq!(
+        refused(r#"{"format": "kanade-data", "version": 1, "libraries": "?"}"#),
+        Err(LibraryError::NotBackupFile)
+    );
+    let empty = refused(r#"{"format": "kanade-data", "version": 1}"#).unwrap();
+    assert_eq!(empty.holds(), Sections::default());
+
+    let dir = tempfile::tempdir().unwrap();
+    let big = dir.path().join("grosse.json");
+    File::create(&big)
+        .unwrap()
+        .set_len(MAX_FILE_BYTES + 1)
+        .unwrap();
+    assert_eq!(read_file(&big), Err(LibraryError::NotBackupFile));
+    assert!(matches!(
+        read_file(&dir.path().join("absente.json")),
+        Err(LibraryError::Io { .. })
+    ));
+    let good = dir.path().join("sauvegarde.json");
+    fs::write(&good, to_json(&empty)).unwrap();
+    assert_eq!(read_file(&good).unwrap().format, FORMAT);
+}
+
+#[test]
+fn a_part_this_kanade_does_not_read_is_left_out_and_the_rest_made_safe() {
+    let json = serde_json::json!({
+        "format": "kanade-data",
+        "version": 1,
+        "app": "9".repeat(100),
+        "libraries": [{ "name": "n".repeat(500), "root": r"D:\Musique" }],
+        "settings": {
+            "general": { "scanOnStartup": false },
+            "appearance": 12,
+            "trackView": "large",
+            "player": { "kind": "ailleurs" },
+            "leveling": { "mode": "album", "preampDb": 40.0 },
+            "tidyTemplate": "{inconnu}",
+            "sendTemplate": naming::TEMPLATES[1],
+            "healthIgnored": ["", "a|b", "a|b"],
+        },
+        "tracks": [{ "id": 1, "path": r"D:\Musique\a.mp3", "title": "t".repeat(2000), "rating": 9 }],
+        "playlists": [{ "name": "Liste", "tracks": [1, 1] }],
+        "history": "perdue",
+    });
+    let read = from_bytes(json.to_string().as_bytes()).unwrap();
+
+    assert_eq!(read.app.chars().count(), MAX_FORMAT_CHARS);
+    assert!(read.libraries[0].watch);
+    assert_eq!(
+        read.libraries[0].name.chars().count(),
+        libraries::MAX_NAME_CHARS
+    );
+    let settings = &read.settings;
+    assert!(!settings.general.as_ref().unwrap().scan_on_startup);
+    assert!(settings.general.as_ref().unwrap().ignore_articles);
+    assert_eq!(
+        (&settings.appearance, &settings.track_view, &settings.player),
+        (&None, &None, &None)
+    );
+    assert_eq!(settings.leveling.unwrap().mode, Mode::Album);
+    assert!(settings.leveling.unwrap().preamp_db <= 12.0);
+    assert_eq!(settings.tidy_template, None);
+    assert_eq!(
+        settings.send_template.as_deref(),
+        Some(naming::TEMPLATES[1])
+    );
+    assert_eq!(settings.health_ignored, Some(vec!["a|b".to_owned()]));
+    let track = &read.tracks[0];
+    assert_eq!(
+        track.title.as_ref().map(|t| t.chars().count()),
+        Some(MAX_TEXT_CHARS)
+    );
+    assert_eq!(track.rating, 5);
+    assert_eq!(read.history, History::default());
+    assert_eq!(read.holds(), Sections::ALL);
+}
+
+#[test]
+fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, root, _) = source(dir.path());
+    let backup = from_bytes(to_json(&source.backup("1", NOW).unwrap()).as_bytes()).unwrap();
+    let too_broad = TooBroad::default();
+
+    let mut index = Index::open_in_memory().unwrap();
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    let preview = &plan.preview;
+    assert_eq!(
+        preview.libraries.added,
+        vec![NamedRoot {
+            name: "Musique".into(),
+            root,
+        }]
+    );
+    assert_eq!(
+        preview.tracks,
+        TracksPreview {
+            at_scan: 4,
+            ..TracksPreview::default()
+        }
+    );
+    assert_eq!(
+        preview.marks,
+        MarksPreview {
+            favorites: 1,
+            ratings_added: 2,
+            ..MarksPreview::default()
+        }
+    );
+    assert_eq!(
+        preview.playlists,
+        PlaylistsPreview {
+            added: vec!["Jazz".into()],
+            replaced: Vec::new(),
+            folders: 1,
+        }
+    );
+    assert_eq!(
+        preview.settings,
+        SettingsPreview {
+            replaced: vec![
+                SettingId::General,
+                SettingId::Appearance,
+                SettingId::Player,
+                SettingId::Leveling,
+                SettingId::TidyTemplate,
+                SettingId::SendTemplate,
+            ],
+            same: Vec::new(),
+            refused: Vec::new(),
+            ignored: 3,
+        }
+    );
+    assert_eq!(plan.leveling.map(|l| l.mode), Some(Mode::Album));
+    assert_eq!(
+        preview.history,
+        HistoryPreview {
+            tags: 1,
+            tidyings: 1
+        }
+    );
+    // Nothing is written by the plan.
+    assert!(index.libraries().unwrap().is_empty());
+
+    let added = index.apply_import(&plan, NOW + 1).unwrap();
+    assert_eq!(added.len(), 1);
+    let tracks = index.tracks().unwrap();
+    assert_eq!(tracks.len(), 4);
+    assert!(
+        tracks
+            .iter()
+            .all(|t| matches!(t.status, TrackStatus::Missing { .. }))
+    );
+    let again = index.backup("1", NOW).unwrap();
+    assert_eq!(by_path(again), by_path(backup.clone()));
+
+    // Brought in again: all of it is already here.
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    let preview = &plan.preview;
+    assert_eq!(preview.libraries.already, vec!["Musique".to_owned()]);
+    assert!(preview.libraries.added.is_empty());
+    assert_eq!(
+        preview.tracks,
+        TracksPreview {
+            by_path: 4,
+            ..TracksPreview::default()
+        }
+    );
+    assert_eq!(
+        preview.marks,
+        MarksPreview {
+            favorites_already: 1,
+            ratings_same: 2,
+            ..MarksPreview::default()
+        }
+    );
+    assert_eq!(preview.playlists.replaced, vec!["Jazz".to_owned()]);
+    assert_eq!(preview.playlists.folders, 0);
+    assert_eq!(preview.settings.replaced, vec![SettingId::Leveling]);
+    assert_eq!(preview.settings.ignored, 0);
+}
+
+#[test]
+fn on_another_pc_the_tracks_are_found_by_their_tags_and_duration() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, _, _) = source(dir.path());
+    let backup = source.backup("1", NOW).unwrap();
+    // The source's folder is not on this PC.
+    drop(dir);
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    let music = elsewhere.path().join("Ma musique");
+    fs::create_dir(&music).unwrap();
+    let too_broad = TooBroad::default();
+    let mut index = Index::open_in_memory().unwrap();
+    let root = index.add_library(&music, &too_broad, NOW).unwrap().root;
+    let here = insert(
+        &mut index,
+        &[
+            // Another album of the same name: the one of the same album wins.
+            track(
+                &format!(r"{root}\x\un.mp3"),
+                "Un",
+                "Alpha",
+                "Best of",
+                200_000,
+            ),
+            // Its case and spaces aside, 1.5 s longer: the same recording.
+            track(
+                &format!(r"{root}\y\un.mp3"),
+                " UN",
+                "alpha",
+                "Premier",
+                201_500,
+            ),
+            // Another album: found by its title and artist.
+            track(
+                &format!(r"{root}\y\deux.mp3"),
+                "Deux",
+                "Alpha",
+                "Divers",
+                180_000,
+            ),
+            // Twice: the present one, not the older one gone.
+            track(
+                &format!(r"{root}\z\trois.flac"),
+                "Trois",
+                "Beta",
+                "Second",
+                240_000,
+            ),
+            track(
+                &format!(r"{root}\w\trois.flac"),
+                "Trois",
+                "Beta",
+                "Second",
+                240_000,
+            ),
+            // 3 s longer: another recording.
+            track(
+                &format!(r"{root}\z\quatre.flac"),
+                "Quatre",
+                "Beta",
+                "Second",
+                303_000,
+            ),
+        ],
+    );
+    set_missing(&index, here[3]);
+
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    let preview = &plan.preview;
+    assert!(matches!(
+        preview.libraries.refused[0].error,
+        LibraryError::RootUnavailable { .. }
+    ));
+    assert_eq!(
+        preview.tracks,
+        TracksPreview {
+            by_tags: 3,
+            missing: 1,
+            missing_named: vec![NamedTrack {
+                title: "Quatre".into(),
+                artist: Some("Beta".into()),
+            }],
+            ..TracksPreview::default()
+        }
+    );
+    // Quatre's report is dropped; the duplicates and the album's stay.
+    assert_eq!(preview.settings.ignored, 2);
+
+    index.apply_import(&plan, NOW).unwrap();
+    let marks: Vec<(i64, bool, u8)> = index
+        .conn
+        .prepare("SELECT id, favorite, rating FROM tracks WHERE favorite OR rating > 0 ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(marks, vec![(here[1].0, true, 5), (here[2].0, false, 3)]);
+    let lists = index.playlists().unwrap();
+    assert_eq!(lists.playlists[0].tracks, vec![here[4], here[1]]);
+    let mut duplicates = [here[1].0, here[2].0];
+    duplicates.sort_unstable();
+    assert_eq!(
+        index.health_ignored().unwrap(),
+        vec![
+            format!("doublons|{},{}", duplicates[0], duplicates[1]),
+            "sans-pochette|album:premier".to_owned(),
+        ]
+    );
+    // No track was added.
+    assert_eq!(index.tracks().unwrap().len(), here.len());
+}
+
+#[test]
+fn only_the_parts_ticked_come_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, _, _) = source(dir.path());
+    let backup = source.backup("1", NOW).unwrap();
+    let too_broad = TooBroad::default();
+
+    let mut index = Index::open_in_memory().unwrap();
+    let marks = Sections {
+        marks: true,
+        ..Sections::default()
+    };
+    let plan = index.import_plan(&backup, marks, &cx(&too_broad)).unwrap();
+    assert_eq!(plan.preview.holds, Sections::ALL);
+    assert_eq!(plan.preview.libraries, LibrariesPreview::default());
+    assert_eq!(plan.preview.playlists, PlaylistsPreview::default());
+    assert_eq!(plan.preview.settings, SettingsPreview::default());
+    assert_eq!(plan.leveling, None);
+    // Without their library, the two tracks marked are nowhere here.
+    assert_eq!(plan.preview.tracks.missing, 2);
+    index.apply_import(&plan, NOW).unwrap();
+    assert!(index.libraries().unwrap().is_empty());
+    assert!(index.tracks().unwrap().is_empty());
+    assert_eq!(index.settings().unwrap(), Settings::default());
+
+    let libraries_and_marks = Sections {
+        libraries: true,
+        marks: true,
+        ..Sections::default()
+    };
+    let plan = index
+        .import_plan(&backup, libraries_and_marks, &cx(&too_broad))
+        .unwrap();
+    assert_eq!(plan.preview.tracks.at_scan, 2);
+    index.apply_import(&plan, NOW).unwrap();
+    assert_eq!(index.libraries().unwrap().len(), 1);
+    assert_eq!(index.tracks().unwrap().len(), 2);
+    assert!(index.playlists().unwrap().playlists.is_empty());
+    assert!(index.health_ignored().unwrap().is_empty());
+}
+
+#[test]
+fn a_favourite_is_added_a_rating_replaced_and_a_playlist_of_the_same_name_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, root, _) = source(dir.path());
+    let backup = source.backup("1", NOW).unwrap();
+    let too_broad = TooBroad::default();
+
+    // The same library, scanned here, with marks and a playlist of its own.
+    let mut index = Index::open_in_memory().unwrap();
+    index
+        .add_library(&dir.path().join("Musique"), &too_broad, NOW)
+        .unwrap();
+    let here = insert(
+        &mut index,
+        &[
+            track(
+                &format!(r"{root}\A\01.mp3"),
+                "Un",
+                "Alpha",
+                "Premier",
+                200_000,
+            ),
+            track(
+                &format!(r"{root}\A\02.mp3"),
+                "Deux",
+                "Alpha",
+                "Premier",
+                180_000,
+            ),
+            track(
+                &format!(r"{root}\B\01.flac"),
+                "Trois",
+                "Beta",
+                "Second",
+                240_000,
+            ),
+            track(
+                &format!(r"{root}\B\02.flac"),
+                "Quatre",
+                "Beta",
+                "Second",
+                300_000,
+            ),
+        ],
+    );
+    index.mark_tracks(&[here[0]], Some(true), Some(5)).unwrap();
+    index.mark_tracks(&[here[1]], None, Some(1)).unwrap();
+    let mine = index
+        .edit_playlists(
+            PlaylistEdit::Create {
+                name: "JAZZ".into(),
+                folder: None,
+                tracks: vec![here[3]],
+            },
+            1,
+        )
+        .unwrap()
+        .created
+        .unwrap();
+
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    let preview = &plan.preview;
+    assert_eq!(preview.libraries.already, vec!["Musique".to_owned()]);
+    assert_eq!(preview.tracks.by_path, 4);
+    assert_eq!(
+        preview.marks,
+        MarksPreview {
+            favorites_already: 1,
+            ratings_replaced: 1,
+            ratings_same: 1,
+            ..MarksPreview::default()
+        }
+    );
+    assert_eq!(
+        preview.playlists,
+        PlaylistsPreview {
+            added: Vec::new(),
+            replaced: vec!["Jazz".into()],
+            folders: 1,
+        }
+    );
+
+    index.apply_import(&plan, NOW).unwrap();
+    assert_eq!(index.tracks().unwrap().len(), 4);
+    let rating: u8 = index
+        .conn
+        .query_row(
+            "SELECT rating FROM tracks WHERE id = ?1",
+            [here[1].0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(rating, 3);
+    let lists = index.playlists().unwrap();
+    let list = &lists.playlists[0];
+    assert_eq!(lists.playlists.len(), 1);
+    assert_eq!(
+        (list.id.0, list.name.as_str(), list.changed_ms),
+        (mine, "JAZZ", NOW)
+    );
+    assert_eq!(list.tracks, vec![here[2], here[0]]);
+    assert_eq!(list.folder, Some(lists.folders[0].id));
+}
+
+#[test]
+fn a_player_not_found_on_this_pc_is_not_chosen() {
+    let vlc = r"C:\Program Files\VideoLAN\VLC\vlc.exe";
+    let mut source = Index::open_in_memory().unwrap();
+    source
+        .save_player_choice(&PlayerChoice::Program { path: vlc.into() })
+        .unwrap();
+    let leveling = Leveling {
+        mode: Mode::Track,
+        ..Leveling::default()
+    };
+    source
+        .save_player_memory(&Memory {
+            leveling,
+            ..Memory::default()
+        })
+        .unwrap();
+    // Read back from its file, as an import does.
+    let backup = from_bytes(to_json(&source.backup("1", NOW).unwrap()).as_bytes()).unwrap();
+    let too_broad = TooBroad::default();
+
+    let mut index = Index::open_in_memory().unwrap();
+    index
+        .save_player_memory(&Memory {
+            leveling,
+            ..Memory::default()
+        })
+        .unwrap();
+    let nowhere = Context {
+        too_broad: &too_broad,
+        player_found: &|_| false,
+    };
+    let plan = index.import_plan(&backup, Sections::ALL, &nowhere).unwrap();
+    assert_eq!(plan.preview.settings.refused, vec![SettingId::Player]);
+    assert!(plan.preview.settings.same.contains(&SettingId::Leveling));
+    assert_eq!(plan.leveling, None);
+    index.apply_import(&plan, NOW).unwrap();
+    assert_eq!(index.player_choice().unwrap(), PlayerChoice::Builtin);
+
+    let found = Context {
+        too_broad: &too_broad,
+        player_found: &|path| path == vlc,
+    };
+    let plan = index.import_plan(&backup, Sections::ALL, &found).unwrap();
+    assert!(plan.preview.settings.replaced.contains(&SettingId::Player));
+    index.apply_import(&plan, NOW).unwrap();
+    assert_eq!(
+        index.player_choice().unwrap(),
+        PlayerChoice::Program { path: vlc.into() }
+    );
+}
+
+#[test]
+fn a_library_folder_is_checked_as_one_added_by_hand() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Musique");
+    let other = dir.path().join("Autre");
+    for folder in [&music, &music.join("Rock"), &other] {
+        fs::create_dir(folder).unwrap();
+    }
+    fs::write(dir.path().join("note.txt"), "").unwrap();
+    let too_broad = TooBroad::default();
+    let mut index = Index::open_in_memory().unwrap();
+    index.add_library(&music, &too_broad, NOW).unwrap();
+    let entry = |name: &str, root: &Path| LibraryEntry {
+        name: name.into(),
+        root: root.display().to_string(),
+        ..LibraryEntry::default()
+    };
+    let backup = Backup {
+        format: FORMAT.into(),
+        version: VERSION,
+        libraries: vec![
+            entry("", &other),
+            entry("Ma musique", &music),
+            entry("Rock", &music.join("Rock")),
+            entry("Relative", Path::new("Musique")),
+            entry("Absente", &dir.path().join("Absente")),
+            entry("Note", &dir.path().join("note.txt")),
+            entry("Encore", &other),
+        ],
+        ..Backup::default()
+    };
+
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    let libraries = &plan.preview.libraries;
+    assert_eq!(libraries.added.len(), 1);
+    assert_eq!(libraries.added[0].name, "Autre");
+    assert_eq!(
+        libraries.already,
+        vec!["Musique".to_owned(), "Autre".to_owned()]
+    );
+    let errors: Vec<&LibraryError> = libraries.refused.iter().map(|r| &r.error).collect();
+    assert!(matches!(errors[0], LibraryError::InsideLibrary { name } if name == "Musique"));
+    assert!(matches!(errors[1], LibraryError::NotAFolder { .. }));
+    assert!(matches!(errors[2], LibraryError::RootUnavailable { .. }));
+    assert!(matches!(errors[3], LibraryError::NotAFolder { .. }));
+    assert_eq!(errors.len(), 4);
+
+    let added = index.apply_import(&plan, NOW).unwrap();
+    let library = index.library(added[0]).unwrap().unwrap();
+    assert_eq!((library.name.as_str(), library.watch), ("Autre", true));
+}
+
+#[test]
+fn a_track_comes_in_missing_only_at_a_plain_path_in_a_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Musique");
+    fs::create_dir(&music).unwrap();
+    let too_broad = TooBroad::default();
+    let mut index = Index::open_in_memory().unwrap();
+    let root = index.add_library(&music, &too_broad, NOW).unwrap().root;
+    let favourite = |id: i64, path: String| TrackEntry {
+        id,
+        path,
+        title: Some(format!("Titre {id}")),
+        format: "mp3".into(),
+        size: 10,
+        favorite: true,
+        ..TrackEntry::default()
+    };
+    let backup = Backup {
+        format: FORMAT.into(),
+        version: VERSION,
+        tracks: vec![
+            favourite(1, format!(r"{root}\a.mp3")),
+            // The same file, as another PC wrote its case.
+            favourite(2, format!(r"{root}\A.MP3").to_uppercase()),
+            favourite(3, format!(r"{root}\..\b.mp3")),
+            favourite(4, dir.path().join("c.mp3").display().to_string()),
+        ],
+        ..Backup::default()
+    };
+
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    let preview = &plan.preview;
+    assert_eq!((preview.tracks.at_scan, preview.tracks.missing), (1, 2));
+    assert_eq!(preview.marks.favorites, 1);
+    index.apply_import(&plan, NOW).unwrap();
+    let tracks = index.tracks().unwrap();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].track.path, format!(r"{root}\a.mp3"));
+    assert_eq!(tracks[0].track.title.as_deref(), Some("Titre 1"));
+    assert_eq!(tracks[0].status, TrackStatus::Missing { since_ms: NOW });
+    let favorite: bool = index
+        .conn
+        .query_row("SELECT favorite FROM tracks", [], |r| r.get(0))
+        .unwrap();
+    assert!(favorite);
+}
+
+#[test]
+fn the_keys_of_reports_name_their_tracks() {
+    assert_eq!(key_ids("tags|track:12"), vec![12]);
+    assert_eq!(key_ids("doublons|12,40"), vec![12, 40]);
+    assert!(key_ids("doublons|12,x").is_empty());
+    assert!(key_ids("tags|track:x").is_empty());
+    assert!(key_ids("sans-pochette|album:premier").is_empty());
+    assert!(key_ids("rien").is_empty());
+    let group = [Target::Local(TrackId(40)), Target::Ghost(7)];
+    assert_eq!(
+        local_group(&group, |f| (f == 7).then_some(TrackId(12))),
+        Some("doublons|12,40".into())
+    );
+    assert_eq!(local_group(&group, |_| None), None);
+    assert_eq!(local_group(&[Target::Local(TrackId(4))], |_| None), None);
+}
+
+#[test]
+fn names_compare_trimmed_without_case_and_durations_within_two_seconds() {
+    assert_eq!(shown_title(Some(" Un Deux "), "x"), "un deux");
+    assert_eq!(shown_title(None, r"D:\Musique\Cinq.mp3"), "cinq");
+    assert!(same_length(Some(1_000), Some(3_000)));
+    assert!(!same_length(Some(1_000), Some(3_001)));
+    assert!(same_length(None, None));
+    assert!(!same_length(Some(1), None));
+    assert!(plain_path(r"D:\Musique\a.mp3"));
+    assert!(!plain_path(r"D:\Musique\..\a.mp3"));
+    assert!(!plain_path("D:/Musique/../a.mp3"));
+    assert!(!plain_path(r"Musique\a.mp3"));
+}
+
+#[test]
+fn the_columns_of_the_list_and_the_albums_grid_come_with_the_settings() {
+    use crate::library::listing::{ColumnPref, SortPref};
+    let mut source = Index::open_in_memory().unwrap();
+    let track_view = TrackView {
+        columns: vec![ColumnPref {
+            id: "title".into(),
+            width: 320,
+            visible: true,
+        }],
+        sort: Some(SortPref {
+            column: "artist".into(),
+            descending: true,
+        }),
+    };
+    let album_view = AlbumView {
+        sort: SortPref {
+            column: "year".into(),
+            descending: false,
+        },
+        size: 200,
+    };
+    source.save_track_view(track_view.clone()).unwrap();
+    source.save_album_view(album_view.clone()).unwrap();
+    let backup = from_bytes(to_json(&source.backup("1", NOW).unwrap()).as_bytes()).unwrap();
+    assert_eq!(
+        (&backup.settings.track_view, &backup.settings.album_view),
+        (&Some(track_view.clone()), &Some(album_view.clone()))
+    );
+    let too_broad = TooBroad::default();
+
+    let mut index = Index::open_in_memory().unwrap();
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    for id in [SettingId::TrackView, SettingId::AlbumView] {
+        assert!(plan.preview.settings.replaced.contains(&id), "{id:?}");
+    }
+    index.apply_import(&plan, NOW).unwrap();
+    assert_eq!(index.track_view().unwrap(), Some(track_view));
+    assert_eq!(index.album_view().unwrap(), Some(album_view));
+
+    let again = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    for id in [SettingId::TrackView, SettingId::AlbumView] {
+        assert!(again.preview.settings.same.contains(&id), "{id:?}");
+    }
+}

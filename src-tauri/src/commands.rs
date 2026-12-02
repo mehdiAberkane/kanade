@@ -23,6 +23,7 @@ use crate::audio::{
 };
 use crate::background;
 use crate::library::album_covers::AlbumPictures;
+use crate::library::backup::{self, Backup, Preview, Saved, Sections};
 use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
@@ -48,6 +49,7 @@ use crate::library::{
 use crate::player::launch::{Launcher, System};
 use crate::player::registry::{Finder, Registry, WindowsRegistry};
 use crate::player::{self, Environment, Outcome, Players, TrackFile};
+use crate::store;
 use crate::summary;
 
 /// The folder of the covers' thumbnails, apart from the database
@@ -760,6 +762,100 @@ fn import_marks(
     marks::read_file(&path).map(Some)
 }
 
+/// A backup of Kanade's data read (KAN-42), kept here until the user brings
+/// it in or gives up: what it holds never goes to the interface and back.
+#[derive(Default)]
+pub struct StagedBackup(pub std::sync::Mutex<Option<Backup>>);
+
+impl StagedBackup {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<Backup>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// Whether a program a backup chose to play with is a player found on this
+/// PC: only then is it chosen here.
+fn player_found(env: &Environment<'_, impl Registry, impl Launcher>, path: &str) -> bool {
+    env.program_of(&PlayerChoice::Builtin, &library_paths::compare_key(path))
+        .is_some()
+}
+
+/// Saves everything the user made in a file the user picks, named after
+/// the day of `now_ms`; none when the dialog is closed.
+fn export_backup(
+    libraries: &Libraries,
+    dialogs: &impl Dialogs,
+    now_ms: i64,
+) -> Result<Option<Saved>, LibraryError> {
+    let service = libraries.get()?;
+    let name = format!("Kanade - sauvegarde {}.json", store::day(now_ms));
+    let Some(path) = dialogs.json_file("Exporter les données de Kanade", Some(&name)) else {
+        return Ok(None);
+    };
+    service
+        .export_backup(&path, env!("CARGO_PKG_VERSION"))
+        .map(Some)
+}
+
+/// Reads a backup the user picks and keeps it; what bringing in all of it
+/// would do. None when the dialog is closed.
+fn open_backup(
+    libraries: &Libraries,
+    dialogs: &impl Dialogs,
+    env: &Environment<'_, impl Registry, impl Launcher>,
+    staged: &StagedBackup,
+) -> Result<Option<Preview>, LibraryError> {
+    let service = libraries.get()?;
+    let Some(path) = dialogs.json_file("Importer une sauvegarde de Kanade", None) else {
+        return Ok(None);
+    };
+    let read = backup::read_file(&path)?;
+    let preview = service.backup_preview(&read, Sections::ALL, &|p| player_found(env, p))?;
+    *staged.slot() = Some(read);
+    Ok(Some(preview))
+}
+
+/// What bringing in these parts of the backup read would do.
+fn preview_backup(
+    libraries: &Libraries,
+    env: &Environment<'_, impl Registry, impl Launcher>,
+    staged: &StagedBackup,
+    sections: Sections,
+) -> Result<Preview, LibraryError> {
+    let service = libraries.get()?;
+    let slot = staged.slot();
+    let read = slot.as_ref().ok_or(LibraryError::NoBackupRead)?;
+    service.backup_preview(read, sections, &|p| player_found(env, p))
+}
+
+/// Brings in these parts of the backup read, all or nothing; the built-in
+/// player takes its leveling through `level`. What was done.
+fn import_backup(
+    libraries: &Libraries,
+    env: &Environment<'_, impl Registry, impl Launcher>,
+    staged: &StagedBackup,
+    sections: Sections,
+    level: impl FnOnce(Leveling),
+) -> Result<Preview, LibraryError> {
+    let service = libraries.get()?;
+    let read = staged.slot().take().ok_or(LibraryError::NoBackupRead)?;
+    match service.import_backup(&read, sections, &|p| player_found(env, p)) {
+        Ok(plan) => {
+            if let Some(leveling) = plan.leveling {
+                level(leveling);
+            }
+            Ok(plan.preview)
+        }
+        Err(e) => {
+            // Not brought in: the user may try again.
+            *staged.slot() = Some(read);
+            Err(e)
+        }
+    }
+}
+
 fn export_playlist(
     libraries: &Libraries,
     dialogs: &impl Dialogs,
@@ -1196,6 +1292,77 @@ pub fn marks_import(
     libraries: State<'_, Libraries>,
 ) -> Result<Option<Vec<Mark>>, LibraryError> {
     import_marks(&libraries, &WindowDialogs(window))
+}
+
+/// Saves everything the user made in Kanade (KAN-42) in a file the user
+/// picks; none when the dialog is closed.
+#[tauri::command(async)]
+pub fn backup_export(
+    window: WebviewWindow,
+    libraries: State<'_, Libraries>,
+) -> Result<Option<Saved>, LibraryError> {
+    export_backup(&libraries, &WindowDialogs(window), store::now_ms())
+}
+
+/// Reads a backup the user picks, kept on this side; what bringing in all
+/// of it would do. None when the dialog is closed.
+#[tauri::command(async)]
+pub fn backup_open(
+    window: WebviewWindow,
+    libraries: State<'_, Libraries>,
+    playlists: State<'_, Playlists>,
+    staged: State<'_, StagedBackup>,
+) -> Result<Option<Preview>, LibraryError> {
+    open_backup(
+        &libraries,
+        &WindowDialogs(window),
+        &windows_players(&playlists.0),
+        &staged,
+    )
+}
+
+/// What bringing in these parts of the backup read would do.
+#[tauri::command(async)]
+pub fn backup_preview(
+    sections: Sections,
+    libraries: State<'_, Libraries>,
+    playlists: State<'_, Playlists>,
+    staged: State<'_, StagedBackup>,
+) -> Result<Preview, LibraryError> {
+    preview_backup(
+        &libraries,
+        &windows_players(&playlists.0),
+        &staged,
+        sections,
+    )
+}
+
+/// Brings in these parts of the backup read, all or nothing.
+#[tauri::command(async)]
+pub fn backup_import(
+    sections: Sections,
+    libraries: State<'_, Libraries>,
+    playlists: State<'_, Playlists>,
+    staged: State<'_, StagedBackup>,
+    audio: State<'_, Audio>,
+) -> Result<Preview, LibraryError> {
+    import_backup(
+        &libraries,
+        &windows_players(&playlists.0),
+        &staged,
+        sections,
+        |leveling| {
+            if let Ok(playback) = audio.get() {
+                playback.with(|engine| engine.set_leveling(leveling));
+            }
+        },
+    )
+}
+
+/// The backup read is let go: the user closed its preview.
+#[tauri::command(async)]
+pub fn backup_close(staged: State<'_, StagedBackup>) {
+    staged.slot().take();
 }
 
 /// Every playlist and folder of playlists (KAN-31).
@@ -1874,6 +2041,168 @@ mod tests {
         let none = Libraries(None);
         assert!(export_marks(&none, &Answer(None)).is_err());
         assert!(import_marks(&none, &Answer(None)).is_err());
+    }
+
+    /// Everything goes out to a file and comes back in another Kanade
+    /// (KAN-42): its tracks come in missing, then the scan of their library
+    /// finds their files, under the same ids. A closed dialog does nothing.
+    #[test]
+    fn the_data_go_out_to_a_file_and_come_back_in_another_kanade() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "Un");
+        crate::library::track::tests::tagged_copy("tone.flac", &music.join("b.flac"), "Deux");
+        let first = libraries(&dir.path().join("premier"));
+        add(&first, &Answer(Some(music))).unwrap();
+        first.get().unwrap().wait_idle();
+        let service = first.get().unwrap();
+        let rows = service.tracks().unwrap();
+        let id_of = |title: &str| TrackId(rows.iter().find(|r| r.5 == title).unwrap().0);
+        let (un, deux) = (id_of("Un"), id_of("Deux"));
+        service.mark(&[un], Some(true), Some(4)).unwrap();
+        service
+            .edit_playlists(PlaylistEdit::Create {
+                name: "Jazz".into(),
+                folder: None,
+                tracks: vec![deux, un],
+            })
+            .unwrap();
+        // A player this PC does not have stays behind.
+        service
+            .save_player_choice(&PlayerChoice::Program {
+                path: dir.path().join("lecteur.exe").display().to_string(),
+            })
+            .unwrap();
+
+        let file = dir.path().join("sauvegarde.json");
+        assert_eq!(export_backup(&first, &Answer(None), 0).unwrap(), None);
+        let saved = export_backup(&first, &Answer(Some(file.clone())), store::now_ms()).unwrap();
+        assert_eq!(
+            saved,
+            Some(Saved {
+                libraries: 1,
+                playlists: 1,
+                favorites: 1,
+                ratings: 1,
+            })
+        );
+
+        let second = libraries(&dir.path().join("second"));
+        let env = windows_players(dir.path());
+        let staged = StagedBackup::default();
+        assert_eq!(
+            preview_backup(&second, &env, &staged, Sections::ALL),
+            Err(LibraryError::NoBackupRead)
+        );
+        assert_eq!(
+            open_backup(&second, &Answer(None), &env, &staged).unwrap(),
+            None
+        );
+        let preview = open_backup(&second, &Answer(Some(file)), &env, &staged)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (preview.libraries.added.len(), preview.tracks.at_scan),
+            (1, 2)
+        );
+        assert_eq!(preview.settings.refused, vec![backup::SettingId::Player]);
+        let marks_only = Sections {
+            marks: true,
+            ..Sections::default()
+        };
+        let preview = preview_backup(&second, &env, &staged, marks_only).unwrap();
+        assert_eq!(preview.tracks.missing, 1);
+
+        let mut leveled = None;
+        let done =
+            import_backup(&second, &env, &staged, Sections::ALL, |l| leveled = Some(l)).unwrap();
+        assert_eq!(done.playlists.added, vec!["Jazz".to_owned()]);
+        assert_eq!(leveled, None, "the first Kanade never played");
+        assert_eq!(
+            import_backup(&second, &env, &staged, Sections::ALL, |_| {}),
+            Err(LibraryError::NoBackupRead)
+        );
+
+        let service = second.get().unwrap();
+        service.wait_idle();
+        let rows = service.tracks().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|r| r.2 == 0), "found again by the scan");
+        let un = rows.iter().find(|r| r.5 == "Un").unwrap();
+        assert_eq!((un.21, un.22), (true, 4));
+        let deux = rows.iter().find(|r| r.5 == "Deux").unwrap();
+        let lists = service.playlists().unwrap();
+        assert_eq!(
+            lists.playlists[0].tracks,
+            vec![TrackId(deux.0), TrackId(un.0)]
+        );
+
+        let none = Libraries(None);
+        assert!(export_backup(&none, &Answer(None), 0).is_err());
+        assert!(open_backup(&none, &Answer(None), &env, &staged).is_err());
+    }
+
+    /// A track of the backup under a library already here, its file not
+    /// there yet: it comes in missing while the scans of that library wait,
+    /// and its file put back is found under the same id. The leveling goes
+    /// to the built-in player.
+    #[test]
+    fn a_track_not_there_yet_comes_in_missing_under_a_library_already_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        let file = music.join("a.mp3");
+        crate::library::track::tests::tagged_copy("tone.mp3", &file, "Un");
+        let first = libraries(&dir.path().join("premier"));
+        add(&first, &Answer(Some(music.clone()))).unwrap();
+        let service = first.get().unwrap();
+        service.wait_idle();
+        let un = TrackId(service.tracks().unwrap()[0].0);
+        service.mark(&[un], Some(true), None).unwrap();
+        let leveling = Leveling {
+            mode: crate::audio::gain::Mode::Track,
+            ..Leveling::default()
+        };
+        crate::audio::Library::remember(
+            first.0.as_ref().unwrap(),
+            &crate::audio::Memory {
+                leveling,
+                ..crate::audio::Memory::default()
+            },
+        );
+        let saved = dir.path().join("sauvegarde.json");
+        export_backup(&first, &Answer(Some(saved.clone())), store::now_ms()).unwrap();
+        fs::remove_file(&file).unwrap();
+
+        let second = libraries(&dir.path().join("second"));
+        let library = add(&second, &Answer(Some(music))).unwrap().unwrap();
+        let service = second.get().unwrap();
+        service.wait_idle();
+        assert!(service.tracks().unwrap().is_empty());
+        let env = windows_players(dir.path());
+        let staged = StagedBackup::default();
+        let preview = open_backup(&second, &Answer(Some(saved)), &env, &staged)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (preview.libraries.already.len(), preview.tracks.at_scan),
+            (1, 1)
+        );
+        let mut leveled = None;
+        import_backup(&second, &env, &staged, Sections::ALL, |l| leveled = Some(l)).unwrap();
+        assert_eq!(leveled, Some(leveling));
+        let rows = service.tracks().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].2 != 0 && rows[0].21, "missing, a favourite");
+        let ghost = rows[0].0;
+
+        crate::library::track::tests::tagged_copy("tone.mp3", &file, "Un");
+        service.scan(library.id, false).unwrap();
+        service.wait_idle();
+        let rows = service.tracks().unwrap();
+        assert_eq!((rows.len(), rows[0].0, rows[0].2), (1, ghost, 0));
+        assert!(rows[0].21);
     }
 
     /// A cover comes from a file picked, an image dropped or pasted, or a

@@ -22,6 +22,7 @@ import {
   stepZoom,
   type Appearance,
 } from "../lib/appearance";
+import { DATA_IMPORTED } from "../lib/backup";
 import { toBlob } from "../lib/covers";
 import { ImageError, imageToBackground } from "../lib/image";
 import { errorText } from "../lib/libraries";
@@ -70,20 +71,26 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     setAppearance(next);
   }, []);
 
-  // Read once; an answer after the window closed changes nothing.
+  // Read once, and again after a backup was brought in (KAN-42); an
+  // answer after the window closed changes nothing.
   useEffect(() => {
-    invoke<Appearance>("appearance_get")
-      .then(
+    const read = () =>
+      invoke<Appearance>("appearance_get").then(
         (saved) => {
           show({ ...DEFAULT_APPEARANCE, ...saved });
         },
         (e: unknown) => {
           setFailure(errorText(e));
         },
-      )
-      .finally(() => {
-        setLoaded(true);
-      });
+      );
+    void read().finally(() => {
+      setLoaded(true);
+    });
+    const again = () => void read();
+    window.addEventListener(DATA_IMPORTED, again);
+    return () => {
+      window.removeEventListener(DATA_IMPORTED, again);
+    };
   }, [show]);
 
   const update = useCallback(

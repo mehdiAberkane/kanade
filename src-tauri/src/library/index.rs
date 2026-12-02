@@ -359,7 +359,11 @@ impl Index {
     }
 }
 
-fn insert_tracks(tx: &Transaction<'_>, tracks: &[Track], added_ms: i64) -> rusqlite::Result<()> {
+pub(super) fn insert_tracks(
+    tx: &Transaction<'_>,
+    tracks: &[Track],
+    added_ms: i64,
+) -> rusqlite::Result<()> {
     let places: Vec<String> = (1..=FILE_COLUMN_COUNT + 1)
         .map(|n| format!("?{n}"))
         .collect();

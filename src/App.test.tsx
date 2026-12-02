@@ -303,15 +303,22 @@ describe("Settings › Mises à jour", () => {
   });
 });
 
+/** A section of the Réglages page, by its title, to look inside it. */
+function settingsSection(app: Awaited<ReturnType<typeof renderApp>>, title: string) {
+  const heading = app.screen.getByRole("heading", { level: 2, name: title });
+  return app.within(heading.parentElement as HTMLElement);
+}
+
 describe("Favourites and ratings in a file", () => {
   it("exports them, and imports a file, saying what was found", async () => {
     const { calls } = backend();
-    const { screen, user } = await openSettings();
-    await user.click(screen.getByRole("button", { name: "Exporter…" }));
-    expect(await screen.findByText(/morceaux enregistrés dans le fichier\.$/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Importer…" }));
+    const app = await openSettings();
+    const marks = settingsSection(app, "Favoris et notes");
+    await app.user.click(marks.getByRole("button", { name: "Exporter…" }));
+    expect(await marks.findByText(/morceaux enregistrés dans le fichier\.$/)).toBeTruthy();
+    await app.user.click(marks.getByRole("button", { name: "Importer…" }));
     expect(
-      await screen.findByText("3 morceaux retrouvés sur 4 ; 1 introuvable dans tes bibliothèques."),
+      await marks.findByText("3 morceaux retrouvés sur 4 ; 1 introuvable dans tes bibliothèques."),
     ).toBeTruthy();
     expect(calls.filter((c) => c === "tracks_mark")).toHaveLength(4);
   });
@@ -324,15 +331,220 @@ describe("Favourites and ratings in a file", () => {
         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
         refused ? Promise.reject({ code: "not_marks_file" }) : null,
     });
-    const { screen, user } = await openSettings();
-    await user.click(screen.getByRole("button", { name: "Exporter…" }));
-    await user.click(screen.getByRole("button", { name: "Importer…" }));
-    const section = screen.getByRole("heading", { name: "Favoris et notes" })
-      .parentElement as HTMLElement;
-    expect(section.querySelector("[role=status]")).toBeNull();
+    const app = await openSettings();
+    const marks = settingsSection(app, "Favoris et notes");
+    await app.user.click(marks.getByRole("button", { name: "Exporter…" }));
+    await app.user.click(marks.getByRole("button", { name: "Importer…" }));
+    expect(marks.queryByRole("status")).toBeNull();
     refused = true;
-    await user.click(screen.getByRole("button", { name: "Importer…" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/^Ce fichier ne contient pas/);
+    await app.user.click(marks.getByRole("button", { name: "Importer…" }));
+    expect((await marks.findByRole("alert")).textContent).toMatch(/^Ce fichier ne contient pas/);
+  });
+});
+
+describe("A backup of everything (KAN-42)", () => {
+  it("exports it and says what went in", async () => {
+    backend();
+    const app = await openSettings();
+    const backup = settingsSection(app, "Sauvegarde des données");
+    await app.user.click(backup.getByRole("button", { name: "Exporter…" }));
+    expect((await backup.findByRole("status")).textContent).toMatch(
+      /^Sauvegarde enregistrée : 3 bibliothèques, 4 listes de lecture, .+ favoris et .+ notes, avec tes réglages\.$/,
+    );
+  });
+
+  it("shows what an import would do, part by part, and brings in the parts ticked", async () => {
+    const { calls } = backend();
+    const app = await openSettings();
+    const { user, within } = app;
+    const backup = settingsSection(app, "Sauvegarde des données");
+    await user.click(backup.getByRole("button", { name: "Importer…" }));
+    const dialog = within(
+      await app.screen.findByRole("dialog", { name: "Importer une sauvegarde" }),
+    );
+    // At 18:30 UTC, whatever the time zone of the PC running the tests.
+    expect(
+      dialog.getByText(/^Sauvegarde du 28 nov\. 2026, \d\d:30, faite par Kanade 0\.9\.0\.$/),
+    ).toBeTruthy();
+    const libraries = dialog.getByRole("list", { name: "Bibliothèques" });
+    expect(
+      within(libraries)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "Ajoutée : Vinyles numérisés (E:\\Vinyles)",
+      "Déjà là : Musique",
+      "Laissée. Dossier introuvable ou injoignable : F:\\Ancien disque\\Musique",
+    ]);
+    expect(dialog.getByRole("list", { name: "Morceaux introuvables" }).textContent).toContain(
+      "Blue in Green — Miles Davis",
+    );
+    expect(
+      dialog.getByText(/^L'historique \(9 modifications de tags et 2 rangements\)/),
+    ).toBeTruthy();
+
+    // Without its libraries, the tracks of the one it would add are nowhere.
+    await user.click(dialog.getByRole("checkbox", { name: "Bibliothèques" }));
+    expect(await dialog.findByText("Laissé tel quel ici.")).toBeTruthy();
+    expect(dialog.queryByRole("list", { name: "Bibliothèques" })).toBeNull();
+    expect(await dialog.findByText(/et 22 introuvables\.$/)).toBeTruthy();
+
+    const readBefore = calls.filter((c) => c === "settings_get").length;
+    await user.click(dialog.getByRole("button", { name: "Importer" }));
+    expect((await backup.findByRole("status")).textContent).toBe(
+      "Sauvegarde importée : 3 réglages, 3 listes de lecture, 38 favoris et 17 notes.",
+    );
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    // The settings, the player and the appearance are read again.
+    expect(calls.filter((c) => c === "settings_get").length).toBeGreaterThan(readBefore);
+    expect(calls.lastIndexOf("players_list")).toBeGreaterThan(calls.indexOf("backup_import"));
+    expect(calls.lastIndexOf("appearance_get")).toBeGreaterThan(calls.indexOf("backup_import"));
+  });
+
+  it("lets the backup go on Escape, and says why a file is refused", async () => {
+    const { calls } = backend();
+    const app = await openSettings();
+    const backup = settingsSection(app, "Sauvegarde des données");
+    await app.user.click(backup.getByRole("button", { name: "Importer…" }));
+    const dialog = await app.screen.findByRole("dialog", { name: "Importer une sauvegarde" });
+    // Tab goes round inside the window.
+    const first = app.within(dialog).getByRole("checkbox", { name: "Bibliothèques" });
+    expect(document.activeElement).toBe(first);
+    await app.user.tab({ shift: true });
+    expect(document.activeElement?.textContent).toBe("Annuler");
+    await app.user.tab();
+    expect(document.activeElement).toBe(first);
+    (document.activeElement as HTMLElement).blur();
+    await app.user.tab();
+    expect(document.activeElement).toBe(first);
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(calls).toContain("backup_close");
+    expect(calls).not.toContain("backup_import");
+    // The fake reads, turn by turn, a backup of another PC and of a newer Kanade.
+    await app.user.click(backup.getByRole("button", { name: "Importer…" }));
+    expect((await backup.findByRole("alert")).textContent).toBe(
+      "Cette sauvegarde vient d'une version plus récente de Kanade (format 2) : mets Kanade à jour pour l'importer.",
+    );
+  });
+
+  it("offers only the parts the file has, and says what goes wrong", async () => {
+    const { previewOf } = await import("./dev/mockBackup");
+    const read = previewOf({ libraries: true, settings: true, playlists: true, marks: false });
+    read.holds.libraries = false;
+    read.holds.playlists = false;
+    read.holds.settings = false;
+    // Its favourites and ratings are all here already.
+    read.tracks = { byPath: 0, byTags: 0, atScan: 0, missing: 0, missingNamed: [] };
+    read.history = { tags: 0, tidyings: 0 };
+    const refuse = (code: string) =>
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      Promise.reject({ code, message: "disque plein" });
+    let closed = true;
+    backend("none", VERSION, "ready", {
+      backup_export: () => null,
+      backup_open: () => (closed ? null : read),
+      backup_preview: () => refuse("no_backup_read"),
+      backup_import: () => refuse("io"),
+      // Not let go: kept until the next one is read, the window closes anyway.
+      backup_close: () => refuse("database"),
+    });
+    const app = await openSettings();
+    const backup = settingsSection(app, "Sauvegarde des données");
+    // Dialogs closed: nothing said.
+    await app.user.click(backup.getByRole("button", { name: "Exporter…" }));
+    await app.user.click(backup.getByRole("button", { name: "Importer…" }));
+    expect(backup.queryByRole("status")).toBeNull();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+
+    closed = false;
+    await app.user.click(backup.getByRole("button", { name: "Importer…" }));
+    const dialog = app.within(await app.screen.findByRole("dialog"));
+    const box = (name: string) => dialog.getByRole<HTMLInputElement>("checkbox", { name });
+    expect(box("Bibliothèques").disabled).toBe(true);
+    expect(box("Bibliothèques").checked).toBe(false);
+    expect(dialog.getAllByText("Rien dans cette sauvegarde.")).toHaveLength(3);
+    expect(box("Favoris et notes").checked).toBe(true);
+    expect(dialog.getByText("Rien ne change : tout est déjà là.")).toBeTruthy();
+    expect(dialog.queryByText(/^Morceaux :/)).toBeNull();
+    expect(dialog.queryByText(/^L'historique/)).toBeNull();
+
+    await app.user.click(dialog.getByRole("button", { name: "Importer" }));
+    expect((await dialog.findByRole("alert")).textContent).toBe("Erreur de fichier : disque plein");
+    await app.user.click(box("Favoris et notes"));
+    expect((await dialog.findByRole("alert")).textContent).toBe(
+      "Aucune sauvegarde à importer : choisis de nouveau le fichier.",
+    );
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Importer" }).disabled).toBe(true);
+    await app.user.click(dialog.getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the answer to the last parts ticked, and stays open while it imports", async () => {
+    const { previewOf } = await import("./dev/mockBackup");
+    const all = { libraries: true, settings: true, playlists: true, marks: true };
+    /** The answers held back, given once the last one is in. */
+    const held: (() => void)[] = [];
+    let asked = 0;
+    let finish: (done: unknown) => void = () => undefined;
+    backend("none", VERSION, "ready", {
+      backup_open: () => previewOf(all),
+      backup_preview: () => {
+        asked += 1;
+        const stale = previewOf(all);
+        stale.marks.favorites = 999;
+        // The first two answers come after the third: they are dropped.
+        if (asked === 1) {
+          return new Promise((resolve) =>
+            held.push(() => {
+              resolve(stale);
+            }),
+          );
+        }
+        if (asked === 2) {
+          return new Promise((_, reject) =>
+            held.push(() => {
+              // The Rust side rejects with its error, not an Error.
+              // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+              reject({ code: "no_backup_read" });
+            }),
+          );
+        }
+        const last = previewOf({ ...all, settings: false });
+        last.marks.favorites = 7;
+        return last;
+      },
+      backup_import: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const app = await openSettings();
+    const backup = settingsSection(app, "Sauvegarde des données");
+    await app.user.click(backup.getByRole("button", { name: "Importer…" }));
+    const dialog = app.within(await app.screen.findByRole("dialog"));
+    const box = (name: string) => dialog.getByRole<HTMLInputElement>("checkbox", { name });
+    await app.user.click(box("Bibliothèques"));
+    await app.user.click(box("Réglages"));
+    await app.user.click(box("Bibliothèques"));
+    expect(await dialog.findByText("7 favoris ajoutés (82 déjà là).")).toBeTruthy();
+    for (const answer of held) answer();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(dialog.queryByRole("alert")).toBeNull();
+    expect(dialog.queryByText(/^999 favoris/)).toBeNull();
+    expect(dialog.getByText("7 favoris ajoutés (82 déjà là).")).toBeTruthy();
+
+    await app.user.click(dialog.getByRole("button", { name: "Importer" }));
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Importation…" }).disabled).toBe(
+      true,
+    );
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.getByRole("dialog")).toBeTruthy();
+    finish(previewOf({ ...all, libraries: false, settings: false }));
+    expect((await backup.findByRole("status")).textContent).toBe(
+      "Sauvegarde importée : 3 listes de lecture, 38 favoris et 17 notes.",
+    );
+    expect(app.screen.queryByRole("dialog")).toBeNull();
   });
 });
 

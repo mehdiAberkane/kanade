@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { DATA_IMPORTED } from "../lib/backup";
 import { errorText } from "../lib/libraries";
 import { BUILTIN, playerIcon, type Player, type Players } from "../lib/player";
 
@@ -28,10 +29,18 @@ export function PlayerSettings() {
   const [players, setPlayers] = useState<Players | null>(null);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
 
+  // Read again after a backup was brought in (KAN-42): it may choose another.
   useEffect(() => {
-    invoke<Players>("players_list").then(setPlayers, (e: unknown) => {
-      setStatus({ text: errorText(e), error: true });
-    });
+    const read = () => {
+      invoke<Players>("players_list").then(setPlayers, (e: unknown) => {
+        setStatus({ text: errorText(e), error: true });
+      });
+    };
+    read();
+    window.addEventListener(DATA_IMPORTED, read);
+    return () => {
+      window.removeEventListener(DATA_IMPORTED, read);
+    };
   }, []);
 
   async function run(action: () => Promise<string | null>) {

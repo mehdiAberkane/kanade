@@ -102,6 +102,9 @@ export type LibraryError =
   | { code: "playlist_name_empty" }
   | { code: "playlist_full"; max: number }
   | { code: "not_playlist_file" }
+  | { code: "not_backup_file" }
+  | { code: "backup_too_new"; version: number }
+  | { code: "no_backup_read" }
   | { code: "not_a_cover" }
   | { code: "no_folder_image" }
   | { code: "no_staged_cover" }
@@ -276,6 +279,18 @@ export function errorText(error: unknown): string {
         "Ce fichier n'est pas une liste de lecture : choisis un fichier M3U ou M3U8, ou une " +
         "sauvegarde d'Ongaku."
       );
+    case "not_backup_file":
+      return (
+        "Ce fichier n'est pas une sauvegarde de Kanade : choisis un fichier exporté depuis " +
+        "Réglages › Sauvegarde des données."
+      );
+    case "backup_too_new":
+      return (
+        `Cette sauvegarde vient d'une version plus récente de Kanade (format ${String(error.version)}) : ` +
+        "mets Kanade à jour pour l'importer."
+      );
+    case "no_backup_read":
+      return "Aucune sauvegarde à importer : choisis de nouveau le fichier.";
     case "not_a_cover":
       return (
         "Cette image ne peut pas servir de pochette : choisis une image JPEG, PNG ou WebP " +

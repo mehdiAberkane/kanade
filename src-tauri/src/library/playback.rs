@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::index::Index;
 use crate::audio::Memory;
 
-const PLAYER: &str = "player";
+pub(super) const PLAYER: &str = "player";
 const PLAYER_MEMORY: &str = "player_memory";
 
 /// The player chosen in Settings › Lecture.

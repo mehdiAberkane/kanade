@@ -331,6 +331,12 @@ fn backup_if_due(conn: &Connection, dir: &Path, now_ms: i64) -> Result<(), Store
 }
 
 /// `YYYYMMDD-HHMMSS` in UTC, for file names (no `:` on Windows).
+/// The day of `ms`, as a file's name gives it: « 2026-12-02 » (UTC).
+pub fn day(ms: i64) -> String {
+    let (y, m, d) = civil_from_days(ms.div_euclid(1000).div_euclid(86_400));
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 fn stamp(ms: i64) -> String {
     let secs = ms.div_euclid(1000);
     let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));

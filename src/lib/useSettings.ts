@@ -1,7 +1,9 @@
-// Kanade's settings, for the Réglages page: read once, saved at each change.
-// A change the Rust side refuses is undone, and the reason is kept to show.
+// Kanade's settings, for the Réglages page: read once, and again after a
+// backup was brought in (KAN-42); saved at each change. A change the Rust
+// side refuses is undone, and the reason is kept to show.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { DATA_IMPORTED } from "./backup";
 import { errorText, type Settings } from "./libraries";
 
 export function useSettings() {
@@ -9,9 +11,16 @@ export function useSettings() {
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
-    invoke<Settings>("settings_get").then(setSettings, (e: unknown) => {
-      setFailure(errorText(e));
-    });
+    const read = () => {
+      invoke<Settings>("settings_get").then(setSettings, (e: unknown) => {
+        setFailure(errorText(e));
+      });
+    };
+    read();
+    window.addEventListener(DATA_IMPORTED, read);
+    return () => {
+      window.removeEventListener(DATA_IMPORTED, read);
+    };
   }, []);
 
   async function save(change: Partial<Settings>) {

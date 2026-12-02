@@ -131,6 +131,17 @@ describe("errorText", () => {
         "sauvegarde d'Ongaku.",
     ],
     [
+      { code: "not_backup_file" },
+      "Ce fichier n'est pas une sauvegarde de Kanade : choisis un fichier exporté depuis " +
+        "Réglages › Sauvegarde des données.",
+    ],
+    [
+      { code: "backup_too_new", version: 2 },
+      "Cette sauvegarde vient d'une version plus récente de Kanade (format 2) : " +
+        "mets Kanade à jour pour l'importer.",
+    ],
+    [{ code: "no_backup_read" }, "Aucune sauvegarde à importer : choisis de nouveau le fichier."],
+    [
       { code: "not_a_cover" },
       "Cette image ne peut pas servir de pochette : choisis une image JPEG, PNG ou WebP " +
         "de moins de 32 Mo et de 8 000 pixels de côté.",

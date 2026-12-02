@@ -19,6 +19,7 @@ import { AUDIO_EXTENSIONS, folderUnder, leftOut, type Exclusions } from "../lib/
 import type { Mark } from "../lib/marks";
 import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
+import { createMockBackup, NOT_MINE as NOT_A_BACKUP } from "./mockBackup";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
 import { mockHealthDetails } from "./mockHealth";
@@ -394,6 +395,16 @@ export function createMockLibraries({
   );
   // A tenth of a step per album: a whole library takes its time, as it would.
   const loudness = createMockLoudness(rowById, changed, stepMs / 10);
+  const backup = createMockBackup(
+    () => ({
+      libraries: entries.length,
+      playlists: (lists.handle("playlists_get", undefined) as { playlists: PlaylistShape[] })
+        .playlists.length,
+      favorites: listed().filter((row) => row[21]).length,
+      ratings: listed().filter((row) => row[22] > 0).length,
+    }),
+    changed,
+  );
 
   /** A folder that cannot be a library, as the Rust side checks it. */
   function overlap(root: string): LibraryError | null {
@@ -537,6 +548,8 @@ export function createMockLibraries({
     if (sentTo !== NOT_SENT) return sentTo;
     const measured = loudness.handle(cmd, args);
     if (measured !== NOT_LOUDNESS) return measured;
+    const restored = backup.handle(cmd, args);
+    if (restored !== NOT_A_BACKUP) return restored;
     switch (cmd) {
       case "libraries_list":
         // By name, as the Rust side lists them; the tracks left out not counted.

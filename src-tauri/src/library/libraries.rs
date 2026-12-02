@@ -187,6 +187,19 @@ const IGNORE_ARTICLES: &str = "ignore_articles";
 const CHECK_UPDATES: &str = "check_updates";
 const GROUP_FEATURING: &str = "group_featuring";
 
+impl Settings {
+    /// The rows of `settings` that keep them, as `save_settings` writes
+    /// them.
+    pub(super) fn rows(&self) -> [(&'static str, String); 4] {
+        [
+            (SCAN_ON_STARTUP, self.scan_on_startup.to_string()),
+            (IGNORE_ARTICLES, self.ignore_articles.to_string()),
+            (CHECK_UPDATES, self.check_updates.to_string()),
+            (GROUP_FEATURING, self.group_featuring.to_string()),
+        ]
+    }
+}
+
 impl Index {
     /// Every library, by name.
     pub fn libraries(&self) -> rusqlite::Result<Vec<Library>> {
@@ -235,32 +248,12 @@ impl Index {
     /// The reference form of `root`, once it is known to make a good
     /// library: a reachable folder, not too broad, overlapping no library.
     fn check_root(&self, root: &Path, too_broad: &TooBroad) -> Result<String, LibraryError> {
-        let given = root.display().to_string();
-        let normalized =
-            paths::normalize_root(root).map_err(|e| LibraryError::RootUnavailable {
-                root: given.clone(),
-                message: e.to_string(),
-            })?;
-        if !normalized.is_dir() {
-            return Err(LibraryError::NotAFolder { path: given });
-        }
-        let root = normalized.to_string_lossy().into_owned();
-        if too_broad.covers(&root) {
-            return Err(LibraryError::TooBroad { root });
-        }
-        for other in self.libraries()? {
-            let name = other.name;
-            if paths::same_path(&root, &other.root) {
-                return Err(LibraryError::AlreadyAdded { name });
-            }
-            if paths::is_under(&root, &other.root) {
-                return Err(LibraryError::InsideLibrary { name });
-            }
-            if paths::is_under(&other.root, &root) {
-                return Err(LibraryError::ContainsLibrary { name });
-            }
-        }
-        Ok(root)
+        let others: Vec<(String, String)> = self
+            .libraries()?
+            .into_iter()
+            .map(|l| (l.name, l.root))
+            .collect();
+        checked_root(root, too_broad, &others)
     }
 
     pub fn rename_library(&mut self, id: LibraryId, name: &str) -> Result<Library, LibraryError> {
@@ -418,20 +411,51 @@ impl Index {
 
     pub fn save_settings(&mut self, settings: &Settings) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
-        for (key, value) in [
-            (SCAN_ON_STARTUP, settings.scan_on_startup),
-            (IGNORE_ARTICLES, settings.ignore_articles),
-            (CHECK_UPDATES, settings.check_updates),
-            (GROUP_FEATURING, settings.group_featuring),
-        ] {
+        for (key, value) in settings.rows() {
             tx.execute(
                 "INSERT INTO settings (key, value) VALUES (?1, ?2) \
                  ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                params![key, value.to_string()],
+                params![key, value],
             )?;
         }
         tx.commit()
     }
+}
+
+/// The reference form of `root`, once it is known to make a good library
+/// beside `others` (name, root): a reachable folder, not too broad,
+/// overlapping none of them. A backup's libraries go through it too
+/// (backup.rs), each one beside the ones before it.
+pub(super) fn checked_root(
+    root: &Path,
+    too_broad: &TooBroad,
+    others: &[(String, String)],
+) -> Result<String, LibraryError> {
+    let given = root.display().to_string();
+    let normalized = paths::normalize_root(root).map_err(|e| LibraryError::RootUnavailable {
+        root: given.clone(),
+        message: e.to_string(),
+    })?;
+    if !normalized.is_dir() {
+        return Err(LibraryError::NotAFolder { path: given });
+    }
+    let root = normalized.to_string_lossy().into_owned();
+    if too_broad.covers(&root) {
+        return Err(LibraryError::TooBroad { root });
+    }
+    for (name, other) in others {
+        let name = name.clone();
+        if paths::same_path(&root, other) {
+            return Err(LibraryError::AlreadyAdded { name });
+        }
+        if paths::is_under(&root, other) {
+            return Err(LibraryError::InsideLibrary { name });
+        }
+        if paths::is_under(other, &root) {
+            return Err(LibraryError::ContainsLibrary { name });
+        }
+    }
+    Ok(root)
 }
 
 fn library_from_row(r: &Row<'_>) -> rusqlite::Result<Library> {
@@ -450,7 +474,7 @@ fn library_from_row(r: &Row<'_>) -> rusqlite::Result<Library> {
 
 /// A new library's name: its folder's (`Musique`), or the root itself for
 /// a drive or a network share (`D:\`, `\\nas\music`).
-fn default_name(root: &str) -> String {
+pub(super) fn default_name(root: &str) -> String {
     Path::new(root)
         .file_name()
         .map_or_else(|| root.to_owned(), |n| n.to_string_lossy().into_owned())
@@ -623,6 +647,9 @@ mod tests {
             LibraryError::PlaylistNameEmpty,
             LibraryError::PlaylistFull { max: 1 },
             LibraryError::NotPlaylistFile,
+            LibraryError::NotBackupFile,
+            LibraryError::BackupTooNew { version: 2 },
+            LibraryError::NoBackupRead,
             LibraryError::NotACover,
             LibraryError::NoFolderImage,
             LibraryError::NoStagedCover,

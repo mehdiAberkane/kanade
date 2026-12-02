@@ -3164,6 +3164,48 @@ fieldset.settings-section legend + * {
   padding-left: 1.2rem;
 }
 
+/* --- The import of a backup (KAN-42) ------------------------------------ */
+
+.backup-dialog {
+  width: min(44rem, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+/* The window scrolls as a whole: no part of it is squeezed. */
+.backup-dialog > * {
+  flex-shrink: 0;
+}
+
+.backup-section {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+}
+
+.backup-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.backup-section ul,
+.backup-missing {
+  margin: 0.35rem 0 0;
+  padding-left: 1.6rem;
+  overflow-wrap: anywhere;
+}
+
+.backup-section .hint {
+  margin: 0.25rem 0 0 1.6rem;
+}
+
+.backup-missing {
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
 /* --- The analysis of the loudness (KAN-35) ------------------------------- */
 
 .loudness-dialog {

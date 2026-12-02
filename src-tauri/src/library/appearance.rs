@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::index::Index;
 
-const APPEARANCE: &str = "appearance";
+pub(super) const APPEARANCE: &str = "appearance";
 
 const THEMES: &[&str] = &["system", "light", "dark"];
 const FONTS: &[&str] = &["segoe", "georgia", "atkinson", "nunito"];

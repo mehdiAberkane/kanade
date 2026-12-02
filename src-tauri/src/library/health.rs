@@ -49,7 +49,7 @@ pub struct HealthDetails {
     pub misnamed: Vec<(TrackId, String)>,
 }
 
-const IGNORED: &str = "health_ignored";
+pub(super) const IGNORED: &str = "health_ignored";
 /// Reports ignored kept, at most.
 pub const MAX_IGNORED: usize = 50_000;
 /// Characters of one, at most: a check, then an album's or a track's key.
@@ -57,10 +57,12 @@ pub const MAX_IGNORED_CHARS: usize = 1_000;
 
 /// What the interface sends, made safe to keep: no empty one, none too
 /// long, none twice, not too many.
-fn sanitized(ignored: Vec<String>) -> Vec<String> {
+pub(super) fn sanitized(ignored: Vec<String>) -> Vec<String> {
+    // A backup may bring many (KAN-42): each one is looked up once.
+    let mut seen = std::collections::HashSet::new();
     let mut kept: Vec<String> = Vec::new();
     for one in ignored {
-        if one.is_empty() || one.chars().count() > MAX_IGNORED_CHARS || kept.contains(&one) {
+        if one.is_empty() || one.chars().count() > MAX_IGNORED_CHARS || !seen.insert(one.clone()) {
             continue;
         }
         kept.push(one);

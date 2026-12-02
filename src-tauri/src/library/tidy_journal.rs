@@ -15,7 +15,7 @@ use super::paths;
 pub const KEEP_TIDYINGS: i64 = 100;
 
 /// The settings' key of the template last used.
-const TEMPLATE: &str = "tidy_template";
+pub(super) const TEMPLATE: &str = "tidy_template";
 
 /// A tidying that can be undone: the last one not undone yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
