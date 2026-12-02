@@ -33,7 +33,7 @@ use super::tidy_changes;
 use super::track::{FileStamp, extension};
 
 /// The template of the last sending, in `settings`.
-const TEMPLATE: &str = "send_template";
+pub(super) const TEMPLATE: &str = "send_template";
 
 /// Two dates this close are the same: FAT32 keeps them to 2 seconds.
 const SAME_DATE_MS: i64 = 2_000;

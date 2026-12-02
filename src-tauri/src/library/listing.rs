@@ -166,7 +166,7 @@ impl TrackView {
     }
 }
 
-const TRACK_VIEW: &str = "track_view";
+pub(super) const TRACK_VIEW: &str = "track_view";
 
 /// The albums' grid as the user left it: its sort and the size of its tiles.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,7 +193,7 @@ impl AlbumView {
     }
 }
 
-const ALBUM_VIEW: &str = "album_view";
+pub(super) const ALBUM_VIEW: &str = "album_view";
 
 impl Index {
     /// Every track of every library, for the list. A track under no

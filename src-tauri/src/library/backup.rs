@@ -1,0 +1,1573 @@
+//! Everything the user made in Kanade, in one readable JSON file (KAN-42):
+//! the libraries, the settings, the playlists, the favourites and ratings,
+//! and, for the record, the history of the changes made to the files.
+//!
+//! A track is described by its path, tags, duration, size and format, not
+//! only by its id: the import finds it here by its path, else by its title,
+//! artist and duration (its album first), so a backup reads back after a
+//! reinstallation or on another PC. The ids of the file only tie its
+//! playlists and its ignored reports to its tracks.
+//!
+//! The import is read and planned on the Rust side (`Plan`): the interface
+//! shows what it would do (`Preview`) and says which parts to bring in; no
+//! path comes from it. A track not found whose file would be in a library,
+//! one already here or one the backup adds, comes in as missing, with what
+//! the file says of it: the next scan of its library finds its file by its
+//! path, or as a file moved (KAN-21), and keeps its id, so its favourite and
+//! its playlists hold. Any other is said not found.
+//!
+//! The file is not trusted: its size, counts and texts are bounded, a
+//! library's folder passes the checks of one added by hand, each setting its
+//! own sanitising, and a program to play with must be one found on this PC.
+
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Component, Path};
+
+use rusqlite::{Transaction, params};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+
+use super::appearance::{APPEARANCE, Appearance};
+use super::exclusions::Exclusions;
+use super::health;
+use super::index::{Index, TrackId, insert_tracks};
+use super::libraries::{self, LibraryId, Settings, TooBroad};
+use super::listing::{ALBUM_VIEW, AlbumView, TRACK_VIEW, TrackView};
+use super::naming::Template;
+use super::paths;
+use super::playback::{PLAYER, PlayerChoice};
+use super::playlists::{self, PlaylistId};
+use super::scan::LibraryError;
+use super::scanner::ScanHold;
+use super::service::LibraryService;
+use super::track::{FileStamp, Track};
+use super::{send, tidy_journal};
+use crate::audio::gain::Leveling;
+use crate::store;
+
+/// The format's name, as the file says it.
+pub const FORMAT: &str = "kanade-data";
+/// The version of the format written; a file of a later one is refused.
+pub const VERSION: u64 = 1;
+/// A file to import is read only below this size.
+pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+/// Characters kept of a tag, a name or a template read.
+const MAX_TEXT_CHARS: usize = 1024;
+/// Characters kept of a path read: Windows' longest.
+const MAX_PATH_CHARS: usize = 32_767;
+/// Characters kept of a format's name.
+const MAX_FORMAT_CHARS: usize = 16;
+const MAX_LIBRARIES: usize = 1_000;
+const MAX_TRACKS: usize = 1_000_000;
+const MAX_PLAYLISTS: usize = 10_000;
+/// Two durations this close are the same recording: a file and its copy
+/// read alike, the same song encoded again differs by a few frames.
+const SAME_DURATION_MS: u64 = 2_000;
+/// Tracks not found that the preview names, at most.
+const MISSING_NAMED: usize = 50;
+/// The check of the groups of duplicates, in the keys of the ignored
+/// reports (src/lib/duplicates.ts).
+const DUPLICATES: &str = "doublons";
+
+/// The file, as written and read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Backup {
+    pub format: String,
+    pub version: u64,
+    /// When it was written.
+    pub exported_ms: i64,
+    /// The version of Kanade that wrote it.
+    pub app: String,
+    pub libraries: Vec<LibraryEntry>,
+    pub settings: SettingsEntry,
+    /// The tracks the rest names, by the id they had where it was written.
+    pub tracks: Vec<TrackEntry>,
+    pub playlist_folders: Vec<String>,
+    pub playlists: Vec<PlaylistEntry>,
+    /// For the record: never imported, « Annuler » only holds for the files
+    /// of the PC as they were.
+    #[serde(deserialize_with = "lenient_or_default")]
+    pub history: History,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LibraryEntry {
+    pub name: String,
+    pub root: String,
+    pub watch: bool,
+    pub exclusions: Exclusions,
+}
+
+impl Default for LibraryEntry {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            root: String::new(),
+            watch: true,
+            exclusions: Exclusions::default(),
+        }
+    }
+}
+
+/// The settings, each one only when the file holds it in a form this
+/// Kanade reads: one it does not read is left out, not refused.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SettingsEntry {
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub general: Option<Settings>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<Appearance>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub track_view: Option<TrackView>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub album_view: Option<AlbumView>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub player: Option<PlayerChoice>,
+    /// The built-in player's loudness evened out (KAN-63).
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub leveling: Option<Leveling>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub tidy_template: Option<String>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub send_template: Option<String>,
+    /// The reports of the Santé page ignored; those of tracks name them by
+    /// their id in `tracks`.
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub health_ignored: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TrackEntry {
+    pub id: i64,
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disc: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    pub size: u64,
+    pub format: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub favorite: bool,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub rating: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PlaylistEntry {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub changed_ms: i64,
+    /// Its tracks in order, by their id in `tracks`.
+    pub tracks: Vec<i64>,
+}
+
+/// The changes made to the files, as their journals keep them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct History {
+    /// The changes of tags (KAN-7), the values before and after.
+    pub tags: Vec<TagChangeEntry>,
+    /// The tidyings of the files (KAN-29), each file moved.
+    pub tidyings: Vec<TidyingEntry>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TagChangeEntry {
+    pub done_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undone_ms: Option<i64>,
+    pub files: Vec<TagEditEntry>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TagEditEntry {
+    pub path: String,
+    pub before: serde_json::Value,
+    pub after: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TidyingEntry {
+    pub done_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undone_ms: Option<i64>,
+    pub moves: Vec<MoveEntry>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MoveEntry {
+    pub from: String,
+    pub to: String,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde gives a reference")]
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde gives a reference")]
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+/// A part of the file this Kanade does not read is left out.
+fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned>(d: D) -> Result<Option<T>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+fn lenient_or_default<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+    d: D,
+) -> Result<T, D::Error> {
+    Ok(lenient(d)?.unwrap_or_default())
+}
+
+/// What a backup holds, counted for the message after the export.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Saved {
+    pub libraries: usize,
+    pub playlists: usize,
+    pub favorites: usize,
+    pub ratings: usize,
+}
+
+impl Backup {
+    pub fn saved(&self) -> Saved {
+        Saved {
+            libraries: self.libraries.len(),
+            playlists: self.playlists.len(),
+            favorites: self.tracks.iter().filter(|t| t.favorite).count(),
+            ratings: self.tracks.iter().filter(|t| t.rating > 0).count(),
+        }
+    }
+
+    /// The parts the file has something for.
+    fn holds(&self) -> Sections {
+        let s = &self.settings;
+        Sections {
+            libraries: !self.libraries.is_empty(),
+            settings: s.general.is_some()
+                || s.appearance.is_some()
+                || s.track_view.is_some()
+                || s.album_view.is_some()
+                || s.player.is_some()
+                || s.leveling.is_some()
+                || s.tidy_template.is_some()
+                || s.send_template.is_some()
+                || s.health_ignored.as_ref().is_some_and(|i| !i.is_empty()),
+            playlists: !self.playlists.is_empty(),
+            marks: self.tracks.iter().any(|t| t.favorite || t.rating > 0),
+        }
+    }
+
+    /// What a file says, made safe: counts and texts bounded, each setting
+    /// through its own checks, a template that does not read left out.
+    fn sanitized(mut self) -> Self {
+        self.app = bounded(self.app, MAX_FORMAT_CHARS);
+        self.libraries.truncate(MAX_LIBRARIES);
+        for library in &mut self.libraries {
+            library.name = bounded(std::mem::take(&mut library.name), libraries::MAX_NAME_CHARS);
+            library.root = bounded(std::mem::take(&mut library.root), MAX_PATH_CHARS);
+            library.exclusions = std::mem::take(&mut library.exclusions).sanitized();
+        }
+        self.tracks.truncate(MAX_TRACKS);
+        for track in &mut self.tracks {
+            track.path = bounded(std::mem::take(&mut track.path), MAX_PATH_CHARS);
+            for text in [
+                &mut track.title,
+                &mut track.artist,
+                &mut track.album_artist,
+                &mut track.album,
+                &mut track.genre,
+            ] {
+                *text = text.take().map(|t| bounded(t, MAX_TEXT_CHARS));
+            }
+            track.format = bounded(std::mem::take(&mut track.format), MAX_FORMAT_CHARS);
+            track.rating = track.rating.min(u32::from(super::marks::MAX_RATING));
+        }
+        self.playlist_folders.truncate(MAX_PLAYLISTS);
+        for name in &mut self.playlist_folders {
+            *name = bounded(std::mem::take(name), MAX_TEXT_CHARS);
+        }
+        self.playlists.truncate(MAX_PLAYLISTS);
+        for list in &mut self.playlists {
+            list.name = bounded(std::mem::take(&mut list.name), MAX_TEXT_CHARS);
+            list.folder = list.folder.take().map(|f| bounded(f, MAX_TEXT_CHARS));
+            list.tracks.truncate(playlists::MAX_TRACKS);
+        }
+        self.settings = self.settings.sanitized();
+        self
+    }
+}
+
+impl SettingsEntry {
+    fn sanitized(self) -> Self {
+        let template = |text: Option<String>| {
+            text.map(|t| bounded(t, MAX_TEXT_CHARS))
+                .filter(|t| Template::parse(t).is_ok())
+        };
+        Self {
+            general: self.general,
+            appearance: self.appearance.map(Appearance::sanitized),
+            track_view: self.track_view.map(TrackView::sanitized),
+            album_view: self.album_view.map(AlbumView::sanitized),
+            player: self.player.map(|player| match player {
+                PlayerChoice::Program { path } => PlayerChoice::Program {
+                    path: bounded(path, MAX_PATH_CHARS),
+                },
+                other => other,
+            }),
+            leveling: self.leveling.map(Leveling::checked),
+            tidy_template: template(self.tidy_template),
+            send_template: template(self.send_template),
+            health_ignored: self.health_ignored.map(health::sanitized),
+        }
+    }
+}
+
+fn bounded(text: String, max: usize) -> String {
+    if text.chars().count() <= max {
+        text
+    } else {
+        text.chars().take(max).collect()
+    }
+}
+
+/// The backup as JSON, indented to be read.
+pub fn to_json(backup: &Backup) -> String {
+    // Strings, numbers, booleans and JSON read back from the database:
+    // nothing that fails to serialise.
+    serde_json::to_string_pretty(backup).unwrap_or_default()
+}
+
+/// What tells a backup of Kanade, and which version of the format it is.
+#[derive(Deserialize)]
+struct Header {
+    #[serde(default)]
+    format: String,
+    #[serde(default)]
+    version: u64,
+}
+
+/// The backup a file holds, made safe; refused when it is no backup of
+/// Kanade's, or one of a newer Kanade.
+pub fn from_bytes(bytes: &[u8]) -> Result<Backup, LibraryError> {
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err(LibraryError::NotBackupFile);
+    }
+    let header: Header = serde_json::from_slice(bytes).map_err(|_| LibraryError::NotBackupFile)?;
+    if header.format != FORMAT {
+        return Err(LibraryError::NotBackupFile);
+    }
+    if header.version > VERSION {
+        return Err(LibraryError::BackupTooNew {
+            version: header.version,
+        });
+    }
+    let backup: Backup = serde_json::from_slice(bytes).map_err(|_| LibraryError::NotBackupFile)?;
+    Ok(backup.sanitized())
+}
+
+/// Reads a backup the user chose.
+pub fn read_file(path: &Path) -> Result<Backup, LibraryError> {
+    let io = |e: std::io::Error| LibraryError::Io {
+        message: e.to_string(),
+    };
+    let file = File::open(path).map_err(io)?;
+    if file.metadata().map_err(io)?.len() > MAX_FILE_BYTES {
+        return Err(LibraryError::NotBackupFile);
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io)?;
+    from_bytes(&bytes)
+}
+
+/// The parts of a backup to bring in, as the user ticks them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sections {
+    pub libraries: bool,
+    pub settings: bool,
+    pub playlists: bool,
+    /// The favourites and ratings.
+    pub marks: bool,
+}
+
+impl Sections {
+    pub const ALL: Self = Self {
+        libraries: true,
+        settings: true,
+        playlists: true,
+        marks: true,
+    };
+}
+
+/// What an import does, before anything is written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub exported_ms: i64,
+    pub app: String,
+    /// The parts the file has something for.
+    pub holds: Sections,
+    pub libraries: LibrariesPreview,
+    pub settings: SettingsPreview,
+    pub playlists: PlaylistsPreview,
+    pub marks: MarksPreview,
+    pub tracks: TracksPreview,
+    pub history: HistoryPreview,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct LibrariesPreview {
+    pub added: Vec<NamedRoot>,
+    /// Folders that are already a library here, by its name.
+    pub already: Vec<String>,
+    pub refused: Vec<RefusedRoot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NamedRoot {
+    pub name: String,
+    pub root: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RefusedRoot {
+    pub root: String,
+    pub error: LibraryError,
+}
+
+/// A setting a backup may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingId {
+    General,
+    Appearance,
+    TrackView,
+    AlbumView,
+    Player,
+    Leveling,
+    TidyTemplate,
+    SendTemplate,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct SettingsPreview {
+    pub replaced: Vec<SettingId>,
+    pub same: Vec<SettingId>,
+    /// A program to play with that is not on this PC: left as it is.
+    pub refused: Vec<SettingId>,
+    /// Reports of the Santé page ignored, added to the ones here.
+    pub ignored: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct PlaylistsPreview {
+    pub added: Vec<String>,
+    /// Playlists of the same name here, whose tracks the file's replace.
+    pub replaced: Vec<String>,
+    pub folders: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarksPreview {
+    pub favorites: usize,
+    pub favorites_already: usize,
+    pub ratings_added: usize,
+    pub ratings_replaced: usize,
+    pub ratings_same: usize,
+}
+
+/// The tracks the parts brought in name, and where they land here.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TracksPreview {
+    pub by_path: usize,
+    pub by_tags: usize,
+    /// Not in the index yet, in a library: found by its next scan.
+    pub at_scan: usize,
+    pub missing: usize,
+    /// The first ones not found.
+    pub missing_named: Vec<NamedTrack>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NamedTrack {
+    pub title: String,
+    pub artist: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct HistoryPreview {
+    pub tags: usize,
+    pub tidyings: usize,
+}
+
+/// What the plan needs to know beyond the database.
+pub struct Context<'a> {
+    pub too_broad: &'a TooBroad,
+    /// Whether a program (its .exe) is a player found on this PC.
+    pub player_found: &'a dyn Fn(&str) -> bool,
+}
+
+/// Where a track of the file lands here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Target {
+    /// A track of the index.
+    Local(TrackId),
+    /// The track the import adds, missing, for the file's track of this id.
+    Ghost(i64),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NewLibrary {
+    name: String,
+    root: String,
+    watch: bool,
+    exclusions: Exclusions,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NewPlaylist {
+    name: String,
+    folder: Option<String>,
+    replaces: Option<PlaylistId>,
+    changed_ms: i64,
+    tracks: Vec<Target>,
+}
+
+/// An ignored report of the file, its tracks found here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Ignored {
+    Text(String),
+    Track { check: String, target: Target },
+    Duplicates(Vec<Target>),
+}
+
+/// What an import does, worked out before anything is written.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Plan {
+    pub preview: Preview,
+    /// The built-in player's leveling: the player keeps it itself.
+    pub leveling: Option<Leveling>,
+    libraries: Vec<NewLibrary>,
+    /// Rows of `settings` to write.
+    settings: Vec<(&'static str, String)>,
+    /// The tracks to add as missing, by the file's id.
+    ghosts: Vec<(i64, Track)>,
+    favorites: Vec<Target>,
+    ratings: Vec<(Target, u8)>,
+    folders: Vec<String>,
+    playlists: Vec<NewPlaylist>,
+    /// The ignored reports here, and the file's to add to them.
+    ignored: Option<(Vec<String>, Vec<Ignored>)>,
+}
+
+impl Plan {
+    /// The paths of the tracks the import adds as missing.
+    pub fn ghost_paths(&self) -> impl Iterator<Item = &str> {
+        self.ghosts.iter().map(|(_, track)| track.path.as_str())
+    }
+}
+
+/// How a track's names are compared: trimmed, without case.
+fn key(text: Option<&str>) -> String {
+    text.unwrap_or("").trim().to_lowercase()
+}
+
+/// The title the list shows, as compared: the file's name without a tag.
+fn shown_title(title: Option<&str>, path: &str) -> String {
+    match title {
+        Some(title) => key(Some(title)),
+        None => key(file_stem(path).as_deref()),
+    }
+}
+
+fn file_stem(path: &str) -> Option<String> {
+    Path::new(path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+}
+
+fn same_length(a: Option<u64>, b: Option<u64>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.abs_diff(b) <= SAME_DURATION_MS,
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// A full path without `.` nor `..`: the only kind a missing track gets.
+fn plain_path(path: &str) -> bool {
+    let path = Path::new(path);
+    path.is_absolute()
+        && !path
+            .components()
+            .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
+}
+
+/// The ids an ignored report's key names: one track (`check|track:12`), or
+/// a group of duplicates (`doublons|12,40`); none for the others.
+fn key_ids(key: &str) -> Vec<i64> {
+    match id_key(key) {
+        Some(IdKey::Track { id, .. }) => vec![id],
+        Some(IdKey::Duplicates(ids)) => ids,
+        None => Vec::new(),
+    }
+}
+
+enum IdKey<'a> {
+    Track { check: &'a str, id: i64 },
+    Duplicates(Vec<i64>),
+}
+
+fn id_key(key: &str) -> Option<IdKey<'_>> {
+    let (check, rest) = key.split_once('|')?;
+    if let Some(id) = rest.strip_prefix("track:") {
+        return Some(IdKey::Track {
+            check,
+            id: id.parse().ok()?,
+        });
+    }
+    if check == DUPLICATES {
+        let ids = rest
+            .split(',')
+            .map(str::parse)
+            .collect::<Result<Vec<i64>, _>>()
+            .ok()?;
+        return Some(IdKey::Duplicates(ids));
+    }
+    None
+}
+
+fn json(value: &impl Serialize) -> String {
+    serde_json::to_string(value).unwrap_or_default()
+}
+
+/// A track of the index, as the import compares it.
+struct Local {
+    id: TrackId,
+    duration_ms: Option<u64>,
+    present: bool,
+    favorite: bool,
+    rating: u8,
+}
+
+/// The index's tracks, keyed the ways the file's are looked up.
+#[derive(Default)]
+struct Here {
+    tracks: Vec<Local>,
+    by_id: HashMap<TrackId, usize>,
+    by_path: HashMap<String, usize>,
+    by_album: HashMap<(String, String, String), Vec<usize>>,
+    by_name: HashMap<(String, String), Vec<usize>>,
+}
+
+enum Found {
+    Path,
+    Tags,
+}
+
+impl Here {
+    /// The track here a track of the file is: the same path, else the same
+    /// title, artist and album, else title and artist, of the same length.
+    /// Among several, a present one, then the oldest.
+    fn find(&self, track: &TrackEntry) -> Option<(TrackId, Found)> {
+        if let Some(&at) = self.by_path.get(&paths::compare_key(&track.path)) {
+            return Some((self.tracks[at].id, Found::Path));
+        }
+        let title = shown_title(track.title.as_deref(), &track.path);
+        let artist = key(track.artist.as_deref());
+        let best = |list: Option<&Vec<usize>>| {
+            list?
+                .iter()
+                .map(|&at| &self.tracks[at])
+                .filter(|local| same_length(local.duration_ms, track.duration_ms))
+                .min_by_key(|local| (!local.present, local.id))
+                .map(|local| local.id)
+        };
+        best(
+            self.by_album
+                .get(&(title.clone(), artist.clone(), key(track.album.as_deref()))),
+        )
+        .or_else(|| best(self.by_name.get(&(title, artist))))
+        .map(|id| (id, Found::Tags))
+    }
+
+    /// The favourite and rating of a track here; none for a track added.
+    fn marks(&self, target: Target) -> (bool, u8) {
+        match target {
+            Target::Local(id) => self.by_id.get(&id).map_or((false, 0), |&at| {
+                (self.tracks[at].favorite, self.tracks[at].rating)
+            }),
+            Target::Ghost(_) => (false, 0),
+        }
+    }
+}
+
+/// A track to add as missing, as the file describes it.
+fn ghost(entry: &TrackEntry) -> Track {
+    let mut track = Track::bare(
+        entry.path.clone(),
+        FileStamp {
+            size: entry.size,
+            modified_ms: 0,
+        },
+    );
+    if !entry.format.is_empty() {
+        track.format.clone_from(&entry.format);
+    }
+    track.title.clone_from(&entry.title);
+    track.artist.clone_from(&entry.artist);
+    track.album_artist.clone_from(&entry.album_artist);
+    track.album.clone_from(&entry.album);
+    track.track_number = entry.track;
+    track.disc_number = entry.disc;
+    track.year = entry.year;
+    track.genre.clone_from(&entry.genre);
+    track.duration_ms = entry.duration_ms;
+    track
+}
+
+fn put(tx: &Transaction<'_>, key: &str, value: &str) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) \
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )?;
+    Ok(())
+}
+
+/// A setting of the file: the same as here, or written in its place.
+fn setting(plan: &mut Plan, id: SettingId, same: bool, rows: &[(&'static str, String)]) {
+    if same {
+        plan.preview.settings.same.push(id);
+    } else {
+        plan.preview.settings.replaced.push(id);
+        plan.settings.extend_from_slice(rows);
+    }
+}
+
+impl Index {
+    /// Everything the user made, as the backup writes it.
+    pub fn backup(&self, app: &str, now_ms: i64) -> rusqlite::Result<Backup> {
+        let lists = self.playlists()?;
+        let health_ignored = self.health_ignored()?;
+        let mut named: HashSet<i64> = lists
+            .playlists
+            .iter()
+            .flat_map(|p| p.tracks.iter().map(|t| t.0))
+            .collect();
+        named.extend(health_ignored.iter().flat_map(|k| key_ids(k)));
+        let folders: HashMap<i64, String> = lists
+            .folders
+            .iter()
+            .map(|f| (f.id.0, f.name.clone()))
+            .collect();
+        Ok(Backup {
+            format: FORMAT.to_owned(),
+            version: VERSION,
+            exported_ms: now_ms,
+            app: app.to_owned(),
+            libraries: self
+                .libraries()?
+                .into_iter()
+                .map(|l| LibraryEntry {
+                    name: l.name,
+                    root: l.root,
+                    watch: l.watch,
+                    exclusions: l.exclusions,
+                })
+                .collect(),
+            settings: SettingsEntry {
+                general: Some(self.settings()?),
+                appearance: Some(self.appearance()?),
+                track_view: self.track_view()?,
+                album_view: self.album_view()?,
+                player: Some(self.player_choice()?),
+                leveling: self.player_memory()?.map(|m| m.leveling),
+                tidy_template: self.json(tidy_journal::TEMPLATE)?,
+                send_template: self.json(send::TEMPLATE)?,
+                health_ignored: Some(health_ignored),
+            },
+            tracks: self.backup_tracks(&named)?,
+            playlist_folders: lists.folders.iter().map(|f| f.name.clone()).collect(),
+            playlists: lists
+                .playlists
+                .into_iter()
+                .map(|p| PlaylistEntry {
+                    name: p.name,
+                    folder: p.folder.and_then(|f| folders.get(&f.0).cloned()),
+                    changed_ms: p.changed_ms,
+                    tracks: p.tracks.iter().map(|t| t.0).collect(),
+                })
+                .collect(),
+            history: self.history()?,
+        })
+    }
+
+    /// The tracks with a favourite or a rating, and those of `named`.
+    fn backup_tracks(&self, named: &HashSet<i64>) -> rusqlite::Result<Vec<TrackEntry>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, path, title, artist, album_artist, album, track_number, disc_number, \
+             year, genre, duration_ms, size, format, favorite, rating FROM tracks ORDER BY id",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(TrackEntry {
+                id: r.get(0)?,
+                path: r.get(1)?,
+                title: r.get(2)?,
+                artist: r.get(3)?,
+                album_artist: r.get(4)?,
+                album: r.get(5)?,
+                track: r.get(6)?,
+                disc: r.get(7)?,
+                year: r.get(8)?,
+                genre: r.get(9)?,
+                duration_ms: r
+                    .get::<_, Option<i64>>(10)?
+                    .and_then(|d| u64::try_from(d).ok()),
+                size: r.get::<_, i64>(11)?.try_into().unwrap_or(0),
+                format: r.get(12)?,
+                favorite: r.get(13)?,
+                rating: r.get(14)?,
+            })
+        })?;
+        let mut tracks = Vec::new();
+        for row in rows {
+            let track = row?;
+            if track.favorite || track.rating > 0 || named.contains(&track.id) {
+                tracks.push(track);
+            }
+        }
+        Ok(tracks)
+    }
+
+    /// The journals of the tags and of the tidyings, each change in order.
+    fn history(&self) -> rusqlite::Result<History> {
+        let value =
+            |text: String| serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text));
+        let mut history = History::default();
+        let mut at = HashMap::new();
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, done_ms, undone_ms FROM tag_changes ORDER BY id")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            at.insert(r.get::<_, i64>(0)?, history.tags.len());
+            history.tags.push(TagChangeEntry {
+                done_ms: r.get(1)?,
+                undone_ms: r.get(2)?,
+                files: Vec::new(),
+            });
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT e.change_id, t.path, e.before, e.after FROM tag_edits e \
+             JOIN tracks t ON t.id = e.track_id ORDER BY e.change_id, t.path",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            if let Some(&i) = at.get(&r.get::<_, i64>(0)?) {
+                history.tags[i].files.push(TagEditEntry {
+                    path: r.get(1)?,
+                    before: value(r.get(2)?),
+                    after: value(r.get(3)?),
+                });
+            }
+        }
+        at.clear();
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, done_ms, undone_ms FROM tidy_changes ORDER BY id")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            at.insert(r.get::<_, i64>(0)?, history.tidyings.len());
+            history.tidyings.push(TidyingEntry {
+                done_ms: r.get(1)?,
+                undone_ms: r.get(2)?,
+                moves: Vec::new(),
+            });
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT change_id, from_path, to_path FROM tidy_moves ORDER BY change_id, seq",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            if let Some(&i) = at.get(&r.get::<_, i64>(0)?) {
+                history.tidyings[i].moves.push(MoveEntry {
+                    from: r.get(1)?,
+                    to: r.get(2)?,
+                });
+            }
+        }
+        Ok(history)
+    }
+
+    /// The index's tracks, to find the file's in.
+    fn here(&self) -> rusqlite::Result<Here> {
+        let mut here = Here::default();
+        let mut stmt = self.conn.prepare(
+            "SELECT id, path, title, artist, album, duration_ms, status, favorite, rating \
+             FROM tracks ORDER BY id",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let path: String = r.get(1)?;
+            let title = shown_title(r.get::<_, Option<String>>(2)?.as_deref(), &path);
+            let artist = key(r.get::<_, Option<String>>(3)?.as_deref());
+            let album = key(r.get::<_, Option<String>>(4)?.as_deref());
+            let at = here.tracks.len();
+            let id = TrackId(r.get(0)?);
+            here.tracks.push(Local {
+                id,
+                duration_ms: r
+                    .get::<_, Option<i64>>(5)?
+                    .and_then(|d| u64::try_from(d).ok()),
+                present: r.get::<_, String>(6)? != "missing",
+                favorite: r.get(7)?,
+                rating: r.get(8)?,
+            });
+            here.by_id.insert(id, at);
+            here.by_path.insert(paths::compare_key(&path), at);
+            here.by_album
+                .entry((title.clone(), artist.clone(), album))
+                .or_default()
+                .push(at);
+            here.by_name.entry((title, artist)).or_default().push(at);
+        }
+        Ok(here)
+    }
+
+    /// What importing the `sections` of `backup` would do, as the index
+    /// now is.
+    pub fn import_plan(
+        &self,
+        backup: &Backup,
+        sections: Sections,
+        cx: &Context<'_>,
+    ) -> Result<Plan, LibraryError> {
+        let mut plan = Plan::default();
+        plan.preview.exported_ms = backup.exported_ms;
+        plan.preview.app.clone_from(&backup.app);
+        plan.preview.holds = backup.holds();
+        plan.preview.history = HistoryPreview {
+            tags: backup.history.tags.len(),
+            tidyings: backup.history.tidyings.len(),
+        };
+        let mut roots: Vec<(String, String)> = self
+            .libraries()?
+            .into_iter()
+            .map(|l| (l.name, l.root))
+            .collect();
+        if sections.libraries {
+            plan_libraries(&mut plan, backup, cx.too_broad, &mut roots);
+        }
+
+        let mut needed = Vec::new();
+        let mut seen = HashSet::new();
+        let mut need = |id: i64| {
+            if seen.insert(id) {
+                needed.push(id);
+            }
+        };
+        if sections.marks {
+            for track in backup.tracks.iter().filter(|t| t.favorite || t.rating > 0) {
+                need(track.id);
+            }
+        }
+        if sections.playlists {
+            for &id in backup.playlists.iter().flat_map(|p| &p.tracks) {
+                need(id);
+            }
+        }
+        if sections.settings {
+            for keyed in backup.settings.health_ignored.iter().flatten() {
+                key_ids(keyed).into_iter().for_each(&mut need);
+            }
+        }
+        let here = self.here()?;
+        let targets = resolve(&mut plan, backup, &here, &needed, &roots);
+
+        if sections.marks {
+            plan_marks(&mut plan, backup, &here, &targets);
+        }
+        if sections.playlists {
+            self.plan_playlists(&mut plan, backup, &targets)?;
+        }
+        if sections.settings {
+            self.plan_settings(&mut plan, backup, &targets, cx)?;
+        }
+        Ok(plan)
+    }
+
+    fn plan_playlists(
+        &self,
+        plan: &mut Plan,
+        backup: &Backup,
+        targets: &HashMap<i64, Target>,
+    ) -> rusqlite::Result<()> {
+        let current = self.playlists()?;
+        let lists: HashMap<String, PlaylistId> = current
+            .playlists
+            .iter()
+            .map(|p| (playlists::name_key(&p.name), p.id))
+            .collect();
+        let mut folders: HashSet<String> = current
+            .folders
+            .iter()
+            .map(|f| playlists::name_key(&f.name))
+            .collect();
+        let mut folder = |plan: &mut Plan, name: &str| {
+            let name = playlists::clean_name(name).ok()?;
+            if folders.insert(playlists::name_key(&name)) {
+                plan.folders.push(name.clone());
+                plan.preview.playlists.folders += 1;
+            }
+            Some(name)
+        };
+        for name in &backup.playlist_folders {
+            folder(plan, name);
+        }
+        let mut seen = HashSet::new();
+        for entry in &backup.playlists {
+            let Ok(name) = playlists::clean_name(&entry.name) else {
+                continue;
+            };
+            let named = playlists::name_key(&name);
+            if !seen.insert(named.clone()) {
+                continue;
+            }
+            let in_folder = entry.folder.as_deref().and_then(|f| folder(plan, f));
+            let mut held = HashSet::new();
+            let tracks = entry
+                .tracks
+                .iter()
+                .filter_map(|id| targets.get(id).copied())
+                .filter(|t| held.insert(*t))
+                .collect();
+            let replaces = lists.get(&named).copied();
+            if replaces.is_some() {
+                plan.preview.playlists.replaced.push(name.clone());
+            } else {
+                plan.preview.playlists.added.push(name.clone());
+            }
+            plan.playlists.push(NewPlaylist {
+                name,
+                folder: in_folder,
+                replaces,
+                changed_ms: entry.changed_ms,
+                tracks,
+            });
+        }
+        Ok(())
+    }
+
+    fn plan_settings(
+        &self,
+        plan: &mut Plan,
+        backup: &Backup,
+        targets: &HashMap<i64, Target>,
+        cx: &Context<'_>,
+    ) -> rusqlite::Result<()> {
+        let s = &backup.settings;
+        if let Some(general) = &s.general {
+            let same = *general == self.settings()?;
+            setting(plan, SettingId::General, same, &general.rows());
+        }
+        if let Some(appearance) = &s.appearance {
+            let same = *appearance == self.appearance()?;
+            setting(
+                plan,
+                SettingId::Appearance,
+                same,
+                &[(APPEARANCE, json(appearance))],
+            );
+        }
+        if let Some(view) = &s.track_view {
+            let same = Some(view) == self.track_view()?.as_ref();
+            setting(
+                plan,
+                SettingId::TrackView,
+                same,
+                &[(TRACK_VIEW, json(view))],
+            );
+        }
+        if let Some(view) = &s.album_view {
+            let same = Some(view) == self.album_view()?.as_ref();
+            setting(
+                plan,
+                SettingId::AlbumView,
+                same,
+                &[(ALBUM_VIEW, json(view))],
+            );
+        }
+        if let Some(player) = &s.player {
+            let found = match player {
+                PlayerChoice::Program { path } => (cx.player_found)(path),
+                PlayerChoice::Builtin | PlayerChoice::Default => true,
+            };
+            if found {
+                let same = *player == self.player_choice()?;
+                setting(plan, SettingId::Player, same, &[(PLAYER, json(player))]);
+            } else {
+                plan.preview.settings.refused.push(SettingId::Player);
+            }
+        }
+        if let Some(leveling) = s.leveling {
+            let here = self.player_memory()?.map_or_default(|m| m.leveling);
+            if leveling == here {
+                plan.preview.settings.same.push(SettingId::Leveling);
+            } else {
+                plan.preview.settings.replaced.push(SettingId::Leveling);
+                plan.leveling = Some(leveling);
+            }
+        }
+        for (id, key, template) in [
+            (
+                SettingId::TidyTemplate,
+                tidy_journal::TEMPLATE,
+                &s.tidy_template,
+            ),
+            (SettingId::SendTemplate, send::TEMPLATE, &s.send_template),
+        ] {
+            if let Some(template) = template {
+                let same = Some(template) == self.json::<String>(key)?.as_ref();
+                setting(plan, id, same, &[(key, json(template))]);
+            }
+        }
+        if let Some(keys) = &s.health_ignored {
+            let here = self.health_ignored()?;
+            let known: HashSet<&str> = here.iter().map(String::as_str).collect();
+            let mut added = Vec::new();
+            for keyed in keys {
+                let ignored = match id_key(keyed) {
+                    None => Ignored::Text(keyed.clone()),
+                    Some(IdKey::Track { check, id }) => {
+                        let Some(&target) = targets.get(&id) else {
+                            continue;
+                        };
+                        Ignored::Track {
+                            check: check.to_owned(),
+                            target,
+                        }
+                    }
+                    Some(IdKey::Duplicates(ids)) => {
+                        let Some(group) = ids
+                            .iter()
+                            .map(|id| targets.get(id).copied())
+                            .collect::<Option<Vec<Target>>>()
+                        else {
+                            continue;
+                        };
+                        Ignored::Duplicates(group)
+                    }
+                };
+                // Said again only when it would read the same here.
+                let again = match &ignored {
+                    Ignored::Text(text) => known.contains(text.as_str()),
+                    Ignored::Track {
+                        check,
+                        target: Target::Local(id),
+                    } => known.contains(format!("{check}|track:{}", id.0).as_str()),
+                    Ignored::Duplicates(group) => local_group(group, |_| None)
+                        .is_some_and(|text| known.contains(text.as_str())),
+                    Ignored::Track { .. } => false,
+                };
+                if !again {
+                    added.push(ignored);
+                }
+            }
+            if !added.is_empty() {
+                plan.preview.settings.ignored = added.len();
+                plan.ignored = Some((here, added));
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes `plan`, all or nothing; the libraries it added.
+    pub fn apply_import(&mut self, plan: &Plan, now_ms: i64) -> rusqlite::Result<Vec<LibraryId>> {
+        let tx = self.conn.transaction()?;
+        let mut added = Vec::new();
+        for library in &plan.libraries {
+            tx.execute(
+                "INSERT INTO libraries (name, root, root_key, added_ms, watch, exclusions) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    library.name,
+                    library.root,
+                    paths::compare_key(&library.root),
+                    now_ms,
+                    library.watch,
+                    json(&library.exclusions)
+                ],
+            )?;
+            added.push(LibraryId(tx.last_insert_rowid()));
+        }
+        for (key, value) in &plan.settings {
+            put(&tx, key, value)?;
+        }
+
+        let mut ghosts = HashMap::new();
+        for (file_id, track) in &plan.ghosts {
+            insert_tracks(&tx, std::slice::from_ref(track), now_ms)?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "UPDATE tracks SET status = 'missing', status_since_ms = ?2 WHERE id = ?1",
+                params![id, now_ms],
+            )?;
+            ghosts.insert(*file_id, TrackId(id));
+        }
+        let local = |target: &Target| match target {
+            Target::Local(id) => Some(*id),
+            Target::Ghost(file_id) => ghosts.get(file_id).copied(),
+        };
+
+        {
+            let mut favorite = tx.prepare("UPDATE tracks SET favorite = 1 WHERE id = ?1")?;
+            for id in plan.favorites.iter().filter_map(local) {
+                favorite.execute([id.0])?;
+            }
+            let mut rating = tx.prepare("UPDATE tracks SET rating = ?2 WHERE id = ?1")?;
+            for (target, stars) in &plan.ratings {
+                if let Some(id) = local(target) {
+                    rating.execute(params![id.0, stars])?;
+                }
+            }
+        }
+
+        for name in &plan.folders {
+            tx.execute(
+                "INSERT INTO playlist_folders (name, name_key) VALUES (?1, ?2)",
+                params![name, playlists::name_key(name)],
+            )?;
+        }
+        let folders: HashMap<String, i64> = tx
+            .prepare("SELECT name_key, id FROM playlist_folders")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for list in &plan.playlists {
+            let folder = list
+                .folder
+                .as_deref()
+                .and_then(|f| folders.get(&playlists::name_key(f)).copied());
+            let changed_ms = if list.changed_ms > 0 {
+                list.changed_ms
+            } else {
+                now_ms
+            };
+            let id = if let Some(id) = list.replaces {
+                tx.execute(
+                    "UPDATE playlists SET folder_id = ?2, changed_ms = ?3 WHERE id = ?1",
+                    params![id.0, folder, changed_ms],
+                )?;
+                tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
+                id.0
+            } else {
+                tx.execute(
+                    "INSERT INTO playlists (name, name_key, folder_id, changed_ms) \
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        list.name,
+                        playlists::name_key(&list.name),
+                        folder,
+                        changed_ms
+                    ],
+                )?;
+                tx.last_insert_rowid()
+            };
+            let mut insert = tx.prepare(
+                "INSERT INTO playlist_tracks (playlist_id, position, track_id) VALUES (?1, ?2, ?3)",
+            )?;
+            let mut held = HashSet::new();
+            let mut position = 0_i64;
+            for track in list.tracks.iter().filter_map(local) {
+                if held.insert(track) {
+                    insert.execute(params![id, position, track.0])?;
+                    position += 1;
+                }
+            }
+        }
+
+        if let Some((here, added_keys)) = &plan.ignored {
+            let mut list = here.clone();
+            let mut known: HashSet<String> = list.iter().cloned().collect();
+            for ignored in added_keys {
+                let text = match ignored {
+                    Ignored::Text(text) => Some(text.clone()),
+                    Ignored::Track { check, target } => {
+                        local(target).map(|id| format!("{check}|track:{}", id.0))
+                    }
+                    Ignored::Duplicates(group) => local_group(group, |f| ghosts.get(&f).copied()),
+                };
+                if let Some(text) = text
+                    && known.insert(text.clone())
+                {
+                    list.push(text);
+                }
+            }
+            put(&tx, health::IGNORED, &json(&health::sanitized(list)))?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+}
+
+/// The key of a group of duplicates here, as src/lib/duplicates.ts writes
+/// it; none when its tracks are not all here, or no longer two.
+fn local_group(group: &[Target], ghost: impl Fn(i64) -> Option<TrackId>) -> Option<String> {
+    let mut ids = group
+        .iter()
+        .map(|target| match target {
+            Target::Local(id) => Some(id.0),
+            Target::Ghost(file_id) => ghost(*file_id).map(|id| id.0),
+        })
+        .collect::<Option<Vec<i64>>>()?;
+    ids.sort_unstable();
+    ids.dedup();
+    let ids: Vec<String> = ids.iter().map(i64::to_string).collect();
+    (ids.len() > 1).then(|| format!("{DUPLICATES}|{}", ids.join(",")))
+}
+
+/// The libraries of the file: added when their folder makes a library here
+/// beside the others (and the ones added before them), else said.
+fn plan_libraries(
+    plan: &mut Plan,
+    backup: &Backup,
+    too_broad: &TooBroad,
+    roots: &mut Vec<(String, String)>,
+) {
+    for entry in &backup.libraries {
+        // A relative folder would be taken from where Kanade runs.
+        let checked = if Path::new(&entry.root).is_absolute() {
+            libraries::checked_root(Path::new(&entry.root), too_broad, roots)
+        } else {
+            Err(LibraryError::NotAFolder {
+                path: entry.root.clone(),
+            })
+        };
+        match checked {
+            Ok(root) => {
+                let name = match entry.name.trim() {
+                    "" => libraries::default_name(&root),
+                    name => name.to_owned(),
+                };
+                roots.push((name.clone(), root.clone()));
+                plan.preview.libraries.added.push(NamedRoot {
+                    name: name.clone(),
+                    root: root.clone(),
+                });
+                plan.libraries.push(NewLibrary {
+                    name,
+                    root,
+                    watch: entry.watch,
+                    exclusions: entry.exclusions.clone(),
+                });
+            }
+            Err(LibraryError::AlreadyAdded { name }) => {
+                plan.preview.libraries.already.push(name);
+            }
+            Err(error) => plan.preview.libraries.refused.push(RefusedRoot {
+                root: entry.root.clone(),
+                error,
+            }),
+        }
+    }
+}
+
+/// Where each track of the file `needed` lands here: a track of the index,
+/// one to add as missing in a library, or none.
+fn resolve(
+    plan: &mut Plan,
+    backup: &Backup,
+    here: &Here,
+    needed: &[i64],
+    roots: &[(String, String)],
+) -> HashMap<i64, Target> {
+    let mut entries: HashMap<i64, &TrackEntry> = HashMap::new();
+    for track in &backup.tracks {
+        entries.entry(track.id).or_insert(track);
+    }
+    let mut targets = HashMap::new();
+    let mut ghost_at: HashMap<String, i64> = HashMap::new();
+    for &id in needed {
+        // An id the file names but does not describe: nothing to find.
+        let Some(entry) = entries.get(&id) else {
+            continue;
+        };
+        let tracks = &mut plan.preview.tracks;
+        let target = if let Some((local, found)) = here.find(entry) {
+            match found {
+                Found::Path => tracks.by_path += 1,
+                Found::Tags => tracks.by_tags += 1,
+            }
+            Target::Local(local)
+        } else if plain_path(&entry.path)
+            && roots
+                .iter()
+                .any(|(_, root)| paths::is_under(&entry.path, root))
+        {
+            let path = paths::compare_key(&entry.path);
+            if let Some(&first) = ghost_at.get(&path) {
+                Target::Ghost(first)
+            } else {
+                ghost_at.insert(path, id);
+                tracks.at_scan += 1;
+                plan.ghosts.push((id, ghost(entry)));
+                Target::Ghost(id)
+            }
+        } else {
+            tracks.missing += 1;
+            if tracks.missing_named.len() < MISSING_NAMED {
+                tracks.missing_named.push(NamedTrack {
+                    title: entry
+                        .title
+                        .clone()
+                        .or_else(|| file_stem(&entry.path))
+                        .unwrap_or_default(),
+                    artist: entry.artist.clone(),
+                });
+            }
+            continue;
+        };
+        targets.insert(id, target);
+    }
+    targets
+}
+
+/// The favourites and ratings of the file, on the tracks found: a
+/// favourite is added, a rating replaces the one here.
+fn plan_marks(plan: &mut Plan, backup: &Backup, here: &Here, targets: &HashMap<i64, Target>) {
+    let mut favorites = HashSet::new();
+    let mut rated = HashSet::new();
+    for entry in &backup.tracks {
+        let Some(&target) = targets.get(&entry.id) else {
+            continue;
+        };
+        let (favorite, rating) = here.marks(target);
+        let marks = &mut plan.preview.marks;
+        if entry.favorite && favorites.insert(target) {
+            if favorite {
+                marks.favorites_already += 1;
+            } else {
+                marks.favorites += 1;
+                plan.favorites.push(target);
+            }
+        }
+        let stars = u8::try_from(entry.rating).unwrap_or(super::marks::MAX_RATING);
+        if stars > 0 && rated.insert(target) {
+            if stars == rating {
+                marks.ratings_same += 1;
+            } else {
+                if rating == 0 {
+                    marks.ratings_added += 1;
+                } else {
+                    marks.ratings_replaced += 1;
+                }
+                plan.ratings.push((target, stars));
+            }
+        }
+    }
+}
+
+impl LibraryService {
+    /// Writes everything the user made to the file `to`; what went in.
+    pub fn export_backup(&self, to: &Path, app: &str) -> Result<Saved, LibraryError> {
+        let backup = self.index().backup(app, store::now_ms())?;
+        fs::write(to, to_json(&backup)).map_err(|e| LibraryError::Io {
+            message: e.to_string(),
+        })?;
+        Ok(backup.saved())
+    }
+
+    /// What importing the `sections` of `backup` would do.
+    pub fn backup_preview(
+        &self,
+        backup: &Backup,
+        sections: Sections,
+        player_found: &dyn Fn(&str) -> bool,
+    ) -> Result<Preview, LibraryError> {
+        let cx = Context {
+            too_broad: self.too_broad(),
+            player_found,
+        };
+        Ok(self.index().import_plan(backup, sections, &cx)?.preview)
+    }
+
+    /// Brings in the `sections` of `backup`, all or nothing, then scans the
+    /// libraries it added. The plan done: what the interface says, and the
+    /// leveling for the built-in player to take.
+    pub fn import_backup(
+        &self,
+        backup: &Backup,
+        sections: Sections,
+        player_found: &dyn Fn(&str) -> bool,
+    ) -> Result<Plan, LibraryError> {
+        let cx = Context {
+            too_broad: self.too_broad(),
+            player_found,
+        };
+        // The libraries where tracks come in as missing: none of their
+        // scans writes meanwhile, so none adds the same path behind them.
+        let held: Vec<LibraryId> = {
+            let index = self.index();
+            let plan = index.import_plan(backup, sections, &cx)?;
+            index
+                .libraries()?
+                .into_iter()
+                .filter(|l| plan.ghost_paths().any(|p| paths::is_under(p, &l.root)))
+                .map(|l| l.id)
+                .collect()
+        };
+        let holds: Vec<ScanHold> = held.iter().map(|id| self.scanner().hold(*id)).collect();
+        let (plan, added) = {
+            let mut index = self.index();
+            let plan = index.import_plan(backup, sections, &cx)?;
+            let added = index.apply_import(&plan, store::now_ms())?;
+            (plan, added)
+        };
+        drop(holds);
+        if !added.is_empty() {
+            self.rewatch();
+            for id in added {
+                self.scanner().enqueue(id, false);
+            }
+        }
+        self.scanner().changed();
+        Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests;

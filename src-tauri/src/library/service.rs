@@ -128,7 +128,7 @@ impl LibraryService {
     }
 
     /// Watches the libraries' folders as they now are.
-    fn rewatch(&self) {
+    pub(super) fn rewatch(&self) {
         // A database that no longer reads: the watches stay as they were.
         if let Ok(libraries) = self.index().libraries() {
             self.watcher.set_libraries(&libraries);
@@ -147,6 +147,10 @@ impl LibraryService {
 
     pub(super) fn scanner(&self) -> &Scanner {
         &self.scanner
+    }
+
+    pub(super) fn too_broad(&self) -> &TooBroad {
+        &self.too_broad
     }
 
     /// At launch: every library scanned, if the settings say so.

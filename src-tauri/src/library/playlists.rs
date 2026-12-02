@@ -156,7 +156,7 @@ pub fn clean_name(name: &str) -> Result<String, LibraryError> {
 }
 
 /// Two names are the same without case: « Jazz » and « JAZZ ».
-fn name_key(name: &str) -> String {
+pub(super) fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 

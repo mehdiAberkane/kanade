@@ -221,6 +221,16 @@ pub enum LibraryError {
     /// The file chosen to import is neither a M3U playlist nor a backup
     /// of Ongaku's.
     NotPlaylistFile,
+    /// The file chosen to import is not a backup of Kanade's data, or a
+    /// damaged one (KAN-42).
+    NotBackupFile,
+    /// The backup was written by a newer Kanade, in a version of its
+    /// format this one does not read.
+    BackupTooNew {
+        version: u64,
+    },
+    /// No backup was read to import: chosen again, it is read again.
+    NoBackupRead,
     /// The image given as a cover does not decode within the limits
     /// (KAN-33): not a JPEG, PNG or WebP, damaged, or too big.
     NotACover,
@@ -293,6 +303,11 @@ impl fmt::Display for LibraryError {
             Self::PlaylistNameEmpty => f.write_str("a playlist needs a name"),
             Self::PlaylistFull { max } => write!(f, "a playlist holds {max} tracks at most"),
             Self::NotPlaylistFile => f.write_str("not a playlist file"),
+            Self::NotBackupFile => f.write_str("not a backup of Kanade's data"),
+            Self::BackupTooNew { version } => {
+                write!(f, "backup written by a newer Kanade (format {version})")
+            }
+            Self::NoBackupRead => f.write_str("no backup read to import"),
             Self::NotACover => f.write_str("not an image Kanade can use as a cover"),
             Self::NoFolderImage => f.write_str("no cover image in the album's folder"),
             Self::NoStagedCover => f.write_str("no image dropped or pasted"),
