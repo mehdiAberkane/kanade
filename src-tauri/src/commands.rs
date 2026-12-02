@@ -2143,6 +2143,68 @@ mod tests {
         assert!(open_backup(&none, &Answer(None), &env, &staged).is_err());
     }
 
+    /// A track of the backup under a library already here, its file not
+    /// there yet: it comes in missing while the scans of that library wait,
+    /// and its file put back is found under the same id. The leveling goes
+    /// to the built-in player.
+    #[test]
+    fn a_track_not_there_yet_comes_in_missing_under_a_library_already_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        let file = music.join("a.mp3");
+        crate::library::track::tests::tagged_copy("tone.mp3", &file, "Un");
+        let first = libraries(&dir.path().join("premier"));
+        add(&first, &Answer(Some(music.clone()))).unwrap();
+        let service = first.get().unwrap();
+        service.wait_idle();
+        let un = TrackId(service.tracks().unwrap()[0].0);
+        service.mark(&[un], Some(true), None).unwrap();
+        let leveling = Leveling {
+            mode: crate::audio::gain::Mode::Track,
+            ..Leveling::default()
+        };
+        crate::audio::Library::remember(
+            first.0.as_ref().unwrap(),
+            &crate::audio::Memory {
+                leveling,
+                ..crate::audio::Memory::default()
+            },
+        );
+        let saved = dir.path().join("sauvegarde.json");
+        export_backup(&first, &Answer(Some(saved.clone())), store::now_ms()).unwrap();
+        fs::remove_file(&file).unwrap();
+
+        let second = libraries(&dir.path().join("second"));
+        let library = add(&second, &Answer(Some(music))).unwrap().unwrap();
+        let service = second.get().unwrap();
+        service.wait_idle();
+        assert!(service.tracks().unwrap().is_empty());
+        let env = windows_players(dir.path());
+        let staged = StagedBackup::default();
+        let preview = open_backup(&second, &Answer(Some(saved)), &env, &staged)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (preview.libraries.already.len(), preview.tracks.at_scan),
+            (1, 1)
+        );
+        let mut leveled = None;
+        import_backup(&second, &env, &staged, Sections::ALL, |l| leveled = Some(l)).unwrap();
+        assert_eq!(leveled, Some(leveling));
+        let rows = service.tracks().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].2 != 0 && rows[0].21, "missing, a favourite");
+        let ghost = rows[0].0;
+
+        crate::library::track::tests::tagged_copy("tone.mp3", &file, "Un");
+        service.scan(library.id, false).unwrap();
+        service.wait_idle();
+        let rows = service.tracks().unwrap();
+        assert_eq!((rows.len(), rows[0].0, rows[0].2), (1, ghost, 0));
+        assert!(rows[0].21);
+    }
+
     /// A cover comes from a file picked, an image dropped or pasted, or a
     /// picture of the tracks (KAN-33); a closed picker gives none.
     #[test]
