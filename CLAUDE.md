@@ -727,6 +727,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     barre, la file d'attente étant à droite. Seule la liste synchronisée écoute la
     position.
   - Modifier, coller, enregistrer et convertir en masse : KAN-64.
+- Place de la fenêtre (KAN-67, `src-tauri/src/window.rs`), comme Todoom : la fenêtre
+  principale rouvre à sa taille, à sa place (donc sur son écran), agrandie ou non.
+  - Plugin `tauri-plugin-window-state`, fenêtre `main` seulement : une deuxième fenêtre
+    (mini-lecteur) n'en hérite pas. Il est resté en 2.5.0, la dernière pour Tauri 2.12 :
+    le monter avec Tauri.
+  - Fichier `.window-state.json` dans `%APPDATA%\fr.devsecopsforce.kanade` : propre à
+    ce PC, ni dans `kanade.db` ni dans la sauvegarde des données. L'enregistrement se
+    fait à la fermeture normale de Kanade.
+  - Aucune capacité ne donne ses commandes à la page (un test le vérifie) : la place se
+    lit et s'écrit côté Rust.
+  - Une fenêtre dont la barre de titre ne tombe sur aucun écran (au-dessus d'un écran,
+    sur un écran débranché depuis) revient au centre de l'écran principal, à sa taille
+    de départ (`FIRST_SIZE`, celle de `tauri.conf.json`) si elle n'y tient plus
+    (`keep_in_view`, au lancement). Une fenêtre agrandie est laissée à Windows.
 - Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant
