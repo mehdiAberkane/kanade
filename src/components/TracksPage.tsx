@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { cardState, type Settings } from "../lib/libraries";
+import { cardState } from "../lib/libraries";
 import { useNavigation } from "../lib/navigation";
 import {
   filterCount,
@@ -13,7 +12,7 @@ import {
 import { sortTracks } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useAddLibrary, useLibraries, useLibraryContext, useWatchNews } from "../lib/useLibraries";
-import { useTracks, useTrackView } from "../lib/useTracks";
+import { useListSettings, useTracks, useTrackView } from "../lib/useTracks";
 import { AlbumsView } from "./AlbumsView";
 import { ArtistsView } from "./ArtistsView";
 import { SearchBar } from "./SearchBar";
@@ -46,26 +45,13 @@ export function TracksPage() {
   const { view, update } = useTrackView();
   const { add, adding, refusal } = useAddLibrary();
   const chosen = place.library;
-  const [ignoreArticles, setIgnoreArticles] = useState(true);
-  const [groupFeaturing, setGroupFeaturing] = useState(true);
+  const { ignoreArticles, groupFeaturing } = useListSettings();
   /** The track-only artists listed too: kept while the page lives. */
   const [allArtists, setAllArtists] = useState(false);
   /** The search and the filters, the same for the three tabs. */
   const [query, setQuery] = useState("");
   // Opened from a figure of the statistics: its filters (KAN-36).
   const [filters, setFilters] = useState<Filters>(place.filters ?? NO_FILTERS);
-
-  useEffect(() => {
-    invoke<Settings>("settings_get").then(
-      (settings) => {
-        setIgnoreArticles(settings.ignoreArticles);
-        setGroupFeaturing(settings.groupFeaturing);
-      },
-      () => {
-        // Not read: the defaults, articles ignored and « feat. » grouped.
-      },
-    );
-  }, []);
 
   const context = useLibraryContext(libraries);
   // A library removed while shown: back to all of them, once they are read.

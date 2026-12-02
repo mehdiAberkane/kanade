@@ -213,7 +213,11 @@ describe("fake tracks", () => {
   it("marks the tracks known, a field left out kept, and lists them marked", async () => {
     setup();
     const [a, b] = await invoke<TrackRow[]>("tracks_list");
+    const favorites = await invoke<number>("favorites_count");
+    expect(favorites).toBeGreaterThan(1000);
     expect(await invoke("tracks_mark", { ids: [a[0], b[0], -1], favorite: true })).toBe(2);
+    // The number of favourites, as the list has them (KAN-52).
+    expect(await invoke("favorites_count")).toBe(favorites + [a, b].filter((r) => !r[21]).length);
     expect(await invoke("tracks_mark", { ids: [a[0]], favorite: null, rating: 9 })).toBe(1);
     expect(await invoke("tracks_mark", {})).toBe(0);
     const [a2, b2] = await invoke<TrackRow[]>("tracks_list");

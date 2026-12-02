@@ -6,8 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { completeAlbumView, defaultAlbumView, type AlbumView } from "./albums";
-import { errorText, LIBRARY_EVENTS } from "./libraries";
-import { markArgs, type Marker } from "./marks";
+import { errorText, LIBRARY_EVENTS, type Settings } from "./libraries";
+import { announceMarks, markArgs, MARKS_CHANGED, type Marker } from "./marks";
 import {
   completeView,
   defaultView,
@@ -87,6 +87,7 @@ export function useTracks() {
       invoke("tracks_mark", markArgs(ids, change)).then(
         () => {
           setMarkError(null);
+          announceMarks();
         },
         (e: unknown) => {
           setMarkError(errorText(e));
@@ -98,6 +99,55 @@ export function useTracks() {
   );
 
   return { tracks, error, mark, markError, refresh };
+}
+
+/**
+ * How many favourites the list has, for the entry of their page (KAN-52):
+ * read again when the libraries change or favourites are kept. Null until
+ * known.
+ */
+export function useFavoriteCount(): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  const read = useCallback(() => {
+    invoke<number>("favorites_count").then(setCount, () => {
+      // Not read: the entry keeps the number it had.
+    });
+  }, []);
+
+  useTauriEvents(
+    useCallback(
+      () => [listen(LIBRARY_EVENTS.changed, read), listen(LIBRARY_EVENTS.updated, read)],
+      [read],
+    ),
+  );
+
+  useEffect(() => {
+    read();
+    window.addEventListener(MARKS_CHANGED, read);
+    return () => {
+      window.removeEventListener(MARKS_CHANGED, read);
+    };
+  }, [read]);
+
+  return count;
+}
+
+/** How the lists sort and group: the settings of Réglages, read once. */
+export function useListSettings() {
+  const [ignoreArticles, setIgnoreArticles] = useState(true);
+  const [groupFeaturing, setGroupFeaturing] = useState(true);
+  useEffect(() => {
+    invoke<Settings>("settings_get").then(
+      (settings) => {
+        setIgnoreArticles(settings.ignoreArticles);
+        setGroupFeaturing(settings.groupFeaturing);
+      },
+      () => {
+        // Not read: the defaults, articles ignored and « feat. » grouped.
+      },
+    );
+  }, []);
+  return { ignoreArticles, groupFeaturing };
 }
 
 /**

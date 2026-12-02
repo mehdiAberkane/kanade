@@ -7,6 +7,7 @@ import type { Filters } from "./search";
 
 export type Page =
   | "tracks"
+  | "favorites"
   | "playlists"
   | "libraries"
   | "health"

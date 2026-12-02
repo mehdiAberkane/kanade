@@ -24,6 +24,8 @@ interface Props {
    * the active filters stay on the page.
    */
   slot?: HTMLElement | null;
+  /** What the field searches, said to a screen reader. */
+  label?: string;
 }
 
 /**
@@ -31,7 +33,16 @@ interface Props {
  * is what the tracks, albums and artists show. Ctrl+F comes to the field,
  * Escape empties it.
  */
-export function SearchBar({ tracks, query, onQuery, filters, onFilters, now, slot }: Props) {
+export function SearchBar({
+  tracks,
+  query,
+  onQuery,
+  filters,
+  onFilters,
+  now,
+  slot,
+  label = "Rechercher dans la musique",
+}: Props) {
   const [typed, setTyped] = useState(query);
   /** The last search sent: any other comes from outside (« Tout effacer »). */
   const sent = useRef(query);
@@ -131,7 +142,7 @@ export function SearchBar({ tracks, query, onQuery, filters, onFilters, now, slo
         ref={field}
         type="search"
         className="search-field"
-        aria-label="Rechercher dans la musique"
+        aria-label={label}
         placeholder={
           slot ? "Que veux-tu écouter ?" : "Rechercher un titre, un artiste, un album, un fichier…"
         }

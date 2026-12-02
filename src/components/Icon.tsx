@@ -32,6 +32,7 @@ const PATHS = {
   mute: "M11 5 6 9H2v6h4l5 4ZM23 9l-6 6M17 9l6 6",
   lyrics: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
   queue: "M3 6h18M3 12h18M3 18h11",
+  heart: "M12 20s-7.5-4.6-9.3-9.2A5 5 0 0 1 12 6.1a5 5 0 0 1 9.3 4.7C19.5 15.4 12 20 12 20Z",
 } as const;
 
 /** Drawn full rather than in outline. */
