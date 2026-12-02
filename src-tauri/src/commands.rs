@@ -2415,16 +2415,23 @@ mod tests {
         };
 
         let first = invoke(&webview, "appearance_get", serde_json::json!({})).unwrap();
-        assert_eq!(first["theme"], "system");
+        assert_eq!(
+            (first["theme"].as_str(), first["layout"].as_str()),
+            (Some("dark"), Some("library"))
+        );
         let kept = invoke(
             &webview,
             "appearance_set",
-            serde_json::json!({ "appearance": { "theme": "dark", "zoom": 9000 } }),
+            serde_json::json!({ "appearance": { "theme": "light", "zoom": 9000, "layout": "classic" } }),
         )
         .unwrap();
         assert_eq!(
-            (kept["theme"].as_str(), kept["zoom"].as_u64()),
-            (Some("dark"), Some(300))
+            (
+                kept["theme"].as_str(),
+                kept["zoom"].as_u64(),
+                kept["layout"].as_str()
+            ),
+            (Some("light"), Some(300), Some("classic"))
         );
         assert_eq!(
             invoke(&webview, "appearance_get", serde_json::json!({})).unwrap(),

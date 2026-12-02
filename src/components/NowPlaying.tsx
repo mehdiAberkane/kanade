@@ -13,10 +13,12 @@ import {
   type PlayerState,
 } from "../lib/audio";
 import { useCover } from "../lib/covers";
+import { useLibraryLayout } from "../lib/useAppearance";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { addedText, nameTaken } from "../lib/playlists";
 import { useLyrics } from "../lib/useLyrics";
 import { usePlaylists } from "../lib/usePlaylists";
+import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 
 /**
@@ -24,10 +26,18 @@ import { NameForm } from "./NameForm";
  * playing with its cover, the buttons, where it is, the volume, and the
  * queue. Hidden until something is in the queue.
  */
-export function NowPlaying() {
+export function NowPlaying({
+  column,
+}: {
+  /** The médiathèque's « En cours » column (KAN-66), and its button here. */
+  column?: { shown: boolean; toggle: () => void };
+} = {}) {
   const { state, control, error } = useAudio();
   const [queueOpen, setQueueOpen] = useState(false);
   const lyrics = useLyrics();
+  // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
+  const icons = useLibraryLayout();
+  const glyph = (name: IconName, text: string) => (icons ? <Icon name={name} size={18} /> : text);
   if (!state || (state.current === null && state.queueLength === 0)) return null;
   const { current } = state;
 
@@ -54,7 +64,7 @@ export function NowPlaying() {
               control({ action: "shuffle", shuffle: !state.shuffle });
             }}
           >
-            ⤮
+            {glyph("shuffle", "⤮")}
           </button>
           <button
             type="button"
@@ -65,7 +75,7 @@ export function NowPlaying() {
               control({ action: "previous" });
             }}
           >
-            ⏮
+            {glyph("previous", "⏮")}
           </button>
           <button
             type="button"
@@ -77,7 +87,7 @@ export function NowPlaying() {
               control({ action: "toggle" });
             }}
           >
-            {state.playing ? "⏸" : "▶"}
+            {state.playing ? glyph("pause", "⏸") : glyph("play", "▶")}
           </button>
           <button
             type="button"
@@ -88,7 +98,7 @@ export function NowPlaying() {
               control({ action: "next" });
             }}
           >
-            ⏭
+            {glyph("next", "⏭")}
           </button>
           <button
             type="button"
@@ -100,7 +110,7 @@ export function NowPlaying() {
               control({ action: "repeat", repeat: nextRepeat(state.repeat) });
             }}
           >
-            {state.repeat === "one" ? "🔂" : "🔁"}
+            {state.repeat === "one" ? glyph("repeatOne", "🔂") : glyph("repeat", "🔁")}
           </button>
         </div>
         <Progress state={state} control={control} />
@@ -116,7 +126,7 @@ export function NowPlaying() {
             control({ action: "mute", muted: !state.muted });
           }}
         >
-          {state.muted || state.volume === 0 ? "🔇" : "🔊"}
+          {state.muted || state.volume === 0 ? glyph("mute", "🔇") : glyph("volume", "🔊")}
         </button>
         <input
           type="range"
@@ -143,7 +153,19 @@ export function NowPlaying() {
               else lyrics.open({ follow: true });
             }}
           >
-            🎤
+            {glyph("lyrics", "🎤")}
+          </button>
+        )}
+        {column && (
+          <button
+            type="button"
+            className="now-btn"
+            aria-label="Colonne En cours"
+            aria-pressed={column.shown}
+            title={column.shown ? "Masquer la colonne En cours" : "Afficher la colonne En cours"}
+            onClick={column.toggle}
+          >
+            <Icon name="panel" size={18} />
           </button>
         )}
         <button
@@ -156,7 +178,8 @@ export function NowPlaying() {
             setQueueOpen(!queueOpen);
           }}
         >
-          ☰<span className="now-count">{formatNumber(state.queueLength)}</span>
+          {glyph("queue", "☰")}
+          <span className="now-count">{formatNumber(state.queueLength)}</span>
         </button>
       </div>
       {(error ?? state.notice) && (

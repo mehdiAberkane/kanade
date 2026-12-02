@@ -477,6 +477,28 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     CSS (`--track-row-height`) ;
   - polices livrées (Atkinson Hyperlegible, Nunito) : paquets `@fontsource` sous OFL,
     importés dans `main.tsx` (latin et latin-ext seulement).
+- Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
+  médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
+  sombre par défaut depuis.
+  - Où en est la fenêtre : `src/lib/navigation.ts` (la page, la bibliothèque ou la liste
+    choisie), tenu par `App` avec l'historique : « Précédent », « Suivant », Alt+←/→,
+    boutons latéraux de la souris, 50 places. Les pages Musique et Listes y lisent leur
+    choix, dans les deux dispositions.
+  - Colonne de gauche : les pages, puis la médiathèque (`Mediatheque.tsx`), qui liste avec
+    `LibraryNav` et `PlaylistNav` (`SideLists.tsx`), les mêmes que les colonnes des pages
+    en classique. Le nombre de morceaux d'une bibliothèque y vient de `libraries_list` :
+    la liste des morceaux n'est lue que par les pages.
+  - La recherche de la page Musique va dans la barre du haut (portail, `searchSlot`) ;
+    ses filtres actifs restent sur la page. Ailleurs, la pilule y ramène, le champ pris.
+  - Colonne « En cours » (`NowSide.tsx`) : le morceau, ses paroles (le panneau de KAN-37
+    s'ouvre là) et les trois suivants. Masquée par son ✕ ou le bouton du lecteur, gardé
+    dans le stockage du navigateur (`kanade.nowColumn`) ; sous 1 100 px, elle laisse la
+    place à la page.
+  - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
+    de la page : changer ces nombres = refaire les tests de contraste de
+    `appearance.test.ts`.
+  - Lignes : `ROW_HEIGHTS.airy` dans les listes, `covered` dans une liste de lecture
+    (pochette, artiste sous le titre par `data-artist` et la CSS : pas un second texte).
 - Base de données (`src-tauri/src/store`) : un seul fichier, `kanade.db`, dans
   `%LOCALAPPDATA%\fr.devsecopsforce.kanade` (jamais un dossier synchronisé), ouvert au
   lancement. Tout y est précieux (morceaux et leurs identifiants, puis données de

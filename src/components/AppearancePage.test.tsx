@@ -7,7 +7,12 @@ import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockAppearance, type MockAppearance } from "../dev/mockAppearance";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { DEFAULT_APPEARANCE, type Appearance } from "../lib/appearance";
+import {
+  cacheAppearance,
+  DEFAULT_APPEARANCE,
+  ROW_HEIGHTS,
+  type Appearance,
+} from "../lib/appearance";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
@@ -34,7 +39,10 @@ function backend(overrides: Partial<Record<string, (args: unknown) => unknown>> 
 
 /** As kept by the Rust side, before Kanade starts. */
 function saved(change: Partial<Appearance>) {
-  appearance.handle("appearance_set", { appearance: { ...DEFAULT_APPEARANCE, ...change } });
+  const kept = { ...DEFAULT_APPEARANCE, ...change };
+  appearance.handle("appearance_set", { appearance: kept });
+  // And shown at the launch, as the window's storage keeps it.
+  cacheAppearance(kept);
 }
 
 /**
@@ -98,19 +106,27 @@ describe("the Appearance page", () => {
     const { calls } = backend();
     const { screen, user, waitFor, view } = await openAppearance();
     expect(screen.getByRole("heading", { name: "Apparence" })).toBeTruthy();
-    expect(root().dataset.theme).toBe("light");
-
-    await user.click(screen.getByRole("radio", { name: "Sombre" }));
+    // Dark by default since the médiathèque (KAN-66).
     expect(root().dataset.theme).toBe("dark");
+
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    expect(root().dataset.theme).toBe("light");
     await waitFor(() => {
-      expect(appearance.window.theme).toBe("dark");
-      expect(appearance.handle("appearance_get")).toMatchObject({ theme: "dark" });
+      expect(appearance.window.theme).toBe("light");
+      expect(appearance.handle("appearance_get")).toMatchObject({ theme: "light" });
     });
     await user.click(screen.getByRole("radio", { name: "Comme Windows" }));
     await waitFor(() => {
       expect(appearance.window.theme).toBeNull();
     });
     await user.click(screen.getByRole("radio", { name: "Clair" }));
+    // The layout (KAN-66): the classic one, then the médiathèque again.
+    await user.click(screen.getByRole("radio", { name: /^Classique/ }));
+    expect(root().dataset.layout).toBe("classic");
+    expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
+    await user.click(screen.getByRole("radio", { name: /^Médiathèque/ }));
+    expect(root().dataset.layout).toBe("library");
+    expect(screen.getByRole("navigation", { name: "Pages" })).toBeTruthy();
     await user.click(screen.getByRole("checkbox", { name: /Affichage compact/ }));
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toMatchObject({ theme: "light", compact: true });
@@ -127,12 +143,13 @@ describe("the Appearance page", () => {
     expect(root().dataset.theme).toBe("light");
     const rows = await again.screen.findAllByRole("row");
     const body = rows.filter((row) => row.style.top !== "");
-    expect(body[1].style.top).toBe("24px");
+    expect(body[1].style.top).toBe(`${String(ROW_HEIGHTS.airy.compact)}px`);
   });
 
   it("changes the main colour, the font, the contrast and the animations", async () => {
     backend();
     const { screen, user, fireEvent } = await openAppearance();
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
     await user.click(screen.getByRole("radio", { name: "Bleu" }));
     expect(variable("--accent")).toBe("#2563eb");
     expect(screen.getByText(/Chaque couleur a sa variante/)).toBeTruthy();
@@ -221,7 +238,8 @@ describe("the Appearance page", () => {
 
     expect(dim).toHaveProperty("disabled", false);
     fireEvent.change(dim, { target: { value: "70" } });
-    expect(variable("--veil")).toBe("rgb(255 255 255 / 70%)");
+    // Dark on the dark theme, the default.
+    expect(variable("--veil")).toBe("rgb(0 0 0 / 70%)");
     expect(screen.getByText("70 %")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
@@ -315,21 +333,23 @@ describe("the Appearance page", () => {
 
   it("puts everything back as at the first launch, after asking", async () => {
     const { calls } = backend();
-    saved({ theme: "dark", accent: "#15803d", compact: true });
+    saved({ theme: "light", accent: "#15803d", compact: true, layout: "classic" });
     appearance.handle("background_set", JPEG);
     const { screen, user, waitFor } = await openAppearance();
     await waitFor(() => {
-      expect(root().dataset.theme).toBe("dark");
+      expect(root().dataset.theme).toBe("light");
     });
+    expect(root().dataset.layout).toBe("classic");
     await user.click(screen.getByRole("button", { name: "Revenir à l'apparence par défaut" }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(root().dataset.theme).toBe("dark");
+    expect(root().dataset.theme).toBe("light");
 
     await user.click(screen.getByRole("button", { name: "Revenir à l'apparence par défaut" }));
     await user.click(screen.getByRole("button", { name: "Tout remettre" }));
-    expect(root().dataset.theme).toBe("light");
+    expect(root().dataset.theme).toBe("dark");
+    expect(root().dataset.layout).toBe("library");
     expect(root().dataset.density).toBeUndefined();
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toEqual(DEFAULT_APPEARANCE);
@@ -347,6 +367,7 @@ describe("the Appearance page", () => {
       removeEventListener: () => undefined,
     }));
     backend();
+    saved({ theme: "system" });
     const { act, waitFor } = await openAppearance();
     expect(root().dataset.theme).toBe("dark");
     act(() => {
@@ -365,8 +386,8 @@ describe("the Appearance page", () => {
     const { screen, user, waitFor } = await openAppearance();
     expect(screen.getByRole("alert").textContent).toBe("Erreur de la base de Kanade : verrouillée");
     // Shown all the same; once kept, the message goes.
-    await user.click(screen.getByRole("radio", { name: "Sombre" }));
-    expect(root().dataset.theme).toBe("dark");
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    expect(root().dataset.theme).toBe("light");
     await waitFor(() => {
       expect(screen.queryByRole("alert")).toBeNull();
     });
@@ -378,12 +399,12 @@ describe("the Appearance page", () => {
       appearance_set: () => Promise.reject({ code: "database", message: "disque plein" }),
     });
     const { screen, user } = await openAppearance();
-    await user.click(screen.getByRole("radio", { name: "Sombre" }));
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Erreur de la base de Kanade : disque plein",
     );
     expect(calls).toContain("appearance_set");
-    expect(root().dataset.theme).toBe("dark");
+    expect(root().dataset.theme).toBe("light");
   });
 });
 
@@ -402,6 +423,6 @@ describe("without the provider", () => {
     await state.reset();
     await state.background.choose(new File([], "x"));
     await state.background.clear();
-    expect(state.appearance.theme).toBe("system");
+    expect(state.appearance.theme).toBe("dark");
   });
 });

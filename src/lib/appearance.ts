@@ -8,6 +8,8 @@ export type ThemeChoice = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
 export type FontChoice = "segoe" | "georgia" | "atkinson" | "nunito";
 export type NeonSpeed = "slow" | "medium" | "fast";
+/** The médiathèque, columns around the page (KAN-66), or the pages in a bar. */
+export type Layout = "library" | "classic";
 
 export interface Neon {
   enabled: boolean;
@@ -29,10 +31,11 @@ export interface Appearance {
   neon: Neon;
   /** In percent, one of ZOOM_LEVELS. */
   zoom: number;
+  layout: Layout;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  theme: "system",
+  theme: "dark",
   accent: "#7c3aed",
   font: "segoe",
   compact: false,
@@ -41,7 +44,23 @@ export const DEFAULT_APPEARANCE: Appearance = {
   backgroundDim: 40,
   neon: { enabled: false, color: "", speed: "medium" },
   zoom: 100,
+  layout: "library",
 };
+
+/** The layouts of the window (KAN-66), the Rust side knows the same ids. */
+export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
+  {
+    id: "library",
+    label: "Médiathèque",
+    detail:
+      "Les pages, les bibliothèques et les listes dans une colonne à gauche, le morceau en cours à droite.",
+  },
+  {
+    id: "classic",
+    label: "Classique",
+    detail: "Les pages dans une barre en haut, chaque page avec sa propre colonne.",
+  },
+];
 
 export const THEMES: { id: ThemeChoice; label: string }[] = [
   { id: "system", label: "Comme Windows" },
@@ -120,9 +139,9 @@ export const PRESETS: {
   {
     id: "kanade",
     name: "Kanade",
-    detail: "L'apparence d'origine",
+    detail: "Sombre et violet, l'apparence par défaut",
     set: {
-      theme: "system",
+      theme: "dark",
       accent: "#7c3aed",
       font: "segoe",
       highContrast: false,
@@ -223,6 +242,10 @@ export function stepZoom(current: number, steps: number): number {
 export const ROW_HEIGHTS = {
   track: { normal: 28, compact: 24 },
   artist: { normal: 56, compact: 50 },
+  /** The lists of tracks of the médiathèque, airier (KAN-66). */
+  airy: { normal: 40, compact: 32 },
+  /** A playlist's there: its cover and the artist beside the title. */
+  covered: { normal: 56, compact: 46 },
 };
 
 export function resolveTheme(choice: ThemeChoice, systemDark: boolean): Theme {
@@ -294,6 +317,7 @@ export function applyAppearance(root: HTMLElement, appearance: Appearance, theme
   toggle(root, "contrast", appearance.highContrast ? "high" : null);
   toggle(root, "density", appearance.compact ? "compact" : null);
   toggle(root, "motion", appearance.reduceMotion ? "reduce" : null);
+  root.dataset.layout = appearance.layout;
   set("--accent", accent);
   set("--accent-text", accentText);
   set("--font", fontFamily(appearance.font));

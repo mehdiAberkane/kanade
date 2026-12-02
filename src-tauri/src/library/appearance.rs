@@ -1,6 +1,6 @@
 //! How Kanade looks (KAN-44, the Appearance page): theme, main colour, font,
-//! density, contrast, animations, the background's veil, the neon light and
-//! the zoom. Kept as one JSON value in `settings`, like the views of the
+//! density, contrast, animations, the background's veil, the neon light, the
+//! zoom, and the layout of the window (KAN-66). Kept as one JSON value in `settings`, like the views of the
 //! lists; the background image itself is a file apart (`background.rs`).
 //!
 //! The interface applies all of it; this side only keeps what it sends,
@@ -16,6 +16,9 @@ const APPEARANCE: &str = "appearance";
 const THEMES: &[&str] = &["system", "light", "dark"];
 const FONTS: &[&str] = &["segoe", "georgia", "atkinson", "nunito"];
 const NEON_SPEEDS: &[&str] = &["slow", "medium", "fast"];
+/// The médiathèque (columns around the page, KAN-66), or the classic one
+/// (pages in a bar at the top).
+const LAYOUTS: &[&str] = &["library", "classic"];
 /// The violet Kanade had before it could change.
 const DEFAULT_ACCENT: &str = "#7c3aed";
 /// How much the veil over a background image hides it, in percent.
@@ -26,7 +29,7 @@ pub const ZOOMS: std::ops::RangeInclusive<u16> = 50..=300;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Appearance {
-    /// "system" (the default), "light" or "dark".
+    /// "dark" (the default since KAN-66), "light" or "system".
     pub theme: String,
     /// The main colour, `#rrggbb`; each theme shows a variant of it.
     pub accent: String,
@@ -43,6 +46,8 @@ pub struct Appearance {
     pub neon: Neon,
     /// In percent.
     pub zoom: u16,
+    /// "library" (the default) or "classic".
+    pub layout: String,
 }
 
 /// A light that sweeps across the background like a wave.
@@ -59,7 +64,7 @@ pub struct Neon {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            theme: "system".to_owned(),
+            theme: "dark".to_owned(),
             accent: DEFAULT_ACCENT.to_owned(),
             font: "segoe".to_owned(),
             compact: false,
@@ -68,6 +73,7 @@ impl Default for Appearance {
             background_dim: 40,
             neon: Neon::default(),
             zoom: 100,
+            layout: "library".to_owned(),
         }
     }
 }
@@ -118,6 +124,7 @@ impl Appearance {
                 speed: one_of(self.neon.speed, NEON_SPEEDS, &default.neon.speed),
             },
             zoom: self.zoom.clamp(*ZOOMS.start(), *ZOOMS.end()),
+            layout: one_of(self.layout, LAYOUTS, &default.layout),
         }
     }
 }
@@ -172,6 +179,7 @@ mod tests {
                 speed: "fast".to_owned(),
             },
             zoom: 125,
+            layout: "classic".to_owned(),
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
         assert_eq!(saved.accent, "#2563eb", "kept in lower case");
@@ -198,10 +206,12 @@ mod tests {
                 speed: "warp".to_owned(),
             },
             zoom: 1000,
+            layout: "grid".to_owned(),
             ..Appearance::default()
         }
         .sanitized();
         let default = Appearance::default();
+        assert_eq!(odd.layout, default.layout);
         assert_eq!(odd.theme, default.theme);
         assert_eq!(odd.accent, default.accent);
         assert_eq!(odd.font, default.font);
@@ -232,6 +242,7 @@ mod tests {
         index
             .save_json(APPEARANCE, &serde_json::json!({ "theme": "light" }))
             .unwrap();
+        // Saved before KAN-66: the médiathèque, the new layout.
         assert_eq!(
             index.appearance().unwrap(),
             Appearance {
@@ -239,6 +250,7 @@ mod tests {
                 ..Appearance::default()
             }
         );
+        assert_eq!(index.appearance().unwrap().layout, "library");
         index
             .save_json(APPEARANCE, &serde_json::json!({ "zoom": "big" }))
             .unwrap();

@@ -24,6 +24,7 @@ describe("the fake appearance", () => {
         backgroundDim: 140,
         neon: { enabled: true, color: "#22D3EE", speed: "fast" },
         zoom: 20,
+        layout: "classic",
       },
     });
     expect(kept).toEqual({
@@ -36,6 +37,7 @@ describe("the fake appearance", () => {
       backgroundDim: 90,
       neon: { enabled: true, color: "#22d3ee", speed: "fast" },
       zoom: 50,
+      layout: "classic",
     });
     expect(mock.handle("appearance_get")).toEqual(kept);
     expect(sanitize(undefined)).toEqual(DEFAULT_APPEARANCE);

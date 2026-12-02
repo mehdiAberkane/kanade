@@ -6,6 +6,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import {
   DEFAULT_APPEARANCE,
   FONTS,
+  LAYOUTS,
   NEON_SPEEDS,
   THEMES,
   type Appearance,
@@ -56,6 +57,7 @@ export function sanitize(sent: Partial<Appearance> | undefined): Appearance {
       speed: oneOf(neon.speed, NEON_SPEEDS, d.neon.speed),
     },
     zoom: clamp(s.zoom, 50, 300, d.zoom),
+    layout: oneOf(s.layout, LAYOUTS, d.layout),
   };
 }
 

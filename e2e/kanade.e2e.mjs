@@ -165,21 +165,22 @@ it("keeps the theme and the zoom chosen, in the window too, after a restart", as
     "the appearance read from the database",
   );
   const before = await looks();
-  await kanade.click(`//label[normalize-space()="Sombre"]`);
+  // Dark by default since the médiathèque (KAN-66): the light one is a change.
+  await kanade.click(`//label[normalize-space()="Clair"]`);
   await kanade.click(`//button[@aria-label="Zoom avant"]`);
   const zoomed = (now) => Math.abs(now.pixels / before.pixels - 1.1) < 0.02;
   let now = before;
   await waitFor(
     async () => {
       now = await looks();
-      return now.page === "dark" && now.window === "dark" && zoomed(now);
+      return now.page === "light" && now.window === "light" && zoomed(now);
     },
-    () => `a dark window zoomed to 110 %, got ${JSON.stringify({ before, now })}`,
+    () => `a light window zoomed to 110 %, got ${JSON.stringify({ before, now })}`,
   );
   await waitFor(
     () =>
       kanade.run(`return window.__TAURI_INTERNALS__.invoke("appearance_get").then(
-        (kept) => kept.theme === "dark" && kept.zoom === 110,
+        (kept) => kept.theme === "light" && kept.zoom === 110,
       );`),
     "the appearance kept in the database",
   );
@@ -189,7 +190,7 @@ it("keeps the theme and the zoom chosen, in the window too, after a restart", as
   await waitFor(
     async () => {
       now = await looks();
-      return now.page === "dark" && now.window === "dark" && zoomed(now);
+      return now.page === "light" && now.window === "light" && zoomed(now);
     },
     () => `the same after a restart, got ${JSON.stringify({ before, now })}`,
   );

@@ -1,7 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigation } from "../lib/navigation";
 import { chips, facets, filterCount, genreLabels, NO_FILTERS, type Filters } from "../lib/search";
 import type { Track } from "../lib/tracks";
 import { FilterPanel } from "./FilterPanel";
+import { Icon } from "./Icon";
 
 /** The search waits for this pause in the typing. */
 const SEARCH_AFTER_MS = 150;
@@ -16,6 +19,11 @@ interface Props {
   onFilters: (filters: Filters) => void;
   /** For « ajoutés récemment ». */
   now: number;
+  /**
+   * The médiathèque's top bar (KAN-66): the field and its filters go there,
+   * the active filters stay on the page.
+   */
+  slot?: HTMLElement | null;
 }
 
 /**
@@ -23,7 +31,7 @@ interface Props {
  * is what the tracks, albums and artists show. Ctrl+F comes to the field,
  * Escape empties it.
  */
-export function SearchBar({ tracks, query, onQuery, filters, onFilters, now }: Props) {
+export function SearchBar({ tracks, query, onQuery, filters, onFilters, now, slot }: Props) {
   const [typed, setTyped] = useState(query);
   /** The last search sent: any other comes from outside (« Tout effacer »). */
   const sent = useRef(query);
@@ -64,6 +72,14 @@ export function SearchBar({ tracks, query, onQuery, filters, onFilters, now }: P
     // send() only reads the ref and onQuery.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
   }, [typed, onQuery]);
+
+  // « Rechercher » of the top bar (KAN-66), from this page or another.
+  const { searchAsked, takeSearch } = useNavigation();
+  useEffect(() => {
+    if (takeSearch()) field.current?.focus();
+    // takeSearch() answers each ask once: only a new one matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
+  }, [searchAsked]);
 
   // Ctrl+F, anywhere on the page, comes to the field.
   useEffect(() => {
@@ -108,69 +124,92 @@ export function SearchBar({ tracks, query, onQuery, filters, onFilters, now }: P
     onFilters(NO_FILTERS);
   }
 
+  const row = (
+    <div className="search-row">
+      {slot && <Icon name="search" />}
+      <input
+        ref={field}
+        type="search"
+        className="search-field"
+        aria-label="Rechercher dans la musique"
+        placeholder={
+          slot ? "Que veux-tu écouter ?" : "Rechercher un titre, un artiste, un album, un fichier…"
+        }
+        value={typed}
+        maxLength={500}
+        onChange={(event) => {
+          setTyped(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          // An Escape the panel took is not for the field.
+          if (event.key !== "Escape" || !typed || event.defaultPrevented) return;
+          // Emptied at once, and not a step back of the page.
+          event.preventDefault();
+          setTyped("");
+          send("");
+        }}
+      />
+      <button
+        type="button"
+        className={`btn${count > 0 ? " btn-primary" : ""}`}
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        Filtres{count > 0 ? ` (${count})` : ""}
+      </button>
+    </div>
+  );
+  const panelShown = offered && (
+    <div id={panel} className="filter-panel" role="group" aria-label="Filtres">
+      <FilterPanel facets={offered} filters={filters} onFilters={onFilters} />
+    </div>
+  );
+  const active = (tags.length > 0 || query) && (
+    <div className="filter-chips">
+      <ul aria-label="Filtres actifs">
+        {tags.map((tag) => (
+          <li key={tag.label}>
+            <button
+              type="button"
+              className="chip"
+              aria-label={`Retirer le filtre ${tag.label}`}
+              onClick={() => {
+                onFilters(tag.without);
+              }}
+            >
+              {tag.label} <span aria-hidden="true">×</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn-link" onClick={clearAll}>
+        Tout effacer
+      </button>
+    </div>
+  );
+
+  if (slot) {
+    return (
+      <>
+        {createPortal(
+          <div className="search-bar search-bar-top" ref={box}>
+            {row}
+            {panelShown}
+          </div>,
+          slot,
+        )}
+        {active}
+      </>
+    );
+  }
   return (
     <div className="search-bar" ref={box}>
-      <div className="search-row">
-        <input
-          ref={field}
-          type="search"
-          className="search-field"
-          aria-label="Rechercher dans la musique"
-          placeholder="Rechercher un titre, un artiste, un album, un fichier…"
-          value={typed}
-          maxLength={500}
-          onChange={(event) => {
-            setTyped(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            // An Escape the panel took is not for the field.
-            if (event.key !== "Escape" || !typed || event.defaultPrevented) return;
-            // Emptied at once, and not a step back of the page.
-            event.preventDefault();
-            setTyped("");
-            send("");
-          }}
-        />
-        <button
-          type="button"
-          className={`btn${count > 0 ? " btn-primary" : ""}`}
-          aria-expanded={open}
-          aria-controls={panel}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          Filtres{count > 0 ? ` (${count})` : ""}
-        </button>
-      </div>
-      {offered && (
-        <div id={panel} className="filter-panel" role="group" aria-label="Filtres">
-          <FilterPanel facets={offered} filters={filters} onFilters={onFilters} />
-        </div>
-      )}
-      {(tags.length > 0 || query) && (
-        <div className="filter-chips">
-          <ul aria-label="Filtres actifs">
-            {tags.map((tag) => (
-              <li key={tag.label}>
-                <button
-                  type="button"
-                  className="chip"
-                  aria-label={`Retirer le filtre ${tag.label}`}
-                  onClick={() => {
-                    onFilters(tag.without);
-                  }}
-                >
-                  {tag.label} <span aria-hidden="true">×</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="btn-link" onClick={clearAll}>
-            Tout effacer
-          </button>
-        </div>
-      )}
+      {row}
+      {panelShown}
+      {active}
     </div>
   );
 }

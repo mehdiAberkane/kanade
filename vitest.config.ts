@@ -21,7 +21,7 @@ export default defineConfig((env) =>
         reporter: ["text", "html"],
         // Reached on 30/11/2026, with the duplicates (KAN-9): 99.89 / 99.41 /
         // 99.88 / 99.94 %.
-        thresholds: { statements: 99.85, branches: 99.35, functions: 99.85, lines: 99.9 },
+        thresholds: { statements: 99.85, branches: 99.35, functions: 99.9, lines: 99.9 },
       },
     },
   }),
