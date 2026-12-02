@@ -77,6 +77,10 @@ ebur128 = "0.1.11"
 # 01/12/2026).
 chardetng = "1.0.0"
 encoding_rs = "0.8.44"
+# The main window comes back where it was closed, at its size (KAN-67,
+# window.rs), as in Todoom. MIT or Apache-2.0; it brings only crates already
+# here (bitflags, thiserror). 2.5.0: the last one for Tauri 2.12.
+tauri-plugin-window-state = "2.5.0"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

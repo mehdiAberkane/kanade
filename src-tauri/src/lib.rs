@@ -13,6 +13,7 @@ pub mod library;
 mod player;
 pub mod store;
 mod summary;
+mod window;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -100,7 +101,13 @@ pub fn run() {
     builder
         // Restarts Kanade once an update is installed.
         .plugin(tauri_plugin_process::init())
+        // The main window back where it was closed, at its size (KAN-67).
+        .plugin(window::place_plugin())
         .setup(|app| {
+            // The plugin put it back as the window was made, before this.
+            if let Some(main) = app.get_webview_window("main") {
+                window::keep_in_view(&main);
+            }
             let (data, cache) = folders(app.handle());
             let (status, libraries) = open_database(
                 data.as_deref().map_err(Clone::clone),
