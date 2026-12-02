@@ -297,6 +297,20 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
                 : "Modifier les tags…"}
             </button>
           )}
+          {tagging && tracks.some((t) => t.rating > 0) && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                tagging.rate(tracks);
+                onClose();
+              }}
+            >
+              {tracks.length > 1
+                ? "Écrire les notes dans les fichiers…"
+                : "Écrire la note dans le fichier…"}
+            </button>
+          )}
           {tagging?.last && (
             <button
               type="button"

@@ -226,6 +226,9 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
               title: playlist.name,
             });
           }}
+          onRate={() => {
+            actions.tagEditor.editing.rate(shown);
+          }}
           onAskDelete={() => {
             setConfirming(true);
           }}
@@ -437,6 +440,8 @@ interface HeaderProps {
   onExporting: (open: boolean) => void;
   /** « Envoyer vers un dossier… », the playlist and its tracks (KAN-34). */
   onSend: () => void;
+  /** « Écrire les notes dans les fichiers… », of its tracks (KAN-49). */
+  onRate: () => void;
   onExport: () => Promise<void>;
   confirming: boolean;
   onAskDelete: () => void;
@@ -521,6 +526,11 @@ function PlaylistHeader(props: HeaderProps) {
         <button type="button" className="btn" disabled={tracks.length === 0} onClick={props.onSend}>
           Envoyer vers un dossier…
         </button>
+        {tracks.some((t) => t.rating > 0) && (
+          <button type="button" className="btn" onClick={props.onRate}>
+            Écrire les notes dans les fichiers…
+          </button>
+        )}
         <button type="button" className="btn danger" onClick={props.onAskDelete}>
           Supprimer…
         </button>

@@ -92,8 +92,10 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
       {tagEditor.open && (
         <TagEditor
           tracks={tagEditor.tracks}
+          ratings={tagEditor.ratings}
           run={tagEditor.run}
           onWrite={tagEditor.write}
+          onRate={tagEditor.writeRatings}
           onUndo={tagEditor.undo}
           onCancel={tagEditor.cancel}
           onClose={tagEditor.close}

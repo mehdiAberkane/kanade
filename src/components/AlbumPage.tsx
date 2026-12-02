@@ -6,6 +6,7 @@ import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
+import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
 import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
@@ -38,6 +39,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   const covers = useCoverEditing();
   const sending = useSending();
   const analysing = useAnalysing();
+  const tagging = useTagEditing();
   const missing = missingTracks(album);
   const discs = [...new Set(album.tracks.map((t) => t.disc))];
   const title = album.title || NO_ALBUM;
@@ -136,6 +138,17 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
                 }}
               >
                 Analyser le volume…
+              </button>
+            )}
+            {tagging && album.tracks.some((t) => t.track.rating > 0) && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  tagging.rate(album.tracks.map((t) => t.track));
+                }}
+              >
+                Écrire les notes dans les fichiers…
               </button>
             )}
             <button type="button" className="btn" onClick={() => void reveal()}>

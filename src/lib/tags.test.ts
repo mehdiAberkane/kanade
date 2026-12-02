@@ -3,6 +3,7 @@ import {
   fieldError,
   preview,
   previewText,
+  ratingsReportTitle,
   refusalText,
   reportText,
   reportTitle,
@@ -156,5 +157,8 @@ describe("a change's report", () => {
     expect(reportTitle(report({ moreRefused: 1 }), true)).toBe("Rien n'a été rétabli");
     expect(reportTitle(report({ cancelled: true }), false)).toBe("Arrêté");
     expect(reportTitle(report({ unchanged: 3 }), false)).toBe("Rien à modifier");
+    // The ratings written into the files (KAN-49).
+    expect(ratingsReportTitle(report({ written: 2 }))).toBe("Notes enregistrées");
+    expect(ratingsReportTitle(report({ unchanged: 2 }))).toBe("Rien à modifier");
   });
 });

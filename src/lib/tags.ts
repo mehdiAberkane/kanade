@@ -203,6 +203,11 @@ export function reportTitle(report: TagReport, undo: boolean): string {
   return report.cancelled ? "Arrêté" : "Rien à modifier";
 }
 
+/** The title of the report of « Écrire les notes dans les fichiers » (KAN-49). */
+export function ratingsReportTitle(report: TagReport): string {
+  return report.written > 0 ? "Notes enregistrées" : reportTitle(report, false);
+}
+
 /** « 12 fichiers modifiés · 2 déjà à jour · 1 refusé », or rétablis for an undo. */
 export function reportText(report: TagReport, undo: boolean): string {
   const refused = report.refused.length + report.moreRefused;

@@ -4,6 +4,7 @@ import {
   fieldError,
   preview,
   previewText,
+  ratingsReportTitle,
   refusalText,
   reportText,
   reportTitle,
@@ -13,15 +14,19 @@ import {
   type TagValues,
 } from "../lib/tags";
 import type { Track } from "../lib/tracks";
-import type { TagRun } from "../lib/useTagEditor";
+import type { RatingsTarget, TagRun } from "../lib/useTagEditor";
 
 interface Props {
   /** The tracks chosen; empty for an undo. */
   tracks: Track[];
+  /** Opened to write ratings (KAN-49) rather than to edit tags. */
+  ratings: RatingsTarget | null;
   /** The change written, once it starts. */
   run: TagRun | null;
   /** Writes the fields touched into the tracks of `ids`. */
   onWrite: (ids: number[], values: TagValues) => void;
+  /** Writes the ratings of the tracks of `ids`, or of every rated one (null). */
+  onRate: (ids: number[] | null) => void;
   onUndo: () => void;
   onCancel: () => void;
   onClose: () => void;
@@ -33,9 +38,19 @@ const FOCUSABLE = ".tag-editor input:not(:disabled), .tag-editor button:not(:dis
  * « Modifier les tags » (KAN-7): the fields of one track or of several (a
  * field they do not share says « valeurs multiples » and is left alone
  * unless typed in), what saving would change, then the progress of the
- * writing, and its report with a way to undo it.
+ * writing, and its report with a way to undo it. Opened on `ratings`, it
+ * asks before writing Kanade's ratings into the files (KAN-49).
  */
-export function TagEditor({ tracks, run, onWrite, onUndo, onCancel, onClose }: Props) {
+export function TagEditor({
+  tracks,
+  ratings,
+  run,
+  onWrite,
+  onRate,
+  onUndo,
+  onCancel,
+  onClose,
+}: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const running = run !== null && run.report === null && run.error === null;
 
@@ -74,11 +89,18 @@ export function TagEditor({ tracks, run, onWrite, onUndo, onCancel, onClose }: P
 
   let body;
   if (run === null) {
-    body = <Fields tracks={tracks} onWrite={onWrite} onClose={onClose} />;
+    body =
+      ratings === null ? (
+        <Fields tracks={tracks} onWrite={onWrite} onClose={onClose} />
+      ) : (
+        <RatingsQuestion tracks={ratings.tracks} onRate={onRate} onClose={onClose} />
+      );
   } else if (run.error !== null) {
+    let title = run.ratings ? "Notes non écrites" : "Tags non écrits";
+    if (run.undo) title = "Annulation impossible";
     body = (
       <>
-        <h2 id="tag-editor-title">{run.undo ? "Annulation impossible" : "Tags non écrits"}</h2>
+        <h2 id="tag-editor-title">{title}</h2>
         <p className="status status-error" role="alert">
           {run.error}
         </p>
@@ -91,11 +113,11 @@ export function TagEditor({ tracks, run, onWrite, onUndo, onCancel, onClose }: P
     );
   } else if (run.report === null) {
     const progress = run.progress;
+    let title = run.ratings ? "Écriture des notes" : "Écriture des tags";
+    if (run.undo) title = "Annulation de la dernière modification";
     body = (
       <>
-        <h2 id="tag-editor-title">
-          {run.undo ? "Annulation de la dernière modification" : "Écriture des tags"}
-        </h2>
+        <h2 id="tag-editor-title">{title}</h2>
         <progress
           className="tag-progress"
           max={progress?.total ?? 1}
@@ -118,7 +140,9 @@ export function TagEditor({ tracks, run, onWrite, onUndo, onCancel, onClose }: P
     const { report } = run;
     body = (
       <>
-        <h2 id="tag-editor-title">{reportTitle(report, run.undo)}</h2>
+        <h2 id="tag-editor-title">
+          {run.ratings ? ratingsReportTitle(report) : reportTitle(report, run.undo)}
+        </h2>
         <p role="status">{reportText(report, run.undo)}</p>
         {report.refused.length > 0 && (
           <ul className="tag-refused" aria-label="Fichiers non écrits">
@@ -158,6 +182,57 @@ export function TagEditor({ tracks, run, onWrite, onUndo, onCancel, onClose }: P
         {body}
       </div>
     </div>
+  );
+}
+
+/**
+ * « Écrire les notes dans les fichiers » (KAN-49): how many of the tracks
+ * have a rating (one at least: the menus offer it only then), written as
+ * each player reads it; the others keep their files as they are. `tracks`
+ * null: every rated track.
+ */
+function RatingsQuestion({
+  tracks,
+  onRate,
+  onClose,
+}: {
+  tracks: Track[] | null;
+  onRate: (ids: number[] | null) => void;
+  onClose: () => void;
+}) {
+  const rated = tracks?.filter((t) => t.rating > 0) ?? null;
+  let text = "La note de chaque morceau noté dans Kanade sera écrite dans son fichier.";
+  if (tracks?.length === 1) {
+    text = `La note de « ${tracks[0].title} » sera écrite dans son fichier.`;
+  } else if (tracks && rated) {
+    const among = rated.length === tracks.length ? "" : ` sur ${formatNumber(tracks.length)}`;
+    text = `${count(rated.length, "morceau noté", "morceaux notés")}${among} : leur note sera écrite dans leurs fichiers.`;
+  }
+  return (
+    <>
+      <h2 id="tag-editor-title">Écrire les notes dans les fichiers</h2>
+      <p>{text}</p>
+      <p className="hint">
+        Elles s'écrivent comme Windows, MusicBee, foobar2000 et les autres lecteurs les lisent, dans
+        l'échelle de chaque note déjà là. Un morceau sans note garde son fichier tel quel. « Annuler
+        cette modification » remet les notes d'avant, à l'étoile près.
+      </p>
+      <div className="dialog-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-first
+          onClick={() => {
+            onRate(rated && rated.map((t) => t.id));
+          }}
+        >
+          Écrire les notes
+        </button>
+        <button type="button" className="btn" onClick={onClose}>
+          Annuler
+        </button>
+      </div>
+    </>
   );
 }
 

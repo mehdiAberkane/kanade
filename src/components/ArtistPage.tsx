@@ -12,6 +12,7 @@ import {
 import { Cover } from "./AlbumGrid";
 import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
+import { useTagEditing } from "../lib/useTagEditor";
 import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
 import { TrackTable } from "./TrackTable";
@@ -69,6 +70,7 @@ export function ArtistPage({
   const back = useRef<HTMLButtonElement>(null);
   const sending = useSending();
   const analysing = useAnalysing();
+  const tagging = useTagEditing();
   const tracks = useMemo(
     () => sortTracks(artist.tracks, view.sort, { ignoreArticles, context }),
     [artist.tracks, view.sort, ignoreArticles, context],
@@ -126,6 +128,17 @@ export function ArtistPage({
                 }}
               >
                 Analyser le volume…
+              </button>
+            )}
+            {tagging && tracks.some((t) => t.rating > 0) && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  tagging.rate(tracks);
+                }}
+              >
+                Écrire les notes dans les fichiers…
               </button>
             )}
           </div>
