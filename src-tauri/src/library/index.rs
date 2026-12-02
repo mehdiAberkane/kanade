@@ -364,16 +364,18 @@ pub(super) fn insert_tracks(
     tracks: &[Track],
     added_ms: i64,
 ) -> rusqlite::Result<()> {
-    let places: Vec<String> = (1..=FILE_COLUMN_COUNT + 1)
+    let places: Vec<String> = (1..=FILE_COLUMN_COUNT + 2)
         .map(|n| format!("?{n}"))
         .collect();
+    // A new track has the rating its file holds (KAN-49).
     let mut insert = tx.prepare(&format!(
-        "INSERT INTO tracks ({FILE_COLUMNS}, added_ms) VALUES ({})",
+        "INSERT INTO tracks ({FILE_COLUMNS}, added_ms, rating) VALUES ({})",
         places.join(", ")
     ))?;
     for t in tracks {
         let mut values = file_values(t);
         values.push(added_ms.into());
+        values.push(file_rating(t).into());
         insert.execute(params_from_iter(values))?;
     }
     Ok(())
@@ -403,15 +405,23 @@ pub(super) fn update_tracks(
         Print::Reset => ", print = NULL",
         Print::Keep => "",
     };
+    let rating = FILE_COLUMN_COUNT + 2;
+    // A track without a rating takes its file's (KAN-49), unless the file
+    // held that one already when last read: it was cleared in Kanade since.
+    // SQLite reads `rating` and `details` as they were before this update.
     let mut update = tx.prepare(&format!(
         "UPDATE tracks SET {}, status = 'present', status_since_ms = NULL, \
-         status_reason = NULL, status_kind = NULL, excluded_ms = NULL{print} WHERE id = ?{}",
+         status_reason = NULL, status_kind = NULL, excluded_ms = NULL{print}, \
+         rating = CASE WHEN rating = 0 AND ?{rating} > 0 \
+         AND ?{rating} IS NOT json_extract(details, '$.rating') \
+         THEN ?{rating} ELSE rating END WHERE id = ?{}",
         set.join(", "),
         FILE_COLUMN_COUNT + 1
     ))?;
     for (id, t) in updates {
         let mut values = file_values(t);
         values.push(id.0.into());
+        values.push(file_rating(t).into());
         update.execute(params_from_iter(values))?;
     }
     Ok(())
@@ -443,6 +453,11 @@ fn file_values(t: &Track) -> Vec<Value> {
         serde_json::to_string(&t.details).unwrap_or_default().into(),
         READ_VERSION.into(),
     ]
+}
+
+/// The stars of the file's rating, 0 for none (as the `rating` column).
+fn file_rating(t: &Track) -> u8 {
+    t.details.rating.unwrap_or(0)
 }
 
 /// SQLite integers are signed: sizes and durations past `i64::MAX` (never

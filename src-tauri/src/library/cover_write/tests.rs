@@ -284,3 +284,55 @@ fn refuses_a_copy_that_is_not_the_file_with_its_cover() {
     only_cover.insert_tag(ape);
     assert!(check_cover(&only_cover, &written(&|_| ()), Some(&red)).is_ok());
 }
+
+/// KAN-49: a new cover keeps every rating as it was, which lofty would
+/// round (a POPM's half star) or drop (foobar2000's `RATING=5`); a copy
+/// whose rating changed is refused.
+#[test]
+fn keeps_the_ratings_of_every_block() {
+    use crate::library::rating::tests::{Ratings, add_ratings, popm, ratings_of};
+    use crate::library::tag_write::Tagged;
+    use lofty::mp4::AtomData;
+
+    let dir = tempfile::tempdir().unwrap();
+    let red = jpeg_cover(jpeg(200));
+    let cases = vec![
+        (
+            "tone.mp3",
+            Ratings::Id3v2(vec![popm("no@email", 54, 7), popm("x@y", 0, 2)]),
+        ),
+        ("tone.flac", Ratings::Vorbis(vec![("RATING", "5")])),
+        ("tone.opus", Ratings::Vorbis(vec![("FMPS_RATING", "0.3")])),
+        ("tone.m4a", Ratings::Mp4(AtomData::UTF8("70".into()))),
+    ];
+    for (name, ratings) in cases {
+        let path = copy_in(dir.path(), name);
+        add_ratings(&path, ratings);
+        let before = ratings_of(&path);
+        let stars = read_track(&path, stamp_of(&path)).unwrap().details.rating;
+        let written = cover(&path, Some(&red)).expect("written");
+        assert_eq!(ratings_of(&path), before, "{name}");
+        assert_eq!(written.track.details.rating, stars, "{name}");
+    }
+
+    let path = copy_in(dir.path(), "tone.flac");
+    let file = || lofty::read_from_path(&path).unwrap();
+    let front = FrontCover { cover: None };
+    let refused = front.check(
+        &Tagged {
+            file: file(),
+            stars: None,
+        },
+        &Tagged {
+            file: file(),
+            stars: Some(3),
+        },
+        &None,
+    );
+    assert_eq!(
+        refused,
+        Err(Refusal::Failed {
+            message: "the copy written differs: the rating".to_owned()
+        })
+    );
+}

@@ -34,8 +34,8 @@ fn written(path: &Path, change: &impl Change) -> Written {
         .expect("the file is written")
 }
 
-/// The lofty view of a file, as the check reads it.
-fn tagged(path: &Path) -> TaggedFile {
+/// The lofty view of a file and its rating, as the check reads them.
+fn tagged(path: &Path) -> Tagged {
     read_tagged(path, FileType::from_path(path).unwrap())
         .unwrap()
         .0
@@ -585,7 +585,7 @@ fn the_check_finds_what_differs() {
     let path = copy_in(dir.path(), "tone.mp3");
     let before = tagged(&path);
     let none = Values::default();
-    let differs = |after: &TaggedFile, values: &Values| match check(&before, after, values) {
+    let differs = |after: &Tagged, values: &Values| match check(&before, after, values) {
         Err(Refusal::Failed { message }) => message,
         other => panic!("{other:?}"),
     };
@@ -787,6 +787,7 @@ fn keeps_the_encoder_and_the_vendor_of_vorbis_comments() {
             );
             (
                 tagged
+                    .file
                     .primary_tag()
                     .unwrap()
                     .get_string(ItemKey::EncoderSoftware)
@@ -802,4 +803,173 @@ fn keeps_the_encoder_and_the_vendor_of_vorbis_comments() {
             Some("Written by Kanade")
         );
     }
+}
+
+/// The rating asked, to write into a file (KAN-49).
+struct Rate(Option<u8>);
+
+impl Change for Rate {
+    fn values(&self, current: &Tag) -> Result<Values, Refusal> {
+        let list = self.0.map(|s| s.to_string()).into_iter().collect();
+        Ok(Values(BTreeMap::from([(Key::Rating, list)])).differing(current))
+    }
+}
+
+/// KAN-49: lofty rounds a POPM rating to its own steps, writes a play
+/// counter's rating 0 as one star, and drops a foobar2000 `RATING=5`
+/// (which made the check refuse the file). Kanade keeps them aside: the
+/// tags written, every rating stays as it was, byte for byte.
+#[test]
+fn writing_the_tags_keeps_every_rating_as_it_was() {
+    use crate::library::rating::tests::{Ratings, add_ratings, popm, ratings_of, txxx};
+    let dir = tempfile::tempdir().unwrap();
+    let cases = vec![
+        (
+            "tone.mp3",
+            Ratings::Id3v2(vec![
+                popm("no@email", 54, 7),
+                popm("counter@only", 0, 3),
+                txxx("FMPS_Rating", "0.3"),
+            ]),
+        ),
+        ("tone.mp3", Ratings::Ape("90")),
+        ("tone.flac", Ratings::Vorbis(vec![("RATING", "5")])),
+        (
+            "tone.ogg",
+            Ratings::Vorbis(vec![("rating", "50"), ("FMPS_RATING", "0.5")]),
+        ),
+        ("tone.m4a", Ratings::Mp4(AtomData::UTF8("50".into()))),
+        ("tone.wav", Ratings::Id3v2(vec![popm("MusicBee", 118, 0)])),
+    ];
+    for (i, (name, ratings)) in cases.into_iter().enumerate() {
+        let path = dir.path().join(format!("{i}-{name}"));
+        tagged_copy(name, &path, "So What");
+        add_ratings(&path, ratings);
+        let before = ratings_of(&path);
+        let stars = read(&path).unwrap().details.rating;
+        assert!(stars.is_some(), "{name}");
+        let done = written(&path, &edit(&[(Title, "Blue in Green")]));
+        assert_eq!(done.track.title.as_deref(), Some("Blue in Green"));
+        assert_eq!(ratings_of(&path), before, "{i}: {name}");
+        assert_eq!(done.track.details.rating, stars);
+        assert!(!done.before.0.contains_key(&Key::Rating));
+    }
+}
+
+/// KAN-49: the rating written into each block in its own scale, the main
+/// block given one when the file had none, read back by Kanade; undone, the
+/// file has its stars back.
+#[test]
+fn writes_the_rating_as_each_player_reads_it_and_undoes_it() {
+    use crate::library::rating::tests::{Ratings, add_ratings, popm, ratings_of, txxx};
+    use crate::library::rating::{PICARD_EMAIL, WMP_EMAIL};
+    let dir = tempfile::tempdir().unwrap();
+
+    // None before: the main block gets one (Windows' POPM, else a text
+    // on 100), removed by the undo.
+    let expected = [
+        ("tone.mp3", None),
+        ("tone.wav", None),
+        ("tone.flac", Some("RATING")),
+        ("tone.ogg", Some("RATING")),
+        ("tone.opus", Some("RATING")),
+        ("tone.m4a", Some("rate")),
+    ];
+    for (name, text) in expected {
+        let path = copy_in(dir.path(), name);
+        let done = written(&path, &Rate(Some(4)));
+        assert_eq!(done.track.details.rating, Some(4), "{name}");
+        assert_eq!(done.before.0[&Key::Rating], Vec::<String>::new());
+        assert_eq!(done.after.0[&Key::Rating], ["4"]);
+        let wanted = match text {
+            None => (vec![(WMP_EMAIL.to_owned(), 196, 0)], vec![]),
+            Some(key) => (vec![], vec![(key.to_owned(), "80".to_owned())]),
+        };
+        assert_eq!(ratings_of(&path), wanted, "{name}");
+        assert_eq!(write(&path, stamp_of(&path), &Rate(Some(4))), Ok(None));
+
+        let undo = Undo {
+            before: &done.before,
+            after: &done.after,
+        };
+        let undone = written(&path, &undo);
+        assert_eq!(undone.track.details.rating, None, "{name}");
+        assert_eq!(ratings_of(&path), (vec![], vec![]), "{name}");
+        assert_eq!(undone.track.title.as_deref(), Some("So What"));
+    }
+
+    // Ratings of other players: each in its scale, no other block added.
+    let path = dir.path().join("players.mp3");
+    tagged_copy("tone.mp3", &path, "So What");
+    add_ratings(
+        &path,
+        Ratings::Id3v2(vec![
+            popm(PICARD_EMAIL, 51, 0),
+            popm("no@email", 13, 4),
+            txxx("FMPS_Rating", "0.2"),
+            txxx("RATING", "1"),
+        ]),
+    );
+    add_ratings(&path, Ratings::Ape("20"));
+    let done = written(&path, &Rate(Some(3)));
+    assert_eq!(done.before.0[&Key::Rating], ["1"]);
+    assert_eq!(
+        ratings_of(&path),
+        (
+            vec![(PICARD_EMAIL.into(), 153, 0), ("no@email".into(), 128, 4)],
+            vec![
+                ("FMPS_Rating".into(), "0.6".into()),
+                ("RATING".into(), "3".into()),
+                ("Rating".into(), "60".into())
+            ]
+        )
+    );
+    let flac = dir.path().join("foobar.flac");
+    tagged_copy("tone.flac", &flac, "So What");
+    add_ratings(
+        &flac,
+        Ratings::Vorbis(vec![("RATING", "5"), ("FMPS_RATING", "1.0")]),
+    );
+    let done = written(&flac, &Rate(Some(2)));
+    let both = |r: &str, f: &str| {
+        (
+            vec![],
+            vec![
+                ("RATING".to_owned(), r.to_owned()),
+                ("FMPS_RATING".to_owned(), f.to_owned()),
+            ],
+        )
+    };
+    assert_eq!(ratings_of(&flac), both("2", "0.4"));
+    let undo = Undo {
+        before: &done.before,
+        after: &done.after,
+    };
+    written(&flac, &undo);
+    assert_eq!(ratings_of(&flac), both("5", "1.0"));
+
+    // Changed since (by another player): the undo leaves it.
+    let done = written(&flac, &Rate(Some(1)));
+    written(&flac, &Rate(Some(3)));
+    let undo = Undo {
+        before: &done.before,
+        after: &done.after,
+    };
+    assert_eq!(write(&flac, stamp_of(&flac), &undo), Err(Refusal::Changed));
+}
+
+/// The check refuses a copy whose rating changed when none was asked.
+#[test]
+fn the_check_finds_a_rating_changed() {
+    use crate::library::rating::tests::{Ratings, add_ratings};
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_in(dir.path(), "tone.flac");
+    let before = tagged(&path);
+    add_ratings(&path, Ratings::Vorbis(vec![("RATING", "3")]));
+    assert_eq!(
+        check(&before, &tagged(&path), &Values::default()),
+        Err(Refusal::Failed {
+            message: "the copy written differs: the rating".to_owned()
+        })
+    );
 }

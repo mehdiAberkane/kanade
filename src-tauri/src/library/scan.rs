@@ -1995,4 +1995,70 @@ mod tests {
         assert_eq!(report.missing, 0);
         assert_eq!(status_of(&index, id), TrackStatus::Present);
     }
+
+    /// KAN-49: a new track takes the rating of its file; a track rated in
+    /// Kanade keeps its rating; one cleared in Kanade is not taken again
+    /// until its file's rating changes; a track of an older Kanade, read
+    /// again, takes its file's.
+    #[test]
+    fn a_track_takes_the_rating_of_its_file_when_it_has_none() {
+        use crate::library::rating::WMP_EMAIL;
+        use crate::library::rating::tests::{Ratings, add_ratings, popm, txxx};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mp3 = dir.path().join("a.mp3");
+        let flac = dir.path().join("b.flac");
+        let ogg = dir.path().join("c.ogg");
+        tagged_copy("tone.mp3", &mp3, "A");
+        tagged_copy("tone.flac", &flac, "B");
+        tagged_copy("tone.ogg", &ogg, "C");
+        add_ratings(&mp3, Ratings::Id3v2(vec![popm(WMP_EMAIL, 196, 0)]));
+        add_ratings(&flac, Ratings::Vorbis(vec![("RATING", "5")]));
+        let mut index = Index::open_in_memory().unwrap();
+        scan(&mut index, dir.path());
+        let ratings = |index: &Index| -> Vec<i64> {
+            [&mp3, &flac, &ogg]
+                .iter()
+                .map(|path| {
+                    index
+                        .conn
+                        .query_row(
+                            "SELECT rating FROM tracks WHERE id = ?1",
+                            [id_of(index, path).0],
+                            |r| r.get(0),
+                        )
+                        .unwrap()
+                })
+                .collect()
+        };
+        assert_eq!(ratings(&index), [4, 5, 0]);
+
+        index
+            .mark_tracks(&[id_of(&index, &flac)], None, Some(2))
+            .unwrap();
+        index
+            .mark_tracks(&[id_of(&index, &mp3)], None, Some(0))
+            .unwrap();
+        add_ratings(&mp3, Ratings::Id3v2(vec![txxx("Other", "read again")]));
+        add_ratings(&flac, Ratings::Vorbis(vec![("FMPS_RATING", "0.2")]));
+        add_ratings(&ogg, Ratings::Vorbis(vec![("FMPS_RATING", "0.6")]));
+        let report = scan(&mut index, dir.path());
+        assert_eq!(report.updated, 3);
+        assert_eq!(ratings(&index), [0, 2, 3]);
+
+        add_ratings(
+            &mp3,
+            Ratings::Id3v2(vec![popm(WMP_EMAIL, 64, 0), txxx("Other", "again")]),
+        );
+        scan(&mut index, dir.path());
+        assert_eq!(ratings(&index), [2, 2, 3]);
+
+        index
+            .conn
+            .execute_batch("UPDATE tracks SET read_version = 1, details = '{}', rating = 0")
+            .unwrap();
+        let report = scan(&mut index, dir.path());
+        assert_eq!(report.reread, 3);
+        assert_eq!(ratings(&index), [2, 5, 3]);
+    }
 }

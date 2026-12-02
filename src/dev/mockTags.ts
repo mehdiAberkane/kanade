@@ -1,7 +1,8 @@
 // The fake writing of tags of the browser preview and the component tests
 // (KAN-7): the fake tracks' rows changed in place, the progress sent as the
 // Rust side sends it, and a journal to undo the last change. The tracks of
-// library 2 (OneDrive) are refused: their files are only online.
+// library 2 (OneDrive) are refused: their files are only online. The
+// ratings written into the files (KAN-49) are kept by track, as the files'.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import type { LibraryError } from "../lib/libraries";
@@ -42,12 +43,26 @@ interface Edit {
   after: Kept;
 }
 
+/** A rating written into a file: its stars before (null: none) and after. */
+interface RatingEdit {
+  row: TrackRow;
+  stars: { before: number | null; after: number };
+}
+
 interface Change {
   id: number;
   doneMs: number;
-  edits: Edit[];
+  edits: (Edit | RatingEdit)[];
   undone: boolean;
 }
+
+/** Kanade's rating of a track, as the list shows it, and every rated track. */
+export interface MockRatings {
+  of: (row: TrackRow) => number;
+  all: () => TrackRow[];
+}
+
+const NO_RATINGS: MockRatings = { of: () => 0, all: () => [] };
 
 /** The file's name, without its folder. */
 const fileName = (path: string) => path.slice(path.lastIndexOf("\\") + 1);
@@ -96,8 +111,14 @@ function refusalOf(row: TrackRow): Refusal | null {
   return null;
 }
 
-export function createMockTags(rowById: (id: unknown) => TrackRow | undefined, stepMs: number) {
+export function createMockTags(
+  rowById: (id: unknown) => TrackRow | undefined,
+  stepMs: number,
+  ratings: MockRatings = NO_RATINGS,
+) {
   const journal: Change[] = [];
+  /** The stars each file holds, once Kanade wrote them. */
+  const fileStars = new Map<unknown, number>();
   /** One change at a time, and whether it was asked to stop. */
   const job = { running: false, cancel: false };
   const stopped = () => job.cancel;
@@ -165,12 +186,52 @@ export function createMockTags(rowById: (id: unknown) => TrackRow | undefined, s
     return report;
   }
 
+  /** tags_write_ratings: the ratings of `ids`, or of every rated track. */
+  async function writeRatings(ids: unknown[] | undefined): Promise<TagReport> {
+    const rows =
+      ids === undefined
+        ? ratings.all().filter((row) => row[2] === 0)
+        : [...new Set(ids)]
+            .map(rowById)
+            .filter((row): row is TrackRow => row !== undefined && ratings.of(row) > 0);
+    const change: Change = { id: nextChange++, doneMs: Date.now(), edits: [], undone: false };
+    const report = await run(rows, (row, report) => {
+      const refusal = refusalOf(row);
+      if (refusal) {
+        report.refused.push({ ...refusal, id: row[0], name: fileName(row[4]) });
+        return;
+      }
+      const after = ratings.of(row);
+      const before = fileStars.get(row[0]) ?? null;
+      if (before === after) {
+        report.unchanged += 1;
+        return;
+      }
+      fileStars.set(row[0], after);
+      change.edits.push({ row, stars: { before, after } });
+      report.written += 1;
+    });
+    journal.push(change);
+    return report;
+  }
+
+  /** Puts back the stars a rating edit found. */
+  function undoRating({ row, stars }: RatingEdit, report: TagReport) {
+    if (stars.before === null) fileStars.delete(row[0]);
+    else fileStars.set(row[0], stars.before);
+    report.written += 1;
+  }
+
   async function undo(): Promise<TagReport> {
     // As on the Rust side: busy before anything else.
     if (job.running) return refuse({ code: "tags_busy" });
     const change = lastChange();
     if (!change) return refuse({ code: "nothing_to_undo" });
     const report = await run(change.edits, (edit, report) => {
+      if ("stars" in edit) {
+        undoRating(edit, report);
+        return;
+      }
       const { row } = edit;
       if (same(kept(row), edit.before)) {
         report.unchanged += 1;
@@ -196,6 +257,8 @@ export function createMockTags(rowById: (id: unknown) => TrackRow | undefined, s
       switch (cmd) {
         case "tags_write":
           return write(given.ids ?? [], given.fields ?? {});
+        case "tags_write_ratings":
+          return writeRatings(given.ids);
         case "tags_undo":
           return undo();
         case "tags_cancel":

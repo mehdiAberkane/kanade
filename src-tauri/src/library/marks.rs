@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
@@ -159,6 +159,32 @@ impl Index {
             |r| r.get(0),
         )?;
         Ok(n.try_into().unwrap_or(0))
+    }
+
+    /// The ratings of `ids`, in their order, each once (KAN-49); with no
+    /// `ids`, those of every track whose file is there and shown. Only the
+    /// rated ones: a track without a rating is not written into its file.
+    pub fn ratings(&self, ids: Option<&[TrackId]>) -> rusqlite::Result<Vec<(TrackId, u8)>> {
+        let Some(ids) = ids else {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, rating FROM tracks WHERE rating > 0 AND status = 'present' \
+                 AND excluded_ms IS NULL ORDER BY id",
+            )?;
+            return stmt
+                .query_map([], |r| Ok((TrackId(r.get(0)?), r.get(1)?)))?
+                .collect();
+        };
+        let mut stmt = self
+            .conn
+            .prepare("SELECT rating FROM tracks WHERE id = ?1 AND rating > 0")?;
+        let mut seen = std::collections::HashSet::new();
+        let mut rated = Vec::new();
+        for id in ids.iter().filter(|id| seen.insert(**id)) {
+            if let Some(stars) = stmt.query_row([id.0], |r| r.get(0)).optional()? {
+                rated.push((*id, stars));
+            }
+        }
+        Ok(rated)
     }
 
     /// Every track with a favourite or a rating, as the exchange file

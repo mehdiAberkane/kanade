@@ -28,9 +28,10 @@ use lofty::prelude::*;
 use lofty::tag::{Tag, TagType};
 use lofty::wavpack::WavPackFile;
 
+use super::rating::Rated;
 use super::tag_write::{
-    Refusal, Rewrite, lofty_safely, parse_options, rewrite, same, same_audio, save, seed, to_tag,
-    unreadable,
+    Refusal, Rewrite, Tagged, lofty_safely, parse_options, rewrite, same, same_audio, save, seed,
+    to_tag, unreadable,
 };
 use super::track::{FileStamp, Track};
 
@@ -91,8 +92,8 @@ impl Rewrite for FrontCover {
     /// The cover found before.
     type Plan = Option<Picture>;
 
-    fn plan(&self, before: &TaggedFile) -> Result<Option<Self::Plan>, Refusal> {
-        let found = front_covers(before);
+    fn plan(&self, before: &Tagged) -> Result<Option<Self::Plan>, Refusal> {
+        let found = front_covers(&before.file);
         let already = match (&self.cover, found.as_slice()) {
             (None, []) => true,
             (Some(cover), [one]) => same_image(cover, one),
@@ -114,37 +115,43 @@ impl Rewrite for FrontCover {
         edit_front(io, file_type, mode, self.cover.as_ref())
     }
 
-    fn check(
-        &self,
-        before: &TaggedFile,
-        after: &TaggedFile,
-        _: &Self::Plan,
-    ) -> Result<(), Refusal> {
-        check_cover(before, after, self.cover.as_ref())
+    fn check(&self, before: &Tagged, after: &Tagged, _: &Self::Plan) -> Result<(), Refusal> {
+        if after.stars != before.stars {
+            return Err(Refusal::Failed {
+                message: "the copy written differs: the rating".to_owned(),
+            });
+        }
+        check_cover(&before.file, &after.file, self.cover.as_ref())
     }
 }
 
 /// `tag` with its front covers taken out, and `cover` in their place: lofty
-/// keeps aside what a generic `Tag` cannot hold, and puts it back.
-fn with_front<T>(tag: T, cover: Option<&Picture>) -> T
+/// keeps aside what a generic `Tag` cannot hold, and puts it back. The
+/// ratings, which lofty would round or drop, are kept aside by Kanade
+/// (rating.rs).
+fn with_front<T>(mut tag: T, cover: Option<&Picture>) -> T
 where
-    T: SplitTag,
+    T: SplitTag + Rated,
     T::Remainder: MergeTag<Merged = T>,
 {
+    let ratings = tag.take();
     let (rest, mut generic) = tag.split_tag();
     generic.remove_picture_type(PictureType::CoverFront);
     if let Some(cover) = cover {
         generic.push_picture(cover.clone());
     }
-    rest.merge_tag(generic)
+    let mut edited = rest.merge_tag(generic);
+    edited.put_back(ratings, None, false);
+    edited
 }
 
 /// An MP4's pictures with `cover` as the first, in place of the one there.
-fn with_first<T>(tag: T, cover: Option<&Picture>) -> T
+fn with_first<T>(mut tag: T, cover: Option<&Picture>) -> T
 where
-    T: SplitTag,
+    T: SplitTag + Rated,
     T::Remainder: MergeTag<Merged = T>,
 {
+    let ratings = tag.take();
     let (rest, mut generic) = tag.split_tag();
     if !generic.pictures().is_empty() {
         generic.remove_picture(0);
@@ -154,7 +161,9 @@ where
     for picture in cover.into_iter().cloned().chain(others) {
         generic.push_picture(picture);
     }
-    rest.merge_tag(generic)
+    let mut edited = rest.merge_tag(generic);
+    edited.put_back(ratings, None, false);
+    edited
 }
 
 /// Pictures stored the Ogg way (a FLAC's own, Vorbis comments): the front

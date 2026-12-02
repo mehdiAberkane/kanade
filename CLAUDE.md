@@ -408,7 +408,25 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     album, sinon titre et artiste) et ajoute sans rien retirer ;
   - une colonne d'une nouvelle version se place après celle qu'elle suit par défaut
     (`completeView`) ;
-  - lire et écrire les notes dans les fichiers : KAN-49, avec KAN-7.
+  - lire et écrire les notes dans les fichiers : KAN-49, ci-dessous.
+- Notes dans les fichiers (KAN-49, `library/rating.rs`, `docs/notes.md`) : les échelles
+  par format et par programme sont dans `docs/notes.md`, et seul `rating.rs` les connaît.
+  - Au scan, un morceau sans note dans Kanade prend celle de son fichier (`details`,
+    `rating`), si elle a changé depuis la dernière lecture ; une note de Kanade n'est
+    jamais remplacée (`update_tracks`, l'expression `CASE`).
+  - lofty arrondit les notes de sa vue générique (`ItemKey::Popularimeter`) et en perd :
+    Kanade lit chaque bloc lui-même (`track::read_typed`, trait `Rated`) et met les
+    notes de côté pendant que lofty réécrit un bloc (`take`, `put_back`). Tags (KAN-7)
+    et pochettes (KAN-33) les gardent octet pour octet ; leur vérification compare les
+    étoiles.
+  - Écrire : `tags_write_ratings` (des identifiants, ou toutes les notes), par le chemin
+    sûr de KAN-7 (`Key::Rating`, le `Change` `Stars`), annulé comme une modification de
+    tags, à l'étoile près. Un morceau sans note dans Kanade est laissé. Chaque note déjà
+    là garde son échelle ; un bloc principal sans note reçoit celle par défaut (POPM de
+    Windows, `RATING` sur 100…).
+  - Interface : la fenêtre de l'éditeur de tags (`RatingsQuestion` de `TagEditor`),
+    ouverte par `rate` de `useTagEditing` (menu, album, artiste, liste) et par
+    `rateAll` (Réglages › Favoris et notes).
 - Page Favoris (KAN-52, `FavoritesPage.tsx`) : les favoris de toutes les bibliothèques,
   dans la liste de la Musique (mêmes colonnes et tri, `useTrackView`), avec sa recherche
   dans la barre du haut. Mesuré sur 50 000 morceaux dont 5 000 favoris : la liste en

@@ -1,14 +1,21 @@
 import { useState } from "react";
 import { errorText } from "../lib/libraries";
 import { exportMarks, importMarks } from "../lib/marks";
+import { useTagEditor } from "../lib/useTagEditor";
+import { TagEditor } from "./TagEditor";
+
+/** Nothing to read again here: the lists read their ratings when shown. */
+const nothing = () => undefined;
 
 /**
  * The favourites and ratings in a file (KAN-32): saved to keep them or to
  * bring them elsewhere, read back here or from Ongaku's backup. The files
- * are chosen in Windows' dialogs, on the Rust side.
+ * are chosen in Windows' dialogs, on the Rust side. Every rating can also be
+ * written into its file, for the other players (KAN-49).
  */
 export function MarksSettings() {
   const [busy, setBusy] = useState(false);
+  const tagEditor = useTagEditor(nothing);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
 
   async function run(action: () => Promise<string | null>) {
@@ -48,6 +55,28 @@ export function MarksSettings() {
         morceaux sont retrouvés même rangés ailleurs ou sur un autre PC. Une sauvegarde d'Ongaku
         s'importe aussi, pour ses favoris. L'import ajoute favoris et notes, sans en retirer.
       </p>
+      <div className="settings-row">
+        <button type="button" className="btn" onClick={tagEditor.rateAll}>
+          Écrire toutes les notes dans les fichiers…
+        </button>
+      </div>
+      <p className="hint">
+        Les notes d'un fichier, écrites par Windows, MusicBee, foobar2000 ou un autre lecteur, sont
+        reprises au scan par un morceau qui n'en a pas dans Kanade. Pour qu'ils voient aussi celles
+        de Kanade, elles s'écrivent dans les fichiers, ici ou depuis le menu d'un morceau.
+      </p>
+      {tagEditor.open && (
+        <TagEditor
+          tracks={tagEditor.tracks}
+          ratings={tagEditor.ratings}
+          run={tagEditor.run}
+          onWrite={tagEditor.write}
+          onRate={tagEditor.writeRatings}
+          onUndo={tagEditor.undo}
+          onCancel={tagEditor.cancel}
+          onClose={tagEditor.close}
+        />
+      )}
     </div>
   );
 }

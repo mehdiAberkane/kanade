@@ -330,6 +330,15 @@ export function createMockLibraries({
     if (exclusions.folders.length + exclusions.extensions.length === 0) return [];
     return tracksOf(entry).filter((row) => leftOut(row[4], root, exclusions));
   }
+  /** A row with its marks changed since. */
+  function marked(row: TrackRow): TrackRow {
+    const mark = marks.get(row[0]);
+    if (!mark) return row;
+    const copy: TrackRow = [...row];
+    copy[21] = mark.favorite;
+    copy[22] = mark.rating;
+    return copy;
+  }
   /** The rows as the list gets them: none left out, the marks changed since. */
   function listed(): TrackRow[] {
     return entries
@@ -337,14 +346,7 @@ export function createMockLibraries({
         const out = new Set(hidden(entry));
         return out.size === 0 ? tracksOf(entry) : tracksOf(entry).filter((row) => !out.has(row));
       })
-      .map((row) => {
-        const mark = marks.get(row[0]);
-        if (!mark) return row;
-        const copy: TrackRow = [...row];
-        copy[21] = mark.favorite;
-        copy[22] = mark.rating;
-        return copy;
-      });
+      .map(marked);
   }
   /** What tracks_mark does: the ids known marked, a field left out kept. */
   function mark({ ids = [], favorite = null, rating = null }: MarkArgs): number {
@@ -363,7 +365,10 @@ export function createMockLibraries({
   }
   const players = createMockPlayers(rowById);
   const audio = createMockAudio(rowById, stepMs / 2);
-  const tags = createMockTags(rowById, stepMs);
+  const tags = createMockTags(rowById, stepMs, {
+    of: (row) => marked(row)[22],
+    all: () => listed().filter((row) => row[22] > 0),
+  });
   const entryOf = (id: number) => entries.find((entry) => entry.view.id === id);
   const tidy = createMockTidy(
     rowById,

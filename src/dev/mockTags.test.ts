@@ -4,12 +4,12 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { listen } from "@tauri-apps/api/event";
 import { TAGS_PROGRESS, type TagProgress, type TagReport } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
-import { createMockTags, NOT_MINE } from "./mockTags";
+import { createMockTags, NOT_MINE, type MockRatings } from "./mockTags";
 
 function row(
   id: number,
   title: string,
-  fields: { library?: number; status?: number; format?: string } = {},
+  fields: { library?: number; status?: number; format?: string; rating?: number } = {},
 ): TrackRow {
   return [
     id,
@@ -34,7 +34,7 @@ function row(
     true,
     false,
     false,
-    0,
+    fields.rating ?? 0,
     null,
     null,
     null,
@@ -47,8 +47,8 @@ function row(
 }
 
 /** The fake, its rows, and the progress it sent. */
-async function setup(rows: TrackRow[]) {
-  const tags = createMockTags((id) => rows.find((r) => r[0] === id), 0);
+async function setup(rows: TrackRow[], ratings?: MockRatings) {
+  const tags = createMockTags((id) => rows.find((r) => r[0] === id), 0, ratings);
   mockIPC(() => null, { shouldMockEvents: true });
   const heard: TagProgress[] = [];
   await listen<TagProgress>(TAGS_PROGRESS, (event) => {
@@ -144,5 +144,40 @@ describe("the fake writing of tags", () => {
     await call("tags_write", { ids: [1], fields: { genre: "Cool" } });
     rows[0][12] = "Jazz";
     expect((await call("tags_undo")).unchanged).toBe(1);
+  });
+
+  it("writes Kanade's ratings into the files, and undoes them", async () => {
+    const rows = [
+      row(1, "So What", { rating: 4 }),
+      row(2, "Freddie Freeloader"),
+      row(3, "Cloud", { library: 2, rating: 5 }),
+      row(4, "Gone", { status: 2, rating: 3 }),
+    ];
+    const { tags, call } = await setup(rows, {
+      of: (r) => r[22],
+      all: () => rows.filter((r) => r[22] > 0),
+    });
+    // Every rated track still there: the one only online refused.
+    const all = await call("tags_write_ratings");
+    expect(all).toMatchObject({ written: 1, unchanged: 0 });
+    expect(all.refused).toEqual([{ kind: "online_only", id: 3, name: "Cloud.flac" }]);
+    // The same again, by ids: nothing new to write; the unrated left out.
+    const again = await call("tags_write_ratings", { ids: [1, 1, 2, 99] });
+    expect(again).toMatchObject({ written: 0, unchanged: 1, refused: [] });
+    expect(tags.handle("tags_last_change")).toMatchObject({ files: 1 });
+
+    rows[0][22] = 2;
+    expect(await call("tags_write_ratings", { ids: [1] })).toMatchObject({ written: 1 });
+    // Back to 4 stars, then to none: written again from nothing.
+    expect(await call("tags_undo")).toMatchObject({ written: 1 });
+    expect(await call("tags_undo")).toMatchObject({ written: 1 });
+    await expect(call("tags_undo")).rejects.toEqual({ code: "nothing_to_undo" });
+    expect(await call("tags_write_ratings", { ids: [1] })).toMatchObject({ written: 1 });
+  });
+
+  it("writes no rating without one in Kanade", async () => {
+    const { call } = await setup([row(1, "So What")]);
+    expect(await call("tags_write_ratings")).toMatchObject({ written: 0, unchanged: 0 });
+    expect(await call("tags_write_ratings", { ids: [1] })).toMatchObject({ written: 0 });
   });
 });
