@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { cardState, formatNumber, type Settings } from "../lib/libraries";
+import { cardState, type Settings } from "../lib/libraries";
+import { useNavigation } from "../lib/navigation";
 import {
   filterCount,
   matcher,
@@ -10,18 +11,16 @@ import {
   type Filters,
 } from "../lib/search";
 import { sortTracks } from "../lib/tracks";
+import { useLibraryLayout } from "../lib/useAppearance";
 import { useAddLibrary, useLibraries, useLibraryContext, useWatchNews } from "../lib/useLibraries";
 import { useTracks, useTrackView } from "../lib/useTracks";
 import { AlbumsView } from "./AlbumsView";
-import type { TracksStart } from "./StatsPage";
 import { ArtistsView } from "./ArtistsView";
 import { SearchBar } from "./SearchBar";
+import { ALL_MUSIC, LibraryNav } from "./SideLists";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
-const BADGES = { scanning: "scan", queued: "en attente", offline: "hors ligne", idle: null };
-
-const ALL = "Toute la musique";
 type Tab = "tracks" | "albums" | "artists";
 const TABS: Tab[] = ["tracks", "albums", "artists"];
 const TAB_LABELS: Record<Tab, string> = {
@@ -31,18 +30,14 @@ const TAB_LABELS: Record<Tab, string> = {
 };
 
 /**
- * The music: « Toute la musique » and each library on the left; on the
- * right, the tracks, the albums or the artists of the one chosen. The
- * libraries are managed on their own page.
+ * The music: « Toute la musique » and each library on the left (in the
+ * médiathèque's column, KAN-66, or the page's own in the classic layout);
+ * on the right, the tracks, the albums or the artists of the one chosen.
+ * The libraries are managed on their own page.
  */
-export function TracksPage({
-  onManage,
-  start,
-}: {
-  onManage: () => void;
-  /** Opened from a figure of the statistics: its library and filters (KAN-36). */
-  start?: TracksStart;
-}) {
+export function TracksPage() {
+  const { place, go, searchSlot } = useNavigation();
+  const libraryLayout = useLibraryLayout();
   const [tab, setTab] = useState<Tab>("tracks");
   const { libraries } = useLibraries();
   const { tracks, error, mark, markError, refresh } = useTracks();
@@ -50,14 +45,15 @@ export function TracksPage({
   const news = useWatchNews();
   const { view, update } = useTrackView();
   const { add, adding, refusal } = useAddLibrary();
-  const [chosen, setChosen] = useState<number | null>(start?.libraryId ?? null);
+  const chosen = place.library;
   const [ignoreArticles, setIgnoreArticles] = useState(true);
   const [groupFeaturing, setGroupFeaturing] = useState(true);
   /** The track-only artists listed too: kept while the page lives. */
   const [allArtists, setAllArtists] = useState(false);
   /** The search and the filters, the same for the three tabs. */
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Filters>(start?.filters ?? NO_FILTERS);
+  // Opened from a figure of the statistics: its filters (KAN-36).
+  const [filters, setFilters] = useState<Filters>(place.filters ?? NO_FILTERS);
 
   useEffect(() => {
     invoke<Settings>("settings_get").then(
@@ -72,9 +68,9 @@ export function TracksPage({
   }, []);
 
   const context = useLibraryContext(libraries);
-  // A library removed while shown: back to all of them.
+  // A library removed while shown: back to all of them, once they are read.
   const library = libraries?.find((l) => l.id === chosen) ?? null;
-  const libraryId = library?.id ?? null;
+  const libraryId = libraries === null ? chosen : (library?.id ?? null);
   const inLibrary = useMemo(() => {
     const all = tracks ?? [];
     return libraryId === null ? all : all.filter((t) => t.libraryId === libraryId);
@@ -104,7 +100,7 @@ export function TracksPage({
     (libraries ?? []).filter((l) => cardState(l) === "offline").map((l) => l.id),
   );
   const state = library ? cardState(library) : null;
-  const label = library?.name ?? ALL;
+  const label = library?.name ?? (libraryId === null ? ALL_MUSIC : "");
 
   let main;
   if (libraries?.length === 0) {
@@ -187,48 +183,39 @@ export function TracksPage({
   }
 
   return (
-    <div className="tracks-page">
-      <nav className="side-panel" aria-label="Bibliothèques suivies">
-        <ul>
-          <li>
-            <button
-              type="button"
-              aria-current={libraryId === null ? "true" : undefined}
-              onClick={() => {
-                setChosen(null);
-              }}
-            >
-              <span className="side-name">{ALL}</span>
-              <span className="count">{formatNumber(tracks?.length ?? 0)}</span>
-            </button>
-          </li>
-          {libraries?.map((l) => {
-            const badge = BADGES[cardState(l)];
-            return (
-              <li key={l.id}>
-                <button
-                  type="button"
-                  aria-current={l.id === libraryId ? "true" : undefined}
-                  onClick={() => {
-                    setChosen(l.id);
-                  }}
-                >
-                  <span className="side-name">{l.name}</span>
-                  {badge && <span className="side-badge">{badge}</span>}
-                  <span className="count">{formatNumber(counts.get(l.id) ?? 0)}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <button type="button" className="btn" onClick={onManage}>
-          Gérer les bibliothèques…
-        </button>
-      </nav>
+    <div className={`tracks-page${libraryLayout ? " tracks-page-wide" : ""}`}>
+      {/* In the médiathèque, its column lists them (Mediatheque.tsx). */}
+      {!libraryLayout && (
+        <nav className="side-panel" aria-label="Bibliothèques suivies">
+          <LibraryNav
+            libraries={libraries ?? []}
+            total={tracks?.length ?? 0}
+            countOf={(l) => counts.get(l.id) ?? 0}
+            current={libraryId}
+            onChoose={(id) => {
+              go({ page: "tracks", library: id });
+            }}
+            rich={false}
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              go({ page: "libraries" });
+            }}
+          >
+            Gérer les bibliothèques…
+          </button>
+        </nav>
+      )}
       <section className="tracks-main" aria-label={label}>
-        <h1 className="sr-only">Musique</h1>
-        {tracks !== null && libraries?.length !== 0 && (
+        <h1 className={libraryLayout ? "page-title" : "sr-only"}>
+          {libraryLayout ? label : "Musique"}
+        </h1>
+        {/* In the médiathèque, once its place in the top bar is there. */}
+        {tracks !== null && libraries?.length !== 0 && (!libraryLayout || searchSlot) && (
           <SearchBar
+            slot={libraryLayout ? searchSlot : undefined}
             tracks={inLibrary}
             query={query}
             onQuery={setQuery}

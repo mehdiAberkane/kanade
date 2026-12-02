@@ -137,7 +137,10 @@ describe("the Doublons page", () => {
     const app = await openApp();
     expect(await app.screen.findByText("2 groupes")).toBeTruthy();
     expect(app.screen.getByText(/L'analyse du son de 3 morceaux n'est pas finie/)).toBeTruthy();
-    const titles = app.screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    const titles = app
+      .within(app.screen.getByRole("main"))
+      .getAllByRole("heading", { level: 2 })
+      .map((h) => h.textContent);
     expect(titles).toEqual(["Fichiers identiques", "Probablement le même morceau"]);
 
     const blue = await group(app, /Probablement le même morceau/);

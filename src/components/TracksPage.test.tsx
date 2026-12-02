@@ -11,6 +11,7 @@ import {
   type LibrariesScenario,
   type MockLibraries,
 } from "../dev/mockLibraries";
+import { ROW_HEIGHTS } from "../lib/appearance";
 import { COLUMNS, type TrackRow, type TrackView } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -192,8 +193,13 @@ describe("Tracks page", () => {
     backend();
     const app = await renderApp();
     await grid(app);
+    // In the médiathèque's column (KAN-66), each saying what it is.
     const side = app.within(app.screen.getByRole("navigation", { name: "Bibliothèques suivies" }));
-    expect(side.getByRole("button", { name: /Toute la musique\s*8/ })).toBeTruthy();
+    const all = side.getByRole("button", { name: /^Toute la musique/ });
+    expect(all.getAttribute("aria-current")).toBe("true");
+    expect(all.textContent).toMatch(
+      /^Toute la musiqueToutes les bibliothèques · [\d\s]+ morceaux$/,
+    );
     await app.user.click(side.getByRole("button", { name: /^OneDrive/ }));
     await grid(app, "OneDrive");
     expect(titles(app)).toEqual(["Cloud song"]);
@@ -216,15 +222,16 @@ describe("Tracks page", () => {
       "true",
     );
 
-    // Removed while shown: back to all of them.
-    await app.user.click(app.screen.getByRole("button", { name: "Gérer les bibliothèques…" }));
+    // Removed while shown: back to all of them, even going back to it.
+    await app.user.click(app.screen.getByRole("button", { name: "Bibliothèques" }));
     const external = await app.screen.findByRole("article", { name: "Disque externe" });
     await app.user.click(app.within(external).getByRole("button", { name: "Retirer" }));
     await app.user.click(
       app.within(app.screen.getByRole("alertdialog")).getByRole("button", { name: "Retirer" }),
     );
-    await app.user.click(app.screen.getByRole("button", { name: "Musique" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
     expect(await app.screen.findByRole("grid", { name: "Toute la musique" })).toBeTruthy();
+    expect(side.queryByRole("button", { name: /^Disque externe/ })).toBeNull();
   });
 
   it("starts empty, and fills as the first library is scanned", async () => {
@@ -583,7 +590,7 @@ describe("Selection", () => {
     );
     await app.act(() => emit("libraries-changed"));
     await app.waitFor(() => {
-      expect(table.scrollTop).toBe(336);
+      expect(table.scrollTop).toBe(280 + 2 * ROW_HEIGHTS.airy.normal);
     });
     // No height known (a hidden window): a screenful anyway.
     Object.defineProperty(table, "clientHeight", { value: 0, configurable: true });
@@ -937,7 +944,7 @@ describe("Track menu", () => {
     expect(app.screen.getByRole("menu")).toBeTruthy();
     await app.user.click(app.screen.getByRole("menu"));
     expect(app.screen.getByRole("menu")).toBeTruthy();
-    await app.user.click(app.screen.getByRole("heading", { name: "Musique", hidden: true }));
+    await app.user.click(app.screen.getByRole("heading", { level: 1 }));
     expect(app.screen.queryByRole("menu")).toBeNull();
     await app.user.keyboard("{Tab}");
     // A right click away from the rows opens nothing.

@@ -498,7 +498,7 @@ describe("Opening the cover window", () => {
     await page.user.click(await page.screen.findByRole("button", { name: "Pochette…" }));
     const heading = await page.screen.findByRole("heading", { name: /^Pochette · / });
     expect(heading.textContent).toBe(
-      `Pochette · ${page.screen.getByRole("heading", { level: 2, name: /^(?!Pochette)/ }).textContent}`,
+      `Pochette · ${page.within(page.screen.getByRole("main")).getByRole("heading", { level: 2, name: /^(?!Pochette)/ }).textContent}`,
     );
   });
 });

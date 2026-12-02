@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import {
   clickRow,
   columnById,
@@ -21,7 +21,8 @@ import { TrackMenu } from "./TrackMenu";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { usePlayback } from "../lib/player";
 import { dropBefore, stepBefore } from "../lib/playlists";
-import { useRowHeight } from "../lib/useAppearance";
+import { useCover } from "../lib/covers";
+import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
 
 /** Every row has this height: the table draws only the rows on screen. */
 const OVERSCAN = 8;
@@ -153,7 +154,10 @@ export function TrackTable({
   label,
   ordered,
 }: Props) {
-  const rowHeight = useRowHeight("track");
+  // The médiathèque's rows are airier, a playlist's have their covers (KAN-66).
+  const libraryLayout = useLibraryLayout();
+  const covered = libraryLayout && ordered !== undefined;
+  const rowHeight = useRowHeight(covered ? "covered" : libraryLayout ? "airy" : "track");
   const mark = useMarks();
   const playback = usePlayback();
   const scroller = useRef<HTMLDivElement>(null);
@@ -474,7 +478,10 @@ export function TrackTable({
   const rows = tracks.slice(first, last);
 
   return (
-    <div className="track-table">
+    <div
+      className={`track-table${covered ? " track-table-covered" : ""}`}
+      style={{ "--track-row-height": `${String(rowHeight)}px` } as CSSProperties}
+    >
       <div className="track-toolbar">
         <ColumnsMenu view={view} onView={onView} />
       </div>
@@ -587,10 +594,17 @@ export function TrackTable({
                       <Heart track={track} mark={mark} />
                     ) : c.id === "rating" ? (
                       <Stars track={track} mark={mark} />
+                    ) : c.id === "title" && covered ? (
+                      // The artist under the title, drawn by the CSS: not
+                      // a second text for a search of the page.
+                      <span className="cell-title" data-artist={track.artist}>
+                        {c.text(track, context)}
+                      </span>
                     ) : (
                       c.text(track, context)
                     )}
                     {c.id === "title" && flag && <span className="track-flag">{flag}</span>}
+                    {c.id === "title" && covered && <RowCover track={track} />}
                   </div>
                 ))}
               </div>
@@ -622,5 +636,17 @@ export function TrackTable({
         />
       )}
     </div>
+  );
+}
+
+/** A row's cover, in a playlist of the médiathèque (KAN-66). */
+function RowCover({ track }: { track: Track }) {
+  const url = useCover(track.id, track.modifiedMs, "small");
+  return url ? (
+    <img className="row-cover" src={url} alt="" />
+  ) : (
+    <span className="row-cover" aria-hidden="true">
+      ♪
+    </span>
   );
 }

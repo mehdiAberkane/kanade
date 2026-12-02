@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { cardState, count, formatNumber, messageOf, type Settings } from "../lib/libraries";
+import { useNavigation, type ChosenList, type Place } from "../lib/navigation";
 import {
   createdId,
   DEFAULT_EXPORT,
@@ -17,6 +18,7 @@ import {
   type PlaylistFolder,
 } from "../lib/playlists";
 import { formatDate, formatTotalDuration, totals, type Track } from "../lib/tracks";
+import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
 import {
   exportPlaylist,
@@ -26,11 +28,10 @@ import {
 } from "../lib/usePlaylists";
 import { useTracks, useTrackView } from "../lib/useTracks";
 import { NameForm } from "./NameForm";
+import { PlayAll } from "./PlayAll";
+import { PlaylistNav, PlaylistThumb } from "./SideLists";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
-
-/** A playlist or a folder of them, as chosen on the left. */
-type Chosen = { kind: "playlist"; id: number } | { kind: "folder"; id: number };
 
 /** The name being given: a new playlist or folder, or one renamed. */
 type Naming =
@@ -67,13 +68,25 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const { view, update } = useTrackView();
   const context = useLibraryContext(libraries);
   const [ignoreArticles, setIgnoreArticles] = useState(true);
-  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const { place, go } = useNavigation();
+  const libraryLayout = useLibraryLayout();
+  const chosen = place.list;
   const [naming, setNaming] = useState<Naming | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportOptions, setExportOptions] = useState<ExportOptions>(DEFAULT_EXPORT);
+  // Another playlist chosen, here or in the médiathèque's column: what was
+  // being done with the one before is dropped.
+  const [shownAt, setShownAt] = useState<Place>(place);
+  if (shownAt !== place) {
+    setShownAt(place);
+    setNaming(null);
+    setConfirming(false);
+    setExporting(false);
+    setSaid(null);
+  }
 
   useEffect(() => {
     invoke<Settings>("settings_get").then(
@@ -93,23 +106,17 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     (libraries ?? []).filter((l) => cardState(l) === "offline").map((l) => l.id),
   );
 
-  // The playlist or folder chosen, else the first playlist.
+  // The playlist or folder chosen, else the first playlist: also when the
+  // one chosen is gone (deleted, then « Précédent »).
   const first = tree ? (tree.folders.flatMap((f) => f.playlists)[0] ?? tree.loose[0]) : undefined;
-  const playlist =
-    chosen?.kind === "playlist"
-      ? all?.playlists.find((p) => p.id === chosen.id)
-      : chosen === null
-        ? first
-        : undefined;
   const folder =
     chosen?.kind === "folder" ? all?.folders.find((f) => f.id === chosen.id) : undefined;
+  const playlist =
+    (chosen?.kind === "playlist" ? all?.playlists.find((p) => p.id === chosen.id) : undefined) ??
+    (folder ? undefined : first);
 
-  function choose(next: Chosen) {
-    setChosen(next);
-    setNaming(null);
-    setConfirming(false);
-    setExporting(false);
-    setSaid(null);
+  function choose(next: ChosenList | null) {
+    go({ page: "playlists", list: next });
   }
 
   /** Runs an edit; what went wrong is said. */
@@ -163,7 +170,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           setConfirming(true);
         }}
         onDelete={async () => {
-          if (await run({ kind: "deleteFolder", id: folder.id })) setChosen(null);
+          if (await run({ kind: "deleteFolder", id: folder.id })) choose(null);
         }}
         onOpen={(id) => {
           choose({ kind: "playlist", id });
@@ -189,12 +196,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           }}
           onCancelRename={() => {
             setNaming(null);
-          }}
-          onPlay={() => {
-            const ids = shown.map((t) => t.id);
-            const { playback } = actions.player;
-            if (playback.builtin) playback.playFrom(ids, 0);
-            else playback.play(ids, false);
           }}
           onDuplicate={async () => {
             const done = await run({ kind: "duplicate", id: playlist.id });
@@ -233,7 +234,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           }}
           onDelete={async () => {
             if (await run({ kind: "delete", id: playlist.id })) {
-              setChosen(null);
+              choose(null);
               setConfirming(false);
               api.say(`Liste « ${playlist.name} » supprimée.`);
             }
@@ -292,109 +293,91 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     );
   }
 
+  const making = (
+    <>
+      <div className="side-actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setNaming({ kind: "newPlaylist" });
+          }}
+        >
+          Nouvelle liste
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setNaming({ kind: "newFolder" });
+          }}
+        >
+          Nouveau dossier
+        </button>
+        {/* Once the tracks are read: the file's are found among them. */}
+        {tracks && (
+          <button type="button" className="btn" onClick={() => void importFile(tracks)}>
+            Importer…
+          </button>
+        )}
+      </div>
+      {naming?.kind === "newPlaylist" && (
+        <NameForm
+          label="Nom de la nouvelle liste"
+          submitLabel="Créer"
+          taken={(name) => nameTaken(names, name)}
+          onSubmit={async (name) => {
+            // In the folder shown, if one is.
+            const inFolder = folder?.id ?? playlist?.folder ?? null;
+            const done = await api.edit({ kind: "create", name, folder: inFolder, tracks: [] });
+            choose({ kind: "playlist", id: createdId(done) });
+          }}
+          onCancel={() => {
+            setNaming(null);
+          }}
+        />
+      )}
+      {naming?.kind === "newFolder" && (
+        <NameForm
+          label="Nom du nouveau dossier"
+          submitLabel="Créer"
+          taken={(name) => nameTaken(folders, name)}
+          onSubmit={async (name) => {
+            const done = await api.edit({ kind: "createFolder", name });
+            choose({ kind: "folder", id: createdId(done) });
+          }}
+          onCancel={() => {
+            setNaming(null);
+          }}
+        />
+      )}
+    </>
+  );
+  // What is shown: a folder, or the playlist (the first when none is chosen).
+  const shown: ChosenList | null = folder
+    ? { kind: "folder", id: folder.id }
+    : playlist
+      ? { kind: "playlist", id: playlist.id }
+      : null;
+
   return (
-    <div className="tracks-page playlists-page">
-      <nav className="side-panel" aria-label="Listes de lecture">
-        <div className="side-actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setNaming({ kind: "newPlaylist" });
-            }}
-          >
-            Nouvelle liste
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setNaming({ kind: "newFolder" });
-            }}
-          >
-            Nouveau dossier
-          </button>
-          {/* Once the tracks are read: the file's are found among them. */}
-          {tracks && (
-            <button type="button" className="btn" onClick={() => void importFile(tracks)}>
-              Importer…
-            </button>
-          )}
-        </div>
-        {naming?.kind === "newPlaylist" && (
-          <NameForm
-            label="Nom de la nouvelle liste"
-            submitLabel="Créer"
-            taken={(name) => nameTaken(names, name)}
-            onSubmit={async (name) => {
-              // In the folder shown, if one is.
-              const inFolder = folder?.id ?? playlist?.folder ?? null;
-              const done = await api.edit({ kind: "create", name, folder: inFolder, tracks: [] });
-              choose({ kind: "playlist", id: createdId(done) });
-            }}
-            onCancel={() => {
-              setNaming(null);
-            }}
-          />
-        )}
-        {naming?.kind === "newFolder" && (
-          <NameForm
-            label="Nom du nouveau dossier"
-            submitLabel="Créer"
-            taken={(name) => nameTaken(folders, name)}
-            onSubmit={async (name) => {
-              const done = await api.edit({ kind: "createFolder", name });
-              choose({ kind: "folder", id: createdId(done) });
-            }}
-            onCancel={() => {
-              setNaming(null);
-            }}
-          />
-        )}
-        {tree && (
-          <ul className="playlist-tree">
-            {tree.folders.map(({ folder: f, playlists }) => (
-              <li key={`folder-${String(f.id)}`}>
-                <button
-                  type="button"
-                  className="side-folder"
-                  aria-current={folder?.id === f.id ? "true" : undefined}
-                  onClick={() => {
-                    choose({ kind: "folder", id: f.id });
-                  }}
-                >
-                  <span className="side-name">{f.name}</span>
-                  <span className="count">{formatNumber(playlists.length)}</span>
-                </button>
-                {playlists.length > 0 && (
-                  <ul className="side-sub">
-                    {playlists.map((p) => (
-                      <PlaylistItem
-                        key={p.id}
-                        playlist={p}
-                        current={playlist?.id === p.id}
-                        onChoose={choose}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
-            {tree.loose.map((p) => (
-              <PlaylistItem
-                key={p.id}
-                playlist={p}
-                current={playlist?.id === p.id}
-                onChoose={choose}
-              />
-            ))}
-          </ul>
-        )}
-      </nav>
+    <div className={`tracks-page playlists-page${libraryLayout ? " tracks-page-wide" : ""}`}>
+      {/* In the médiathèque, its column lists them (Mediatheque.tsx). */}
+      {!libraryLayout && (
+        <nav className="side-panel" aria-label="Listes de lecture">
+          {making}
+          {tree && <PlaylistNav tree={tree} current={shown} onChoose={choose} rich={false} />}
+        </nav>
+      )}
       <section
         className="tracks-main playlist-main"
         aria-label={playlist?.name ?? folder?.name ?? "Listes"}
       >
+        {libraryLayout && (
+          <div className="playlists-toolbar" role="group" aria-label="Créer ou importer">
+            {making}
+          </div>
+        )}
         {api.error && (
           <p className="status status-error" role="alert">
             Impossible de lire les listes : {api.error}
@@ -436,31 +419,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   );
 }
 
-function PlaylistItem({
-  playlist,
-  current,
-  onChoose,
-}: {
-  playlist: Playlist;
-  current: boolean;
-  onChoose: (chosen: Chosen) => void;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        aria-current={current ? "true" : undefined}
-        onClick={() => {
-          onChoose({ kind: "playlist", id: playlist.id });
-        }}
-      >
-        <span className="side-name">{playlist.name}</span>
-        <span className="count">{formatNumber(playlist.tracks.length)}</span>
-      </button>
-    </li>
-  );
-}
-
 interface HeaderProps {
   playlist: Playlist;
   /** Its tracks the list shows. */
@@ -471,7 +429,6 @@ interface HeaderProps {
   onRename: () => void;
   onRenamed: (name: string) => Promise<void>;
   onCancelRename: () => void;
-  onPlay: () => void;
   onDuplicate: () => Promise<void>;
   onMove: (folder: number | null) => void;
   exporting: boolean;
@@ -490,14 +447,15 @@ interface HeaderProps {
 /** A playlist's name, what it holds, and what can be done with it. */
 function PlaylistHeader(props: HeaderProps) {
   const { playlist, tracks } = props;
+  const libraryLayout = useLibraryLayout();
   const sum = totals(tracks);
   const line = [
     count(playlist.tracks.length, "morceau", "morceaux"),
     formatTotalDuration(sum.durationMs),
     `modifiée le ${formatDate(playlist.changedMs)}`,
   ];
-  return (
-    <header className="playlist-header">
+  const title = (
+    <>
       {props.renaming ? (
         <NameForm
           label="Nouveau nom de la liste"
@@ -510,15 +468,24 @@ function PlaylistHeader(props: HeaderProps) {
         <h1>{playlist.name}</h1>
       )}
       <p className="hint">{line.join(" · ")}</p>
+    </>
+  );
+  return (
+    <header className="playlist-header">
+      {/* In the médiathèque, its cover and what it is, large (KAN-66). */}
+      {libraryLayout ? (
+        <div className="page-hero">
+          <PlaylistThumb playlist={playlist} large />
+          <div className="page-hero-text">
+            <p className="page-kind">Liste de lecture</p>
+            {title}
+          </div>
+        </div>
+      ) : (
+        title
+      )}
       <div className="settings-row playlist-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={tracks.length === 0}
-          onClick={props.onPlay}
-        >
-          Lire
-        </button>
+        <PlayAll ids={tracks.map((t) => t.id)} />
         <button type="button" className="btn" onClick={props.onRename}>
           Renommer
         </button>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AppearancePage } from "./components/AppearancePage";
 import { AppearanceProvider } from "./components/AppearanceProvider";
@@ -8,40 +8,77 @@ import { DropZone } from "./components/DropZone";
 import { DuplicatesPage } from "./components/DuplicatesPage";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { HealthPage } from "./components/HealthPage";
+import { Icon, type IconName } from "./components/Icon";
 import { LibrariesPage } from "./components/LibrariesPage";
 import { LoudnessDialog, LoudnessNotice } from "./components/LoudnessDialog";
 import { LyricsPanel } from "./components/LyricsPanel";
+import { Mediatheque } from "./components/Mediatheque";
+import { NowSide } from "./components/NowSide";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
-import { StatsPage, type TracksStart } from "./components/StatsPage";
+import { StatsPage } from "./components/StatsPage";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
+import {
+  goTo,
+  HOME,
+  NavigationContext,
+  placeOf,
+  START,
+  step,
+  type History,
+  type Navigation,
+  type Page,
+} from "./lib/navigation";
 import { statusLine } from "./lib/updater";
+import { useLibraryLayout } from "./lib/useAppearance";
 import { LoudnessContext, useLoudness } from "./lib/useLoudness";
 import { LyricsContext, useLyricsState } from "./lib/useLyrics";
 import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
 import "./App.css";
 
-type Page =
-  | "tracks"
-  | "playlists"
-  | "libraries"
-  | "health"
-  | "duplicates"
-  | "stats"
-  | "appearance"
-  | "settings";
+/** The pages, in the order of the bar or of the column. */
+const PAGES: { page: Page; label: string; icon: IconName }[] = [
+  { page: "tracks", label: "Musique", icon: "music" },
+  { page: "playlists", label: "Listes", icon: "playlists" },
+  { page: "libraries", label: "Bibliothèques", icon: "libraries" },
+  { page: "health", label: "Santé", icon: "health" },
+  { page: "duplicates", label: "Doublons", icon: "duplicates" },
+  { page: "stats", label: "Statistiques", icon: "stats" },
+  { page: "appearance", label: "Apparence", icon: "appearance" },
+  { page: "settings", label: "Réglages", icon: "settings" },
+];
+
+/** Whether the « En cours » column is shown, kept from one launch to the next. */
+const NOW_COLUMN = "kanade.nowColumn";
+
+function storedNowColumn(): boolean {
+  try {
+    return localStorage.getItem(NOW_COLUMN) !== "hidden";
+  } catch {
+    return true;
+  }
+}
 
 function App() {
+  return (
+    <AppearanceProvider>
+      <Frame />
+    </AppearanceProvider>
+  );
+}
+
+/** The window: the médiathèque's columns (KAN-66), or the classic bar. */
+function Frame() {
   const [version, setVersion] = useState("");
-  const [page, setPage] = useState<Page>("tracks");
-  /** The list opened from a figure of the statistics, with its filters. */
-  const [start, setStart] = useState<TracksStart | undefined>(undefined);
-  const select = (next: Page) => {
-    setStart(undefined);
-    setPage(next);
-  };
+  const [history, setHistory] = useState<History>(START);
+  const [searchAsked, setSearchAsked] = useState(0);
+  const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
+  const searchTaken = useRef(0);
+  const place = history.places[history.at];
+  const libraryLayout = useLibraryLayout();
+  const [nowColumn, setNowColumn] = useState(storedNowColumn);
   /** The update window: notes, then the go to install. */
   const [confirming, setConfirming] = useState(false);
   const confirm = () => {
@@ -55,6 +92,36 @@ function App() {
   /** The lyrics panel, opened from the player or a track's menu (KAN-37). */
   const lyrics = useLyricsState();
 
+  const navigation = useMemo<Navigation>(
+    () => ({
+      place,
+      go: (to) => {
+        setHistory((h) => goTo(h, placeOf(to)));
+      },
+      back: () => {
+        setHistory((h) => step(h, -1));
+      },
+      forward: () => {
+        setHistory((h) => step(h, 1));
+      },
+      canBack: history.at > 0,
+      canForward: history.at < history.places.length - 1,
+      // Offered on the other pages: the music's search is on its own.
+      askSearch: () => {
+        setHistory((h) => goTo(h, HOME));
+        setSearchAsked((n) => n + 1);
+      },
+      searchAsked,
+      takeSearch: () => {
+        if (searchTaken.current >= searchAsked) return false;
+        searchTaken.current = searchAsked;
+        return true;
+      },
+      searchSlot,
+    }),
+    [history, place, searchAsked, searchSlot],
+  );
+
   useEffect(() => {
     invoke<string>("app_version")
       .then(setVersion)
@@ -63,87 +130,190 @@ function App() {
       });
   }, []);
 
+  // Alt+← and Alt+→, and the mouse's side buttons, as in a browser.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key] as -1 | 1 | undefined;
+      if (by === undefined) return;
+      event.preventDefault();
+      setHistory((h) => step(h, by));
+    };
+    const onMouse = (event: MouseEvent) => {
+      const by = { 3: -1, 4: 1 }[event.button] as -1 | 1 | undefined;
+      if (by === undefined) return;
+      event.preventDefault();
+      setHistory((h) => step(h, by));
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mouseup", onMouse);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mouseup", onMouse);
+    };
+  }, []);
+
+  function showNowColumn(shown: boolean) {
+    setNowColumn(shown);
+    if (!shown) lyrics.close();
+    try {
+      localStorage.setItem(NOW_COLUMN, shown ? "shown" : "hidden");
+    } catch {
+      // Not kept: shown again at the next launch.
+    }
+  }
+
+  const { page } = place;
+  const go = navigation.go;
+  const pageButtons = PAGES.map((p) => (
+    <NavButton
+      key={p.page}
+      current={page}
+      page={p.page}
+      icon={libraryLayout ? p.icon : undefined}
+      onSelect={(next) => {
+        go({ page: next });
+      }}
+    >
+      {p.label}
+    </NavButton>
+  ));
+
+  const main = (
+    <main>
+      {page === "tracks" && <TracksPage />}
+      {page === "playlists" && <PlaylistsPage />}
+      {page === "libraries" && <LibrariesPage />}
+      {page === "health" && (
+        <HealthPage
+          onDuplicates={() => {
+            go({ page: "duplicates" });
+          }}
+        />
+      )}
+      {page === "duplicates" && <DuplicatesPage />}
+      {page === "stats" && (
+        <StatsPage
+          onShow={(start) => {
+            go({ page: "tracks", library: start.libraryId, filters: start.filters });
+          }}
+        />
+      )}
+      {page === "appearance" && <AppearancePage />}
+      {page === "settings" && <SettingsPage version={version} onInstall={confirm} />}
+    </main>
+  );
+
   return (
-    <AppearanceProvider>
+    <NavigationContext.Provider value={navigation}>
       <PlaylistsContext.Provider value={playlists}>
         <LoudnessContext.Provider value={loudness.analysing}>
           <LyricsContext.Provider value={lyrics}>
-            <div className="app">
-              <header className="topbar">
-                <span className="brand">Kanade</span>
-                <nav className="nav">
-                  <NavButton current={page} page="tracks" onSelect={select}>
-                    Musique
-                  </NavButton>
-                  <NavButton current={page} page="playlists" onSelect={select}>
-                    Listes
-                  </NavButton>
-                  <NavButton current={page} page="libraries" onSelect={select}>
-                    Bibliothèques
-                  </NavButton>
-                  <NavButton current={page} page="health" onSelect={select}>
-                    Santé
-                  </NavButton>
-                  <NavButton current={page} page="duplicates" onSelect={select}>
-                    Doublons
-                  </NavButton>
-                  <NavButton current={page} page="stats" onSelect={select}>
-                    Statistiques
-                  </NavButton>
-                  <NavButton current={page} page="appearance" onSelect={select}>
-                    Apparence
-                  </NavButton>
-                  <NavButton current={page} page="settings" onSelect={select}>
-                    Réglages
-                  </NavButton>
-                </nav>
-                <UpdateButton onOpen={confirm} />
-              </header>
-              <DatabaseBanner />
-
-              <main>
-                {page === "tracks" && (
-                  <TracksPage
-                    start={start}
-                    onManage={() => {
-                      select("libraries");
+            <div className={`app${libraryLayout ? " app-library" : ""}`}>
+              {libraryLayout ? (
+                <>
+                  <header className="topbar">
+                    <span className="brand">Kanade</span>
+                    <div className="history-btns">
+                      <button
+                        type="button"
+                        className="round-btn"
+                        aria-label="Page précédente"
+                        title="Page précédente (Alt+←)"
+                        disabled={!navigation.canBack}
+                        onClick={navigation.back}
+                      >
+                        <Icon name="back" />
+                      </button>
+                      <button
+                        type="button"
+                        className="round-btn"
+                        aria-label="Page suivante"
+                        title="Page suivante (Alt+→)"
+                        disabled={!navigation.canForward}
+                        onClick={navigation.forward}
+                      >
+                        <Icon name="forward" />
+                      </button>
+                    </div>
+                    <div className="top-center">
+                      <button
+                        type="button"
+                        className="round-btn home-btn"
+                        aria-label="Accueil : toute la musique"
+                        title="Accueil"
+                        onClick={() => {
+                          go(HOME);
+                        }}
+                      >
+                        <Icon name="home" size={22} />
+                      </button>
+                      {/* On the music's page, its search field comes here. */}
+                      {page === "tracks" ? (
+                        <div ref={setSearchSlot} className="top-search" />
+                      ) : (
+                        <button
+                          type="button"
+                          className="search-pill"
+                          onClick={navigation.askSearch}
+                        >
+                          <Icon name="search" />
+                          <span className="search-pill-text">Rechercher dans la musique</span>
+                          <kbd>Ctrl+F</kbd>
+                        </button>
+                      )}
+                    </div>
+                    <UpdateButton onOpen={confirm} />
+                  </header>
+                  <aside className="library-side">
+                    <nav className="pages-nav" aria-label="Pages">
+                      {pageButtons}
+                    </nav>
+                    <Mediatheque />
+                  </aside>
+                  <div className="center-column">
+                    <DatabaseBanner />
+                    {main}
+                  </div>
+                  <NowSide
+                    open={nowColumn}
+                    onClose={() => {
+                      showNowColumn(false);
                     }}
                   />
-                )}
-                {page === "playlists" && <PlaylistsPage />}
-                {page === "libraries" && <LibrariesPage />}
-                {page === "health" && (
-                  <HealthPage
-                    onDuplicates={() => {
-                      select("duplicates");
+                  <NowPlaying
+                    column={{
+                      shown: nowColumn,
+                      toggle: () => {
+                        showNowColumn(!nowColumn);
+                      },
                     }}
                   />
-                )}
-                {page === "duplicates" && <DuplicatesPage />}
-                {page === "stats" && (
-                  <StatsPage
-                    onShow={(next) => {
-                      setStart(next);
-                      setPage("tracks");
-                    }}
-                  />
-                )}
-                {page === "appearance" && <AppearancePage />}
-                {page === "settings" && <SettingsPage version={version} onInstall={confirm} />}
-              </main>
-              {/* Just above the player's bar, or the window's bottom without it. */}
-              <div className="lyrics-dock">
-                {lyrics.target && (
-                  <LyricsPanel
-                    target={lyrics.target}
-                    onFollow={() => {
-                      lyrics.open({ follow: true });
-                    }}
-                    onClose={lyrics.close}
-                  />
-                )}
-              </div>
-              <NowPlaying />
+                </>
+              ) : (
+                <>
+                  <header className="topbar">
+                    <span className="brand">Kanade</span>
+                    <nav className="nav">{pageButtons}</nav>
+                    <UpdateButton onOpen={confirm} />
+                  </header>
+                  <DatabaseBanner />
+                  {main}
+                  {/* Just above the player's bar, or the window's bottom without it. */}
+                  <div className="lyrics-dock">
+                    {lyrics.target && (
+                      <LyricsPanel
+                        target={lyrics.target}
+                        onFollow={() => {
+                          lyrics.open({ follow: true });
+                        }}
+                        onClose={lyrics.close}
+                      />
+                    )}
+                  </div>
+                  <NowPlaying />
+                </>
+              )}
               {/* What was added to a playlist, said for a moment. */}
               {playlists.notice && (
                 <p className="playlist-notice" role="status">
@@ -177,13 +347,14 @@ function App() {
           </LyricsContext.Provider>
         </LoudnessContext.Provider>
       </PlaylistsContext.Provider>
-    </AppearanceProvider>
+    </NavigationContext.Provider>
   );
 }
 
 function NavButton(props: {
   current: Page;
   page: Page;
+  icon?: IconName;
   onSelect: (page: Page) => void;
   children: string;
 }) {
@@ -196,7 +367,8 @@ function NavButton(props: {
         props.onSelect(props.page);
       }}
     >
-      {props.children}
+      {props.icon && <Icon name={props.icon} />}
+      {props.icon ? <span>{props.children}</span> : props.children}
     </button>
   );
 }

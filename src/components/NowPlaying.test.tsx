@@ -82,9 +82,10 @@ describe("Built-in player", () => {
     expect(on.getByRole("slider", { name: "Volume" }).getAttribute("title")).toMatch(
       /^Volume égalisé : [−+]?\d+,\d\d dB \((gain du morceau|gain de l'album|morceau sans ReplayGain)\)$/,
     );
-    expect(on.getByRole("button", { name: "File d'attente" }).textContent).toBe(
-      `☰${String(list.length)}`,
-    );
+    // The médiathèque's icons (KAN-66): the queue's, and its length.
+    const queue = on.getByRole("button", { name: "File d'attente" });
+    expect(queue.querySelector(".icon-queue")).toBeTruthy();
+    expect(queue.textContent).toBe(String(list.length));
 
     await app.user.click(on.getByRole("button", { name: "Pause" }));
     expect(on.getByRole("button", { name: "Lecture" })).toBeTruthy();
@@ -98,9 +99,11 @@ describe("Built-in player", () => {
     expect(shuffle.getAttribute("aria-pressed")).toBe("true");
     await app.user.click(on.getByRole("button", { name: "Répéter : non" }));
     await app.user.click(on.getByRole("button", { name: "Répéter : toute la file" }));
-    expect(on.getByRole("button", { name: "Répéter : ce morceau" }).textContent).toBe("🔂");
+    const once = on.getByRole("button", { name: "Répéter : ce morceau" });
+    expect(once.querySelector(".icon-repeatOne")).toBeTruthy();
     await app.user.click(on.getByRole("button", { name: "Couper le son" }));
-    expect(on.getByRole("button", { name: "Remettre le son" }).textContent).toBe("🔇");
+    const muted = on.getByRole("button", { name: "Remettre le son" });
+    expect(muted.querySelector(".icon-mute")).toBeTruthy();
 
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.change(on.getByRole("slider", { name: "Volume" }), { target: { value: "40" } });
@@ -203,7 +206,10 @@ describe("Built-in player", () => {
     expect(panel.getByText("Morceau introuvable")).toBeTruthy();
     expect(panel.getByText("Track 100")).toBeTruthy();
     expect(panel.getByText("100 autres morceaux ensuite")).toBeTruthy();
-    expect(calls.find((c) => c.cmd === "audio_queue")?.args).toEqual({ from: 80, count: 220 });
+    // The queue's panel; the « En cours » column asks for the next three.
+    const asked = calls.filter((c) => c.cmd === "audio_queue").map((c) => c.args);
+    expect(asked).toContainEqual({ from: 80, count: 220 });
+    expect(asked).toContainEqual({ from: 101, count: 3 });
     // A button refused: said in the bar.
     await app.user.click(panel.getByRole("button", { name: "Fermer" }));
     await app.user.click(on.getByRole("button", { name: "Suivant" }));
@@ -256,7 +262,8 @@ describe("Built-in player", () => {
     const on = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
     // Nothing playing, the volume down: play is off, the sound shown cut.
     expect(on.getByRole("button", { name: "Lecture" })).toHaveProperty("disabled", true);
-    expect(on.getByRole("button", { name: "Couper le son" }).textContent).toBe("🔇");
+    const sound = on.getByRole("button", { name: "Couper le son" });
+    expect(sound.querySelector(".icon-mute")).toBeTruthy();
     await app.user.click(on.getByRole("button", { name: "File d'attente" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Erreur de la base de Kanade : fermée",

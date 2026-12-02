@@ -12,6 +12,7 @@ import {
 import { Cover } from "./AlbumGrid";
 import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
+import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
 import { TrackTable } from "./TrackTable";
 
@@ -96,12 +97,14 @@ export function ArtistPage({
       <header className="album-header">
         <Cover album={artist.cover} size={160} large />
         <div>
+          <p className="page-kind">Artiste</p>
           <h2 id="artist-heading">{artist.name}</h2>
           <p>{artistLine(artist)}</p>
           <p className="hint">
             {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
           </p>
           <div className="settings-row">
+            <PlayAll ids={tracks.map((t) => t.id)} />
             <AddToPlaylist tracks={tracks.map((t) => t.id)} />
             {sending && (
               <button

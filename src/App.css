@@ -3202,3 +3202,895 @@ fieldset.settings-section legend + * {
   box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
   font-size: 0.9rem;
 }
+
+/* --- The médiathèque (KAN-66) ------------------------------------------
+   The default layout: the pages and the médiathèque in a column on the
+   left, the page in the middle, the track playing on the right, the player
+   along the bottom; rounded panels on a dark gradient tinted by the main
+   colour (or on the background image, the neon). data-layout="classic"
+   keeps the bar of pages at the top, as before. */
+
+:root[data-layout="library"] {
+  --frame-gap: 8px;
+  --frame-radius: 12px;
+  --side-width: 300px;
+  --now-width: 320px;
+  --hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
+}
+
+/* Darker than the classic theme's panels, as music apps are: only more
+   contrast for the light text and colours of the dark theme
+   (appearance.test.ts). */
+:root[data-layout="library"][data-theme="dark"]:not([data-contrast]) {
+  --bg: #0b0b0d;
+  --panel: #181818;
+  --border: #2f2f33;
+}
+
+:root[data-layout="library"][data-theme="light"]:not([data-contrast]) {
+  --bg: #e9e8ee;
+}
+
+:root[data-layout="library"] body {
+  background:
+    radial-gradient(
+      ellipse 70% 55% at 10% 0%,
+      color-mix(in srgb, var(--accent) 30%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 45% at 100% 100%,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+:root[data-layout="library"][data-contrast="high"] body {
+  background: var(--bg);
+}
+
+.app-library {
+  display: grid;
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top top"
+    "side center"
+    "player player";
+  gap: var(--frame-gap);
+  box-sizing: border-box;
+  padding: 0 var(--frame-gap) var(--frame-gap);
+}
+
+.app-library:has(> .now-column) {
+  grid-template-columns: var(--side-width) minmax(0, 1fr) var(--now-width);
+  grid-template-areas:
+    "top top top"
+    "side center now"
+    "player player player";
+}
+
+/* A narrow window: the « En cours » column gives way to the page. */
+@media (width < 1100px) {
+  .app-library:has(> .now-column) {
+    grid-template-columns: var(--side-width) minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "side center"
+      "player player";
+  }
+
+  .app-library > .now-column {
+    display: none;
+  }
+}
+
+@media (width < 760px) {
+  :root[data-layout="library"] {
+    --side-width: 220px;
+  }
+}
+
+.app-library > .topbar {
+  grid-area: top;
+}
+
+.app-library > .library-side {
+  grid-area: side;
+}
+
+.app-library > .center-column {
+  grid-area: center;
+}
+
+.app-library > .now-column {
+  grid-area: now;
+}
+
+.app-library > .now-playing {
+  grid-area: player;
+}
+
+.app-library > .library-side,
+.app-library > .center-column,
+.app-library > .now-column {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--frame-radius);
+  background: var(--panel);
+}
+
+:root[data-contrast="high"] .app-library > :is(.library-side, .center-column, .now-column) {
+  border: 1px solid var(--border);
+}
+
+/* The top bar: on the background, the history, home and the search. */
+.app-library .topbar {
+  gap: 0.75rem;
+  border: none;
+  padding: 0.5rem 0.25rem;
+  background: none;
+}
+
+.app-library .brand {
+  padding-left: 0.5rem;
+  font-size: 1.2rem;
+  letter-spacing: 0.02em;
+}
+
+.history-btns {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.top-center {
+  display: flex;
+  flex: 0 1 34rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.round-btn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: 50%;
+  padding: 0;
+  background: var(--hover);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.round-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.round-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.round-btn:focus-visible,
+.search-pill:focus-visible,
+.pill:focus-visible,
+.side-item:focus-visible,
+.pages-nav .nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.home-btn {
+  width: 2.75rem;
+  height: 2.75rem;
+  background: var(--panel);
+}
+
+.search-pill {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0 1rem;
+  background: var(--panel);
+  color: var(--muted);
+  text-align: left;
+  cursor: text;
+}
+
+.search-pill:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.search-pill-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-pill kbd {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 0.3rem;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.app-library .update-btn {
+  margin-left: 0;
+}
+
+/* The left column: the pages, then the médiathèque. */
+.library-side {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem;
+}
+
+.pages-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
+}
+
+.pages-nav .nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  border-radius: 8px;
+  padding: 0.2rem 0.75rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.pages-nav .nav-btn:hover {
+  background: var(--hover);
+}
+
+.pages-nav .nav-btn.active {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.pages-nav .nav-btn.active .icon {
+  color: var(--accent);
+}
+
+.mediatheque {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+  padding-top: 0.75rem;
+}
+
+.mediatheque-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.5rem 0 0.75rem;
+}
+
+.mediatheque-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.mediatheque > form {
+  padding: 0 0.5rem;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0 0.5rem;
+}
+
+.pill {
+  border: none;
+  border-radius: 999px;
+  padding: 0.25rem 0.8rem;
+  background: var(--hover);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.pill:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.pill[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--panel);
+}
+
+.mediatheque-lists {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.side-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-list .hint {
+  margin: 0.25rem 0.75rem;
+}
+
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.side-item:hover,
+.side-item[aria-current="true"] {
+  background: var(--hover);
+}
+
+.side-item[aria-current="true"] .side-name {
+  color: var(--accent);
+}
+
+.side-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side-line {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.side-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.side-thumb-all {
+  background: linear-gradient(
+    135deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 35%, #1d4ed8)
+  );
+  color: var(--accent-text);
+}
+
+.side-thumb-large {
+  width: 12rem;
+  height: 12rem;
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+}
+
+.side-list .side-sub {
+  margin: 0 0 0 1.5rem;
+}
+
+.side-list .side-folder .side-name {
+  font-weight: 600;
+}
+
+/* The middle: the page, a band of the main colour at its top (14 % keeps
+   grey text at 4.5:1 whatever the colour, appearance.test.ts). */
+.center-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-library > .center-column {
+  background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--accent) 14%, var(--panel)),
+      var(--panel) 18rem
+    )
+    var(--panel);
+}
+
+:root[data-contrast="high"] .app-library > .center-column {
+  background: var(--panel);
+}
+
+.center-column > main {
+  flex: 1;
+}
+
+.app-library .tracks-page-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-library .tracks-main {
+  padding: 1rem 1.25rem 0.75rem;
+}
+
+.page-title {
+  margin: 0.25rem 0 0.75rem;
+  font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.playlists-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.app-library .track-scroll {
+  border-color: transparent;
+  background: transparent;
+}
+
+.app-library .track-head {
+  background: var(--panel);
+}
+
+.app-library .track-body .track-row:hover {
+  background: var(--hover);
+}
+
+.app-library .view-tabs {
+  gap: 0.4rem;
+  border-bottom: none;
+}
+
+.app-library .view-tabs [role="tab"] {
+  margin: 0;
+  border: none;
+  border-radius: 999px;
+  padding: 0.25rem 0.9rem;
+  background: var(--hover);
+}
+
+.app-library .view-tabs [role="tab"][aria-selected="true"] {
+  background: var(--text);
+  color: var(--panel);
+}
+
+.app-library .search-field {
+  border-radius: 999px;
+  padding-inline: 1rem;
+}
+
+.app-library .settings-section,
+.app-library .library-card,
+.app-library .empty {
+  border-color: transparent;
+  background: var(--raised);
+}
+
+.app-library .page {
+  max-width: 900px;
+}
+
+/* The right column: the track playing, its lyrics, what comes next. */
+.app-library > .now-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  overflow-y: auto;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.now-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.now-column-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.now-column-cover {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  object-fit: cover;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+}
+
+.now-column-titles p {
+  margin: 0;
+}
+
+.now-column-title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.now-column-artist {
+  color: var(--muted);
+}
+
+.now-card {
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  background: var(--raised);
+}
+
+.now-card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.now-card .hint {
+  margin: 0 0 0.6rem;
+}
+
+.now-next {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.now-next li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem 0;
+}
+
+.now-next-title,
+.now-next-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-next-artist,
+.now-next li.dim {
+  color: var(--muted);
+}
+
+.now-next-artist {
+  font-size: 0.85rem;
+}
+
+/* The lyrics there, not over the page. */
+.now-column .lyrics-panel {
+  position: static;
+  flex: none;
+  width: auto;
+  max-height: none;
+  min-height: 18rem;
+  border: none;
+  border-radius: 10px;
+  box-shadow: none;
+  background: var(--raised);
+}
+
+.now-column .lyrics-lines {
+  max-height: 55vh;
+}
+
+/* The player: on the background, the play button round and light. */
+.app-library .now-playing {
+  border: none;
+  border-radius: var(--frame-radius);
+  padding: 0.5rem 0.75rem;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.app-library .now-cover {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+}
+
+.app-library .now-btn {
+  color: var(--muted);
+}
+
+.app-library .now-btn:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.app-library .now-btn[aria-pressed="true"] {
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+}
+
+.app-library .now-play,
+.app-library .now-play:hover:not(:disabled) {
+  width: 2.4rem;
+  height: 2.4rem;
+  background: var(--text);
+  color: var(--panel);
+}
+
+/* Over a background image or the neon: the panels let it through. */
+:root[data-backdrop][data-layout="library"] body {
+  background: transparent;
+}
+
+:root[data-backdrop] .app-library > :is(.library-side, .center-column, .now-column),
+:root[data-backdrop] .app-library .search-pill,
+:root[data-backdrop] .app-library .home-btn {
+  background: color-mix(in srgb, var(--panel) var(--glass), transparent);
+  backdrop-filter: blur(14px);
+}
+
+:root[data-backdrop] .app-library .topbar,
+:root[data-backdrop] .app-library .track-scroll {
+  background: none;
+  backdrop-filter: none;
+}
+
+:root[data-backdrop] .app-library main {
+  text-shadow: none;
+}
+
+:root[data-backdrop] .app-library .topbar .brand {
+  text-shadow:
+    0 0 2px var(--bg),
+    0 0 6px var(--bg),
+    0 0 12px var(--bg);
+}
+
+/* What a page shows, said above its title: « Album », « Liste de lecture ». */
+.page-kind {
+  display: none;
+}
+
+.app-library .page-kind {
+  display: block;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* A playlist's, an album's, an artist's head: the cover large, the title
+   larger, the round « Lire » first among the actions. */
+.page-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.page-hero-text {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.app-library .playlist-header h1,
+.app-library .album-header h2 {
+  margin: 0.15rem 0 0.35rem;
+  font-size: clamp(1.9rem, 4.5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.app-library .album-header {
+  align-items: flex-end;
+}
+
+.app-library .album-header > div {
+  flex: 1;
+  min-width: 16rem;
+}
+
+.app-library .album-header .album-cover {
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+}
+
+.app-library .album-page-artist {
+  font-weight: 600;
+}
+
+.play-big {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: none;
+  border-radius: 50%;
+  padding: 0 0 0 0.2rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
+  cursor: pointer;
+}
+
+.play-big:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.play-big:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.play-big:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* A playlist's rows: the cover, the title with the artist under it. */
+.track-table-covered .track-body [role="gridcell"]:has(> .cell-title) {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  column-gap: 0.65rem;
+  align-items: center;
+}
+
+.row-cover {
+  display: grid;
+  grid-row: 1;
+  grid-column: 1;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 4px;
+  background: var(--raised, var(--bg));
+  color: var(--muted);
+  object-fit: cover;
+}
+
+.cell-title {
+  grid-row: 1;
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-title::after {
+  content: attr(data-artist);
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-overflow: ellipsis;
+}
+
+.track-table-covered .track-body .track-flag {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+/* The music's search, in the top bar (its active filters stay on the page). */
+.top-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.top-search:empty {
+  height: 2.75rem;
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.search-bar-top {
+  margin: 0;
+}
+
+.search-bar-top .search-row {
+  position: relative;
+  align-items: center;
+}
+
+.search-bar-top .icon-search {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search-bar-top .search-field {
+  height: 2.75rem;
+  box-sizing: border-box;
+  border-color: transparent;
+  border-radius: 999px;
+  padding-left: 2.75rem;
+  background: var(--panel);
+}
+
+.search-bar-top .search-field:hover {
+  border-color: var(--border);
+}
+
+.search-bar-top .btn {
+  border-radius: 999px;
+}
+
+.app-library .filter-chips {
+  margin: 0 0 0.5rem;
+}
+
+/* The médiathèque's buttons: pills, in outline. */
+.app-library .btn {
+  border-radius: 999px;
+  padding-inline: 1rem;
+  background: transparent;
+}
+
+.app-library .btn:hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+.app-library .btn-primary {
+  background: var(--accent);
+}
+
+.app-library .playlists-toolbar .side-actions {
+  justify-content: flex-end;
+}
+
+.app-library .playlists-toolbar .btn {
+  padding: 0.15rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.app-library .now-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+}
+
+.app-library .now-buttons {
+  gap: 0.6rem;
+}
+
+.app-library .now-play {
+  justify-content: center;
+}

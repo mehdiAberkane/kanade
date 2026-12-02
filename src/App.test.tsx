@@ -85,7 +85,8 @@ describe("App", () => {
   it("opens on the tracks", async () => {
     backend();
     const { screen } = await renderApp();
-    expect(screen.getByRole("heading", { name: "Musique" })).toBeTruthy();
+    // The médiathèque titles the page with what it shows (KAN-66).
+    expect(screen.getByRole("heading", { level: 1, name: "Toute la musique" })).toBeTruthy();
     expect(await screen.findByRole("grid", { name: "Toute la musique" })).toBeTruthy();
   });
 
@@ -109,7 +110,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
     expect(screen.getByRole("heading", { name: "Bibliothèques" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Musique" }));
-    expect(screen.getByRole("heading", { name: "Musique" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Toute la musique" })).toBeTruthy();
   });
 });
 

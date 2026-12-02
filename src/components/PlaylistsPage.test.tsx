@@ -4,13 +4,14 @@
 // import and the export; and « Ajouter à une liste » from the music's
 // menu, an album, an artist and the queue. The fake backend keeps them
 // (src/dev/mockPlaylists.ts); some tests answer by hand instead.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { LIBRARY_EVENTS } from "../lib/libraries";
+import { ROW_HEIGHTS } from "../lib/appearance";
 import type { Imported, PlaylistEdit, Playlists } from "../lib/playlists";
 
 let libraries: MockLibraries | undefined;
@@ -70,9 +71,15 @@ type App = Awaited<ReturnType<typeof renderApp>>;
 /** French numbers use a narrow no-break space between thousands. */
 const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
 
+/**
+ * The Listes page, once the médiathèque lists the playlists (KAN-66): the
+ * whole window, where its column chooses them and the page's toolbar makes
+ * them.
+ */
 async function openPlaylists(app: App) {
   await app.user.click(await app.screen.findByRole("button", { name: "Listes" }));
-  return app.within(await app.screen.findByRole("navigation", { name: "Listes de lecture" }));
+  await app.screen.findByRole("group", { name: "Créer ou importer" });
+  return app.within(document.body);
 }
 
 /** A playlist's grid, once its rows are drawn. */
@@ -91,10 +98,32 @@ const titles = (grid: HTMLElement) =>
 
 const heading = (app: App) => app.screen.getByRole("heading", { level: 1 }).textContent;
 
+// A window tall enough for a whole playlist: the médiathèque's rows, with
+// their covers, are taller than jsdom's screenful (KAN-66).
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        this.callback();
+      }
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains("track-scroll") ? 1600 : 0;
+  });
+});
+
 afterEach(async () => {
   const { cleanup } = await import("@testing-library/react");
   cleanup();
   libraries?.dispose();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   await new Promise((resolve) => setTimeout(resolve, 0));
   clearMocks();
@@ -106,16 +135,23 @@ describe("Listes page", () => {
     const app = await renderApp();
     const side = await openPlaylists(app);
     await side.findByRole("button", { name: /Apéro jazz/ });
-    const names = side.getAllByRole("button").map((b) => b.textContent);
-    expect(names).toEqual([
+    // The médiathèque's column lists them, each saying what it is (KAN-66).
+    const tree = app.within(app.screen.getByRole("navigation", { name: "Listes de lecture" }));
+    expect(tree.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "SoiréesDossier · 2 listes",
+      "Apéro jazzListe · 24 morceaux",
+      "DînerListe · 12 morceaux",
+      "DécouvertesListe · 0 morceau",
+      "VoitureListe · 50 morceaux",
+    ]);
+    expect(tree.getByRole("button", { name: /^Apéro jazz/ }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+    const making = app.within(app.screen.getByRole("group", { name: "Créer ou importer" }));
+    expect(making.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Nouvelle liste",
       "Nouveau dossier",
       "Importer…",
-      "Soirées2",
-      "Apéro jazz24",
-      "Dîner12",
-      "Découvertes0",
-      "Voiture50",
     ]);
     // The first playlist, its sort left to its order.
     expect(heading(app)).toBe("Apéro jazz");
@@ -396,8 +432,9 @@ describe("Listes page", () => {
     const { fireEvent } = app;
     const row = (i: number) => app.within(grid).getAllByRole("row")[i + 1];
     const body = grid.querySelector(".track-body") as HTMLElement;
-    // jsdom lays nothing out: a row is 28 px from the body's top, at 0.
-    const drag = (from: number, to: number, start = from * 28 + 10) => {
+    // jsdom lays nothing out: a row is its height from the body's top, at 0.
+    const ROW = ROW_HEIGHTS.covered.normal;
+    const drag = (from: number, to: number, start = from * ROW + 10) => {
       fireEvent.pointerDown(row(from), { button: 0, clientY: start, pointerId: 1 });
       fireEvent.pointerMove(window, { clientY: start + 2 });
       fireEvent.pointerMove(window, { clientY: to });
@@ -420,16 +457,16 @@ describe("Listes page", () => {
     await app.user.keyboard("{Control>}");
     await app.user.click(row(1));
     await app.user.keyboard("{/Control}");
-    drag(1, 24 * 28);
+    drag(1, 24 * ROW);
     await app.waitFor(() => {
       expect(titles(grid).slice(-2)).toEqual([before[2], before[0]]);
     });
 
     // Pressed without moving, on a heart, with Ctrl, or with the right button: not dragged.
     const asked = edits().length;
-    fireEvent.pointerDown(row(3), { button: 0, clientY: 3 * 28 + 10 });
-    fireEvent.pointerMove(window, { clientY: 3 * 28 + 12 });
-    fireEvent.pointerUp(window, { clientY: 3 * 28 + 12 });
+    fireEvent.pointerDown(row(3), { button: 0, clientY: 3 * ROW + 10 });
+    fireEvent.pointerMove(window, { clientY: 3 * ROW + 12 });
+    fireEvent.pointerUp(window, { clientY: 3 * ROW + 12 });
     fireEvent.pointerDown(row(3).querySelector("button") as HTMLElement, { button: 0 });
     fireEvent.pointerDown(row(3), { button: 0, ctrlKey: true });
     fireEvent.pointerDown(row(3), { button: 0, shiftKey: true });
@@ -442,7 +479,7 @@ describe("Listes page", () => {
     const box = vi
       .spyOn(grid, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 0, 800, 300));
-    fireEvent.pointerDown(row(5), { button: 0, clientY: 5 * 28 + 10 });
+    fireEvent.pointerDown(row(2), { button: 0, clientY: 2 * ROW + 10 });
     fireEvent.pointerMove(window, { clientY: 290 });
     fireEvent.pointerMove(window, { clientY: 5 });
     fireEvent.pointerMove(window, { clientY: 150 });
@@ -628,18 +665,18 @@ describe("Import and export", () => {
       id: 1,
       options: { relative: false, slash: true },
     });
-    expect(app.screen.getByRole("group")).toBeTruthy();
+    expect(app.screen.getByRole("group", { name: "Exporter en liste M3U8" })).toBeTruthy();
     saved = { tracks: 24 };
     await app.user.click(options.getByRole("button", { name: "Choisir le fichier…" }));
     expect((await app.screen.findByRole("status")).textContent).toBe(
       "24 morceaux enregistrés dans la liste M3U8.",
     );
-    expect(app.screen.queryByRole("group")).toBeNull();
+    expect(app.screen.queryByRole("group", { name: "Exporter en liste M3U8" })).toBeNull();
     // Back to relative paths, then given up.
     await app.user.click(app.screen.getByRole("button", { name: "Exporter…" }));
     await app.user.click(app.screen.getByRole("radio", { name: /Chemins relatifs/ }));
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
-    expect(app.screen.queryByRole("group")).toBeNull();
+    expect(app.screen.queryByRole("group", { name: "Exporter en liste M3U8" })).toBeNull();
   });
 
   it("says why a playlist could not be exported", async () => {
@@ -762,14 +799,16 @@ describe("Ajouter à une liste", () => {
     // Escape closes it, and the album stays.
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("dialog", { name: "Ajouter à une liste" })).toBeNull();
-    expect(app.screen.getByRole("heading", { level: 2 })).toBeTruthy();
+    const albumTitle = () =>
+      app.within(app.screen.getByRole("main")).getByRole("heading", { level: 2 });
+    expect(albumTitle()).toBeTruthy();
     await app.user.click(add);
     // Another key leaves it open, a click in it too.
     await app.user.keyboard("{Shift}");
     await app.user.click(app.screen.getByText("Ajouter à une liste"));
     expect(app.screen.getByRole("dialog", { name: "Ajouter à une liste" })).toBeTruthy();
     // A click away closes it.
-    await app.user.click(app.screen.getByRole("heading", { level: 2 }));
+    await app.user.click(albumTitle());
     expect(app.screen.queryByRole("dialog", { name: "Ajouter à une liste" })).toBeNull();
     await app.user.click(add);
     const chooser = app.within(app.screen.getByRole("dialog", { name: "Ajouter à une liste" }));
@@ -784,7 +823,8 @@ describe("Ajouter à une liste", () => {
     const artists = await app.screen.findByRole("listbox", { name: "Artistes : Toute la musique" });
     await app.user.click((await app.within(artists).findAllByRole("option"))[0]);
     await app.user.click(await app.screen.findByRole("button", { name: "Ajouter à une liste…" }));
-    await app.user.click(app.screen.getByRole("button", { name: /^Dîner/ }));
+    const chosen = app.within(app.screen.getByRole("dialog", { name: "Ajouter à une liste" }));
+    await app.user.click(chosen.getByRole("button", { name: /^Dîner/ }));
     expect((edits().slice(-1)[0] as { kind: string }).kind).toBe("add");
   });
 

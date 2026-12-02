@@ -7,6 +7,7 @@ import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { Cover } from "./AlbumGrid";
+import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
 
 const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
@@ -83,6 +84,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
       <header className="album-header">
         <Cover album={album} size={220} large />
         <div>
+          <p className="page-kind">Album</p>
           <h2 id="album-heading">{title}</h2>
           <p className="album-page-artist">{album.artist}</p>
           <p>{albumLine(album)}</p>
@@ -94,6 +96,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
             {album.folders.length > 1 ? "Dossiers" : "Dossier"} : {album.folders.join(" ; ")}
           </p>
           <div className="settings-row">
+            <PlayAll ids={album.tracks.map((t) => t.track.id)} />
             <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
             {covers && (
               <button

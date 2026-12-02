@@ -1,0 +1,125 @@
+// The médiathèque's right column (KAN-66): the track playing, large, its
+// lyrics and what comes next. Hidden by its « × » or the player's button;
+// the lyrics panel opens there rather than over the page.
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useAudio, type Playable } from "../lib/audio";
+import { useCover } from "../lib/covers";
+import { useLyrics } from "../lib/useLyrics";
+import { Icon } from "./Icon";
+import { LyricsPanel } from "./LyricsPanel";
+
+/** The tracks shown after the one playing. */
+const NEXT = 3;
+
+const titleOf = (track: Playable) => track.title || "Morceau introuvable";
+
+/**
+ * Shown while a track plays, unless hidden (`open`); and always while the
+ * lyrics are open.
+ */
+export function NowSide({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { state } = useAudio();
+  const lyrics = useLyrics();
+  const current = state?.current ?? null;
+  const at = state?.at ?? null;
+  const version = state?.queueVersion ?? 0;
+  const [next, setNext] = useState<{ at: number; version: number; tracks: Playable[] } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (at === null) return;
+    invoke<Playable[]>("audio_queue", { from: at + 1, count: NEXT }).then(
+      (tracks) => {
+        setNext({ at, version, tracks });
+      },
+      () => {
+        // No queue to show: the column says nothing of it.
+      },
+    );
+  }, [at, version]);
+  const coming = next && next.at === at && next.version === version ? next.tracks : [];
+  if (!lyrics?.target && !(open && current)) return null;
+
+  return (
+    <aside className="now-column" aria-label="En cours">
+      {/* Nothing playing, the lyrics of a track have their own title. */}
+      {current && (
+        <>
+          <div className="now-column-head">
+            <h2>En cours</h2>
+            <button
+              type="button"
+              className="round-btn"
+              aria-label="Masquer la colonne En cours"
+              title="Masquer"
+              onClick={onClose}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+          <BigCover track={current} />
+          <div className="now-column-titles">
+            <p className="now-column-title">{titleOf(current)}</p>
+            {current.artist && <p className="now-column-artist">{current.artist}</p>}
+            {current.album && <p className="hint">{current.album}</p>}
+          </div>
+        </>
+      )}
+      {lyrics?.target ? (
+        <LyricsPanel
+          target={lyrics.target}
+          onFollow={() => {
+            lyrics.open({ follow: true });
+          }}
+          onClose={lyrics.close}
+        />
+      ) : (
+        current &&
+        lyrics && (
+          <section className="now-card" aria-label="Paroles">
+            <h3>Paroles</h3>
+            <p className="hint">
+              Celles du morceau en cours, ligne par ligne quand elles sont synchronisées.
+            </p>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                lyrics.open({ follow: true });
+              }}
+            >
+              Afficher les paroles
+            </button>
+          </section>
+        )
+      )}
+      {coming.length > 0 && (
+        <section className="now-card" aria-label="Ensuite">
+          <h3>Ensuite</h3>
+          <ol className="now-next">
+            {coming.map((t, i) => (
+              <li key={`${String(i)}-${String(t.id)}`} className={t.skip ? "dim" : undefined}>
+                <span className="now-next-title">{titleOf(t)}</span>
+                {t.artist && <span className="now-next-artist">{t.artist}</span>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </aside>
+  );
+}
+
+/** The cover of the track playing, as large as the column. */
+function BigCover({ track }: { track: Playable }) {
+  const url = useCover(track.id, 0, "large");
+  return url ? (
+    <img className="now-column-cover" src={url} alt="" />
+  ) : (
+    <span className="now-column-cover now-cover-none" aria-hidden="true">
+      <Icon name="music" size={64} />
+    </span>
+  );
+}

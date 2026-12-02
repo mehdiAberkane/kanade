@@ -1,0 +1,61 @@
+// The médiathèque's icons (KAN-66): drawn here, in the text's colour, so a
+// theme or the high contrast changes them too. Each is shown beside its
+// words, never alone without a name.
+const PATHS = {
+  music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  playlists: "M3 6h12M3 12h12M3 18h8M17 18V8l4-1M17 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  libraries: "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+  health: "M3 12h4l2-5 4 10 2-5h6",
+  duplicates: "M8 8h11v11H8ZM5 16V5h11",
+  stats: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  appearance:
+    "M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10ZM7.5 11.5h.01M9.5 7.5h.01M14.5 7.5h.01",
+  settings:
+    "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1L11 21h4l.3-2.9a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4Z",
+  back: "M15 5l-7 7 7 7",
+  forward: "M9 5l7 7-7 7",
+  home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM21 21l-5-5",
+  plus: "M12 5v14M5 12h14",
+  close: "M6 6l12 12M18 6L6 18",
+  panel: "M4 4h16v16H4ZM15 4v16",
+  folder: "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+  play: "M8 5v14l11-7Z",
+  pause: "M7 5h3v14H7ZM14 5h3v14h-3Z",
+  previous: "M19 19 9 12l10-7ZM5 5v14",
+  next: "M5 5l10 7-10 7ZM19 5v14",
+  shuffle: "M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5",
+  repeat: "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3",
+  repeatOne:
+    "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3M11 10l1-1v6",
+  volume: "M11 5 6 9H2v6h4l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
+  mute: "M11 5 6 9H2v6h4l5 4ZM23 9l-6 6M17 9l6 6",
+  lyrics: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
+  queue: "M3 6h18M3 12h18M3 18h11",
+} as const;
+
+/** Drawn full rather than in outline. */
+const FILLED = new Set<string>(["play", "pause", "previous", "next"]);
+
+export type IconName = keyof typeof PATHS;
+
+/** An icon, hidden from screen readers: its button or link says what it does. */
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      className={`icon icon-${name}`}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={FILLED.has(name) ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
