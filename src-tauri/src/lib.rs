@@ -237,6 +237,7 @@ pub fn run() {
             commands::background_get,
             commands::background_set,
             commands::background_clear,
+            window::window_mica,
         ])
         .run(context)
         .expect("error while running tauri application");
