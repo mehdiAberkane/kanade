@@ -13,20 +13,26 @@ import {
   writable,
   type TagValues,
 } from "../lib/tags";
+import type { OnlineField } from "../lib/online";
 import type { Track } from "../lib/tracks";
 import type { RatingsTarget, TagRun } from "../lib/useTagEditor";
+import { OnlineLookup } from "./OnlineLookup";
 
 interface Props {
   /** The tracks chosen; empty for an undo. */
   tracks: Track[];
   /** Opened to write ratings (KAN-49) rather than to edit tags. */
   ratings: RatingsTarget | null;
+  /** Opened to search these tracks' tags online (KAN-30). */
+  online: Track[] | null;
   /** The change written, once it starts. */
   run: TagRun | null;
   /** Writes the fields touched into the tracks of `ids`. */
   onWrite: (ids: number[], values: TagValues) => void;
   /** Writes the ratings of the tracks of `ids`, or of every rated one (null). */
   onRate: (ids: number[] | null) => void;
+  /** Writes `fields` of the edition `release` found online. */
+  onWriteOnline: (release: string, fields: OnlineField[]) => void;
   onUndo: () => void;
   onCancel: () => void;
   onClose: () => void;
@@ -39,14 +45,17 @@ const FOCUSABLE = ".tag-editor input:not(:disabled), .tag-editor button:not(:dis
  * field they do not share says « valeurs multiples » and is left alone
  * unless typed in), what saving would change, then the progress of the
  * writing, and its report with a way to undo it. Opened on `ratings`, it
- * asks before writing Kanade's ratings into the files (KAN-49).
+ * asks before writing Kanade's ratings into the files (KAN-49); on
+ * `online`, it searches the album on MusicBrainz (KAN-30).
  */
 export function TagEditor({
   tracks,
   ratings,
+  online,
   run,
   onWrite,
   onRate,
+  onWriteOnline,
   onUndo,
   onCancel,
   onClose,
@@ -89,12 +98,13 @@ export function TagEditor({
 
   let body;
   if (run === null) {
-    body =
-      ratings === null ? (
-        <Fields tracks={tracks} onWrite={onWrite} onClose={onClose} />
-      ) : (
-        <RatingsQuestion tracks={ratings.tracks} onRate={onRate} onClose={onClose} />
-      );
+    if (online !== null) {
+      body = <OnlineLookup tracks={online} onWrite={onWriteOnline} onClose={onClose} />;
+    } else if (ratings === null) {
+      body = <Fields tracks={tracks} onWrite={onWrite} onClose={onClose} />;
+    } else {
+      body = <RatingsQuestion tracks={ratings.tracks} onRate={onRate} onClose={onClose} />;
+    }
   } else if (run.error !== null) {
     let title = run.ratings ? "Notes non écrites" : "Tags non écrits";
     if (run.undo) title = "Annulation impossible";

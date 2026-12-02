@@ -21,7 +21,7 @@ export default defineConfig((env) =>
         reporter: ["text", "html"],
         // Reached on 02/12/2026, with the ratings written into the files
         // (KAN-49): 99.93 / 99.41 / 99.95 / 99.96 %.
-        thresholds: { statements: 99.92, branches: 99.4, functions: 99.94, lines: 99.95 },
+        thresholds: { statements: 99.92, branches: 99.45, functions: 99.94, lines: 99.95 },
       },
     },
   }),

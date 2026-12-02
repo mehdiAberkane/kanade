@@ -926,7 +926,9 @@ main {
   display: flex;
   flex-direction: column;
   width: min(34rem, 100%);
-  max-height: calc(100vh - 2rem);
+  /* The backdrop's padding, then the dialog's own padding and border, which
+     come on top of its height. */
+  max-height: calc(100vh - 4.5rem - 2px);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1.25rem 1.5rem;
@@ -1062,6 +1064,137 @@ main {
   margin: 0.5rem 0 0;
   padding-left: 1.2rem;
   overflow-wrap: anywhere;
+}
+
+/* --- Tags found online (KAN-30) ---------------------------------------- */
+
+/* Wide for the editions and their preview only. */
+.tag-editor:has(.online-editions) {
+  width: min(64rem, 100%);
+}
+
+/* The preview gives up its height first, so that the buttons stay in view. */
+.online-lookup {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.online-editions,
+.online-fields {
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.online-editions legend,
+.online-fields legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.online-editions ul {
+  display: grid;
+  gap: 0.3rem;
+  overflow-y: auto;
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.online-edition {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.7rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.online-edition:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.online-edition input {
+  margin-top: 0.2rem;
+}
+
+.online-edition .hint {
+  display: block;
+}
+
+.online-known {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.online-fields label {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-right: 1rem;
+}
+
+.online-preview {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 7rem;
+  max-height: 22rem;
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.online-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.online-preview th,
+.online-preview td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.online-preview thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  /* A collapsed border scrolls away with the rows: a line that stays. */
+  box-shadow: inset 0 -1px 0 var(--border);
+  background: var(--panel);
+}
+
+.online-preview tbody th {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.online-changed span {
+  display: block;
+}
+
+.online-changed > span:first-child {
+  font-weight: 600;
+}
+
+.online-before {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-decoration: line-through;
+}
+
+.online-left td {
+  color: var(--muted);
+  font-style: italic;
 }
 
 /* --- Tidying the files after their tags (KAN-29) ------------------------ */

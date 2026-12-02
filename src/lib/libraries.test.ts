@@ -156,6 +156,43 @@ describe("errorText", () => {
       "Des pochettes sont déjà en cours d'écriture : attends la fin, ou arrête-la.",
     ],
     [{ code: "no_cover_change" }, "Aucune modification des pochettes à annuler."],
+    [
+      { code: "online_off" },
+      "La recherche en ligne est désactivée : active-la dans Réglages › Recherche en ligne.",
+    ],
+    [
+      { code: "nothing_to_search" },
+      "Ces morceaux n'ont pas de titre d'album : Kanade ne sait pas quoi chercher.",
+    ],
+    [{ code: "unknown_edition" }, "Cette édition n'est plus en mémoire : relance la recherche."],
+    [
+      { code: "online", error: { kind: "offline" } },
+      "MusicBrainz ne répond pas : vérifie la connexion à Internet, puis réessaie.",
+    ],
+    [
+      { code: "online", error: { kind: "timed_out" } },
+      "MusicBrainz a mis trop de temps à répondre : réessaie dans un moment.",
+    ],
+    [
+      { code: "online", error: { kind: "too_big" } },
+      "La réponse de MusicBrainz était trop grande : Kanade l'a laissée de côté.",
+    ],
+    [
+      { code: "online", error: { kind: "not_allowed" } },
+      "MusicBrainz a renvoyé vers une autre adresse : Kanade ne l'a pas suivie.",
+    ],
+    [
+      { code: "online", error: { kind: "status", code: 503 } },
+      "MusicBrainz est très demandé en ce moment : réessaie dans un moment.",
+    ],
+    [
+      { code: "online", error: { kind: "status", code: 500 } },
+      "MusicBrainz a répondu par une erreur (500).",
+    ],
+    [
+      { code: "online", error: { kind: "bad_response" } },
+      "Kanade n'a pas compris la réponse de MusicBrainz.",
+    ],
     [{ code: "io", message: "denied" }, "Erreur de fichier : denied"],
     [{ code: "database", message: "locked" }, "Erreur de la base de Kanade : locked"],
   ])("tells %o in French", (error, text) => {

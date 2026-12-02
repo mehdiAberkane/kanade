@@ -69,9 +69,11 @@ export function MarksSettings() {
         <TagEditor
           tracks={tagEditor.tracks}
           ratings={tagEditor.ratings}
+          online={tagEditor.online}
           run={tagEditor.run}
           onWrite={tagEditor.write}
           onRate={tagEditor.writeRatings}
+          onWriteOnline={tagEditor.writeOnline}
           onUndo={tagEditor.undo}
           onCancel={tagEditor.cancel}
           onClose={tagEditor.close}

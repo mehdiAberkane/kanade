@@ -192,6 +192,7 @@ describe("Artists", () => {
           ignoreArticles: false,
           checkUpdates: true,
           groupFeaturing: false,
+          onlineLookup: false,
         }),
       },
     });
@@ -386,6 +387,7 @@ describe("Settings › Artistes", () => {
           ignoreArticles: true,
           checkUpdates: true,
           groupFeaturing: false,
+          onlineLookup: false,
         },
       },
     });

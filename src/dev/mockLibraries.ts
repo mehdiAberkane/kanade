@@ -29,6 +29,7 @@ import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
 import { createMockSend, NOT_MINE as NOT_SENT } from "./mockSend";
 import { createMockPlaylists, NOT_MINE as NOT_A_PLAYLIST } from "./mockPlaylists";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
+import { createMockOnline, NOT_MINE as NOT_ONLINE, type OnlineScenario } from "./mockOnline";
 import { createMockTidy, NOT_MINE as NOT_TIDY } from "./mockTidy";
 import { mockTracks } from "./mockTracks";
 
@@ -271,6 +272,8 @@ export interface MockLibraryOptions {
   trackScale?: number;
   /** No playlist at first. */
   noPlaylists?: boolean;
+  /** What the fake MusicBrainz answers (KAN-30). */
+  online?: OnlineScenario;
 }
 
 export type MockLibraries = ReturnType<typeof createMockLibraries>;
@@ -280,6 +283,7 @@ export function createMockLibraries({
   stepMs = 400,
   trackScale = 1,
   noPlaylists = false,
+  online: onlineScenario = "found",
 }: MockLibraryOptions = {}) {
   const entries: Entry[] = scenario === "empty" ? [] : sample(Date.now());
   let nextId = entries.length + 1;
@@ -289,6 +293,7 @@ export function createMockLibraries({
     ignoreArticles: true,
     checkUpdates: true,
     groupFeaturing: true,
+    onlineLookup: false,
   };
   let view: TrackView | null = null;
   let albumView: AlbumView | null = null;
@@ -369,6 +374,13 @@ export function createMockLibraries({
     of: (row) => marked(row)[22],
     all: () => listed().filter((row) => row[22] > 0),
   });
+  const online = createMockOnline(
+    rowById,
+    stepMs,
+    tags,
+    () => settings.onlineLookup,
+    onlineScenario,
+  );
   const entryOf = (id: number) => entries.find((entry) => entry.view.id === id);
   const tidy = createMockTidy(
     rowById,
@@ -541,6 +553,8 @@ export function createMockLibraries({
     if (heard !== NOT_AUDIO) return heard;
     const tagged = tags.handle(cmd, args);
     if (tagged !== NOT_A_TAG) return tagged;
+    const looked = online.handle(cmd, args);
+    if (looked !== NOT_ONLINE) return looked;
     const tidied = tidy.handle(cmd, args);
     if (tidied !== NOT_TIDY) return tidied;
     const listedIn = lists.handle(cmd, args);

@@ -335,6 +335,7 @@ describe("fake tracks", () => {
       ignoreArticles: false,
       checkUpdates: true,
       groupFeaturing: true,
+      onlineLookup: false,
     });
     expect(await invoke("backup_before_update")).toBeNull();
   });
@@ -439,6 +440,7 @@ describe("installMockBackend", () => {
       ignoreArticles: true,
       checkUpdates: true,
       groupFeaturing: true,
+      onlineLookup: false,
     });
   });
 });

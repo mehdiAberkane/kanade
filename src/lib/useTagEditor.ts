@@ -1,11 +1,13 @@
 // The tag editor as the music's page runs it (KAN-7): which tracks it edits,
 // the change written with its progress and its report, and the last change,
 // which the track menu offers to undo. Its window also writes Kanade's
-// ratings into the files (KAN-49), as a change of tags undone the same way.
+// ratings into the files (KAN-49), and the tags found on MusicBrainz
+// (KAN-30), each a change of tags undone the same way.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { errorText } from "./libraries";
+import type { OnlineField } from "./online";
 import {
   TAGS_PROGRESS,
   type TagChange,
@@ -22,6 +24,8 @@ export interface TagEditing {
   edit: (tracks: Track[]) => void;
   /** Asks to write the ratings of these tracks into their files (KAN-49). */
   rate: (tracks: Track[]) => void;
+  /** Searches the tags of these tracks' album on MusicBrainz (KAN-30). */
+  lookup: (tracks: Track[]) => void;
   /** Undoes the last change; its report shows in the editor's window. */
   undo: () => void;
   /** The change an undo would undo, null when there is none. */
@@ -56,6 +60,8 @@ export function useTagEditor(onWritten: () => void) {
   const [tracks, setTracks] = useState<Track[] | null>(null);
   /** The ratings it was opened to write, null otherwise. */
   const [ratings, setRatings] = useState<RatingsTarget | null>(null);
+  /** The tracks whose tags it searches online, null otherwise. */
+  const [online, setOnline] = useState<Track[] | null>(null);
   const [run, setRun] = useState<TagRun | null>(null);
   const [last, setLast] = useState<TagChange | null>(null);
 
@@ -99,27 +105,41 @@ export function useTagEditor(onWritten: () => void) {
   const edit = useCallback((chosen: Track[]) => {
     setRun(null);
     setRatings(null);
+    setOnline(null);
     setTracks(chosen);
   }, []);
   const rate = useCallback((chosen: Track[] | null) => {
     setRun(null);
     setTracks(null);
+    setOnline(null);
     setRatings({ tracks: chosen });
+  }, []);
+  const lookup = useCallback((chosen: Track[]) => {
+    setRun(null);
+    setTracks(null);
+    setRatings(null);
+    setOnline(chosen);
   }, []);
   const undo = useCallback(() => {
     setTracks([]);
+    setOnline(null);
     void start({ undo: true, ratings: false }, "tags_undo");
   }, [start]);
 
-  const editing = useMemo<TagEditing>(() => ({ edit, rate, undo, last }), [edit, rate, undo, last]);
+  const editing = useMemo<TagEditing>(
+    () => ({ edit, rate, lookup, undo, last }),
+    [edit, rate, lookup, undo, last],
+  );
 
   return {
     editing,
     /** The editor's window, when open. */
-    open: tracks !== null || ratings !== null,
+    open: tracks !== null || ratings !== null || online !== null,
     tracks: tracks ?? [],
     /** The ratings it was opened to write, null when it edits tags. */
     ratings,
+    /** The tracks whose tags it searches online, null otherwise. */
+    online,
     run,
     /** Writes the fields touched into these tracks. */
     write: (ids: number[], values: TagValues) =>
@@ -127,6 +147,9 @@ export function useTagEditor(onWritten: () => void) {
     /** Writes the ratings of these tracks, or of every rated one (null). */
     writeRatings: (ids: number[] | null) =>
       void start({ undo: false, ratings: true }, "tags_write_ratings", ids === null ? {} : { ids }),
+    /** Writes the fields of an edition found online, by its identifier. */
+    writeOnline: (release: string, fields: OnlineField[]) =>
+      void start({ undo: false, ratings: false }, "musicbrainz_write", { release, fields }),
     /** Asks to write the ratings of every rated track (Réglages). */
     rateAll: () => {
       rate(null);
@@ -140,6 +163,7 @@ export function useTagEditor(onWritten: () => void) {
     close: () => {
       setTracks(null);
       setRatings(null);
+      setOnline(null);
       setRun(null);
     },
   };
