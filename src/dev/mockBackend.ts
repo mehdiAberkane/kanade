@@ -19,6 +19,7 @@ import {
   backgroundScenario,
   createMockAppearance,
   lightPicture,
+  micaSupported,
   type MockAppearance,
 } from "./mockAppearance";
 
@@ -181,6 +182,7 @@ export function installMockBackend(): void {
       background:
         backgroundScenario(window.location.search) === "light" ? lightPicture() : undefined,
       zoomsPage: true,
+      mica: micaSupported(window.location.search),
     }),
   };
   // getCurrentWindow() and getCurrentWebview() need a window to name.

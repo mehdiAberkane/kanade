@@ -15,10 +15,12 @@
   --font: "Segoe UI", Inter, Avenir, Helvetica, Arial, sans-serif;
   --track-row-height: 28px;
   --artist-row-height: 56px;
+  /* The size of the text alone (KAN-46): every size in rem follows it. */
+  --text-scale: 1;
 
   color-scheme: light;
   font-family: var(--font);
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
   line-height: 1.5;
   color: var(--text);
   background-color: var(--bg);
@@ -1653,6 +1655,13 @@ main {
   inset: 0;
   background-position: center;
   background-size: cover;
+}
+
+/* The cover of the track loaded (KAN-46): blurred into colours, its blurred
+   edges past the window's. */
+.backdrop-image.is-cover {
+  inset: -10%;
+  filter: blur(48px) saturate(1.2);
 }
 
 .backdrop-veil {
@@ -3919,6 +3928,14 @@ fieldset.settings-section legend + * {
 
 /* Over a background image or the neon: the panels let it through. */
 :root[data-backdrop][data-layout="library"] body {
+  background: transparent;
+}
+
+/* Windows 11's Mica behind the window (KAN-46): nothing of the page's own
+   covers it, the neon passes over it. */
+:root[data-mica],
+:root[data-mica] body,
+:root[data-mica] .backdrop {
   background: transparent;
 }
 

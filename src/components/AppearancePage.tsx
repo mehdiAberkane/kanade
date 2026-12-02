@@ -10,6 +10,7 @@ import {
   NEON_SPEEDS,
   presetOf,
   PRESETS,
+  TEXT_SIZES,
   THEMES,
   ZOOM_LEVELS,
   type Theme,
@@ -17,8 +18,18 @@ import {
 import { useAppearance } from "../lib/useAppearance";
 
 export function AppearancePage() {
-  const { appearance, theme, loaded, failure, update, zoomBy, zoomTo, reset, background } =
-    useAppearance();
+  const {
+    appearance,
+    theme,
+    loaded,
+    failure,
+    update,
+    zoomBy,
+    zoomTo,
+    reset,
+    background,
+    micaSupported,
+  } = useAppearance();
   const [confirming, setConfirming] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const preset = presetOf(appearance);
@@ -157,6 +168,28 @@ export function AppearancePage() {
         </div>
       </Section>
 
+      <Section title="Taille du texte" disabled={!loaded}>
+        <div className="choice-row" role="radiogroup" aria-label="Taille du texte">
+          {TEXT_SIZES.map((t) => (
+            <label key={t.size} className="choice">
+              <input
+                type="radio"
+                name="text-size"
+                checked={appearance.textSize === t.size}
+                onChange={() => {
+                  update({ textSize: t.size });
+                }}
+              />
+              {t.label}
+            </label>
+          ))}
+        </div>
+        <p className="hint">
+          Le texte seul : les images et la fenêtre gardent leur taille. Pour tout agrandir, le zoom
+          plus bas.
+        </p>
+      </Section>
+
       <Section title="Affichage" disabled={!loaded}>
         <Check
           checked={appearance.compact}
@@ -261,6 +294,28 @@ export function AppearancePage() {
           Un voile {theme === "dark" ? "sombre" : "clair"} sur l'image, pour que le texte reste
           lisible. L'image est réduite à 2 560 pixels et gardée à part de ta base.
         </p>
+        <Check
+          checked={appearance.coverBackground}
+          onChange={(coverBackground) => {
+            update({ coverBackground });
+          }}
+        >
+          Pochette du morceau en cours, floutée, à la place de l'image
+        </Check>
+        <p className="hint">
+          Tant qu'un morceau est chargé dans le lecteur, en lecture ou en pause. Sans morceau ou
+          sans pochette, l'image revient.
+        </p>
+        <Check
+          checked={appearance.mica}
+          disabled={micaSupported !== true || background.url !== null}
+          onChange={(mica) => {
+            update({ mica });
+          }}
+        >
+          Effet Mica de Windows 11 derrière la fenêtre
+        </Check>
+        <p className="hint">{micaHint(micaSupported, background.url !== null)}</p>
       </Section>
 
       <Section title="Effet néon" disabled={!loaded}>
@@ -430,12 +485,25 @@ function Section(props: { title: string; disabled: boolean; children: ReactNode 
   );
 }
 
-function Check(props: { checked: boolean; onChange: (on: boolean) => void; children: string }) {
+/** What the Mica box says: why it cannot be ticked, or what it does. */
+function micaHint(supported: boolean | null, image: boolean): string {
+  if (supported === false) return "Seulement sous Windows 11.";
+  if (image) return "Sans image de fond : retire l'image pour le voir.";
+  return "Les couleurs de ton bureau, floutées, derrière les panneaux, quand il n'y a pas d'image.";
+}
+
+function Check(props: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+  children: string;
+}) {
   return (
     <label className="settings-row">
       <input
         type="checkbox"
         checked={props.checked}
+        disabled={props.disabled}
         onChange={(event) => {
           props.onChange(event.target.checked);
         }}

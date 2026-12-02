@@ -14,8 +14,11 @@ import {
   presetOf,
   PRESETS,
   resolveTheme,
+  ROW_HEIGHTS,
+  rowHeight,
   selectedRow,
   stepZoom,
+  TEXT_SIZES,
   textRatio,
   veilColor,
   ZOOM_LEVELS,
@@ -186,6 +189,26 @@ describe("choices", () => {
     expect(stepZoom(50, -1)).toBe(50);
     expect(stepZoom(1000, 0)).toBe(ZOOM_LEVELS[ZOOM_LEVELS.length - 1]);
   });
+
+  it("grows the lists' rows with the text, in whole pixels (KAN-46)", () => {
+    expect(TEXT_SIZES.map((t) => t.size)).toEqual([90, 100, 115, 130]);
+    expect(TEXT_SIZES.map((t) => t.label)).toEqual(["Petite", "Normale", "Grande", "Très grande"]);
+    expect(rowHeight("track", { compact: false, textSize: 100 })).toBe(ROW_HEIGHTS.track.normal);
+    expect(rowHeight("track", { compact: true, textSize: 100 })).toBe(ROW_HEIGHTS.track.compact);
+    expect(rowHeight("track", { compact: false, textSize: 130 })).toBe(36);
+    expect(rowHeight("track", { compact: true, textSize: 90 })).toBe(22);
+    expect(rowHeight("airy", { compact: false, textSize: 115 })).toBe(
+      Math.round(ROW_HEIGHTS.airy.normal * 1.15),
+    );
+    // Never less than the text at any size: each row keeps its line.
+    for (const { size } of TEXT_SIZES) {
+      for (const compact of [false, true]) {
+        expect(rowHeight("track", { compact, textSize: size })).toBeGreaterThanOrEqual(
+          Math.ceil((size / 100) * 16 * 1.2),
+        );
+      }
+    }
+  });
 });
 
 describe("on the page", () => {
@@ -231,6 +254,13 @@ describe("on the page", () => {
     expect(root.dataset.motion).toBeUndefined();
     expect(variable("--neon")).toBe("#7c3aed");
     expect(variable("--track-row-height")).toBe("28px");
+    expect(variable("--text-scale")).toBe("1");
+
+    // The text alone (KAN-46): the root's size, and the rows with it.
+    applyAppearance(root, { ...DEFAULT_APPEARANCE, textSize: 115 }, "dark");
+    expect(variable("--text-scale")).toBe("1.15");
+    expect(variable("--track-row-height")).toBe("32px");
+    expect(variable("--artist-row-height")).toBe("64px");
   });
 
   it("remembers the last appearance in the browser for the next launch", () => {

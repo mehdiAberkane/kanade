@@ -62,7 +62,8 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   de la base aussi : `?db=restored`, `?db=empty`, `?db=newer` ou `?db=failed` (prête
   sinon), et les bibliothèques : `?libraries=empty` (trois d'exemple sinon, dont une
   hors ligne et une avec des fichiers OneDrive), et l'image de fond :
-  `?background=light` (une image claire, pour vérifier le texte dessus), et la
+  `?background=light` (une image claire, pour vérifier le texte dessus), et Mica :
+  `?mica=unsupported` (un Windows 10 ; ailleurs la page imite Mica par un dégradé), et la
   surveillance des dossiers : `?watch=live` (12 fichiers arrivent dans « Musique » toutes
   les 8 s), et les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
   « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku). Dans
@@ -534,10 +535,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - image de fond : un fichier `background.jpg` à côté de `kanade.db`, jamais dedans
     (`background.rs`). L'interface la réduit (2 560 px, JPEG) et envoie ses octets ; Rust
     refuse ce qui n'est pas un tel JPEG ;
-  - la hauteur des lignes des listes virtualisées vient de `ROW_HEIGHTS`, partagée avec la
-    CSS (`--track-row-height`) ;
+  - la hauteur des lignes des listes virtualisées vient de `rowHeight` (`ROW_HEIGHTS`,
+    la densité et la taille du texte), partagée avec la CSS (`--track-row-height`) ;
   - polices livrées (Atkinson Hyperlegible, Nunito) : paquets `@fontsource` sous OFL,
     importés dans `main.tsx` (latin et latin-ext seulement).
+- Apparence, suite (KAN-46) :
+  - taille du texte seule (`textSize`) : 90, 100, 115 ou 130 % (`TEXT_SIZES`, des deux
+    côtés), la taille de `<html>` (`--text-scale`), d'où tout ce qui est en `rem`. Une
+    taille en `px` ne suit pas : écrire les nouvelles en `rem`. Les lignes des listes
+    suivent, arrondies au pixel ;
+  - Mica de Windows 11 (`mica`) : fenêtre `transparent` (`tauri.conf.json`), effet posé
+    par `window_mica` (`window.rs`), qui dit si Windows l'a (numéro de build ≥ 22000 dans
+    le registre, par le trait `Registry`). La page ne devient transparente
+    (`data-mica`) qu'après la réponse, et seulement sans image : sinon on verrait le
+    bureau. Grisé sous Windows 10 ou avec une image de fond ;
+  - pochette en fond (`coverBackground`) : celle du morceau chargé dans le lecteur, en
+    lecture ou en pause (`audio_state`, puis `player-state`), floutée sous le voile, à
+    la place de l'image ; sans morceau ou sans pochette, l'image revient.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.

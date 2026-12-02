@@ -1,8 +1,9 @@
 // Kanade's appearance (KAN-44): read from the database at launch (the last
 // one shown comes at once from the browser's storage), applied to <html>,
 // to the title bar and to the zoom on each change, kept a moment later.
-// Also the background image, the neon light behind the page, and the zoom
-// from the keyboard and the wheel.
+// Also the background image, the neon light behind the page, the zoom from
+// the keyboard and the wheel, and (KAN-46) the cover of the track loaded in
+// place of the image, and Windows 11's Mica behind the window.
 import {
   useCallback,
   useEffect,
@@ -13,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   applyAppearance,
   cacheAppearance,
@@ -22,10 +24,12 @@ import {
   stepZoom,
   type Appearance,
 } from "../lib/appearance";
+import { PLAYER_EVENTS, type Playable, type PlayerState } from "../lib/audio";
 import { DATA_IMPORTED } from "../lib/backup";
-import { toBlob } from "../lib/covers";
+import { loadCover, toBlob } from "../lib/covers";
 import { ImageError, imageToBackground } from "../lib/image";
 import { errorText } from "../lib/libraries";
+import { useTauriEvents } from "../lib/useLibraries";
 import { AppearanceContext, type AppearanceState } from "../lib/useAppearance";
 import { setPageZoom, setWindowTheme } from "../lib/window";
 
@@ -164,16 +168,24 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, [zoomBy, zoomTo]);
 
   const background = useBackground();
+  const cover = useLoadedCover(appearance.coverBackground);
+  const image = cover ?? background.url;
+  const { supported: micaSupported, shown: micaShown } = useMica(appearance.mica, theme === "dark");
+  // The page lets Mica through only once the Rust side has put it: else the
+  // window, transparent, would show the desktop as it is.
+  const mica = micaShown && image === null;
   // Something behind the page: its panels let it through (App.css).
-  const backdrop = background.url !== null || appearance.neon.enabled;
+  const backdrop = image !== null || appearance.neon.enabled || mica;
 
   useLayoutEffect(() => {
     const root = document.documentElement;
     applyAppearance(root, appearance, theme);
     if (backdrop) root.dataset.backdrop = "";
     else delete root.dataset.backdrop;
+    if (mica) root.dataset.mica = "";
+    else delete root.dataset.mica;
     cacheAppearance(appearance);
-  }, [appearance, theme, backdrop]);
+  }, [appearance, theme, backdrop, mica]);
 
   useEffect(() => {
     setWindowTheme(appearance.theme === "system" ? null : theme);
@@ -190,19 +202,30 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, [update, clearBackground]);
 
   const value: AppearanceState = useMemo(
-    () => ({ appearance, theme, loaded, failure, update, zoomBy, zoomTo, reset, background }),
-    [appearance, theme, loaded, failure, update, zoomBy, zoomTo, reset, background],
+    () => ({
+      appearance,
+      theme,
+      loaded,
+      failure,
+      update,
+      zoomBy,
+      zoomTo,
+      reset,
+      background,
+      micaSupported,
+    }),
+    [appearance, theme, loaded, failure, update, zoomBy, zoomTo, reset, background, micaSupported],
   );
 
   return (
     <AppearanceContext.Provider value={value}>
-      {backdrop && (
+      {(image !== null || appearance.neon.enabled) && (
         <div className="backdrop" aria-hidden="true">
-          {background.url && (
+          {image && (
             <>
               <div
-                className="backdrop-image"
-                style={{ backgroundImage: `url("${background.url}")` }}
+                className={cover ? "backdrop-image is-cover" : "backdrop-image"}
+                style={{ backgroundImage: `url("${image}")` }}
               />
               <div className="backdrop-veil" />
             </>
@@ -223,6 +246,87 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       )}
     </AppearanceContext.Provider>
   );
+}
+
+/**
+ * Mica behind the window (KAN-46), asked of the Rust side on each change of
+ * the setting or the theme. `supported`: whether Windows has it, null until
+ * it answers; `shown`: on, and put by the Rust side. Mica stays put while
+ * an image hides it, so that the image going away shows no gap.
+ */
+function useMica(on: boolean, dark: boolean): { supported: boolean | null; shown: boolean } {
+  const [answer, setAnswer] = useState<{ supported: boolean; on: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void invoke<boolean>("window_mica", { on, dark })
+      // Not answered: as without Mica, the page keeps its own background.
+      .catch(() => false)
+      .then((supported) => {
+        if (live) setAnswer({ supported, on });
+      });
+    return () => {
+      live = false;
+    };
+  }, [on, dark]);
+  return {
+    supported: answer?.supported ?? null,
+    shown: on && answer !== null && answer.on && answer.supported,
+  };
+}
+
+/**
+ * The cover of the track loaded in the player, playing or paused, while
+ * `wanted` (KAN-46): null without a track or a cover. The previous cover
+ * stays until the next one is ready, so the background does not blink.
+ */
+function useLoadedCover(wanted: boolean): string | null {
+  const [track, setTrack] = useState<Playable | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
+
+  useEffect(() => {
+    // The track is shown only while wanted: an answer that comes after the
+    // box was unticked does nothing.
+    if (!wanted) return;
+    invoke<PlayerState>("audio_state").then(
+      (state) => {
+        setTrack(state.current);
+      },
+      () => {
+        // No player (no database): no cover.
+      },
+    );
+  }, [wanted]);
+
+  useTauriEvents(
+    useCallback(
+      () =>
+        wanted
+          ? [
+              listen<PlayerState>(PLAYER_EVENTS.state, (event) => {
+                setTrack(event.payload.current);
+              }),
+            ]
+          : [],
+      [wanted],
+    ),
+  );
+
+  const id = wanted && track?.hasCover ? track.id : null;
+  useEffect(() => {
+    if (id === null) {
+      setShown(null);
+      return;
+    }
+    let live = true;
+    void loadCover(id, 0, "large").then((url) => {
+      if (live) setShown(url);
+    });
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  return id === null ? null : shown;
 }
 
 /** The background image: read at launch, replaced or removed from the page. */

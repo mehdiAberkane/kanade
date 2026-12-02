@@ -1,13 +1,14 @@
 // The Appearance page's commands, faked for the browser preview and the
 // tests (KAN-44): kept in memory and made safe as the Rust side does
-// (library/appearance.rs, background.rs). Also the window's theme and zoom,
-// which the preview shows by zooming the page itself.
+// (library/appearance.rs, background.rs). Also the window's theme, zoom and
+// Mica (KAN-46), which the preview imitates on the page itself.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import {
   DEFAULT_APPEARANCE,
   FONTS,
   LAYOUTS,
   NEON_SPEEDS,
+  TEXT_SIZES,
   THEMES,
   type Appearance,
   type Neon,
@@ -17,8 +18,8 @@ import { NOT_MINE } from "./mockLibraries";
 
 export interface MockAppearance {
   handle: (cmd: string, args?: InvokeArgs) => unknown;
-  /** The calls that changed the window: its theme and its zoom. */
-  window: { theme: string | null; zoom: number };
+  /** The calls that changed the window: its theme, its zoom and Mica. */
+  window: { theme: string | null; zoom: number; mica: { on: boolean; dark: boolean } | null };
 }
 
 /** `?background=light`: a light image to start with, to check the text on it. */
@@ -27,6 +28,17 @@ export type BackgroundScenario = "none" | "light";
 export function backgroundScenario(search: string): BackgroundScenario {
   return new URLSearchParams(search).get("background") === "light" ? "light" : "none";
 }
+
+/** `?mica=unsupported`: a Windows without Mica (Windows 10). */
+export function micaSupported(search: string): boolean {
+  return new URLSearchParams(search).get("mica") !== "unsupported";
+}
+
+/** What the preview shows for Mica: the desktop's colours, blurred. */
+const FAKE_MICA = {
+  dark: "linear-gradient(135deg, #2a2533 0%, #1f2b34 60%, #262626 100%)",
+  light: "linear-gradient(135deg, #eceef8 0%, #f5eee8 60%, #f1f1f1 100%)",
+};
 
 function oneOf<T extends string>(value: unknown, known: readonly { id: T }[], fallback: T): T {
   return known.find((k) => k.id === value)?.id ?? fallback;
@@ -58,6 +70,9 @@ export function sanitize(sent: Partial<Appearance> | undefined): Appearance {
     },
     zoom: clamp(s.zoom, 50, 300, d.zoom),
     layout: oneOf(s.layout, LAYOUTS, d.layout),
+    textSize: TEXT_SIZES.find((t) => t.size === s.textSize)?.size ?? d.textSize,
+    mica: s.mica === true,
+    coverBackground: s.coverBackground === true,
   };
 }
 
@@ -68,11 +83,18 @@ function refuse(code: string): Promise<never> {
 }
 
 export function createMockAppearance(
-  options: { background?: Uint8Array; zoomsPage?: boolean } = {},
+  options: {
+    background?: Uint8Array;
+    /** The browser preview: the page zooms itself and imitates Mica. */
+    zoomsPage?: boolean;
+    /** False for a Windows without Mica. */
+    mica?: boolean;
+  } = {},
 ): MockAppearance {
   let appearance = DEFAULT_APPEARANCE;
   let background = options.background ?? new Uint8Array();
-  const window = { theme: null as string | null, zoom: 1 };
+  const hasMica = options.mica ?? true;
+  const window: MockAppearance["window"] = { theme: null, zoom: 1, mica: null };
 
   function handle(cmd: string, args?: InvokeArgs): unknown {
     const named = (args ?? {}) as Record<string, unknown>;
@@ -103,6 +125,15 @@ export function createMockAppearance(
         if (options.zoomsPage)
           document.documentElement.style.setProperty("zoom", String(window.zoom));
         return null;
+      case "window_mica": {
+        const on = named.on === true && hasMica;
+        window.mica = on ? { on, dark: named.dark === true } : null;
+        if (options.zoomsPage)
+          document.documentElement.style.backgroundImage = on
+            ? FAKE_MICA[named.dark === true ? "dark" : "light"]
+            : "";
+        return hasMica;
+      }
       default:
         return NOT_MINE;
     }
