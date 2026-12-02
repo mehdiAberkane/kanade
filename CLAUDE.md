@@ -65,7 +65,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   `?background=light` (une image claire, pour vérifier le texte dessus), et la
   surveillance des dossiers : `?watch=live` (12 fichiers arrivent dans « Musique » toutes
   les 8 s), et les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
-  « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku). Ils se
+  « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku). Dans
+  Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
+  PC et celle d'une version plus récente, refusée. Ils se
   combinent
   (`?update=available&db=restored`). Le zoom de la fenêtre y est imité par le zoom CSS de
   la page. Le faux sélecteur de dossier (`src/dev/mockLibraries.ts`)
@@ -418,6 +420,29 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `libraries-changed`, `library-updated` et à `MARKS_CHANGED`. Ce dernier, un
     évènement de la fenêtre, est dit après chaque `tracks_mark` réussi
     (`announceMarks`) : tout nouvel appel à `tracks_mark` l'annonce aussi.
+- Sauvegarde des données (KAN-42, `library/backup.rs`, `src/lib/backup.ts`,
+  `BackupSettings.tsx`, `BackupDialog.tsx`) : Réglages › Sauvegarde des données.
+  - Un JSON lisible, format `kanade-data` numéroté (`VERSION`) : bibliothèques,
+    réglages, listes, favoris et notes, et l'historique des tags et des rangements (pour
+    mémoire, jamais importé). Un fichier d'une version plus récente est refusé
+    (`backup_too_new`). Ni l'image de fond ni la file du lecteur ; les écoutes viendront
+    avec KAN-48 : un nouveau contenu = monter `VERSION` si l'ancien Kanade le lirait mal.
+  - Un morceau y est décrit par son chemin, ses tags, sa durée, sa taille et son format,
+    avec l'identifiant qu'il avait : seulement ceux qu'un favori, une note, une liste ou
+    un signalement ignoré nomment (leurs clés sont traduites à l'import).
+  - Retrouvé par son chemin, sinon titre, artiste et album, sinon titre et artiste, à 2 s
+    de durée près, un présent d'abord. Introuvable mais sous une bibliothèque (d'ici ou
+    ajoutée par l'import), à un chemin sans `..` : ajouté manquant avec ses tags ; le scan
+    le retrouve par son chemin, ou comme fichier déplacé, même identifiant. Sinon dit
+    introuvable.
+  - Le fichier lu reste côté Rust (`StagedBackup`) : l'interface n'envoie que les parties
+    cochées (`Sections`) et montre l'aperçu (`Preview`). L'import est une transaction ;
+    les scans des bibliothèques qui reçoivent des morceaux attendent (`Scanner::hold`).
+  - Rien n'est cru sur parole : tailles et textes bornés, une racine vérifiée comme une
+    bibliothèque ajoutée à la main, chaque réglage par sa propre vérification, un lecteur
+    seulement s'il est trouvé sur ce PC. Le volume égalisé passe par le lecteur intégré.
+  - Après l'import, `DATA_IMPORTED` (évènement de la fenêtre) fait relire l'apparence,
+    les réglages et le lecteur ; `libraries-changed` relit le reste.
 - Listes de lecture (KAN-31, `library/playlists.rs`, `m3u.rs`, `ongaku.rs`,
   `src/lib/playlists.ts`, page « Listes ») :
   - une liste tient ses morceaux par identifiant, dans l'ordre, chacun une fois
