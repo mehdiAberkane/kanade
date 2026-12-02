@@ -28,6 +28,7 @@ use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::health::HealthDetails;
+use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
 use crate::library::lyrics::TrackLyrics;
 use crate::library::m3u::ExportOptions;
@@ -46,6 +47,7 @@ use crate::library::{
     LibraryView, Mark, RevealTarget, ScanErrors, ScanEvents, ScanProgress, Settings, TrackId,
     TrackRow, TrackView, WatchUpdate,
 };
+use crate::online::Web;
 use crate::player::launch::{Launcher, System};
 use crate::player::registry::{Finder, Registry, WindowsRegistry};
 use crate::player::{self, Environment, Outcome, Players, TrackFile};
@@ -1738,6 +1740,67 @@ pub fn tags_last_change(
     libraries: State<'_, Libraries>,
 ) -> Result<Option<TagChange>, LibraryError> {
     libraries.get()?.last_tag_change()
+}
+
+/// The editions found by the last search of tags online (KAN-30), kept
+/// here until the next one: the interface names one by its identifier and
+/// never sends a value to write.
+#[derive(Default)]
+pub struct StagedLookup(pub std::sync::Mutex<Option<Lookup>>);
+
+impl StagedLookup {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<Lookup>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn lookup(&self) -> Result<Lookup, LibraryError> {
+        self.slot().clone().ok_or(LibraryError::UnknownEdition)
+    }
+}
+
+/// « Chercher les tags en ligne… » (KAN-30): the editions MusicBrainz knows
+/// of the album of `ids`, best first. Refused while the setting is off:
+/// nothing leaves the PC until the user turns it on.
+#[tauri::command]
+pub async fn musicbrainz_search(
+    ids: Vec<TrackId>,
+    libraries: State<'_, Libraries>,
+    web: State<'_, Web>,
+    staged: State<'_, StagedLookup>,
+) -> Result<Vec<EditionSummary>, LibraryError> {
+    let (lookup, editions) = libraries.get()?.search_online(web.inner(), &ids).await?;
+    *staged.slot() = Some(lookup);
+    Ok(editions)
+}
+
+/// Each file of the last search, as it is and as `release` would leave it.
+#[tauri::command(async)]
+pub fn musicbrainz_preview(
+    release: String,
+    libraries: State<'_, Libraries>,
+    staged: State<'_, StagedLookup>,
+) -> Result<Vec<PreviewRow>, LibraryError> {
+    libraries.get()?.preview_online(&staged.lookup()?, &release)
+}
+
+/// Writes `release`'s `fields`, with MusicBrainz's identifiers, into the
+/// files it has a track for: a change of tags, undone by `tags_undo`, its
+/// progress as `tags-progress`.
+#[tauri::command(async)]
+pub fn musicbrainz_write<R: Runtime>(
+    release: String,
+    fields: Vec<TagField>,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    staged: State<'_, StagedLookup>,
+) -> Result<TagReport, LibraryError> {
+    libraries
+        .get()?
+        .write_online(&staged.lookup()?, &release, &fields, |progress| {
+            let _ = app.emit(TAGS_PROGRESS, progress);
+        })
 }
 
 /// What the tidying needs to open (KAN-29): the template last used, the
@@ -3762,6 +3825,113 @@ mod tests {
         );
     }
 
+    /// The search of tags online through Tauri (KAN-30): refused while the
+    /// setting is off, before any request; then an edition of the last
+    /// search previewed and written, named by its identifier only.
+    #[test]
+    fn the_tags_found_online_go_through_tauri() {
+        use crate::library::lookup::Lookup;
+        use crate::library::musicbrainz::{Disc, Edition, EditionTrack};
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                musicbrainz_search,
+                musicbrainz_preview,
+                musicbrainz_write
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music.clone()))).unwrap();
+        libraries.get().unwrap().wait_idle();
+        let id = TrackId(libraries.get().unwrap().tracks().unwrap()[0].0);
+        app.manage(libraries);
+        app.manage(Web::default());
+        app.manage(StagedLookup::default());
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        assert_eq!(
+            invoke(
+                &webview,
+                "musicbrainz_search",
+                serde_json::json!({ "ids": [id] })
+            ),
+            Err(serde_json::json!({ "code": "online_off" }))
+        );
+        let release = "b84ee12a-09ef-421b-82de-0441a926375b";
+        assert_eq!(
+            invoke(
+                &webview,
+                "musicbrainz_preview",
+                serde_json::json!({ "release": release })
+            ),
+            Err(serde_json::json!({ "code": "unknown_edition" })),
+            "no search made"
+        );
+        // The fixture is track 3 of disc 2.
+        let edition = Edition {
+            id: release.into(),
+            group: "c84ee12a-09ef-421b-82de-0441a926375b".into(),
+            title: "Kind of Blue".into(),
+            artist: "Miles Davis".into(),
+            artist_id: None,
+            date: Some("1959-08-17".into()),
+            country: None,
+            status: None,
+            formats: vec![],
+            discs: vec![Disc {
+                number: 2,
+                tracks: vec![EditionTrack {
+                    disc: 2,
+                    number: 3,
+                    title: "Blue in Green".into(),
+                    artist: "Miles Davis".into(),
+                    artist_id: None,
+                    length_ms: None,
+                    recording: None,
+                    id: None,
+                }],
+            }],
+        };
+        *app.state::<StagedLookup>().slot() = Some(Lookup {
+            tracks: vec![id],
+            editions: vec![edition],
+        });
+        let rows = invoke(
+            &webview,
+            "musicbrainz_preview",
+            serde_json::json!({ "release": release }),
+        )
+        .unwrap();
+        assert_eq!(rows[0]["before"]["title"], "A");
+        assert_eq!(rows[0]["after"]["title"], "Blue in Green");
+        assert_eq!(rows[0]["after"]["albumArtist"], "Miles Davis");
+        let report = invoke(
+            &webview,
+            "musicbrainz_write",
+            serde_json::json!({ "release": release, "fields": ["title"] }),
+        )
+        .unwrap();
+        assert_eq!(report["written"], 1);
+        let file = lofty::read_from_path(music.join("a.mp3")).unwrap();
+        let tag = lofty::file::TaggedFileExt::primary_tag(&file).unwrap();
+        let text = |key| tag.get_string(key);
+        assert_eq!(text(lofty::tag::ItemKey::TrackTitle), Some("Blue in Green"));
+        assert_eq!(
+            text(lofty::tag::ItemKey::MusicBrainzReleaseId),
+            Some(release)
+        );
+        assert_eq!(
+            text(lofty::tag::ItemKey::AlbumTitle),
+            Some("Test Album"),
+            "not chosen"
+        );
+    }
+
     /// The same, with a body of any kind and the answer as it comes.
     fn raw_invoke(
         webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
@@ -3945,7 +4115,8 @@ mod tests {
                 "scanOnStartup": true,
                 "ignoreArticles": true,
                 "checkUpdates": true,
-                "groupFeaturing": true
+                "groupFeaturing": true,
+                "onlineLookup": false
             })
         );
         invoke(
@@ -3960,7 +4131,8 @@ mod tests {
                 "scanOnStartup": false,
                 "ignoreArticles": true,
                 "checkUpdates": false,
-                "groupFeaturing": true
+                "groupFeaturing": true,
+                "onlineLookup": false
             })
         );
 

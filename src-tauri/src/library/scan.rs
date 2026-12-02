@@ -20,6 +20,7 @@ use super::tag_write::TagField;
 use super::track::{
     FileStamp, READ_VERSION, ReadError, ReadErrorKind, Track, is_audio_file, read_track,
 };
+use crate::online::NetError;
 use crate::store::{self, StoreError};
 
 /// Changes written to the index per transaction, so a long first scan saves
@@ -259,6 +260,17 @@ pub enum LibraryError {
         name: String,
     },
     /// A file could not be written (the export of the errors).
+    /// The search of tags online is off (KAN-30): the user has not turned
+    /// it on.
+    OnlineOff,
+    /// MusicBrainz did not answer, or not as it should.
+    Online {
+        error: NetError,
+    },
+    /// None of the tracks names its album: nothing to search.
+    NothingToSearch,
+    /// An edition the last search did not find (or no search made).
+    UnknownEdition,
     Io {
         message: String,
     },
@@ -319,6 +331,10 @@ impl fmt::Display for LibraryError {
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),
             Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),
+            Self::OnlineOff => f.write_str("the search of tags online is off"),
+            Self::Online { error } => write!(f, "MusicBrainz: {error:?}"),
+            Self::NothingToSearch => f.write_str("no album title to search"),
+            Self::UnknownEdition => f.write_str("no such edition in the last search"),
             Self::Io { message } => write!(f, "file error: {message}"),
             Self::Database { message } => write!(f, "library database error: {message}"),
         }

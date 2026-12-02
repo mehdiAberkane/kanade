@@ -169,6 +169,9 @@ pub struct Settings {
     pub check_updates: bool,
     /// File « A feat. B » under A, with B as a guest: on by default.
     pub group_featuring: bool,
+    /// Search tags on MusicBrainz when asked (KAN-30): off until the user
+    /// turns it on, having read what is sent and to whom.
+    pub online_lookup: bool,
 }
 
 impl Default for Settings {
@@ -178,6 +181,7 @@ impl Default for Settings {
             ignore_articles: true,
             check_updates: true,
             group_featuring: true,
+            online_lookup: false,
         }
     }
 }
@@ -186,16 +190,18 @@ const SCAN_ON_STARTUP: &str = "scan_on_startup";
 const IGNORE_ARTICLES: &str = "ignore_articles";
 const CHECK_UPDATES: &str = "check_updates";
 const GROUP_FEATURING: &str = "group_featuring";
+const ONLINE_LOOKUP: &str = "online_lookup";
 
 impl Settings {
     /// The rows of `settings` that keep them, as `save_settings` writes
     /// them.
-    pub(super) fn rows(&self) -> [(&'static str, String); 4] {
+    pub(super) fn rows(&self) -> [(&'static str, String); 5] {
         [
             (SCAN_ON_STARTUP, self.scan_on_startup.to_string()),
             (IGNORE_ARTICLES, self.ignore_articles.to_string()),
             (CHECK_UPDATES, self.check_updates.to_string()),
             (GROUP_FEATURING, self.group_featuring.to_string()),
+            (ONLINE_LOOKUP, self.online_lookup.to_string()),
         ]
     }
 }
@@ -391,21 +397,21 @@ impl Index {
     }
 
     pub fn settings(&self) -> rusqlite::Result<Settings> {
-        // Each one on unless set to false: absent means the default.
-        let on = |key: &str| -> rusqlite::Result<bool> {
-            let value: Option<String> = self
-                .conn
+        let value = |key: &str| -> rusqlite::Result<Option<String>> {
+            self.conn
                 .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
                     r.get(0)
                 })
-                .optional()?;
-            Ok(value.as_deref() != Some("false"))
+                .optional()
         };
+        // Absent means the default: on, but for the search online.
+        let on = |key: &str| Ok::<_, rusqlite::Error>(value(key)?.as_deref() != Some("false"));
         Ok(Settings {
             scan_on_startup: on(SCAN_ON_STARTUP)?,
             ignore_articles: on(IGNORE_ARTICLES)?,
             check_updates: on(CHECK_UPDATES)?,
             group_featuring: on(GROUP_FEATURING)?,
+            online_lookup: value(ONLINE_LOOKUP)?.as_deref() == Some("true"),
         })
     }
 
@@ -977,11 +983,13 @@ mod tests {
         assert!(Settings::default().ignore_articles);
         assert!(Settings::default().check_updates);
         assert!(Settings::default().group_featuring);
+        assert!(!Settings::default().online_lookup, "asked of the user");
         let off = Settings {
             scan_on_startup: false,
             ignore_articles: false,
             check_updates: false,
             group_featuring: false,
+            online_lookup: false,
         };
         index.save_settings(&off).unwrap();
         assert_eq!(index.settings().unwrap(), off);
@@ -990,6 +998,7 @@ mod tests {
             ignore_articles: false,
             check_updates: false,
             group_featuring: true,
+            online_lookup: true,
         };
         index.save_settings(&mixed).unwrap();
         assert_eq!(index.settings().unwrap(), mixed);
@@ -1047,6 +1056,7 @@ mod tests {
                 ignore_articles: true,
                 check_updates: true,
                 group_featuring: true,
+                online_lookup: false,
             }
         );
         assert_eq!(
@@ -1055,7 +1065,8 @@ mod tests {
                 "scanOnStartup": true,
                 "ignoreArticles": true,
                 "checkUpdates": true,
-                "groupFeaturing": true
+                "groupFeaturing": true,
+                "onlineLookup": false
             })
         );
     }

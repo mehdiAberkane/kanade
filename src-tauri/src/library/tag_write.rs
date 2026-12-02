@@ -106,6 +106,19 @@ pub enum Key {
     /// The rating (KAN-49), in stars: « 4 », none to remove it. Written in
     /// each block in its own scale (rating.rs), never by the editor.
     Rating,
+    /// The numbers of tracks and of discs of the album (KAN-30), written
+    /// with the track's and the disc's own by the search of tags online.
+    TrackTotal,
+    DiscTotal,
+    /// MusicBrainz's identifiers (KAN-30): of the recording, of the track
+    /// in its release, of the release, of its group, of the track's first
+    /// artist and of the release's. One value each: ID3v2.3 keeps no more.
+    MusicBrainzRecording,
+    MusicBrainzTrack,
+    MusicBrainzRelease,
+    MusicBrainzReleaseGroup,
+    MusicBrainzArtist,
+    MusicBrainzReleaseArtist,
 }
 
 impl Key {
@@ -127,11 +140,20 @@ impl Key {
             // Only in the generic view `text_of` makes: never written by
             // lofty (`apply`).
             Self::Rating => ItemKey::Popularimeter,
+            Self::TrackTotal => ItemKey::TrackTotal,
+            Self::DiscTotal => ItemKey::DiscTotal,
+            Self::MusicBrainzRecording => ItemKey::MusicBrainzRecordingId,
+            Self::MusicBrainzTrack => ItemKey::MusicBrainzTrackId,
+            Self::MusicBrainzRelease => ItemKey::MusicBrainzReleaseId,
+            Self::MusicBrainzReleaseGroup => ItemKey::MusicBrainzReleaseGroupId,
+            Self::MusicBrainzArtist => ItemKey::MusicBrainzArtistId,
+            Self::MusicBrainzReleaseArtist => ItemKey::MusicBrainzReleaseArtistId,
         }
     }
 
     /// The editor's field it belongs to; none for the items only Kanade
-    /// writes (ReplayGain, the rating).
+    /// writes (ReplayGain, the rating, the totals, MusicBrainz's
+    /// identifiers): those read back exactly as written (`check`).
     fn field(self) -> Option<TagField> {
         match self {
             Self::Title => Some(TagField::Title),
@@ -146,7 +168,15 @@ impl Key {
             | Self::ReplayGainTrackPeak
             | Self::ReplayGainAlbumGain
             | Self::ReplayGainAlbumPeak
-            | Self::Rating => None,
+            | Self::Rating
+            | Self::TrackTotal
+            | Self::DiscTotal
+            | Self::MusicBrainzRecording
+            | Self::MusicBrainzTrack
+            | Self::MusicBrainzRelease
+            | Self::MusicBrainzReleaseGroup
+            | Self::MusicBrainzArtist
+            | Self::MusicBrainzReleaseArtist => None,
         }
     }
 }
