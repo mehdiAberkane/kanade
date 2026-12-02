@@ -7,8 +7,11 @@
 //! - `engine`: the queue played on an output, the next track added before
 //!   the end of the current one so that they follow without a gap;
 //! - `gain`: the loudness evened out by ReplayGain (KAN-63);
+//! - `ahead`: each track decoded ahead on a thread of its own, so that the
+//!   sound card never waits for the disk (KAN-65);
 //! - here: the real output, and the thread that moves the engine on.
 
+mod ahead;
 pub mod engine;
 pub mod gain;
 pub mod queue;
@@ -21,6 +24,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+
+use ahead::Ahead;
 
 pub use engine::{AudioError, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip};
 pub use gain::{Level, Leveling};
@@ -133,9 +138,10 @@ impl Sink for Speaker {
         let decoder = catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
             .map_err(|_| unreadable("the decoder panicked"))?
             .map_err(unreadable)?;
+        let ahead = Ahead::new(decoder).map_err(unreadable)?;
         // The track's own gain, before the volume of the whole player.
         let level = level.clone();
-        let leveled = decoder
+        let leveled = ahead
             .amplify(level.get())
             .periodic_access(LEVEL_EVERY, move |source| {
                 source.set_factor(level.get());
