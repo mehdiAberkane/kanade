@@ -306,6 +306,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `docs/sante.md`, à garder pareilles qu'Ongaku (ONG-59). Les signalements ignorés vont
   dans `settings` (`health_ignored`). Mesuré sur 50 000 morceaux : albums en 95 ms, puis
   contrôles en 100 ms, lancés juste après l'affichage de la page.
+  - KAN-47 : ce que la liste n'a pas (pochette des tags, blocs de tags, extension,
+    total de pistes, et les fichiers que le dernier modèle de rangement déplacerait)
+    vient de `health_details` (`library/health.rs`), demandé à l'ouverture de la page ;
+    ses contrôles sont dans `src/lib/healthDetails.ts`, en attente (« … ») jusqu'à la
+    réponse. « Caractères cassés » et « Version avec perte en trop » se calculent sur
+    les lignes, dans `health.ts`. Le chemin attendu d'un fichier est celui du rangement
+    (`tidy::Targets`), le même pour les deux.
+  - Mesuré sur 50 000 morceaux : `health_details` en 585 ms et 4,2 Mo, quand le modèle
+    les déplacerait tous (`health_cost`) ; contrôles des lignes en 260 ms (127 ms avant
+    KAN-47, surtout les doublons probables), ceux des détails en 70 ms.
 - Doublons (KAN-9, page « Doublons », `library/duplicates.rs`, `src/lib/duplicates.ts`) :
   - trois niveaux, règles dans `docs/sante.md` (communes avec ONG-59) :
     - le Rust trouve les fichiers identiques (empreinte du fichier entier, seulement entre
