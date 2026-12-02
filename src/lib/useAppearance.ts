@@ -54,3 +54,8 @@ export function useAppearance(): AppearanceState {
 export function useRowHeight(list: keyof typeof ROW_HEIGHTS): number {
   return ROW_HEIGHTS[list][useAppearance().appearance.compact ? "compact" : "normal"];
 }
+
+/** The médiathèque's layout (KAN-66), rather than the classic one. */
+export function useLibraryLayout(): boolean {
+  return useAppearance().appearance.layout === "library";
+}

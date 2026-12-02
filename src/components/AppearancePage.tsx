@@ -5,6 +5,7 @@ import {
   ACCENTS,
   accentColors,
   FONTS,
+  LAYOUTS,
   NEON_COLORS,
   NEON_SPEEDS,
   presetOf,
@@ -60,6 +61,25 @@ export function AppearancePage() {
               <span className="preset-name">{p.name}</span>
               <span className="preset-detail">{p.detail}</span>
             </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Disposition" disabled={!loaded}>
+        <div className="font-list" role="radiogroup" aria-label="Disposition">
+          {LAYOUTS.map((l) => (
+            <label key={l.id} className="choice font-choice">
+              <input
+                type="radio"
+                name="layout"
+                checked={appearance.layout === l.id}
+                onChange={() => {
+                  update({ layout: l.id });
+                }}
+              />
+              <span>{l.label}</span>
+              <span className="hint">{l.detail}</span>
+            </label>
           ))}
         </div>
       </Section>

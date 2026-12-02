@@ -80,6 +80,35 @@ describe("main colour", () => {
   });
 });
 
+describe("in the médiathèque (KAN-66)", () => {
+  /** Its panels on the dark theme, darker than the classic ones (App.css). */
+  const PANEL = "#181818";
+  /** The main colour at the top of the page, over its panel (App.css). */
+  const BAND = 0.14;
+
+  it("keeps buttons, links, selected rows and grey text readable on its darker panels", () => {
+    for (const accent of [...ACCENTS.map((a) => a.light), ...FREE]) {
+      const shown = accentColors({ accent, highContrast: false }, "dark");
+      expect(contrast(shown.accent, PANEL), accent).toBeGreaterThanOrEqual(4.5);
+      const row = mix(shown.accent, PANEL, 0.22);
+      expect(contrast(TEXT.dark.normal.text, row), accent).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(TEXT.dark.normal.muted, PANEL)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps grey text at 4.5:1 on the band of the main colour, whatever the colour", () => {
+    for (const theme of THEMES) {
+      const { muted, panel } = TEXT[theme].normal;
+      const under = theme === "dark" ? PANEL : panel;
+      for (const accent of [...ACCENTS.map((a) => a.light), ...FREE]) {
+        const shown = accentColors({ accent, highContrast: false }, theme).accent;
+        const band = mix(shown, under, BAND);
+        expect(contrast(muted, band), `${theme} ${accent}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
+
 describe("over a background", () => {
   /** Grey text on a panel at 84 % (App.css, --glass) over what is behind. */
   const onGlass = (theme: Theme, behind: string) => {
@@ -193,8 +222,10 @@ describe("on the page", () => {
     expect(variable("--neon-duration")).toBe(`${String(neonSeconds("fast"))}s`);
     expect(variable("--track-row-height")).toBe("24px");
     expect(variable("--artist-row-height")).toBe("50px");
+    expect(root.dataset.layout).toBe("library");
 
-    applyAppearance(root, DEFAULT_APPEARANCE, "light");
+    applyAppearance(root, { ...DEFAULT_APPEARANCE, layout: "classic" }, "light");
+    expect(root.dataset.layout).toBe("classic");
     expect(root.dataset.contrast).toBeUndefined();
     expect(root.dataset.density).toBeUndefined();
     expect(root.dataset.motion).toBeUndefined();
