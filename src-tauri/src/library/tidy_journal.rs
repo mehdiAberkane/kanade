@@ -154,6 +154,11 @@ impl Index {
             .unwrap_or_else(|| super::naming::DEFAULT_TEMPLATE.to_owned()))
     }
 
+    /// The template of the last tidying; none before the first (KAN-47).
+    pub fn chosen_tidy_template(&self) -> rusqlite::Result<Option<String>> {
+        self.json::<String>(TEMPLATE)
+    }
+
     pub fn save_tidy_template(&self, template: &str) -> rusqlite::Result<()> {
         self.save_json(TEMPLATE, &template)
     }

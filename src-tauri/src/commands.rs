@@ -26,6 +26,7 @@ use crate::library::album_covers::AlbumPictures;
 use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
+use crate::library::health::HealthDetails;
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
 use crate::library::lyrics::TrackLyrics;
 use crate::library::m3u::ExportOptions;
@@ -1408,6 +1409,14 @@ pub fn health_ignored_set(
     libraries: State<'_, Libraries>,
 ) -> Result<Vec<String>, LibraryError> {
     libraries.get()?.save_health_ignored(ignored)
+}
+
+/// What the health checks of KAN-47 need beyond the list's rows: covers,
+/// blocks of tags, track totals, and the files the last tidying's template
+/// would move. From the index only.
+#[tauri::command(async)]
+pub fn health_details(libraries: State<'_, Libraries>) -> Result<HealthDetails, LibraryError> {
+    libraries.get()?.health_details()
 }
 
 /// Of these tracks (one per album without a cover in its tags), those
@@ -3430,6 +3439,7 @@ mod tests {
                 health_ignored_get,
                 health_ignored_set,
                 tracks_without_folder_cover,
+                health_details,
                 tracks_mark,
                 players_list,
                 player_set,
@@ -3706,6 +3716,12 @@ mod tests {
             )
             .unwrap(),
             serde_json::json!([])
+        );
+        // KAN-47: no tidying yet, so no template and no file misnamed.
+        let details = invoke(&webview, "health_details", serde_json::json!({})).unwrap();
+        assert_eq!(
+            (details["template"].clone(), details["misnamed"].clone()),
+            (serde_json::Value::Null, serde_json::json!([]))
         );
 
         assert_eq!(

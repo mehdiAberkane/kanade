@@ -148,32 +148,86 @@ pub fn libraries_of(index: &Index, ids: &[TrackId]) -> rusqlite::Result<Vec<Libr
     Ok(found)
 }
 
+/// Where `template` puts the tracks under their library's folder: the
+/// tidying's plan, and the files the health checks find misnamed (KAN-47).
+struct Targets<'a> {
+    libraries: &'a [Library],
+    template: &'a Template,
+    /// The albums of more than one disc, by library: their numbers say the
+    /// disc too (`2-03`).
+    several_discs: HashSet<(LibraryId, AlbumKey)>,
+}
+
+impl<'a> Targets<'a> {
+    fn new(libraries: &'a [Library], tracks: &[IndexedTrack], template: &'a Template) -> Self {
+        let mut targets = Self {
+            libraries,
+            template,
+            several_discs: HashSet::new(),
+        };
+        targets.several_discs = tracks
+            .iter()
+            .filter(|t| t.track.disc_number.is_some_and(|d| d > 1))
+            .filter_map(|t| Some((targets.library_of(t)?.id, album_key(t))))
+            .collect();
+        targets
+    }
+
+    fn library_of(&self, t: &IndexedTrack) -> Option<&'a Library> {
+        self.libraries
+            .iter()
+            .find(|l| paths::is_under(&t.track.path, &l.root))
+    }
+
+    /// The track's library, and the names of the folders and the file the
+    /// template gives it under its folder; none for a track of no library.
+    fn of(&self, t: &IndexedTrack) -> Option<(&'a Library, Vec<String>)> {
+        let library = self.library_of(t)?;
+        let ext = extension(Path::new(&t.track.path)).unwrap_or_default();
+        let values = Values {
+            track: &t.track,
+            several_discs: self.several_discs.contains(&(library.id, album_key(t))),
+        };
+        Some((library, naming::relative_path(self.template, &values, &ext)))
+    }
+}
+
+/// The present tracks whose file is not where `template` puts it (KAN-47),
+/// each with the path it would take, relative to its library's folder: the
+/// files « Ranger » would move. Nothing is read on the disk.
+pub fn misnamed(
+    tracks: &[IndexedTrack],
+    libraries: &[Library],
+    template: &Template,
+) -> Vec<(TrackId, String)> {
+    let targets = Targets::new(libraries, tracks, template);
+    tracks
+        .iter()
+        .filter(|t| t.status == TrackStatus::Present)
+        .filter_map(|t| {
+            let (library, names) = targets.of(t)?;
+            let mut to = PathBuf::from(&library.root);
+            to.extend(&names);
+            (to != Path::new(&t.track.path)).then(|| (t.id, names.join("\\")))
+        })
+        .collect()
+}
+
 /// The tidying of the tracks `ids` with `template`, as things are now.
 pub fn plan(index: &Index, ids: &[TrackId], template: &Template) -> rusqlite::Result<Plan> {
     let libraries = index.libraries()?;
     let tracks = index.tracks()?;
-    let library_of = |path: &str| libraries.iter().find(|l| paths::is_under(path, &l.root));
-    let several_discs: HashSet<(LibraryId, AlbumKey)> = tracks
-        .iter()
-        .filter(|t| t.track.disc_number.is_some_and(|d| d > 1))
-        .filter_map(|t| Some((library_of(&t.track.path)?.id, album_key(t))))
-        .collect();
+    let targets = Targets::new(&libraries, &tracks, template);
     let by_id: HashMap<TrackId, &IndexedTrack> = tracks.iter().map(|t| (t.id, t)).collect();
 
     let mut plan = Plan::default();
     let mut seen = HashSet::new();
     for id in ids.iter().filter(|id| seen.insert(**id)) {
         let Some(t) = by_id.get(id) else { continue };
-        let Some(library) = library_of(&t.track.path) else {
+        let Some((library, names)) = targets.of(t) else {
             continue;
         };
         let from = PathBuf::from(&t.track.path);
-        let ext = extension(&from).unwrap_or_default();
-        let values = Values {
-            track: &t.track,
-            several_discs: several_discs.contains(&(library.id, album_key(t))),
-        };
-        let names = naming::relative_path(template, &values, &ext);
         let mut to = PathBuf::from(&library.root);
         to.extend(&names);
         if to == from {
