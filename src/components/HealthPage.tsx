@@ -29,7 +29,7 @@ const SEVERITY: Record<Severity, string> = {
 const PAGE = 100;
 
 export function HealthPage(props: { onDuplicates?: () => void }) {
-  const { tracks, health, coversPending, ignored, toggleIgnored, error } = useHealth();
+  const { tracks, health, pending, template, ignored, toggleIgnored, error } = useHealth();
   const [open, setOpen] = useState<CheckId | null>(null);
   const check = CHECKS.find((c) => c.id === open);
   /** A list, or back to the dashboard: from the top of the page. */
@@ -54,6 +54,7 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
       ) : check ? (
         <CheckList
           check={check}
+          note={check.id === "misnamed" ? templateNote(template) : null}
           issues={health.get(check.id) ?? []}
           ignored={ignored}
           onToggle={toggleIgnored}
@@ -65,7 +66,7 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
         <Dashboard
           tracks={tracks}
           health={health}
-          coversPending={coversPending}
+          pending={pending}
           ignored={ignored}
           onOpen={show}
           onDuplicates={props.onDuplicates}
@@ -75,10 +76,17 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
   );
 }
 
+/** What the misnamed files are checked against, or how to choose it (KAN-47). */
+function templateNote(template: string | null): string {
+  return template === null
+    ? "Aucun modèle choisi pour l'instant : range un fichier une fois (« Ranger le fichier… » dans le menu d'un morceau), son modèle sert ensuite à ce contrôle."
+    : `Modèle du dernier rangement : ${template}`;
+}
+
 function Dashboard(props: {
   tracks: Track[];
   health: Health;
-  coversPending: boolean;
+  pending: Set<CheckId>;
   ignored: Set<string>;
   onOpen: (check: CheckId) => void;
   onDuplicates?: () => void;
@@ -98,7 +106,7 @@ function Dashboard(props: {
         {CHECKS.map((c) => {
           const all = health.get(c.id) ?? [];
           const left = shown(all, ignored).length;
-          const pending = c.id === "no-cover" && props.coversPending;
+          const pending = props.pending.has(c.id);
           return (
             <li key={c.id}>
               <button
@@ -148,6 +156,8 @@ function DuplicatesLink(props: { tracks: Track[]; ignored: Set<string>; onOpen: 
 
 function CheckList(props: {
   check: Check;
+  /** Said under the explanation: what the check is made against. */
+  note: string | null;
   issues: Issue[];
   ignored: Set<string>;
   onToggle: (issue: Issue) => Promise<void>;
@@ -167,6 +177,7 @@ function CheckList(props: {
       </button>
       <h2>{check.label}</h2>
       <p className="hint">{check.explain}</p>
+      {props.note && <p className="hint">{props.note}</p>}
       {issues.length > left.length && (
         <label className="settings-row">
           <input

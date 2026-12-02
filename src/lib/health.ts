@@ -1,8 +1,11 @@
 // The library's health (KAN-28): what is wrong in the collection, check by
 // check, from the same rows as the list, in memory. Each check is a pure
 // function; nothing here reads a file or changes one. The rules are written
-// down in docs/sante.md, for Ongaku to follow (ONG-59).
+// down in docs/sante.md, for Ongaku to follow (ONG-59). The checks that need
+// what the index keeps beyond the rows are in healthDetails.ts (KAN-47).
 import { missingTracks, type Album } from "./albums";
+import { probableGroups } from "./duplicates";
+import { isLossless, isLossy } from "./search";
 import { collator, type Track } from "./tracks";
 
 export type CheckId =
@@ -23,6 +26,18 @@ export type CheckId =
   | "genre-numeric"
   | "genre-spellings"
   | "no-cover"
+  // KAN-47: the checks that need more than the list's rows.
+  | "cover-mixed"
+  | "extension-mismatch"
+  | "only-id3v1"
+  | "tags-disagree"
+  | "broken-text"
+  | "track-total"
+  | "lossy-copy"
+  | "cover-small"
+  | "cover-heavy"
+  | "cover-shape"
+  | "misnamed"
   | "low-bitrate"
   | "no-year"
   | "no-genre"
@@ -139,16 +154,64 @@ export const CHECKS: Check[] = [
     explain: "Ni image dans les tags, ni cover.jpg ou folder.jpg dans le dossier.",
   },
   {
+    id: "cover-mixed",
+    label: "Pochettes différentes dans un album",
+    severity: "fix",
+    explain: "Les pistes d'un même album n'ont pas la même image dans leurs tags.",
+  },
+  {
+    id: "extension-mismatch",
+    label: "Extension trompeuse",
+    severity: "fix",
+    explain:
+      "Le contenu n'est pas ce que dit l'extension (un FLAC nommé .mp3) : certains lecteurs refusent le fichier.",
+  },
+  {
+    id: "only-id3v1",
+    label: "Tags ID3v1 seulement",
+    severity: "fix",
+    explain:
+      "Le plus vieux bloc de tags d'un MP3 : 30 caractères par champ, pas de pochette, des accents incertains.",
+  },
+  {
+    id: "tags-disagree",
+    label: "Blocs de tags qui se contredisent",
+    severity: "fix",
+    explain:
+      "Plusieurs blocs de tags (ID3v2 et ID3v1, APE…) ne donnent pas le même titre, artiste, album, année ou numéro : selon le lecteur, le morceau ne s'affiche pas pareil.",
+  },
+  {
+    id: "broken-text",
+    label: "Caractères cassés",
+    severity: "fix",
+    explain:
+      "Un texte lu avec le mauvais encodage : « Ã© » au lieu de « é », ou des caractères remplacés par « � ».",
+  },
+  {
     id: "album-formats",
     label: "Formats mélangés dans un album",
     severity: "look",
     explain: "FLAC et MP3 dans le même album : parfois voulu, souvent un reste.",
   },
   {
+    id: "track-total",
+    label: "Total de pistes différent",
+    severity: "look",
+    explain:
+      "L'album annonce un nombre de pistes (12) qui n'est pas celui des fichiers présents (10) : un album gardé en partie, ou un tag faux.",
+  },
+  {
     id: "low-bitrate",
     label: "Débit bas",
     severity: "look",
     explain: "MP3 ou AAC sous 128 kb/s, Ogg Vorbis sous 112, Opus sous 64 : le son en souffre.",
+  },
+  {
+    id: "lossy-copy",
+    label: "Version avec perte en trop",
+    severity: "look",
+    explain:
+      "Le même morceau existe aussi sans perte (FLAC, ALAC…) : la version avec perte est peut-être en trop.",
   },
   {
     id: "no-year",
@@ -167,6 +230,32 @@ export const CHECKS: Check[] = [
     label: "Genres très rares",
     severity: "look",
     explain: "Un genre porté par un ou deux morceaux seulement : à regrouper avec un autre ?",
+  },
+  {
+    id: "cover-small",
+    label: "Pochettes trop petites",
+    severity: "look",
+    explain: "Moins de 300 px de côté : floues en grand.",
+  },
+  {
+    id: "cover-heavy",
+    label: "Pochettes trop lourdes",
+    severity: "look",
+    explain:
+      "Plus de 1 Mo, répété dans les tags de chaque piste : l'album pèse plus lourd, et certains autoradios ou téléphones peinent.",
+  },
+  {
+    id: "cover-shape",
+    label: "Pochettes non carrées",
+    severity: "look",
+    explain: "Plus large que haute, ou l'inverse : elle sera coupée ou bordée de noir.",
+  },
+  {
+    id: "misnamed",
+    label: "Noms qui ne suivent pas le modèle",
+    severity: "look",
+    explain:
+      "Le fichier n'est pas là où le met le modèle du dernier rangement : « Ranger le fichier… » le déplacerait.",
   },
 ];
 
@@ -219,7 +308,7 @@ function folderOf(path: string): string {
 }
 
 /** Each value with how often it comes, the most frequent first. */
-function tally<T extends string | number>(values: T[]): [T, number][] {
+export function tally<T extends string | number>(values: T[]): [T, number][] {
   const counts = new Map<T, number>();
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1] || collator.compare(String(a[0]), String(b[0])));
@@ -247,14 +336,14 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
   else map.set(key, [value]);
 }
 
-function add(health: Health, issue: Issue) {
+export function add(health: Health, issue: Issue) {
   const list = health.get(issue.check);
   if (list) list.push(issue);
   else health.set(issue.check, [issue]);
 }
 
 /** One issue about one track. */
-function trackIssue(check: CheckId, track: Track, detail: string): Issue {
+export function trackIssue(check: CheckId, track: Track, detail: string): Issue {
   return {
     check,
     key: `track:${String(track.id)}`,
@@ -302,7 +391,7 @@ function trackChecks(tracks: Track[], health: Health) {
 }
 
 /** « disque 2 : » when the album has several. */
-function discPrefix(album: Album, disc: number): string {
+export function discPrefix(album: Album, disc: number): string {
   return album.discs > 1 ? `disque ${String(disc)} : ` : "";
 }
 
@@ -581,10 +670,121 @@ function genreChecks(genres: ByValue, health: Health) {
 }
 
 /** Every check that needs nothing but the tracks and their albums. */
+/** The characters Windows-1252 puts in bytes 0x80 to 0x9F. */
+const CP1252: Partial<Record<string, number>> = {
+  "€": 0x80,
+  "‚": 0x82,
+  ƒ: 0x83,
+  "„": 0x84,
+  "…": 0x85,
+  "†": 0x86,
+  "‡": 0x87,
+  ˆ: 0x88,
+  "‰": 0x89,
+  Š: 0x8a,
+  "‹": 0x8b,
+  Œ: 0x8c,
+  Ž: 0x8e,
+  "‘": 0x91,
+  "’": 0x92,
+  "“": 0x93,
+  "”": 0x94,
+  "•": 0x95,
+  "–": 0x96,
+  "—": 0x97,
+  "˜": 0x98,
+  "™": 0x99,
+  š: 0x9a,
+  "›": 0x9b,
+  œ: 0x9c,
+  ž: 0x9e,
+  Ÿ: 0x9f,
+};
+
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * What UTF-8 read as Windows-1252 always holds: a lead byte (« Â » to « ô »)
+ * followed by a continuation byte (U+0080 to U+00BF, or a character
+ * Windows-1252 puts in 0x80 to 0x9F). Most texts lack it, and are not
+ * decoded at all: 50,000 tracks in a few ms instead of 700.
+ */
+const MAYBE_BROKEN = /[Â-ô][\u0080-¿ŒœŠšŸŽžƒˆ˜–—‘-‚“-„†-•…‰‹›€™]/;
+
+/**
+ * What a text read with the wrong encoding said: UTF-8 bytes taken for
+ * Windows-1252 (« Ã© » for « é », « â€™ » for « ’ »), read back. Null when
+ * the text is not that: some character has no Windows-1252 byte, or its
+ * bytes are no UTF-8 (« Café » stays « Café »).
+ */
+export function repairedText(text: string): string | null {
+  if (!MAYBE_BROKEN.test(text)) return null;
+  const bytes: number[] = [];
+  for (const char of text) {
+    // Past 0xFF, the half of a pair as well: no Windows-1252 byte.
+    const code = char.charCodeAt(0);
+    const byte = code < 0x100 ? code : CP1252[char];
+    if (byte === undefined) return null;
+    bytes.push(byte);
+  }
+  // Bytes past 0x7F that read as UTF-8 always shrink: never the same text.
+  try {
+    return utf8.decode(new Uint8Array(bytes));
+  } catch {
+    return null;
+  }
+}
+
+/** The fields of a track whose text may come out broken, with their names. */
+const TEXT_FIELDS: [string, (t: Track) => string | null][] = [
+  ["Titre", (t) => (t.untitled ? null : t.title)],
+  ["Artiste", (t) => t.artist],
+  ["Artiste de l'album", (t) => t.albumArtist],
+  ["Album", (t) => t.album],
+  ["Genre", (t) => t.genre],
+  ["Compositeur", (t) => t.composer],
+];
+
+/** Text read with the wrong encoding, or characters replaced (�). */
+function brokenTextChecks(tracks: Track[], health: Health) {
+  for (const t of tracks) {
+    if (t.status !== "present") continue;
+    const broken: string[] = [];
+    for (const [name, field] of TEXT_FIELDS) {
+      const text = field(t);
+      if (!text) continue;
+      const repaired = repairedText(text);
+      if (repaired !== null) broken.push(`${name} « ${text} » → « ${repaired} »`);
+      else if (text.includes("\uFFFD")) broken.push(`${name} « ${text} »`);
+    }
+    if (broken.length > 0) add(health, trackIssue("broken-text", t, broken.join(" ; ")));
+  }
+}
+
+/**
+ * A lossy track that has a lossless version too: the same song as the
+ * duplicates' probable ones (KAN-9), in FLAC, ALAC… The lossy one may go.
+ */
+function lossyCopyChecks(tracks: Track[], health: Health) {
+  for (const group of probableGroups(tracks, new Set())) {
+    const lossless = group.find(isLossless);
+    if (!lossless) continue;
+    for (const t of group.filter(isLossy)) {
+      add(health, {
+        ...trackIssue("lossy-copy", t, `Aussi en ${lossless.format} : ${lossless.path}`),
+        trackIds: [t.id, lossless.id],
+        faulty: [],
+      });
+    }
+  }
+}
+
 export function checkHealth(tracks: Track[], albums: Album[]): Health {
   const health: Health = new Map();
   const { artists, genres } = byValue(tracks);
   trackChecks(tracks, health);
+  brokenTextChecks(tracks, health);
+  lossyCopyChecks(tracks, health);
   numberingChecks(albums, health);
   folderChecks(tracks, health);
   spellingChecks("artist-spellings", artists, health, "artist");

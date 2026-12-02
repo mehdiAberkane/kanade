@@ -7,6 +7,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { ONLY_ID3V1, type HealthDetails } from "../lib/healthDetails";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -257,6 +258,52 @@ describe("the Santé page", () => {
         "À corrigerAlbums sans pochette1",
       );
     });
+  });
+
+  it("asks the Rust side what the index keeps, and checks it once known (KAN-47)", async () => {
+    const tracks = [row({ title: "Vieux" }), row({ title: "Ailleurs" }), row()];
+    let answer: (details: HealthDetails) => void = () => undefined;
+    backend(tracks, {
+      health_details: () =>
+        new Promise<HealthDetails>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const app = await openHealth();
+    const old = await line(app, "Tags ID3v1 seulement");
+    expect(old.textContent).toContain("…");
+    expect(old).toHaveProperty("disabled", true);
+    app.act(() => {
+      answer({
+        tracks: [[tracks[0][0], null, null, null, null, ONLY_ID3V1, null]],
+        template: "{titre}",
+        misnamed: [[tracks[1][0], "Ailleurs.flac"]],
+      });
+    });
+    await app.waitFor(async () => {
+      expect((await line(app, "Tags ID3v1 seulement")).textContent).toBe(
+        "À corrigerTags ID3v1 seulement1",
+      );
+    });
+    await app.user.click(await line(app, "Noms qui ne suivent pas le modèle"));
+    expect(app.screen.getByText("Modèle du dernier rangement : {titre}")).toBeTruthy();
+    expect(app.screen.getByText("Proposé : « Ailleurs.flac »")).toBeTruthy();
+  });
+
+  it("says why the checks of the index say nothing when the Rust side refuses", async () => {
+    backend([row()], { health_details: refuse({ code: "database", message: "fermée" }) });
+    const app = await openHealth();
+    expect((await app.screen.findByRole("alert")).textContent).toBe(
+      "Erreur de la base de Kanade : fermée",
+    );
+    // Not left waiting: nothing to say.
+    await app.waitFor(async () => {
+      expect((await line(app, "Pochettes trop lourdes")).textContent).toBe(
+        "À voirPochettes trop lourdes0",
+      );
+    });
+    await app.user.click(await line(app, "Noms qui ne suivent pas le modèle"));
+    expect(app.screen.getByText(/Aucun modèle choisi pour l'instant/)).toBeTruthy();
   });
 
   it("says when there is nothing to check, or when the Rust side refuses", async () => {
