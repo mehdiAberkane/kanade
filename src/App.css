@@ -3273,27 +3273,6 @@ fieldset.settings-section legend + * {
     "player player player";
 }
 
-/* A narrow window: the « En cours » column gives way to the page. */
-@media (width < 1100px) {
-  .app-library:has(> .now-column) {
-    grid-template-columns: var(--side-width) minmax(0, 1fr);
-    grid-template-areas:
-      "top top"
-      "side center"
-      "player player";
-  }
-
-  .app-library > .now-column {
-    display: none;
-  }
-}
-
-@media (width < 760px) {
-  :root[data-layout="library"] {
-    --side-width: 220px;
-  }
-}
-
 .app-library > .topbar {
   grid-area: top;
 }
@@ -3848,6 +3827,34 @@ fieldset.settings-section legend + * {
   height: 2.4rem;
   background: var(--text);
   color: var(--panel);
+}
+
+/* A narrow window: the « En cours » column gives way to the page, except
+   for the lyrics, which it shows narrower. After the column's own rules,
+   and more precise: left in the grid without its place, it would break it. */
+@media (width < 1100px) {
+  :root[data-layout="library"] {
+    --side-width: 240px;
+    --now-width: 280px;
+  }
+
+  .app-library:has(> .now-column:not(.now-column-lyrics)) {
+    grid-template-columns: var(--side-width) minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "side center"
+      "player player";
+  }
+
+  .app-library > .now-column:not(.now-column-lyrics) {
+    display: none;
+  }
+}
+
+@media (width < 760px) {
+  :root[data-layout="library"] {
+    --side-width: 200px;
+  }
 }
 
 /* Over a background image or the neon: the panels let it through. */

@@ -261,8 +261,11 @@ describe("the médiathèque", () => {
     expect(app.within(next).getAllByRole("listitem")).toHaveLength(3);
 
     // The lyrics open there, not over the page.
+    expect(column.className).toBe("now-column");
     await app.user.click(inColumn.getByRole("button", { name: "Afficher les paroles" }));
     expect(inColumn.getByRole("dialog", { name: "Paroles" })).toBeTruthy();
+    // Marked: a narrow window keeps it for them (App.css).
+    expect(column.className).toBe("now-column now-column-lyrics");
 
     // Hidden: the lyrics close with it, and it stays hidden.
     await app.user.click(inColumn.getByRole("button", { name: "Masquer la colonne En cours" }));

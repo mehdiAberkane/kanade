@@ -43,7 +43,11 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
   if (!lyrics?.target && !(open && current)) return null;
 
   return (
-    <aside className="now-column" aria-label="En cours">
+    // Its lyrics keep it on screen in a narrow window too (App.css).
+    <aside
+      className={`now-column${lyrics?.target ? " now-column-lyrics" : ""}`}
+      aria-label="En cours"
+    >
       {/* Nothing playing, the lyrics of a track have their own title. */}
       {current && (
         <>
