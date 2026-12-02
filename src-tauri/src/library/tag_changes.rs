@@ -82,15 +82,25 @@ impl LibraryService {
         edit: &TagEdit,
         progress: impl FnMut(TagProgress),
     ) -> Result<TagReport, LibraryError> {
-        let _running = self.files().start(Work::Tags)?;
         let mut seen = std::collections::HashSet::new();
         let files: Vec<(TrackId, &TagEdit)> = ids
             .iter()
             .filter(|id| seen.insert(**id))
             .map(|id| (*id, edit))
             .collect();
+        self.write_each(&files, progress)
+    }
+
+    /// Writes each file's own change (the ratings, the tags found online),
+    /// one change of tags, undone as the others.
+    pub(super) fn write_each<C: Change>(
+        &self,
+        files: &[(TrackId, C)],
+        progress: impl FnMut(TagProgress),
+    ) -> Result<TagReport, LibraryError> {
+        let _running = self.files().start(Work::Tags)?;
         let change = self.index().start_tag_change(store::now_ms())?;
-        let report = self.each_file(&files, progress, |index, id, written| {
+        let report = self.each_file(files, progress, |index, id, written| {
             index.record_tag_edit(change, id, written)
         });
         self.index().end_tag_change(change)?;
@@ -106,19 +116,13 @@ impl LibraryService {
         ids: Option<&[TrackId]>,
         progress: impl FnMut(TagProgress),
     ) -> Result<TagReport, LibraryError> {
-        let _running = self.files().start(Work::Tags)?;
         let files: Vec<(TrackId, Stars)> = self
             .index()
             .ratings(ids)?
             .into_iter()
             .map(|(id, stars)| (id, Stars(stars)))
             .collect();
-        let change = self.index().start_tag_change(store::now_ms())?;
-        let report = self.each_file(&files, progress, |index, id, written| {
-            index.record_tag_edit(change, id, written)
-        });
-        self.index().end_tag_change(change)?;
-        report
+        self.write_each(&files, progress)
     }
 
     /// Undoes the last change not undone yet: each file gets back the values

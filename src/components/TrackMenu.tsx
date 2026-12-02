@@ -297,6 +297,18 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
                 : "Modifier les tags…"}
             </button>
           )}
+          {tagging && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                tagging.lookup(tracks);
+                onClose();
+              }}
+            >
+              Chercher les tags en ligne…
+            </button>
+          )}
           {tagging && tracks.some((t) => t.rating > 0) && (
             <button
               type="button"

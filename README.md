@@ -85,7 +85,11 @@ bibliothèque par son identifiant, et un test le vérifie pour chaque commande. 
 touche qu'aux fichiers de tes bibliothèques, et à ceux que tu enregistres toi-même
 (exports). Les tags et les pochettes sont écrits sur une copie, vérifiée avant de
 remplacer l'original. Kanade ne se connecte à rien, sauf aux Releases GitHub pour les
-mises à jour.
+mises à jour, et à MusicBrainz (musicbrainz.org) quand tu cherches les tags d'un album en
+ligne. Cette recherche est désactivée tant que tu ne l'actives pas (Réglages › Recherche
+en ligne) : elle envoie le titre de l'album et son artiste, en HTTPS, à ce seul site, une
+question par seconde au plus, et rien n'est écrit avant que tu choisisses l'édition et
+les champs.
 
 ## Mises à jour
 

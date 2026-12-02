@@ -10,6 +10,7 @@ mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
 pub mod library;
+pub mod online;
 mod player;
 pub mod store;
 mod summary;
@@ -133,6 +134,9 @@ pub fn run() {
             ));
             app.manage(commands::StagedCover::default());
             app.manage(commands::StagedBackup::default());
+            // MusicBrainz, asked only when the user searches tags online (KAN-30).
+            app.manage(online::Web::default());
+            app.manage(commands::StagedLookup::default());
             app.manage(commands::SendFolder::default());
             // The covers of tracks gone or changed, off the main thread.
             let handle = app.handle().clone();
@@ -192,6 +196,9 @@ pub fn run() {
             commands::tags_undo,
             commands::tags_cancel,
             commands::tags_last_change,
+            commands::musicbrainz_search,
+            commands::musicbrainz_preview,
+            commands::musicbrainz_write,
             commands::tidy_state,
             commands::tidy_preview,
             commands::tidy_apply,

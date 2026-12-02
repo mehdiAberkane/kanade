@@ -165,8 +165,13 @@ export function createMockTags(
       if (fieldError(field, value) !== null) return refuse({ code: "invalid_tag", field });
     }
     const rows = [...new Set(ids)].map(rowById).filter((row) => row !== undefined);
+    return writeEach(rows.map((row) => ({ row, values })));
+  }
+
+  /** Writes each row's own values (the tags found online, KAN-30): one change. */
+  async function writeEach(files: { row: TrackRow; values: TagValues }[]): Promise<TagReport> {
     const change: Change = { id: nextChange++, doneMs: Date.now(), edits: [], undone: false };
-    const report = await run(rows, (row, report) => {
+    const report = await run(files, ({ row, values }, report) => {
       const refusal = refusalOf(row);
       if (refusal) {
         report.refused.push({ ...refusal, id: row[0], name: fileName(row[4]) });
@@ -251,6 +256,7 @@ export function createMockTags(
   }
 
   return {
+    writeEach,
     /** Answers a tag command, or NOT_MINE. */
     handle(cmd: string, args?: InvokeArgs): unknown {
       const given = (args ?? {}) as { ids?: unknown[]; fields?: TagValues };

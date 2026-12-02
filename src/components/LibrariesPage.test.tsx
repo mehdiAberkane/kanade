@@ -481,6 +481,7 @@ describe("Settings › Bibliothèques", () => {
           ignoreArticles: true,
           checkUpdates: true,
           groupFeaturing: true,
+          onlineLookup: false,
         },
       },
     });
@@ -504,6 +505,7 @@ describe("Settings › Bibliothèques", () => {
           ignoreArticles: false,
           checkUpdates: true,
           groupFeaturing: true,
+          onlineLookup: false,
         },
       },
     });

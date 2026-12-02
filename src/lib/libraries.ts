@@ -116,8 +116,41 @@ export type LibraryError =
   | { code: "no_send_folder" }
   | { code: "send_into_library"; name: string }
   | { code: "loudness_busy" }
+  | { code: "online_off" }
+  | { code: "online"; error: NetError }
+  | { code: "nothing_to_search" }
+  | { code: "unknown_edition" }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
+
+/** Why MusicBrainz gave nothing back (online.rs, KAN-30). */
+type NetError =
+  | { kind: "offline" }
+  | { kind: "timed_out" }
+  | { kind: "too_big" }
+  | { kind: "not_allowed" }
+  | { kind: "status"; code: number }
+  | { kind: "bad_response" };
+
+/** What went wrong with MusicBrainz, in words. */
+function netErrorText(error: NetError): string {
+  switch (error.kind) {
+    case "offline":
+      return "MusicBrainz ne répond pas : vérifie la connexion à Internet, puis réessaie.";
+    case "timed_out":
+      return "MusicBrainz a mis trop de temps à répondre : réessaie dans un moment.";
+    case "too_big":
+      return "La réponse de MusicBrainz était trop grande : Kanade l'a laissée de côté.";
+    case "not_allowed":
+      return "MusicBrainz a renvoyé vers une autre adresse : Kanade ne l'a pas suivie.";
+    case "status":
+      return error.code === 503
+        ? "MusicBrainz est très demandé en ce moment : réessaie dans un moment."
+        : `MusicBrainz a répondu par une erreur (${String(error.code)}).`;
+    case "bad_response":
+      return "Kanade n'a pas compris la réponse de MusicBrainz.";
+  }
+}
 
 export interface ScanErrors {
   errors: { path: string; message: string }[];
@@ -139,6 +172,8 @@ export interface Settings {
   checkUpdates: boolean;
   /** « A feat. B » filed under A, with B as a guest. */
   groupFeaturing: boolean;
+  /** Search tags on MusicBrainz when asked (KAN-30): off until turned on. */
+  onlineLookup: boolean;
 }
 
 /** The events the Rust side sends (commands.rs). */
@@ -190,7 +225,7 @@ export interface ProgressEvent {
   progress: ScanProgress;
 }
 
-function isLibraryError(error: unknown): error is LibraryError {
+export function isLibraryError(error: unknown): error is LibraryError {
   return typeof error === "object" && error !== null && "code" in error;
 }
 
@@ -316,6 +351,14 @@ export function errorText(error: unknown): string {
       return "Le volume de morceaux est en cours d'analyse : attends la fin, ou arrête-la.";
     case "no_cover_change":
       return "Aucune modification des pochettes à annuler.";
+    case "online_off":
+      return "La recherche en ligne est désactivée : active-la dans Réglages › Recherche en ligne.";
+    case "online":
+      return netErrorText(error.error);
+    case "nothing_to_search":
+      return "Ces morceaux n'ont pas de titre d'album : Kanade ne sait pas quoi chercher.";
+    case "unknown_edition":
+      return "Cette édition n'est plus en mémoire : relance la recherche.";
     case "not_in_library":
       return `Ce dossier n'est pas dans la bibliothèque « ${error.name} » : choisis un de ses sous-dossiers.`;
     case "io":

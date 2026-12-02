@@ -102,6 +102,20 @@ describe("the fake writing of tags", () => {
     await expect(call("tags_undo")).rejects.toEqual({ code: "nothing_to_undo" });
   });
 
+  it("writes each row its own values, as one change (KAN-30)", async () => {
+    const rows = [row(1, "So What"), row(2, "Blue in Green")];
+    const { tags, call } = await setup(rows);
+    const report = await tags.writeEach([
+      { row: rows[0], values: { title: "So What (Take 3)", year: "" } },
+      { row: rows[1], values: { track: "2" } },
+    ]);
+    expect(report).toMatchObject({ written: 2, unchanged: 0 });
+    expect([rows[0][5], rows[0][11], rows[1][9]]).toEqual(["So What (Take 3)", null, 2]);
+    expect(tags.handle("tags_last_change")).toMatchObject({ id: 1, files: 2 });
+    expect((await call("tags_undo")).written).toBe(2);
+    expect([rows[0][5], rows[0][11], rows[1][9]]).toEqual(["So What", 1959, 1]);
+  });
+
   it("refuses what the Rust side refuses", async () => {
     const rows = [
       row(1, "Cloud", { library: 2 }),

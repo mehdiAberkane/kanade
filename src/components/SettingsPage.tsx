@@ -5,6 +5,7 @@ import { BackupSettings } from "./BackupSettings";
 import { LevelingSettings } from "./LevelingSettings";
 import { LibrarySettings } from "./LibrarySettings";
 import { MarksSettings } from "./MarksSettings";
+import { OnlineSettings } from "./OnlineSettings";
 import { PlayerSettings } from "./PlayerSettings";
 
 interface Props {
@@ -36,6 +37,8 @@ export function SettingsPage({ version, onInstall }: Props) {
       <LevelingSettings />
 
       <MarksSettings />
+
+      <OnlineSettings settings={settings} save={save} />
 
       <BackupSettings />
 

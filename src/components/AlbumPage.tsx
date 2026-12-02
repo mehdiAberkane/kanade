@@ -140,6 +140,17 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
                 Analyser le volume…
               </button>
             )}
+            {tagging && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  tagging.lookup(album.tracks.map((t) => t.track));
+                }}
+              >
+                Chercher les tags en ligne…
+              </button>
+            )}
             {tagging && album.tracks.some((t) => t.track.rating > 0) && (
               <button
                 type="button"

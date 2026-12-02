@@ -81,6 +81,13 @@ encoding_rs = "0.8.44"
 # window.rs), as in Todoom. MIT or Apache-2.0; it brings only crates already
 # here (bitflags, thiserror). 2.5.0: the last one for Tauri 2.12.
 tauri-plugin-window-state = "2.5.0"
+# MusicBrainz, asked only when the user searches tags online (KAN-30,
+# online.rs, library/musicbrainz.rs): reqwest, rustls (ring) and tokio are
+# already in the tree through the updater, with these features: no new
+# crate. The certificates are Windows' own (rustls-platform-verifier).
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring"] }
+tokio = { version = "1.54.1", default-features = false, features = ["time"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
