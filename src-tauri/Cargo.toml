@@ -49,6 +49,11 @@ notify = "8.2.0"
 # 27/11/2026). Neither puts unsafe code in Kanade.
 windows-registry = "0.100.0"
 file_icon_provider = "1.0.2"
+# Kanade's taskbar pins given the icon of its exe, which an update does not
+# remove (KAN-68, pins.rs): Windows' shell link (IShellLink, IPersistFile) in
+# safe Rust, its unsafe code kept in the crate. MIT, without dependencies
+# (chosen on 03/12/2026).
+winsafe = { version = "0.0.29", features = ["shell"] }
 # The built-in player (KAN-8, audio/): the sound decoded by Symphonia (MPL-2.0)
 # and sent to Windows by cpal (WASAPI), both through rodio (MIT or
 # Apache-2.0). Symphonia does not decode Opus, APE, WavPack nor Musepack:
