@@ -23,6 +23,7 @@ use crate::audio::{
     Engine, Leveling, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
 };
 use crate::background;
+use crate::handed;
 use crate::library::album_covers::{self, AlbumPictures};
 use crate::library::backup::{self, Backup, Preview, Saved, Sections};
 use crate::library::cover_changes::{CoverChange, ExtractReport};
@@ -254,8 +255,6 @@ impl Background {
 const LIBRARIES_CHANGED: &str = "libraries-changed";
 /// Where a running scan stands, a few times a second.
 const SCAN_PROGRESS: &str = "library-scan-progress";
-/// What became of the folders dropped on the window.
-const LIBRARY_DROPPED: &str = "library-dropped";
 /// What a watch update changed in a library (KAN-27).
 const LIBRARY_UPDATED: &str = "library-updated";
 /// Where a change of tags stands (KAN-7), a few times a second.
@@ -282,7 +281,7 @@ const TRACK_HEARD: &str = "track-heard";
 pub struct Libraries(pub Option<Arc<LibraryService>>);
 
 impl Libraries {
-    fn get(&self) -> Result<&LibraryService, LibraryError> {
+    pub(crate) fn get(&self) -> Result<&LibraryService, LibraryError> {
         self.0.as_deref().ok_or_else(|| LibraryError::Database {
             message: "the database is not open".to_owned(),
         })
@@ -293,7 +292,7 @@ impl Libraries {
 pub struct Audio(pub Option<Playback<Speakers, Arc<LibraryService>>>);
 
 impl Audio {
-    fn get(&self) -> Result<&Playback<Speakers, Arc<LibraryService>>, LibraryError> {
+    pub(crate) fn get(&self) -> Result<&Playback<Speakers, Arc<LibraryService>>, LibraryError> {
         self.0.as_ref().ok_or_else(|| LibraryError::Database {
             message: "the database is not open".to_owned(),
         })
@@ -570,7 +569,7 @@ fn env_var(name: &str) -> Option<String> {
 }
 
 /// Where a player runs: this Windows' registry and programs (KAN-45).
-fn windows_players(playlists: &Path) -> Environment<'_, WindowsRegistry, System> {
+pub(crate) fn windows_players(playlists: &Path) -> Environment<'_, WindowsRegistry, System> {
     Environment {
         finder: Finder {
             registry: &WindowsRegistry,
@@ -1172,7 +1171,8 @@ fn drop_cover(staged: &StagedCover, path: &Path) -> Option<LibraryError> {
     }
 }
 
-fn dropped(libraries: &Libraries, paths: &[PathBuf]) -> DropReport {
+/// Folders dropped on the window, made libraries as the picker's are.
+pub(crate) fn dropped(libraries: &Libraries, paths: &[PathBuf]) -> DropReport {
     match libraries.get() {
         Ok(service) => service.add_dropped(paths),
         Err(error) => DropReport::refused(paths, &error),
@@ -2399,29 +2399,28 @@ pub fn album_view_set(
     libraries.get()?.save_album_view(view)
 }
 
-/// Folders dropped on the window become libraries, checked as the
-/// picker's are; the interface is told which were added or refused.
+/// Files and folders dropped on the window (KAN-74): kept, and the
+/// interface, which knows where they fell, says what becomes of them
+/// (handed.rs). An image is a cover for the cover window (KAN-33).
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event else {
         return;
     };
     let app = window.app_handle().clone();
     let paths = paths.clone();
-    // Off the event loop: reaching the folders may take a moment.
+    // Off the event loop: reaching the files may take a moment.
     tauri::async_runtime::spawn_blocking(move || {
-        // Images: a cover for the cover window, not libraries (KAN-33).
         if all_images(&paths) {
             let error = drop_cover(&app.state::<StagedCover>(), &paths[0]);
             let _ = app.emit(COVER_DROPPED, CoverDropped { error });
             return;
         }
-        let report = dropped(&app.state::<Libraries>(), &paths);
-        let _ = app.emit(LIBRARY_DROPPED, report);
+        handed::dropped(&app, paths);
     });
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::path::Path;
 
@@ -2854,7 +2853,7 @@ mod tests {
         assert!(exclude_folder(&Libraries(None), &Answer(None), library.id).is_err());
     }
 
-    fn libraries(dir: &Path) -> Libraries {
+    pub(crate) fn libraries(dir: &Path) -> Libraries {
         let data = dir.join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         Libraries(Some(Arc::new(LibraryService::new(
@@ -3276,7 +3275,7 @@ mod tests {
     }
 
     /// The built-in player's events, not heard: a test reads its state.
-    struct Quiet;
+    pub(crate) struct Quiet;
 
     impl PlayerEvents for Quiet {
         fn state(&self, _: &PlayerState) {}
@@ -3285,7 +3284,7 @@ mod tests {
 
     /// A library of the fixtures, and a built-in player whose output is
     /// silent: nothing comes out of the PC.
-    fn with_player(
+    pub(crate) fn with_player(
         dir: &Path,
         events: impl PlayerEvents,
     ) -> (Libraries, Audio, Vec<(TrackId, String)>) {
@@ -4505,7 +4504,7 @@ mod tests {
     }
 
     /// Runs a command as the interface does, through Tauri's IPC.
-    fn invoke(
+    pub(crate) fn invoke(
         webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
         cmd: &str,
         args: serde_json::Value,
@@ -4568,11 +4567,12 @@ mod tests {
                 library_include_folder,
                 library_set_excluded_extensions,
                 track_exclude_folder,
+                handed::handed_libraries,
             ])
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
         let (told, heard) = mpsc::channel();
-        for name in [LIBRARIES_CHANGED, SCAN_PROGRESS, LIBRARY_DROPPED] {
+        for name in [LIBRARIES_CHANGED, SCAN_PROGRESS, handed::FILES_DROPPED] {
             let told = told.clone();
             app.listen_any(name, move |event| {
                 let _ = told.send((name, event.payload().to_owned()));
@@ -4588,6 +4588,7 @@ mod tests {
         )))));
         app.manage(Playlists(dir.path().join("playlists")));
         app.manage(Audio(None));
+        app.manage(handed::Handed::default());
         // Never the user's own pins.
         app.manage(Pins(Some(dir.path().join("pins"))));
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -4595,7 +4596,9 @@ mod tests {
             .unwrap();
         let wait_idle = || app.state::<Libraries>().get().unwrap().wait_idle();
 
-        // A file dragged over the window adds nothing; a folder dropped does.
+        // A file dragged over the window adds nothing; a folder dropped is
+        // kept, and becomes a library once the window says it fell there
+        // (KAN-74).
         on_window_event(&webview.as_ref().window(), &WindowEvent::Focused(true));
         on_window_event(
             &webview.as_ref().window(),
@@ -4606,11 +4609,18 @@ mod tests {
         );
         let dropped = loop {
             let (name, payload) = heard.recv_timeout(Duration::from_secs(10)).unwrap();
-            if name == LIBRARY_DROPPED {
+            if name == handed::FILES_DROPPED {
                 break payload;
             }
         };
-        assert!(dropped.contains("\"name\":\"Musique\""), "{dropped}");
+        let batch: serde_json::Value = serde_json::from_str(&dropped).unwrap();
+        let report = invoke(
+            &webview,
+            "handed_libraries",
+            serde_json::json!({ "batch": batch["batch"] }),
+        )
+        .unwrap();
+        assert_eq!(report["added"][0]["name"], "Musique", "{report}");
         wait_idle();
 
         let list = invoke(&webview, "libraries_list", serde_json::json!({})).unwrap();

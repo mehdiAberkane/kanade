@@ -1,0 +1,393 @@
+//! Files Windows hands to Kanade (KAN-74), and what becomes of them:
+//!
+//! - dropped on the window: kept here, named by a batch. The interface,
+//!   which knows where they fell, says what to do: play them (the player's
+//!   bar), add them to a playlist (the playlist open), or make their
+//!   folders libraries (anywhere else, as before);
+//! - opened from the Explorer (Kanade's « Ouvrir », « Ouvrir avec »): the
+//!   paths of the command line, at launch or from a second launch, which
+//!   the single instance hands over (lib.rs). The built-in player plays
+//!   them at once, instead of its queue.
+//!
+//! The paths come from Windows only. The interface never sends one: a
+//! batch, and what to do with it (KAN-23).
+
+// Tauri hands a command its arguments by value, State included.
+#![allow(clippy::needless_pass_by_value)]
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+
+use crate::audio::Skip;
+use crate::commands::{self, Audio, Libraries, Playlists};
+use crate::library::passing::Passing;
+use crate::library::playback::PlayerChoice;
+use crate::library::{DropReport, LibraryError, TrackId};
+use crate::player::launch::Launcher;
+use crate::player::registry::Registry;
+use crate::player::{Environment, Outcome, TrackFile};
+
+/// Files dropped on the window: `Dropped`, for the interface to say what
+/// becomes of them.
+pub const FILES_DROPPED: &str = "files-dropped";
+/// Files opened from the Explorer, played: `Opened`.
+pub const FILES_OPENED: &str = "files-opened";
+
+/// Batches kept: the interface answers a drop at once; a few more for a
+/// notice still on screen, whose button opens the files elsewhere.
+const KEPT: usize = 8;
+
+/// Files opened less than this after the last ones join them in the queue
+/// instead of replacing it: the Explorer starts one Kanade per file of a
+/// selection opened at once.
+const TOGETHER: Duration = Duration::from_secs(2);
+
+/// The files Windows handed to Kanade lately.
+#[derive(Default)]
+pub struct Handed {
+    batches: Mutex<Batches>,
+    /// Held while files opened are played: one opening at a time, so that
+    /// those of a selection all reach the queue.
+    turn: Mutex<()>,
+}
+
+#[derive(Default)]
+struct Batches {
+    last: u32,
+    kept: VecDeque<(u32, Vec<PathBuf>)>,
+    /// Whether the window asked for the files opened at launch: from then
+    /// on, it hears them as events.
+    asked: bool,
+    /// Files opened before the window asked (at launch).
+    unseen: Option<Opened>,
+    /// When files opened were last played.
+    opened_at: Option<Instant>,
+}
+
+impl Handed {
+    fn lock(&self) -> MutexGuard<'_, Batches> {
+        self.batches.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The turn of an opening; the others wait for it.
+    fn turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether files opened now go with the last ones.
+    fn together(&self, now: Instant) -> bool {
+        self.lock()
+            .opened_at
+            .is_some_and(|at| now.saturating_duration_since(at) < TOGETHER)
+    }
+
+    fn played_at(&self, now: Instant) {
+        self.lock().opened_at = Some(now);
+    }
+
+    /// Keeps `paths`; the batch that names them.
+    pub fn put(&self, paths: Vec<PathBuf>) -> u32 {
+        let mut batches = self.lock();
+        batches.last = batches.last.wrapping_add(1);
+        let batch = batches.last;
+        if batches.kept.len() == KEPT {
+            batches.kept.pop_front();
+        }
+        batches.kept.push_back((batch, paths));
+        batch
+    }
+
+    fn paths(&self, batch: u32) -> Result<Vec<PathBuf>, LibraryError> {
+        self.lock()
+            .kept
+            .iter()
+            .find(|(kept, _)| *kept == batch)
+            .map(|(_, paths)| paths.clone())
+            .ok_or(LibraryError::NotHanded)
+    }
+
+    /// Files opened and played: kept for the window when it has not asked
+    /// yet (at launch), added to those kept when they went together; given
+    /// back when the window is to be told now.
+    fn opened(&self, opened: Opened) -> Option<Opened> {
+        let mut batches = self.lock();
+        if batches.asked {
+            return Some(opened);
+        }
+        batches.unseen = Some(match batches.unseen.take() {
+            Some(kept) if opened.played.added => kept.with(opened),
+            _ => opened,
+        });
+        None
+    }
+
+    /// What the window has not heard of the files opened at launch.
+    fn unseen(&self) -> Option<Opened> {
+        let mut batches = self.lock();
+        batches.asked = true;
+        batches.unseen.take()
+    }
+}
+
+/// Files dropped on the window, kept by `put`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Dropped {
+    pub batch: u32,
+}
+
+/// What playing handed files did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Played {
+    /// Tracks the built-in player plays now, instead of its queue.
+    pub played: usize,
+    /// Of them, files out of every library: played in passing.
+    pub passing: usize,
+    /// Audio files in a format the built-in player does not read (Opus,
+    /// APE, WMA…), left out: Windows' own player can open them.
+    pub unread: usize,
+    /// The first of them, by its title, for the window to name.
+    pub first_unread: Option<String>,
+    /// What is neither an audio file nor a folder, or no longer there.
+    pub ignored: usize,
+    /// Added at the end of the queue, after files opened just before (a
+    /// selection the Explorer opens one file at a time), not instead of it.
+    pub added: bool,
+}
+
+impl Played {
+    fn add(&mut self, other: &Self) {
+        self.played += other.played;
+        self.passing += other.passing;
+        self.unread += other.unread;
+        if self.first_unread.is_none() {
+            self.first_unread.clone_from(&other.first_unread);
+        }
+        self.ignored += other.ignored;
+    }
+}
+
+/// Files opened from the Explorer, and what playing them did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Opened {
+    pub batch: u32,
+    #[serde(flatten)]
+    pub played: Played,
+}
+
+impl Opened {
+    /// These files and the ones opened with them: what the window had not
+    /// heard yet, said once. The batch is the one whose files Windows'
+    /// player can open, if any.
+    fn with(mut self, more: Self) -> Self {
+        if self.played.unread == 0 {
+            self.batch = more.batch;
+        }
+        self.played.add(&more.played);
+        self
+    }
+}
+
+/// The tracks of handed files, for a playlist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandedTracks {
+    /// The tracks of the index, in order.
+    pub ids: Vec<TrackId>,
+    /// Audio files out of every library: a playlist cannot hold them.
+    pub outside: usize,
+    pub ignored: usize,
+}
+
+/// The files of a command line, as Windows gives them with « Ouvrir »: the
+/// program first, then the paths; one relative to `cwd` (typed in a
+/// terminal) made whole. What does not exist is left.
+pub fn files_of<S: AsRef<std::ffi::OsStr>>(args: &[S], cwd: &Path) -> Vec<PathBuf> {
+    args.iter()
+        .skip(1)
+        .map(|arg| cwd.join(arg.as_ref()))
+        .filter(|path| path.exists())
+        .collect()
+}
+
+/// Plays `paths` instead of the player's queue, or after it when `added`:
+/// tracks of the index, or read in passing; those of a format the player
+/// does not read left out.
+fn play(
+    libraries: &Libraries,
+    audio: &Audio,
+    paths: &[PathBuf],
+    added: bool,
+) -> Result<Played, LibraryError> {
+    let service = libraries.get()?;
+    let player = audio.get()?;
+    let found = service.find_handed(paths, true);
+    let mut played = Played {
+        ignored: found.ignored,
+        added,
+        ..Played::default()
+    };
+    let mut ids = Vec::new();
+    for (_, id) in found.tracks {
+        match service.playable(id)? {
+            Some(track) if track.skip == Some(Skip::Format) => {
+                played.unread += 1;
+                played.first_unread.get_or_insert(track.title);
+            }
+            Some(_) => {
+                played.passing += usize::from(Passing::is_passing(id));
+                ids.push(id);
+            }
+            None => played.ignored += 1,
+        }
+    }
+    played.played = ids.len();
+    if !ids.is_empty() {
+        player.with(|engine| {
+            if added {
+                engine.enqueue(&ids, false);
+            } else {
+                engine.play(ids, 0);
+            }
+        });
+    }
+    Ok(played)
+}
+
+/// The tracks of the index among `paths`, for a playlist.
+fn tracks(libraries: &Libraries, paths: &[PathBuf]) -> Result<HandedTracks, LibraryError> {
+    let found = libraries.get()?.find_handed(paths, false);
+    Ok(HandedTracks {
+        ids: found.ids(),
+        outside: found.outside,
+        ignored: found.ignored,
+    })
+}
+
+/// The files of `paths` the built-in player does not read, opened by
+/// Windows' own player for their format.
+fn open_unread(
+    libraries: &Libraries,
+    env: &Environment<'_, impl Registry, impl Launcher>,
+    paths: &[PathBuf],
+) -> Result<Outcome, LibraryError> {
+    let service = libraries.get()?;
+    let mut files = Vec::new();
+    for (path, id) in service.find_handed(paths, true).tracks {
+        if service
+            .playable(id)?
+            .is_some_and(|track| track.skip == Some(Skip::Format))
+        {
+            files.push(TrackFile::of(path.to_string_lossy().into_owned()));
+        }
+    }
+    // The user asked for these files: one kept online comes down.
+    env.play(&PlayerChoice::Default, &files, false, true)
+}
+
+/// Files dropped on the window: kept, and the window told.
+pub fn dropped<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
+    let batch = app.state::<Handed>().put(paths);
+    let _ = app.emit(FILES_DROPPED, Dropped { batch });
+}
+
+/// Files opened from the Explorer: played, and the window told once it
+/// listens. Those opened with others just before join them in the queue.
+pub fn opened<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    let handed = app.state::<Handed>();
+    let batch = handed.put(paths.clone());
+    let _turn = handed.turn();
+    let added = handed.together(Instant::now());
+    // Without a database, there is no player: the window already says why.
+    let Ok(played) = play(
+        &app.state::<Libraries>(),
+        &app.state::<Audio>(),
+        &paths,
+        added,
+    ) else {
+        return;
+    };
+    handed.played_at(Instant::now());
+    if let Some(opened) = handed.opened(Opened { batch, played }) {
+        let _ = app.emit(FILES_OPENED, opened);
+    }
+}
+
+/// A second launch of Kanade, with its command line: its files go to this
+/// one, whose window comes to the front.
+pub fn second_launch<R: Runtime>(app: &AppHandle<R>, args: &[String], cwd: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let paths = files_of(args, Path::new(cwd));
+    let app = app.clone();
+    // Off the main thread: reading the files may take a moment.
+    std::thread::spawn(move || opened(&app, paths));
+}
+
+/// Plays a batch instead of the player's queue (dropped on its bar).
+#[tauri::command(async)]
+pub fn handed_play(
+    batch: u32,
+    handed: State<'_, Handed>,
+    libraries: State<'_, Libraries>,
+    audio: State<'_, Audio>,
+) -> Result<Played, LibraryError> {
+    play(&libraries, &audio, &handed.paths(batch)?, false)
+}
+
+/// The tracks of a batch, for a playlist (dropped on one open).
+#[tauri::command(async)]
+pub fn handed_tracks(
+    batch: u32,
+    handed: State<'_, Handed>,
+    libraries: State<'_, Libraries>,
+) -> Result<HandedTracks, LibraryError> {
+    tracks(&libraries, &handed.paths(batch)?)
+}
+
+/// The folders of a batch made libraries (dropped anywhere else).
+#[tauri::command(async)]
+pub fn handed_libraries(
+    batch: u32,
+    handed: State<'_, Handed>,
+    libraries: State<'_, Libraries>,
+) -> Result<DropReport, LibraryError> {
+    Ok(commands::dropped(&libraries, &handed.paths(batch)?))
+}
+
+/// The files of a batch the built-in player does not read, opened by
+/// Windows' own player.
+#[tauri::command(async)]
+pub fn handed_open_windows(
+    batch: u32,
+    handed: State<'_, Handed>,
+    libraries: State<'_, Libraries>,
+    playlists: State<'_, Playlists>,
+) -> Result<Outcome, LibraryError> {
+    open_unread(
+        &libraries,
+        &commands::windows_players(&playlists.0),
+        &handed.paths(batch)?,
+    )
+}
+
+/// The files opened at launch, before the window listened; from now on,
+/// it hears them as `files-opened`.
+#[tauri::command]
+pub fn handed_unseen(handed: State<'_, Handed>) -> Option<Opened> {
+    handed.unseen()
+}
+
+#[cfg(test)]
+mod tests;

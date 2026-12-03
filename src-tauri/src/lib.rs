@@ -9,6 +9,7 @@ mod command_rules;
 mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
+mod handed;
 pub mod library;
 mod media;
 pub mod online;
@@ -96,7 +97,12 @@ pub fn run() {
     // Under the Edge WebDriver, its options for WebView2 (e2e.rs).
     #[cfg(feature = "e2e")]
     let context = e2e::with_webdriver_options(context);
-    let builder = tauri::Builder::default();
+    // One Kanade at a time, the first plugin: a second launch (a file opened
+    // from the Explorer, KAN-74) hands its files to the one running.
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            handed::second_launch(app, &args, &cwd);
+        }));
     // In-app updates from GitHub Releases: tauri.conf.json, plugins.updater.
     // Not in the end-to-end test build (e2e.rs).
     #[cfg(not(feature = "e2e"))]
@@ -150,6 +156,15 @@ pub fn run() {
                 let _ = pins::repair(folder.clone());
             }
             app.manage(commands::Pins(pins));
+            // Files opened from the Explorer (KAN-74): played once read, off
+            // the main thread; the window hears it when it asks.
+            app.manage(handed::Handed::default());
+            let args: Vec<_> = std::env::args_os().collect();
+            let opened = handed::files_of(&args, &std::env::current_dir().unwrap_or_default());
+            if !opened.is_empty() {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || handed::opened(&handle, opened));
+            }
             // The covers of tracks gone or changed, off the main thread.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -266,6 +281,11 @@ pub fn run() {
             commands::background_set,
             commands::background_clear,
             window::window_mica,
+            handed::handed_play,
+            handed::handed_tracks,
+            handed::handed_libraries,
+            handed::handed_open_windows,
+            handed::handed_unseen,
         ])
         .run(context)
         .expect("error while running tauri application");

@@ -98,7 +98,11 @@ tokio = { version = "1.54.1", default-features = false, features = ["time"] }
 # window's handle given to Windows) stays in the crate. On Windows it needs
 # only windows 0.62, already here; its default feature is for Linux (D-Bus).
 souvlaki = { version = "0.9.3", default-features = false }
-
+# One Kanade at a time (KAN-74, handed.rs): a file opened from the Explorer
+# while Kanade runs goes to the window already open. MIT or Apache-2.0; on
+# Windows it brings windows-sys (its unsafe code stays in the crate); zbus
+# is for Linux only. 2.5.5 asks Tauri 2.12, as here.
+tauri-plugin-single-instance = "2.5.5"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
