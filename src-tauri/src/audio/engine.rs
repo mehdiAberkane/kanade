@@ -36,6 +36,22 @@ pub trait Output: Send {
     type Sink: Sink;
     /// A new sink on the output.
     fn sink(&mut self) -> Result<Self::Sink, AudioError>;
+    /// What became of the output the sinks play on since the last call
+    /// (KAN-55); once it changed, the next sink opens Windows' output anew.
+    fn changed(&mut self) -> Change;
+}
+
+/// What became of the output while a track was loaded (KAN-55).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// Nothing: it plays on.
+    Same,
+    /// Windows moved its output to another device, the one played on still
+    /// there (headphones plugged in): the sound follows.
+    Moved,
+    /// The device played on went (headphones unplugged, Bluetooth cut): the
+    /// player pauses.
+    Gone,
 }
 
 /// A queue of decoded tracks that plays on the output; dropped, it stops at
@@ -121,6 +137,8 @@ pub enum Notice {
     NoOutput {
         message: String,
     },
+    /// The output played on went (KAN-55): the player paused.
+    OutputGone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -308,6 +326,9 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     /// Plays on from where it is; the current track loaded if it is not.
     pub fn resume(&mut self) {
+        if self.notice == Some(Notice::OutputGone) {
+            self.notice = None;
+        }
         if self.loaded.is_empty() {
             let at = self.start_at;
             self.start_current(at);
@@ -422,10 +443,12 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// before the end of the current one, and the queue moved on when it
     /// ends. True when the track changed (or the player stopped).
     pub fn tick(&mut self) -> bool {
-        let Some(sink) = &self.sink else {
+        let Some(queued) = self.sink.as_ref().map(Sink::len) else {
             return false;
         };
-        let queued = sink.len();
+        if self.follow_output() {
+            return true;
+        }
         if self.loaded.len() > queued {
             // The current track ended: the one added after it plays, or nothing.
             let ended = self.loaded.len() - queued;
@@ -612,10 +635,39 @@ impl<O: Output, L: Library> Engine<O, L> {
         }
     }
 
+    /// Windows' output changed under the track loaded (KAN-55): playing, it
+    /// follows a new output where it is; it pauses when the one it played on
+    /// went. True when it did either.
+    fn follow_output(&mut self) -> bool {
+        match self.output.changed() {
+            Change::Same => false,
+            Change::Moved if self.playing => {
+                self.reload();
+                true
+            }
+            change => {
+                if change == Change::Gone && self.playing {
+                    self.notice = Some(Notice::OutputGone);
+                }
+                // Unloaded where it is: « Lecture » opens Windows' output then.
+                self.start_at = self.position();
+                self.unload();
+                self.playing = false;
+                true
+            }
+        }
+    }
+
     fn drop_preloaded(&mut self) {
         if self.loaded.len() < 2 {
             return;
         }
+        self.reload();
+    }
+
+    /// The current track loaded again where it is, playing or paused as it
+    /// was, with the gain it had.
+    fn reload(&mut self) {
         let at = self.position();
         let playing = self.playing;
         self.kept_album = self

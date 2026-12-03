@@ -23,11 +23,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use rodio::cpal::{
+    self,
+    traits::{DeviceTrait, HostTrait},
+};
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
 
-pub use engine::{AudioError, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip};
+pub use engine::{
+    AudioError, Change, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip,
+};
 pub use gain::{Level, Leveling};
 pub use queue::Repeat;
 
@@ -48,14 +54,23 @@ pub fn reads(format: &str) -> bool {
     READ.contains(&format)
 }
 
-/// Windows' default output, opened at the first track played, and again
-/// after Windows reported it lost (its device unplugged).
+/// Windows' default output, opened at the first track played. When Windows
+/// says it changed (KAN-55), the sound is held at once, and the engine asks
+/// what became of it: the device played on went, or Windows moved to another.
 #[derive(Default)]
 pub struct Speakers {
-    device: Option<MixerDeviceSink>,
-    lost: Arc<AtomicBool>,
+    device: Option<Opened>,
     /// For the tests of the commands: the tracks are queued, never played.
     silent: bool,
+}
+
+/// The output opened, and what Windows said of it since.
+struct Opened {
+    sink: MixerDeviceSink,
+    /// The device it plays on: whether it is still there once lost.
+    id: Option<cpal::DeviceId>,
+    lost: Arc<AtomicBool>,
+    at: Instant,
 }
 
 impl Speakers {
@@ -75,6 +90,62 @@ fn no_output(error: impl std::fmt::Display) -> AudioError {
     }
 }
 
+/// cpal's error on the output's stream: `lost` is raised when the sound no
+/// longer reaches the device it was opened on, after anything but a late
+/// buffer or a priority refused, after which the stream plays on.
+fn raise(lost: &AtomicBool, kind: cpal::ErrorKind) {
+    if !matches!(
+        kind,
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
+    ) {
+        lost.store(true, Ordering::SeqCst);
+    }
+}
+
+/// An output lost this soon after it was opened is not followed again: the
+/// player pauses rather than open it in a loop.
+const FOLLOW_AFTER: Duration = Duration::from_secs(2);
+
+/// What became of an output lost after `opened_for`: Windows moved to
+/// another while its device is still `there`, or its device went.
+fn change(there: bool, opened_for: Duration) -> Change {
+    if there && opened_for >= FOLLOW_AFTER {
+        Change::Moved
+    } else {
+        Change::Gone
+    }
+}
+
+/// Opens Windows' default output, and the flag its errors raise.
+fn open() -> Result<Opened, AudioError> {
+    let device = cpal::default_host()
+        .default_output_device()
+        .ok_or_else(|| no_output("no output device"))?;
+    // The device behind Windows' default now: it is followed no further.
+    let id = device.id().ok();
+    let lost = Arc::new(AtomicBool::new(false));
+    let raised = Arc::clone(&lost);
+    let mut sink = DeviceSinkBuilder::from_device(device)
+        .map_err(no_output)?
+        .with_error_callback(move |error: cpal::Error| raise(&raised, error.kind()))
+        .open_stream()
+        .map_err(no_output)?;
+    sink.log_on_drop(false);
+    Ok(Opened {
+        sink,
+        id,
+        lost,
+        at: Instant::now(),
+    })
+}
+
+/// Whether the device `id` is still one of Windows' outputs.
+fn still_there(id: &cpal::DeviceId) -> bool {
+    cpal::default_host()
+        .output_devices()
+        .is_ok_and(|mut devices| devices.any(|device| device.id().is_ok_and(|other| &other == id)))
+}
+
 impl Output for Speakers {
     type Sink = Speaker;
 
@@ -85,26 +156,74 @@ impl Output for Speakers {
             let lost = Arc::new(AtomicBool::new(true));
             return Ok(Speaker { player, lost });
         }
-        if self.lost.swap(false, Ordering::SeqCst) {
+        if self
+            .device
+            .as_ref()
+            .is_some_and(|opened| opened.lost.load(Ordering::SeqCst))
+        {
             self.device = None;
         }
-        let device = match &mut self.device {
-            Some(device) => device,
-            none => {
-                let lost = Arc::clone(&self.lost);
-                let mut device = DeviceSinkBuilder::from_default_device()
-                    .map_err(no_output)?
-                    .with_error_callback(move |_| lost.store(true, Ordering::SeqCst))
-                    .open_stream()
-                    .map_err(no_output)?;
-                device.log_on_drop(false);
-                none.insert(device)
-            }
+        let opened = match &mut self.device {
+            Some(opened) => opened,
+            none => none.insert(open()?),
         };
+        let (player, queue) = Player::new();
+        opened.sink.mixer().add(Held {
+            queue,
+            lost: Arc::clone(&opened.lost),
+        });
         Ok(Speaker {
-            player: Player::connect_new(device.mixer()),
-            lost: Arc::clone(&self.lost),
+            player,
+            lost: Arc::clone(&opened.lost),
         })
+    }
+
+    fn changed(&mut self) -> Change {
+        let Some(opened) = self
+            .device
+            .take_if(|opened| opened.lost.load(Ordering::SeqCst))
+        else {
+            return Change::Same;
+        };
+        let there = opened.id.as_ref().is_some_and(still_there);
+        change(there, opened.at.elapsed())
+    }
+}
+
+/// A sink's sound on its way to the device. Once the output is lost, it
+/// gives silence and takes nothing more: no note reaches another device
+/// before the player follows it or pauses, and the position does not move.
+struct Held {
+    queue: rodio::queue::SourcesQueueOutput,
+    lost: Arc<AtomicBool>,
+}
+
+impl Iterator for Held {
+    type Item = rodio::Sample;
+
+    fn next(&mut self) -> Option<rodio::Sample> {
+        if self.lost.load(Ordering::Relaxed) {
+            return Some(0.0);
+        }
+        self.queue.next()
+    }
+}
+
+impl Source for Held {
+    fn current_span_len(&self) -> Option<usize> {
+        self.queue.current_span_len()
+    }
+
+    fn channels(&self) -> rodio::ChannelCount {
+        self.queue.channels()
+    }
+
+    fn sample_rate(&self) -> rodio::SampleRate {
+        self.queue.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        None
     }
 }
 
@@ -184,6 +303,19 @@ pub trait PlayerEvents: Send + Sync + 'static {
     fn state(&self, state: &PlayerState);
     /// Where the track playing is, a few times a second while it plays.
     fn position(&self, position_ms: u64);
+}
+
+/// Both hear the player: the window, and Windows' media controls (KAN-55).
+impl<A: PlayerEvents, B: PlayerEvents> PlayerEvents for (A, B) {
+    fn state(&self, state: &PlayerState) {
+        self.0.state(state);
+        self.1.state(state);
+    }
+
+    fn position(&self, position_ms: u64) {
+        self.0.position(position_ms);
+        self.1.position(position_ms);
+    }
 }
 
 /// The engine, shared by the commands and the thread that moves it on.

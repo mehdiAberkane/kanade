@@ -78,22 +78,32 @@ pub struct CoverSource {
 /// The cover of a track as a JPEG, from the cache or made now; empty when
 /// it has none. The picture in its tags comes first, then its folder's.
 pub fn cover(source: &CoverSource, size: CoverSize, cache: &Path) -> Vec<u8> {
+    find(source, size, cache).map_or_else(Vec::new, |(_, bytes)| bytes)
+}
+
+/// Where the cover of a track is kept in the cache, made now if it is not:
+/// Windows' media controls read a file (KAN-55). None when it has none, or
+/// the cache cannot be written.
+pub fn cover_file(source: &CoverSource, size: CoverSize, cache: &Path) -> Option<PathBuf> {
+    let (name, _) = find(source, size, cache)?;
+    Some(cache.join(name)).filter(|file| file.is_file())
+}
+
+/// The cover of a track: its name in the cache, and its bytes.
+fn find(source: &CoverSource, size: CoverSize, cache: &Path) -> Option<(String, Vec<u8>)> {
     let path = Path::new(&source.path);
     if source.has_cover && source.present {
         // Named after the file's version: a new cover means a new date.
         let name = format!("t{}-{}-{}.jpg", source.id, source.modified_ms, size.name());
         if let Some(found) = cached(cache, &name, size, || embedded(path)) {
-            return found;
+            return Some((name, found));
         }
     }
-    if let Some(image) = folder_image(path) {
-        // Shared by every track of the folder.
-        let name = format!("f{:016x}-{}.jpg", image.key, size.name());
-        if let Some(found) = cached(cache, &name, size, || read_bounded(&image.path)) {
-            return found;
-        }
-    }
-    Vec::new()
+    let image = folder_image(path)?;
+    // Shared by every track of the folder.
+    let name = format!("f{:016x}-{}.jpg", image.key, size.name());
+    let found = cached(cache, &name, size, || read_bounded(&image.path))?;
+    Some((name, found))
 }
 
 /// The thumbnail `name` from the cache, or made from `original` and kept.

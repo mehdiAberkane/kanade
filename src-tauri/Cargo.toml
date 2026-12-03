@@ -88,6 +88,11 @@ tauri-plugin-window-state = "2.5.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring"] }
 tokio = { version = "1.54.1", default-features = false, features = ["time"] }
+# Windows' media controls (KAN-55, media.rs): the media keys and the flyout
+# with the track playing, through Windows' SMTC. MIT; its unsafe code (the
+# window's handle given to Windows) stays in the crate. On Windows it needs
+# only windows 0.62, already here; its default feature is for Linux (D-Bus).
+souvlaki = { version = "0.9.3", default-features = false }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

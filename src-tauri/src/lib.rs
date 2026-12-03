@@ -10,6 +10,7 @@ mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
 pub mod library;
+mod media;
 pub mod online;
 mod player;
 pub mod store;
@@ -118,15 +119,18 @@ pub fn run() {
                 data.as_ref().ok().map(|data| data.join("background.jpg")),
             ));
             app.manage(status);
-            // The built-in player, as it was left (KAN-8).
+            let covers = cache.join("cache").join("covers");
+            // The built-in player, as it was left (KAN-8), and Windows' media
+            // keys and flyout (KAN-55).
             app.manage(commands::Audio(libraries.0.as_ref().map(|service| {
-                let seed = u64::try_from(store::now_ms()).unwrap_or(1);
-                let engine =
-                    audio::Engine::new(audio::Speakers::default(), Arc::clone(service), seed);
-                audio::Playback::start(engine, TauriEvents(app.handle().clone()), audio::TICK)
+                commands::start_player(
+                    app.handle(),
+                    service,
+                    audio::Speakers::default(),
+                    &cache.join("cache"),
+                )
             })));
             app.manage(libraries);
-            let covers = cache.join("cache").join("covers");
             app.manage(Covers(covers.clone()));
             app.manage(commands::Playlists(cache.join("cache").join("playlists")));
             app.manage(commands::CoverJournal(

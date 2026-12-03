@@ -35,6 +35,7 @@ describe("the built-in player's texts", () => {
     expect(noticeText({ kind: "no_output", message: "no device" })).toBe(
       "Aucune sortie audio : no device",
     );
+    expect(noticeText({ kind: "output_gone" })).toBe("Sortie audio débranchée : lecture en pause.");
   });
 
   it("says the gain a track plays with (KAN-63)", () => {

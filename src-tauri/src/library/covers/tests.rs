@@ -79,6 +79,11 @@ fn the_cover_in_the_tags_comes_first_and_is_kept_in_the_cache() {
     );
     let kept = cache.join(format!("t7-{}-small.jpg", source.modified_ms));
     assert_eq!(fs::read(&kept).unwrap(), small);
+    // Windows' media controls get the file kept (KAN-55).
+    assert_eq!(
+        cover_file(&source, CoverSize::Small, &cache).as_deref(),
+        Some(kept.as_path())
+    );
 
     // Asked again: from the cache, even with the file gone.
     fs::remove_file(&track).unwrap();
@@ -111,6 +116,14 @@ fn without_a_cover_in_the_tags_the_folder_image_is_used_whatever_its_case() {
         names[0].starts_with('f') && names[0].ends_with("-small.jpg"),
         "{names:?}"
     );
+    assert_eq!(
+        cover_file(&source, CoverSize::Small, &cache),
+        Some(cache.join(&names[0]))
+    );
+    // A cache that cannot be written (a file where its folder would be):
+    // the bytes, but no file to give.
+    assert!(!cover(&source, CoverSize::Large, &track).is_empty());
+    assert_eq!(cover_file(&source, CoverSize::Large, &track), None);
 
     // cover comes before folder, front and albumart.
     fs::write(dir.path().join("front.png"), png(80, 80)).unwrap();
@@ -158,6 +171,10 @@ fn no_cover_anywhere_gives_nothing() {
     huge.set_len(MAX_IMAGE_BYTES + 1).unwrap();
     drop(huge);
     assert!(cover(&source(1, &track, false), CoverSize::Small, &cache).is_empty());
+    assert_eq!(
+        cover_file(&source(1, &track, false), CoverSize::Small, &cache),
+        None
+    );
     // A folder that cannot be listed.
     let nowhere = CoverSource {
         id: 2,
