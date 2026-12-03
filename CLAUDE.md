@@ -887,6 +887,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sur un écran débranché depuis) revient au centre de l'écran principal, à sa taille
     de départ (`FIRST_SIZE`, celle de `tauri.conf.json`) si elle n'y tient plus
     (`keep_in_view`, au lancement). Une fenêtre agrandie est laissée à Windows.
+- Épingle de la barre des tâches (KAN-68, `src-tauri/src/pins.rs`), comme Todoom
+  (TOD-126) :
+  - Le raccourci du menu Démarrer de l'installeur MSI de Tauri prend son icône dans
+    `C:\Windows\Installer\{ProductCode}\ProductIcon`. Une épingle en est la copie.
+  - Chaque version est un nouveau produit, et la mise à jour efface le dossier de
+    l'ancien : l'épingle devenait blanche.
+  - Kanade donne à ses épingles l'icône de son exe, qui ne bouge pas : au lancement
+    (sur un fil à part), et avant l'installation d'une mise à jour
+    (`backup_before_update`, attendu).
+  - Seul un raccourci qui ouvre cet exe avec l'icône d'un autre fichier change ; ceux
+    des autres apps sont seulement lus. Le raccourci garde le reste, dont
+    l'identifiant d'app (`System.AppUserModel.ID`) qui range la fenêtre sous l'épingle.
+  - COM par la crate winsafe (MIT, sans dépendance) : son code `unsafe` reste dans la
+    crate. Elle n'a pas `SHChangeNotify` : l'Explorateur n'est pas prévenu, et une
+    épingle déjà blanche n'est redessinée qu'à son prochain rafraîchissement.
+  - Le dossier des épingles est l'état `Pins` : les tests de commandes lui donnent un
+    dossier temporaire, jamais les vraies épingles.
 - Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant
