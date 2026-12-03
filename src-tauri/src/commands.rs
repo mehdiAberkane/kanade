@@ -4181,6 +4181,7 @@ mod tests {
             country: None,
             status: None,
             formats: vec![],
+            covers: 0,
             discs: vec![Disc {
                 number: 2,
                 tracks: vec![EditionTrack {

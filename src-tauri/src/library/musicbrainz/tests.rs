@@ -293,6 +293,7 @@ fn the_year_is_the_start_of_the_date() {
             status: None,
             formats: vec![],
             discs: vec![],
+            covers: 0,
         }
         .year()
     };
@@ -301,4 +302,28 @@ fn the_year_is_the_start_of_the_date() {
     for odd in [None, Some("20"), Some("0999"), Some("abcd-01")] {
         assert_eq!(year(odd), None, "{odd:?}");
     }
+}
+
+#[test]
+fn the_images_of_cover_art_archive_are_counted_unless_hidden() {
+    let covers = |art: serde_json::Value| {
+        let mut release = sample::release(1, "Album", "The Band", &[SIDE]);
+        release["cover-art-archive"] = art;
+        serde_json::from_value::<Release>(release)
+            .unwrap()
+            .edition(&mbid(100))
+            .unwrap()
+            .covers
+    };
+    assert_eq!(
+        covers(json!({ "artwork": true, "count": 3, "darkened": false })),
+        3
+    );
+    assert_eq!(covers(json!({ "artwork": false, "count": 0 })), 0);
+    assert_eq!(
+        covers(json!({ "artwork": true, "count": 3, "darkened": true })),
+        0,
+        "hidden at a rights holder's request"
+    );
+    assert_eq!(covers(json!(null)), 0, "not said: none");
 }

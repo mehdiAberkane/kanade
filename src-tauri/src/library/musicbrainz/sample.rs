@@ -53,7 +53,8 @@ pub fn release(id: u32, title: &str, artist: &str, discs: &[&[(&str, u64)]]) -> 
         "date": "1969-09-26",
         "country": "GB",
         "artist-credit": credit(artist, 1),
-        "media": media
+        "media": media,
+        "cover-art-archive": { "artwork": true, "count": 2, "front": true, "back": true, "darkened": false }
     })
 }
 

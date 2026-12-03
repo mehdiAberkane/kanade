@@ -59,6 +59,7 @@ fn edition(id: u32, discs: Vec<Vec<EditionTrack>>) -> Edition {
         country: Some("GB".into()),
         status: Some("Official".into()),
         formats: vec!["CD".into()],
+        covers: 0,
         discs: discs
             .into_iter()
             .zip(1..)
@@ -570,5 +571,35 @@ fn the_fields_left_out_stay_as_they_are() {
             ..TagReport::default()
         }),
         "written already"
+    );
+}
+
+#[test]
+fn a_search_of_covers_keeps_the_editions_cover_art_archive_has_images_of() {
+    let s = setup();
+    let mut bare = sample::release(2, "Kind of Blue", "Miles Davis", &[&TRACKS[..4]]);
+    bare["cover-art-archive"] = serde_json::json!({ "artwork": false, "count": 0 });
+    let web = FakeWeb::default()
+        .answer("query=", &sample::search(&[(1, 100), (2, 100)]))
+        .answer(
+            "release-group=",
+            &sample::browse(vec![
+                bare,
+                sample::release(1, "Kind of Blue", "Miles Davis", &[&TRACKS]),
+            ]),
+        );
+    let search =
+        |web: &FakeWeb| tauri::async_runtime::block_on(s.service.search_covers(web, &s.ids()));
+    assert_eq!(search(&web), Err(LibraryError::OnlineOff));
+    assert!(web.asked().is_empty());
+    s.turn_on();
+    let found = search(&web).unwrap();
+    assert_eq!(
+        found
+            .iter()
+            .map(|e| (e.id.clone(), e.covers))
+            .collect::<Vec<_>>(),
+        [(mbid(1), 2)],
+        "the edition without images is left"
     );
 }

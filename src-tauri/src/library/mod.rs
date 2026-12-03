@@ -7,6 +7,7 @@ pub mod appearance;
 pub mod backup;
 pub mod cover_changes;
 pub mod cover_write;
+pub mod coverart;
 pub mod covers;
 pub mod duplicates;
 pub mod exclusions;

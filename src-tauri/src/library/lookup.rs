@@ -64,6 +64,8 @@ pub struct EditionSummary {
     pub length_gap_ms: Option<u64>,
     /// The release the files already name.
     pub known: bool,
+    /// The images Cover Art Archive has of it (KAN-69).
+    pub covers: u32,
 }
 
 /// A file's fields, as Kanade read them or as an edition would write them.
@@ -210,6 +212,7 @@ fn summary(tracks: &[IndexedTrack], edition: &Edition, known: Option<&str>) -> E
         files: tracks.len(),
         length_gap_ms,
         known: known == Some(edition.id.as_str()),
+        covers: edition.covers,
     }
 }
 
@@ -366,9 +369,7 @@ impl LibraryService {
         fetch: &F,
         ids: &[TrackId],
     ) -> Result<(Lookup, Vec<EditionSummary>), LibraryError> {
-        if !self.settings()?.online_lookup {
-            return Err(LibraryError::OnlineOff);
-        }
+        self.online_allowed()?;
         let tracks = self.lookup_tracks(ids)?;
         let terms = terms(&tracks).ok_or(LibraryError::NothingToSearch)?;
         let editions = musicbrainz::editions(fetch, &terms)
@@ -380,6 +381,17 @@ impl LibraryService {
             editions,
         };
         Ok((lookup, summaries))
+    }
+
+    /// « Chercher en ligne… » of the cover window (KAN-69): the editions of
+    /// the album of `ids` that Cover Art Archive has images of, best first.
+    pub async fn search_covers<F: Fetch>(
+        &self,
+        fetch: &F,
+        ids: &[TrackId],
+    ) -> Result<Vec<EditionSummary>, LibraryError> {
+        let (_, editions) = self.search_online(fetch, ids).await?;
+        Ok(editions.into_iter().filter(|e| e.covers > 0).collect())
     }
 
     /// Each file of the search, as it is and as `release` would leave it.
