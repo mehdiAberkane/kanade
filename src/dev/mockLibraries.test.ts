@@ -214,7 +214,7 @@ describe("fake tracks", () => {
   it("marks the tracks known, a field left out kept, and lists them marked", async () => {
     setup();
     const [a, b] = await invoke<TrackRow[]>("tracks_list");
-    const listens = [b[31], b[32], b[33]];
+    const [plays, played, passed] = [b[31], b[32], b[33]];
     // Never played: no last play.
     const skips = a[33];
     expect(a[32]).toBeNull();
@@ -241,7 +241,7 @@ describe("fake tracks", () => {
       "Un morceau d'un autre PC",
     ]);
     // The second was played more on another PC: merged, the larger count wins.
-    expect(file[1].count).toBe(listens[0] + 25);
+    expect(file[1].count).toBe(plays + 25);
     const merged = await invoke("tracks_merge_counts", {
       counts: [
         { id: b[0], plays: file[1].count, playedMs: file[1].last, skips: 0 },
@@ -255,9 +255,9 @@ describe("fake tracks", () => {
     expect(merged).toBe(3);
     const b3 = (await invoke<TrackRow[]>("tracks_list"))[1];
     expect([b3[31], b3[32], b3[33]]).toEqual([
-      listens[0] + 25,
-      Math.max(listens[1] ?? 0, file[1].last),
-      listens[2],
+      plays + 25,
+      Math.max(played ?? 0, file[1].last),
+      passed,
     ]);
     const a3 = (await invoke<TrackRow[]>("tracks_list"))[0];
     expect([a3[31], a3[32], a3[33]]).toEqual([0, 5, skips + 1]);
