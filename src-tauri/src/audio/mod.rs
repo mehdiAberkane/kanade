@@ -10,10 +10,12 @@
 //! - `ahead`: each track decoded ahead on a thread of its own, so that the
 //!   sound card never waits for the disk (KAN-65);
 //! - `listening`: what counts as a listen, and a skip (KAN-48);
+//! - `fade`: a pause and a play that fade, instead of a jolt (KAN-76);
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
 pub mod engine;
+mod fade;
 pub mod gain;
 pub mod listening;
 pub mod queue;
@@ -32,6 +34,7 @@ use rodio::cpal::{
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
+use fade::{Fading, Switch};
 
 pub use engine::{
     AudioError, Change, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip,
@@ -155,9 +158,8 @@ impl Output for Speakers {
     fn sink(&mut self) -> Result<Speaker, AudioError> {
         if self.silent {
             // Seen as lost: a seek does not wait for an output that never plays.
-            let (player, _) = Player::new();
-            let lost = Arc::new(AtomicBool::new(true));
-            return Ok(Speaker { player, lost });
+            let (speaker, _) = Speaker::new(Arc::new(AtomicBool::new(true)));
+            return Ok(speaker);
         }
         if self
             .device
@@ -170,15 +172,9 @@ impl Output for Speakers {
             Some(opened) => opened,
             none => none.insert(open()?),
         };
-        let (player, queue) = Player::new();
-        opened.sink.mixer().add(Held {
-            queue,
-            lost: Arc::clone(&opened.lost),
-        });
-        Ok(Speaker {
-            player,
-            lost: Arc::clone(&opened.lost),
-        })
+        let (speaker, held) = Speaker::new(Arc::clone(&opened.lost));
+        opened.sink.mixer().add(held);
+        Ok(speaker)
     }
 
     fn changed(&mut self) -> Change {
@@ -193,11 +189,12 @@ impl Output for Speakers {
     }
 }
 
-/// A sink's sound on its way to the device. Once the output is lost, it
-/// gives silence and takes nothing more: no note reaches another device
-/// before the player follows it or pauses, and the position does not move.
+/// A sink's sound on its way to the device, faded at each pause and each
+/// play (KAN-76). Once the output is lost, it gives silence and takes
+/// nothing more: no note reaches another device before the player follows
+/// it or pauses, and the position does not move.
 struct Held {
-    queue: rodio::queue::SourcesQueueOutput,
+    sound: Fading<rodio::queue::SourcesQueueOutput>,
     lost: Arc<AtomicBool>,
 }
 
@@ -208,21 +205,21 @@ impl Iterator for Held {
         if self.lost.load(Ordering::Relaxed) {
             return Some(0.0);
         }
-        self.queue.next()
+        self.sound.next()
     }
 }
 
 impl Source for Held {
     fn current_span_len(&self) -> Option<usize> {
-        self.queue.current_span_len()
+        self.sound.current_span_len()
     }
 
     fn channels(&self) -> rodio::ChannelCount {
-        self.queue.channels()
+        self.sound.channels()
     }
 
     fn sample_rate(&self) -> rodio::SampleRate {
-        self.queue.sample_rate()
+        self.sound.sample_rate()
     }
 
     fn total_duration(&self) -> Option<Duration> {
@@ -235,15 +232,44 @@ impl Source for Held {
 pub struct Speaker {
     player: Player,
     lost: Arc<AtomicBool>,
+    /// What its sound on the output is asked: to play, or to fade and stop.
+    switch: Arc<Switch>,
 }
 
 impl Speaker {
+    /// A queue of tracks, paused, and its sound for the output, `lost` with
+    /// it.
+    fn new(lost: Arc<AtomicBool>) -> (Self, Held) {
+        let (player, queue) = Player::new();
+        // Paused until it plays: its silence is taken, and with it a seek
+        // asked before.
+        player.pause();
+        let switch = Arc::new(Switch::new());
+        let held = Held {
+            sound: Fading::new(queue, Arc::clone(&switch)),
+            lost: Arc::clone(&lost),
+        };
+        (
+            Self {
+                player,
+                lost,
+                switch,
+            },
+            held,
+        )
+    }
+
     /// A queue not connected to any output: the tests pull its sound.
     #[cfg(test)]
-    fn detached() -> (Self, rodio::queue::SourcesQueueOutput) {
-        let (player, output) = Player::new();
-        let lost = Arc::new(AtomicBool::new(false));
-        (Self { player, lost }, output)
+    fn detached() -> (Self, Held) {
+        Self::new(Arc::new(AtomicBool::new(false)))
+    }
+}
+
+impl Drop for Speaker {
+    /// A sound held at a pause is let go: rodio's player, dropped, ends it.
+    fn drop(&mut self) {
+        self.switch.let_go();
     }
 }
 
@@ -272,18 +298,29 @@ impl Sink for Speaker {
         Ok(())
     }
 
+    /// The sound plays, faded in when it had stopped (KAN-76).
     fn play(&self) {
         self.player.play();
+        self.switch.play();
     }
 
+    /// The sound fades out, then waits where it ended: rodio's player is
+    /// not paused, its sound is held on its way to the output.
     fn pause(&self) {
-        self.player.pause();
+        self.switch.pause();
     }
 
     fn seek(&self, to: Duration) -> Result<(), AudioError> {
         if self.lost.load(Ordering::SeqCst) {
             return Err(no_output("the output was lost"));
         }
+        if !self.switch.playing() {
+            // A held sound takes nothing, and a seek waits to be taken:
+            // rodio's player paused, its silence is taken instead.
+            self.player.pause();
+            self.switch.player_paused();
+        }
+        self.switch.seeked(to);
         self.player.try_seek(to).map_err(unreadable)
     }
 

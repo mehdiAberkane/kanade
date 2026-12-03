@@ -3,19 +3,47 @@ use std::sync::atomic::AtomicBool;
 use std::thread;
 
 use rodio::Source;
-use rodio::queue::SourcesQueueOutput;
 
 use super::engine::tests::{Fake, Shelf};
+use super::fade::FADE;
 use super::*;
 use crate::library::TrackId;
 use crate::library::track::tests::{FIXTURES, fixture};
 
-/// Pulls `ms` of sound from the queue, as the sound card would.
-fn pull(output: &mut SourcesQueueOutput, ms: u64) {
-    let per_ms = u64::from(output.sample_rate().get()) * u64::from(output.channels().get()) / 1000;
-    for _ in 0..per_ms * ms {
-        output.next();
+/// Samples in a millisecond of `output`'s sound.
+fn per_ms(output: &impl Source) -> u64 {
+    u64::from(output.sample_rate().get()) * u64::from(output.channels().get()) / 1000
+}
+
+/// Pulls `ms` of sound from the queue, as the sound card would: how loud it
+/// was, the sum of its samples' sizes.
+fn pull(output: &mut impl Source, ms: u64) -> f32 {
+    let mut heard = 0.0;
+    for _ in 0..per_ms(output) * ms {
+        heard += output.next().unwrap_or(0.0).abs();
     }
+    heard
+}
+
+/// Seeks `speaker` to `ms` while its sound is pulled, as the output would.
+/// The sound is pulled once the seek is asked only: on a busy machine its
+/// thread may start late, and the track would end before.
+fn seek_while_pulled(speaker: &Speaker, output: &mut impl Source, ms: u64) {
+    let asked = AtomicBool::new(false);
+    thread::scope(|s| {
+        let seeking = s.spawn(|| {
+            asked.store(true, Ordering::SeqCst);
+            speaker.seek(Duration::from_millis(ms))
+        });
+        while !seeking.is_finished() {
+            if asked.load(Ordering::SeqCst) {
+                pull(output, 5);
+            } else {
+                thread::yield_now();
+            }
+        }
+        seeking.join().unwrap().unwrap();
+    });
 }
 
 #[test]
@@ -48,30 +76,17 @@ fn a_speaker_plays_each_format_it_reads_one_after_the_other() {
     pull(&mut output, 300);
     let at = speaker.position();
     assert!(at >= Duration::from_millis(250), "{at:?}");
-    // Paused, the position stays (the pause is taken within 5 ms of sound).
+    // Paused, the position stays once the sound faded out (KAN-76).
     speaker.pause();
+    pull(&mut output, ms(FADE) + 10);
+    let faded = speaker.position();
     pull(&mut output, 200);
-    assert!(speaker.position() - at <= Duration::from_millis(10));
+    assert_eq!(speaker.position(), faded);
     speaker.play();
 
-    // A seek is taken by the output as it plays. The sound is pulled once
-    // the seek is asked only: on a busy machine its thread may start late,
-    // and the first track would end before, the seek landing in the next.
-    let asked = AtomicBool::new(false);
-    thread::scope(|s| {
-        let seeking = s.spawn(|| {
-            asked.store(true, Ordering::SeqCst);
-            speaker.seek(Duration::from_millis(700))
-        });
-        while !seeking.is_finished() {
-            if asked.load(Ordering::SeqCst) {
-                pull(&mut output, 5);
-            } else {
-                thread::yield_now();
-            }
-        }
-        seeking.join().unwrap().unwrap();
-    });
+    // A seek is taken by the output as it plays, and the first track would
+    // end before it if it waited, the seek landing in the next.
+    seek_while_pulled(&speaker, &mut output, 700);
     assert!(speaker.position() >= Duration::from_millis(700));
     // The first track ends: the next one plays, without a gap.
     pull(&mut output, 400);
@@ -87,10 +102,9 @@ fn a_speaker_plays_each_format_it_reads_one_after_the_other() {
 }
 
 /// How loud `b` is beside `a`, over the next `ms` of their sound.
-fn loudness_ratio(a: &mut SourcesQueueOutput, b: &mut SourcesQueueOutput, ms: u64) -> f32 {
-    let per_ms = u64::from(a.sample_rate().get()) * u64::from(a.channels().get()) / 1000;
+fn loudness_ratio(a: &mut impl Source, b: &mut impl Source, ms: u64) -> f32 {
     let (mut sum_a, mut sum_b) = (0.0, 0.0);
-    for _ in 0..per_ms * ms {
+    for _ in 0..per_ms(a) * ms {
         sum_a += a.next().unwrap_or(0.0).abs();
         sum_b += b.next().unwrap_or(0.0).abs();
     }
@@ -179,16 +193,8 @@ fn the_sound_is_held_once_the_output_is_lost() {
         .iter()
         .find(|(_, format)| *format == "WAV")
         .unwrap();
-    let (player, queue) = Player::new();
     let lost = Arc::new(AtomicBool::new(false));
-    let mut held = Held {
-        queue,
-        lost: Arc::clone(&lost),
-    };
-    let mut speaker = Speaker {
-        player,
-        lost: Arc::clone(&lost),
-    };
+    let (mut speaker, mut held) = Speaker::new(Arc::clone(&lost));
     speaker.append(&fixture(wav), &Level::new(1.0)).unwrap();
     speaker.play();
     let (channels, rate) = (held.channels(), held.sample_rate());
@@ -202,7 +208,77 @@ fn the_sound_is_held_once_the_output_is_lost() {
     lost.store(true, Ordering::SeqCst);
     assert!(held.by_ref().take(per_ms * 100).all(|sample| sample == 0.0));
     assert_eq!(speaker.position(), at);
-    assert_eq!(held.current_span_len(), held.queue.current_span_len());
+    assert_eq!(held.current_span_len(), held.sound.current_span_len());
+}
+
+/// The duration in whole milliseconds.
+fn ms(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap()
+}
+
+#[test]
+fn a_pause_fades_out_and_play_fades_in_where_it_stopped() {
+    let (wav, _) = FIXTURES
+        .iter()
+        .find(|(_, format)| *format == "WAV")
+        .unwrap();
+    let (mut speaker, mut held) = Speaker::detached();
+    // Two tracks: the second one is still queued when the first one ends.
+    for _ in 0..2 {
+        speaker.append(&fixture(wav), &Level::new(1.0)).unwrap();
+    }
+    speaker.play();
+    // From its start, at full volume at once.
+    let full = pull(&mut held, 50);
+    assert!(full > 0.0);
+    pull(&mut held, 50);
+
+    speaker.pause();
+    let start = pull(&mut held, 50);
+    pull(&mut held, ms(FADE) - 100);
+    let end = pull(&mut held, 50);
+    assert!(start > end * 4.0, "{start} then {end}");
+    assert!(end > 0.0);
+    // Faded out (a few more milliseconds: `pull` rounds a rate of 44.1 kHz
+    // down), then silence, the track waiting where the fade ended.
+    pull(&mut held, 10);
+    let at = speaker.position();
+    assert!(
+        at >= Duration::from_millis(100) + FADE - Duration::from_millis(10),
+        "{at:?}"
+    );
+    assert!(pull(&mut held, 300) == 0.0);
+    assert_eq!(speaker.position(), at);
+
+    // Played on: faded in, from there.
+    speaker.play();
+    let soft = pull(&mut held, 50);
+    pull(&mut held, ms(FADE) - 50);
+    let loud = pull(&mut held, 50);
+    assert!(soft > 0.0 && loud > soft * 4.0, "{soft} then {loud}");
+    let on = speaker.position();
+    assert!(
+        on - at >= FADE + Duration::from_millis(40),
+        "{at:?} then {on:?}"
+    );
+
+    // A seek while it is held goes through: rodio's player paused for it.
+    speaker.pause();
+    pull(&mut held, ms(FADE) + 10);
+    seek_while_pulled(&speaker, &mut held, 100);
+    assert!(speaker.position() >= Duration::from_millis(100));
+    assert!(pull(&mut held, 50) == 0.0);
+    speaker.play();
+    assert!(pull(&mut held, ms(FADE)) > 0.0);
+
+    // A speaker dropped while held: its sound ends, and leaves the output.
+    speaker.pause();
+    pull(&mut held, ms(FADE) + 10);
+    drop(speaker);
+    let most = usize::try_from(per_ms(&held) * 100).unwrap();
+    let left = held.by_ref().take(most).count();
+    assert!(left < most, "{left}");
+    assert_eq!(held.next(), None);
 }
 
 /// The events heard, for the tests to read.
