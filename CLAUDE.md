@@ -72,7 +72,8 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   les 8 s), et les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
   « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku), et
   MusicBrainz : `?online=offline` (injoignable) ou `?online=none` (aucune édition ; trois
-  sinon, dont une de deux disques et une pirate avec la moitié des pistes). Dans
+  sinon, dont une de deux disques et une pirate avec la moitié des pistes ; les deux
+  premières ont des images sur Cover Art Archive). Dans
   Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
   PC et celle d'une version plus récente, refusée. Ils se
   combinent
@@ -170,11 +171,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Politique de contenu (`tauri.conf.json`) : `script-src 'self'`, aucun accès réseau.
   - Une PR qui l'élargit dit pourquoi.
   - Le réseau passe par Rust (`online.rs`, KAN-30), jamais par `connect-src` : HTTPS
-    seulement, vers les seuls hôtes de `HOSTS` (musicbrainz.org), chaque redirection
-    vérifiée (3 au plus), réponse bornée (4 Mo), délais, une requête par seconde,
-    User-Agent de Kanade avec l'adresse du dépôt (jamais une adresse personnelle).
-  - Un nouvel hôte (pochettes en ligne, KAN-69) s'ajoute à `HOSTS`, et la PR dit
-    pourquoi. Rien ne part sans un geste de l'utilisateur et un réglage activé.
+    seulement, vers les seuls hôtes de `HOSTS` (musicbrainz.org, coverartarchive.org,
+    archive.org) et les serveurs de fichiers d'Internet Archive (`ARCHIVE_NODES` : un
+    seul nom de lettres et chiffres devant `us.archive.org` ou `ca.archive.org`), chaque
+    redirection vérifiée (3 au plus), réponse bornée (4 Mo), délais, une requête par
+    seconde vers MusicBrainz (`PACED`), User-Agent de Kanade avec l'adresse du dépôt
+    (jamais une adresse personnelle).
+  - Un nouvel hôte s'ajoute à `HOSTS`, et la PR dit pourquoi. Rien ne part sans un
+    geste de l'utilisateur et un réglage activé.
 - Une seule fenêtre, `main`, qui reçoit toutes les commandes. **Une deuxième fenêtre**
   (mini-lecteur…) oblige à faire deux choses :
   - déclarer les commandes dans `build.rs` (`AppManifest::commands`) ;
@@ -582,7 +586,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   album ou du menu d'un morceau.
   - La fenêtre montre chaque image des pistes une fois, avec le nombre de pistes qui la
     portent, et l'image du dossier. La nouvelle vient d'un fichier choisi, d'une image
-    déposée ou collée, ou d'une image de l'album (`CoverSource`).
+    déposée ou collée, d'une image de l'album, ou de Cover Art Archive (KAN-69, plus
+    bas) (`CoverSource`).
   - L'interface ne donne jamais de chemin : une image déposée est préparée côté Rust
     (`StagedCover`, évènement `cover-dropped`, la fenêtre ouverte la prend à la place de
     `DropZone`), une image collée arrive en octets bruts (`cover_stage`).
@@ -774,7 +779,29 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Écrit par le chemin sûr de KAN-7 (`write_each`, un `Change` par fichier) : les champs
     cochés de l'éditeur (pas le genre), avec les totaux, et toujours les six
     identifiants MusicBrainz (`Key::MusicBrainz*`). « Annuler la dernière
-    modification » les retire. Pochettes en ligne : KAN-69.
+    modification » les retire. Pochettes en ligne : KAN-69, ci-dessous.
+- Pochettes trouvées en ligne (KAN-69, `library/coverart.rs`, `src/lib/coverEdit.ts`,
+  `OnlineCovers.tsx`) : « Chercher en ligne… » de la fenêtre « Pochette… ».
+  - Même réglage que les tags (`online_lookup`), même refus tant qu'il est désactivé.
+  - Les éditions viennent de la recherche de KAN-30 (`search_covers`) : seules celles
+    dont MusicBrainz dit que Cover Art Archive a des images (`cover-art-archive` du
+    browse, sans celles masquées, `darkened`), comptées dans `EditionSummary::covers`.
+  - Cover Art Archive reçoit l'identifiant de l'édition (`/release/{id}`, 404 = aucune
+    image), puis ses fichiers viennent d'Internet Archive (redirections vers
+    `archive.org`, puis un serveur `*.us.archive.org`). Sa liste est une donnée : 40
+    images au plus, un identifiant fait de chiffres, une image mal écrite laissée seule.
+  - Kanade fait chaque adresse lui-même, jamais celle que la réponse donne : vignette de
+    250 px pour la liste, version de 1 200 px (500 si elle manque) pour la pochette ;
+    l'original peut dépasser 4 Mo.
+  - Tout reste côté Rust (`StagedCover`, partie `online`) : les éditions de la dernière
+    recherche, les images listées, l'image choisie et ses octets. L'interface désigne
+    une édition et une image par leurs identifiants ; `cover_set` avec
+    `CoverSource::Online` écrit l'image choisie, décodée puis réencodée
+    (`covers::prepare`), par le chemin de KAN-33 (progression, annulation).
+  - Commandes : `cover_online_search`, `cover_online_images`, `cover_online_pick`
+    (télécharge la grande version), `cover_online_view` (JPEG refait, 400 ou 900 px).
+  - L'interface demande 4 vignettes à la fois (`inTurn`) ; une réponse pour une autre
+    édition ou une autre image, arrivée trop tard, est ignorée.
 - Ranger les fichiers d'après leurs tags (KAN-29, `library/naming.rs`, `tidy.rs`,
   `tidy_changes.rs`, `tidy_journal.rs`, `src/lib/tidy.ts`, `TidyDialog.tsx`) : « Ranger
   le fichier… » du menu d'un morceau.

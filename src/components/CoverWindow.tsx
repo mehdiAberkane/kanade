@@ -22,6 +22,7 @@ import { count, errorText, formatNumber } from "../lib/libraries";
 import { refusalText, reportText, type TagProgress, type TagReport } from "../lib/tags";
 import type { Track } from "../lib/tracks";
 import { useTauriEvents } from "../lib/useLibraries";
+import { OnlineCovers } from "./OnlineCovers";
 
 interface Props {
   tracks: Track[];
@@ -42,7 +43,7 @@ type Run =
     }
   | { kind: "extract"; report: ExtractReport | null; error: string | null };
 
-const FOCUSABLE = ".cover-window button:not(:disabled)";
+const FOCUSABLE = ".cover-window button:not(:disabled), .cover-window select:not(:disabled)";
 
 /** One picture of the tracks, as a thumbnail the Rust side makes. */
 function PictureImage({
@@ -85,8 +86,9 @@ function PictureImage({
 /**
  * « Pochette… » (KAN-33): the album's cover in large, every picture of its
  * tracks and its folder's image; a new cover from a file, the clipboard or
- * an image dropped on the window, or from one of these pictures; the cover
- * written as cover.jpg; and the last change undone.
+ * an image dropped on the window, from one of these pictures, or found
+ * online (KAN-69, OnlineCovers); the cover written as cover.jpg; and the
+ * last change undone.
  */
 export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
@@ -95,6 +97,8 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
+  /** The panel of the covers found online, over the pictures. */
+  const [online, setOnline] = useState(false);
   const [last, setLast] = useState<CoverChange | null>(null);
   /** Read again after each change. */
   const [version, setVersion] = useState(0);
@@ -127,6 +131,8 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
       const undo = source === null;
       const kind = undo ? "undo" : "write";
       setSaid(null);
+      // Written: « Retour à la pochette » shows the tracks' pictures.
+      setOnline(false);
       setRun({ kind, progress: null, report: null, error: null });
       try {
         const report =
@@ -324,6 +330,17 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
         )}
       </>
     );
+  } else if (online) {
+    body = (
+      <OnlineCovers
+        ids={ids}
+        title={title}
+        onWrite={(source) => void write(source)}
+        onBack={() => {
+          setOnline(false);
+        }}
+      />
+    );
   } else {
     body = (
       <Pictures
@@ -336,6 +353,10 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
         last={last}
         onWrite={(source) => void write(source)}
         onPaste={() => void paste()}
+        onOnline={() => {
+          setSaid(null);
+          setOnline(true);
+        }}
         onExtract={() => void extract()}
         onUndo={() => void write(null)}
         onClose={onClose}
@@ -394,6 +415,7 @@ interface PicturesProps {
   last: CoverChange | null;
   onWrite: (source: CoverSource) => void;
   onPaste: () => void;
+  onOnline: () => void;
   onExtract: () => void;
   onUndo: () => void;
   onClose: () => void;
@@ -501,6 +523,9 @@ function Pictures(props: PicturesProps) {
             </button>
             <button type="button" className="btn" onClick={props.onPaste}>
               Coller l'image
+            </button>
+            <button type="button" className="btn" onClick={props.onOnline}>
+              Chercher en ligne…
             </button>
             {shown && (
               <button

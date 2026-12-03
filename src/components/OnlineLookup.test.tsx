@@ -108,6 +108,7 @@ const edition = (fields: Partial<EditionSummary>): EditionSummary => ({
   files: 5,
   lengthGapMs: 0,
   known: false,
+  covers: 0,
   ...fields,
 });
 
@@ -251,7 +252,7 @@ describe("Chercher les tags en ligne", () => {
     const app = await renderApp();
     await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
     const setting = await app.screen.findByRole("checkbox", {
-      name: "Chercher les tags d'un album sur MusicBrainz quand je le demande",
+      name: "Chercher les tags et les pochettes d'un album en ligne quand je le demande",
     });
     await app.waitFor(() => {
       expect((setting as HTMLInputElement).disabled).toBe(false);

@@ -25,6 +25,7 @@ const edition = (fields: Partial<EditionSummary> = {}): EditionSummary => ({
   files: 5,
   lengthGapMs: 1200,
   known: false,
+  covers: 2,
   ...fields,
 });
 

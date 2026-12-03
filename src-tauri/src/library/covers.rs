@@ -33,7 +33,7 @@ pub enum CoverSize {
 
 impl CoverSize {
     /// The longest side, in pixels: sharp on a screen scaled up to 200 %.
-    pub(super) const fn pixels(self) -> u32 {
+    pub const fn pixels(self) -> u32 {
         match self {
             Self::Small => 400,
             Self::Large => 900,

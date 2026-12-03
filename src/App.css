@@ -3390,6 +3390,23 @@ fieldset.settings-section legend + * {
   margin-top: 1rem;
 }
 
+/* The covers found online (KAN-69), in the cover window. */
+.online-covers-edition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.online-covers-edition select {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 0.2rem 0.3rem;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
 /* --- Doublons (KAN-9) --------------------------------------------------- */
 
 .dup-undo,

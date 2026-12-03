@@ -1,5 +1,6 @@
 //! MusicBrainz (KAN-30): the editions of an album, found by its title and
-//! its artist, or by the release its files already name.
+//! its artist, or by the release its files already name, and how many images
+//! Cover Art Archive has of each (KAN-69, library/coverart.rs).
 //!
 //! What MusicBrainz receives: that title and that artist, or that release's
 //! identifier, with Kanade's name (online.rs). It also sees the computer's
@@ -53,6 +54,9 @@ pub struct Edition {
     /// Each format once, in the order of the discs: « CD », « Digital Media ».
     pub formats: Vec<String>,
     pub discs: Vec<Disc>,
+    /// The images Cover Art Archive has of it: none when it has none, or
+    /// when they are hidden (`darkened`, at a rights holder's request).
+    pub covers: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,7 +197,7 @@ fn mbid(text: Option<String>) -> Option<String> {
 
 /// A text read: without control characters, cut to `MAX_TAG_CHARS`, none
 /// when blank.
-fn text(raw: Option<String>) -> Option<String> {
+pub(super) fn text(raw: Option<String>) -> Option<String> {
     let clean: String = raw?
         .chars()
         .filter(|c| !c.is_control())
@@ -254,6 +258,27 @@ struct Release {
     #[serde(rename = "artist-credit")]
     artist_credit: Vec<Credit>,
     media: Vec<Medium>,
+    #[serde(rename = "cover-art-archive")]
+    cover_art: Option<CoverArt>,
+}
+
+/// What Cover Art Archive has of a release, as MusicBrainz says it.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CoverArt {
+    artwork: bool,
+    count: u32,
+    darkened: bool,
+}
+
+impl CoverArt {
+    fn count(&self) -> u32 {
+        if self.artwork && !self.darkened {
+            self.count
+        } else {
+            0
+        }
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -334,6 +359,7 @@ impl Release {
             status: text(self.status),
             formats,
             discs,
+            covers: self.cover_art.as_ref().map_or(0, CoverArt::count),
         })
     }
 }
