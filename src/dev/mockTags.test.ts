@@ -136,6 +136,34 @@ describe("the fake writing of tags", () => {
     expect(await call("tags_write")).toMatchObject({ written: 0, refused: [] });
   });
 
+  it("writes each file its own fields (KAN-53), all checked first", async () => {
+    const rows = [row(1, "so what"), row(2, "blue in green"), row(3, "Old", { format: "WMA" })];
+    const { tags, call } = await setup(rows);
+    const files = (second: string) => ({
+      files: [
+        { id: 1, fields: { title: "So What", track: "1" } },
+        { id: 2, fields: { track: second } },
+        // Asked twice, missing from the index: written once, or not at all.
+        { id: 1, fields: { track: "9" } },
+        { id: 99, fields: { track: "3" } },
+        { id: 3, fields: { track: "3" } },
+      ],
+    });
+    await expect(call("tags_write_each", files("0"))).rejects.toEqual({
+      code: "invalid_tag",
+      field: "track",
+    });
+    expect(rows[0][5]).toBe("so what");
+    const report = await call("tags_write_each", files("2"));
+    expect(report).toMatchObject({ written: 2, unchanged: 0 });
+    expect(report.refused.map((r) => r.kind)).toEqual(["unsupported"]);
+    expect([rows[0][5], rows[0][9], rows[1][9]]).toEqual(["So What", 1, 2]);
+    expect(tags.handle("tags_last_change")).toMatchObject({ files: 2 });
+    // The same again: already written.
+    expect(await call("tags_write_each", files("2"))).toMatchObject({ written: 0, unchanged: 2 });
+    expect(await call("tags_write_each")).toMatchObject({ written: 0, refused: [] });
+  });
+
   it("runs one change at a time, and stops when asked", async () => {
     const rows = Array.from({ length: 30 }, (_, i) => row(i + 1, `Track ${String(i)}`));
     const { tags, call } = await setup(rows);
