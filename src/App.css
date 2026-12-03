@@ -430,10 +430,12 @@ h1 {
   font-weight: 600;
 }
 
+/* Clear of the player's bar, and above the page, as the other notices. */
 .drop-notice {
   position: fixed;
   right: 1.25rem;
-  bottom: 1.25rem;
+  bottom: 5rem;
+  z-index: 15;
   max-width: 28rem;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -446,6 +448,64 @@ h1 {
   margin: 0 0 0.5rem;
   padding-left: 1.1rem;
   overflow-wrap: anywhere;
+}
+
+.drop-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Where dragged files fall (KAN-74): above the dialogs, never in the way. */
+.drop-overlay,
+.drop-strip,
+.drop-target {
+  z-index: 30;
+}
+
+/* The veil steps back when the files fall on the band or a playlist. */
+.drop-overlay-aside {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* The band to play them, at the bottom: over the player's bar, or alone. */
+.drop-strip {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 5.5rem;
+  border: 3px dashed var(--accent);
+  background: var(--panel);
+  font-size: 1.1rem;
+  font-weight: 600;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.drop-strip-shown {
+  visibility: visible;
+}
+
+.drop-target {
+  position: fixed;
+  border: 3px solid var(--accent);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.drop-strip.drop-target-on,
+.drop-target.drop-target-on {
+  border-style: solid;
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+}
+
+.drop-target.drop-target-on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .settings-section {

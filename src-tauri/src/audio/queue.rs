@@ -200,6 +200,18 @@ impl Queue {
         }
     }
 
+    /// Keeps the tracks `keep` says, in their order; true when the one
+    /// playing left (the one after it plays instead).
+    pub fn retain(&mut self, keep: impl Fn(TrackId) -> bool) -> bool {
+        let mut left = false;
+        for position in (0..self.tracks.len()).rev() {
+            if !keep(self.tracks[position]) {
+                left |= self.remove(position);
+            }
+        }
+        left
+    }
+
     pub fn clear(&mut self) {
         self.tracks.clear();
         self.order.clear();
@@ -480,6 +492,24 @@ mod tests {
         assert_eq!(plays(&mut q, Repeat::Off, 5), before);
 
         q.clear();
+        assert_eq!((q.tracks().len(), q.current()), (0, None));
+    }
+
+    /// KAN-74: the files played in passing leave the queue at the next
+    /// launch; the current one gone, the one after it plays.
+    #[test]
+    fn keeps_the_tracks_asked_in_their_order() {
+        let mut q = Queue::default();
+        let tracks = [1, -2, -3, 4, -5].map(TrackId).to_vec();
+        q.replace(tracks, 1, &mut Shuffler::new(7));
+        assert!(q.retain(|id| id.0 > 0));
+        assert_eq!(q.tracks(), &[1, 4].map(TrackId));
+        assert_eq!(q.current(), Some(TrackId(4)));
+        // The current one kept: true only when it left.
+        assert!(!q.retain(|id| id.0 != 1));
+        assert_eq!(q.current(), Some(TrackId(4)));
+        // Nothing left after it.
+        assert!(q.retain(|_| false));
         assert_eq!((q.tracks().len(), q.current()), (0, None));
     }
 

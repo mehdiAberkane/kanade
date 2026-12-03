@@ -25,6 +25,7 @@ use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
 use super::lyrics::{self, TrackLyrics};
 use super::m3u::{self, ExportOptions};
 use super::marks;
+use super::passing::Passing;
 use super::paths;
 use super::playback::PlayerChoice;
 use super::playlists::{EditOutcome, PlaylistEdit, PlaylistId, Playlists};
@@ -93,6 +94,8 @@ pub struct LibraryService {
     watcher: Watcher,
     scanner: Scanner,
     too_broad: TooBroad,
+    /// Files played without entering the index (KAN-74).
+    passing: Passing,
 }
 
 impl LibraryService {
@@ -122,6 +125,7 @@ impl LibraryService {
             watcher: Watcher::start(scanner.queue(), timing),
             scanner,
             too_broad,
+            passing: Passing::new(store::now_ms()),
         };
         service.rewatch();
         service
@@ -151,6 +155,10 @@ impl LibraryService {
 
     pub(super) fn too_broad(&self) -> &TooBroad {
         &self.too_broad
+    }
+
+    pub(super) fn passing(&self) -> &Passing {
+        &self.passing
     }
 
     /// At launch: every library scanned, if the settings say so.
@@ -271,8 +279,11 @@ impl LibraryService {
     }
 
     /// Track `id` as the built-in player needs it (KAN-8); none when it
-    /// left the index.
+    /// left the index. A file played in passing (KAN-74) comes from memory.
     pub fn playable(&self, id: TrackId) -> Result<Option<Playable>, LibraryError> {
+        if Passing::is_passing(id) {
+            return Ok(self.passing.playable(id));
+        }
         let Some(found) = self.index().track(id)? else {
             return Ok(None);
         };
@@ -607,22 +618,39 @@ impl LibraryService {
         size: CoverSize,
         cache: &Path,
     ) -> Result<Vec<u8>, LibraryError> {
-        let source = self.index().cover_source(id)?;
+        let source = self.cover_source(id)?;
         Ok(covers::cover(&source, size, cache))
+    }
+
+    /// What the covers need of track `id`: of the index, or played in
+    /// passing (KAN-74).
+    fn cover_source(&self, id: TrackId) -> Result<covers::CoverSource, LibraryError> {
+        if Passing::is_passing(id) {
+            return self
+                .passing
+                .cover_source(id)
+                .ok_or(LibraryError::TrackNotFound);
+        }
+        self.index().cover_source(id)
     }
 
     /// The file of track `id`'s cover in `cache`, for Windows' media
     /// controls (KAN-55); None when it has none.
     pub fn cover_file(&self, id: TrackId, cache: &Path) -> Option<PathBuf> {
-        let source = self.index().cover_source(id).ok()?;
+        let source = self.cover_source(id).ok()?;
         covers::cover_file(&source, CoverSize::Small, cache)
     }
 
     /// The lyrics of track `id` (KAN-37): its `.lrc`, and its tags'. The
     /// index is free again before the disk is read.
     pub fn lyrics(&self, id: TrackId) -> Result<TrackLyrics, LibraryError> {
-        let indexed = self.index().track(id)?.ok_or(LibraryError::TrackNotFound)?;
-        Ok(lyrics::read(Path::new(&indexed.track.path)))
+        let path = if Passing::is_passing(id) {
+            self.passing.path(id).ok_or(LibraryError::TrackNotFound)?
+        } else {
+            let indexed = self.index().track(id)?.ok_or(LibraryError::TrackNotFound)?;
+            PathBuf::from(indexed.track.path)
+        };
+        Ok(lyrics::read(&path))
     }
 
     /// Removes from `cache` the covers no track uses any more; returns how many.
@@ -723,8 +751,14 @@ impl audio::Library for std::sync::Arc<LibraryService> {
         let _ = self.index().save_player_memory(memory);
     }
 
+    /// The files played in passing (KAN-74) are not kept from a launch to
+    /// the next: their identifiers would name nothing, or another file.
     fn recall(&self) -> Option<Memory> {
-        self.index().player_memory().ok().flatten()
+        let mut memory = self.index().player_memory().ok().flatten()?;
+        if memory.queue.retain(|id| !Passing::is_passing(id)) {
+            memory.position_ms = 0;
+        }
+        Some(memory)
     }
 }
 
@@ -1308,5 +1342,68 @@ mod tests {
             s.service.set_watch(LibraryId(99), true).unwrap_err(),
             LibraryError::NotFound
         );
+    }
+
+    /// KAN-74: a file played in passing has its cover, its lyrics and its
+    /// line in the queue as a track of the index; neither listens nor a
+    /// place in the queue at the next launch.
+    #[test]
+    fn a_file_played_in_passing_is_heard_but_not_kept() {
+        use crate::audio::Heard;
+        use crate::audio::Library as _;
+        use crate::audio::queue::{Queue, Shuffler};
+        use crate::library::lyrics::Found;
+
+        let s = setup();
+        s.service.add(&music(&s, "Musique")).unwrap();
+        s.service.wait_idle();
+        let indexed = TrackId(s.service.tracks().unwrap()[0].0);
+        let outside = s.dir.path().join("Ailleurs");
+        fs::create_dir(&outside).unwrap();
+        let file = outside.join("tone.mp3");
+        tagged_copy("tone.mp3", &file, "De passage");
+        fs::write(outside.join("tone.lrc"), "[00:00.00]La").unwrap();
+        let passing = s.service.find_handed(&[file], true).ids()[0];
+        assert!(Passing::is_passing(passing));
+
+        let entries = s.service.queue_entries(&[passing, TrackId(-1)]).unwrap();
+        assert_eq!(entries[0].title, "De passage");
+        assert_eq!(entries[1].skip, Some(Skip::Gone));
+        let cache = s.dir.path().join("covers");
+        let jpeg = s.service.cover(passing, CoverSize::Small, &cache).unwrap();
+        assert_eq!(&jpeg[..2], [0xFF, 0xD8]);
+        assert!(s.service.cover_file(passing, &cache).is_some());
+        assert!(matches!(
+            s.service.lyrics(passing).unwrap().lrc,
+            Found::Text { .. }
+        ));
+        for unknown in [
+            s.service.lyrics(TrackId(-1)).map(|_| ()),
+            s.service
+                .cover(TrackId(-1), CoverSize::Small, &cache)
+                .map(|_| ()),
+        ] {
+            assert_eq!(unknown, Err(LibraryError::TrackNotFound));
+        }
+        // Heard: neither a play nor a pass counted.
+        for heard in [Heard::Played(passing), Heard::Skipped(passing)] {
+            assert_eq!(s.service.hear(heard, store::now_ms()).unwrap(), None);
+        }
+
+        // The next launch: gone from the queue. Playing, it leaves its place
+        // to the track after it, from its start.
+        let service = std::sync::Arc::new(s.service);
+        for (start, position_ms) in [(1, 0), (0, 4_000)] {
+            let mut queue = Queue::default();
+            queue.replace(vec![indexed, passing], start, &mut Shuffler::new(1));
+            service.remember(&Memory {
+                queue,
+                position_ms: 4_000,
+                ..Memory::default()
+            });
+            let recalled = service.recall().unwrap();
+            assert_eq!(recalled.queue.tracks(), [indexed]);
+            assert_eq!(recalled.position_ms, position_ms);
+        }
     }
 }

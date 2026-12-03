@@ -271,6 +271,9 @@ pub enum LibraryError {
     NothingToSearch,
     /// An edition the last search did not find (or no search made).
     UnknownEdition,
+    /// Files dropped on the window or opened from the Explorer that Kanade
+    /// no longer holds (KAN-74): dropped too long ago, others since.
+    NotHanded,
     Io {
         message: String,
     },
@@ -335,6 +338,7 @@ impl fmt::Display for LibraryError {
             Self::Online { error } => write!(f, "MusicBrainz: {error:?}"),
             Self::NothingToSearch => f.write_str("no album title to search"),
             Self::UnknownEdition => f.write_str("no such edition in the last search"),
+            Self::NotHanded => f.write_str("no such files dropped or opened"),
             Self::Io { message } => write!(f, "file error: {message}"),
             Self::Database { message } => write!(f, "library database error: {message}"),
         }

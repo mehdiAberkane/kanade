@@ -23,6 +23,7 @@ import {
   type MockAppearance,
 } from "./mockAppearance";
 import { onlineScenario } from "./mockOnline";
+import { openedAtLaunch } from "./mockHanded";
 
 export const MOCK_VERSION = "0.0.0-dev";
 export const MOCK_NEXT_VERSION = "0.0.1-dev";
@@ -170,6 +171,7 @@ export function installMockBackend(): void {
     scenario: librariesScenario(window.location.search),
     noPlaylists: playlistsEmpty(window.location.search),
     online: onlineScenario(window.location.search),
+    openedAtLaunch: openedAtLaunch(window.location.search),
   });
   if (watchScenario(window.location.search)) {
     setInterval(() => {

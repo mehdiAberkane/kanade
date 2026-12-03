@@ -411,7 +411,10 @@ describe("Scan errors", () => {
 
 describe("Drop on the window", () => {
   it("shows a veil while a folder is dragged, then what became of the drop", async () => {
-    backend();
+    let report: DropReport = { added: [], refused: [] };
+    const { calls } = backend("sample", { handed_libraries: () => report });
+    // Nothing under the pointer that takes files (KAN-74): a library.
+    document.elementFromPoint = vi.fn(() => null);
     const app = await renderApp();
     await card(app, "Musique");
     const veil = () => document.querySelector(".drop-overlay");
@@ -423,7 +426,7 @@ describe("Drop on the window", () => {
     await app.act(() => emit("tauri://drag-drop", { paths: [], position: { x: 0, y: 0 } }));
     expect(veil()).toBeNull();
 
-    const report: DropReport = {
+    report = {
       added: [
         {
           id: 9,
@@ -443,12 +446,16 @@ describe("Drop on the window", () => {
         { path: String.raw`D:\Musique`, error: { code: "already_added", name: "Musique" } },
       ],
     };
-    await app.act(() => emit("library-dropped", report));
+    // Rust keeps the files; the window says they fell elsewhere (KAN-74).
+    await app.act(() => emit("files-dropped", { batch: 3 }));
     const notice = app.within(await app.screen.findByRole("status"));
     expect(notice.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Bibliothèque « Vinyles » ajoutée.",
       String.raw`Ce n'est pas un dossier : D:\notes.txt`,
       String.raw`D:\Musique : Ce dossier est déjà la bibliothèque « Musique ».`,
+    ]);
+    expect(calls.filter((c) => c.cmd === "handed_libraries").map((c) => c.args)).toEqual([
+      { batch: 3 },
     ]);
     await app.user.click(notice.getByRole("button", { name: "Fermer" }));
     expect(app.screen.queryByRole("status")).toBeNull();

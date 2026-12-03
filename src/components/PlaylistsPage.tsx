@@ -375,6 +375,10 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       <section
         className="tracks-main playlist-main"
         aria-label={playlist?.name ?? folder?.name ?? "Listes"}
+        // Files dropped here join the playlist open (KAN-74, DropZone).
+        data-drop={playlist ? "playlist" : undefined}
+        data-drop-id={playlist?.id}
+        data-drop-name={playlist?.name}
       >
         {libraryLayout && (
           <div className="playlists-toolbar" role="group" aria-label="Créer ou importer">

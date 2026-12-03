@@ -14,6 +14,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
+use super::passing::Passing;
 use super::scan::LibraryError;
 use super::service::LibraryService;
 use crate::audio::{Heard, PlayerEvents, PlayerState};
@@ -150,9 +151,12 @@ impl LibraryService {
 
     /// What the player heard at `at_ms`, written; the track's listens after,
     /// for the list, when they changed.
+    /// A file played in passing (KAN-74) has no listens: only the time
+    /// played counts.
     pub fn hear(&self, heard: Heard, at_ms: i64) -> Result<Option<Counts>, LibraryError> {
         let mut index = self.index();
         Ok(match heard {
+            Heard::Played(id) | Heard::Skipped(id) if Passing::is_passing(id) => None,
             Heard::Played(id) => index.record_play(id, at_ms)?,
             Heard::Skipped(id) => index.record_skip(id)?,
             Heard::Listened(played) => {

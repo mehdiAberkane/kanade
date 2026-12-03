@@ -2,6 +2,7 @@
 // tauri-driver (e2e/setup.mjs): a library added from the interface, its
 // tracks listed as the Rust side read them, and all of it found again after
 // a restart, from the database.
+import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, inject, it } from "vitest";
@@ -494,4 +495,48 @@ it("adds a track to a new playlist from its menu, and keeps it after a restart",
   expect(await playlists()).toEqual(made);
   await kanade.click(`//button[normalize-space()="Listes"]`);
   await waitFor(async () => (await rows()).length === 1, "the playlist's track after the restart");
+});
+
+/** What the notice in the corner of the window says, line by line. */
+function notice() {
+  return kanade.run(
+    `return [...document.querySelectorAll(".drop-notice li")].map((li) => li.textContent);`,
+  );
+}
+
+// KAN-74: a file opened from the Explorer while Kanade is open starts
+// kanade.exe again with the file as its argument; that second Kanade hands
+// it to the open window and ends. Out of every library, it plays in passing.
+it("plays a file opened from the Explorer while it is open, in passing", async () => {
+  await launch();
+  const elsewhere = join(data, "..", "Ailleurs");
+  mkdirSync(elsewhere, { recursive: true });
+  const flac = files.find((name) => name.endsWith(".flac"));
+  copyFileSync(join(libraryPath, flac), join(elsewhere, "De passage.flac"));
+
+  // A path relative to the folder it was started in, as a command line may give.
+  const second = spawnSync(inject("app"), ["De passage.flac"], {
+    cwd: elsewhere,
+    env: { ...process.env, KANADE_E2E_DATA: data, KANADE_E2E_LIBRARY: libraryPath },
+    timeout: 15_000,
+  });
+  expect(second.status).toBe(0);
+
+  let now = null;
+  await waitFor(
+    async () => {
+      now = await nowPlaying();
+      return now?.title === "De passage";
+    },
+    () => `« De passage » in the player's bar, got ${JSON.stringify(now)}`,
+  );
+  let said = [];
+  await waitFor(
+    async () => {
+      said = await notice();
+      return said.some((line) => line.includes("lu de passage"));
+    },
+    () => `the file said played in passing, got ${JSON.stringify(said)}`,
+  );
+  expect(said[0]).toBe("1 morceau en lecture.");
 });
