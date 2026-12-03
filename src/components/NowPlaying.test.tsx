@@ -206,10 +206,11 @@ describe("Built-in player", () => {
     expect(panel.getByText("Morceau introuvable")).toBeTruthy();
     expect(panel.getByText("Track 100")).toBeTruthy();
     expect(panel.getByText("100 autres morceaux ensuite")).toBeTruthy();
-    // The queue's panel; the « En cours » column asks for the next three.
-    const asked = calls.filter((c) => c.cmd === "audio_queue").map((c) => c.args);
-    expect(asked).toContainEqual({ from: 80, count: 220 });
-    expect(asked).toContainEqual({ from: 101, count: 3 });
+    // The queue's panel; the « En cours » column asks for the next three, in
+    // the order they play (KAN-71).
+    const asked = (cmd: string) => calls.filter((c) => c.cmd === cmd).map((c) => c.args);
+    expect(asked("audio_queue")).toEqual([{ from: 80, count: 220 }]);
+    expect(asked("audio_coming")).toContainEqual({ count: 3 });
     // A button refused: said in the bar.
     await app.user.click(panel.getByRole("button", { name: "Fermer" }));
     await app.user.click(on.getByRole("button", { name: "Suivant" }));

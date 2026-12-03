@@ -121,6 +121,11 @@ describe("the fake built-in player", () => {
     expect((player.handle("audio_queue", { from: 3, count: 1 }) as Playable[])[0].skip).toBe(
       "gone",
     );
+    // What plays next (KAN-71): the fake plays in the queue's order.
+    const coming = (args?: { count: number }) =>
+      (player.handle("audio_coming", args) as Playable[]).map((p) => p.id);
+    expect(coming({ count: 2 })).toEqual([3, 2]);
+    expect(coming()).toEqual([3, 2, 4]);
 
     expect(control({ action: "toggle" }).playing).toBe(false);
     expect(control({ action: "seek", ms: 5000 }).positionMs).toBe(5000);
@@ -141,6 +146,7 @@ describe("the fake built-in player", () => {
     expect(control({ action: "shuffle", shuffle: true }).shuffle).toBe(true);
     // Round again: the end goes back to the first, the start to the last.
     control({ action: "jump", position: 2 });
+    expect(coming()).toEqual(queue().slice(0, 2));
     expect(control({ action: "next" }).at).toBe(0);
     expect(control({ action: "previous" }).at).toBe(2);
     expect(control({ action: "remove", position: 2 })).toMatchObject({ at: null, playing: false });
@@ -236,5 +242,6 @@ describe("the fake built-in player", () => {
     player.handle("audio_add", { mode: "play" });
     expect(state()).toMatchObject({ queueLength: 0, at: null });
     expect(player.handle("audio_queue")).toEqual([]);
+    expect(player.handle("audio_coming")).toEqual([]);
   });
 });

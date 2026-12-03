@@ -24,22 +24,24 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
   const current = state?.current ?? null;
   const at = state?.at ?? null;
   const version = state?.queueVersion ?? 0;
-  const [next, setNext] = useState<{ at: number; version: number; tracks: Playable[] } | null>(
-    null,
-  );
+  // Repeated, the queue's start follows its end.
+  const repeat = state?.repeat ?? "off";
+  const asked = `${String(at)}|${String(version)}|${repeat}`;
+  const [next, setNext] = useState<{ asked: string; tracks: Playable[] } | null>(null);
 
   useEffect(() => {
     if (at === null) return;
-    invoke<Playable[]>("audio_queue", { from: at + 1, count: NEXT }).then(
+    // In the order they play, shuffled too: not the queue's (KAN-71).
+    invoke<Playable[]>("audio_coming", { count: NEXT }).then(
       (tracks) => {
-        setNext({ at, version, tracks });
+        setNext({ asked, tracks });
       },
       () => {
         // No queue to show: the column says nothing of it.
       },
     );
-  }, [at, version]);
-  const coming = next && next.at === at && next.version === version ? next.tracks : [];
+  }, [at, asked]);
+  const coming = next?.asked === asked ? next.tracks : [];
   if (!lyrics?.target && !(open && current)) return null;
 
   return (

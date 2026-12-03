@@ -318,7 +318,7 @@ describe("the médiathèque", () => {
   });
 
   it("shows the lyrics of a track of the list, nothing playing", async () => {
-    backend({ overrides: { audio_queue: () => Promise.reject(new Error("no queue")) } });
+    backend({ overrides: { audio_coming: () => Promise.reject(new Error("no queue")) } });
     const app = await renderApp();
     const list = await rows(app);
     await app.user.pointer({ keys: "[MouseRight]", target: list[0] });
@@ -343,7 +343,7 @@ describe("its « Ensuite »", () => {
   };
 
   it("greys a track that will be passed, and names one gone from Kanade", async () => {
-    backend({ overrides: { audio_queue: () => [gone] } });
+    backend({ overrides: { audio_coming: () => [gone] } });
     const app = await renderApp();
     const list = await rows(app);
     await app.user.dblClick(list[0]);
@@ -353,16 +353,42 @@ describe("its « Ensuite »", () => {
     expect(item.className).toBe("dim");
   });
 
+  it("shows what plays next in the order it plays, shuffled or repeated (KAN-71)", async () => {
+    const track = (id: number, title: string) => ({ ...gone, id, title, skip: null });
+    let answer = [track(91, "Dans l'ordre")];
+    const { calls } = backend({ overrides: { audio_coming: () => answer } });
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[0]);
+    const shown = async (title: string) => {
+      await app.waitFor(() => {
+        const next = app.screen.getByRole("region", { name: "Ensuite" });
+        expect(app.within(next).getByRole("listitem").textContent).toBe(title);
+      });
+    };
+    await shown("Dans l'ordre");
+    expect(calls.find((c) => c.cmd === "audio_coming")?.args).toEqual({ count: 3 });
+
+    // Asked again as the order changes: shuffled, then repeated.
+    const player = app.within(app.screen.getByRole("region", { name: "Lecteur" }));
+    answer = [track(92, "Tirée au sort")];
+    await app.user.click(player.getByRole("button", { name: "Lecture aléatoire" }));
+    await shown("Tirée au sort");
+    answer = [track(93, "Au début de la file")];
+    await app.user.click(player.getByRole("button", { name: "Répéter : non" }));
+    await shown("Au début de la file");
+  });
+
   it("says nothing of a queue that cannot be read", async () => {
     const { calls } = backend({
-      overrides: { audio_queue: () => Promise.reject(new Error("closed")) },
+      overrides: { audio_coming: () => Promise.reject(new Error("closed")) },
     });
     const app = await renderApp();
     const list = await rows(app);
     await app.user.dblClick(list[0]);
     const column = await app.screen.findByRole("complementary", { name: "En cours" });
     await app.waitFor(() => {
-      expect(calls.some((c) => c.cmd === "audio_queue")).toBe(true);
+      expect(calls.some((c) => c.cmd === "audio_coming")).toBe(true);
     });
     expect(app.within(column).queryByRole("region", { name: "Ensuite" })).toBeNull();
   });

@@ -379,8 +379,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Sortie et bibliothèque derrière des traits (`Output`, `Library`) : faux dans les
     tests, `Speakers::silent()` pour les commandes. Aucun test ne sort de son du PC.
   - Commandes : `audio_add` (lire, ensuite, à la fin), `audio_control` (les boutons),
-    `audio_state`, `audio_queue` (une fenêtre de la file : 50 000 morceaux joués depuis
-    une liste). Évènements : `player-state`, et `player-position` quatre fois par
+    `audio_state`, `audio_queue` (une fenêtre de la file, dans son ordre : 50 000
+    morceaux joués depuis une liste), `audio_coming` (les prochains dans l'ordre de
+    lecture : aléatoire compris, et le début de la file après sa fin quand elle se
+    répète, KAN-71). Évènements : `player-state`, et `player-position` quatre fois par
     seconde, écouté par la seule barre de progression.
   - Double clic : la liste depuis la ligne ; seule la piste de départ, si elle n'est que
     sur OneDrive, fait poser la question. Un autre lecteur lancé met Kanade en pause.
@@ -592,7 +594,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - La recherche de la page Musique va dans la barre du haut (portail, `searchSlot`) ;
     ses filtres actifs restent sur la page. Ailleurs, la pilule y ramène, le champ pris.
   - Colonne « En cours » (`NowSide.tsx`) : le morceau, ses paroles (le panneau de KAN-37
-    s'ouvre là) et les trois suivants. Masquée par son ✕ ou le bouton du lecteur, gardé
+    s'ouvre là) et les trois suivants, tels qu'ils joueront (`audio_coming`, redemandés
+    quand la file, l'aléatoire ou la répétition changent). Masquée par son ✕ ou le bouton du lecteur, gardé
     dans le stockage du navigateur (`kanade.nowColumn`) ; sous 1 100 px, elle laisse la
     place à la page.
   - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut

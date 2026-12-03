@@ -1194,6 +1194,18 @@ pub fn audio_queue(
     libraries.get()?.queue_entries(&ids)
 }
 
+/// The tracks that play after the current one, `count` at most, in the
+/// order they play: shuffled, not the queue's (« Ensuite », KAN-71).
+#[tauri::command(async)]
+pub fn audio_coming(
+    count: usize,
+    libraries: State<'_, Libraries>,
+    audio: State<'_, Audio>,
+) -> Result<Vec<Playable>, LibraryError> {
+    let ids = audio.get()?.read(|engine| engine.coming(count));
+    libraries.get()?.queue_entries(&ids)
+}
+
 /// The statistics' summary as text, saved where the user chooses; false
 /// when the dialog is closed.
 #[tauri::command(async)]
@@ -3176,6 +3188,7 @@ mod tests {
                 audio_control,
                 audio_state,
                 audio_queue,
+                audio_coming,
                 tracks_play,
             ])
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
@@ -3299,6 +3312,29 @@ mod tests {
         assert!(queue[0]["title"].is_string());
         assert_eq!(queue[0]["skip"], serde_json::Value::Null);
         assert!(queue[0].get("path").is_none(), "no path goes to the window");
+        // KAN-71: what plays next, shuffled too, in the order it plays:
+        // « Suivant » brings the first.
+        let coming = invoke(
+            &webview,
+            "audio_coming",
+            serde_json::json!({ "count": 100 }),
+        )
+        .unwrap();
+        let coming: Vec<i64> = coming
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|track| track["id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(coming.len(), readable.len() - 1);
+        assert_eq!(
+            control(serde_json::json!({ "action": "next" }))["current"]["id"],
+            coming[0]
+        );
+        let one = invoke(&webview, "audio_coming", serde_json::json!({ "count": 1 })).unwrap();
+        assert_eq!(one.as_array().unwrap().len(), 1);
+        assert_eq!(one[0]["id"], coming[1]);
+        assert!(one[0].get("path").is_none(), "no path goes to the window");
         assert_eq!(
             control(serde_json::json!({ "action": "remove", "position": 0 }))["queueLength"],
             readable.len() - 1
