@@ -52,7 +52,7 @@ const LEVEL_EVERY: Duration = Duration::from_millis(20);
 const REMEMBER_EVERY: Duration = Duration::from_secs(10);
 
 /// Formats the player reads, as the index names them (track.rs).
-const READ: &[&str] = &["MP3", "FLAC", "MP4", "Ogg Vorbis", "WAV", "AIFF"];
+pub(crate) const READ: &[&str] = &["MP3", "FLAC", "MP4", "Ogg Vorbis", "WAV", "AIFF"];
 
 /// Whether the player reads a track of this format: not Opus, APE,
 /// WavPack, Musepack, Speex nor WMA, which Symphonia does not decode.
