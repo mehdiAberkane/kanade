@@ -296,6 +296,26 @@ fn pauses_seeks_and_sets_the_volume() {
     assert_eq!(out.queued(), ["1.flac"]);
     assert_eq!(e.position(), Duration::from_secs(10));
     assert!(e.playing());
+    // Paused, the same: it stays paused.
+    out.at(179_000);
+    e.tick();
+    e.pause();
+    e.seek(Duration::from_secs(20));
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert!(!e.playing() && out.sound().paused);
+    assert_eq!(e.position(), Duration::from_secs(20));
+}
+
+#[test]
+fn a_next_track_that_cannot_play_is_not_added_ahead() {
+    let (mut e, out) = engine(Shelf {
+        skip: [(2, Skip::Gone)].into(),
+        ..Shelf::default()
+    });
+    e.play(ids(&[1, 2, 3]), 0);
+    out.at(178_000);
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac"]);
 }
 
 #[test]

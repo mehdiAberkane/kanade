@@ -100,8 +100,7 @@ impl<S: System> Bridge<S> {
         };
         let position = Duration::from_millis(state.position_ms);
         if Some(status) != self.status || self.jumped(position, now) {
-            self.status = Some(status);
-            self.tell(position, now);
+            self.tell(status, position, now);
         }
     }
 
@@ -113,7 +112,7 @@ impl<S: System> Bridge<S> {
         }
         let position = Duration::from_millis(position_ms);
         if now.saturating_sub(self.told.1) >= POSITION_EVERY || self.jumped(position, now) {
-            self.tell(position, now);
+            self.tell(Status::Playing, position, now);
         }
     }
 
@@ -128,10 +127,9 @@ impl<S: System> Bridge<S> {
         position.abs_diff(expected) > JUMP
     }
 
-    fn tell(&mut self, position: Duration, now: Duration) {
-        if let Some(status) = self.status {
-            self.system.status(status, position);
-        }
+    fn tell(&mut self, status: Status, position: Duration, now: Duration) {
+        self.system.status(status, position);
+        self.status = Some(status);
         self.told = (position, now);
     }
 }
@@ -234,27 +232,42 @@ struct Smtc {
 impl System for Smtc {
     // What Windows refuses is not shown; the player plays on.
     fn show(&mut self, shown: &Shown) {
-        let cover = shown
-            .cover
-            .as_ref()
-            .or(self.icon.as_ref())
-            .map(|file| format!("file://{}", file.display()));
-        let _ = self.controls.set_metadata(MediaMetadata {
-            title: Some(&shown.title),
-            artist: Some(&shown.artist),
-            album: Some(&shown.album),
-            cover_url: cover.as_deref(),
-            duration: shown.duration,
-        });
+        let cover = cover_url(shown.cover.as_deref(), self.icon.as_deref());
+        let _ = self
+            .controls
+            .set_metadata(metadata(shown, cover.as_deref()));
     }
 
     fn status(&mut self, status: Status, position: Duration) {
-        let progress = Some(MediaPosition(position));
-        let _ = self.controls.set_playback(match status {
-            Status::Playing => MediaPlayback::Playing { progress },
-            Status::Paused => MediaPlayback::Paused { progress },
-            Status::Stopped => MediaPlayback::Stopped,
-        });
+        let _ = self.controls.set_playback(playback(status, position));
+    }
+}
+
+/// Where Windows finds the image to show: the cover, else Kanade's icon.
+fn cover_url(cover: Option<&Path>, icon: Option<&Path>) -> Option<String> {
+    cover
+        .or(icon)
+        .map(|file| format!("file://{}", file.display()))
+}
+
+/// What Windows is given of `shown`: every field, blank or not, so that
+/// none of the track before stays.
+fn metadata<'a>(shown: &'a Shown, cover_url: Option<&'a str>) -> MediaMetadata<'a> {
+    MediaMetadata {
+        title: Some(&shown.title),
+        artist: Some(&shown.artist),
+        album: Some(&shown.album),
+        cover_url,
+        duration: shown.duration,
+    }
+}
+
+fn playback(status: Status, position: Duration) -> MediaPlayback {
+    let progress = Some(MediaPosition(position));
+    match status {
+        Status::Playing => MediaPlayback::Playing { progress },
+        Status::Paused => MediaPlayback::Paused { progress },
+        Status::Stopped => MediaPlayback::Stopped,
     }
 }
 

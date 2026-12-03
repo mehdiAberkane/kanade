@@ -149,8 +149,10 @@ fn opens_windows_output_or_says_there_is_none() {
 fn tells_a_device_gone_from_windows_moving_to_another() {
     use rodio::cpal::ErrorKind;
     // Errors after which the stream plays on are not a lost output.
+    let lost = AtomicBool::new(false);
     for kind in [ErrorKind::Xrun, ErrorKind::RealtimeDenied] {
-        assert!(!loses_output(kind), "{kind:?}");
+        raise(&lost, kind);
+        assert!(!lost.load(Ordering::SeqCst), "{kind:?}");
     }
     for kind in [
         ErrorKind::StreamInvalidated,
@@ -158,7 +160,9 @@ fn tells_a_device_gone_from_windows_moving_to_another() {
         ErrorKind::DeviceChanged,
         ErrorKind::BackendError,
     ] {
-        assert!(loses_output(kind), "{kind:?}");
+        let lost = AtomicBool::new(false);
+        raise(&lost, kind);
+        assert!(lost.load(Ordering::SeqCst), "{kind:?}");
     }
     assert_eq!(change(true, Duration::from_secs(60)), Change::Moved);
     assert_eq!(change(false, Duration::from_secs(60)), Change::Gone);

@@ -90,14 +90,16 @@ fn no_output(error: impl std::fmt::Display) -> AudioError {
     }
 }
 
-/// Whether cpal's error means the sound no longer reaches the device it was
-/// opened on: anything but a late buffer or a priority refused, after which
-/// the stream plays on.
-fn loses_output(kind: cpal::ErrorKind) -> bool {
-    !matches!(
+/// cpal's error on the output's stream: `lost` is raised when the sound no
+/// longer reaches the device it was opened on, after anything but a late
+/// buffer or a priority refused, after which the stream plays on.
+fn raise(lost: &AtomicBool, kind: cpal::ErrorKind) {
+    if !matches!(
         kind,
         cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
-    )
+    ) {
+        lost.store(true, Ordering::SeqCst);
+    }
 }
 
 /// An output lost this soon after it was opened is not followed again: the
@@ -125,11 +127,7 @@ fn open() -> Result<Opened, AudioError> {
     let raised = Arc::clone(&lost);
     let mut sink = DeviceSinkBuilder::from_device(device)
         .map_err(no_output)?
-        .with_error_callback(move |error: cpal::Error| {
-            if loses_output(error.kind()) {
-                raised.store(true, Ordering::SeqCst);
-            }
-        })
+        .with_error_callback(move |error: cpal::Error| raise(&raised, error.kind()))
         .open_stream()
         .map_err(no_output)?;
     sink.log_on_drop(false);

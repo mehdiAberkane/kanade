@@ -217,6 +217,41 @@ impl Audio {
     }
 }
 
+/// The built-in player, as it was left (KAN-8), heard by the window and by
+/// Windows' media keys and flyout (KAN-55); `cache` holds the covers and
+/// Kanade's icon.
+pub fn start_player<R: Runtime>(
+    app: &AppHandle<R>,
+    service: &Arc<LibraryService>,
+    output: Speakers,
+    cache: &Path,
+) -> Playback<Speakers, Arc<LibraryService>> {
+    let seed = u64::try_from(store::now_ms()).unwrap_or(1);
+    let engine = Engine::new(output, Arc::clone(service), seed);
+    let handle = app.clone();
+    let found = Arc::clone(service);
+    let covers = cache.join("covers");
+    let media = media::start(
+        app,
+        cache.join("media"),
+        move |event| pressed(&handle, &event),
+        move |id| found.cover_file(id, &covers),
+    );
+    let events = (TauriEvents(app.clone()), media.clone());
+    let playback = Playback::start(engine, events, crate::audio::TICK);
+    // The track left paused is shown: a media key plays it.
+    media.state(&playback.state());
+    playback
+}
+
+/// A media key pressed, or a button of Windows' flyout, once the player is
+/// there.
+fn pressed<R: Runtime>(app: &AppHandle<R>, event: &MediaControlEvent) {
+    if let Some(audio) = app.try_state::<Audio>() {
+        audio.press(event);
+    }
+}
+
 /// The scans' events, sent to the window.
 pub struct TauriEvents<R: Runtime>(pub AppHandle<R>);
 
@@ -3057,6 +3092,29 @@ mod tests {
         audio.press(&MediaControlEvent::Next);
         assert_eq!(playback.state().at, Some(1));
         assert_eq!(told.0.lock().unwrap()[1..], [false, true]);
+    }
+
+    /// KAN-55: the player Kanade starts hears Windows' keys once it is
+    /// there; Windows refusing its controls (the mock's window) changes
+    /// nothing else.
+    #[test]
+    fn the_player_starts_with_windows_media_controls() {
+        let dir = tempfile::tempdir().unwrap();
+        let (libraries, _, tracks) = with_player(dir.path(), Quiet);
+        let app = tauri::test::mock_app();
+        tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        // Not there yet: a key does nothing.
+        pressed(app.handle(), &MediaControlEvent::Play);
+        let service = libraries.0.as_ref().unwrap();
+        let cache = dir.path().join("cache");
+        let playback = start_player(app.handle(), service, Speakers::silent(), &cache);
+        assert_eq!(playback.state().queue_length, 0);
+        playback.with(|e| e.play(tracks.iter().map(|(id, _)| *id).collect(), 0));
+        app.manage(Audio(Some(playback)));
+        pressed(app.handle(), &MediaControlEvent::Pause);
+        assert!(!app.state::<Audio>().get().unwrap().state().playing);
     }
 
     /// A file kept online only (OneDrive) is played once the user agrees.

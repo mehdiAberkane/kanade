@@ -20,7 +20,6 @@ mod window;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use audio::PlayerEvents;
 use commands::{Background, Covers, Libraries, TauriEvents};
 use library::{LibraryService, ScanEvents, TooBroad};
 use store::{DatabaseStatus, StoreError};
@@ -124,27 +123,12 @@ pub fn run() {
             // The built-in player, as it was left (KAN-8), and Windows' media
             // keys and flyout (KAN-55).
             app.manage(commands::Audio(libraries.0.as_ref().map(|service| {
-                let seed = u64::try_from(store::now_ms()).unwrap_or(1);
-                let engine =
-                    audio::Engine::new(audio::Speakers::default(), Arc::clone(service), seed);
-                let handle = app.handle().clone();
-                let found = Arc::clone(service);
-                let in_cache = covers.clone();
-                let media = media::start(
+                commands::start_player(
                     app.handle(),
-                    cache.join("cache").join("media"),
-                    move |event| {
-                        if let Some(audio) = handle.try_state::<commands::Audio>() {
-                            audio.press(&event);
-                        }
-                    },
-                    move |id| found.cover_file(id, &in_cache),
-                );
-                let events = (TauriEvents(app.handle().clone()), media.clone());
-                let playback = audio::Playback::start(engine, events, audio::TICK);
-                // The track left paused is shown: a media key plays it.
-                media.state(&playback.state());
-                playback
+                    service,
+                    audio::Speakers::default(),
+                    &cache.join("cache"),
+                )
             })));
             app.manage(libraries);
             app.manage(Covers(covers.clone()));

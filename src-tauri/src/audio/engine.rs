@@ -443,16 +443,12 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// before the end of the current one, and the queue moved on when it
     /// ends. True when the track changed (or the player stopped).
     pub fn tick(&mut self) -> bool {
-        if self.sink.is_none() {
+        let Some(queued) = self.sink.as_ref().map(Sink::len) else {
             return false;
-        }
+        };
         if self.follow_output() {
             return true;
         }
-        let Some(sink) = &self.sink else {
-            return false;
-        };
-        let queued = sink.len();
         if self.loaded.len() > queued {
             // The current track ended: the one added after it plays, or nothing.
             let ended = self.loaded.len() - queued;

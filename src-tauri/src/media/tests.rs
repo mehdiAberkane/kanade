@@ -265,3 +265,41 @@ fn windows_refusing_its_controls_leaves_a_feed_that_goes_nowhere() {
     assert!(gone(&feed));
     feed.state(&engine(&[1]).state());
 }
+
+#[test]
+fn windows_is_given_every_field_and_an_image() {
+    let icon = PathBuf::from(r"C:\cache\media\kanade.png");
+    let track = track_1();
+    assert_eq!(
+        cover_url(track.cover.as_deref(), Some(&icon)).as_deref(),
+        Some(r"file://C:\cache\covers\t1-5-small.jpg")
+    );
+    assert_eq!(
+        cover_url(None, Some(&icon)).as_deref(),
+        Some(r"file://C:\cache\media\kanade.png")
+    );
+    assert_eq!(cover_url(None, None), None);
+    // Blanks too: nothing of the track before stays.
+    let blank = Shown::default();
+    assert_eq!(
+        metadata(&blank, None),
+        MediaMetadata {
+            title: Some(""),
+            artist: Some(""),
+            album: Some(""),
+            cover_url: None,
+            duration: None,
+        }
+    );
+    assert_eq!(metadata(&track, Some("x")).duration, Some(secs(180)));
+    let at = Some(MediaPosition(secs(5)));
+    assert_eq!(
+        playback(Status::Playing, secs(5)),
+        MediaPlayback::Playing { progress: at }
+    );
+    assert_eq!(
+        playback(Status::Paused, secs(5)),
+        MediaPlayback::Paused { progress: at }
+    );
+    assert_eq!(playback(Status::Stopped, secs(5)), MediaPlayback::Stopped);
+}
