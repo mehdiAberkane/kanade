@@ -12,6 +12,7 @@ mod e2e;
 pub mod library;
 mod media;
 pub mod online;
+mod pins;
 mod player;
 pub mod store;
 mod summary;
@@ -142,6 +143,13 @@ pub fn run() {
             app.manage(online::Web::default());
             app.manage(commands::StagedLookup::default());
             app.manage(commands::SendFolder::default());
+            // Kanade's taskbar pins given the icon of its exe (KAN-68), off the
+            // main thread; again before an update installs.
+            let pins = pins::folder();
+            if let Some(folder) = &pins {
+                let _ = pins::repair(folder.clone());
+            }
+            app.manage(commands::Pins(pins));
             // The covers of tracks gone or changed, off the main thread.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
