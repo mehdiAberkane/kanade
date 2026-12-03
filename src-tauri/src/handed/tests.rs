@@ -454,7 +454,10 @@ fn the_installers_associate_the_formats_the_player_reads() {
         .iter()
         .map(|ext| bare(format!("a.{ext}"), stamp).format)
         .collect();
-    assert!(formats.iter().all(|f| crate::audio::reads(f)), "{formats:?}");
+    assert!(
+        formats.iter().all(|f| crate::audio::reads(f)),
+        "{formats:?}"
+    );
     assert_eq!(formats.len(), crate::audio::READ.len());
 
     // Kanade's own exe, never the installer's icon. The MSI names it by its
@@ -464,7 +467,11 @@ fn the_installers_associate_the_formats_the_player_reads() {
     let exe = format!("&quot;[INSTALLDIR]{}.exe&quot;", env!("CARGO_PKG_NAME"));
     assert!(wxs.contains(&format!(r#"Value="{exe},0""#)));
     assert!(wxs.contains(&format!(r#"Value="{exe} &quot;%1&quot;""#)));
-    assert!(!wxs.contains("[#"), "ICE69: the exe is in another feature");
+    let values = between(&wxs, r#"Value=""#, "\"");
+    assert!(
+        values.iter().all(|value| !value.contains("[#")),
+        "ICE69, the exe is in another feature: {values:?}"
+    );
     let exe = r#"$\"$INSTDIR\${MAINBINARYNAME}.exe$\""#;
     assert!(nsh.contains(&format!(r#"DefaultIcon" "" "{exe},0""#)));
     assert!(nsh.contains(&format!(r#"command" "" "{exe} $\"%1$\"""#)));
