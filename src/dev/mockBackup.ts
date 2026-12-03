@@ -11,7 +11,13 @@ import type { LibraryError } from "../lib/libraries";
 /** Commands this fake answers, or NOT_MINE. */
 export const NOT_MINE = Symbol("not a backup command");
 
-const ALL: Sections = { libraries: true, settings: true, playlists: true, marks: true };
+const ALL: Sections = {
+  libraries: true,
+  settings: true,
+  playlists: true,
+  marks: true,
+  listens: true,
+};
 
 function refuse(error: LibraryError): Promise<never> {
   // The Rust side rejects with the error itself, not an Error.
@@ -54,6 +60,7 @@ export function sampleBackup(): BackupPreview {
       ratingsReplaced: 3,
       ratingsSame: 28,
     },
+    listens: { counts: 212, plays: 1840, playsAlready: 96, hours: 310 },
     tracks: {
       byPath: 1204,
       byTags: 37,
@@ -73,7 +80,7 @@ export function sampleBackup(): BackupPreview {
 /** Bringing in these parts of it: a part left out changes nothing. */
 export function previewOf(sections: Sections): BackupPreview {
   const all = sampleBackup();
-  const named = sections.marks || sections.playlists || sections.settings;
+  const named = sections.marks || sections.listens || sections.playlists || sections.settings;
   return {
     ...all,
     libraries: sections.libraries ? all.libraries : { added: [], already: [], refused: [] },
@@ -84,6 +91,7 @@ export function previewOf(sections: Sections): BackupPreview {
     marks: sections.marks
       ? all.marks
       : { favorites: 0, favoritesAlready: 0, ratingsAdded: 0, ratingsReplaced: 0, ratingsSame: 0 },
+    listens: sections.listens ? all.listens : { counts: 0, plays: 0, playsAlready: 0, hours: 0 },
     tracks: !named
       ? { byPath: 0, byTags: 0, atScan: 0, missing: 0, missingNamed: [] }
       : sections.libraries

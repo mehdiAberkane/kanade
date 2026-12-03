@@ -62,8 +62,9 @@ fn cx(too_broad: &TooBroad) -> Context<'_> {
 
 /// A PC where the user made something of everything: the library
 /// « Musique » of `dir`, five tracks (the fifth neither marked nor in a
-/// playlist, nor ignored), favourites and ratings, a playlist in a folder,
-/// settings, reports ignored, a change of tags and a tidying.
+/// playlist, nor ignored, nor played), favourites and ratings, listens, a
+/// playlist in a folder, settings, reports ignored, a change of tags and a
+/// tidying.
 fn source(dir: &Path) -> (Index, String, Vec<TrackId>) {
     let music = dir.join("Musique");
     fs::create_dir(&music).unwrap();
@@ -114,6 +115,13 @@ fn source(dir: &Path) -> (Index, String, Vec<TrackId>) {
     );
     index.mark_tracks(&[ids[0]], Some(true), Some(5)).unwrap();
     index.mark_tracks(&[ids[1]], None, Some(3)).unwrap();
+    // Played twice and once skipped, an hour of listening (KAN-48).
+    index.record_play(ids[0], NOW - 7_200_000).unwrap();
+    index.record_play(ids[0], NOW - 3_600_000).unwrap();
+    index.record_skip(ids[1]).unwrap();
+    index
+        .add_listened(NOW - 3_600_000, std::time::Duration::from_secs(60))
+        .unwrap();
     let folder = index
         .edit_playlists(
             PlaylistEdit::CreateFolder {
@@ -212,6 +220,9 @@ fn by_path(mut backup: Backup) -> Backup {
     backup.tracks.sort_by_key(|t| t.id);
     for list in &mut backup.playlists {
         list.tracks = list.tracks.iter().map(|id| rank[id]).collect();
+    }
+    for played in &mut backup.listens.tracks {
+        played.id = played.id.map(|id| rank[&id]);
     }
     if let Some(ignored) = &mut backup.settings.health_ignored {
         for key in ignored {
@@ -320,7 +331,29 @@ fn a_backup_holds_what_the_user_made_and_reads_back_as_written() {
             libraries: 1,
             playlists: 1,
             favorites: 1,
-            ratings: 2
+            ratings: 2,
+            listens: 2
+        }
+    );
+    // The listens: the counts on the tracks, the history compact.
+    let second = &backup.tracks[1];
+    assert_eq!(
+        (first.plays, first.played_ms, first.skips),
+        (2, Some(NOW - 3_600_000), 0)
+    );
+    assert_eq!((second.plays, second.played_ms, second.skips), (0, None, 1));
+    assert_eq!(
+        backup.listens,
+        Listens {
+            tracks: vec![PlayedTrack {
+                id: Some(ids[0].0),
+                title: "Un".into(),
+                artist: Some("Alpha".into()),
+                album_artist: None,
+                album: Some("Premier".into()),
+            }],
+            plays: vec![(NOW - 7_200_000, 0), (NOW - 3_600_000, 0)],
+            hours: vec![(NOW / HOUR_MS - 1, 60_000)],
         }
     );
 
@@ -382,8 +415,16 @@ fn a_part_this_kanade_does_not_read_is_left_out_and_the_rest_made_safe() {
             "sendTemplate": naming::TEMPLATES[1],
             "healthIgnored": ["", "a|b", "a|b"],
         },
-        "tracks": [{ "id": 1, "path": r"D:\Musique\a.mp3", "title": "t".repeat(2000), "rating": 9 }],
+        "tracks": [{
+            "id": 1, "path": r"D:\Musique\a.mp3", "title": "t".repeat(2000), "rating": 9,
+            "plays": 3, "playedMs": -5
+        }],
         "playlists": [{ "name": "Liste", "tracks": [1, 1] }],
+        "listens": {
+            "tracks": [{ "id": 1, "title": "t".repeat(2000), "artist": "a".repeat(2000) }],
+            "plays": [[1000, 0], [2000, 7], [-1, 0]],
+            "hours": [[500_000, 90_000_000], [500_001, 1_000], [0, 5]]
+        },
         "history": "perdue",
     });
     let read = from_bytes(json.to_string().as_bytes()).unwrap();
@@ -415,8 +456,32 @@ fn a_part_this_kanade_does_not_read_is_left_out_and_the_rest_made_safe() {
         Some(MAX_TEXT_CHARS)
     );
     assert_eq!(track.rating, 5);
+    assert_eq!((track.plays, track.played_ms), (3, None));
+    // A playback of no track described, an hour longer than an hour: out.
+    let played = &read.listens.tracks[0];
+    assert_eq!(
+        (
+            played.title.chars().count(),
+            played.artist.as_ref().map(|a| a.chars().count())
+        ),
+        (MAX_TEXT_CHARS, Some(MAX_TEXT_CHARS))
+    );
+    assert_eq!(read.listens.plays, [(1000, 0)]);
+    assert_eq!(read.listens.hours, [(500_001, 1_000)]);
     assert_eq!(read.history, History::default());
     assert_eq!(read.holds(), Sections::ALL);
+
+    // Listens this Kanade does not read: left out, the rest read.
+    let json = serde_json::json!({
+        "format": "kanade-data",
+        "version": 1,
+        "tracks": [{ "id": 1, "path": r"D:\Musique\a.mp3", "favorite": true }],
+        "listens": { "plays": "souvent" },
+    });
+    let read = from_bytes(json.to_string().as_bytes()).unwrap();
+    assert_eq!(read.listens, Listens::default());
+    assert!(read.tracks[0].favorite);
+    assert!(!read.holds().listens);
 }
 
 #[test]
@@ -479,6 +544,15 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
     );
     assert_eq!(plan.leveling.map(|l| l.mode), Some(Mode::Album));
     assert_eq!(
+        preview.listens,
+        ListensPreview {
+            counts: 2,
+            plays: 2,
+            plays_already: 0,
+            hours: 1
+        }
+    );
+    assert_eq!(
         preview.history,
         HistoryPreview {
             tags: 1,
@@ -526,6 +600,119 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
     assert_eq!(preview.playlists.folders, 0);
     assert_eq!(preview.settings.replaced, vec![SettingId::Leveling]);
     assert_eq!(preview.settings.ignored, 0);
+    assert_eq!(
+        preview.listens,
+        ListensPreview {
+            plays_already: 2,
+            ..ListensPreview::default()
+        }
+    );
+}
+
+#[test]
+fn the_larger_counts_win_and_the_history_gains_only_what_it_lacks() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, root, _) = source(dir.path());
+    let backup = source.backup("1", NOW).unwrap();
+    let too_broad = TooBroad::default();
+
+    // Here: « Un » played more, « Deux » skipped less, another playback.
+    let mut index = Index::open_in_memory().unwrap();
+    index
+        .add_library(&dir.path().join("Musique"), &too_broad, NOW)
+        .unwrap();
+    let here = insert(
+        &mut index,
+        &[
+            track(
+                &format!(r"{root}\A\01.mp3"),
+                "Un",
+                "Alpha",
+                "Premier",
+                200_000,
+            ),
+            track(
+                &format!(r"{root}\A\02.mp3"),
+                "Deux",
+                "Alpha",
+                "Premier",
+                180_000,
+            ),
+        ],
+    );
+    for at in [NOW - 3_600_000, NOW, NOW + 1, NOW + 2] {
+        index.record_play(here[0], at).unwrap();
+    }
+    index
+        .add_listened(NOW - 3_600_000, std::time::Duration::from_secs(120))
+        .unwrap();
+    let listens = Sections {
+        listens: true,
+        ..Sections::default()
+    };
+    let plan = index
+        .import_plan(&backup, listens, &cx(&too_broad))
+        .unwrap();
+    // « Un »: 4 plays here, the last later; « Deux »: one skip more.
+    assert_eq!(
+        plan.preview.listens,
+        ListensPreview {
+            counts: 1,
+            plays: 1,
+            plays_already: 1,
+            hours: 0
+        }
+    );
+    assert_eq!(plan.preview.marks, MarksPreview::default());
+    index.apply_import(&plan, NOW).unwrap();
+    let counts = |id| index.counts(id).unwrap().unwrap();
+    assert_eq!(
+        (counts(here[0]).plays, counts(here[0]).played_ms),
+        (4, Some(NOW + 2))
+    );
+    assert_eq!(counts(here[1]).skips, 1);
+    let history: Vec<(i64, Option<i64>)> = index
+        .conn
+        .prepare("SELECT at_ms, track_id FROM listens ORDER BY at_ms, rowid")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        history,
+        [
+            (NOW - 7_200_000, Some(here[0].0)),
+            (NOW - 3_600_000, Some(here[0].0)),
+            (NOW, Some(here[0].0)),
+            (NOW + 1, Some(here[0].0)),
+            (NOW + 2, Some(here[0].0)),
+        ]
+    );
+    let ms: i64 = index
+        .conn
+        .query_row("SELECT ms FROM listening_hours", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(ms, 120_000);
+
+    // A track played that is nowhere here: its playbacks come in by their
+    // tags, tied to no track.
+    let mut elsewhere = Index::open_in_memory().unwrap();
+    let plan = elsewhere
+        .import_plan(&backup, listens, &cx(&too_broad))
+        .unwrap();
+    assert_eq!(plan.preview.tracks.missing, 2);
+    assert_eq!(plan.preview.listens.counts, 0);
+    elsewhere.apply_import(&plan, NOW).unwrap();
+    let orphans: i64 = elsewhere
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM listens WHERE track_id IS NULL AND title = 'Un'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(orphans, 2);
 }
 
 #[test]

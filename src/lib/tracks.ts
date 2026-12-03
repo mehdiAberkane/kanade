@@ -40,6 +40,10 @@ export type TrackRow = [
   albumGain: number | null,
   // KAN-37: 1 in the tags, 2 a `.lrc` beside the file, 3 both, 0 none.
   lyrics: number,
+  // KAN-48: the built-in player's listens.
+  plays: number,
+  playedMs: number | null,
+  skips: number,
 ];
 
 type TrackStatus = "present" | "unreadable" | "missing";
@@ -88,6 +92,12 @@ export interface Track {
   albumGain: number | null;
   /** Its lyrics (KAN-37): `LYRICS_IN_TAGS`, `LYRICS_FILE`, both, or 0 for none. */
   lyrics: number;
+  /** Times the built-in player played it (KAN-48). */
+  plays: number;
+  /** When it last played it, in ms since 1970; null if never. */
+  playedMs: number | null;
+  /** Times « Suivant » was pressed before it counted. */
+  skips: number;
 }
 
 /** Lyrics in the tags (`Track.lyrics`). */
@@ -130,6 +140,9 @@ export function fromRow(row: TrackRow): Track {
     trackGain: row[28],
     albumGain: row[29],
     lyrics: row[30],
+    plays: row[31],
+    playedMs: row[32],
+    skips: row[33],
   };
 }
 
@@ -253,7 +266,10 @@ type ColumnId =
   | "path"
   | "library"
   | "favorite"
-  | "rating";
+  | "rating"
+  | "plays"
+  | "played"
+  | "skips";
 
 /** What a column needs from outside the track: the libraries' names. */
 export interface Context {
@@ -324,6 +340,17 @@ export const COLUMNS: Column[] = [
     (t) => t.rating || null,
     (t) => "★".repeat(t.rating),
   ),
+  // KAN-48: hidden at first; tracks never played (or never skipped) last.
+  column("plays", "Écoutes", 90, "number", (t) => t.plays || null),
+  column(
+    "played",
+    "Dernière écoute",
+    130,
+    "number",
+    (t) => t.playedMs,
+    (t) => formatDate(t.playedMs),
+  ),
+  column("skips", "Passages", 90, "number", (t) => t.skips || null),
   column("format", "Format", 90, "text", (t) => t.format),
   column(
     "bitrate",

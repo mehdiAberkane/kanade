@@ -46,6 +46,9 @@ function row(id: number, title: string, durationMs: number, mp3 = false, suffix 
     null,
     null,
     0,
+    0,
+    null,
+    0,
   ];
 }
 

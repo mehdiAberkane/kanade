@@ -27,6 +27,9 @@ function track(fields: Partial<Track> = {}): Track {
     trackGain: null,
     albumGain: null,
     lyrics: 0,
+    plays: 0,
+    playedMs: null,
+    skips: 0,
     id,
     libraryId: 1,
     status: "present",
@@ -55,7 +58,17 @@ function track(fields: Partial<Track> = {}): Track {
 }
 
 function mark(fields: Partial<Mark>): Mark {
-  return { title: "", artist: "", album: "", favorite: false, rating: 0, ...fields };
+  return {
+    title: "",
+    artist: "",
+    album: "",
+    favorite: false,
+    rating: 0,
+    count: 0,
+    last: 0,
+    skips: 0,
+    ...fields,
+  };
 }
 
 afterEach(() => {
@@ -119,9 +132,29 @@ describe("findMarks", () => {
     );
     expect(found.favorites).toEqual([studio.id]);
     expect(found.ratings).toEqual(new Map([[4, [studio.id, plain.id]]]));
+    expect(found.counts).toEqual([]);
     expect(found.found).toBe(3);
     // A track gone from the disk is not marked again.
     expect(found.missing).toBe(3);
+  });
+
+  it("brings the listens of the tracks found (KAN-48)", () => {
+    const played = track({ title: "Un", artist: "A" });
+    const skipped = track({ title: "Deux", artist: "A" });
+    const found = findMarks(
+      [played, skipped],
+      [
+        mark({ title: "Un", artist: "A", count: 4, last: 9_000 }),
+        // Never played, only passed: no last play.
+        mark({ title: "Deux", artist: "A", skips: 2 }),
+        mark({ title: "Absent", artist: "A", count: 3 }),
+      ],
+    );
+    expect(found.counts).toEqual([
+      { id: played.id, plays: 4, playedMs: 9_000, skips: 0 },
+      { id: skipped.id, plays: 0, playedMs: null, skips: 2 },
+    ]);
+    expect(found.found).toBe(2);
   });
 });
 
@@ -134,14 +167,22 @@ describe("texts", () => {
 
   it("says what an export and an import did", () => {
     expect(exportedText(0)).toBe(
-      "Aucun favori ni aucune note pour l'instant : le fichier est vide.",
+      "Aucun favori, aucune note ni aucune écoute pour l'instant : le fichier est vide.",
     );
     expect(exportedText(1)).toBe("1 morceau enregistré dans le fichier.");
     expect(exportedText(1200).replace(/\s/g, " ")).toBe(
       "1 200 morceaux enregistrés dans le fichier.",
     );
-    const found = { favorites: [], ratings: new Map<number, number[]>(), found: 2, missing: 0 };
-    expect(importedText(0, found)).toBe("Ce fichier ne contient aucun favori ni aucune note.");
+    const found = {
+      favorites: [],
+      ratings: new Map<number, number[]>(),
+      counts: [],
+      found: 2,
+      missing: 0,
+    };
+    expect(importedText(0, found)).toBe(
+      "Ce fichier ne contient aucun favori, aucune note ni aucune écoute.",
+    );
     expect(importedText(2, found)).toBe("2 morceaux retrouvés sur 2.");
     expect(importedText(3, { ...found, found: 1, missing: 2 })).toBe(
       "1 morceau retrouvé sur 3 ; 2 introuvables dans tes bibliothèques.",
@@ -184,6 +225,9 @@ describe("export and import", () => {
       null,
       null,
       0,
+      0,
+      null,
+      0,
     ];
   }
 
@@ -200,7 +244,7 @@ describe("export and import", () => {
     let file: Mark[] | null = [
       mark({ title: "Un", artist: "A", favorite: true, rating: 5 }),
       mark({ title: "Deux", artist: "A", rating: 3 }),
-      mark({ title: "Trois", artist: "A", rating: 5 }),
+      mark({ title: "Trois", artist: "A", rating: 5, count: 2, last: 7_000, skips: 1 }),
       mark({ title: "Absent", artist: "A", favorite: true }),
     ];
     mockIPC((cmd, args) => {
@@ -217,6 +261,9 @@ describe("export and import", () => {
       { ids: [1], favorite: true, rating: null },
       { ids: [1, 3], favorite: null, rating: 5 },
       { ids: [2], favorite: null, rating: 3 },
+    ]);
+    expect(calls.filter((c) => c.cmd === "tracks_merge_counts").map((c) => c.args)).toEqual([
+      { counts: [{ id: 3, plays: 2, playedMs: 7_000, skips: 1 }] },
     ]);
 
     // Nothing to mark: nothing sent. The dialog closed: nothing said.

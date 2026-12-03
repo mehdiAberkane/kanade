@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::gain::{Applied, Level, Leveling, Tags};
+use super::listening::{Heard, Listening, TELL_EVERY};
 use super::queue::{Queue, Repeat, Shuffler};
 use crate::library::TrackId;
 
@@ -208,6 +209,12 @@ pub struct Engine<O: Output, L: Library> {
     /// While the current track is loaded again where it is: whether it was
     /// played as part of its album, kept so that its volume does not jump.
     kept_album: Option<(TrackId, bool)>,
+    /// The playback of the current track (KAN-48): what was heard of it.
+    listening: Option<Listening>,
+    /// Time played not told yet.
+    listened: Duration,
+    /// What was heard since the last look (`take_heard`).
+    heard: Vec<Heard>,
 }
 
 impl<O: Output, L: Library> Engine<O, L> {
@@ -235,6 +242,9 @@ impl<O: Output, L: Library> Engine<O, L> {
             notice: None,
             leveling: memory.leveling.checked(),
             kept_album: None,
+            listening: None,
+            listened: Duration::ZERO,
+            heard: Vec::new(),
         };
         engine.current = engine
             .queue
@@ -328,6 +338,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             sink.pause();
         }
         self.playing = false;
+        self.tell_listened();
     }
 
     /// Plays on from where it is; the current track loaded if it is not.
@@ -336,16 +347,23 @@ impl<O: Output, L: Library> Engine<O, L> {
             self.notice = None;
         }
         if self.loaded.is_empty() {
+            // The same playback, if the track was (an output lost, KAN-55).
             let at = self.start_at;
-            self.start_current(at);
+            self.load_current(at);
+            self.follow_listening(false);
         } else if let Some(sink) = &self.sink {
             sink.play();
             self.playing = true;
         }
     }
 
-    /// « Suivant ».
+    /// « Suivant »: a skip of the track, if its playback had not counted.
     pub fn next(&mut self) {
+        if let Some(listening) = self.listening.take()
+            && !listening.counted()
+        {
+            self.heard.push(Heard::Skipped(listening.id));
+        }
         let next = self.queue.advance(self.repeat, true, &mut self.rng);
         self.failures = 0;
         self.go_to(next);
@@ -378,6 +396,9 @@ impl<O: Output, L: Library> Engine<O, L> {
         if !seeked {
             self.start_at = to;
         }
+        if let Some(listening) = &mut self.listening {
+            listening.moved(to);
+        }
         // Past the preload point, the track added is dropped: it is added again.
         self.drop_preloaded();
     }
@@ -390,6 +411,7 @@ impl<O: Output, L: Library> Engine<O, L> {
                 self.go_to(current);
             } else {
                 self.unload();
+                self.end_listening();
                 self.current = current.and_then(|id| self.library.playable(id));
                 self.start_at = Duration::ZERO;
             }
@@ -409,6 +431,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.queue.clear();
         self.queue_version += 1;
         self.unload();
+        self.end_listening();
         self.playing = false;
         self.current = None;
         self.start_at = Duration::ZERO;
@@ -452,17 +475,22 @@ impl<O: Output, L: Library> Engine<O, L> {
         let Some(queued) = self.sink.as_ref().map(Sink::len) else {
             return false;
         };
+        let ended = self.loaded.len().saturating_sub(queued);
+        if ended == 0 {
+            self.listen();
+        }
         if self.follow_output() {
             return true;
         }
-        if self.loaded.len() > queued {
+        if ended > 0 {
             // The current track ended: the one added after it plays, or nothing.
-            let ended = self.loaded.len() - queued;
+            self.end_listening();
             self.loaded.drain(..ended);
             let next = self.queue.advance(self.repeat, false, &mut self.rng);
             self.failures = 0;
             if next.is_some() && next == self.loaded.first().map(|loaded| loaded.id) {
                 self.current = next.and_then(|id| self.library.playable(id));
+                self.follow_listening(true);
             } else {
                 self.go_to(next);
             }
@@ -472,8 +500,85 @@ impl<O: Output, L: Library> Engine<O, L> {
         false
     }
 
-    /// The track the queue now has as current, played from `at`.
+    /// What was heard since the last call (KAN-48): playbacks counted,
+    /// skips, time played.
+    pub fn take_heard(&mut self) -> Vec<Heard> {
+        std::mem::take(&mut self.heard)
+    }
+
+    /// The time played not told yet is told: Kanade closes.
+    pub fn tell_listened(&mut self) {
+        if !self.listened.is_zero() {
+            self.heard.push(Heard::Listened(self.listened));
+            self.listened = Duration::ZERO;
+        }
+    }
+
+    /// While it plays: what played since the last look is heard, and the
+    /// playback counted once heard long enough.
+    fn listen(&mut self) {
+        if !self.playing {
+            return;
+        }
+        let position = self.position();
+        let Some(listening) = &mut self.listening else {
+            return;
+        };
+        let (played, counted) = listening.hear(position);
+        let id = listening.id;
+        self.note(played, counted.then_some(id));
+    }
+
+    /// `played` was heard, and the playback of `counted` counted.
+    fn note(&mut self, played: Duration, counted: Option<TrackId>) {
+        if let Some(id) = counted {
+            self.heard.push(Heard::Played(id));
+        }
+        self.listened += played;
+        if self.listened >= TELL_EVERY {
+            self.tell_listened();
+        }
+    }
+
+    /// The playback of the current track ends: what was left of a track
+    /// that ended is heard.
+    fn end_listening(&mut self) {
+        if let Some(mut listening) = self.listening.take() {
+            let ended = self.loaded.len() > self.sink.as_ref().map_or(0, Sink::len);
+            if ended && self.loaded.first().is_some_and(|l| l.id == listening.id) {
+                let (played, counted) = listening.end();
+                self.note(played, counted.then_some(listening.id));
+            }
+        }
+        self.tell_listened();
+    }
+
+    /// A playback for the track loaded: a new one when `fresh`, else the
+    /// one before goes on if it was of this track.
+    fn follow_listening(&mut self, fresh: bool) {
+        let loaded = self.loaded.first().map(|loaded| loaded.id);
+        if !fresh && self.listening.as_ref().map(|l| l.id) == loaded {
+            return;
+        }
+        self.end_listening();
+        let duration = self
+            .current
+            .as_ref()
+            .and_then(|current| current.duration_ms)
+            .map(Duration::from_millis);
+        let at = self.position();
+        self.listening = loaded.map(|id| Listening::new(id, duration, at));
+    }
+
+    /// The track the queue now has as current, played from `at`: a new
+    /// playback.
     fn start_current(&mut self, at: Duration) {
+        self.load_current(at);
+        self.follow_listening(true);
+    }
+
+    /// The track the queue now has as current, loaded and played from `at`.
+    fn load_current(&mut self, at: Duration) {
         self.unload();
         self.start_at = at;
         while let Some(id) = self.queue.current() {
@@ -523,6 +628,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         } else {
             // The end of the queue: back to the start of its last track, paused.
             self.unload();
+            self.end_listening();
             self.playing = false;
             self.start_at = Duration::ZERO;
             self.current = self
@@ -680,7 +786,9 @@ impl<O: Output, L: Library> Engine<O, L> {
             .loaded
             .first()
             .map(|loaded| (loaded.id, loaded.in_album));
-        self.start_current(at);
+        // The same playback, unless another track came instead.
+        self.load_current(at);
+        self.follow_listening(false);
         self.kept_album = None;
         if !playing {
             self.pause();
@@ -689,6 +797,7 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     fn clear_current(&mut self) {
         self.unload();
+        self.end_listening();
         self.current = None;
         self.playing = false;
     }

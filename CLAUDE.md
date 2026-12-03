@@ -431,10 +431,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `MarksContext`), puis les envoie à `tracks_mark` ; un refus relit la liste ;
   - touches 0 à 5 : la sélection, sinon le morceau qui a le focus. Les lettres sautent
     toujours au titre. Le favori : le cœur ou le menu du morceau ;
-  - échange (`marks_export`, `marks_import`) : un JSON `kanade-marks` qui décrit chaque
-    morceau par titre, artiste et album. La sauvegarde d'Ongaku se lit aussi (ses
-    favoris). L'interface retrouve les morceaux comme Ongaku (même titre, artiste et
-    album, sinon titre et artiste) et ajoute sans rien retirer ;
+  - échange (`marks_export`, `marks_import`, Réglages › Favoris, notes et écoutes) : un
+    JSON `kanade-marks` qui décrit chaque morceau par titre, artiste et album, avec ses
+    écoutes (KAN-48). La sauvegarde d'Ongaku se lit aussi (ses favoris et ses
+    `playCounts`). L'interface retrouve les morceaux comme Ongaku (même titre, artiste
+    et album, sinon titre et artiste) et ajoute sans rien retirer ;
   - une colonne d'une nouvelle version se place après celle qu'elle suit par défaut
     (`completeView`) ;
   - lire et écrire les notes dans les fichiers : KAN-49, ci-dessous.
@@ -455,7 +456,38 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     Windows, `RATING` sur 100…).
   - Interface : la fenêtre de l'éditeur de tags (`RatingsQuestion` de `TagEditor`),
     ouverte par `rate` de `useTagEditing` (menu, album, artiste, liste) et par
-    `rateAll` (Réglages › Favoris et notes).
+    `rateAll` (Réglages › Favoris, notes et écoutes).
+- Écoutes (KAN-48, `audio/listening.rs`, `library/listens.rs`, `docs/ecoutes.md`) : le
+  compteur d'écoutes, la dernière écoute, les passages et l'historique du lecteur
+  intégré. Règles communes avec Ongaku (`CrossfadeRules`) dans `docs/ecoutes.md`, à
+  garder pareilles.
+  - Une écoute compte après 30 s entendues, ou la moitié d'un morceau plus court
+    (`listening::counts`), une fois par lecture. Entendu = la position qui avance de
+    2 s au plus entre deux tics : un seek ne compte pas. Répéter « un » = une nouvelle
+    lecture ; pause, sortie changée et reprise au lancement gardent la même.
+  - Passage : `next` avant que la lecture ait compté. Ni « Précédent », ni `jump`, ni
+    `play`, ni `clear`.
+  - Le moteur met ce qu'il entend dans une boîte (`Heard`, `take_heard`), vidée à chaque
+    tic vers `PlayerEvents::heard`. `ListenLog` (un `PlayerEvents` de plus) l'envoie à
+    son fil, qui écrit par `LibraryService::hear` et dit `track-heard` (`Counts`) :
+    l'interface change la ligne (`useTracks`), sans relire la liste.
+  - Sur `tracks` (étape 15) : `plays`, `played_ms`, `skips`, champs 31 à 33 de
+    `TrackRow`, colonnes « Écoutes », « Dernière écoute », « Passages » (cachées au
+    départ). Historique : table `listens`, une ligne ajoutée par écoute avec les tags
+    du moment, jamais réécrite ; `track_id` à NULL quand le morceau sort de l'index.
+    Temps écouté par heure UTC : `listening_hours`, dit toutes les minutes et à la
+    pause ; l'interface regroupe en jours (pas de crate de dates côté Rust).
+  - Doublons : le morceau gardé reçoit écoutes et passages additionnés, la plus récente
+    des dernières écoutes, et l'historique (`let_go`).
+  - Fichier d'échange : `count`, `last` (noms d'Ongaku) et `skips` sur chaque `Mark` ;
+    `tracks_merge_counts` garde le plus grand de chaque, jamais une date future.
+  - Sauvegarde des données : partie « Écoutes » (`Listens`) : compteurs au plus grand,
+    historique sans doublon (même instant, même titre), heures au plus grand.
+  - Mesuré en release, sur disque, avec 100 000 écoutes dans l'historique
+    (`listens_cost`) : une écoute écrite en 84 µs, la base à 7,7 Mo. La liste avec ces
+    trois champs, sur 50 000 morceaux (`list_cost`) : 135 à 140 ms et 15,9 Mo.
+  - Statistiques d'écoute : KAN-50 ; listes par règle (jamais écoutés, souvent passés) :
+    KAN-57.
 - Page Favoris (KAN-52, `FavoritesPage.tsx`) : les favoris de toutes les bibliothèques,
   dans la liste de la Musique (mêmes colonnes et tri, `useTrackView`), avec sa recherche
   dans la barre du haut. Mesuré sur 50 000 morceaux dont 5 000 favoris : la liste en
@@ -470,13 +502,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Sauvegarde des données (KAN-42, `library/backup.rs`, `src/lib/backup.ts`,
   `BackupSettings.tsx`, `BackupDialog.tsx`) : Réglages › Sauvegarde des données.
   - Un JSON lisible, format `kanade-data` numéroté (`VERSION`) : bibliothèques,
-    réglages, listes, favoris et notes, et l'historique des tags et des rangements (pour
-    mémoire, jamais importé). Un fichier d'une version plus récente est refusé
-    (`backup_too_new`). Ni l'image de fond ni la file du lecteur ; les écoutes viendront
-    avec KAN-48 : un nouveau contenu = monter `VERSION` si l'ancien Kanade le lirait mal.
+    réglages, listes, favoris et notes, écoutes (KAN-48), et l'historique des tags et
+    des rangements (pour mémoire, jamais importé). Un fichier d'une version plus récente
+    est refusé (`backup_too_new`). Ni l'image de fond ni la file du lecteur. Un nouveau
+    contenu = monter `VERSION` si l'ancien Kanade le lirait mal (les écoutes n'ont pas
+    eu besoin : un ancien Kanade les ignore).
   - Un morceau y est décrit par son chemin, ses tags, sa durée, sa taille et son format,
-    avec l'identifiant qu'il avait : seulement ceux qu'un favori, une note, une liste ou
-    un signalement ignoré nomment (leurs clés sont traduites à l'import).
+    avec l'identifiant qu'il avait : seulement ceux qu'un favori, une note, une écoute,
+    une liste ou un signalement ignoré nomment (leurs clés sont traduites à l'import).
   - Retrouvé par son chemin, sinon titre, artiste et album, sinon titre et artiste, à 2 s
     de durée près, un présent d'abord. Introuvable mais sous une bibliothèque (d'ici ou
     ajoutée par l'import), à un chemin sans `..` : ajouté manquant avec ses tags ; le scan

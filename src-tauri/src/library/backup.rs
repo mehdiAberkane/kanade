@@ -1,6 +1,7 @@
 //! Everything the user made in Kanade, in one readable JSON file (KAN-42):
 //! the libraries, the settings, the playlists, the favourites and ratings,
-//! and, for the record, the history of the changes made to the files.
+//! the listens (KAN-48), and, for the record, the history of the changes
+//! made to the files.
 //!
 //! A track is described by its path, tags, duration, size and format, not
 //! only by its id: the import finds it here by its path, else by its title,
@@ -87,6 +88,9 @@ pub struct Backup {
     pub tracks: Vec<TrackEntry>,
     pub playlist_folders: Vec<String>,
     pub playlists: Vec<PlaylistEntry>,
+    /// What the built-in player played (KAN-48).
+    #[serde(deserialize_with = "lenient_or_default")]
+    pub listens: Listens,
     /// For the record: never imported, « Annuler » only holds for the files
     /// of the PC as they were.
     #[serde(deserialize_with = "lenient_or_default")]
@@ -170,6 +174,76 @@ pub struct TrackEntry {
     pub favorite: bool,
     #[serde(skip_serializing_if = "is_zero")]
     pub rating: u32,
+    /// Times the built-in player played it, the last one, and the times it
+    /// was skipped (KAN-48).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub plays: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub played_ms: Option<i64>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub skips: u32,
+}
+
+impl TrackEntry {
+    fn heard(&self) -> bool {
+        self.plays > 0 || self.skips > 0 || self.played_ms.is_some()
+    }
+}
+
+/// The history of the playbacks and the time played (KAN-48), compact as
+/// Ongaku's backup writes its own: each track played described once, each
+/// playback by its time and the track's place in `tracks`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Listens {
+    pub tracks: Vec<PlayedTrack>,
+    /// Each playback: when, and the track in `tracks`.
+    pub plays: Vec<(i64, usize)>,
+    /// The time played per hour (ms since 1970 / 3,600,000), in ms.
+    pub hours: Vec<(i64, i64)>,
+}
+
+/// A track played, with the tags it had then.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PlayedTrack {
+    /// Its id in the backup's `tracks`, while it was in the index.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+}
+
+/// Playbacks of the history read, at most: decades of listening.
+const MAX_LISTENS: usize = 2_000_000;
+/// Hours of time played read, at most.
+const MAX_HOURS: usize = 1_000_000;
+const HOUR_MS: i64 = 3_600_000;
+
+impl Listens {
+    /// What a file says, made safe: counts and texts bounded, a playback
+    /// that names no track of `tracks` and an hour out of range left out.
+    fn sanitized(mut self) -> Self {
+        self.tracks.truncate(MAX_TRACKS);
+        for track in &mut self.tracks {
+            track.title = bounded(std::mem::take(&mut track.title), MAX_TEXT_CHARS);
+            for text in [&mut track.artist, &mut track.album_artist, &mut track.album] {
+                *text = text.take().map(|t| bounded(t, MAX_TEXT_CHARS));
+            }
+        }
+        let described = self.tracks.len();
+        self.plays.truncate(MAX_LISTENS);
+        self.plays.retain(|&(at, n)| at > 0 && n < described);
+        self.hours.truncate(MAX_HOURS);
+        self.hours
+            .retain(|&(hour, ms)| hour > 0 && (1..=HOUR_MS).contains(&ms));
+        self
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -256,6 +330,8 @@ pub struct Saved {
     pub playlists: usize,
     pub favorites: usize,
     pub ratings: usize,
+    /// Playbacks of the history (KAN-48).
+    pub listens: usize,
 }
 
 impl Backup {
@@ -265,6 +341,7 @@ impl Backup {
             playlists: self.playlists.len(),
             favorites: self.tracks.iter().filter(|t| t.favorite).count(),
             ratings: self.tracks.iter().filter(|t| t.rating > 0).count(),
+            listens: self.listens.plays.len(),
         }
     }
 
@@ -284,6 +361,9 @@ impl Backup {
                 || s.health_ignored.as_ref().is_some_and(|i| !i.is_empty()),
             playlists: !self.playlists.is_empty(),
             marks: self.tracks.iter().any(|t| t.favorite || t.rating > 0),
+            listens: self.tracks.iter().any(TrackEntry::heard)
+                || !self.listens.plays.is_empty()
+                || !self.listens.hours.is_empty(),
         }
     }
 
@@ -311,7 +391,9 @@ impl Backup {
             }
             track.format = bounded(std::mem::take(&mut track.format), MAX_FORMAT_CHARS);
             track.rating = track.rating.min(u32::from(super::marks::MAX_RATING));
+            track.played_ms = track.played_ms.filter(|ms| *ms > 0);
         }
+        self.listens = std::mem::take(&mut self.listens).sanitized();
         self.playlist_folders.truncate(MAX_PLAYLISTS);
         for name in &mut self.playlist_folders {
             *name = bounded(std::mem::take(name), MAX_TEXT_CHARS);
@@ -413,13 +495,15 @@ pub fn read_file(path: &Path) -> Result<Backup, LibraryError> {
 
 /// The parts of a backup to bring in, as the user ticks them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct Sections {
     pub libraries: bool,
     pub settings: bool,
     pub playlists: bool,
     /// The favourites and ratings.
     pub marks: bool,
+    /// The plays and skips, the history and the time played (KAN-48).
+    pub listens: bool,
 }
 
 impl Sections {
@@ -428,6 +512,7 @@ impl Sections {
         settings: true,
         playlists: true,
         marks: true,
+        listens: true,
     };
 }
 
@@ -443,6 +528,7 @@ pub struct Preview {
     pub settings: SettingsPreview,
     pub playlists: PlaylistsPreview,
     pub marks: MarksPreview,
+    pub listens: ListensPreview,
     pub tracks: TracksPreview,
     pub history: HistoryPreview,
 }
@@ -507,6 +593,21 @@ pub struct MarksPreview {
     pub ratings_added: usize,
     pub ratings_replaced: usize,
     pub ratings_same: usize,
+}
+
+/// The listens of the file (KAN-48): the larger count wins, as in Ongaku;
+/// a playback already in the history (same time, same title) is not added
+/// again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListensPreview {
+    /// Tracks whose plays, last play or skips the file's raise.
+    pub counts: usize,
+    /// Playbacks added to the history, and those already in it.
+    pub plays: usize,
+    pub plays_already: usize,
+    /// Hours whose time played the file's raise.
+    pub hours: usize,
 }
 
 /// The tracks the parts brought in name, and where they land here.
@@ -588,6 +689,12 @@ pub struct Plan {
     ghosts: Vec<(i64, Track)>,
     favorites: Vec<Target>,
     ratings: Vec<(Target, u8)>,
+    /// Plays, last play and skips to raise to.
+    counts: Vec<(Target, u32, Option<i64>, u32)>,
+    /// Playbacks to add to the history, with their track here if found.
+    listens: Vec<(i64, Option<Target>, PlayedTrack)>,
+    /// Hours of time played to raise to.
+    hours: Vec<(i64, i64)>,
     folders: Vec<String>,
     playlists: Vec<NewPlaylist>,
     /// The ignored reports here, and the file's to add to them.
@@ -682,6 +789,8 @@ struct Local {
     present: bool,
     favorite: bool,
     rating: u8,
+    /// Plays, last play and skips (KAN-48).
+    counts: (u32, Option<i64>, u32),
 }
 
 /// The index's tracks, keyed the ways the file's are looked up.
@@ -732,6 +841,17 @@ impl Here {
                 (self.tracks[at].favorite, self.tracks[at].rating)
             }),
             Target::Ghost(_) => (false, 0),
+        }
+    }
+
+    /// The plays, last play and skips of a track here; none for one added.
+    fn counts(&self, target: Target) -> (u32, Option<i64>, u32) {
+        match target {
+            Target::Local(id) => self
+                .by_id
+                .get(&id)
+                .map_or((0, None, 0), |&at| self.tracks[at].counts),
+            Target::Ghost(_) => (0, None, 0),
         }
     }
 }
@@ -790,6 +910,8 @@ impl Index {
             .flat_map(|p| p.tracks.iter().map(|t| t.0))
             .collect();
         named.extend(health_ignored.iter().flat_map(|k| key_ids(k)));
+        let listens = self.backup_listens()?;
+        named.extend(listens.tracks.iter().filter_map(|t| t.id));
         let folders: HashMap<i64, String> = lists
             .folders
             .iter()
@@ -833,15 +955,51 @@ impl Index {
                     tracks: p.tracks.iter().map(|t| t.0).collect(),
                 })
                 .collect(),
+            listens,
             history: self.history()?,
         })
     }
 
-    /// The tracks with a favourite or a rating, and those of `named`.
+    /// The history of the playbacks, each track described once, and the
+    /// time played (KAN-48).
+    fn backup_listens(&self) -> rusqlite::Result<Listens> {
+        let mut listens = Listens::default();
+        let mut described: HashMap<PlayedTrack, usize> = HashMap::new();
+        let mut stmt = self.conn.prepare(
+            "SELECT at_ms, track_id, title, artist, album_artist, album FROM listens \
+             ORDER BY at_ms, rowid",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let track = PlayedTrack {
+                id: r.get(1)?,
+                title: r.get(2)?,
+                artist: r.get(3)?,
+                album_artist: r.get(4)?,
+                album: r.get(5)?,
+            };
+            let next = described.len();
+            let n = *described.entry(track.clone()).or_insert_with(|| {
+                listens.tracks.push(track);
+                next
+            });
+            listens.plays.push((r.get(0)?, n));
+        }
+        listens.hours = self
+            .conn
+            .prepare("SELECT hour, ms FROM listening_hours ORDER BY hour")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(listens)
+    }
+
+    /// The tracks with a favourite, a rating or listens, and those of
+    /// `named`.
     fn backup_tracks(&self, named: &HashSet<i64>) -> rusqlite::Result<Vec<TrackEntry>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, path, title, artist, album_artist, album, track_number, disc_number, \
-             year, genre, duration_ms, size, format, favorite, rating FROM tracks ORDER BY id",
+             year, genre, duration_ms, size, format, favorite, rating, plays, played_ms, skips \
+             FROM tracks ORDER BY id",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(TrackEntry {
@@ -862,12 +1020,15 @@ impl Index {
                 format: r.get(12)?,
                 favorite: r.get(13)?,
                 rating: r.get(14)?,
+                plays: r.get(15)?,
+                played_ms: r.get(16)?,
+                skips: r.get(17)?,
             })
         })?;
         let mut tracks = Vec::new();
         for row in rows {
             let track = row?;
-            if track.favorite || track.rating > 0 || named.contains(&track.id) {
+            if track.favorite || track.rating > 0 || track.heard() || named.contains(&track.id) {
                 tracks.push(track);
             }
         }
@@ -938,8 +1099,8 @@ impl Index {
     fn here(&self) -> rusqlite::Result<Here> {
         let mut here = Here::default();
         let mut stmt = self.conn.prepare(
-            "SELECT id, path, title, artist, album, duration_ms, status, favorite, rating \
-             FROM tracks ORDER BY id",
+            "SELECT id, path, title, artist, album, duration_ms, status, favorite, rating, \
+             plays, played_ms, skips FROM tracks ORDER BY id",
         )?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
@@ -957,6 +1118,7 @@ impl Index {
                 present: r.get::<_, String>(6)? != "missing",
                 favorite: r.get(7)?,
                 rating: r.get(8)?,
+                counts: (r.get(9)?, r.get(10)?, r.get(11)?),
             });
             here.by_id.insert(id, at);
             here.by_path.insert(paths::compare_key(&path), at);
@@ -1006,6 +1168,11 @@ impl Index {
                 need(track.id);
             }
         }
+        if sections.listens {
+            for track in backup.tracks.iter().filter(|t| t.heard()) {
+                need(track.id);
+            }
+        }
         if sections.playlists {
             for &id in backup.playlists.iter().flat_map(|p| &p.tracks) {
                 need(id);
@@ -1022,6 +1189,9 @@ impl Index {
         if sections.marks {
             plan_marks(&mut plan, backup, &here, &targets);
         }
+        if sections.listens {
+            self.plan_listens(&mut plan, backup, &here, &targets)?;
+        }
         if sections.playlists {
             self.plan_playlists(&mut plan, backup, &targets)?;
         }
@@ -1029,6 +1199,73 @@ impl Index {
             self.plan_settings(&mut plan, backup, &targets, cx)?;
         }
         Ok(plan)
+    }
+
+    /// The listens of the file (KAN-48): each track's counts raised to the
+    /// file's, the playbacks the history lacks, the hours' time played
+    /// raised.
+    fn plan_listens(
+        &self,
+        plan: &mut Plan,
+        backup: &Backup,
+        here: &Here,
+        targets: &HashMap<i64, Target>,
+    ) -> rusqlite::Result<()> {
+        let mut counts: HashMap<Target, (u32, Option<i64>, u32)> = HashMap::new();
+        let mut order = Vec::new();
+        for entry in backup.tracks.iter().filter(|t| t.heard()) {
+            let Some(&target) = targets.get(&entry.id) else {
+                continue;
+            };
+            let merged = counts.entry(target).or_insert_with(|| {
+                order.push(target);
+                here.counts(target)
+            });
+            merged.0 = merged.0.max(entry.plays);
+            merged.1 = merged.1.max(entry.played_ms);
+            merged.2 = merged.2.max(entry.skips);
+        }
+        for target in order {
+            let merged = counts[&target];
+            if merged != here.counts(target) {
+                plan.preview.listens.counts += 1;
+                plan.counts.push((target, merged.0, merged.1, merged.2));
+            }
+        }
+
+        let mut known: HashSet<(i64, String)> = self
+            .conn
+            .prepare("SELECT at_ms, title FROM listens")?
+            .query_map([], |r| {
+                Ok((r.get(0)?, key(Some(r.get::<_, String>(1)?.as_str()))))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        for &(at, n) in &backup.listens.plays {
+            let track = &backup.listens.tracks[n];
+            if known.insert((at, key(Some(&track.title)))) {
+                plan.preview.listens.plays += 1;
+                let target = track.id.and_then(|id| targets.get(&id).copied());
+                plan.listens.push((at, target, track.clone()));
+            } else {
+                plan.preview.listens.plays_already += 1;
+            }
+        }
+
+        let mut hours: HashMap<i64, i64> = self
+            .conn
+            .prepare("SELECT hour, ms FROM listening_hours")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for &(hour, ms) in &backup.listens.hours {
+            let here = hours.entry(hour).or_default();
+            if ms > *here {
+                *here = ms;
+                plan.hours.push((hour, ms));
+            }
+        }
+        let raised: HashSet<i64> = plan.hours.iter().map(|(hour, _)| *hour).collect();
+        plan.preview.listens.hours = raised.len();
+        Ok(())
     }
 
     fn plan_playlists(
@@ -1264,6 +1501,37 @@ impl Index {
                 if let Some(id) = local(target) {
                     rating.execute(params![id.0, stars])?;
                 }
+            }
+            let mut counts = tx.prepare(
+                "UPDATE tracks SET plays = max(plays, ?2), skips = max(skips, ?4), \
+                 played_ms = CASE WHEN ?3 > coalesce(played_ms, 0) THEN ?3 ELSE played_ms END \
+                 WHERE id = ?1",
+            )?;
+            for (target, plays, played_ms, skips) in &plan.counts {
+                if let Some(id) = local(target) {
+                    counts.execute(params![id.0, plays, played_ms, skips])?;
+                }
+            }
+            let mut listen = tx.prepare(
+                "INSERT INTO listens (at_ms, track_id, title, artist, album_artist, album) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for (at, target, track) in &plan.listens {
+                listen.execute(params![
+                    at,
+                    target.as_ref().and_then(local).map(|id| id.0),
+                    track.title,
+                    track.artist,
+                    track.album_artist,
+                    track.album
+                ])?;
+            }
+            let mut hour = tx.prepare(
+                "INSERT INTO listening_hours (hour, ms) VALUES (?1, ?2) \
+                 ON CONFLICT (hour) DO UPDATE SET ms = max(ms, excluded.ms)",
+            )?;
+            for (at, ms) in &plan.hours {
+                hour.execute(params![at, ms])?;
             }
         }
 

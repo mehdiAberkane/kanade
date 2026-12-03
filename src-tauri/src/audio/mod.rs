@@ -9,11 +9,13 @@
 //! - `gain`: the loudness evened out by ReplayGain (KAN-63);
 //! - `ahead`: each track decoded ahead on a thread of its own, so that the
 //!   sound card never waits for the disk (KAN-65);
+//! - `listening`: what counts as a listen, and a skip (KAN-48);
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
 pub mod engine;
 pub mod gain;
+pub mod listening;
 pub mod queue;
 
 use std::fs;
@@ -35,6 +37,7 @@ pub use engine::{
     AudioError, Change, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip,
 };
 pub use gain::{Level, Leveling};
+pub use listening::Heard;
 pub use queue::Repeat;
 
 /// How often the engine moves on, and the position is sent while it plays.
@@ -303,9 +306,12 @@ pub trait PlayerEvents: Send + Sync + 'static {
     fn state(&self, state: &PlayerState);
     /// Where the track playing is, a few times a second while it plays.
     fn position(&self, position_ms: u64);
+    /// A playback counted, a skip, time played (KAN-48).
+    fn heard(&self, _heard: Heard) {}
 }
 
-/// Both hear the player: the window, and Windows' media controls (KAN-55).
+/// Both hear the player: the window and Windows' media controls (KAN-55),
+/// and the counts of listens (KAN-48).
 impl<A: PlayerEvents, B: PlayerEvents> PlayerEvents for (A, B) {
     fn state(&self, state: &PlayerState) {
         self.0.state(state);
@@ -315,6 +321,18 @@ impl<A: PlayerEvents, B: PlayerEvents> PlayerEvents for (A, B) {
     fn position(&self, position_ms: u64) {
         self.0.position(position_ms);
         self.1.position(position_ms);
+    }
+
+    fn heard(&self, heard: Heard) {
+        self.0.heard(heard);
+        self.1.heard(heard);
+    }
+}
+
+/// What the engine heard since the last look, told.
+fn tell<O: Output, L: Library>(events: &dyn PlayerEvents, engine: &mut Engine<O, L>) {
+    for heard in engine.take_heard() {
+        events.heard(heard);
     }
 }
 
@@ -357,6 +375,7 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
                         kept = Instant::now();
                     }
                 }
+                tell(&*events, &mut engine);
             }
         });
         playback
@@ -369,6 +388,7 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
         command(&mut engine);
         let state = engine.state();
         self.events.state(&state);
+        tell(&*self.events, &mut engine);
         engine.remember();
         state
     }
@@ -386,7 +406,10 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
 impl<O: Output + 'static, L: Library + 'static> Drop for Playback<O, L> {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        lock(&self.engine).remember();
+        let mut engine = lock(&self.engine);
+        engine.remember();
+        engine.tell_listened();
+        tell(&*self.events, &mut engine);
     }
 }
 

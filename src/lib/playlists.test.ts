@@ -35,6 +35,9 @@ function track(id: number, path: string, fields: Partial<Track> = {}): Track {
     trackGain: null,
     albumGain: null,
     lyrics: 0,
+    plays: 0,
+    playedMs: null,
+    skips: 0,
     id,
     libraryId: 1,
     status: "present",
@@ -224,6 +227,9 @@ describe("the tracks of a playlist of Ongaku's", () => {
     album,
     favorite: false,
     rating: 0,
+    count: 0,
+    last: 0,
+    skips: 0,
   });
 
   it("finds them as Ongaku does: title, artist and album, else title and artist", () => {

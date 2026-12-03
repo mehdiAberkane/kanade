@@ -12,6 +12,7 @@ import {
   type MockLibraries,
 } from "../dev/mockLibraries";
 import { ROW_HEIGHTS } from "../lib/appearance";
+import { PLAYER_EVENTS } from "../lib/audio";
 import { COLUMNS, type TrackRow, type TrackView } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -62,6 +63,9 @@ function row(fields: {
     null,
     null,
     null,
+    null,
+    0,
+    0,
     null,
     0,
   ];
@@ -417,6 +421,42 @@ describe("Sort and columns", () => {
     const again = await renderApp();
     await grid(again);
     expect(again.screen.getAllByRole("columnheader")).toHaveLength(10);
+  });
+
+  it("shows the listens, and a track's as soon as the player tells them (KAN-48)", async () => {
+    const tracks = SAMPLE();
+    // Yesterday played twice, passed once.
+    tracks[0][31] = 2;
+    tracks[0][32] = Date.UTC(2026, 11, 3, 12);
+    tracks[0][33] = 1;
+    const shown = ["title", "plays", "played", "skips"];
+    const view: TrackView = {
+      columns: COLUMNS.map((c) => ({ id: c.id, width: c.width, visible: shown.includes(c.id) })),
+      sort: { column: "plays", descending: true },
+    };
+    const { calls } = backend({ tracks, overrides: { track_view_get: () => view } });
+    const app = await renderApp();
+    await grid(app);
+    const headers = app.screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Titre", "Écoutes ▼", "Dernière écoute", "Passages"]);
+    const cells = (title: string) =>
+      app
+        .within(app.screen.getByRole("row", { name: new RegExp(title) }))
+        .getAllByRole("gridcell")
+        .map((c) => c.textContent);
+    expect(titles(app)[0]).toBe("Yesterday");
+    expect(cells("Yesterday")).toEqual(["Yesterday", "2", "03/12/2026", "1"]);
+    expect(cells("Andy")).toEqual(["Andy", "", "", ""]);
+
+    // Andy played: its row changes, the list is not read again.
+    const read = calls.filter((c) => c.cmd === "tracks_list").length;
+    const andy = tracks[1][0];
+    const played = Date.UTC(2026, 11, 4, 9);
+    await app.act(() =>
+      emit(PLAYER_EVENTS.heard, { id: andy, plays: 1, playedMs: played, skips: 0 }),
+    );
+    expect(cells("Andy")).toEqual(["Andy", "1", "04/12/2026", ""]);
+    expect(calls.filter((c) => c.cmd === "tracks_list")).toHaveLength(read);
   });
 
   it("shows, hides and orders the columns", async () => {

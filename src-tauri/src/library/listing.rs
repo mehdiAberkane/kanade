@@ -92,6 +92,12 @@ pub struct TrackRow(
     /// Lyrics (KAN-37): 1 in the tags, 2 a `.lrc` beside the file, 3 both,
     /// 0 none.
     pub u8,
+    /// Times the built-in player played it (KAN-48).
+    pub u32,
+    /// When it last played it, in ms since 1970; null if never.
+    pub Option<i64>,
+    /// Times « Suivant » was pressed before a playback of it counted.
+    pub u32,
 );
 
 /// The lyrics of a track for the list (`TrackRow`), in SQLite: the tags'
@@ -212,8 +218,8 @@ impl Index {
             "SELECT id, status, status_since_ms, path, title, artist, album_artist, album, \
              track_number, disc_number, year, genre, format, duration_ms, bitrate_kbps, size, \
              added_ms, modified_ms, has_cover, favorite, rating, composer, sample_rate, \
-             bit_depth, codec, lossless, {TRACK_GAIN_SQL}, {ALBUM_GAIN_SQL}, {LYRICS_SQL} \
-             FROM tracks WHERE excluded_ms IS NULL"
+             bit_depth, codec, lossless, {TRACK_GAIN_SQL}, {ALBUM_GAIN_SQL}, {LYRICS_SQL}, \
+             plays, played_ms, skips FROM tracks WHERE excluded_ms IS NULL"
         ))?;
         let mut rows = stmt.query([])?;
         let mut list = Vec::new();
@@ -271,6 +277,9 @@ impl Index {
                 gain_after(r.get_ref(26)?.as_str_or_null()?),
                 gain_after(r.get_ref(27)?.as_str_or_null()?),
                 r.get(28)?,
+                r.get(29)?,
+                r.get(30)?,
+                r.get(31)?,
             ));
         }
         Ok(list)
@@ -547,9 +556,25 @@ mod tests {
         let json = serde_json::to_value(mp3).unwrap();
         assert_eq!(json[0], mp3.0);
         assert_eq!(json[5], "Title of tone.mp3");
-        assert_eq!(json.as_array().unwrap().len(), 31);
+        assert_eq!(json.as_array().unwrap().len(), 34);
         // KAN-37: no lyrics in the tags written by the tests, nor beside.
         assert_eq!(json[30], 0);
+        // KAN-48: never played nor skipped, until the player does.
+        assert_eq!(
+            (json[31].clone(), json[32].clone(), json[33].clone()),
+            (0.into(), serde_json::Value::Null, 0.into())
+        );
+        let id = TrackId(mp3.0);
+        index.record_play(id, NOW).unwrap();
+        index.record_play(id, NOW + 1).unwrap();
+        index.record_skip(id).unwrap();
+        let heard = index
+            .track_rows()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.0 == mp3.0)
+            .unwrap();
+        assert_eq!((heard.31, heard.32, heard.33), (2, Some(NOW + 1), 1));
         // KAN-35: no ReplayGain in the tags written by the tests.
         assert_eq!(
             (json[28].clone(), json[29].clone()),

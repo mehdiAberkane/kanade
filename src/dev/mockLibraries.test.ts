@@ -16,6 +16,7 @@ import {
 } from "./mockLibraries";
 import type { Found, TrashReport } from "../lib/duplicates";
 import type { LibraryView } from "../lib/libraries";
+import type { Mark } from "../lib/marks";
 import type { TrackLyrics } from "../lib/lyrics";
 import type { Players } from "../lib/player";
 import type { TrackRow } from "../lib/tracks";
@@ -213,6 +214,10 @@ describe("fake tracks", () => {
   it("marks the tracks known, a field left out kept, and lists them marked", async () => {
     setup();
     const [a, b] = await invoke<TrackRow[]>("tracks_list");
+    const [plays, played, passed] = [b[31], b[32], b[33]];
+    // Never played: no last play.
+    const skips = a[33];
+    expect(a[32]).toBeNull();
     const favorites = await invoke<number>("favorites_count");
     expect(favorites).toBeGreaterThan(1000);
     expect(await invoke("tracks_mark", { ids: [a[0], b[0], -1], favorite: true })).toBe(2);
@@ -223,15 +228,39 @@ describe("fake tracks", () => {
     const [a2, b2] = await invoke<TrackRow[]>("tracks_list");
     expect([a2[21], a2[22]]).toEqual([true, 5]);
     expect([b2[21], b2[22]]).toEqual([true, b[22]]);
-    const marked = (await invoke<TrackRow[]>("tracks_list")).filter((r) => r[21] || r[22] > 0);
+    // With the tracks listened to (KAN-48).
+    const marked = (await invoke<TrackRow[]>("tracks_list")).filter(
+      (r) => r[21] || r[22] > 0 || r[31] > 0 || r[33] > 0,
+    );
     expect(await invoke("marks_export")).toEqual({ tracks: marked.length });
-    const file = await invoke<{ title: string; rating: number }[]>("marks_import");
+    const file = await invoke<Mark[]>("marks_import");
     expect(file.map((m) => m.title)).toEqual([
       a[5],
       b[5],
       expect.any(String),
       "Un morceau d'un autre PC",
     ]);
+    // The second was played more on another PC: merged, the larger count wins.
+    expect(file[1].count).toBe(plays + 25);
+    const merged = await invoke("tracks_merge_counts", {
+      counts: [
+        { id: b[0], plays: file[1].count, playedMs: file[1].last, skips: 0 },
+        // Nothing larger, then a last play, then more skips.
+        { id: a[0], plays: 0, playedMs: null, skips: 0 },
+        { id: a[0], plays: 0, playedMs: 5, skips: 0 },
+        { id: a[0], plays: 0, playedMs: null, skips: skips + 1 },
+        { id: -1, plays: 3, playedMs: null, skips: 0 },
+      ],
+    });
+    expect(merged).toBe(3);
+    const b3 = (await invoke<TrackRow[]>("tracks_list"))[1];
+    expect([b3[31], b3[32], b3[33]]).toEqual([
+      plays + 25,
+      Math.max(played ?? 0, file[1].last),
+      passed,
+    ]);
+    const a3 = (await invoke<TrackRow[]>("tracks_list"))[0];
+    expect([a3[31], a3[32], a3[33]]).toEqual([0, 5, skips + 1]);
   });
 
   it("leaves folders and extensions out, hiding their tracks (KAN-43)", async () => {

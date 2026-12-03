@@ -1,11 +1,13 @@
 // The tracks as the Rust side lists them (tracks_list), read again when the
 // libraries change and, while a scan runs, every few seconds at most; the
-// favourites and ratings changed on them at once (KAN-32); and the list's
-// columns, kept on the Rust side.
+// favourites and ratings changed on them at once (KAN-32), and the listens
+// as the built-in player tells them (KAN-48); and the list's columns, kept
+// on the Rust side.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { completeAlbumView, defaultAlbumView, type AlbumView } from "./albums";
+import { PLAYER_EVENTS, type ListenCounts } from "./audio";
 import { errorText, LIBRARY_EVENTS, type Settings } from "./libraries";
 import { announceMarks, markArgs, MARKS_CHANGED, type Marker } from "./marks";
 import {
@@ -51,6 +53,18 @@ export function useTracks() {
             pending.current = null;
             void refresh();
           }, REFRESH_WHILE_SCANNING_MS);
+        }),
+        // A track played or passed: only its row changes.
+        listen<ListenCounts>(PLAYER_EVENTS.heard, ({ payload }) => {
+          setTracks(
+            (current) =>
+              current &&
+              current.map((t) =>
+                t.id === payload.id
+                  ? { ...t, plays: payload.plays, playedMs: payload.playedMs, skips: payload.skips }
+                  : t,
+              ),
+          );
         }),
       ],
       [refresh],

@@ -29,6 +29,7 @@ use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::health::HealthDetails;
+use crate::library::listens::{Counts, ListenLog};
 use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
 use crate::library::lyrics::TrackLyrics;
@@ -179,6 +180,8 @@ const COVER_DROPPED: &str = "cover-dropped";
 const PLAYER_STATE: &str = "player-state";
 /// Where its track is, a few times a second while it plays.
 const PLAYER_POSITION: &str = "player-position";
+/// The listens of a track changed (KAN-48): its plays, last play and skips.
+const TRACK_HEARD: &str = "track-heard";
 
 /// The libraries, absent when the database did not open (the interface
 /// already says so).
@@ -217,9 +220,9 @@ impl Audio {
     }
 }
 
-/// The built-in player, as it was left (KAN-8), heard by the window and by
-/// Windows' media keys and flyout (KAN-55); `cache` holds the covers and
-/// Kanade's icon.
+/// The built-in player, as it was left (KAN-8), heard by the window, by
+/// Windows' media keys and flyout (KAN-55) and by the counts of listens
+/// (KAN-48); `cache` holds the covers and Kanade's icon.
 pub fn start_player<R: Runtime>(
     app: &AppHandle<R>,
     service: &Arc<LibraryService>,
@@ -237,7 +240,14 @@ pub fn start_player<R: Runtime>(
         move |event| pressed(&handle, &event),
         move |id| found.cover_file(id, &covers),
     );
-    let events = (TauriEvents(app.clone()), media.clone());
+    let written = Arc::clone(service);
+    let told = app.clone();
+    let listens = ListenLog::start(move |heard, at_ms| {
+        if let Ok(Some(counts)) = written.hear(heard, at_ms) {
+            let _ = told.emit(TRACK_HEARD, counts);
+        }
+    });
+    let events = (TauriEvents(app.clone()), (media.clone(), listens));
     let playback = Playback::start(engine, events, crate::audio::TICK);
     // The track left paused is shown: a media key plays it.
     media.state(&playback.state());
@@ -1325,6 +1335,18 @@ pub fn tracks_mark(
     libraries.get()?.mark(&ids, favorite, rating)
 }
 
+/// The listens of an imported file, found again by the interface
+/// (KAN-48): each count of these tracks becomes the larger of the two.
+/// By id; returns how many changed.
+#[tauri::command(async)]
+pub fn tracks_merge_counts(
+    counts: Vec<Counts>,
+    libraries: State<'_, Libraries>,
+) -> Result<usize, LibraryError> {
+    let counts = &counts[..counts.len().min(marks::MAX_ENTRIES)];
+    libraries.get()?.merge_counts(counts)
+}
+
 /// How many favourites the list has, for the entry of their page (KAN-52).
 #[tauri::command(async)]
 pub fn favorites_count(libraries: State<'_, Libraries>) -> Result<u64, LibraryError> {
@@ -2157,6 +2179,13 @@ mod tests {
         assert_eq!(service.mark(&[id], Some(true), Some(4)).unwrap(), 1);
         let row = &service.tracks().unwrap()[0];
         assert_eq!((row.21, row.22), (true, 4));
+        let listened = Counts {
+            id,
+            plays: 2,
+            played_ms: Some(5_000),
+            skips: 1,
+        };
+        assert_eq!(service.merge_counts(&[listened]).unwrap(), 1);
 
         let file = dir.path().join("notes.json");
         let exported = export_marks(&libraries, &Answer(Some(file.clone()))).unwrap();
@@ -2167,6 +2196,10 @@ mod tests {
         assert_eq!(
             (marks[0].title.as_str(), marks[0].favorite, marks[0].rating),
             ("Un", true, 4)
+        );
+        assert_eq!(
+            (marks[0].count, marks[0].last, marks[0].skips),
+            (2, 5_000, 1)
         );
 
         assert_eq!(export_marks(&libraries, &Answer(None)).unwrap(), None);
@@ -2218,6 +2251,7 @@ mod tests {
                 playlists: 1,
                 favorites: 1,
                 ratings: 1,
+                listens: 0,
             })
         );
 
@@ -4138,6 +4172,7 @@ mod tests {
                 tracks_without_folder_cover,
                 health_details,
                 tracks_mark,
+                tracks_merge_counts,
                 favorites_count,
                 players_list,
                 player_set,
@@ -4334,6 +4369,18 @@ mod tests {
                 &webview,
                 "tracks_mark",
                 serde_json::json!({ "ids": [9999], "favorite": true, "rating": null })
+            )
+            .unwrap(),
+            0
+        );
+        // KAN-48: the listens of an imported file, merged by id.
+        assert_eq!(
+            invoke(
+                &webview,
+                "tracks_merge_counts",
+                serde_json::json!({ "counts": [
+                    { "id": 9999, "plays": 3, "playedMs": 5000, "skips": 1 }
+                ] })
             )
             .unwrap(),
             0

@@ -14,6 +14,8 @@ export interface Sections {
   playlists: boolean;
   /** The favourites and ratings. */
   marks: boolean;
+  /** The listens (KAN-48): counts, history, time played. */
+  listens: boolean;
 }
 
 export type Section = keyof Sections;
@@ -23,6 +25,7 @@ export const SECTIONS: readonly { id: Section; title: string }[] = [
   { id: "settings", title: "Réglages" },
   { id: "playlists", title: "Listes de lecture" },
   { id: "marks", title: "Favoris et notes" },
+  { id: "listens", title: "Écoutes" },
 ];
 
 /** A setting a backup may hold. */
@@ -70,6 +73,15 @@ export interface BackupPreview {
     ratingsReplaced: number;
     ratingsSame: number;
   };
+  listens: {
+    /** Tracks whose plays, last play or skips the file's raise. */
+    counts: number;
+    /** Playbacks added to the history, and those already in it. */
+    plays: number;
+    playsAlready: number;
+    /** Hours whose time played the file's raise. */
+    hours: number;
+  };
   tracks: {
     byPath: number;
     byTags: number;
@@ -88,6 +100,8 @@ export interface Saved {
   playlists: number;
   favorites: number;
   ratings: number;
+  /** Playbacks of the history (KAN-48). */
+  listens: number;
 }
 
 /**
@@ -137,6 +151,7 @@ export function savedText(saved: Saved): string {
     count(saved.playlists, "liste de lecture", "listes de lecture"),
     count(saved.favorites, "favori", "favoris"),
     count(saved.ratings, "note", "notes"),
+    count(saved.listens, "écoute", "écoutes"),
   ];
   return `Sauvegarde enregistrée : ${joinWords(parts)}, avec tes réglages.`;
 }
@@ -211,6 +226,27 @@ export function sectionLines(preview: BackupPreview, section: Section): string[]
       if (ratings.length > 0) lines.push(`${capitalized(joinWords(ratings))}.`);
       return lines;
     }
+    case "listens": {
+      const l = preview.listens;
+      const lines: string[] = [];
+      if (l.counts > 0) {
+        lines.push(
+          `Écoutes, passages ou dernière écoute plus récents dans la sauvegarde : ${count(l.counts, "morceau", "morceaux")}.`,
+        );
+      }
+      if (l.plays + l.playsAlready > 0) {
+        const already = l.playsAlready > 0 ? ` (${formatNumber(l.playsAlready)} déjà là)` : "";
+        lines.push(
+          `${count(l.plays, "écoute ajoutée", "écoutes ajoutées")} à l'historique${already}.`,
+        );
+      }
+      if (l.hours > 0) {
+        lines.push(
+          `Temps d'écoute complété sur ${count(l.hours, "heure", "heures")} de l'historique.`,
+        );
+      }
+      return lines;
+    }
   }
 }
 
@@ -279,6 +315,11 @@ export function importedText(done: BackupPreview): string {
       : "",
     done.marks.favorites > 0 ? count(done.marks.favorites, "favori", "favoris") : "",
     ratings > 0 ? count(ratings, "note", "notes") : "",
+    done.listens.plays > 0
+      ? count(done.listens.plays, "écoute", "écoutes")
+      : done.listens.counts + done.listens.hours > 0
+        ? "des compteurs d'écoute"
+        : "",
   ].filter(Boolean);
   if (parts.length === 0) return "Rien à importer : tout était déjà là.";
   const scan =
@@ -290,7 +331,13 @@ export function importedText(done: BackupPreview): string {
 
 /** Whether at least one part is ticked. */
 export function anyTicked(sections: Sections): boolean {
-  return sections.libraries || sections.settings || sections.playlists || sections.marks;
+  return (
+    sections.libraries ||
+    sections.settings ||
+    sections.playlists ||
+    sections.marks ||
+    sections.listens
+  );
 }
 
 /**

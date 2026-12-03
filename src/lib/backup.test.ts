@@ -13,7 +13,7 @@ import {
   type BackupPreview,
 } from "./backup";
 
-const NONE = { libraries: false, settings: false, playlists: false, marks: false };
+const NONE = { libraries: false, settings: false, playlists: false, marks: false, listens: false };
 
 /** A backup that changes nothing here. */
 function nothing(): BackupPreview {
@@ -29,8 +29,10 @@ describe("the texts of a backup (KAN-42)", () => {
   });
 
   it("says what an export wrote", () => {
-    expect(savedText({ libraries: 1, playlists: 0, favorites: 1_200, ratings: 3 })).toBe(
-      "Sauvegarde enregistrée : 1 bibliothèque, 0 liste de lecture, 1 200 favoris et 3 notes, avec tes réglages.",
+    expect(
+      savedText({ libraries: 1, playlists: 0, favorites: 1_200, ratings: 3, listens: 1 }),
+    ).toBe(
+      "Sauvegarde enregistrée : 1 bibliothèque, 0 liste de lecture, 1 200 favoris, 3 notes et 1 écoute, avec tes réglages.",
     );
   });
 
@@ -58,7 +60,12 @@ describe("the texts of a backup (KAN-42)", () => {
       "38 favoris ajoutés (82 déjà là).",
       "14 notes ajoutées, 3 notes remplacées et 28 déjà pareilles.",
     ]);
-    for (const section of ["libraries", "settings", "playlists", "marks"] as const) {
+    expect(sectionLines(all, "listens")).toEqual([
+      "Écoutes, passages ou dernière écoute plus récents dans la sauvegarde : 212 morceaux.",
+      "1 840 écoutes ajoutées à l'historique (96 déjà là).",
+      "Temps d'écoute complété sur 310 heures de l'historique.",
+    ]);
+    for (const section of ["libraries", "settings", "playlists", "marks", "listens"] as const) {
       expect(sectionLines(nothing(), section)).toEqual([]);
     }
   });
@@ -83,6 +90,16 @@ describe("the texts of a backup (KAN-42)", () => {
     ]);
     preview.marks = { ...preview.marks, favorites: 2, favoritesAlready: 0, ratingsSame: 0 };
     expect(sectionLines(preview, "marks")).toEqual(["2 favoris ajoutés."]);
+
+    // KAN-48: every playback already there.
+    preview.listens = { counts: 1, plays: 0, playsAlready: 3, hours: 1 };
+    expect(sectionLines(preview, "listens")).toEqual([
+      "Écoutes, passages ou dernière écoute plus récents dans la sauvegarde : 1 morceau.",
+      "0 écoute ajoutée à l'historique (3 déjà là).",
+      "Temps d'écoute complété sur 1 heure de l'historique.",
+    ]);
+    preview.listens = { counts: 0, plays: 2, playsAlready: 0, hours: 0 };
+    expect(sectionLines(preview, "listens")).toEqual(["2 écoutes ajoutées à l'historique."]);
   });
 
   it("says where the tracks land, and names the ones not found", () => {
@@ -113,14 +130,19 @@ describe("the texts of a backup (KAN-42)", () => {
 
   it("says what an import did", () => {
     expect(importedText(sampleBackup())).toBe(
-      "Sauvegarde importée : 1 bibliothèque, 3 réglages, 3 listes de lecture, 38 favoris et 17 notes. " +
+      "Sauvegarde importée : 1 bibliothèque, 3 réglages, 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes. " +
         "Les morceaux pas encore dans l'index arrivent avec le scan de leur bibliothèque.",
     );
     expect(importedText(nothing())).toBe("Rien à importer : tout était déjà là.");
+    // Only counts raised, no playback added.
+    const counted = nothing();
+    counted.listens = { counts: 2, plays: 0, playsAlready: 4, hours: 0 };
+    expect(importedText(counted)).toBe("Sauvegarde importée : des compteurs d'écoute.");
   });
 
   it("imports only when a part is ticked", () => {
     expect(anyTicked(NONE)).toBe(false);
     expect(anyTicked({ ...NONE, marks: true })).toBe(true);
+    expect(anyTicked({ ...NONE, listens: true })).toBe(true);
   });
 });

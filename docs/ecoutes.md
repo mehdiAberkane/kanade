@@ -1,0 +1,89 @@
+# Écoutes : compteur, passages et historique
+
+Kanade compte les écoutes de son lecteur intégré (KAN-48), Ongaku celles du téléphone
+(`CrossfadeRules`, `PlayCounts`). Les deux suivent la même règle, pour des chiffres
+comparables, et s'échangent leurs compteurs dans un même format. Ce document fixe les
+règles communes. Le code est dans `src-tauri/src/audio/listening.rs` (la règle),
+`src-tauri/src/library/listens.rs` (l'écriture) et `src-tauri/src/library/marks.rs`
+(l'échange), chaque règle avec son test.
+
+## Ce qui compte comme une écoute
+
+- **Seuil** : 30 s entendues, ou la moitié d'un morceau plus court. Sans durée connue,
+  30 s. C'est `shouldCountPlay` d'Ongaku.
+- **Entendu** : ce que la position a parcouru en lisant. Un saut dans le morceau n'est
+  pas entendu, ni un écart de plus de 2 s entre deux relevés (quatre par seconde).
+- **Une fois par lecture** : l'écoute compte au moment où elle passe le seuil, puis plus
+  jamais pour cette lecture. Répéter un morceau (répétition « un ») commence une nouvelle
+  lecture ; une pause, un changement de sortie (casque branché) ou la reprise au
+  lancement de Kanade gardent la même.
+- **Fin du morceau** : entendue jusqu'au bout, même si le dernier relevé tombe un peu
+  avant.
+- Seul le lecteur intégré compte : un morceau ouvert avec un autre lecteur n'est pas vu.
+
+## Les passages
+
+- « Suivant » (le bouton, une touche multimédia, la pastille de Windows) avant que la
+  lecture ait compté : un passage. Kanade seulement, Ongaku n'en compte pas.
+- Ne sont pas des passages : « Précédent », un clic dans la file d'attente, une nouvelle
+  lecture lancée, la file vidée, un morceau illisible que le lecteur saute.
+
+## Ce que Kanade garde
+
+- **Sur le morceau**, par son identifiant (il suit un fichier renommé ou déplacé) : le
+  nombre d'écoutes, la date de la dernière, le nombre de passages. Ce sont les colonnes
+  « Écoutes », « Dernière écoute » et « Passages » de la liste, cachées au départ.
+- **Historique** (table `listens`) : une ligne par écoute, datée, avec les tags du
+  moment (titre, artiste, artiste de l'album, album). Une ligne s'ajoute, rien n'est
+  réécrit : c'est le défaut d'Ongaku relevé dans ONG-51, où tout l'historique était
+  réécrit à chaque écoute. Un morceau sorti de l'index garde son historique, par ses
+  tags.
+- **Temps écouté**, par heure (table `listening_hours`) : l'interface le regroupe en
+  jours dans le fuseau du PC (statistiques d'écoute, KAN-50). Il est noté toutes les
+  minutes et à chaque pause.
+- **Écriture** : sur un fil à part, le lecteur n'attend jamais la base. Mesuré avec
+  100 000 écoutes déjà dans l'historique (`listens_cost`) : 84 µs par écoute, sur disque.
+- **Doublons** (KAN-9) : quand un morceau part à la corbeille, ses écoutes et ses
+  passages s'ajoutent à ceux du morceau gardé, avec la plus récente des deux dernières
+  écoutes ; son historique le suit.
+
+## L'échange avec Ongaku
+
+Réglages › Favoris, notes et écoutes : un fichier JSON lisible, `kanade-marks`, où chaque
+morceau est décrit par ses tags.
+
+```json
+{
+  "format": "kanade-marks",
+  "version": 1,
+  "tracks": [
+    {
+      "title": "Yesterday",
+      "artist": "The Beatles",
+      "album": "Help!",
+      "favorite": true,
+      "rating": 4,
+      "count": 12,
+      "last": 1764000000000,
+      "skips": 2
+    }
+  ]
+}
+```
+
+- `count` et `last` ont les noms et le sens de `playCounts` dans la sauvegarde d'Ongaku
+  (`ongaku-backup`) : le nombre d'écoutes, et la dernière en millisecondes depuis 1970
+  (0 : jamais). `skips` est à Kanade seulement. Un champ absent vaut 0.
+- Kanade lit aussi la sauvegarde d'Ongaku : ses `favorites` et ses `playCounts`. Un
+  morceau nommé dans les deux n'est compté qu'une fois.
+- **Retrouver un morceau** : même titre, artiste et album, sinon même titre et artiste,
+  sans tenir compte des accents, de la casse et des espaces autour, comme Ongaku.
+- **Fusionner** : chaque compteur garde le plus grand des deux (écoutes, passages), et la
+  dernière écoute la plus récente, jamais après l'heure du PC. Rien n'est retiré. Ongaku
+  fusionne ses propres compteurs de la même façon (`mergeMax`).
+- L'historique daté ne passe pas par ce fichier, mais par la sauvegarde des données de
+  Kanade (KAN-42, partie « Écoutes ») : une écoute s'y ajoute si l'historique n'en a pas
+  déjà une au même instant et du même titre, et chaque heure garde le plus grand temps
+  écouté.
+- Ongaku ne lit pas encore ce fichier : ce sera à faire de son côté, avec les mêmes
+  règles. Kanade ne lit pas encore l'historique d'Ongaku (`history`).

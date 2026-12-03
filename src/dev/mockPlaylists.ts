@@ -248,6 +248,9 @@ export function createMockPlaylists(
         album: row[8] ?? "",
         favorite: false,
         rating: 0,
+        count: 0,
+        last: 0,
+        skips: 0,
       });
       return {
         kind: "ongaku",

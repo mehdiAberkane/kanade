@@ -200,7 +200,10 @@ describe("Écrire les notes dans les fichiers", () => {
     const { calls } = backend(2);
     const app = await renderApp();
     await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
-    const heading = app.screen.getByRole("heading", { level: 2, name: "Favoris et notes" });
+    const heading = app.screen.getByRole("heading", {
+      level: 2,
+      name: "Favoris, notes et écoutes",
+    });
     const marks = app.within(heading.parentElement as HTMLElement);
     await app.user.click(
       marks.getByRole("button", { name: "Écrire toutes les notes dans les fichiers…" }),

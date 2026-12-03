@@ -313,7 +313,7 @@ describe("Favourites and ratings in a file", () => {
   it("exports them, and imports a file, saying what was found", async () => {
     const { calls } = backend();
     const app = await openSettings();
-    const marks = settingsSection(app, "Favoris et notes");
+    const marks = settingsSection(app, "Favoris, notes et écoutes");
     await app.user.click(marks.getByRole("button", { name: "Exporter…" }));
     expect(await marks.findByText(/morceaux enregistrés dans le fichier\.$/)).toBeTruthy();
     await app.user.click(marks.getByRole("button", { name: "Importer…" }));
@@ -321,6 +321,8 @@ describe("Favourites and ratings in a file", () => {
       await marks.findByText("3 morceaux retrouvés sur 4 ; 1 introuvable dans tes bibliothèques."),
     ).toBeTruthy();
     expect(calls.filter((c) => c === "tracks_mark")).toHaveLength(4);
+    // KAN-48: the listens of the file, merged.
+    expect(calls.filter((c) => c === "tracks_merge_counts")).toHaveLength(1);
   });
 
   it("says nothing when the dialog is closed, and why a file is refused", async () => {
@@ -332,7 +334,7 @@ describe("Favourites and ratings in a file", () => {
         refused ? Promise.reject({ code: "not_marks_file" }) : null,
     });
     const app = await openSettings();
-    const marks = settingsSection(app, "Favoris et notes");
+    const marks = settingsSection(app, "Favoris, notes et écoutes");
     await app.user.click(marks.getByRole("button", { name: "Exporter…" }));
     await app.user.click(marks.getByRole("button", { name: "Importer…" }));
     expect(marks.queryByRole("status")).toBeNull();
@@ -349,7 +351,7 @@ describe("A backup of everything (KAN-42)", () => {
     const backup = settingsSection(app, "Sauvegarde des données");
     await app.user.click(backup.getByRole("button", { name: "Exporter…" }));
     expect((await backup.findByRole("status")).textContent).toMatch(
-      /^Sauvegarde enregistrée : 3 bibliothèques, 4 listes de lecture, .+ favoris et .+ notes, avec tes réglages\.$/,
+      /^Sauvegarde enregistrée : 3 bibliothèques, 4 listes de lecture, .+ favoris, .+ notes et .+ écoutes, avec tes réglages\.$/,
     );
   });
 
@@ -379,6 +381,9 @@ describe("A backup of everything (KAN-42)", () => {
     expect(dialog.getByRole("list", { name: "Morceaux introuvables" }).textContent).toContain(
       "Blue in Green — Miles Davis",
     );
+    // KAN-48: the listens, their own part.
+    expect(dialog.getByRole("checkbox", { name: "Écoutes" })).toBeTruthy();
+    expect(dialog.getByText("1 840 écoutes ajoutées à l'historique (96 déjà là).")).toBeTruthy();
     expect(
       dialog.getByText(/^L'historique \(9 modifications de tags et 2 rangements\)/),
     ).toBeTruthy();
@@ -392,7 +397,7 @@ describe("A backup of everything (KAN-42)", () => {
     const readBefore = calls.filter((c) => c === "settings_get").length;
     await user.click(dialog.getByRole("button", { name: "Importer" }));
     expect((await backup.findByRole("status")).textContent).toBe(
-      "Sauvegarde importée : 3 réglages, 3 listes de lecture, 38 favoris et 17 notes.",
+      "Sauvegarde importée : 3 réglages, 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes.",
     );
     expect(app.screen.queryByRole("dialog")).toBeNull();
     // The settings, the player and the appearance are read again.
@@ -430,10 +435,17 @@ describe("A backup of everything (KAN-42)", () => {
 
   it("offers only the parts the file has, and says what goes wrong", async () => {
     const { previewOf } = await import("./dev/mockBackup");
-    const read = previewOf({ libraries: true, settings: true, playlists: true, marks: false });
+    const read = previewOf({
+      libraries: true,
+      settings: true,
+      playlists: true,
+      marks: false,
+      listens: false,
+    });
     read.holds.libraries = false;
     read.holds.playlists = false;
     read.holds.settings = false;
+    read.holds.listens = false;
     // Its favourites and ratings are all here already.
     read.tracks = { byPath: 0, byTags: 0, atScan: 0, missing: 0, missingNamed: [] };
     read.history = { tags: 0, tidyings: 0 };
@@ -463,7 +475,7 @@ describe("A backup of everything (KAN-42)", () => {
     const box = (name: string) => dialog.getByRole<HTMLInputElement>("checkbox", { name });
     expect(box("Bibliothèques").disabled).toBe(true);
     expect(box("Bibliothèques").checked).toBe(false);
-    expect(dialog.getAllByText("Rien dans cette sauvegarde.")).toHaveLength(3);
+    expect(dialog.getAllByText("Rien dans cette sauvegarde.")).toHaveLength(4);
     expect(box("Favoris et notes").checked).toBe(true);
     expect(dialog.getByText("Rien ne change : tout est déjà là.")).toBeTruthy();
     expect(dialog.queryByText(/^Morceaux :/)).toBeNull();
@@ -482,7 +494,7 @@ describe("A backup of everything (KAN-42)", () => {
 
   it("keeps the answer to the last parts ticked, and stays open while it imports", async () => {
     const { previewOf } = await import("./dev/mockBackup");
-    const all = { libraries: true, settings: true, playlists: true, marks: true };
+    const all = { libraries: true, settings: true, playlists: true, marks: true, listens: true };
     /** The answers held back, given once the last one is in. */
     const held: (() => void)[] = [];
     let asked = 0;
@@ -542,7 +554,7 @@ describe("A backup of everything (KAN-42)", () => {
     expect(app.screen.getByRole("dialog")).toBeTruthy();
     finish(previewOf({ ...all, libraries: false, settings: false }));
     expect((await backup.findByRole("status")).textContent).toBe(
-      "Sauvegarde importée : 3 listes de lecture, 38 favoris et 17 notes.",
+      "Sauvegarde importée : 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes.",
     );
     expect(app.screen.queryByRole("dialog")).toBeNull();
   });

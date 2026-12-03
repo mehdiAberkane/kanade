@@ -8,14 +8,15 @@
 //! last scan read them. `libraries` are the folders the user follows, with
 //! the errors of their last scan in `scan_errors`; `settings` holds the
 //! user's choices; `playlists` hold tracks by their id, in
-//! `playlist_folders`.
+//! `playlist_folders`; `listens` is the history of what the built-in player
+//! played, and `listening_hours` the time it played.
 
 use rusqlite::Connection;
 
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 14;
+pub const LATEST_VERSION: i32 = 15;
 
 struct Migration {
     version: i32,
@@ -242,6 +243,32 @@ ALTER TABLE tracks ADD COLUMN read_version INTEGER NOT NULL DEFAULT 0;",
     Migration {
         version: 14,
         sql: "ALTER TABLE tracks ADD COLUMN lrc INTEGER NOT NULL DEFAULT 0;",
+    },
+    // KAN-48: how many times the built-in player played and skipped each
+    // track, and when it last played it; the history of the playbacks, each
+    // with the tags the track had, kept when the track leaves the index;
+    // the time played per hour (ms since 1970 / 3,600,000), which the
+    // interface groups into its own days.
+    Migration {
+        version: 15,
+        sql: "
+ALTER TABLE tracks ADD COLUMN plays INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tracks ADD COLUMN played_ms INTEGER;
+ALTER TABLE tracks ADD COLUMN skips INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE listens (
+    at_ms        INTEGER NOT NULL,
+    track_id     INTEGER REFERENCES tracks (id) ON DELETE SET NULL,
+    title        TEXT NOT NULL,
+    artist       TEXT,
+    album_artist TEXT,
+    album        TEXT
+);
+CREATE INDEX listens_at ON listens (at_ms);
+CREATE INDEX listens_track ON listens (track_id);
+CREATE TABLE listening_hours (
+    hour INTEGER PRIMARY KEY,
+    ms   INTEGER NOT NULL
+);",
     },
 ];
 
@@ -625,6 +652,43 @@ mod tests {
             })
             .unwrap();
         assert_eq!(row, (1, 0, r#"{"lyrics":true}"#.to_owned()));
+    }
+
+    #[test]
+    fn step_15_gives_the_tracks_before_no_listen() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 14).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tracks (path, size, modified_ms, format, has_cover, favorite, rating)
+             VALUES ('D:\\Musique\\a.flac', 1, 1, 'FLAC', 0, 1, 4);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let row: (i64, i64, Option<i64>, i64, i64, i64) = conn
+            .query_row(
+                "SELECT id, plays, played_ms, skips, favorite, rating FROM tracks",
+                [],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(row, (1, 0, None, 0, 1, 4));
+        let empty: (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM listens), (SELECT COUNT(*) FROM listening_hours)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(empty, (0, 0));
     }
 
     #[test]
