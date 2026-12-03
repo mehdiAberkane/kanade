@@ -225,6 +225,27 @@ impl Queue {
         }
     }
 
+    /// The tracks that play after the current one, `count` at most, in the
+    /// order they play: shuffled, not the queue's (« Ensuite », KAN-71).
+    /// In order and repeated, the queue's start follows its end; shuffled,
+    /// the next round is not known before it starts.
+    pub fn coming(&self, count: usize, repeat: Repeat) -> Vec<TrackId> {
+        let Some(at) = self.at else {
+            return Vec::new();
+        };
+        let again = if repeat == Repeat::All && !self.shuffle {
+            at
+        } else {
+            0
+        };
+        self.order[at + 1..]
+            .iter()
+            .chain(&self.order[..again])
+            .take(count)
+            .map(|&p| self.tracks[p])
+            .collect()
+    }
+
     /// The tracks played just before and just after the current one, or the
     /// `upcoming` one, in the play order: whether an album plays in order
     /// (KAN-63).
@@ -369,6 +390,30 @@ mod tests {
             q.upcoming(Repeat::Off),
             q.tracks().get(playing + 1).copied()
         );
+    }
+
+    #[test]
+    fn tells_what_plays_next_in_the_order_it_plays() {
+        let ids = |coming: Vec<TrackId>| coming.into_iter().map(|id| id.0).collect::<Vec<_>>();
+        let q = queue(5, 1);
+        assert_eq!(ids(q.coming(2, Repeat::Off)), [3, 4]);
+        assert_eq!(ids(q.coming(9, Repeat::Off)), [3, 4, 5]);
+        // Repeated: the queue's start after its end, the current one aside.
+        assert_eq!(ids(q.coming(9, Repeat::All)), [3, 4, 5, 1]);
+        // One by one: « Suivant » still goes on to them.
+        assert_eq!(ids(q.coming(9, Repeat::One)), [3, 4, 5]);
+        assert_eq!(Queue::default().coming(3, Repeat::All), []);
+
+        // Shuffled: the tracks « Suivant » brings, not the queue's.
+        let mut q = queue(10, 3);
+        q.set_shuffle(true, &mut Shuffler::new(42));
+        let coming = ids(q.coming(20, Repeat::All));
+        assert_ne!(coming, [5, 6, 7, 8, 9, 10, 1, 2, 3]);
+        let round = plays(&mut q.clone(), Repeat::All, 10);
+        assert_eq!(coming, round[1..]);
+        // Further on, the rest of the round only.
+        q.advance(Repeat::All, true, &mut Shuffler::new(1));
+        assert_eq!(ids(q.coming(3, Repeat::All)), round[2..5]);
     }
 
     #[test]

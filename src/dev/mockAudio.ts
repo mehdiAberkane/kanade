@@ -257,6 +257,16 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
           // Only tracks found are queued (add): each one is there.
           return queue.slice(from, from + count).map((id) => playable(rowById(id) as TrackRow));
         }
+        case "audio_coming": {
+          // The fake plays in the queue's order, shuffled or not; repeated,
+          // its start follows its end.
+          const { count = queue.length } = (args ?? {}) as { count?: number };
+          if (at === null) return [];
+          const again = repeat === "all" ? queue.slice(0, at) : [];
+          return [...queue.slice(at + 1), ...again]
+            .slice(0, count)
+            .map((id) => playable(rowById(id) as TrackRow));
+        }
         default:
           return NOT_MINE;
       }

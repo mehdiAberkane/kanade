@@ -266,6 +266,12 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.queue.tracks()
     }
 
+    /// The tracks that play after the current one, `count` at most, in the
+    /// order they play.
+    pub fn coming(&self, count: usize) -> Vec<TrackId> {
+        self.queue.coming(count, self.repeat)
+    }
+
     /// Where the current track is.
     pub fn position(&self) -> Duration {
         match &self.sink {

@@ -173,6 +173,7 @@ pub fn run() {
             commands::audio_control,
             commands::audio_state,
             commands::audio_queue,
+            commands::audio_coming,
             commands::track_open_with,
             commands::stats_save_text,
             commands::stats_save_image,
