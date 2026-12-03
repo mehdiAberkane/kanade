@@ -7,8 +7,9 @@ deux apps disent la même chose de la même collection. Le code est dans
 
 ## Principes
 
-- **Lecture seule** : l'écran montre, explique et propose ; il ne modifie aucun fichier.
-  La correction passera par l'édition des tags (KAN-7).
+- **Lecture seule** : l'écran montre, explique et propose ; il ne modifie aucun fichier
+  lui-même. Un signalement des tags se corrige dans l'édition des tags (KAN-54, voir
+  « Corriger » plus bas) : rien n'est écrit avant « Enregistrer ».
 - **Rien n'est relu** : tout vient de l'index, sauf la présence d'une image de pochette
   dans un dossier, que seul le disque connaît (Rust, `tracks_without_folder_cover`). Ce
   que la liste n'a pas (la pochette des tags, les blocs de tags, l'extension, le total de
@@ -86,6 +87,28 @@ Un signalement ignoré est gardé dans la base sous la forme `contrôle|clé`, l
 désignant un morceau (`track:12`), un album (`album:…`), un album dans un dossier
 (`folder:…`), un artiste (`artist:…`) ou un genre (`genre:…`). Il ne revient pas, et
 peut être montré de nouveau puis remis.
+
+## Corriger
+
+Un signalement des tags ouvre l'édition groupée des tags (KAN-7) sur ses morceaux
+présents (`src/lib/healthFix.ts`, KAN-54). La valeur proposée est déjà dans le formulaire,
+dans le champ fautif de chaque morceau ; ceux qui l'ont déjà ne changent pas.
+
+| Contrôle | Ce qui est rempli |
+| --- | --- |
+| Album écrit de plusieurs façons | L'album proposé, dans chaque piste du dossier. |
+| Années différentes dans un album | L'année proposée. |
+| Artiste de l'album absent ou différent | L'artiste de l'album proposé. |
+| Genres en chiffres, Genres écrits de plusieurs façons | Le genre proposé. |
+| Artistes écrits de plusieurs façons | Le nom proposé, dans l'artiste ou l'artiste de l'album de chaque morceau où c'est le même nom. |
+| Espaces en trop dans un artiste | Le nom sans espaces en trop, là où il a ce nom. |
+| Caractères cassés | La lecture proposée de chaque titre, artiste, artiste de l'album, album et genre (le compositeur ne s'édite pas). |
+| Pistes en double, Pistes manquantes, Sans titre, Sans artiste, Sans album, Sans numéro de piste, Sans année, Sans genre, Genres très rares | Rien : l'éditeur s'ouvre sur les morceaux, la valeur se tape. |
+
+Les autres contrôles (fichiers, pochettes, noms de fichiers) ne passent pas par les tags.
+Quand une liste a plusieurs signalements, « Corriger les N signalements » les ouvre tous
+ensemble, chaque morceau avec sa valeur. Rien n'est écrit avant « Enregistrer », et la
+page relit la liste après l'écriture.
 
 ## Doublons
 
