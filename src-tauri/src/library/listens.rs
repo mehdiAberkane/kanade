@@ -204,7 +204,11 @@ mod tests {
 
     /// An index with these tracks, their ids in this order.
     fn index_with(titles: &[Option<&str>]) -> (Index, Vec<TrackId>) {
-        let mut index = Index::open_in_memory().unwrap();
+        filled(Index::open_in_memory().unwrap(), titles)
+    }
+
+    /// `index` given these tracks, their ids in this order.
+    fn filled(mut index: Index, titles: &[Option<&str>]) -> (Index, Vec<TrackId>) {
         let tracks = titles
             .iter()
             .enumerate()
@@ -462,7 +466,10 @@ mod tests {
     #[test]
     fn listens_cost() {
         let count: i64 = std::env::var("KANADE_LISTENS").map_or(2_000, |n| n.parse().unwrap());
-        let (mut index, ids) = index_with(&[Some("Un"), Some("Deux")]);
+        // On the disk, as Kanade writes it: each play a transaction of its own.
+        let dir = tempfile::tempdir().unwrap();
+        let opened = store::open(&dir.path().join("data"), store::now_ms()).unwrap();
+        let (mut index, ids) = filled(opened.index, &[Some("Un"), Some("Deux")]);
         index
             .conn
             .execute(

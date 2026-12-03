@@ -161,8 +161,9 @@ export function BackupDialog({ preview: first, onDone, onClose }: Props) {
         {missing.length > 0 && (
           <>
             <p className="hint">
-              Introuvables dans tes bibliothèques : leurs favoris, leurs notes et leur place dans
-              les listes ne sont pas importés.
+              Introuvables dans tes bibliothèques : leurs favoris, leurs notes, leurs compteurs
+              d'écoute et leur place dans les listes ne sont pas importés. Leurs écoutes datées
+              rejoignent l'historique, sous leurs tags.
             </p>
             <ul className="backup-missing" aria-label="Morceaux introuvables">
               {missing.map((line, i) => (
