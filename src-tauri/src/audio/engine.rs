@@ -61,7 +61,10 @@ pub trait Sink: Send {
     /// Decodes `path` and queues it after the tracks already queued, its
     /// samples multiplied by `level` (its ReplayGain, KAN-63) as it plays.
     fn append(&mut self, path: &std::path::Path, level: &Level) -> Result<(), AudioError>;
+    /// Plays: a track from its start at once, a sound that had stopped
+    /// faded in (KAN-76).
     fn play(&self);
+    /// Fades out, then waits where the sound ended (KAN-76).
     fn pause(&self);
     /// Seeks in the track playing.
     fn seek(&self, to: Duration) -> Result<(), AudioError>;
@@ -349,7 +352,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         if self.loaded.is_empty() {
             // The same playback, if the track was (an output lost, KAN-55).
             let at = self.start_at;
-            self.load_current(at);
+            self.load_current(at, true);
             self.follow_listening(false);
         } else if let Some(sink) = &self.sink {
             sink.play();
@@ -573,12 +576,14 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// The track the queue now has as current, played from `at`: a new
     /// playback.
     fn start_current(&mut self, at: Duration) {
-        self.load_current(at);
+        self.load_current(at, true);
         self.follow_listening(true);
     }
 
-    /// The track the queue now has as current, loaded and played from `at`.
-    fn load_current(&mut self, at: Duration) {
+    /// The track the queue now has as current, loaded at `at`, and played
+    /// if `play`. Never played then paused: the pause would fade out a sound
+    /// that had just started (KAN-76).
+    fn load_current(&mut self, at: Duration, play: bool) {
         self.unload();
         self.start_at = at;
         while let Some(id) = self.queue.current() {
@@ -589,9 +594,11 @@ impl<O: Output, L: Library> Engine<O, L> {
                             // A position that cannot be reached: from the start.
                             let _ = sink.seek(at);
                         }
-                        sink.play();
+                        if play {
+                            sink.play();
+                        }
                     });
-                    self.playing = sink.is_some();
+                    self.playing = sink.is_some() && play;
                     self.start_at = Duration::ZERO;
                     return;
                 }
@@ -787,7 +794,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             .first()
             .map(|loaded| (loaded.id, loaded.in_album));
         // The same playback, unless another track came instead.
-        self.load_current(at);
+        self.load_current(at, playing);
         self.follow_listening(false);
         self.kept_album = None;
         if !playing {

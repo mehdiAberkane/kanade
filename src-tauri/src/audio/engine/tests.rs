@@ -13,6 +13,8 @@ struct Sound {
     levels: Vec<Level>,
     position: Duration,
     paused: bool,
+    /// Times a sink was played.
+    plays: usize,
     volume: f32,
     /// Paths that do not decode.
     broken: Vec<PathBuf>,
@@ -113,7 +115,9 @@ impl Sink for FakeSink {
         Ok(())
     }
     fn play(&self) {
-        self.0.sound().paused = false;
+        let mut sound = self.0.sound();
+        sound.paused = false;
+        sound.plays += 1;
     }
     fn pause(&self) {
         self.0.sound().paused = true;
@@ -296,13 +300,16 @@ fn pauses_seeks_and_sets_the_volume() {
     assert_eq!(out.queued(), ["1.flac"]);
     assert_eq!(e.position(), Duration::from_secs(10));
     assert!(e.playing());
-    // Paused, the same: it stays paused.
+    // Paused, the same: it stays paused, never played meanwhile (it would
+    // fade out, KAN-76).
     out.at(179_000);
     e.tick();
     e.pause();
+    let plays = out.sound().plays;
     e.seek(Duration::from_secs(20));
     assert_eq!(out.queued(), ["1.flac"]);
     assert!(!e.playing() && out.sound().paused);
+    assert_eq!(out.sound().plays, plays);
     assert_eq!(e.position(), Duration::from_secs(20));
 }
 
