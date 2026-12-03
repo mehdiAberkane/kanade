@@ -2,12 +2,13 @@
 //! the hosts listed here, and only from the Rust side (the page's content
 //! policy gives it no network at all).
 //!
-//! Every request goes through `Web`: HTTPS, to `HOSTS` and nowhere else (a
-//! redirect elsewhere is refused), with a User-Agent that says what asks, as
-//! MusicBrainz requires (the project's page, never a personal address), one
-//! request a second at most, an answer of `MAX_BODY` at most, and a time
-//! limit. What each service receives is said where it is asked
-//! (library/musicbrainz.rs).
+//! Every request goes through `Web`: HTTPS, to `HOSTS` and the Internet
+//! Archive's `ARCHIVE_NODES` and nowhere else (a redirect elsewhere is
+//! refused), with a User-Agent that says what asks, as MusicBrainz requires
+//! (the project's page, never a personal address), one request a second at
+//! most to MusicBrainz, an answer of `MAX_BODY` at most, and a time limit.
+//! What each service receives is said where it is asked
+//! (library/musicbrainz.rs, library/coverart.rs).
 
 use std::future::Future;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -23,8 +24,19 @@ pub const USER_AGENT: &str = concat!(
     " ( https://github.com/mehdiAberkane/kanade )"
 );
 
-/// The only hosts Kanade reaches.
-pub const HOSTS: &[&str] = &["musicbrainz.org"];
+/// The only hosts Kanade reaches: MusicBrainz for the tags (KAN-30), Cover
+/// Art Archive for the covers (KAN-69), and the Internet Archive, where Cover
+/// Art Archive keeps its files and sends each request.
+pub const HOSTS: &[&str] = &["musicbrainz.org", "coverartarchive.org", "archive.org"];
+
+/// The Internet Archive's data servers, where `archive.org` sends a request
+/// for a file: `ia801503.us.archive.org`, `dn711301.ca.archive.org`. One
+/// name of letters and digits before one of these, nothing else.
+pub const ARCHIVE_NODES: &[&str] = &["us.archive.org", "ca.archive.org"];
+
+/// MusicBrainz asks for one request a second at most; the Internet Archive
+/// does not.
+const PACED: &[&str] = &["musicbrainz.org"];
 
 /// The largest answer read: far more than an album's editions.
 pub const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -64,6 +76,10 @@ pub trait Fetch: Sync {
 struct Rules {
     https: bool,
     hosts: &'static [&'static str],
+    /// Domains whose servers are reached by one name (`ARCHIVE_NODES`).
+    nodes: &'static [&'static str],
+    /// The hosts asked one request a second at most.
+    paced: &'static [&'static str],
     /// The port, none for the scheme's own.
     port: Option<u16>,
 }
@@ -71,6 +87,8 @@ struct Rules {
 const LIVE: Rules = Rules {
     https: true,
     hosts: HOSTS,
+    nodes: ARCHIVE_NODES,
+    paced: PACED,
     port: None,
 };
 
@@ -80,10 +98,23 @@ impl Rules {
             && url.username().is_empty()
             && url.password().is_none()
             && url.port() == self.port
-            && url
-                .host_str()
-                .is_some_and(|host| self.hosts.contains(&host))
+            && url.host_str().is_some_and(|host| {
+                self.hosts.contains(&host) || self.nodes.iter().any(|node| is_node(host, node))
+            })
     }
+
+    fn paced(&self, url: &Url) -> bool {
+        url.host_str()
+            .is_some_and(|host| self.paced.contains(&host))
+    }
+}
+
+/// Whether `host` is one server of `domain`: one name of letters and
+/// digits, then the domain.
+fn is_node(host: &str, domain: &str) -> bool {
+    host.strip_suffix(domain)
+        .and_then(|name| name.strip_suffix('.'))
+        .is_some_and(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// Whether Kanade may ask `url`.
@@ -170,7 +201,9 @@ impl Fetch for Web {
             return Err(NetError::NotAllowed);
         }
         let client = self.client()?;
-        tokio::time::sleep(self.wait()).await;
+        if self.rules.paced(&url) {
+            tokio::time::sleep(self.wait()).await;
+        }
         let mut response = client.get(url).send().await.map_err(|e| net_error(&e))?;
         // Where the redirects led: checked by the policy, and once more.
         if !self.rules.allow(response.url()) {

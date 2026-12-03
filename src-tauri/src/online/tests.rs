@@ -51,6 +51,8 @@ impl Server {
         let rules = Rules {
             https: false,
             hosts: &["127.0.0.1"],
+            nodes: &[],
+            paced: &["127.0.0.1"],
             port: Some(self.port),
         };
         Web::with(rules, timeout, pace)
@@ -109,6 +111,11 @@ fn only_https_to_the_hosts_listed() {
         "https://musicbrainz.org/ws/2/release?query=a",
         "https://MusicBrainz.org/",
         "https://musicbrainz.org:443/",
+        // Cover Art Archive, and where it sends each request (KAN-69).
+        "https://coverartarchive.org/release/a/1-250.jpg",
+        "https://archive.org/download/mbid-a/index.json",
+        "https://ia801503.us.archive.org/6/items/mbid-a/index.json",
+        "https://DN711301.ca.archive.org/0/items/mbid-a/1_thumb250.jpg",
     ] {
         assert!(allowed(&Url::parse(url).unwrap()), "{url}");
     }
@@ -122,6 +129,16 @@ fn only_https_to_the_hosts_listed() {
         "https://user@musicbrainz.org/",
         "https://user:secret@musicbrainz.org/",
         "https://127.0.0.1/",
+        "http://coverartarchive.org/release/a",
+        "https://beta.coverartarchive.org/",
+        "https://us.archive.org/",
+        "https://.us.archive.org/",
+        "https://a.b.us.archive.org/",
+        "https://ia80-1.us.archive.org/",
+        "https://ia801503.us.archive.org.example.com/",
+        "https://ia801503.eu.archive.org/",
+        "https://web.archive.org.example.com/",
+        "https://ia801503.us.archive.org:8443/",
     ] {
         assert!(!allowed(&Url::parse(url).unwrap()), "{url}");
     }
@@ -252,6 +269,8 @@ fn nobody_answering_is_offline() {
     let rules = Rules {
         https: false,
         hosts: &["127.0.0.1"],
+        nodes: &[],
+        paced: &["127.0.0.1"],
         port: Some(port),
     };
     let web = Web::with(rules, Duration::from_secs(5), Duration::ZERO);
@@ -268,6 +287,23 @@ fn requests_wait_their_turn() {
     get(&web, server.url("/1")).unwrap();
     get(&web, server.url("/2")).unwrap();
     assert!(started.elapsed() >= pace);
+
+    // A host not paced (the Internet Archive's): at once.
+    let pace = Duration::from_secs(5);
+    let rules = Rules {
+        paced: &[],
+        ..server.web().rules
+    };
+    let web = Web::with(rules, Duration::from_secs(5), pace);
+    let started = Instant::now();
+    get(&web, server.url("/1")).unwrap();
+    get(&web, server.url("/2")).unwrap();
+    assert!(started.elapsed() < pace);
+    // Only MusicBrainz is.
+    let paced = |url: &str| LIVE.paced(&Url::parse(url).unwrap());
+    assert!(paced("https://musicbrainz.org/ws/2/release"));
+    assert!(!paced("https://coverartarchive.org/release/a"));
+    assert!(!paced("https://ia801503.us.archive.org/a"));
 }
 
 #[test]
