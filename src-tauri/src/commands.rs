@@ -1780,6 +1780,32 @@ pub fn tags_write<R: Runtime>(
     })
 }
 
+/// One file's own fields, for `tags_write_each`.
+#[derive(Debug, Deserialize)]
+pub struct FileFields {
+    id: TrackId,
+    fields: BTreeMap<TagField, String>,
+}
+
+/// Writes each file's own fields (KAN-53: the editor's tools number the
+/// tracks, fill them from their files' names, set their case…), every
+/// value checked as `tags_write` checks it before any file is written. One
+/// change, undone by `tags_undo`; its progress is `tags-progress`.
+#[tauri::command(async)]
+pub fn tags_write_each<R: Runtime>(
+    files: Vec<FileFields>,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+) -> Result<TagReport, LibraryError> {
+    let edits = files
+        .into_iter()
+        .map(|file| Ok((file.id, TagEdit::from_input(file.fields)?)))
+        .collect::<Result<Vec<_>, LibraryError>>()?;
+    libraries.get()?.write_tags_each(&edits, |progress| {
+        let _ = app.emit(TAGS_PROGRESS, progress);
+    })
+}
+
 /// « Écrire les notes dans les fichiers… » (KAN-49): the ratings Kanade
 /// holds written into the files of `ids`, or of every rated track when
 /// none are given. Undone by `tags_undo`; its progress is `tags-progress`.
@@ -3416,6 +3442,7 @@ mod tests {
         let app = tauri::test::mock_builder()
             .invoke_handler(tauri::generate_handler![
                 tags_write,
+                tags_write_each,
                 tags_write_ratings,
                 tags_undo,
                 tags_cancel,
@@ -3497,6 +3524,41 @@ mod tests {
             invoke(&webview, "tags_undo", serde_json::json!({})).unwrap_err(),
             serde_json::json!({ "code": "nothing_to_undo" })
         );
+
+        // KAN-53: each file its own fields, every value checked before any
+        // file is written, then one change undone as the others.
+        let each = |second: &str| {
+            serde_json::json!({ "files": [
+                { "id": ids[0], "fields": { "track": "1", "title": "One" } },
+                { "id": ids[1], "fields": { "track": second } },
+            ] })
+        };
+        assert_eq!(
+            invoke(&webview, "tags_write_each", each("0")).unwrap_err(),
+            serde_json::json!({ "code": "invalid_tag", "field": "track" })
+        );
+        assert_eq!(
+            invoke(&webview, "tags_last_change", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+        let report = invoke(&webview, "tags_write_each", each("2")).unwrap();
+        assert_eq!(report["written"], 2);
+        let rows = invoke(&webview, "tracks_list", serde_json::json!({})).unwrap();
+        let numbered: Vec<(serde_json::Value, serde_json::Value)> = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .take(2)
+            .map(|row| (row[5].clone(), row[9].clone()))
+            .collect();
+        assert_eq!(
+            numbered,
+            [("One".into(), 1.into()), ("So What".into(), 2.into())]
+        );
+        let change = invoke(&webview, "tags_last_change", serde_json::json!({})).unwrap();
+        assert_eq!(change["files"], 2);
+        let undone = invoke(&webview, "tags_undo", serde_json::json!({})).unwrap();
+        assert_eq!(undone["written"], 2);
 
         // KAN-49: the ratings written, every rated track or those asked.
         let none = invoke(&webview, "tags_write_ratings", serde_json::json!({})).unwrap();

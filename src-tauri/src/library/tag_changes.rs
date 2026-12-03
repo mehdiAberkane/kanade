@@ -82,11 +82,24 @@ impl LibraryService {
         edit: &TagEdit,
         progress: impl FnMut(TagProgress),
     ) -> Result<TagReport, LibraryError> {
+        let each: Vec<(TrackId, &TagEdit)> = ids.iter().map(|id| (*id, edit)).collect();
+        self.write_tags_each(&each, progress)
+    }
+
+    /// Writes each file's own fields (the tools of the editor, KAN-53: a
+    /// track number each, a title taken from its file's name…), in this
+    /// order, as one change of tags. A file asked twice is written once,
+    /// with the fields asked first.
+    pub fn write_tags_each<E: Change>(
+        &self,
+        edits: &[(TrackId, E)],
+        progress: impl FnMut(TagProgress),
+    ) -> Result<TagReport, LibraryError> {
         let mut seen = std::collections::HashSet::new();
-        let files: Vec<(TrackId, &TagEdit)> = ids
+        let files: Vec<(TrackId, &E)> = edits
             .iter()
-            .filter(|id| seen.insert(**id))
-            .map(|id| (*id, edit))
+            .filter(|(id, _)| seen.insert(*id))
+            .map(|(id, edit)| (*id, edit))
             .collect();
         self.write_each(&files, progress)
     }
