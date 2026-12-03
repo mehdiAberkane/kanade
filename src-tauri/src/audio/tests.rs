@@ -128,9 +128,77 @@ fn opens_windows_output_or_says_there_is_none() {
             Ok(sink) => assert_eq!(sink.len(), 0),
             Err(error) => assert!(matches!(error, AudioError::NoOutput { .. }), "{error:?}"),
         }
+        assert_eq!(speakers.changed(), Change::Same);
         // Lost: opened again.
-        speakers.lost.store(true, Ordering::SeqCst);
+        if let Some(opened) = &speakers.device {
+            opened.lost.store(true, Ordering::SeqCst);
+        }
     }
+    // Lost just after it was opened: not followed, whether its device is
+    // still there or not.
+    if let Some(opened) = &speakers.device {
+        opened.lost.store(true, Ordering::SeqCst);
+        assert_eq!(speakers.changed(), Change::Gone);
+        assert!(speakers.device.is_none());
+    }
+    assert_eq!(speakers.changed(), Change::Same);
+    assert_eq!(Speakers::silent().changed(), Change::Same);
+}
+
+#[test]
+fn tells_a_device_gone_from_windows_moving_to_another() {
+    use rodio::cpal::ErrorKind;
+    // Errors after which the stream plays on are not a lost output.
+    for kind in [ErrorKind::Xrun, ErrorKind::RealtimeDenied] {
+        assert!(!loses_output(kind), "{kind:?}");
+    }
+    for kind in [
+        ErrorKind::StreamInvalidated,
+        ErrorKind::DeviceNotAvailable,
+        ErrorKind::DeviceChanged,
+        ErrorKind::BackendError,
+    ] {
+        assert!(loses_output(kind), "{kind:?}");
+    }
+    assert_eq!(change(true, Duration::from_secs(60)), Change::Moved);
+    assert_eq!(change(false, Duration::from_secs(60)), Change::Gone);
+    // Lost again just after it was opened: paused, not opened in a loop.
+    assert_eq!(change(true, Duration::from_secs(1)), Change::Gone);
+    // A device Windows does not know is not there.
+    let unknown: rodio::cpal::DeviceId = "wasapi:{none}".parse().unwrap();
+    assert!(!still_there(&unknown));
+}
+
+#[test]
+fn the_sound_is_held_once_the_output_is_lost() {
+    let (wav, _) = FIXTURES
+        .iter()
+        .find(|(_, format)| *format == "WAV")
+        .unwrap();
+    let (player, queue) = Player::new();
+    let lost = Arc::new(AtomicBool::new(false));
+    let mut held = Held {
+        queue,
+        lost: Arc::clone(&lost),
+    };
+    let mut speaker = Speaker {
+        player,
+        lost: Arc::clone(&lost),
+    };
+    speaker.append(&fixture(wav), &Level::new(1.0)).unwrap();
+    speaker.play();
+    let (channels, rate) = (held.channels(), held.sample_rate());
+    assert_eq!(held.total_duration(), None);
+    let per_ms = usize::try_from(u64::from(rate.get()) * u64::from(channels.get()) / 1000).unwrap();
+    let heard: f32 = held.by_ref().take(per_ms * 100).map(f32::abs).sum();
+    assert!(heard > 0.0);
+    let at = speaker.position();
+    assert!(at >= Duration::from_millis(90), "{at:?}");
+    // Lost: silence, and the track waits where it was.
+    lost.store(true, Ordering::SeqCst);
+    assert!(held.by_ref().take(per_ms * 100).all(|sample| sample == 0.0));
+    assert_eq!(speaker.position(), at);
+    assert_eq!(held.current_span_len(), held.queue.current_span_len());
 }
 
 /// The events heard, for the tests to read.

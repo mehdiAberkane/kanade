@@ -33,7 +33,8 @@ export interface Playable {
 export type Notice =
   | { kind: "skipped"; title: string; reason: "gone" | "format" | "unreadable" }
   | { kind: "stopped" }
-  | { kind: "no_output"; message: string };
+  | { kind: "no_output"; message: string }
+  | { kind: "output_gone" };
 
 export interface PlayerState {
   current: Playable | null;
@@ -166,6 +167,8 @@ export function noticeText(notice: Notice): string {
       return "Lecture arrêtée : plusieurs morceaux de suite ne se lisent pas.";
     case "no_output":
       return `Aucune sortie audio : ${notice.message}`;
+    case "output_gone":
+      return "Sortie audio débranchée : lecture en pause.";
   }
 }
 

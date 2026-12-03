@@ -19,6 +19,8 @@ struct Sound {
     /// Sinks opened.
     sinks: usize,
     no_output: bool,
+    /// What becomes of the output at the next tick.
+    change: Option<Change>,
 }
 
 #[derive(Clone, Default)]
@@ -92,6 +94,9 @@ impl Output for Fake {
         sound.sinks += 1;
         drop(sound);
         Ok(FakeSink(self.clone()))
+    }
+    fn changed(&mut self) -> Change {
+        self.sound().change.take().unwrap_or(Change::Same)
     }
 }
 
@@ -352,6 +357,90 @@ fn says_when_there_is_no_output() {
     );
     // Nothing loaded: a tick does nothing.
     assert!(!e.tick());
+}
+
+#[test]
+fn follows_a_new_output_where_the_track_is() {
+    let (mut e, out) = engine(Shelf {
+        albums: [(1, "Album"), (2, "Album")].into(),
+        gains: [(1, ("-3.00 dB", "-5.00 dB"))].into(),
+        ..Shelf::default()
+    });
+    e.play(ids(&[1, 2, 3]), 0);
+    out.at(178_000);
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac", "2.flac"]);
+    let gain = e.state().gain;
+    // Headphones plugged in: the track goes on there, where it was, at its
+    // gain; the next one is added again later.
+    out.sound().change = Some(Change::Moved);
+    assert!(e.tick());
+    assert_eq!(out.sound().sinks, 2);
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert_eq!(e.position(), Duration::from_secs(178));
+    assert!(e.playing() && !out.sound().paused);
+    assert_eq!(e.state().gain, gain);
+    assert_eq!(e.state().notice, None);
+    // Once only.
+    assert!(!e.tick());
+    assert_eq!(out.queued(), ["1.flac", "2.flac"]);
+
+    // Paused, the track is set aside where it is, and loaded on « Lecture ».
+    e.pause();
+    out.sound().change = Some(Change::Moved);
+    assert!(e.tick());
+    assert_eq!((out.len(), e.position()), (0, Duration::from_secs(178)));
+    assert_eq!(e.state().notice, None);
+    e.resume();
+    assert_eq!(out.sound().sinks, 3);
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert_eq!(out.position(), Duration::from_secs(178));
+    assert!(e.playing());
+}
+
+#[test]
+fn pauses_when_its_output_goes() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2]), 0);
+    out.at(42_000);
+    // Headphones unplugged: paused where it was, and said.
+    out.sound().change = Some(Change::Gone);
+    assert!(e.tick());
+    assert!(!e.playing());
+    assert_eq!(out.len(), 0);
+    let state = e.state();
+    assert_eq!(
+        (state.position_ms, state.current.map(|c| c.id.0)),
+        (42_000, Some(1))
+    );
+    assert_eq!(state.notice, Some(Notice::OutputGone));
+    // Nothing loaded: nothing more to follow.
+    out.sound().change = Some(Change::Gone);
+    assert!(!e.tick());
+    out.sound().change = None;
+
+    // « Lecture »: on Windows' output now, from there; the notice goes.
+    e.resume();
+    assert!(e.playing());
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert_eq!(out.position(), Duration::from_millis(42_000));
+    assert_eq!(e.state().notice, None);
+
+    // No output left at all: said when it plays again.
+    out.sound().change = Some(Change::Gone);
+    e.tick();
+    out.sound().no_output = true;
+    e.resume();
+    assert!(!e.playing());
+    assert!(matches!(e.state().notice, Some(Notice::NoOutput { .. })));
+
+    // Gone while paused: nothing to say.
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1]), 0);
+    e.pause();
+    out.sound().change = Some(Change::Gone);
+    assert!(e.tick());
+    assert_eq!(e.state().notice, None);
 }
 
 #[test]
