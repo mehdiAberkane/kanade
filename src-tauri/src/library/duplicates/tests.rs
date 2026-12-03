@@ -143,6 +143,14 @@ fn sends_the_ones_let_go_to_the_bin_and_gives_their_marks_and_playlists_to_the_o
         .index()
         .mark_tracks(&[copy], Some(true), Some(4))
         .unwrap();
+    // Played and skipped, each of them (KAN-48).
+    {
+        let mut index = s.service.index();
+        index.record_play(keep, 1_000).unwrap();
+        index.record_play(copy, 5_000).unwrap();
+        index.record_play(copy, 3_000).unwrap();
+        index.record_skip(copy).unwrap();
+    }
     for (name, tracks) in [("Soir", vec![copy]), ("Matin", vec![keep, copy])] {
         s.service
             .edit_playlists(PlaylistEdit::Create {
@@ -180,6 +188,35 @@ fn sends_the_ones_let_go_to_the_bin_and_gives_their_marks_and_playlists_to_the_o
         )
         .unwrap();
     assert_eq!(marks, (true, 4));
+    // Its listens moved to the one kept, its history too.
+    let index = s.service.index();
+    let counts = |id| index.counts(id).unwrap().unwrap();
+    assert_eq!(
+        (
+            counts(keep).plays,
+            counts(keep).played_ms,
+            counts(keep).skips
+        ),
+        (3, Some(5_000), 1)
+    );
+    assert_eq!(
+        (
+            counts(copy).plays,
+            counts(copy).played_ms,
+            counts(copy).skips
+        ),
+        (0, None, 0)
+    );
+    let history: i64 = index
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM listens WHERE track_id = ?1",
+            [keep.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(history, 3);
+    drop(index);
     let lists = s.service.playlists().unwrap().playlists;
     assert!(lists.iter().all(|p| p.tracks == [keep]), "{lists:?}");
     assert_eq!(s.service.last_trash().unwrap().map(|c| c.files), Some(1));

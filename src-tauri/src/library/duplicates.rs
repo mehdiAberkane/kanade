@@ -170,9 +170,9 @@ impl Index {
         Ok(())
     }
 
-    /// The marks and the playlists of the tracks of `gone` go to `keep`
-    /// (KAN-32, KAN-31), and they are marked missing: their files are in
-    /// the bin. One transaction.
+    /// The marks, the playlists and the listens of the tracks of `gone` go
+    /// to `keep` (KAN-32, KAN-31, KAN-48), and they are marked missing:
+    /// their files are in the bin. One transaction.
     fn let_go(&mut self, keep: TrackId, gone: &[TrackId], now_ms: i64) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
         for id in gone {
@@ -184,6 +184,25 @@ impl Index {
             tx.execute(
                 "UPDATE tracks SET rating = (SELECT rating FROM tracks WHERE id = ?2) \
                  WHERE id = ?1 AND rating = 0",
+                params![keep.0, id.0],
+            )?;
+            // Its listens (KAN-48) are moved, not copied: an undo does not
+            // count them twice.
+            tx.execute(
+                "UPDATE tracks SET \
+                 plays = plays + (SELECT plays FROM tracks WHERE id = ?2), \
+                 skips = skips + (SELECT skips FROM tracks WHERE id = ?2), \
+                 played_ms = CASE WHEN (SELECT played_ms FROM tracks WHERE id = ?2) \
+                 > coalesce(played_ms, 0) THEN (SELECT played_ms FROM tracks WHERE id = ?2) \
+                 ELSE played_ms END WHERE id = ?1",
+                params![keep.0, id.0],
+            )?;
+            tx.execute(
+                "UPDATE tracks SET plays = 0, skips = 0, played_ms = NULL WHERE id = ?1",
+                [id.0],
+            )?;
+            tx.execute(
+                "UPDATE listens SET track_id = ?1 WHERE track_id = ?2",
                 params![keep.0, id.0],
             )?;
             tx.execute(

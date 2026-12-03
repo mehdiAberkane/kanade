@@ -2228,6 +2228,7 @@ mod tests {
                 playlists: 1,
                 favorites: 1,
                 ratings: 1,
+                listens: 0,
             })
         );
 
