@@ -375,7 +375,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     5 s avant la fin de la courante, d'où l'enchaînement sans blanc ; un morceau
     introuvable, illisible ou d'un format non lu est passé, trois de suite arrêtent.
   - `clear` et `try_seek` de rodio attendent la sortie : la file de rodio est jetée au
-    lieu d'être vidée, et une sortie perdue (rappel d'erreur de cpal) est rouverte.
+    lieu d'être vidée, et une sortie perdue n'attend plus de seek.
   - Sortie et bibliothèque derrière des traits (`Output`, `Library`) : faux dans les
     tests, `Speakers::silent()` pour les commandes. Aucun test ne sort de son du PC.
   - Commandes : `audio_add` (lire, ensuite, à la fin), `audio_control` (les boutons),
@@ -386,8 +386,28 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sur OneDrive, fait poser la question. Un autre lecteur lancé met Kanade en pause.
   - File, position, volume, répétition et volume égalisé gardés dans `settings`
     (`player_memory`), retrouvés en pause au lancement.
-  - Touches multimédia, pastille de Windows, boutons de la vignette, sortie changée :
-    KAN-55.
+  - Sortie changée (KAN-55, `Output::changed`, `Speakers` dans `audio/mod.rs`) : cpal
+    signale que la sortie de Windows a changé ou que son appareil est parti (toute
+    erreur sauf `Xrun` et `RealtimeDenied`). Le son est retenu aussitôt (`Held` : du
+    silence, la position ne bouge pas), puis le moteur, au tic suivant, demande ce
+    qu'il en est (`Change`) :
+    - l'appareil joué est toujours là (casque branché, Windows passe dessus) : en
+      lecture, le morceau est rechargé là où il était, sur la nouvelle sortie
+      (`reload`, une coupure de l'ordre du quart de seconde) ;
+    - il est parti (casque débranché, Bluetooth coupé) : pause là où il en était,
+      avis `output_gone` ; « Lecture » rouvre la sortie de Windows ;
+    - perdue moins de 2 s après son ouverture : pause aussi, jamais rouverte en boucle.
+    Un casque branché sur la même sortie que les haut-parleurs (Realtek à une seule
+    sortie) ne change rien pour Windows : le son y passe sans pause.
+  - Touches multimédia et pastille de Windows (KAN-55, `media.rs`, crate souvlaki,
+    SMTC) : titre, artiste, album, pochette (le JPEG du cache, `cover_file` ; l'icône de
+    Kanade sans pochette, sinon l'ancienne resterait), état et position. Un fil à part
+    reçoit l'état (`Feed`, un `PlayerEvents` de plus, à côté de `TauriEvents`) et ne
+    dit à Windows que ce qui change (`Bridge`) : la position toutes les 5 s, et tout de
+    suite après un seek. Une touche ou un bouton devient une commande du moteur
+    (`press`) ; avance et retour rapides de 10 s. Windows derrière le trait `System` :
+    faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
+  - Boutons de la vignette de la barre des tâches : KAN-70 (Tauri ne les fait pas).
 - Statistiques (KAN-36, page « Statistiques », `src/lib/stats.ts`) :
   - calculées dans l'interface, comme la Santé, sur les lignes de la liste : mêmes
     albums et artistes que les onglets. Les fichiers introuvables ne sont pas comptés ;

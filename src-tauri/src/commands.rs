@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use souvlaki::MediaControlEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, WindowEvent};
 
 use crate::audio::{
@@ -47,6 +48,7 @@ use crate::library::{
     LibraryView, Mark, RevealTarget, ScanErrors, ScanEvents, ScanProgress, Settings, TrackId,
     TrackRow, TrackView, WatchUpdate,
 };
+use crate::media;
 use crate::online::Web;
 use crate::player::launch::{Launcher, System};
 use crate::player::registry::{Finder, Registry, WindowsRegistry};
@@ -204,6 +206,13 @@ impl Audio {
     fn pause(&self) {
         if let Some(playback) = &self.0 {
             playback.with(Engine::pause);
+        }
+    }
+
+    /// A media key pressed, or a button of Windows' flyout (KAN-55).
+    pub fn press(&self, event: &MediaControlEvent) {
+        if let Some(playback) = &self.0 {
+            playback.with(|engine| media::press(engine, event));
         }
     }
 }
@@ -3019,6 +3028,35 @@ mod tests {
         );
         assert!(Audio(None).get().is_err());
         Audio(None).pause();
+        Audio(None).press(&MediaControlEvent::Play);
+    }
+
+    /// KAN-55: a media key, or a button of Windows' flyout, drives the
+    /// built-in player and tells the window.
+    #[test]
+    fn a_media_key_drives_the_built_in_player() {
+        use std::sync::Mutex;
+
+        #[derive(Default)]
+        struct Told(Mutex<Vec<bool>>);
+        impl PlayerEvents for Arc<Told> {
+            fn state(&self, state: &PlayerState) {
+                self.0.lock().unwrap().push(state.playing);
+            }
+            fn position(&self, _: u64) {}
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let told = Arc::new(Told::default());
+        let (_libraries, audio, tracks) = with_player(dir.path(), Arc::clone(&told));
+        let ids: Vec<TrackId> = tracks.iter().map(|(id, _)| *id).collect();
+        let playback = audio.get().unwrap();
+        playback.with(|e| e.play(ids.clone(), 0));
+        audio.press(&MediaControlEvent::Pause);
+        assert!(!playback.state().playing);
+        audio.press(&MediaControlEvent::Next);
+        assert_eq!(playback.state().at, Some(1));
+        assert_eq!(told.0.lock().unwrap()[1..], [false, true]);
     }
 
     /// A file kept online only (OneDrive) is played once the user agrees.

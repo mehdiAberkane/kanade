@@ -611,6 +611,13 @@ impl LibraryService {
         Ok(covers::cover(&source, size, cache))
     }
 
+    /// The file of track `id`'s cover in `cache`, for Windows' media
+    /// controls (KAN-55); None when it has none.
+    pub fn cover_file(&self, id: TrackId, cache: &Path) -> Option<PathBuf> {
+        let source = self.index().cover_source(id).ok()?;
+        covers::cover_file(&source, CoverSize::Small, cache)
+    }
+
     /// The lyrics of track `id` (KAN-37): its `.lrc`, and its tags'. The
     /// index is free again before the disk is read.
     pub fn lyrics(&self, id: TrackId) -> Result<TrackLyrics, LibraryError> {
@@ -803,6 +810,10 @@ mod tests {
             s.service.cover(TrackId(9999), CoverSize::Small, &cache),
             Err(LibraryError::TrackNotFound)
         );
+        // The same file, for Windows' media controls (KAN-55).
+        let file = s.service.cover_file(id, &cache).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), jpeg);
+        assert_eq!(s.service.cover_file(TrackId(9999), &cache), None);
 
         // In use: kept. A cover of a track version no longer indexed: removed.
         assert_eq!(s.service.purge_covers(&cache).unwrap(), 0);

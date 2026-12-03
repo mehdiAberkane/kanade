@@ -258,3 +258,16 @@ fn the_player_moves_on_by_itself_and_tells_the_window() {
     let kept = shelf.recall().unwrap();
     assert_eq!(kept.queue.current(), Some(TrackId(2)));
 }
+
+#[test]
+fn the_window_and_windows_both_hear_the_player() {
+    let (window, windows) = (Arc::new(Heard::default()), Arc::new(Heard::default()));
+    let both = (Arc::clone(&window), Arc::clone(&windows));
+    let state = Engine::new(Fake::default(), Shelf::default(), 1).state();
+    both.state(&state);
+    both.position(42);
+    for heard in [&window, &windows] {
+        assert_eq!(*heard.states.lock().unwrap(), std::slice::from_ref(&state));
+        assert_eq!(*heard.positions.lock().unwrap(), [42]);
+    }
+}

@@ -307,6 +307,19 @@ pub trait PlayerEvents: Send + Sync + 'static {
     fn position(&self, position_ms: u64);
 }
 
+/// Both hear the player: the window, and Windows' media controls (KAN-55).
+impl<A: PlayerEvents, B: PlayerEvents> PlayerEvents for (A, B) {
+    fn state(&self, state: &PlayerState) {
+        self.0.state(state);
+        self.1.state(state);
+    }
+
+    fn position(&self, position_ms: u64) {
+        self.0.position(position_ms);
+        self.1.position(position_ms);
+    }
+}
+
 /// The engine, shared by the commands and the thread that moves it on.
 pub struct Playback<O: Output + 'static, L: Library + 'static> {
     engine: Arc<Mutex<Engine<O, L>>>,
