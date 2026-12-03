@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { listen } from "@tauri-apps/api/event";
+import type { PastChange, PastFiles } from "../lib/tagHistory";
 import { TAGS_PROGRESS, type TagProgress, type TagReport } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
 import { createMockTags, NOT_MINE, type MockRatings } from "./mockTags";
@@ -218,6 +219,65 @@ describe("the fake writing of tags", () => {
     expect(await call("tags_undo")).toMatchObject({ written: 1 });
     await expect(call("tags_undo")).rejects.toEqual({ code: "nothing_to_undo" });
     expect(await call("tags_write_ratings", { ids: [1] })).toMatchObject({ written: 1 });
+  });
+
+  it("keeps the history of the changes, their files a page at a time, and undoes an older one (KAN-54)", async () => {
+    const rows = Array.from({ length: 101 }, (_, i) => row(i + 1, `Track ${String(i)}`));
+    const { tags, call } = await setup(rows, { of: (r) => r[22], all: () => [] });
+    const history = () => tags.handle("tags_history") as PastChange[];
+    const files = (change: number, from?: number) =>
+      tags.handle("tags_change_files", { change, from }) as PastFiles;
+    expect(history()).toEqual([]);
+
+    await call("tags_write", { ids: rows.map((r) => r[0]), fields: { genre: "Bebop" } });
+    // Nothing written: not in the history.
+    await call("tags_write", { ids: [1], fields: { genre: "Bebop" } });
+    // No title tag: the file's name in the list, no value in the history.
+    await call("tags_write", { ids: [1, 2], fields: { title: "" } });
+    rows[0][22] = 4;
+    await call("tags_write_ratings", { ids: [1] });
+    rows[0][22] = 2;
+    await call("tags_write_ratings", { ids: [1] });
+    expect(history().map(({ id, files, keys, undoneMs }) => [id, files, keys, undoneMs])).toEqual([
+      [5, 1, ["rating"], null],
+      [4, 1, ["rating"], null],
+      [3, 2, ["title"], null],
+      [1, 101, ["genre"], null],
+    ]);
+
+    const first = files(1);
+    expect(first.total).toBe(101);
+    expect(first.files).toHaveLength(100);
+    expect(first.files[0]).toEqual({
+      id: 1,
+      name: "Track 0.flac",
+      path: "D:\\Musique\\Track 0.flac",
+      before: { genre: ["Jazz"] },
+      after: { genre: ["Bebop"] },
+    });
+    expect(files(1, 100).files.map((f) => f.id)).toEqual([101]);
+    expect(files(3).files[0]).toMatchObject({
+      before: { title: ["Track 0"] },
+      after: { title: [] },
+    });
+    expect(files(4).files[0]).toMatchObject({ before: { rating: [] }, after: { rating: ["4"] } });
+    expect(files(5).files[0]).toMatchObject({
+      before: { rating: ["4"] },
+      after: { rating: ["2"] },
+    });
+    expect(files(99)).toEqual({ files: [], total: 0 });
+
+    // The genres, older than the titles: the second file's genre changed since.
+    rows[1][12] = "Elsewhere";
+    const undone = await call("tags_undo", { change: 1 });
+    expect(undone.written).toBe(100);
+    expect(undone.refused).toEqual([{ kind: "changed", id: 2, name: "Track 1.flac" }]);
+    expect([rows[0][12], rows[0][20], rows[1][12]]).toEqual(["Jazz", true, "Elsewhere"]);
+    expect(history().find((c) => c.id === 1)?.undoneMs).toEqual(expect.any(Number));
+    await expect(call("tags_undo", { change: 1 })).rejects.toEqual({ code: "nothing_to_undo" });
+    await expect(call("tags_undo", { change: 2 })).rejects.toEqual({ code: "nothing_to_undo" });
+    // The last one is still the last: the ratings.
+    expect(tags.handle("tags_last_change")).toMatchObject({ id: 5 });
   });
 
   it("writes no rating without one in Kanade", async () => {

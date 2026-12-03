@@ -173,6 +173,26 @@ export function filled(
   return { values: nextValues, each: nextEach };
 }
 
+/**
+ * The form once each field of `fills` filled it as a tool does: a tool's
+ * values (KAN-53), or the values a report of the Santé page proposes
+ * (KAN-54).
+ */
+export function withFills(
+  tracks: Track[],
+  form: { values: TagValues; each: EachValues },
+  fills: EachValues,
+): { values: TagValues; each: EachValues } {
+  let next = form;
+  for (const [field, byTrack] of Object.entries(fills) as [
+    TagField,
+    ReadonlyMap<number, string>,
+  ][]) {
+    next = filled(tracks, next.values, next.each, field, byTrack);
+  }
+  return next;
+}
+
 /** The form's values but those of `field`. */
 export function without<T extends TagValues | EachValues>(values: T, field: TagField): T {
   return Object.fromEntries(Object.entries(values).filter(([key]) => key !== field)) as T;
@@ -282,12 +302,15 @@ export interface TagChange {
   files: number;
 }
 
-export function refusalText(refusal: Refusal): string {
+/** Why a file was left; `undo` for a change undone, older than the last maybe (KAN-54). */
+export function refusalText(refusal: Refusal, undo = false): string {
   switch (refusal.kind) {
     case "gone":
       return "fichier introuvable";
     case "changed":
-      return "modifié ailleurs depuis que Kanade l'a lu : relis la bibliothèque";
+      return undo
+        ? "ses tags ont changé depuis cette modification : laissé tel quel"
+        : "modifié ailleurs depuis que Kanade l'a lu : relis la bibliothèque";
     case "read_only":
       return "fichier en lecture seule";
     case "online_only":

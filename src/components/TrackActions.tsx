@@ -12,6 +12,7 @@ import { TidyingContext, useTidy } from "../lib/useTidy";
 import { CoverWindow } from "./CoverWindow";
 import { SendDialog } from "./SendDialog";
 import { TagEditor } from "./TagEditor";
+import { TagHistory } from "./TagHistory";
 import { TidyDialog } from "./TidyDialog";
 
 export type TrackActions = ReturnType<typeof useTrackActions>;
@@ -92,6 +93,7 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
       {tagEditor.open && (
         <TagEditor
           tracks={tagEditor.tracks}
+          fills={tagEditor.fills}
           ratings={tagEditor.ratings}
           online={tagEditor.online}
           run={tagEditor.run}
@@ -103,6 +105,9 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
           onCancel={tagEditor.cancel}
           onClose={tagEditor.close}
         />
+      )}
+      {tagEditor.historyOpen && (
+        <TagHistory onUndo={tagEditor.undoChange} onClose={tagEditor.closeHistory} />
       )}
       {tidy.open && (
         <TidyDialog
