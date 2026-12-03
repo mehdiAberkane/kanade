@@ -73,7 +73,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku), et
   MusicBrainz : `?online=offline` (injoignable) ou `?online=none` (aucune édition ; trois
   sinon, dont une de deux disques et une pirate avec la moitié des pistes ; les deux
-  premières ont des images sur Cover Art Archive). Dans
+  premières ont des images sur Cover Art Archive), et les fichiers ouverts depuis
+  l'Explorateur : `?handed=opened` (au lancement : deux morceaux, un fichier hors des
+  bibliothèques, un Opus). Dans
   Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
   PC et celle d'une version plus récente, refusée. Ils se
   combinent
@@ -150,8 +152,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - **Jamais de chemin de l'interface vers Rust.**
   - Elle désigne un morceau, une bibliothèque, une liste ou un lecteur par son
     identifiant, et Rust retrouve le chemin dans son index.
-  - Un dossier ou un fichier vient d'un sélecteur ouvert côté Rust, ou d'un dépôt que
-    Windows remet au Rust. Une image collée arrive en octets.
+  - Un dossier ou un fichier vient d'un sélecteur ouvert côté Rust, d'un dépôt que
+    Windows remet au Rust, ou de la ligne de commande (un fichier ouvert depuis
+    l'Explorateur, KAN-74). Une image collée arrive en octets.
   - Rust peut envoyer des chemins à l'interface, qui les affiche ; elle ne les renvoie
     jamais.
   - Le test `no_command_takes_a_path` (`src-tauri/src/command_rules.rs`) lit chaque
@@ -433,6 +436,38 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`press`) ; avance et retour rapides de 10 s. Windows derrière le trait `System` :
     faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
   - Boutons de la vignette de la barre des tâches : KAN-70 (Tauri ne les fait pas).
+- Fichiers remis par Windows (KAN-74, `src-tauri/src/handed.rs`, `library/handed.rs`,
+  `library/passing.rs`, `src/lib/handed.ts`, `DropZone.tsx`) :
+  - Ouverts depuis l'Explorateur (double clic, « Ouvrir avec ») : les arguments de la
+    ligne de commande. Une seule instance (`tauri-plugin-single-instance`, le premier
+    plugin) : un deuxième lancement passe ses fichiers à la fenêtre ouverte, qui revient
+    devant. Ils jouent à la place de la file ; l'Explorateur lance Kanade une fois par
+    fichier d'une sélection, donc ceux ouverts moins de 2 s après les précédents
+    (`TOGETHER`) s'ajoutent à la file, et l'avis les dit ensemble. Ceux du lancement
+    attendent que la fenêtre les demande (`handed_unseen`).
+  - Déposés sur la fenêtre : là où ils tombent dit ce qu'ils deviennent (`targetAt`,
+    attribut `data-drop` de l'élément). La barre du lecteur, la colonne « En cours » et
+    le bandeau du bas (`.drop-strip`, montré pendant le glisser) les jouent ; une liste
+    ouverte reçoit ceux des bibliothèques ; ailleurs, leurs dossiers deviennent des
+    bibliothèques. Une image reste à la fenêtre de pochette (KAN-33).
+  - Les chemins restent côté Rust, en lots (`Handed`, les 8 derniers) : l'interface ne
+    reçoit que le numéro du lot (`files-dropped`, `files-opened`) et le renvoie avec ce
+    qu'elle veut en faire (`handed_play`, `handed_tracks`, `handed_libraries`) ; au-delà,
+    `not_handed`.
+  - Un fichier hors de toute bibliothèque est lu de passage (`Passing`) : tags lus à la
+    volée, jamais dans l'index, un identifiant négatif propre au lancement. Ni favori, ni
+    note, ni écoute comptée ; il sort de la file à la relance (`Queue::retain`).
+  - Un format que le lecteur intégré ne lit pas (Opus…) est dit, avec « Ouvrir avec le
+    lecteur de Windows » (`handed_open_windows`).
+  - Installeurs : `src-tauri/windows/associations.wxs` (MSI, HKLM) et `hooks.nsh` (setup
+    `.exe`) déclarent les formats de `audio::reads` : ProgId `Kanade.Audio`,
+    `OpenWithProgids`, `Capabilities` et `RegisteredApplications`. Kanade ne prend jamais
+    le choix par défaut, que Windows laisse à l'utilisateur. Icône et commande sur
+    `kanade.exe` lui-même, jamais `ProductIcon` (KAN-68) ; dans le MSI par
+    `[INSTALLDIR]kanade.exe`, car l'exe (`[#Path]`) est dans une autre feature du modèle
+    de Tauri, ce que WiX refuse (ICE69). Le test
+    `the_installers_associate_the_formats_the_player_reads` garde les deux fichiers
+    pareils et d'accord avec le lecteur.
 - Statistiques (KAN-36, page « Statistiques », `src/lib/stats.ts`) :
   - calculées dans l'interface, comme la Santé, sur les lignes de la liste : mêmes
     albums et artistes que les onglets. Les fichiers introuvables ne sont pas comptés ;
