@@ -2,8 +2,10 @@
 // by the Rust side on the track (library/marks.rs). The lists change them
 // through useMarks(), which the music's page gives so that they show at
 // once; an imported file's tracks are found again here, as Ongaku does.
+// The file carries the listens too (KAN-48): merged, the larger count wins.
 import { createContext, useContext } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { ListenCounts } from "./audio";
 import { count } from "./libraries";
 import { fromRow, type Track, type TrackRow } from "./tracks";
 
@@ -45,6 +47,12 @@ export interface Mark {
   album: string;
   favorite: boolean;
   rating: number;
+  /** Times played (KAN-48), named as Ongaku's play counts name it. */
+  count: number;
+  /** When it was last played, in ms since 1970; 0 if never. */
+  last: number;
+  /** Times passed before it counted (Kanade only). */
+  skips: number;
 }
 
 /** As Ongaku compares names (searchKey): no accents, no case, trimmed. */
@@ -57,6 +65,8 @@ export interface Found {
   favorites: number[];
   /** Tracks to rate, by number of stars. */
   ratings: Map<number, number[]>;
+  /** Listens to merge (KAN-48). */
+  counts: ListenCounts[];
   found: number;
   missing: number;
 }
@@ -64,7 +74,8 @@ export interface Found {
 /**
  * The tracks of an imported file found again, as Ongaku finds them: same
  * title, artist and album, else same title and artist. A favourite or a
- * rating is added; none is taken away.
+ * rating is added; none is taken away. Listens go with them, for the Rust
+ * side to keep the larger of each count.
  */
 export function findMarks(tracks: Track[], marks: Mark[]): Found {
   const exact = new Map<string, Track>();
@@ -75,7 +86,7 @@ export function findMarks(tracks: Track[], marks: Mark[]): Found {
     exact.set(`${named}\u0000${matchKey(t.album)}`, t);
     loose.set(named, t);
   }
-  const result: Found = { favorites: [], ratings: new Map(), found: 0, missing: 0 };
+  const result: Found = { favorites: [], ratings: new Map(), counts: [], found: 0, missing: 0 };
   for (const mark of marks) {
     const named = `${matchKey(mark.title)}\u0000${matchKey(mark.artist)}`;
     const track = exact.get(`${named}\u0000${matchKey(mark.album)}`) ?? loose.get(named);
@@ -89,6 +100,14 @@ export function findMarks(tracks: Track[], marks: Mark[]): Found {
       const rated = result.ratings.get(mark.rating);
       if (rated) rated.push(track.id);
       else result.ratings.set(mark.rating, [track.id]);
+    }
+    if (mark.count > 0 || mark.skips > 0) {
+      result.counts.push({
+        id: track.id,
+        plays: mark.count,
+        playedMs: mark.last > 0 ? mark.last : null,
+        skips: mark.skips,
+      });
     }
   }
   return result;
@@ -106,12 +125,14 @@ interface Exported {
 }
 
 export function exportedText(tracks: number): string {
-  if (tracks === 0) return "Aucun favori ni aucune note pour l'instant : le fichier est vide.";
+  if (tracks === 0) {
+    return "Aucun favori, aucune note ni aucune écoute pour l'instant : le fichier est vide.";
+  }
   return `${count(tracks, "morceau enregistré", "morceaux enregistrés")} dans le fichier.`;
 }
 
 export function importedText(marks: number, found: Found): string {
-  if (marks === 0) return "Ce fichier ne contient aucun favori ni aucune note.";
+  if (marks === 0) return "Ce fichier ne contient aucun favori, aucune note ni aucune écoute.";
   const missing =
     found.missing > 0
       ? ` ; ${count(found.missing, "introuvable", "introuvables")} dans tes bibliothèques`
@@ -120,8 +141,8 @@ export function importedText(marks: number, found: Found): string {
 }
 
 /**
- * Exports the favourites and ratings to a file the user picks; what to
- * say, or null when the dialog was closed.
+ * Exports the favourites, ratings and listens to a file the user picks;
+ * what to say, or null when the dialog was closed.
  */
 export async function exportMarks(): Promise<string | null> {
   const done = await invoke<Exported | null>("marks_export");
@@ -130,8 +151,8 @@ export async function exportMarks(): Promise<string | null> {
 
 /**
  * Reads a file the user picks, finds its tracks in the libraries and adds
- * their favourites and ratings; what to say, or null when the dialog was
- * closed.
+ * their favourites and ratings, and merges their listens; what to say, or
+ * null when the dialog was closed.
  */
 export async function importMarks(): Promise<string | null> {
   const marks = await invoke<Mark[] | null>("marks_import");
@@ -144,6 +165,9 @@ export async function importMarks(): Promise<string | null> {
   }
   for (const [rating, ids] of found.ratings) {
     await invoke("tracks_mark", markArgs(ids, { rating }));
+  }
+  if (found.counts.length > 0) {
+    await invoke("tracks_merge_counts", { counts: found.counts });
   }
   return importedText(marks.length, found);
 }

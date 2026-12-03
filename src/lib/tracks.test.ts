@@ -41,6 +41,9 @@ function track(fields: Partial<Track> = {}): Track {
     trackGain: null,
     albumGain: null,
     lyrics: 0,
+    plays: 0,
+    playedMs: null,
+    skips: 0,
     id,
     libraryId: 1,
     status: "present",
@@ -106,6 +109,9 @@ describe("rows", () => {
       -620,
       -510,
       3,
+      12,
+      1_764_000_000_000,
+      2,
     ];
     expect(fromRow(row)).toEqual({
       id: 7,
@@ -139,6 +145,9 @@ describe("rows", () => {
       trackGain: -620,
       albumGain: -510,
       lyrics: 3,
+      plays: 12,
+      playedMs: 1_764_000_000_000,
+      skips: 2,
     });
     expect(fromRow([...row.slice(0, 2), 1, ...row.slice(3)] as TrackRow).status).toBe("unreadable");
     expect(fromRow([...row.slice(0, 2), 9, ...row.slice(3)] as TrackRow).status).toBe("present");
@@ -211,6 +220,9 @@ describe("formats", () => {
       "duration",
       "year",
       "rating",
+      "plays",
+      "played",
+      "skips",
       "bitrate",
       "quality",
       "replayGain",
@@ -218,6 +230,27 @@ describe("formats", () => {
       "size",
       "added",
       "modified",
+    ]);
+  });
+
+  it("tell a track's listens, the tracks never played last (KAN-48)", () => {
+    const listens = (fields: Partial<Track>) => {
+      const t = track(fields);
+      return ["plays", "played", "skips"].map((id) => {
+        const column = columnById(id);
+        return [column?.text(t, context), column?.value(t, context)];
+      });
+    };
+    expect(listens({})).toEqual([
+      ["", null],
+      ["", null],
+      ["", null],
+    ]);
+    const played = Date.UTC(2026, 11, 3, 12);
+    expect(listens({ plays: 12, playedMs: played, skips: 2 })).toEqual([
+      ["12", 12],
+      ["03/12/2026", played],
+      ["2", 2],
     ]);
   });
 

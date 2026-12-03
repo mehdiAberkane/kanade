@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { BackupPreview } from "../lib/backup";
 import { createMockBackup, NOT_MINE } from "./mockBackup";
 
-const ALL = { libraries: true, settings: true, playlists: true, marks: true };
+const ALL = { libraries: true, settings: true, playlists: true, marks: true, listens: true };
 
 function setup() {
   let changes = 0;
   const backup = createMockBackup(
-    () => ({ libraries: 3, playlists: 4, favorites: 10, ratings: 2 }),
+    () => ({ libraries: 3, playlists: 4, favorites: 10, ratings: 2, listens: 7 }),
     () => {
       changes += 1;
     },
@@ -23,6 +23,7 @@ describe("the fake backup (KAN-42)", () => {
       playlists: 4,
       favorites: 10,
       ratings: 2,
+      listens: 7,
     });
     expect(handle("tracks_list")).toBe(NOT_MINE);
   });

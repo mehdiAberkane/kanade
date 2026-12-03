@@ -183,6 +183,7 @@ export function mockTracks(
       };
       const sound = soundOf(id, format, performer, genre, !untagged);
       const analysed = albumGain !== null && !untagged && status === 0;
+      const listened = id % 3 === 0 && status !== 1;
       rows.push([
         id,
         libraryId,
@@ -217,6 +218,10 @@ export function mockTracks(
         analysed ? albumGain : null,
         // KAN-37: lyrics now and then, in a `.lrc`, in the tags, or both.
         untagged || status === 1 ? 0 : lyricsOf(id),
+        // KAN-48: one track in three played, from the id (not drawn).
+        listened ? 1 + ((id * 7) % 40) : 0,
+        listened ? now - (id % 400) * 86_400_000 - ((id * 37) % 86_400) * 1000 : null,
+        id % 11 === 0 ? 1 + (id % 4) : 0,
       ]);
     }
   }

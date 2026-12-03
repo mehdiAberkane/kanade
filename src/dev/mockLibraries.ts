@@ -16,6 +16,7 @@ import {
 } from "../lib/libraries";
 import type { AlbumView } from "../lib/albums";
 import { AUDIO_EXTENSIONS, folderUnder, leftOut, type Exclusions } from "../lib/exclusions";
+import type { ListenCounts } from "../lib/audio";
 import type { Mark } from "../lib/marks";
 import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
@@ -368,6 +369,21 @@ export function createMockLibraries({
     }
     return changed;
   }
+  /** What tracks_merge_counts does (KAN-48): the larger of each count. */
+  function mergeCounts(counts: ListenCounts[]): number {
+    let changed = 0;
+    for (const c of counts) {
+      const row = rowById(c.id);
+      if (!row) continue;
+      const played = c.playedMs === null ? row[32] : Math.max(row[32] ?? 0, c.playedMs);
+      if (c.plays <= row[31] && c.skips <= row[33] && played === row[32]) continue;
+      row[31] = Math.max(row[31], c.plays);
+      row[32] = played;
+      row[33] = Math.max(row[33], c.skips);
+      changed += 1;
+    }
+    return changed;
+  }
   const players = createMockPlayers(rowById);
   const audio = createMockAudio(rowById, stepMs / 2);
   const tags = createMockTags(rowById, stepMs, {
@@ -419,6 +435,8 @@ export function createMockLibraries({
         .playlists.length,
       favorites: listed().filter((row) => row[21]).length,
       ratings: listed().filter((row) => row[22] > 0).length,
+      // The history has a row per playback: its counts stand for it here.
+      listens: listed().reduce((sum, row) => sum + row[31], 0),
     }),
     changed,
   );
@@ -594,6 +612,8 @@ export function createMockLibraries({
         return listed();
       case "tracks_mark":
         return mark(args as MarkArgs);
+      case "tracks_merge_counts":
+        return mergeCounts((args as { counts: ListenCounts[] }).counts);
       case "favorites_count":
         return listed().filter((row) => row[21]).length;
       case "track_exclude_folder": {
@@ -609,10 +629,14 @@ export function createMockLibraries({
         // The save dialog: saved.
         return true;
       case "marks_export":
-        // The save dialog: saved, with the tracks marked.
-        return { tracks: listed().filter((row) => row[21] || row[22] > 0).length };
+        // The save dialog: saved, with the tracks marked or listened to.
+        return {
+          tracks: listed().filter((row) => row[21] || row[22] > 0 || row[31] > 0 || row[33] > 0)
+            .length,
+        };
       case "marks_import":
-        // The open dialog: a file of three tracks found here, one not.
+        // The open dialog: a file of three tracks found here, one not; the
+        // second played on another PC, more than here (KAN-48).
         return [
           ...entries
             .flatMap(tracksOf)
@@ -623,6 +647,9 @@ export function createMockLibraries({
               album: row[8] ?? "",
               favorite: i === 0,
               rating: i + 3,
+              count: i === 1 ? row[31] + 25 : 0,
+              last: i === 1 ? Date.now() - 3_600_000 : 0,
+              skips: i === 1 ? 2 : 0,
             })),
           {
             title: "Un morceau d'un autre PC",
@@ -630,6 +657,9 @@ export function createMockLibraries({
             album: "",
             favorite: true,
             rating: 0,
+            count: 0,
+            last: 0,
+            skips: 0,
           },
         ];
       case "track_reveal": {

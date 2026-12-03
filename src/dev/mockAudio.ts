@@ -1,10 +1,12 @@
 // The fake built-in player of the browser preview and the component tests
 // (KAN-8): a queue of the fake tracks, a position that moves on while it
 // plays, its state and position sent as the Rust side sends them. The
-// tracks of library 2 (OneDrive) are kept online only.
+// tracks of library 2 (OneDrive) are kept online only. Its listens (KAN-48)
+// go on the fake rows, told as `track-heard`.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import {
+  counts,
   MAX_ADJUST_DB,
   PLAYER_EVENTS,
   type AddMode,
@@ -12,6 +14,7 @@ import {
   type AudioOutcome,
   type Control,
   type Leveling,
+  type ListenCounts,
   type Playable,
   type PlayerState,
   type Repeat,
@@ -83,6 +86,9 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
   let version = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   let leveling: Leveling = { mode: "auto", preampDb: 0, fallbackDb: -6 };
+  /** What was heard of this playback, a seek aside, and whether it counted. */
+  let heardMs = 0;
+  let counted = false;
 
   function state(): PlayerState {
     const row = at === null ? undefined : rowById(queue[at]);
@@ -109,15 +115,40 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
     void emit(PLAYER_EVENTS.state, state());
   };
 
+  /** The track playing, a new playback of it. */
+  function fresh() {
+    positionMs = 0;
+    heardMs = 0;
+    counted = false;
+  }
+
+  /** Its listens changed: kept on its row, and told. */
+  function heard(row: TrackRow, change: (row: TrackRow) => void) {
+    change(row);
+    const sent: ListenCounts = { id: row[0], plays: row[31], playedMs: row[32], skips: row[33] };
+    void emit(PLAYER_EVENTS.heard, sent);
+  }
+
+  const current = () => (at === null ? undefined : rowById(queue[at]));
+
   function run(on: boolean) {
     playing = on && at !== null;
     if (playing && timer === null) {
       timer = setInterval(() => {
         positionMs += TICK_MS;
-        const duration = state().current?.durationMs ?? 0;
+        heardMs += TICK_MS;
+        const row = current();
+        const duration = row?.[14] ?? 0;
+        if (row && !counted && counts(heardMs, row[14])) {
+          counted = true;
+          heard(row, (r) => {
+            r[31] += 1;
+            r[32] = Date.now();
+          });
+        }
         if (positionMs >= duration) {
-          positionMs = 0;
-          if (repeat !== "one") step(1, false);
+          if (repeat === "one") fresh();
+          else step(1, false);
           told();
         } else {
           void emit(PLAYER_EVENTS.position, positionMs);
@@ -139,10 +170,10 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
       at = next < 0 ? queue.length - 1 : 0;
     } else if (next >= queue.length) {
       run(false);
-      if (!byUser) positionMs = 0;
+      if (!byUser) fresh();
       return;
     }
-    positionMs = 0;
+    fresh();
   }
 
   function add(args: { ids?: number[]; start?: number; mode?: AddMode; allowOnline?: boolean }) {
@@ -161,7 +192,7 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
     } else if (args.mode === "play") {
       queue = ids;
       at = ids.length > 0 ? Math.min(args.start ?? 0, ids.length - 1) : null;
-      positionMs = 0;
+      fresh();
       run(true);
     } else {
       queue.push(...ids);
@@ -177,11 +208,19 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
         if (at === null && queue.length > 0) at = 0;
         run(!playing);
         break;
-      case "next":
+      case "next": {
+        // Passed before it counted: a skip (KAN-48).
+        const row = current();
+        if (row && !counted) {
+          heard(row, (r) => {
+            r[33] += 1;
+          });
+        }
         step(1, true);
         break;
+      }
       case "previous":
-        if (positionMs > 3000) positionMs = 0;
+        if (positionMs > 3000) fresh();
         else step(-1, true);
         break;
       case "seek":
@@ -189,7 +228,7 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
         break;
       case "jump":
         at = sent.position;
-        positionMs = 0;
+        fresh();
         run(true);
         break;
       case "remove":
@@ -211,7 +250,7 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
       case "clear":
         queue = [];
         at = null;
-        positionMs = 0;
+        fresh();
         run(false);
         break;
       case "volume":

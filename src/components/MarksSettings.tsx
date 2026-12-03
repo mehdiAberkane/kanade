@@ -8,8 +8,9 @@ import { TagEditor } from "./TagEditor";
 const nothing = () => undefined;
 
 /**
- * The favourites and ratings in a file (KAN-32): saved to keep them or to
- * bring them elsewhere, read back here or from Ongaku's backup. The files
+ * The favourites and ratings in a file (KAN-32), with the listens (KAN-48):
+ * saved to keep them or to bring them elsewhere, read back here or from
+ * Ongaku's backup. The files
  * are chosen in Windows' dialogs, on the Rust side. Every rating can also be
  * written into its file, for the other players (KAN-49).
  */
@@ -33,7 +34,7 @@ export function MarksSettings() {
 
   return (
     <div className="settings-section">
-      <h2>Favoris et notes</h2>
+      <h2>Favoris, notes et écoutes</h2>
       <div className="settings-row">
         <button type="button" className="btn" disabled={busy} onClick={() => void run(exportMarks)}>
           Exporter…
@@ -53,7 +54,8 @@ export function MarksSettings() {
       <p className="hint">
         Le fichier décrit chaque morceau par son titre, son artiste et son album : à l'import, les
         morceaux sont retrouvés même rangés ailleurs ou sur un autre PC. Une sauvegarde d'Ongaku
-        s'importe aussi, pour ses favoris. L'import ajoute favoris et notes, sans en retirer.
+        s'importe aussi, pour ses favoris et ses écoutes. L'import ajoute favoris et notes, sans en
+        retirer ; d'un nombre d'écoutes ou de passages, il garde le plus grand.
       </p>
       <div className="settings-row">
         <button type="button" className="btn" onClick={tagEditor.rateAll}>

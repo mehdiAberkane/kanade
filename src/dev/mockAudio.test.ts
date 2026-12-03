@@ -6,6 +6,7 @@ import {
   PLAYER_EVENTS,
   type Control,
   type Leveling,
+  type ListenCounts,
   type Playable,
   type PlayerState,
 } from "../lib/audio";
@@ -46,6 +47,9 @@ function row(
     null,
     null,
     null,
+    null,
+    0,
+    0,
     null,
     0,
   ];
@@ -161,11 +165,37 @@ describe("the fake built-in player", () => {
   });
 
   it("plays one track again when it repeats it", async () => {
-    const { player, control, state } = await setup([row(1, { durationMs: 250 }), row(2)]);
+    const rows = [row(1, { durationMs: 250 }), row(2)];
+    const { player, control, state } = await setup(rows);
     control({ action: "repeat", repeat: "one" });
     player.handle("audio_add", { ids: [1, 2], start: 0, mode: "play" });
     await wait(20);
     expect(state()).toMatchObject({ at: 0, playing: true });
+    // Each time again is a playback of its own (KAN-48).
+    expect(rows[0][31]).toBeGreaterThan(1);
+  });
+
+  it("counts a playback once, and a track passed before it counted (KAN-48)", async () => {
+    const long = 600_000;
+    const rows = [row(1), row(2, { durationMs: long }), row(3, { durationMs: long })];
+    const { player, control, state } = await setup(rows);
+    const heard: ListenCounts[] = [];
+    await listen<ListenCounts>(PLAYER_EVENTS.heard, (e) => {
+      heard.push(e.payload);
+    });
+    player.handle("audio_add", { ids: [1, 2, 3], mode: "play" });
+    // Half of a track of a second heard: counted, once; then the next one.
+    for (let i = 0; i < 100 && state().at !== 1; i++) await wait(2);
+    for (let i = 0; i < 50 && heard.length === 0; i++) await wait(2);
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toMatchObject({ id: 1, plays: 1, skips: 0 });
+    expect(heard[0].playedMs).toBe(rows[0][32]);
+    expect(rows[0][31]).toBe(1);
+    // Passed long before 30 s: a skip, not a play.
+    control({ action: "next" });
+    for (let i = 0; i < 50 && heard.length === 1; i++) await wait(2);
+    expect(heard[1]).toEqual({ id: 2, plays: 0, playedMs: null, skips: 1 });
+    expect(rows[1][33]).toBe(1);
   });
 
   it("plays each track at its gain, by the rules of the Rust side (KAN-63)", async () => {

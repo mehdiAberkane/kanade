@@ -13,7 +13,27 @@ import { useTauriEvents } from "./useLibraries";
 export const PLAYER_EVENTS = {
   state: "player-state",
   position: "player-position",
+  /** A track's listens changed (KAN-48): `ListenCounts`. */
+  heard: "track-heard",
 } as const;
+
+/** What the list shows of a track's listens, told once one changed (KAN-48). */
+export interface ListenCounts {
+  id: number;
+  plays: number;
+  /** When it was last played, in ms since 1970; null if never. */
+  playedMs: number | null;
+  skips: number;
+}
+
+/**
+ * Whether a playback counts (audio/listening.rs, Ongaku's rule): 30 s
+ * heard, or half of a shorter track.
+ */
+export function counts(heardMs: number, durationMs: number | null): boolean {
+  const needed = durationMs === null ? 30_000 : Math.min(30_000, durationMs / 2);
+  return heardMs >= needed;
+}
 
 export type Repeat = "off" | "all" | "one";
 

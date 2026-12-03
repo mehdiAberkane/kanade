@@ -46,6 +46,9 @@ function track(album: string | null, fields: Partial<Track> = {}): Track {
     trackGain: null,
     albumGain: null,
     lyrics: 0,
+    plays: 0,
+    playedMs: null,
+    skips: 0,
     ...fields,
   };
 }
