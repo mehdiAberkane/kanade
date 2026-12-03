@@ -165,6 +165,7 @@ describe("errorText", () => {
       "Ces morceaux n'ont pas de titre d'album : Kanade ne sait pas quoi chercher.",
     ],
     [{ code: "unknown_edition" }, "Cette édition n'est plus en mémoire : relance la recherche."],
+    [{ code: "not_handed" }, "Ces fichiers ne sont plus en mémoire : dépose-les à nouveau."],
     [
       { code: "online", error: { kind: "offline" } },
       "MusicBrainz ne répond pas : vérifie la connexion à Internet, puis réessaie.",

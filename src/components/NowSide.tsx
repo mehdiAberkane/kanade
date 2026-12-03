@@ -49,6 +49,8 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
     <aside
       className={`now-column${lyrics?.target ? " now-column-lyrics" : ""}`}
       aria-label="En cours"
+      // Files dropped on it play at once (KAN-74, DropZone).
+      data-drop="play"
     >
       {/* Nothing playing, the lyrics of a track have their own title. */}
       {current && (

@@ -120,6 +120,7 @@ export type LibraryError =
   | { code: "online"; error: NetError }
   | { code: "nothing_to_search" }
   | { code: "unknown_edition" }
+  | { code: "not_handed" }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
@@ -359,6 +360,8 @@ export function errorText(error: unknown): string {
       return "Ces morceaux n'ont pas de titre d'album : Kanade ne sait pas quoi chercher.";
     case "unknown_edition":
       return "Cette édition n'est plus en mémoire : relance la recherche.";
+    case "not_handed":
+      return "Ces fichiers ne sont plus en mémoire : dépose-les à nouveau.";
     case "not_in_library":
       return `Ce dossier n'est pas dans la bibliothèque « ${error.name} » : choisis un de ses sous-dossiers.`;
     case "io":

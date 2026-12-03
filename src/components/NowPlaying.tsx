@@ -42,7 +42,8 @@ export function NowPlaying({
   const { current } = state;
 
   return (
-    <section className="now-playing" aria-label="Lecteur">
+    // Files dropped on it play at once (KAN-74, DropZone).
+    <section className="now-playing" aria-label="Lecteur" data-drop="play">
       <div className="now-track">
         {current && <NowCover track={current} />}
         <div className="now-titles">

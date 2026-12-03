@@ -23,6 +23,7 @@ import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
 import { createMockBackup, NOT_MINE as NOT_A_BACKUP } from "./mockBackup";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
+import { createMockHanded, NOT_MINE as NOT_HANDED } from "./mockHanded";
 import { mockHealthDetails } from "./mockHealth";
 import { mockLyrics } from "./mockLyrics";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
@@ -275,6 +276,8 @@ export interface MockLibraryOptions {
   noPlaylists?: boolean;
   /** What the fake MusicBrainz answers (KAN-30). */
   online?: OnlineScenario;
+  /** Files opened from the Explorer at launch (KAN-74). */
+  openedAtLaunch?: boolean;
 }
 
 export type MockLibraries = ReturnType<typeof createMockLibraries>;
@@ -285,6 +288,7 @@ export function createMockLibraries({
   trackScale = 1,
   noPlaylists = false,
   online: onlineScenario = "found",
+  openedAtLaunch = false,
 }: MockLibraryOptions = {}) {
   const entries: Entry[] = scenario === "empty" ? [] : sample(Date.now());
   let nextId = entries.length + 1;
@@ -315,7 +319,10 @@ export function createMockLibraries({
   }
   /** Each library's tracks by id: a grid asks for hundreds of covers. */
   const byId = new WeakMap<TrackRow[], Map<unknown, TrackRow>>();
+  /** Files out of every library, played in passing (KAN-74): below zero. */
+  const passing = new Map<unknown, TrackRow>();
   function rowById(id: unknown): TrackRow | undefined {
+    if (typeof id === "number" && id < 0) return passing.get(id);
     for (const entry of entries) {
       const rows = tracksOf(entry);
       let index = byId.get(rows);
@@ -414,6 +421,17 @@ export function createMockLibraries({
     () => (lists.handle("playlists_get", undefined) as { playlists: PlaylistShape[] }).playlists,
     stepMs / 4,
   );
+  const handed = createMockHanded({
+    tracks: () => (entries[0] ? tracksOf(entries[0]) : []),
+    pass: (row) => {
+      passing.set(row[0], row);
+    },
+    play: (ids) => {
+      audio.handle("audio_add", { ids, start: 0, mode: "play", allowOnline: true });
+    },
+    addLibrary: () => add(),
+    openedAtLaunch,
+  });
   const queue: Job[] = [];
   let running: Running | null = null;
 
@@ -565,6 +583,9 @@ export function createMockLibraries({
       settings?: Settings;
       view?: TrackView;
     };
+    // First: files opened at launch play before anything is asked.
+    const given = handed.handle(cmd, args);
+    if (given !== NOT_HANDED) return given;
     const played = players.handle(cmd, args);
     if (played !== NOT_A_PLAYER) return played;
     const heard = audio.handle(cmd, args);

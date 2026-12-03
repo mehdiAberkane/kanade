@@ -504,9 +504,13 @@ describe("Opening the cover window", () => {
     expect(await page.screen.findByText(/ouvre « Pochette… » sur un album/)).toBeTruthy();
     await emit(COVER_EVENTS.dropped, { error: { code: "not_a_cover" } });
     expect(await page.screen.findByText(/Cette image ne peut pas servir de pochette/)).toBeTruthy();
-    await page.act(() => emit("tauri://drag-enter", { paths: [], position: { x: 0, y: 0 } }));
+    // An image, no cover window open: said where it goes.
+    const image = { paths: [String.raw`C:\Images\pochette.jpg`], position: { x: 0, y: 0 } };
+    await page.act(() => emit("tauri://drag-enter", image));
     expect(
-      await page.screen.findByText("Dépose un dossier pour l'ajouter comme bibliothèque"),
+      await page.screen.findByText(
+        "Une image devient une pochette : ouvre d'abord « Pochette… » sur un album",
+      ),
     ).toBeTruthy();
     await page.act(() => emit("tauri://drag-leave"));
 
@@ -525,9 +529,9 @@ describe("Opening the cover window", () => {
       await page.within(page.screen.getByRole("dialog")).findByText(/Aucune image à utiliser/),
     ).toBeTruthy();
     // Open: an image dragged over the window is for it.
-    await page.act(() => emit("tauri://drag-enter", { paths: [], position: { x: 0, y: 0 } }));
+    await page.act(() => emit("tauri://drag-enter", image));
     expect(await page.screen.findByText("Dépose l'image pour en faire la pochette")).toBeTruthy();
-    await page.act(() => emit("tauri://drag-drop", { paths: [], position: { x: 0, y: 0 } }));
+    await page.act(() => emit("tauri://drag-drop", image));
     await page.user.click(
       page.within(page.screen.getByRole("dialog")).getByRole("button", { name: "Fermer" }),
     );
