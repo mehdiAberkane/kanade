@@ -1,8 +1,10 @@
 # CodeQL: GitHub's static security analysis of the code (TypeScript/React,
 # Rust and the workflows), on every push to main, every pull request and each
 # Monday (new queries find old bugs). Results go to the repository's
-# Security > Code scanning tab and show on pull requests. Informative: not a
-# required check on main.
+# Security > Code scanning tab and show on pull requests. Each analyze job is a
+# required check on main (KAN-72): renaming the job or changing the languages
+# means updating main's protection, or no pull request can merge. An alert
+# does not fail its job.
 name: CodeQL
 
 on:
