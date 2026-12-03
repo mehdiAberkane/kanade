@@ -650,3 +650,212 @@ fn shuffled_over_the_library_each_track_plays_at_its_own_gain() {
     e.clear();
     assert_eq!(e.state().gain, None);
 }
+
+/// The track plays `ms` on, looked at every 250 ms as the player's thread
+/// does.
+fn play_on(e: &mut Engine<Fake, Shelf>, out: &Fake, ms: u64) {
+    for _ in 0..ms / 250 {
+        let at = out.position() + Duration::from_millis(250);
+        out.sound().position = at;
+        e.tick();
+    }
+}
+
+/// What the engine heard since the last look, without the time played.
+fn counted(e: &mut Engine<Fake, Shelf>) -> Vec<Heard> {
+    e.take_heard()
+        .into_iter()
+        .filter(|heard| !matches!(heard, Heard::Listened(_)))
+        .collect()
+}
+
+/// The time played the engine told since the last look.
+fn listened(e: &mut Engine<Fake, Shelf>) -> Duration {
+    e.take_heard()
+        .into_iter()
+        .map(|heard| match heard {
+            Heard::Listened(played) => played,
+            _ => Duration::ZERO,
+        })
+        .sum()
+}
+
+#[test]
+fn a_playback_counts_once_heard_30_s() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2]), 0);
+    play_on(&mut e, &out, 29_750);
+    assert_eq!(counted(&mut e), []);
+    play_on(&mut e, &out, 250);
+    assert_eq!(counted(&mut e), [Heard::Played(TrackId(1))]);
+    // Heard on, even back to the start: the same playback, counted once.
+    play_on(&mut e, &out, 60_000);
+    e.seek(Duration::ZERO);
+    play_on(&mut e, &out, 60_000);
+    assert_eq!(counted(&mut e), []);
+    // Paused, nothing is heard.
+    e.pause();
+    for _ in 0..200 {
+        out.sound().position += Duration::from_millis(250);
+        e.tick();
+    }
+    assert_eq!(counted(&mut e), []);
+}
+
+#[test]
+fn a_seek_is_not_heard() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2]), 0);
+    play_on(&mut e, &out, 10_000);
+    e.seek(Duration::from_secs(150));
+    play_on(&mut e, &out, 19_750);
+    assert_eq!(counted(&mut e), []);
+    // Moved on without a seek the engine was told of: not heard either.
+    out.at(160_000);
+    e.tick();
+    play_on(&mut e, &out, 250);
+    assert_eq!(counted(&mut e), [Heard::Played(TrackId(1))]);
+}
+
+#[test]
+fn next_before_the_playback_counts_is_a_skip() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2, 3, 4]), 0);
+    play_on(&mut e, &out, 10_000);
+    e.next();
+    assert_eq!(counted(&mut e), [Heard::Skipped(TrackId(1))]);
+    // Pressed again at once: a skip too.
+    e.next();
+    assert_eq!(counted(&mut e), [Heard::Skipped(TrackId(2))]);
+    // Counted, then « Suivant »: no skip.
+    play_on(&mut e, &out, 30_000);
+    e.next();
+    assert_eq!(counted(&mut e), [Heard::Played(TrackId(3))]);
+    // A track chosen, « Précédent », another list: not skips.
+    e.jump(0);
+    e.previous();
+    e.play(ids(&[5, 6]), 0);
+    e.clear();
+    assert_eq!(counted(&mut e), []);
+}
+
+#[test]
+fn each_time_a_track_repeats_is_a_playback() {
+    let (mut e, out) = engine(Shelf::default());
+    e.set_repeat(Repeat::One);
+    e.play(ids(&[1, 2]), 0);
+    play_on(&mut e, &out, 180_000);
+    // Added again to follow itself; the first playback ends.
+    assert_eq!(out.queued(), ["1.flac", "1.flac"]);
+    out.finish();
+    assert!(e.tick());
+    play_on(&mut e, &out, 30_000);
+    assert_eq!(
+        counted(&mut e),
+        [Heard::Played(TrackId(1)), Heard::Played(TrackId(1))]
+    );
+}
+
+#[test]
+fn the_end_of_a_track_that_ends_is_heard() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2]), 0);
+    play_on(&mut e, &out, 179_000);
+    out.finish();
+    assert!(e.tick());
+    // The second's left after the last look played: three minutes heard.
+    e.pause();
+    assert_eq!(listened(&mut e), Duration::from_secs(180));
+    // The last track of the queue ends: the player stops, nothing more.
+    e.resume();
+    play_on(&mut e, &out, 179_750);
+    out.finish();
+    assert!(e.tick());
+    assert!(!e.playing());
+    assert_eq!(
+        e.take_heard(),
+        [
+            Heard::Played(TrackId(2)),
+            Heard::Listened(Duration::from_secs(60)),
+            Heard::Listened(Duration::from_secs(60)),
+            Heard::Listened(Duration::from_secs(60)),
+        ]
+    );
+}
+
+#[test]
+fn the_time_played_is_told_every_minute_and_at_each_pause() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2]), 0);
+    play_on(&mut e, &out, 59_750);
+    assert_eq!(listened(&mut e), Duration::ZERO);
+    play_on(&mut e, &out, 250);
+    assert_eq!(listened(&mut e), Duration::from_secs(60));
+    play_on(&mut e, &out, 10_000);
+    e.pause();
+    assert_eq!(listened(&mut e), Duration::from_secs(10));
+    // Told once: a pause with nothing played says nothing.
+    e.pause();
+    assert_eq!(e.take_heard(), []);
+    // Kanade closes: what is left is told.
+    e.resume();
+    play_on(&mut e, &out, 5_000);
+    e.tell_listened();
+    assert_eq!(listened(&mut e), Duration::from_secs(5));
+}
+
+#[test]
+fn a_playback_goes_on_through_a_change_of_output() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2]), 0);
+    play_on(&mut e, &out, 10_000);
+    // Headphones plugged in: reloaded where it was, the same playback.
+    out.sound().change = Some(Change::Moved);
+    assert!(e.tick());
+    play_on(&mut e, &out, 10_000);
+    // Unplugged: paused, then played on.
+    out.sound().change = Some(Change::Gone);
+    assert!(e.tick());
+    e.resume();
+    play_on(&mut e, &out, 9_750);
+    assert_eq!(counted(&mut e), []);
+    play_on(&mut e, &out, 250);
+    assert_eq!(counted(&mut e), [Heard::Played(TrackId(1))]);
+}
+
+#[test]
+fn the_track_left_at_the_last_launch_is_a_playback_once_played() {
+    let shelf = Shelf::default();
+    let (mut e, out) = engine(shelf.clone());
+    e.play(ids(&[1, 2]), 0);
+    play_on(&mut e, &out, 20_000);
+    e.pause();
+    e.remember();
+    let out = Fake::default();
+    let mut e = Engine::new(out.clone(), shelf, 1);
+    e.resume();
+    assert_eq!(out.position(), Duration::from_secs(20));
+    play_on(&mut e, &out, 29_750);
+    assert_eq!(counted(&mut e), []);
+    play_on(&mut e, &out, 250);
+    assert_eq!(counted(&mut e), [Heard::Played(TrackId(1))]);
+}
+
+#[test]
+fn a_track_removed_or_cleared_ends_its_playback() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2, 3]), 0);
+    play_on(&mut e, &out, 10_000);
+    e.pause();
+    // The paused track taken out of the queue: its playback ends there.
+    e.remove(0);
+    assert_eq!(current(&e), Some(2));
+    e.resume();
+    play_on(&mut e, &out, 30_000);
+    assert_eq!(counted(&mut e), [Heard::Played(TrackId(2))]);
+    // The queue emptied: no playback goes on.
+    e.clear();
+    assert_eq!(e.state().current, None);
+    play_on(&mut e, &out, 30_000);
+    assert_eq!(counted(&mut e), []);
+}

@@ -15,6 +15,7 @@ pub mod fingerprint;
 pub mod health;
 pub mod index;
 pub mod libraries;
+pub mod listens;
 pub mod listing;
 pub mod lookup;
 pub mod loudness;

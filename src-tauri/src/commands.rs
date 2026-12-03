@@ -29,6 +29,7 @@ use crate::library::cover_changes::{CoverChange, ExtractReport};
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::health::HealthDetails;
+use crate::library::listens::ListenLog;
 use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
 use crate::library::lyrics::TrackLyrics;
@@ -179,6 +180,8 @@ const COVER_DROPPED: &str = "cover-dropped";
 const PLAYER_STATE: &str = "player-state";
 /// Where its track is, a few times a second while it plays.
 const PLAYER_POSITION: &str = "player-position";
+/// The listens of a track changed (KAN-48): its plays, last play and skips.
+const TRACK_HEARD: &str = "track-heard";
 
 /// The libraries, absent when the database did not open (the interface
 /// already says so).
@@ -217,9 +220,9 @@ impl Audio {
     }
 }
 
-/// The built-in player, as it was left (KAN-8), heard by the window and by
-/// Windows' media keys and flyout (KAN-55); `cache` holds the covers and
-/// Kanade's icon.
+/// The built-in player, as it was left (KAN-8), heard by the window, by
+/// Windows' media keys and flyout (KAN-55) and by the counts of listens
+/// (KAN-48); `cache` holds the covers and Kanade's icon.
 pub fn start_player<R: Runtime>(
     app: &AppHandle<R>,
     service: &Arc<LibraryService>,
@@ -237,7 +240,14 @@ pub fn start_player<R: Runtime>(
         move |event| pressed(&handle, &event),
         move |id| found.cover_file(id, &covers),
     );
-    let events = (TauriEvents(app.clone()), media.clone());
+    let written = Arc::clone(service);
+    let told = app.clone();
+    let listens = ListenLog::start(move |heard, at_ms| {
+        if let Ok(Some(counts)) = written.hear(heard, at_ms) {
+            let _ = told.emit(TRACK_HEARD, counts);
+        }
+    });
+    let events = (TauriEvents(app.clone()), (media.clone(), listens));
     let playback = Playback::start(engine, events, crate::audio::TICK);
     // The track left paused is shown: a media key plays it.
     media.state(&playback.state());
