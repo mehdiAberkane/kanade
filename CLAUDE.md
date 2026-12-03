@@ -11,11 +11,14 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
 - **PR/MR** : `gh pr create` vers `main`, en fusion automatique quand la CI est verte.
   Checks obligatoires sur `main` : `interface` (typage, lint, tests et couverture, audit
   npm, sur Ubuntu), `rust` (build, format, Clippy, tests et couverture, cargo-deny, sur
-  Windows), `e2e` (la vraie app par tauri-driver, sur Windows), `workflows` (zizmor) et
-  `dependency-review`. Renommer un de ces jobs oblige à
-  mettre à jour la protection de `main`, sinon plus aucune PR ne fusionne. CodeQL
-  (`codeql.yml`) est informatif : ses alertes vont dans l'onglet Security. Le job `sbom`
-  (Syft, KAN-73) n'est pas exigé non plus ; la release l'attend.
+  Windows), `e2e` (la vraie app par tauri-driver, sur Windows), `workflows` (zizmor),
+  `dependency-review`, et les trois analyses CodeQL (`codeql.yml`, KAN-72) :
+  `analyze (javascript-typescript)`, `analyze (rust)` et `analyze (actions)`, la plus
+  lente des vérifications (7 min 30 pour Rust). Renommer un de ces jobs, ou changer les
+  langues de CodeQL, oblige à mettre à jour la protection de `main`, sinon plus aucune
+  PR ne fusionne. Une alerte CodeQL ne fait pas échouer son job : elle va dans l'onglet
+  Security et sur la PR. Le job `sbom` (Syft, KAN-73) n'est pas exigé ; la release
+  l'attend.
 - **Techno** : Tauri 2 (Rust, édition 2024) + React 19 + TypeScript 6 (Vite 8) ; Node 22 en CI.
 
 ## Commandes

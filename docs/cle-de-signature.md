@@ -87,8 +87,8 @@ sur chaque poste. Les mises à jour automatiques reprennent ensuite.
 - **Règles d'étiquettes** (Settings → Rules → Rulesets, « Release tags ») sur
   `refs/tags/v*` : seul l'administrateur du dépôt peut créer, déplacer ou supprimer un
   tag de version.
-- **Protection de `main`** : la CI est obligatoire, et l'historique ne peut être ni
-  supprimé ni réécrit (`force push`).
+- **Protection de `main`** : la CI et les analyses CodeQL sont obligatoires, et
+  l'historique ne peut être ni supprimé ni réécrit (`force push`).
 - **Actions épinglées** : celles du flux de publication sont épinglées par empreinte de
   commit, et Dependabot propose les mises à jour (`.github/dependabot.yml`). Lire ce qui
   change dans une action avant d'accepter sa mise à jour.
