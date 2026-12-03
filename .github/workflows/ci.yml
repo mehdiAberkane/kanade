@@ -6,7 +6,8 @@
 # - e2e, on Windows: the real app, driven through tauri-driver (e2e/);
 # - workflows: an audit of the workflows themselves (zizmor);
 # - dependency-review, on pull requests: the new dependencies;
-# - installer, after a merge on main only: the packaged app as an artifact.
+# - installer, after a merge on main only: the packaged app as an artifact;
+# - sbom: what the app is made of (CycloneDX), attached to each release.
 # The first five are required on main. The release workflow runs it too and only
 # publishes when it passes.
 # Actions are pinned to a commit SHA; Dependabot updates them.
@@ -283,3 +284,28 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+
+  # The SBOM (KAN-73): every npm package, Rust crate and action Kanade is made
+  # of, with its version, in CycloneDX, so an advisory can be checked against
+  # an installed version. Built on every run, so a breakage shows on the pull
+  # request; release.yml attaches the one of its own run. Syft reads
+  # package-lock.json (without the dev dependencies), Cargo.lock and the
+  # workflows: nothing is installed or built. Not required on main.
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          # Exact version: raise it when Dependabot updates the action.
+          syft-version: v1.57.2
+          output-file: kanade-sbom.cdx.json
+          artifact-name: kanade-sbom.cdx.json
+          upload-artifact: true
+          upload-release-assets: false
+          dependency-snapshot: false

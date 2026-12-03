@@ -14,7 +14,8 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   Windows), `e2e` (la vraie app par tauri-driver, sur Windows), `workflows` (zizmor) et
   `dependency-review`. Renommer un de ces jobs oblige à
   mettre à jour la protection de `main`, sinon plus aucune PR ne fusionne. CodeQL
-  (`codeql.yml`) est informatif : ses alertes vont dans l'onglet Security.
+  (`codeql.yml`) est informatif : ses alertes vont dans l'onglet Security. Le job `sbom`
+  (Syft, KAN-73) n'est pas exigé non plus ; la release l'attend.
 - **Techno** : Tauri 2 (Rust, édition 2024) + React 19 + TypeScript 6 (Vite 8) ; Node 22 en CI.
 
 ## Commandes
@@ -90,7 +91,10 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   puis publie la Release que l'app propose d'installer. Ses notes sont les titres des PR
   fusionnées depuis le tag précédent (l'app les montre avant d'installer) : un titre de PR
   se lit donc aussi comme une ligne de notes de version. La page de la Release ajoute le
-  SHA-256 du MSI. Clé de signature : secrets de l'environnement GitHub `release`, jamais
+  SHA-256 du MSI, et son SBOM CycloneDX (`Kanade_x.y.z_sbom.cdx.json`, KAN-73) : fait par
+  le job `sbom` de `ci.yml` (Syft lit `package-lock.json`, `Cargo.lock` et les workflows,
+  sans rien installer), puis joint par le job `sbom` de `release.yml`, sans la clé. Monter
+  `syft-version` quand Dependabot monte `anchore/sbom-action`. Clé de signature : secrets de l'environnement GitHub `release`, jamais
   du dépôt (`docs/cle-de-signature.md`). Avant d'installer, l'app copie la base
   (`backup_before_update`). Quand publier :
   - **Une fois tous les tickets de « À faire » terminés** (colonne vide, tout fusionné et
