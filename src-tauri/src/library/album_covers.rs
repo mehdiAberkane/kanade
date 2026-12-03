@@ -95,7 +95,7 @@ fn key_of(data: &[u8]) -> String {
 }
 
 /// The image's width and height, read from its header only.
-fn dimensions(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
+pub fn dimensions(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
     catch_unwind(AssertUnwindSafe(|| {
         ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()

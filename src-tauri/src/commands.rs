@@ -23,9 +23,10 @@ use crate::audio::{
     Engine, Leveling, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
 };
 use crate::background;
-use crate::library::album_covers::AlbumPictures;
+use crate::library::album_covers::{self, AlbumPictures};
 use crate::library::backup::{self, Backup, Preview, Saved, Sections};
 use crate::library::cover_changes::{CoverChange, ExtractReport};
+use crate::library::coverart::OnlineImage;
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::health::HealthDetails;
@@ -50,7 +51,7 @@ use crate::library::{
     TrackRow, TrackView, WatchUpdate,
 };
 use crate::media;
-use crate::online::Web;
+use crate::online::{Fetch, Web};
 use crate::player::launch::{Launcher, System};
 use crate::player::registry::{Finder, Registry, WindowsRegistry};
 use crate::player::{self, Environment, Outcome, Players, TrackFile};
@@ -106,21 +107,25 @@ pub struct SendState {
     pub templates: Vec<String>,
 }
 
-/// The image dropped on the window or pasted, made into a cover, until the
-/// cover window uses it (KAN-33). Never a path: the bytes, made anew.
+/// The covers the cover window may write, until it uses them: the image
+/// dropped on the window or pasted, made into a cover (KAN-33), and those
+/// found online (KAN-69). Never a path: the bytes.
 #[derive(Default)]
-pub struct StagedCover(pub std::sync::Mutex<Option<Vec<u8>>>);
+pub struct StagedCover {
+    dropped: std::sync::Mutex<Option<Vec<u8>>>,
+    online: StagedCoverArt,
+}
 
 impl StagedCover {
     fn put(&self, jpeg: Vec<u8>) {
         *self
-            .0
+            .dropped
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(jpeg);
     }
 
     fn take(&self) -> Option<Vec<u8>> {
-        self.0
+        self.dropped
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
@@ -128,14 +133,100 @@ impl StagedCover {
 }
 
 /// Where a cover comes from (KAN-33): a file picked in Windows' dialog,
-/// the image dropped or pasted, or a picture of the tracks (`folder`: their
-/// folder's image).
+/// the image dropped or pasted, a picture of the tracks (`folder`: their
+/// folder's image), or the image of Cover Art Archive picked last (KAN-69).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CoverSource {
     File,
     Staged,
     Picture { key: String },
+    Online { release: String, image: String },
+}
+
+/// The covers found online (KAN-69): the editions of the last search, the
+/// images Cover Art Archive listed of each, and the image picked, as it was
+/// downloaded. The interface names an edition and an image by their
+/// identifiers: never an address, never the bytes to write.
+#[derive(Default)]
+struct StagedCoverArt(std::sync::Mutex<CoverArt>);
+
+#[derive(Default)]
+struct CoverArt {
+    editions: Vec<String>,
+    images: Vec<(String, Vec<OnlineImage>)>,
+    picked: Option<Picked>,
+}
+
+/// An image picked: its bytes as they came, and the large view made of them.
+struct Picked {
+    release: String,
+    image: String,
+    bytes: Vec<u8>,
+    view: Vec<u8>,
+}
+
+/// The image picked, as the cover window shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedImage {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub bytes: usize,
+}
+
+impl StagedCoverArt {
+    fn art(&self) -> std::sync::MutexGuard<'_, CoverArt> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A new search: what the last one found is forgotten.
+    fn found(&self, editions: &[EditionSummary]) {
+        *self.art() = CoverArt {
+            editions: editions.iter().map(|e| e.id.clone()).collect(),
+            ..CoverArt::default()
+        };
+    }
+
+    fn edition(&self, release: &str) -> Result<(), LibraryError> {
+        if self.art().editions.iter().any(|e| e == release) {
+            Ok(())
+        } else {
+            Err(LibraryError::UnknownEdition)
+        }
+    }
+
+    fn listed(&self, release: &str, images: Vec<OnlineImage>) {
+        let mut art = self.art();
+        art.images.retain(|(r, _)| r != release);
+        art.images.push((release.to_owned(), images));
+    }
+
+    /// An image of an edition listed.
+    fn image(&self, release: &str, image: &str) -> Result<OnlineImage, LibraryError> {
+        self.art()
+            .images
+            .iter()
+            .find(|(r, _)| r == release)
+            .and_then(|(_, images)| images.iter().find(|i| i.id == image))
+            .cloned()
+            .ok_or(LibraryError::UnknownEdition)
+    }
+
+    fn pick(&self, picked: Picked) {
+        self.art().picked = Some(picked);
+    }
+
+    /// What `pick` kept of `image`, if it is the image picked.
+    fn picked<T>(&self, release: &str, image: &str, part: impl Fn(&Picked) -> T) -> Option<T> {
+        self.art()
+            .picked
+            .as_ref()
+            .filter(|p| p.release == release && p.image == image)
+            .map(part)
+    }
 }
 
 /// What became of an image dropped on the window (KAN-33).
@@ -960,7 +1051,94 @@ fn cover_of(
         }
         CoverSource::Staged => staged.take().ok_or(LibraryError::NoStagedCover).map(Some),
         CoverSource::Picture { key } => service.cover_from(ids, key).map(Some),
+        CoverSource::Online { release, image } => {
+            let bytes = staged
+                .online
+                .picked(release, image, |p| p.bytes.clone())
+                .ok_or(LibraryError::UnknownEdition)?;
+            covers::prepare(&bytes).map(Some)
+        }
     }
+}
+
+/// « Chercher en ligne… » of the cover window: the editions of the album
+/// of `ids` that Cover Art Archive has images of, best first.
+async fn online_covers(
+    libraries: &Libraries,
+    fetch: &impl Fetch,
+    art: &StagedCoverArt,
+    ids: &[TrackId],
+) -> Result<Vec<EditionSummary>, LibraryError> {
+    let editions = libraries.get()?.search_covers(fetch, ids).await?;
+    art.found(&editions);
+    Ok(editions)
+}
+
+/// The images of an edition the last search found.
+async fn online_images(
+    libraries: &Libraries,
+    fetch: &impl Fetch,
+    art: &StagedCoverArt,
+    release: &str,
+) -> Result<Vec<OnlineImage>, LibraryError> {
+    art.edition(release)?;
+    let images = libraries.get()?.online_images(fetch, release).await?;
+    art.listed(release, images.clone());
+    Ok(images)
+}
+
+/// The image the cover window shows large, then writes: downloaded once,
+/// kept until another is picked.
+async fn online_pick(
+    libraries: &Libraries,
+    fetch: &impl Fetch,
+    art: &StagedCoverArt,
+    release: &str,
+    image: &str,
+) -> Result<PickedImage, LibraryError> {
+    let found = art.image(release, image)?;
+    let bytes = libraries
+        .get()?
+        .online_image(fetch, release, &found, CoverSize::Large)
+        .await?;
+    let view =
+        covers::thumbnail(&bytes, CoverSize::Large.pixels()).ok_or(LibraryError::NotACover)?;
+    let (width, height) = album_covers::dimensions(&bytes);
+    let picked = PickedImage {
+        width,
+        height,
+        bytes: bytes.len(),
+    };
+    art.pick(Picked {
+        release: release.to_owned(),
+        image: image.to_owned(),
+        bytes,
+        view,
+    });
+    Ok(picked)
+}
+
+/// An image of an edition, made anew as a JPEG: small for the list, large
+/// for the image picked.
+async fn online_view(
+    libraries: &Libraries,
+    fetch: &impl Fetch,
+    art: &StagedCoverArt,
+    release: &str,
+    image: &str,
+    size: CoverSize,
+) -> Result<Vec<u8>, LibraryError> {
+    let found = art.image(release, image)?;
+    if size == CoverSize::Large
+        && let Some(view) = art.picked(release, image, |p| p.view.clone())
+    {
+        return Ok(view);
+    }
+    let bytes = libraries
+        .get()?
+        .online_image(fetch, release, &found, size)
+        .await?;
+    covers::thumbnail(&bytes, size.pixels()).ok_or(LibraryError::NotACover)
 }
 
 /// Whether every path dropped is an image: a cover, not a library.
@@ -1579,6 +1757,68 @@ pub fn cover_last(
 pub fn cover_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
     libraries.get()?.cancel_cover();
     Ok(())
+}
+
+/// « Chercher en ligne… » of the cover window (KAN-69): the editions of the
+/// album of `ids` that Cover Art Archive has images of, best first. Refused
+/// while the search online is off: nothing leaves the PC until the user
+/// turns it on.
+#[tauri::command]
+pub async fn cover_online_search(
+    ids: Vec<TrackId>,
+    libraries: State<'_, Libraries>,
+    web: State<'_, Web>,
+    staged: State<'_, StagedCover>,
+) -> Result<Vec<EditionSummary>, LibraryError> {
+    online_covers(&libraries, web.inner(), &staged.online, &ids).await
+}
+
+/// The images Cover Art Archive has of `release`, an edition of the last
+/// search: the front cover first.
+#[tauri::command]
+pub async fn cover_online_images(
+    release: String,
+    libraries: State<'_, Libraries>,
+    web: State<'_, Web>,
+    staged: State<'_, StagedCover>,
+) -> Result<Vec<OnlineImage>, LibraryError> {
+    online_images(&libraries, web.inner(), &staged.online, &release).await
+}
+
+/// Downloads `image` of `release` as a cover: its size and weight, and its
+/// bytes kept for `cover_set`.
+#[tauri::command]
+pub async fn cover_online_pick(
+    release: String,
+    image: String,
+    libraries: State<'_, Libraries>,
+    web: State<'_, Web>,
+    staged: State<'_, StagedCover>,
+) -> Result<PickedImage, LibraryError> {
+    online_pick(&libraries, web.inner(), &staged.online, &release, &image).await
+}
+
+/// `image` of `release` as a JPEG made anew: small for the list, large for
+/// the image picked.
+#[tauri::command]
+pub async fn cover_online_view(
+    release: String,
+    image: String,
+    size: CoverSize,
+    libraries: State<'_, Libraries>,
+    web: State<'_, Web>,
+    staged: State<'_, StagedCover>,
+) -> Result<tauri::ipc::Response, LibraryError> {
+    let jpeg = online_view(
+        &libraries,
+        web.inner(),
+        &staged.online,
+        &release,
+        &image,
+        size,
+    )
+    .await?;
+    Ok(tauri::ipc::Response::new(jpeg))
 }
 
 /// The duplicates the index knows (KAN-9): the same file, the same sound.
@@ -4637,5 +4877,254 @@ mod tests {
         assert_eq!(json["libraryId"], 4);
         assert_eq!(json["progress"]["seen"], 3);
         assert_eq!(json["progress"]["folder"], "");
+    }
+
+    /// Cover Art Archive answering for an edition of « Test Album » (the
+    /// fixtures' album): one front cover, its versions a PNG of one pixel.
+    fn cover_art_archive(image: &[u8]) -> crate::online::fake::FakeWeb {
+        use crate::library::musicbrainz::sample;
+        crate::online::fake::FakeWeb::default()
+            .raw("-250.jpg", image)
+            .raw("-1200.jpg", image)
+            .answer(
+                "coverartarchive.org/release/",
+                &serde_json::json!({ "images": [
+                    { "id": 20, "front": true, "types": ["Front"], "thumbnails": { "1200": "" } }
+                ] }),
+            )
+            .answer("query=", &sample::search(&[(1, 100)]))
+            .answer(
+                "release-group=",
+                &sample::browse(vec![sample::release(
+                    1,
+                    "Test Album",
+                    "Artist",
+                    &[&[("Un", 1000)]],
+                )]),
+            )
+    }
+
+    /// « Chercher en ligne… » of the cover window (KAN-69): an edition, its
+    /// images, one shown and picked, then written; nothing before the
+    /// setting is on, nothing that the last search did not find.
+    #[test]
+    fn the_covers_found_online_are_listed_shown_and_written() {
+        use crate::library::Settings;
+        use crate::library::musicbrainz::sample::mbid;
+        use crate::library::track::tests::PNG_1X1;
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "Un");
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music))).unwrap();
+        let service = libraries.get().unwrap();
+        service.wait_idle();
+        let ids = vec![TrackId(service.tracks().unwrap()[0].0)];
+        let staged = StagedCover::default();
+        let art = &staged.online;
+        let web = cover_art_archive(PNG_1X1);
+        let release = mbid(1);
+        let online = CoverSource::Online {
+            release: release.clone(),
+            image: "20".into(),
+        };
+
+        assert_eq!(
+            tauri::async_runtime::block_on(online_covers(&libraries, &web, art, &ids)),
+            Err(LibraryError::OnlineOff)
+        );
+        service
+            .save_settings(&Settings {
+                online_lookup: true,
+                ..Settings::default()
+            })
+            .unwrap();
+        assert_eq!(
+            tauri::async_runtime::block_on(online_images(&libraries, &web, art, &release)),
+            Err(LibraryError::UnknownEdition),
+            "no search made"
+        );
+        assert!(web.asked().is_empty());
+
+        let editions =
+            tauri::async_runtime::block_on(online_covers(&libraries, &web, art, &ids)).unwrap();
+        assert_eq!(
+            editions
+                .iter()
+                .map(|e| (e.id.clone(), e.covers))
+                .collect::<Vec<_>>(),
+            [(release.clone(), 2)]
+        );
+        let view = |size| {
+            tauri::async_runtime::block_on(online_view(&libraries, &web, art, &release, "20", size))
+        };
+        assert_eq!(
+            view(CoverSize::Small),
+            Err(LibraryError::UnknownEdition),
+            "its images not listed"
+        );
+        let images =
+            tauri::async_runtime::block_on(online_images(&libraries, &web, art, &release)).unwrap();
+        assert_eq!(images[0].id, "20");
+        assert!(view(CoverSize::Small).unwrap().starts_with(&[0xFF, 0xD8]));
+        assert_eq!(
+            cover_of(&libraries, &Answer(None), &staged, &ids, &online),
+            Err(LibraryError::UnknownEdition),
+            "none picked"
+        );
+
+        let picked =
+            tauri::async_runtime::block_on(online_pick(&libraries, &web, art, &release, "20"))
+                .unwrap();
+        assert_eq!(
+            picked,
+            PickedImage {
+                width: Some(1),
+                height: Some(1),
+                bytes: PNG_1X1.len()
+            }
+        );
+        let asked = web.asked().len();
+        assert!(view(CoverSize::Large).unwrap().starts_with(&[0xFF, 0xD8]));
+        assert_eq!(web.asked().len(), asked, "the image picked: not again");
+        let cover = cover_of(&libraries, &Answer(None), &staged, &ids, &online)
+            .unwrap()
+            .unwrap();
+        assert!(cover.starts_with(&[0xFF, 0xD8]), "made anew");
+        assert!(web.asked().iter().all(crate::online::allowed));
+
+        // Not an image: refused, the image picked before kept.
+        let page = cover_art_archive(b"<html>busy</html>");
+        assert_eq!(
+            tauri::async_runtime::block_on(online_pick(&libraries, &page, art, &release, "20")),
+            Err(LibraryError::NotACover)
+        );
+        assert_eq!(
+            tauri::async_runtime::block_on(online_view(
+                &libraries,
+                &page,
+                art,
+                &release,
+                "20",
+                CoverSize::Small
+            )),
+            Err(LibraryError::NotACover)
+        );
+        assert!(cover_of(&libraries, &Answer(None), &staged, &ids, &online).is_ok());
+
+        // A new search forgets the last one's images and the image picked.
+        tauri::async_runtime::block_on(online_covers(&libraries, &web, art, &ids)).unwrap();
+        assert_eq!(view(CoverSize::Large), Err(LibraryError::UnknownEdition));
+        assert_eq!(
+            cover_of(&libraries, &Answer(None), &staged, &ids, &online),
+            Err(LibraryError::UnknownEdition)
+        );
+    }
+
+    /// The commands of the covers found online, through Tauri: refused
+    /// before a search; the image picked shown and written without the
+    /// network.
+    #[test]
+    fn the_covers_found_online_go_through_tauri() {
+        use crate::library::album_covers::PictureKind;
+        use crate::library::musicbrainz::sample::mbid;
+        use crate::library::track::tests::PNG_1X1;
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "Un");
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                cover_online_search,
+                cover_online_images,
+                cover_online_pick,
+                cover_online_view,
+                cover_set
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music))).unwrap();
+        libraries.get().unwrap().wait_idle();
+        let id = TrackId(libraries.get().unwrap().tracks().unwrap()[0].0);
+        app.manage(libraries);
+        app.manage(Web::default());
+        app.manage(StagedCover::default());
+        app.manage(CoverJournal(dir.path().join("cover-undo")));
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let release = mbid(1);
+        let picture = serde_json::json!({ "release": release, "image": "20" });
+        assert_eq!(
+            invoke(
+                &webview,
+                "cover_online_search",
+                serde_json::json!({ "ids": [id] })
+            ),
+            Err(serde_json::json!({ "code": "online_off" }))
+        );
+        let unknown = Err(serde_json::json!({ "code": "unknown_edition" }));
+        assert_eq!(
+            invoke(
+                &webview,
+                "cover_online_images",
+                serde_json::json!({ "release": release })
+            ),
+            unknown
+        );
+        assert_eq!(
+            invoke(&webview, "cover_online_pick", picture.clone()),
+            unknown
+        );
+        let mut large = picture.clone();
+        large["size"] = "large".into();
+        assert_eq!(
+            invoke(&webview, "cover_online_view", large.clone()),
+            unknown
+        );
+        let mut source = picture;
+        source["kind"] = "online".into();
+        let set = serde_json::json!({ "ids": [id], "source": source });
+        assert_eq!(invoke(&webview, "cover_set", set.clone()), unknown);
+
+        // As a search, its images and a pick would leave it.
+        let art = &app.state::<StagedCover>().online;
+        art.found(&[]);
+        art.0.lock().unwrap().editions.push(release.clone());
+        art.listed(
+            &release,
+            vec![OnlineImage {
+                id: "20".into(),
+                kind: PictureKind::Front,
+                comment: None,
+                large: 1200,
+            }],
+        );
+        art.pick(Picked {
+            release: release.clone(),
+            image: "20".into(),
+            bytes: PNG_1X1.to_vec(),
+            view: vec![0xFF, 0xD8, 0xFF],
+        });
+        let view = tauri::test::get_ipc_response(
+            &webview,
+            tauri::webview::InvokeRequest {
+                cmd: "cover_online_view".into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: "http://tauri.localhost".parse().unwrap(),
+                body: tauri::ipc::InvokeBody::Json(large),
+                headers: tauri::http::HeaderMap::default(),
+                invoke_key: tauri::test::INVOKE_KEY.to_owned(),
+            },
+        )
+        .unwrap();
+        assert!(
+            matches!(view, tauri::ipc::InvokeResponseBody::Raw(ref jpeg) if jpeg == &[0xFF, 0xD8, 0xFF])
+        );
+        let report = invoke(&webview, "cover_set", set).unwrap();
+        assert_eq!(report["written"], 1);
     }
 }

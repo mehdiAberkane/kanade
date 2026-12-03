@@ -8,11 +8,11 @@ use crate::online::{self, fake::FakeWeb};
 use crate::store;
 
 /// Cover Art Archive's listing of an edition, as it answers.
-fn listing(images: Vec<Value>) -> Value {
+fn listing(images: &[Value]) -> Value {
     json!({ "images": images, "release": format!("https://musicbrainz.org/release/{}", mbid(1)) })
 }
 
-fn image(id: Value, types: &[&str], front: bool, sizes: &[&str]) -> Value {
+fn image(id: &Value, types: &[&str], front: bool, sizes: &[&str]) -> Value {
     let thumbnails: serde_json::Map<String, Value> = sizes
         .iter()
         .map(|size| {
@@ -54,27 +54,27 @@ fn found(id: &str, kind: PictureKind, large: u32) -> OnlineImage {
 
 #[test]
 fn the_images_are_listed_the_front_cover_first() {
-    let mut booklet = image(json!(30), &["Booklet"], false, ALL);
+    let mut booklet = image(&json!(30), &["Booklet"], false, ALL);
     booklet["comment"] = json!("page 2\u{7}");
     let web = FakeWeb::default().answer(
         "coverartarchive.org/release/",
-        &listing(vec![
-            image(json!(10), &["Back", "Spine"], false, ALL),
+        &listing(&[
+            image(&json!(10), &["Back", "Spine"], false, ALL),
             booklet,
             image(
-                json!("20"),
+                &json!("20"),
                 &["Front"],
                 true,
                 &["250", "500", "small", "large"],
             ),
-            image(json!(40), &["Medium"], false, ALL),
-            image(json!(50), &["Liner"], false, ALL),
-            image(json!(60), &["Obi"], false, ALL),
-            image(json!(70), &[], true, ALL),
+            image(&json!(40), &["Medium"], false, ALL),
+            image(&json!(50), &["Liner"], false, ALL),
+            image(&json!(60), &["Obi"], false, ALL),
+            image(&json!(70), &[], true, ALL),
             // Not an image Kanade can name: left.
-            image(json!("../../x"), &["Front"], true, ALL),
-            image(json!("12345678901234567890123"), &["Front"], true, ALL),
-            image(json!(-3), &["Front"], true, ALL),
+            image(&json!("../../x"), &["Front"], true, ALL),
+            image(&json!("12345678901234567890123"), &["Front"], true, ALL),
+            image(&json!(-3), &["Front"], true, ALL),
             json!({ "types": ["Front"], "front": true }),
         ]),
     );
@@ -113,10 +113,10 @@ fn the_images_are_listed_the_front_cover_first() {
 fn an_edition_without_images_has_none_and_a_listing_is_bounded() {
     // Cover Art Archive answers 404 (the fake web, to anything not given).
     assert_eq!(list(&FakeWeb::default(), &mbid(1)), Ok(vec![]));
-    let many = (1..=100)
-        .map(|id| image(json!(id), &["Other"], false, ALL))
+    let many: Vec<Value> = (1..=100)
+        .map(|id| image(&json!(id), &["Other"], false, ALL))
         .collect();
-    let web = FakeWeb::default().answer("release/", &listing(many));
+    let web = FakeWeb::default().answer("release/", &listing(&many));
     assert_eq!(list(&web, &mbid(1)).unwrap().len(), MAX_IMAGES);
     let web = FakeWeb::default().raw("release/", b"<html>busy</html>");
     assert_eq!(list(&web, &mbid(1)), Err(NetError::BadResponse));
@@ -191,7 +191,7 @@ fn nothing_is_asked_until_the_search_online_is_turned_on() {
     );
     let web = FakeWeb::default().raw("-1200.jpg", b"jpeg").answer(
         "release/",
-        &listing(vec![image(json!(20), &["Front"], true, ALL)]),
+        &listing(&[image(&json!(20), &["Front"], true, ALL)]),
     );
     let front = found("20", PictureKind::Front, 1200);
     let release = mbid(1);
