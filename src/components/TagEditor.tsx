@@ -451,7 +451,8 @@ function Detail({ tracks, each }: { tracks: Track[]; each: EachValues }) {
                 }
                 return (
                   <td key={field} className="tag-changed">
-                    {change.after || "(vide)"}
+                    {/* Never empty: a tool takes no value away. */}
+                    {change.after}
                     <span className="tag-before">avant : {change.before || "vide"}</span>
                   </td>
                 );

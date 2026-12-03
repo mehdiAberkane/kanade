@@ -163,10 +163,11 @@ export function filled(
   if (!changing) return { values, each };
   const nextValues = without(values, field);
   const nextEach = without(each, field);
-  const first = tracks.length > 0 ? byTrack.get(tracks[0].id) : undefined;
+  // Some track changes: there is one at least, and a value for it.
+  const first = byTrack.get(tracks[0].id);
   if (first !== undefined && tracks.every((t) => byTrack.get(t.id) === first)) {
     nextValues[field] = first;
-  } else if (byTrack.size > 0) {
+  } else {
     nextEach[field] = byTrack;
   }
   return { values: nextValues, each: nextEach };

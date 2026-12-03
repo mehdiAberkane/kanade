@@ -41,7 +41,10 @@ const TEXT_FIELDS = TAG_FIELDS.filter((f) => f.kind === "text");
 /** The rows a tool's preview lists at most. */
 const SHOWN = 100;
 
-const label = (field: TagField) => TAG_FIELDS.find((f) => f.field === field)?.label ?? field;
+const LABELS = Object.fromEntries(TAG_FIELDS.map((f) => [f.field, f.label])) as Record<
+  TagField,
+  string
+>;
 
 /**
  * The tools of the editor (KAN-53): one opens at a time, in the place of
@@ -428,7 +431,7 @@ function FileNameTool({ tracks, onFill, onClose }: ToolProps) {
                   <th scope="col">Fichier</th>
                   {fields.map((field) => (
                     <th key={field} scope="col">
-                      {label(field)}
+                      {LABELS[field]}
                     </th>
                   ))}
                 </tr>
