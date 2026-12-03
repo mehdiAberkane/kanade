@@ -180,9 +180,12 @@ fn keys_and_buttons_drive_the_player() {
     );
     assert_eq!(at(&e), 179);
 
-    // « Arrêt »: paused, at the start.
+    // « Arrêt »: faded out, then at the start.
     press(&mut e, &MediaControlEvent::Stop);
     assert!(!e.playing());
+    for _ in 0..crate::audio::engine::FADE_TICKS {
+        e.tick();
+    }
     assert_eq!(at(&e), 0);
 
     // What Windows does not send changes nothing.

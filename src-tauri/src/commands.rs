@@ -748,8 +748,21 @@ pub enum Control {
     Toggle,
     Next,
     Previous,
+    /// « Lecture » (X, KAN-75): from the start while it plays.
+    Play,
+    /// « Stop » (V), and in a fade (Shift+V, KAN-75).
+    Stop,
+    FadeOut,
+    /// « Arrêt après ce morceau » (Ctrl+V, KAN-75).
+    StopAfter {
+        on: bool,
+    },
     Seek {
         ms: u64,
+    },
+    /// Back (below zero) or forward in the track (← and →, KAN-75).
+    SeekBy {
+        ms: i64,
     },
     Jump {
         position: usize,
@@ -785,7 +798,14 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::Toggle => engine.toggle(),
         Control::Next => engine.next(),
         Control::Previous => engine.previous(),
+        Control::Play => engine.play_current(),
+        Control::Stop => engine.stop(),
+        Control::FadeOut => engine.fade_out(),
+        Control::StopAfter { on } => engine.set_stop_after(on),
         Control::Seek { ms } => engine.seek(std::time::Duration::from_millis(ms)),
+        Control::SeekBy { ms } => {
+            engine.seek_by(ms > 0, std::time::Duration::from_millis(ms.unsigned_abs()));
+        }
         Control::Jump { position } => engine.jump(position),
         Control::Remove { position } => engine.remove(position),
         Control::Move { from, to } => engine.move_track(from, to),
@@ -3611,6 +3631,32 @@ pub(crate) mod tests {
             control(serde_json::json!({ "action": "shuffle", "shuffle": true }))["shuffle"],
             true
         );
+        // KAN-75: « Lecture », « Arrêt après ce morceau », the stops, ± 5 s.
+        assert_eq!(
+            control(serde_json::json!({ "action": "play" }))["playing"],
+            true
+        );
+        assert_eq!(
+            control(serde_json::json!({ "action": "stopAfter", "on": true }))["stopAfter"],
+            true
+        );
+        let stopped = control(serde_json::json!({ "action": "stop" }));
+        assert_eq!(
+            serde_json::json!([
+                stopped["playing"],
+                stopped["stopAfter"],
+                stopped["positionMs"]
+            ]),
+            serde_json::json!([false, false, 0])
+        );
+        assert_eq!(
+            control(serde_json::json!({ "action": "fadeOut" }))["playing"],
+            false
+        );
+        for ms in [-5000, 5000] {
+            let moved = control(serde_json::json!({ "action": "seekBy", "ms": ms }));
+            assert!(moved["positionMs"].is_u64());
+        }
         // KAN-63: evened out by default; the fixtures have no ReplayGain.
         let state = invoke(&webview, "audio_state", serde_json::json!({})).unwrap();
         assert_eq!(

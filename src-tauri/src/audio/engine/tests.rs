@@ -313,6 +313,96 @@ fn pauses_seeks_and_sets_the_volume() {
     assert_eq!(e.position(), Duration::from_secs(20));
 }
 
+/// « Lecture », « Stop », « Arrêt en fondu » and « Arrêt après ce morceau »
+/// (KAN-75).
+#[test]
+fn stops_at_once_in_a_fade_or_after_the_track() {
+    // The fade of the pause is over when the faded stop comes.
+    assert!(crate::audio::TICK * u32::from(FADE_TICKS - 1) >= crate::audio::fade::FADE);
+
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2, 3]), 0);
+    out.at(60_000);
+    // « Stop »: silent at once, the same track waiting at its start.
+    e.stop();
+    assert!(!e.playing());
+    assert_eq!(out.len(), 0);
+    assert_eq!((current(&e), e.position()), (Some(1), Duration::ZERO));
+    // « Lecture » plays it from its start; playing, from its start again.
+    e.play_current();
+    assert!(e.playing());
+    assert_eq!(out.queued(), ["1.flac"]);
+    out.at(42_000);
+    e.play_current();
+    assert!(e.playing());
+    assert_eq!(e.position(), Duration::ZERO);
+    // Paused, it plays on where it was.
+    out.at(42_000);
+    e.pause();
+    e.play_current();
+    assert!(e.playing() && !out.sound().paused);
+    assert_eq!(e.position(), Duration::from_secs(42));
+
+    // « Arrêt en fondu »: the pause's fade, then the stop.
+    e.fade_out();
+    assert!(!e.playing() && out.sound().paused);
+    for _ in 1..FADE_TICKS {
+        assert!(!e.tick());
+        assert_eq!(out.len(), 1);
+    }
+    assert!(e.tick());
+    assert_eq!(out.len(), 0);
+    assert_eq!((current(&e), e.position()), (Some(1), Duration::ZERO));
+    // Played again meanwhile, it does not stop; nor does a track played.
+    e.play_current();
+    e.fade_out();
+    e.toggle();
+    e.fade_out();
+    e.play(ids(&[2]), 0);
+    for _ in 0..FADE_TICKS {
+        e.tick();
+    }
+    assert!(e.playing());
+    assert_eq!(current(&e), Some(2));
+    // Already silent: stopped at once.
+    e.pause();
+    e.fade_out();
+    assert_eq!(out.len(), 0);
+
+    // « Arrêt après ce morceau »: no track added ahead; at its end, the next
+    // one waits at its start, once.
+    e.play(ids(&[1, 2, 3]), 0);
+    out.at(179_000);
+    e.tick();
+    assert_eq!(out.len(), 2);
+    e.set_stop_after(true);
+    assert!(e.state().stop_after);
+    assert_eq!(out.queued(), ["1.flac"]);
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac"]);
+    out.finish();
+    assert!(e.tick());
+    assert!(!e.playing());
+    assert_eq!(out.len(), 0);
+    let state = e.state();
+    assert_eq!(
+        (current(&e), state.position_ms, state.at),
+        (Some(2), 0, Some(1))
+    );
+    assert!(!state.stop_after);
+    e.play_current();
+    assert_eq!(out.queued(), ["2.flac"]);
+    // Turned off, the next one is added ahead again; « Stop » turns it off.
+    e.set_stop_after(true);
+    e.set_stop_after(false);
+    out.at(179_000);
+    e.tick();
+    assert_eq!(out.len(), 2);
+    e.set_stop_after(true);
+    e.stop();
+    assert!(!e.state().stop_after);
+}
+
 #[test]
 fn a_next_track_that_cannot_play_is_not_added_ahead() {
     let (mut e, out) = engine(Shelf {
