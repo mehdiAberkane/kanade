@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 15;
+pub const LATEST_VERSION: i32 = 16;
 
 struct Migration {
     version: i32,
@@ -268,6 +268,18 @@ CREATE INDEX listens_track ON listens (track_id);
 CREATE TABLE listening_hours (
     hour INTEGER PRIMARY KEY,
     ms   INTEGER NOT NULL
+);",
+    },
+    // KAN-54: the tag items each change of tags wrote, for its history: a
+    // JSON list of tag_write::Key names, written at the change's end, and
+    // here for the changes before.
+    Migration {
+        version: 16,
+        sql: "
+ALTER TABLE tag_changes ADD COLUMN keys TEXT;
+UPDATE tag_changes SET keys = (
+    SELECT json_group_array(DISTINCT j.key) FROM tag_edits e, json_each(e.after) j
+    WHERE e.change_id = tag_changes.id
 );",
     },
 ];
@@ -689,6 +701,29 @@ mod tests {
             )
             .unwrap();
         assert_eq!(empty, (0, 0));
+    }
+
+    #[test]
+    fn step_16_names_the_items_of_the_changes_of_tags_before() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 15).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO tracks (path, size, modified_ms, format, has_cover)
+               VALUES ('D:\Musique\a.flac', 1, 1, 'FLAC', 0),
+                      ('D:\Musique\b.flac', 1, 1, 'FLAC', 0);
+               INSERT INTO tag_changes (done_ms) VALUES (1);
+               INSERT INTO tag_edits (change_id, track_id, before, after) VALUES
+                   (1, 1, '{"title":["A"]}', '{"title":["B"]}'),
+                   (1, 2, '{"title":["A"],"genre":[]}', '{"title":["B"],"genre":["Jazz"]}');"#,
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let keys: String = conn
+            .query_row("SELECT keys FROM tag_changes", [], |r| r.get(0))
+            .unwrap();
+        let mut keys: Vec<String> = serde_json::from_str(&keys).unwrap();
+        keys.sort();
+        assert_eq!(keys, ["genre", "title"]);
     }
 
     #[test]

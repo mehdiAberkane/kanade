@@ -13,7 +13,7 @@ use super::file_job::Work;
 use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::scan::LibraryError;
 use super::service::LibraryService;
-use super::tag_journal::TagChange;
+use super::tag_journal::{PastChange, PastFiles, TagChange};
 use super::tag_write::{self, Change, Key, Refusal, TagEdit, Undo, Values, Written};
 use crate::store;
 
@@ -142,12 +142,25 @@ impl LibraryService {
     /// it held, unless one was changed since. Stopped, the rest is undone by
     /// the next undo.
     pub fn undo_tags(&self, progress: impl FnMut(TagProgress)) -> Result<TagReport, LibraryError> {
+        self.undo_tag_change(None, progress)
+    }
+
+    /// Undoes `change`, or the last one (`None`), not undone yet (KAN-54:
+    /// from the history, an older one than the last). A file whose items
+    /// were written again since, by a later change or elsewhere, is left
+    /// as it is.
+    pub fn undo_tag_change(
+        &self,
+        change: Option<i64>,
+        progress: impl FnMut(TagProgress),
+    ) -> Result<TagReport, LibraryError> {
         let _running = self.files().start(Work::Tags)?;
-        let change = self
-            .index()
-            .last_tag_change()?
-            .ok_or(LibraryError::NothingToUndo)?;
-        let edits = self.index().tag_edits(change.id)?;
+        let change = match change {
+            None => self.index().last_tag_change()?.map(|c| c.id),
+            Some(id) => self.index().undoable_tag_change(id)?,
+        }
+        .ok_or(LibraryError::NothingToUndo)?;
+        let edits = self.index().tag_edits(change)?;
         let files: Vec<(TrackId, Undo<'_>)> = edits
             .iter()
             .map(|e| {
@@ -161,9 +174,19 @@ impl LibraryService {
         let report = self.each_file(&files, progress, Index::record_tag_undo)?;
         if !report.cancelled {
             self.index()
-                .mark_tag_change_undone(change.id, store::now_ms())?;
+                .mark_tag_change_undone(change, store::now_ms())?;
         }
         Ok(report)
+    }
+
+    /// The changes of tags kept, the last one first (KAN-54).
+    pub fn tag_history(&self) -> Result<Vec<PastChange>, LibraryError> {
+        Ok(self.index().tag_history()?)
+    }
+
+    /// A page of the files `change` wrote, from the `from`th.
+    pub fn tag_change_files(&self, change: i64, from: usize) -> Result<PastFiles, LibraryError> {
+        Ok(self.index().tag_change_files(change, from)?)
     }
 
     /// Asks the running change to stop after the file it is writing.
