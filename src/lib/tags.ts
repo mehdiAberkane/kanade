@@ -39,10 +39,23 @@ export const TAG_FIELDS: FieldSpec[] = [
 
 /** The same limits as the Rust side (tag_write.rs). */
 const MAX_TAG_CHARS = 1024;
-const MAX_NUMBER = 9999;
+export const MAX_NUMBER = 9999;
 
 /** The fields touched in the editor, with their new value ("" removes it). */
 export type TagValues = Partial<Record<TagField, string>>;
+
+/**
+ * The fields a tool of the editor filled (KAN-53), a value for each track
+ * by its id: a track left out keeps its own. A field is either typed, the
+ * same for every track (`TagValues`), or here, never both.
+ */
+export type EachValues = Partial<Record<TagField, ReadonlyMap<number, string>>>;
+
+/** One file's own fields, as `tags_write_each` takes them. */
+export interface FileFields {
+  id: number;
+  fields: TagValues;
+}
 
 /** Whether Kanade can write a track's tags: its file there and read, not a WMA. */
 export function writable(track: Track): boolean {
@@ -82,38 +95,135 @@ export function fieldError(field: TagField, raw: string): string | null {
   }
 }
 
-const KINDS = Object.fromEntries(TAG_FIELDS.map((f) => [f.field, f.kind])) as Record<
+const SPECS = Object.fromEntries(TAG_FIELDS.map((f) => [f.field, f])) as Record<
   TagField,
-  Kind
+  FieldSpec
 >;
 
 function kindOf(field: TagField): Kind {
-  return KINDS[field];
+  return SPECS[field].kind;
+}
+
+function specOf(field: TagField): FieldSpec {
+  return SPECS[field];
+}
+
+/** Whether two values of a field write the same: "03" is track 3. */
+function sameValue(spec: FieldSpec, a: string, b: string): boolean {
+  const [x, y] = [a.trim(), b.trim()];
+  if (spec.kind !== "text" && x !== "" && y !== "") return Number(x) === Number(y);
+  return x === y;
 }
 
 /** Whether writing `raw` into `field` changes `track`. */
-function changes(spec: FieldSpec, track: Track, raw: string): boolean {
-  const value = raw.trim();
-  const current = spec.of(track).trim();
-  // "03" is track 3.
-  if (spec.kind !== "text" && value !== "" && current !== "") {
-    return Number(value) !== Number(current);
-  }
-  return value !== current;
+function differs(spec: FieldSpec, track: Track, raw: string): boolean {
+  return !sameValue(spec, raw, spec.of(track));
 }
 
-/** What writing `values` would do: how many files change, and how many fields. */
-export function preview(tracks: Track[], values: TagValues): { files: number; fields: number } {
+/** The value the form gives `track` in `field`: a tool's, the one typed, else its own. */
+export function formValue(
+  track: Track,
+  field: TagField,
+  values: TagValues,
+  each: EachValues = {},
+): string {
+  return each[field]?.get(track.id) ?? values[field] ?? specOf(field).of(track);
+}
+
+/** What the form writes into each track: the fields typed, and a tool's values for it. */
+export function planned(tracks: Track[], values: TagValues, each: EachValues = {}): FileFields[] {
+  const filled = Object.entries(each) as [TagField, ReadonlyMap<number, string>][];
+  return tracks.map((track) => {
+    const fields: TagValues = { ...values };
+    for (const [field, byTrack] of filled) {
+      const value = byTrack.get(track.id);
+      if (value !== undefined) fields[field] = value;
+    }
+    return { id: track.id, fields };
+  });
+}
+
+/**
+ * The form once a tool filled `field` with a value for each of `byTrack`'s
+ * tracks: the same value for every one of `tracks` is as if typed. A field
+ * whose values the form already gives is left as it is.
+ */
+export function filled(
+  tracks: Track[],
+  values: TagValues,
+  each: EachValues,
+  field: TagField,
+  byTrack: ReadonlyMap<number, string>,
+): { values: TagValues; each: EachValues } {
+  const spec = specOf(field);
+  const changing = tracks.some((track) => {
+    const value = byTrack.get(track.id);
+    return value !== undefined && !sameValue(spec, value, formValue(track, field, values, each));
+  });
+  if (!changing) return { values, each };
+  const nextValues = without(values, field);
+  const nextEach = without(each, field);
+  const first = tracks.length > 0 ? byTrack.get(tracks[0].id) : undefined;
+  if (first !== undefined && tracks.every((t) => byTrack.get(t.id) === first)) {
+    nextValues[field] = first;
+  } else if (byTrack.size > 0) {
+    nextEach[field] = byTrack;
+  }
+  return { values: nextValues, each: nextEach };
+}
+
+/** The form's values but those of `field`. */
+export function without<T extends TagValues | EachValues>(values: T, field: TagField): T {
+  return Object.fromEntries(Object.entries(values).filter(([key]) => key !== field)) as T;
+}
+
+/** A field before and after a write. */
+export interface FieldChange {
+  field: TagField;
+  before: string;
+  after: string;
+}
+
+/** What writing the form changes in each track that it changes. */
+export function fileChanges(
+  tracks: Track[],
+  values: TagValues,
+  each: EachValues = {},
+): { track: Track; changes: FieldChange[] }[] {
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  return planned(tracks, values, each).flatMap(({ id, fields }) => {
+    const track = byId.get(id) as Track;
+    const changes = TAG_FIELDS.flatMap((spec) => {
+      const value = fields[spec.field];
+      return value !== undefined && differs(spec, track, value)
+        ? [{ field: spec.field, before: spec.of(track), after: value.trim() }]
+        : [];
+    });
+    return changes.length > 0 ? [{ track, changes }] : [];
+  });
+}
+
+/**
+ * What writing the form would do: how many files change, and how many
+ * fields. Run at each key typed: nothing made per track.
+ */
+export function preview(
+  tracks: Track[],
+  values: TagValues,
+  each: EachValues = {},
+): { files: number; fields: number } {
   const touched = TAG_FIELDS.flatMap((spec) => {
     const value = values[spec.field];
-    return value === undefined ? [] : [{ spec, value }];
+    const byTrack = each[spec.field];
+    return value === undefined && byTrack === undefined ? [] : [{ spec, value, byTrack }];
   });
   const fields = new Set<TagField>();
   let files = 0;
   for (const track of tracks) {
     let changed = false;
-    for (const { spec, value } of touched) {
-      if (changes(spec, track, value)) {
+    for (const { spec, value, byTrack } of touched) {
+      const raw = byTrack?.get(track.id) ?? value;
+      if (raw !== undefined && differs(spec, track, raw)) {
         fields.add(spec.field);
         changed = true;
       }

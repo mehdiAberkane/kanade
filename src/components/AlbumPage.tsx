@@ -145,6 +145,18 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
                 type="button"
                 className="btn"
                 onClick={() => {
+                  // In the album's order: its tools number them so (KAN-53).
+                  tagging.edit(album.tracks.map((t) => t.track));
+                }}
+              >
+                Modifier les tags…
+              </button>
+            )}
+            {tagging && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
                   tagging.lookup(album.tracks.map((t) => t.track));
                 }}
               >

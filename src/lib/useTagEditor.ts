@@ -10,6 +10,7 @@ import { errorText } from "./libraries";
 import type { OnlineField } from "./online";
 import {
   TAGS_PROGRESS,
+  type FileFields,
   type TagChange,
   type TagProgress,
   type TagReport,
@@ -144,6 +145,9 @@ export function useTagEditor(onWritten: () => void) {
     /** Writes the fields touched into these tracks. */
     write: (ids: number[], values: TagValues) =>
       void start({ undo: false, ratings: false }, "tags_write", { ids, fields: values }),
+    /** Writes each file's own fields, once a tool of the editor gave them (KAN-53). */
+    writeEach: (files: FileFields[]) =>
+      void start({ undo: false, ratings: false }, "tags_write_each", { files }),
     /** Writes the ratings of these tracks, or of every rated one (null). */
     writeRatings: (ids: number[] | null) =>
       void start({ undo: false, ratings: true }, "tags_write_ratings", ids === null ? {} : { ids }),
