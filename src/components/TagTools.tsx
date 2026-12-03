@@ -49,8 +49,8 @@ const label = (field: TagField) => TAG_FIELDS.find((f) => f.field === field)?.la
  */
 export function TagTools({ tracks, valueOf, onFill }: Props) {
   const [open, setOpen] = useState<Tool | null>(null);
-  /** The tool last closed: its button gets the focus back. */
-  const [last, setLast] = useState<Tool | null>(null);
+  /** The tool just closed: its button gets the focus back, once. */
+  const refocus = useRef<Tool | null>(null);
   if (open === null) {
     return (
       <div className="tag-tools" role="group" aria-label="Outils">
@@ -58,7 +58,10 @@ export function TagTools({ tracks, valueOf, onFill }: Props) {
           <button
             key={tool}
             ref={(button) => {
-              if (tool === last) button?.focus();
+              if (button && tool === refocus.current) {
+                refocus.current = null;
+                button.focus();
+              }
             }}
             type="button"
             className="btn btn-small"
@@ -73,7 +76,7 @@ export function TagTools({ tracks, valueOf, onFill }: Props) {
     );
   }
   const close = () => {
-    setLast(open);
+    refocus.current = open;
     setOpen(null);
   };
   const fill = (fills: Fills) => {
@@ -148,9 +151,8 @@ function Panel({
 
 /** « 12 fichiers sur 14 » when some are left out. */
 function among(some: number, all: number): string {
-  return some === all
-    ? count(all, "morceau", "morceaux")
-    : `${formatNumber(some)} morceaux sur ${formatNumber(all)}`;
+  const tracks = count(some, "morceau", "morceaux");
+  return some === all ? tracks : `${tracks} sur ${formatNumber(all)}`;
 }
 
 /** Numbers the tracks in the list's order, from 1 or a number chosen. */
@@ -324,7 +326,7 @@ function AlbumArtistTool({ tracks, valueOf, onFill, onClose }: ToolProps) {
       <p className="hint" role="status">
         {copied.size === 0
           ? "Aucun de ces morceaux n'a d'artiste à copier."
-          : `L'artiste de ${among(copied.size, tracks.length)} devient l'artiste de leur album.${left > 0 ? ` ${count(left, "morceau", "morceaux")} sans artiste ${left === 1 ? "garde le sien" : "gardent le leur"}.` : ""}`}
+          : `L'artiste de ${among(copied.size, tracks.length)} devient l'artiste de ${copied.size === 1 ? "son" : "leur"} album.${left > 0 ? ` ${count(left, "morceau", "morceaux")} sans artiste ${left === 1 ? "garde le sien" : "gardent le leur"}.` : ""}`}
       </p>
     </Panel>
   );
