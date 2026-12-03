@@ -19,6 +19,8 @@
 # - no cache is restored in the build job (a CI run could have written it);
 # - only the two steps that sign receive the key;
 # - the checks of ci.yml (tests, Clippy, audits) must pass first;
+# - the SBOM is made by ci.yml, without the key; the release only attaches it
+#   (sbom job), with no third-party code next to its write token;
 # - only the repository admin can create, move or delete a v* tag (ruleset
 #   "Release tags").
 # Replacing a leaked key: docs/cle-de-signature.md.
@@ -167,3 +169,30 @@ jobs:
             echo "Pour vérifier un téléchargement : « Vérifier l'installeur » dans le README."
           } > "$RUNNER_TEMP/release.md"
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release.md"
+
+  # Attaches the SBOM that ci.yml made in this run (KAN-73), once the Release
+  # exists: Kanade_x.y.z_sbom.cdx.json, next to the MSI. Only gh and the
+  # official artifact action run here, without the signing key: the token that
+  # writes the Release is its only secret.
+  sbom:
+    needs: [checks, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload the SBOM to the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kanade-sbom.cdx.json
+          path: sbom
+
+      - name: Attach the SBOM to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          file="Kanade_${TAG#v}_sbom.cdx.json"
+          set -- sbom/*.json
+          [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "::error::SBOM introuvable dans l'artefact de la CI"; exit 1; }
+          cp "$1" "$file"
+          gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --clobber
