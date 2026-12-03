@@ -5103,7 +5103,7 @@ mod tests {
             }],
         );
         art.pick(Picked {
-            release: release.clone(),
+            release,
             image: "20".into(),
             bytes: PNG_1X1.to_vec(),
             view: vec![0xFF, 0xD8, 0xFF],
