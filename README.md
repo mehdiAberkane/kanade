@@ -108,6 +108,12 @@ fusionnées depuis la version précédente. La clé de signature (dans l'environ
 `release`), sa sauvegarde et son remplacement sont décrits dans
 [`docs/cle-de-signature.md`](docs/cle-de-signature.md).
 
+Chaque Release joint aussi son SBOM (`Kanade_x.y.z_sbom.cdx.json`, au format CycloneDX) :
+la liste des paquets npm, des crates Rust et des actions dont cette version est faite, avec
+leurs versions. Quand une faille est annoncée sur l'un d'eux, on voit tout de suite si une
+version installée est touchée. Il est produit par la CI (job `sbom`, avec Syft) à chaque
+pull request, et la Release joint celui de son propre run.
+
 ### Vérifier l'installeur
 
 L'installeur n'a pas de signature de code Windows : SmartScreen affiche donc une alerte
