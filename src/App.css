@@ -1066,6 +1066,145 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* --- The editor's tools (KAN-53) ---------------------------------------- */
+
+.btn-small {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.tag-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.tag-tool {
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 0.5rem 0.8rem 0.7rem;
+}
+
+.tag-tool legend {
+  padding: 0 0.3rem;
+  font-weight: 600;
+}
+
+.tag-tool .hint,
+.tag-tool .tag-error {
+  margin: 0.4rem 0 0;
+}
+
+.tag-tool-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.4rem;
+}
+
+.tag-tool-row input[type="text"] {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.tag-tool-row input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.tag-tool-number {
+  width: 6rem;
+}
+
+.tag-tool-template {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag-tool-choices,
+.tag-tool-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin-top: 0.4rem;
+}
+
+.tag-tool-templates {
+  gap: 0.3rem;
+}
+
+.tag-tool-templates .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.tag-tool-examples {
+  margin: 0.2rem 0 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.tag-tool-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+/* What each file would get: its height given up first. */
+.tag-detail {
+  overflow: auto;
+  max-height: 14rem;
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.tag-detail table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.tag-detail th,
+.tag-detail td {
+  max-width: 14rem;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.tag-detail th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tag-detail tr + tr td {
+  border-top: 1px solid var(--border);
+}
+
+.tag-detail > .hint {
+  margin: 0.3rem 0.5rem;
+}
+
+.tag-changed {
+  font-weight: 600;
+}
+
+.tag-before {
+  display: block;
+  color: var(--muted);
+  font-weight: normal;
+}
+
 /* --- Tags found online (KAN-30) ---------------------------------------- */
 
 /* Wide for the editions and their preview only. */

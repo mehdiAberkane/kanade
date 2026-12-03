@@ -22,16 +22,20 @@ function row(fields: {
   genre?: string | null;
   format?: string;
   status?: number;
+  /** The file's name, in the album's folder. */
+  file?: string;
+  artist?: string | null;
+  albumArtist?: string | null;
 }): TrackRow {
   return [
     nextId++,
     1,
     fields.status ?? 0,
     fields.status ? 1_700_000_000_000 : null,
-    `D:\\Musique\\${fields.title}.flac`,
+    fields.file ? `D:\\Musique\\Kind of Blue\\${fields.file}` : `D:\\Musique\\${fields.title}.flac`,
     fields.title,
-    "Miles Davis",
-    "Miles Davis",
+    fields.artist === undefined ? "Miles Davis" : fields.artist,
+    fields.albumArtist === undefined ? "Miles Davis" : fields.albumArtist,
     "Kind of Blue",
     nextId,
     1,
@@ -351,5 +355,367 @@ describe("Tag editor", () => {
       await app.screen.findByRole("dialog", { name: "Annulation impossible" }),
     );
     expect(refused.getByRole("alert").textContent).toBe("Aucune modification des tags à annuler.");
+  });
+});
+
+describe("Tag editor tools (KAN-53)", () => {
+  /** The tool's panel, by its title. */
+  const panel = (app: App, dialog: Awaited<ReturnType<typeof editorOn>>, title: string) =>
+    app.within(dialog.getByRole("group", { name: title }));
+  /** The Rust side's answer: every file written. */
+  const writes = (files: number) => ({
+    tags_write_each: () => Promise.resolve(report({ written: files })),
+  });
+
+  /** The fields each file was written with, by its title. */
+  function written(calls: { cmd: string; args: InvokeArgs | undefined }[], rows: TrackRow[]) {
+    const call = calls.find((c) => c.cmd === "tags_write_each");
+    const files = (call?.args as { files: { id: number; fields: Record<string, string> }[] }).files;
+    return files.map(({ id, fields }) => [rows.find((r) => r[0] === id)?.[5], fields]);
+  }
+
+  it("numbers the tracks in the list's order, shows each file's number, and writes them", async () => {
+    const rows = [
+      row({ title: "So What" }),
+      row({ title: "Freddie Freeloader" }),
+      row({ title: "Blue in Green" }),
+    ];
+    const { calls } = backend({ tracks: rows, overrides: writes(3) });
+    const app = await renderApp();
+    await grid(app);
+    const dialog = await editorOn(app, ["So What", "Blue in Green"]);
+    const open = dialog.getByRole("button", { name: "Numéroter les pistes" });
+    await app.user.click(open);
+    const tool = panel(app, dialog, "Numéroter les pistes");
+    const start = tool.getByRole<HTMLInputElement>("textbox", { name: "Premier numéro" });
+    expect(document.activeElement).toBe(start);
+    expect(tool.getByText("Dans l'ordre de la liste, du n° 1 au n° 3.")).toBeTruthy();
+
+    // A number that cannot be: Enter neither applies it nor saves the form.
+    await app.user.clear(start);
+    await app.user.type(start, "0{Enter}");
+    expect(tool.getByText("Un nombre de 1 à 9 999.")).toBeTruthy();
+    expect(start.getAttribute("aria-invalid")).toBe("true");
+    expect(tool.getByRole("button", { name: "Appliquer" })).toHaveProperty("disabled", true);
+    await app.user.clear(start);
+    await app.user.type(start, "4");
+    expect(tool.getByText("Dans l'ordre de la liste, du n° 4 au n° 6.")).toBeTruthy();
+    await app.user.keyboard("{Enter}");
+    expect(calls.some((c) => c.cmd.startsWith("tags_write"))).toBe(false);
+    expect(dialog.queryByRole("group", { name: "Numéroter les pistes" })).toBeNull();
+    expect(document.activeElement).toBe(
+      dialog.getByRole("button", { name: "Numéroter les pistes" }),
+    );
+
+    const number = dialog.getByRole<HTMLInputElement>("textbox", { name: /^N° de piste/ });
+    expect([number.value, number.placeholder, number.readOnly]).toEqual([
+      "",
+      "(valeur par fichier)",
+      true,
+    ]);
+    const detail = app.within(dialog.getByRole("table", { name: "Détail par fichier" }));
+    expect(detail.getAllByRole("row").map((r) => r.textContent)).toEqual([
+      "MorceauN° de piste",
+      `So What4avant : ${String(rows[0][9])}`,
+      `Freddie Freeloader5avant : ${String(rows[1][9])}`,
+      `Blue in Green6avant : ${String(rows[2][9])}`,
+    ]);
+    expect(dialog.getByText("3 fichiers à modifier · 1 champ")).toBeTruthy();
+    // Each of them has an artist: none is left out.
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    const copy = panel(app, dialog, "Artiste → artiste de l'album");
+    expect(copy.getByText("L'artiste de 3 morceaux devient l'artiste de leur album.")).toBeTruthy();
+    await app.user.click(copy.getByRole("button", { name: "Fermer" }));
+
+    await app.user.type(
+      dialog.getByRole("textbox", { name: "Genre" }),
+      "{Control>}a{/Control}Bebop",
+    );
+    expect(dialog.getByText("3 fichiers à modifier · 2 champs")).toBeTruthy();
+    await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
+    const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
+    expect(done.getByText("3 fichiers modifiés")).toBeTruthy();
+    expect(written(calls, rows)).toEqual([
+      ["So What", { genre: "Bebop", track: "4" }],
+      ["Freddie Freeloader", { genre: "Bebop", track: "5" }],
+      ["Blue in Green", { genre: "Bebop", track: "6" }],
+    ]);
+  });
+
+  it("sets the case and the spaces, and a field filled goes back as it was", async () => {
+    backend({
+      tracks: [
+        row({ title: "so  what", artist: "miles davis", genre: "jazz" }),
+        row({ title: "BLUE IN GREEN", artist: "miles davis", genre: "jazz" }),
+        row({ title: "All Blues" }),
+      ],
+    });
+    const app = await renderApp();
+    await grid(app);
+    // Its accessible name has one space: the row's title is found as a pattern.
+    const dialog = await editorOn(app, ["so +what", "All Blues"]);
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    const tool = panel(app, dialog, "Majuscules et espaces");
+    expect(document.activeElement).toBe(tool.getByRole("checkbox", { name: "Titre" }));
+    expect(tool.getByText("6 valeurs changées, par exemple :")).toBeTruthy();
+    // Four examples at most, each value once.
+    expect(tool.getByRole("list", { name: "Exemples" }).textContent).toBe(
+      "« so  what » → « So What »« BLUE IN GREEN » → « Blue in Green »« miles davis » → « Miles Davis »« jazz » → « Jazz »",
+    );
+    // The titles alone, from here on.
+    await app.user.click(tool.getByRole("checkbox", { name: "Artiste" }));
+    await app.user.click(tool.getByRole("checkbox", { name: "Genre" }));
+    expect(tool.getByText("2 valeurs changées, par exemple :")).toBeTruthy();
+    await app.user.click(tool.getByRole("radio", { name: "Les espaces seulement" }));
+    expect(tool.getByText("1 valeur changée, par exemple :")).toBeTruthy();
+    await app.user.click(tool.getByRole("checkbox", { name: "Titre" }));
+    expect(tool.getByText("Rien à changer : les valeurs sont déjà écrites ainsi.")).toBeTruthy();
+    expect(tool.getByRole("button", { name: "Appliquer" })).toHaveProperty("disabled", true);
+    await app.user.click(tool.getByRole("checkbox", { name: "Titre" }));
+    await app.user.click(tool.getByRole("radio", { name: "Une majuscule à chaque mot" }));
+    await app.user.click(tool.getByRole("button", { name: "Appliquer" }));
+
+    // Only the titles change: the other fields are left untouched.
+    expect(dialog.queryByText("Artiste · modifié")).toBeNull();
+    const title = dialog.getByRole<HTMLInputElement>("textbox", { name: /^Titre/ });
+    expect(title.placeholder).toBe("(valeur par fichier)");
+    expect(dialog.getByText("2 fichiers à modifier · 1 champ")).toBeTruthy();
+    const detail = app.within(dialog.getByRole("table", { name: "Détail par fichier" }));
+    expect(detail.getAllByRole("row")).toHaveLength(3);
+
+    await app.user.click(dialog.getByRole("button", { name: "Ne pas modifier : Titre" }));
+    expect(title.placeholder).toBe("(valeurs multiples)");
+    expect(title.readOnly).toBe(false);
+    expect(dialog.queryByRole("table", { name: "Détail par fichier" })).toBeNull();
+    expect(dialog.getByRole("button", { name: "Enregistrer" })).toHaveProperty("disabled", true);
+
+    // Escape closes the tool, then the editor.
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    await app.user.keyboard("{Escape}");
+    expect(dialog.queryByRole("group", { name: "Majuscules et espaces" })).toBeNull();
+    expect(app.screen.getByRole("dialog", { name: "Modifier les tags" })).toBeTruthy();
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    await app.user.click(
+      panel(app, dialog, "Majuscules et espaces").getByRole("button", { name: "Fermer" }),
+    );
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("copies the artist to the album's, its guests left out or kept", async () => {
+    const rows = [
+      row({ title: "So What", artist: "Miles Davis feat. John Coltrane", albumArtist: null }),
+      row({ title: "Freddie Freeloader", artist: "Miles Davis", albumArtist: null }),
+      row({ title: "Blue in Green", artist: null, albumArtist: null }),
+    ];
+    const { calls } = backend({ tracks: rows, overrides: writes(2) });
+    const app = await renderApp();
+    await grid(app);
+    let dialog = await editorOn(app, ["Blue in Green"]);
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    let tool = panel(app, dialog, "Artiste → artiste de l'album");
+    expect(tool.getByText("Aucun de ces morceaux n'a d'artiste à copier.")).toBeTruthy();
+    expect(tool.getByRole("button", { name: "Appliquer" })).toHaveProperty("disabled", true);
+    await app.user.click(tool.getByRole("button", { name: "Fermer" }));
+    await app.user.click(dialog.getByRole("button", { name: "Numéroter les pistes" }));
+    expect(
+      panel(app, dialog, "Numéroter les pistes").getByText("Le morceau reçoit le n° 1."),
+    ).toBeTruthy();
+    await app.user.click(dialog.getByRole("button", { name: "Fermer" }));
+    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier" }));
+    const names = panel(app, dialog, "Depuis le nom du fichier");
+    await app.user.clear(names.getByRole("textbox", { name: "Modèle" }));
+    await app.user.paste("{titre}");
+    expect(names.getByText("1 morceau suit ce modèle.")).toBeTruthy();
+    await app.user.click(dialog.getByRole("button", { name: "Annuler" }));
+
+    // In the albums' order: by artist, the one without last.
+    dialog = await editorOn(app, ["Freddie Freeloader", "Blue in Green"]);
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    tool = panel(app, dialog, "Artiste → artiste de l'album");
+    expect(
+      tool.getByText(
+        "L'artiste de 2 morceaux sur 3 devient l'artiste de leur album. 1 morceau sans artiste garde le sien.",
+      ),
+    ).toBeTruthy();
+    await app.user.click(tool.getByRole("button", { name: "Appliquer" }));
+    // The same for each track that has one: typed, the third left as it is.
+    const albumArtist = dialog.getByRole<HTMLInputElement>("textbox", {
+      name: /^Artiste de l'album/,
+    });
+    expect(albumArtist.placeholder).toBe("(valeur par fichier)");
+    expect(dialog.getByText("2 fichiers à modifier · 1 champ")).toBeTruthy();
+
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    tool = panel(app, dialog, "Artiste → artiste de l'album");
+    await app.user.click(tool.getByRole("checkbox", { name: /^Garder les invités/ }));
+    await app.user.click(tool.getByRole("button", { name: "Appliquer" }));
+    await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
+    await app.screen.findByRole("dialog", { name: "Tags enregistrés" });
+    expect(written(calls, rows)).toEqual([
+      ["Freddie Freeloader", { albumArtist: "Miles Davis" }],
+      ["So What", { albumArtist: "Miles Davis feat. John Coltrane" }],
+    ]);
+  });
+
+  it("reads the fields in the files' names, with a preview file by file", async () => {
+    const rows = [
+      row({ title: "Track 1", file: "01 - So What.flac" }),
+      row({ title: "Track 2", file: "02_-_Freddie_Freeloader.flac" }),
+      // Track 0: no tag holds it, the title is read all the same.
+      row({ title: "Track 3", file: "00 - Blue in Green.flac" }),
+    ];
+    const { calls } = backend({ tracks: rows, overrides: writes(3) });
+    const app = await renderApp();
+    await grid(app);
+    const dialog = await editorOn(app, ["Track 1", "Track 3"]);
+    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier" }));
+    const tool = panel(app, dialog, "Depuis le nom du fichier");
+    const template = tool.getByRole<HTMLInputElement>("textbox", { name: "Modèle" });
+    expect([template.value, document.activeElement === template]).toEqual([
+      "{piste} - {titre}",
+      true,
+    ]);
+    expect(tool.getByText("3 morceaux suivent ce modèle.")).toBeTruthy();
+    const preview = () =>
+      app
+        .within(tool.getByRole("table", { name: "Aperçu" }))
+        .getAllByRole("row")
+        .map((r) => r.textContent);
+    expect(preview()).toEqual([
+      "FichierN° de pisteTitre",
+      "01 - So What.flac1So What",
+      "02_-_Freddie_Freeloader.flac2Freddie Freeloader",
+      "00 - Blue in Green.flac—Blue in Green",
+    ]);
+    await app.user.click(tool.getByRole("checkbox", { name: /traits bas/ }));
+    expect(tool.getByText("2 morceaux sur 3 suivent ce modèle.")).toBeTruthy();
+    await app.user.click(tool.getByRole("checkbox", { name: /traits bas/ }));
+
+    await app.user.clear(template);
+    await app.user.paste("{piste} - {inconnu}");
+    expect(tool.getByText("Champ inconnu : {inconnu}.")).toBeTruthy();
+    expect(template.getAttribute("aria-invalid")).toBe("true");
+    expect(tool.queryByRole("table", { name: "Aperçu" })).toBeNull();
+    expect(tool.getByRole("button", { name: "Appliquer" })).toHaveProperty("disabled", true);
+    // More folders than the paths have: the whole path shown, nothing read.
+    await app.user.clear(template);
+    await app.user.paste(String.raw`{*}\{*}\{*}\{*}\{titre}`);
+    expect(tool.getByText("Aucun nom de fichier ne suit ce modèle.")).toBeTruthy();
+    expect(preview()[1]).toBe(
+      String.raw`D:\Musique\Kind of Blue\01 - So What.flacne suit pas le modèle`,
+    );
+    expect(tool.getByRole("button", { name: "Appliquer" })).toHaveProperty("disabled", true);
+
+    const folder = tool.getByRole("button", { name: "{album}\\{piste} - {titre}" });
+    await app.user.click(folder);
+    expect(folder.getAttribute("aria-pressed")).toBe("true");
+    expect(preview()[1]).toBe("Kind of Blue\\01 - So What.flacKind of Blue1So What");
+    await app.user.click(tool.getByRole("button", { name: "Appliquer" }));
+
+    // The album is already theirs: only the numbers and the titles change.
+    expect(dialog.queryByText("Album · modifié")).toBeNull();
+    expect(dialog.getByText("3 fichiers à modifier · 2 champs")).toBeTruthy();
+    await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
+    await app.screen.findByRole("dialog", { name: "Tags enregistrés" });
+    expect(written(calls, rows)).toEqual([
+      ["Track 1", { track: "1", title: "So What" }],
+      ["Track 2", { track: "2", title: "Freddie Freeloader" }],
+      ["Track 3", { title: "Blue in Green" }],
+    ]);
+  });
+
+  it("shows each file's changes, and the values a tool leaves", async () => {
+    backend({
+      tracks: [
+        row({ title: "so what", albumArtist: null }),
+        row({ title: "blue in green", artist: null, albumArtist: null }),
+        row({ title: "All Blues", artist: null, albumArtist: null }),
+      ],
+    });
+    const app = await renderApp();
+    await grid(app);
+    // In the albums' order: the one with an artist first.
+    const dialog = await editorOn(app, ["so what", "All Blues"]);
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    const copy = panel(app, dialog, "Artiste → artiste de l'album");
+    expect(
+      copy.getByText(
+        "L'artiste de 1 morceau sur 3 devient l'artiste de son album. 2 morceaux sans artiste gardent le leur.",
+      ),
+    ).toBeTruthy();
+    await app.user.click(copy.getByRole("button", { name: "Appliquer" }));
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    await app.user.click(
+      panel(app, dialog, "Majuscules et espaces").getByRole("button", { name: "Appliquer" }),
+    );
+
+    // A file changed in one field shows its others as they are; one that
+    // nothing changes is not listed.
+    const detail = app.within(dialog.getByRole("table", { name: "Détail par fichier" }));
+    expect(detail.getAllByRole("row").map((r) => r.textContent)).toEqual([
+      "MorceauTitreArtiste de l'album",
+      "so whatSo Whatavant : so whatMiles Davisavant : vide",
+      "blue in greenBlue in Greenavant : blue in green—",
+    ]);
+    expect(dialog.getByText("2 fichiers à modifier · 2 champs")).toBeTruthy();
+  });
+
+  it("lists 200 files in detail at most, and 100 in a tool's preview", async () => {
+    const rows = Array.from({ length: 201 }, (_, i) =>
+      row({ title: `Take ${String(i + 1)}`, file: `${String(i + 1)} - Take.flac` }),
+    );
+    backend({ tracks: rows });
+    const app = await renderApp();
+    const table = await grid(app);
+    const first = app.within(table).getAllByRole("row")[1];
+    await app.user.click(first);
+    await app.user.keyboard("{Control>}a{/Control}");
+    const menu = await menuOn(app, first);
+    await app.user.click(menu.getByRole("menuitem", { name: /^Modifier les tags/ }));
+    const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
+
+    await app.user.click(dialog.getByRole("button", { name: "Numéroter les pistes" }));
+    await app.user.click(
+      panel(app, dialog, "Numéroter les pistes").getByRole("button", { name: "Appliquer" }),
+    );
+    const detail = app.within(dialog.getByRole("table", { name: "Détail par fichier" }));
+    expect(detail.getAllByRole("row")).toHaveLength(201);
+    expect(dialog.getByText("Et 1 autre.")).toBeTruthy();
+
+    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier" }));
+    const tool = panel(app, dialog, "Depuis le nom du fichier");
+    expect(tool.getByText("201 morceaux suivent ce modèle.")).toBeTruthy();
+    const preview = app.within(tool.getByRole("table", { name: "Aperçu" }));
+    expect(preview.getAllByRole("row")).toHaveLength(101);
+    expect(tool.getByText("Et 101 autres.")).toBeTruthy();
+  });
+
+  it("opens on an album's tracks from its page, and Escape leaves the page there", async () => {
+    backend({
+      tracks: [
+        row({ title: "So What" }),
+        row({ title: "Freddie Freeloader" }),
+        row({ title: "Blue in Green" }),
+      ],
+    });
+    const app = await renderApp();
+    await grid(app);
+    await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
+    const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
+    await app.user.click((await app.within(albums).findAllByRole("option"))[0]);
+    await app.user.click(await app.screen.findByRole("button", { name: "Modifier les tags…" }));
+    const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
+    expect(dialog.getByText("3 morceaux")).toBeTruthy();
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(app.screen.getByRole("button", { name: "Modifier les tags…" })).toBeTruthy();
+
+    // Nor the cover's window takes the page back.
+    await app.user.click(app.screen.getByRole("button", { name: "Pochette…" }));
+    await app.screen.findByRole("heading", { name: /^Pochette · / });
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(app.screen.getByRole("button", { name: "Modifier les tags…" })).toBeTruthy();
   });
 });

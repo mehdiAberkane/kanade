@@ -74,6 +74,7 @@ export function MarksSettings() {
           online={tagEditor.online}
           run={tagEditor.run}
           onWrite={tagEditor.write}
+          onWriteEach={tagEditor.writeEach}
           onRate={tagEditor.writeRatings}
           onWriteOnline={tagEditor.writeOnline}
           onUndo={tagEditor.undo}

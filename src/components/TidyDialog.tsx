@@ -61,6 +61,8 @@ export function TidyDialog({
   }, [run?.report, run?.error, running]);
 
   // Escape closes it, except while files move. Tab stays inside.
+  // Captured: before the page's own Escape (an album's « back »), which
+  // then sees it handled.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -76,9 +78,9 @@ export function TidyDialog({
       const step = event.shiftKey ? -1 : 1;
       items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
     };
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [running, onClose]);
 

@@ -9,6 +9,7 @@ import type { LibraryError } from "../lib/libraries";
 import {
   fieldError,
   TAGS_PROGRESS,
+  type FileFields,
   type Refusal,
   type TagChange,
   type TagField,
@@ -168,6 +169,22 @@ export function createMockTags(
     return writeEach(rows.map((row) => ({ row, values })));
   }
 
+  /** tags_write_each (KAN-53): each file its own fields, all checked first. */
+  async function writeFiles(files: FileFields[]): Promise<TagReport> {
+    for (const { fields } of files) {
+      for (const [field, value] of Object.entries(fields) as [TagField, string][]) {
+        if (fieldError(field, value) !== null) return refuse({ code: "invalid_tag", field });
+      }
+    }
+    const seen = new Set<number>();
+    const rows = files.flatMap(({ id, fields }) => {
+      const row = seen.has(id) ? undefined : rowById(id);
+      seen.add(id);
+      return row ? [{ row, values: fields }] : [];
+    });
+    return writeEach(rows);
+  }
+
   /** Writes each row's own values (the tags found online, KAN-30): one change. */
   async function writeEach(files: { row: TrackRow; values: TagValues }[]): Promise<TagReport> {
     const change: Change = { id: nextChange++, doneMs: Date.now(), edits: [], undone: false };
@@ -259,10 +276,12 @@ export function createMockTags(
     writeEach,
     /** Answers a tag command, or NOT_MINE. */
     handle(cmd: string, args?: InvokeArgs): unknown {
-      const given = (args ?? {}) as { ids?: unknown[]; fields?: TagValues };
+      const given = (args ?? {}) as { ids?: unknown[]; fields?: TagValues; files?: FileFields[] };
       switch (cmd) {
         case "tags_write":
           return write(given.ids ?? [], given.fields ?? {});
+        case "tags_write_each":
+          return writeFiles(given.files ?? []);
         case "tags_write_ratings":
           return writeRatings(given.ids);
         case "tags_undo":

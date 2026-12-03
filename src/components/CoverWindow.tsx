@@ -213,6 +213,8 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
   }, [run, found]);
 
   // Escape closes it, except while writing. Tab stays inside.
+  // Captured: before the page's own Escape (an album's « back »), which
+  // then sees it handled.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -227,9 +229,9 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
       const step = event.shiftKey ? -1 : 1;
       items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
     };
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [running, onClose]);
 

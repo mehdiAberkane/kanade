@@ -293,6 +293,36 @@ fn writes_a_file_once_when_it_is_asked_twice() {
     assert_eq!(report.written, 1);
 }
 
+/// KAN-53: each file its own fields, one change undone as the others; a
+/// file asked twice gets the fields asked first.
+#[test]
+fn writes_each_file_its_own_fields_as_one_change() {
+    let s = setup();
+    let ids = s.ids();
+    let edits: Vec<(TrackId, TagEdit)> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let title = format!("Take {}", i + 1);
+            (*id, edit(&[(TagField::Title, title.as_str())]))
+        })
+        .chain([(ids[0], edit(&[(TagField::Title, "Again")]))])
+        .collect();
+    let report = s.service.write_tags_each(&edits, |_| {}).unwrap();
+    assert_eq!(report.written, ids.len());
+    for (i, id) in ids.iter().enumerate() {
+        assert_eq!(s.title(*id), Some(format!("Take {}", i + 1)));
+    }
+    let change = s.service.last_tag_change().unwrap().unwrap();
+    assert_eq!(change.files, ids.len());
+
+    let undone = s.service.undo_tags(|_| {}).unwrap();
+    assert_eq!(undone.written, ids.len());
+    for id in &ids {
+        assert_eq!(s.title(*id).as_deref(), Some("So What"));
+    }
+}
+
 /// KAN-49: the ratings Kanade holds written into the files, the tracks
 /// without one left out, those whose file is gone left out of « all »;
 /// the index keeps them, and the undo takes them out of the files again.

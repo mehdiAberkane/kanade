@@ -670,7 +670,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   dans `src-tauri` ; la CI le lance chaque semaine (`fuzz.yml`). Une panique trouvée se
   signale à lofty, et le fichier en cause devient un test.
 - Écriture des tags (KAN-7, `library/tag_write.rs`, `tag_changes.rs`, `tag_journal.rs`,
-  `src/lib/tags.ts`, `TagEditor.tsx`) : « Modifier les tags… » du menu d'un morceau.
+  `src/lib/tags.ts`, `TagEditor.tsx`) : « Modifier les tags… » du menu d'un morceau ou
+  de la page d'un album.
   - Jamais sur place : une copie `.kanade-tags.tmp` dans le dossier du fichier, éditée par
     lofty bloc par bloc (`SplitTag`/`MergeTag` gardent ce qu'un `Tag` générique ne sait
     pas tenir), relue et comparée (même audio, autres éléments et pochettes intacts,
@@ -691,8 +692,34 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Annuler la dernière modification » remet les valeurs d'avant, sauf sur un champ
     changé ailleurs depuis. Le journal garde les 100 dernières modifications.
   - lofty garde ses options par fil : `configure_lofty` les pose sur chaque fil qui lit.
-  - Outils de lot (numéroter, casse…) : KAN-53 ; historique et corrections depuis la
-    Santé : KAN-54 ; pochette : KAN-33.
+  - Historique et corrections depuis la Santé : KAN-54 ; pochette : KAN-33.
+- Outils de l'édition groupée (KAN-53, `src/lib/tagTools.ts`, `TagTools.tsx`) : quatre
+  boutons de l'éditeur, qui remplissent son formulaire. Rien n'est écrit avant
+  « Enregistrer ».
+  - Numéroter les pistes dans l'ordre de la liste (celui de l'album depuis sa page), à
+    partir d'un numéro choisi.
+  - Majuscules et espaces (`capitalized`, `tidySpaces`) : une majuscule à chaque mot ;
+    les petits mots français et anglais restent en minuscules dans le titre, jamais au
+    début, à la fin ni après une coupure. Un mot avec des capitales après sa première
+    lettre reste tel quel (AC/DC, McCartney) ; un titre de plusieurs mots tout en
+    capitales passe d'abord en minuscules. « l' » et « d' » suivent la règle des petits
+    mots, le mot après prend sa majuscule.
+  - Artiste → artiste de l'album : sans les invités, coupés par `splitFeaturing`.
+  - Depuis le nom du fichier : un modèle avec les champs du rangement (`{piste} -
+    {titre}`) ; `{*}` saute une partie, `\` lit le dossier au-dessus. Espaces autour
+    des séparateurs facultatifs, `_` lu comme une espace. Aperçu fichier par fichier.
+  - Un outil donne à chaque morceau sa valeur (`EachValues`, à côté des valeurs tapées
+    `TagValues`, jamais les deux pour un même champ). Les mêmes partout comptent comme
+    tapées ; un champ que l'outil ne change pas reste intact. Un champ rempli par
+    fichier est en lecture seule (↺ le libère), et un tableau dit ce que chaque fichier
+    recevra.
+  - Écriture par `tags_write_each` (un `TagEdit` par fichier, toutes les valeurs
+    vérifiées avant le premier fichier) : le même chemin sûr, une seule modification,
+    annulée comme les autres.
+  - Le panneau d'un outil garde Entrée (il s'applique) et Échap (il se ferme) : le
+    formulaire ne s'enregistre pas, l'éditeur ne se ferme pas.
+  - Mesuré sur 50 000 morceaux : l'aperçu en 5 ms par touche tapée, sans rien créer par
+    morceau ; les majuscules de 50 000 titres en 150 ms.
 - Tags trouvés en ligne (KAN-30, `online.rs`, `library/musicbrainz.rs`, `lookup.rs`,
   `src/lib/online.ts`, `OnlineLookup.tsx`) : « Chercher les tags en ligne… » d'un album
   ou du menu d'un morceau.

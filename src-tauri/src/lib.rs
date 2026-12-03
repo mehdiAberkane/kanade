@@ -198,6 +198,7 @@ pub fn run() {
             commands::tracks_merge_counts,
             commands::favorites_count,
             commands::tags_write,
+            commands::tags_write_each,
             commands::tags_write_ratings,
             commands::tags_undo,
             commands::tags_cancel,

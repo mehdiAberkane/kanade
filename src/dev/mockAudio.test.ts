@@ -169,9 +169,10 @@ describe("the fake built-in player", () => {
     const { player, control, state } = await setup(rows);
     control({ action: "repeat", repeat: "one" });
     player.handle("audio_add", { ids: [1, 2], start: 0, mode: "play" });
-    await wait(20);
+    // Each time again is a playback of its own (KAN-48). Waited for, up to
+    // a second: the timers run late on a busy machine.
+    for (let i = 0; i < 50 && rows[0][31] <= 1; i++) await wait(20);
     expect(state()).toMatchObject({ at: 0, playing: true });
-    // Each time again is a playback of its own (KAN-48).
     expect(rows[0][31]).toBeGreaterThan(1);
   });
 

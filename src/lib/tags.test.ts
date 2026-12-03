@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   fieldError,
+  fileChanges,
+  filled,
+  formValue,
+  planned,
   preview,
   previewText,
   ratingsReportTitle,
@@ -8,7 +12,9 @@ import {
   reportText,
   reportTitle,
   sharedValues,
+  without,
   writable,
+  type EachValues,
   type Refusal,
   type TagReport,
 } from "./tags";
@@ -121,6 +127,68 @@ describe("the tag editor's fields", () => {
     expect(writable(track({ format: "WMA" }))).toBe(false);
     expect(writable(track({ status: "missing" }))).toBe(false);
     expect(writable(track({ status: "unreadable" }))).toBe(false);
+  });
+});
+
+describe("the values a tool gives each track (KAN-53)", () => {
+  const tracks = [
+    track({ id: 1, title: "so what", track: 1 }),
+    track({ id: 2, title: "Freddie Freeloader", track: 2 }),
+    track({ id: 3, title: "blue in green", track: 3 }),
+  ];
+  const byTrack = (...values: string[]) => new Map(values.map((v, i) => [i + 1, v]));
+
+  it("keeps a value for each track, or one typed when they are all the same", () => {
+    const numbers = filled(tracks, {}, {}, "track", byTrack("4", "5", "6"));
+    expect(numbers.values).toEqual({});
+    expect(numbers.each.track).toEqual(byTrack("4", "5", "6"));
+
+    const same = filled(tracks, {}, {}, "genre", byTrack("Bebop", "Bebop", "Bebop"));
+    expect(same).toEqual({ values: { genre: "Bebop" }, each: {} });
+
+    // A field is typed or filled by a tool, never both.
+    const typed = filled(tracks, { track: "9" }, {}, "track", byTrack("4", "5", "6"));
+    expect(typed.values).toEqual({});
+    const back = filled(tracks, typed.values, typed.each, "track", byTrack("7", "7", "7"));
+    expect(back).toEqual({ values: { track: "7" }, each: {} });
+  });
+
+  it("leaves the form as it is when the tool changes nothing", () => {
+    const values = { album: "Kind of Blue" };
+    const each: EachValues = {};
+    const form = filled(tracks, values, each, "track", byTrack("01", "2", "3"));
+    expect(form.values).toBe(values);
+    expect(form.each).toBe(each);
+    // Some tracks only: the others keep theirs.
+    const some = filled(tracks, {}, {}, "title", new Map([[3, "Blue in Green"]]));
+    expect(some.each.title).toEqual(new Map([[3, "Blue in Green"]]));
+    expect(formValue(tracks[0], "title", some.values, some.each)).toBe("so what");
+    expect(formValue(tracks[2], "title", some.values, some.each)).toBe("Blue in Green");
+    expect(formValue(tracks[2], "album", { album: "Sketches" }, some.each)).toBe("Sketches");
+  });
+
+  it("writes each track its own fields with the ones typed, and says what changes", () => {
+    const each: EachValues = {
+      title: new Map([
+        [1, "So What"],
+        [3, "Blue in Green"],
+      ]),
+    };
+    expect(planned(tracks, { genre: "Bebop" }, each)).toEqual([
+      { id: 1, fields: { genre: "Bebop", title: "So What" } },
+      { id: 2, fields: { genre: "Bebop" } },
+      { id: 3, fields: { genre: "Bebop", title: "Blue in Green" } },
+    ]);
+    expect(preview(tracks, { genre: "Bebop" }, each)).toEqual({ files: 3, fields: 2 });
+    expect(preview(tracks, {}, each)).toEqual({ files: 2, fields: 1 });
+    expect(fileChanges(tracks, {}, each)).toEqual([
+      { track: tracks[0], changes: [{ field: "title", before: "so what", after: "So What" }] },
+      {
+        track: tracks[2],
+        changes: [{ field: "title", before: "blue in green", after: "Blue in Green" }],
+      },
+    ]);
+    expect(without({ title: "x", genre: "y" }, "title")).toEqual({ genre: "y" });
   });
 });
 

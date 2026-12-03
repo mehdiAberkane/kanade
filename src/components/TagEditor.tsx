@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { count, formatNumber } from "../lib/libraries";
 import {
   fieldError,
+  fileChanges,
+  filled,
+  formValue,
+  planned,
   preview,
   previewText,
   ratingsReportTitle,
@@ -10,13 +14,18 @@ import {
   reportTitle,
   sharedValues,
   TAG_FIELDS,
+  without,
   writable,
+  type EachValues,
+  type FileFields,
+  type TagField,
   type TagValues,
 } from "../lib/tags";
 import type { OnlineField } from "../lib/online";
 import type { Track } from "../lib/tracks";
 import type { RatingsTarget, TagRun } from "../lib/useTagEditor";
 import { OnlineLookup } from "./OnlineLookup";
+import { TagTools, type Fills } from "./TagTools";
 
 interface Props {
   /** The tracks chosen; empty for an undo. */
@@ -29,6 +38,8 @@ interface Props {
   run: TagRun | null;
   /** Writes the fields touched into the tracks of `ids`. */
   onWrite: (ids: number[], values: TagValues) => void;
+  /** Writes each file's own fields, once a tool gave them (KAN-53). */
+  onWriteEach: (files: FileFields[]) => void;
   /** Writes the ratings of the tracks of `ids`, or of every rated one (null). */
   onRate: (ids: number[] | null) => void;
   /** Writes `fields` of the edition `release` found online. */
@@ -54,6 +65,7 @@ export function TagEditor({
   online,
   run,
   onWrite,
+  onWriteEach,
   onRate,
   onWriteOnline,
   onUndo,
@@ -74,10 +86,14 @@ export function TagEditor({
     dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
   }, [run?.report, run?.error, running]);
 
-  // Escape closes it, except while writing. Tab stays inside.
+  // Escape closes it, except while writing. Tab stays inside. Captured:
+  // before the page's own Escape (an album's « back »), which then sees it
+  // handled.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // A tool's panel closes itself, and marks it handled (TagTools).
+        if (event.target instanceof Element && event.target.closest(".tag-tool")) return;
         event.preventDefault();
         if (!running) onClose();
         return;
@@ -90,9 +106,9 @@ export function TagEditor({
       const step = event.shiftKey ? -1 : 1;
       items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
     };
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [running, onClose]);
 
@@ -101,7 +117,9 @@ export function TagEditor({
     if (online !== null) {
       body = <OnlineLookup tracks={online} onWrite={onWriteOnline} onClose={onClose} />;
     } else if (ratings === null) {
-      body = <Fields tracks={tracks} onWrite={onWrite} onClose={onClose} />;
+      body = (
+        <Fields tracks={tracks} onWrite={onWrite} onWriteEach={onWriteEach} onClose={onClose} />
+      );
     } else {
       body = <RatingsQuestion tracks={ratings.tracks} onRate={onRate} onClose={onClose} />;
     }
@@ -246,28 +264,45 @@ function RatingsQuestion({
   );
 }
 
-/** The form: one field per tag, the preview, and the save. */
+/** The form: one field per tag, its tools, the preview, and the save. */
 function Fields({
   tracks,
   onWrite,
+  onWriteEach,
   onClose,
 }: {
   tracks: Track[];
   onWrite: (ids: number[], values: TagValues) => void;
+  onWriteEach: (files: FileFields[]) => void;
   onClose: () => void;
 }) {
   const targets = useMemo(() => tracks.filter(writable), [tracks]);
   const shared = useMemo(() => sharedValues(targets), [targets]);
   const [values, setValues] = useState<TagValues>({});
+  /** The fields a tool filled, a value per track (KAN-53). */
+  const [each, setEach] = useState<EachValues>({});
   const errors = TAG_FIELDS.map(({ field }) => {
     const value = values[field];
     return value === undefined ? null : fieldError(field, value);
   });
   const valid = errors.every((e) => e === null);
-  const changes = preview(targets, values);
+  const changes = useMemo(() => preview(targets, values, each), [targets, values, each]);
   const left = tracks.length - targets.length;
   const subject =
     tracks.length === 1 ? `« ${tracks[0].title} »` : count(tracks.length, "morceau", "morceaux");
+  const valueOf = useCallback(
+    (track: Track, field: TagField) => formValue(track, field, values, each),
+    [values, each],
+  );
+  const fill = (fills: Fills) => {
+    let form = { values, each };
+    for (const [field, byTrack] of Object.entries(fills) as [TagField, Map<number, string>][]) {
+      form = filled(targets, form.values, form.each, field, byTrack);
+    }
+    setValues(form.values);
+    setEach(form.each);
+  };
+  const touched = Object.keys(values).length + Object.keys(each).length > 0;
 
   return (
     <form
@@ -276,10 +311,16 @@ function Fields({
         // « Enregistrer » is disabled until there is something valid to
         // write: Enter does nothing until then.
         event.preventDefault();
-        onWrite(
-          targets.map((t) => t.id),
-          values,
-        );
+        if (Object.keys(each).length === 0) {
+          onWrite(
+            targets.map((t) => t.id),
+            values,
+          );
+        } else {
+          onWriteEach(
+            planned(targets, values, each).filter(({ fields }) => Object.keys(fields).length > 0),
+          );
+        }
       }}
     >
       <h2 id="tag-editor-title">Modifier les tags</h2>
@@ -291,28 +332,37 @@ function Fields({
             : `${count(left, "morceau laissé", "morceaux laissés")} de côté : fichier WMA, introuvable ou illisible.`}
         </p>
       )}
+      {targets.length > 0 && <TagTools tracks={targets} valueOf={valueOf} onFill={fill} />}
       <div className="tag-fields">
         {TAG_FIELDS.map(({ field, label, kind }, i) => {
           const value = values[field];
-          const touched = value !== undefined;
+          const perTrack = each[field] !== undefined;
+          const isTouched = value !== undefined || perTrack;
           const error = errors[i];
           const id = `tag-${field}`;
+          let placeholder: string | undefined;
+          if (perTrack) placeholder = "(valeur par fichier)";
+          else if (value === undefined && shared[field] === null)
+            placeholder = "(valeurs multiples)";
           return (
-            <div key={field} className={`tag-field tag-field-${kind}${touched ? " touched" : ""}`}>
+            <div
+              key={field}
+              className={`tag-field tag-field-${kind}${isTouched ? " touched" : ""}`}
+            >
               <label htmlFor={id}>
                 {label}
-                {touched && <span className="tag-touched"> · modifié</span>}
+                {isTouched && <span className="tag-touched"> · modifié</span>}
               </label>
               <div className="tag-input">
                 <input
                   id={id}
                   type="text"
-                  value={value ?? shared[field] ?? ""}
-                  placeholder={
-                    !touched && shared[field] === null ? "(valeurs multiples)" : undefined
-                  }
+                  value={perTrack ? "" : (value ?? shared[field] ?? "")}
+                  placeholder={placeholder}
                   inputMode={kind === "text" ? undefined : "numeric"}
                   disabled={targets.length === 0}
+                  // A value per file: ↺ first, then one for all of them.
+                  readOnly={perTrack}
                   data-first={i === 0 ? true : undefined}
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? `${id}-error` : undefined}
@@ -320,16 +370,15 @@ function Fields({
                     setValues({ ...values, [field]: event.target.value });
                   }}
                 />
-                {touched && (
+                {isTouched && (
                   <button
                     type="button"
                     className="tag-reset"
                     title="Ne pas modifier ce champ"
                     aria-label={`Ne pas modifier : ${label}`}
                     onClick={() => {
-                      setValues(
-                        Object.fromEntries(Object.entries(values).filter(([key]) => key !== field)),
-                      );
+                      setValues(without(values, field));
+                      setEach(without(each, field));
                     }}
                   >
                     ↺
@@ -345,10 +394,11 @@ function Fields({
           );
         })}
       </div>
+      {Object.keys(each).length > 0 && <Detail tracks={targets} each={each} />}
       <p className="hint" role="status">
-        {Object.keys(values).length === 0
-          ? "Un champ vidé retire sa valeur des fichiers. Les autres tags ne bougent pas."
-          : previewText(changes)}
+        {touched
+          ? previewText(changes)
+          : "Un champ vidé retire sa valeur des fichiers. Les autres tags ne bougent pas."}
       </p>
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>
@@ -359,5 +409,61 @@ function Fields({
         </button>
       </div>
     </form>
+  );
+}
+
+/** The rows the detail lists at most. */
+const DETAIL_ROWS = 200;
+
+/**
+ * What each file would get once a tool gave the tracks their own values:
+ * the fields that differ from file to file, before and after.
+ */
+function Detail({ tracks, each }: { tracks: Track[]; each: EachValues }) {
+  const fields = TAG_FIELDS.filter((f) => each[f.field] !== undefined);
+  // The fields typed are the same for every file: the inputs show them.
+  const rows = useMemo(() => fileChanges(tracks, {}, each), [tracks, each]);
+  return (
+    <div className="tag-detail">
+      <table aria-label="Détail par fichier">
+        <thead>
+          <tr>
+            <th scope="col">Morceau</th>
+            {fields.map(({ field, label }) => (
+              <th key={field} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(0, DETAIL_ROWS).map(({ track, changes }) => (
+            <tr key={track.id}>
+              <td>{track.title}</td>
+              {fields.map(({ field }) => {
+                const change = changes.find((c) => c.field === field);
+                if (!change) {
+                  return (
+                    <td key={field} className="hint">
+                      {formValue(track, field, {}, each) || "—"}
+                    </td>
+                  );
+                }
+                return (
+                  <td key={field} className="tag-changed">
+                    {/* Never empty: a tool takes no value away. */}
+                    {change.after}
+                    <span className="tag-before">avant : {change.before || "vide"}</span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > DETAIL_ROWS && (
+        <p className="hint">Et {count(rows.length - DETAIL_ROWS, "autre", "autres")}.</p>
+      )}
+    </div>
   );
 }
