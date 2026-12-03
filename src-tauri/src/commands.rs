@@ -239,6 +239,9 @@ struct CoverDropped {
 /// when that folder is unknown, as the database then is.
 pub struct Background(pub Option<PathBuf>);
 
+/// The folder of the user's taskbar pins (`pins.rs`, KAN-68), if known.
+pub struct Pins(pub Option<PathBuf>);
+
 impl Background {
     fn path(&self) -> Result<&std::path::Path, LibraryError> {
         self.0.as_deref().ok_or_else(|| LibraryError::Io {
@@ -1965,10 +1968,16 @@ pub fn background_clear(background: State<'_, Background>) -> Result<(), Library
     background::clear(background.path()?)
 }
 
-/// A copy of the database before an update installs. Without a database
-/// there is nothing to copy, and the update goes on: it may well be the fix
-/// (a database written by a newer Kanade is left as it was).
-fn backup(libraries: &Libraries) -> Result<(), LibraryError> {
+/// Before an update installs: Kanade's taskbar pins given the icon of its
+/// exe, as the update removes the one they had (KAN-68), then a copy of the
+/// database. Without a database there is nothing to copy, and the update
+/// goes on: it may well be the fix (a database written by a newer Kanade is
+/// left as it was).
+fn backup(libraries: &Libraries, pins: &Pins) -> Result<(), LibraryError> {
+    // Waited for: the old icon must not go first.
+    if let Some(repair) = pins.0.clone().and_then(crate::pins::repair) {
+        let _ = repair.join();
+    }
     if let Some(service) = &libraries.0 {
         service.backup_before_update()?;
     }
@@ -1976,8 +1985,11 @@ fn backup(libraries: &Libraries) -> Result<(), LibraryError> {
 }
 
 #[tauri::command(async)]
-pub fn backup_before_update(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
-    backup(&libraries)
+pub fn backup_before_update(
+    libraries: State<'_, Libraries>,
+    pins: State<'_, Pins>,
+) -> Result<(), LibraryError> {
+    backup(&libraries, &pins)
 }
 
 /// The cover of a track, for the albums: JPEG bytes, none (empty) when
@@ -3046,8 +3058,9 @@ mod tests {
         );
         let report = dropped(&none, &[PathBuf::from("C:\\Musique")]);
         assert_eq!(report.refused[0].error, closed);
-        // Nothing to copy before an update, which may be the fix: it goes on.
-        assert_eq!(backup(&none), Ok(()));
+        // Nothing to copy before an update, which may be the fix: it goes on,
+        // as without a folder of pins.
+        assert_eq!(backup(&none, &Pins(None)), Ok(()));
     }
 
     #[test]
@@ -4575,6 +4588,8 @@ mod tests {
         )))));
         app.manage(Playlists(dir.path().join("playlists")));
         app.manage(Audio(None));
+        // Never the user's own pins.
+        app.manage(Pins(Some(dir.path().join("pins"))));
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
             .build()
             .unwrap();
