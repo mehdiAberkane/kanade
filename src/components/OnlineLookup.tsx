@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { count, errorText, isLibraryError, type Settings } from "../lib/libraries";
+import { count, errorText, isLibraryError } from "../lib/libraries";
 import {
   changes,
   editionFacts,
@@ -10,6 +10,7 @@ import {
   ONLINE_EXPLANATION,
   ONLINE_FIELDS,
   previewText,
+  turnOnlineOn,
   type EditionSummary,
   type OnlineField,
   type PreviewRow,
@@ -81,8 +82,7 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
 
   async function turnOn() {
     try {
-      const settings = await invoke<Settings>("settings_get");
-      await invoke("settings_set", { settings: { ...settings, onlineLookup: true } });
+      await turnOnlineOn();
     } catch (e) {
       setPhase({ kind: "failed", error: errorText(e) });
       return;

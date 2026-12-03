@@ -34,8 +34,8 @@ function hash(text: string): number {
   return h;
 }
 
-/** A picture drawn for `key`, with a word on it. */
-function draw(key: string): Uint8Array<ArrayBuffer> {
+/** A picture drawn for `key`, with a word on it: the part before the first dash. */
+export function draw(key: string): Uint8Array<ArrayBuffer> {
   const hue = hash(key) % 360;
   const word = key.split("-")[0].toUpperCase();
   return new TextEncoder().encode(
@@ -152,6 +152,10 @@ export function createMockCovers(rowById: (id: unknown) => TrackRow | undefined,
         break;
       case "picture":
         key = source.key === FOLDER_KEY ? "dossier" : source.key;
+        break;
+      case "online":
+        // The image picked, checked by the fake online (mockOnline.ts).
+        key = `en ligne-${source.image}`;
         break;
     }
     return write(ids, () => key);

@@ -10,6 +10,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockCovers, NOT_MINE } from "../dev/mockCovers";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { createMockOnline, NOT_MINE as NOT_ONLINE, type OnlineScenario } from "../dev/mockOnline";
 import { COVER_EVENTS } from "../lib/coverEdit";
 import type { TagReport } from "../lib/tags";
 import { fromRow, type TrackRow } from "../lib/tracks";
@@ -120,6 +121,51 @@ async function pictures(app: Window) {
   return app.within(
     await app.screen.findByRole("list", { name: "Images des pistes et du dossier" }),
   );
+}
+
+/**
+ * The covers and the fake Cover Art Archive (src/dev/mockOnline.ts), the
+ * search online `on` or not; « Activer et chercher » turns it on.
+ */
+function onlineBackend(
+  options: { on?: boolean; scenario?: OnlineScenario } = {},
+  overrides: Partial<Record<string, Override>> = {},
+) {
+  let on = options.on ?? true;
+  const byId = new Map(ALBUM.map((r) => [r[0], r]));
+  const rowById = (id: unknown) => byId.get(id as number);
+  const covers = createMockCovers(rowById, 1);
+  const unused = () => Promise.reject(new Error("no tags written here"));
+  const online = createMockOnline(rowById, 1, { writeEach: unused }, () => on, options.scenario);
+  const calls: { cmd: string; args: InvokeArgs | undefined }[] = [];
+  mockIPC(
+    (cmd, args) => {
+      calls.push({ cmd, args });
+      const override = overrides[cmd];
+      if (override) return override(args);
+      if (cmd === "settings_get") return { onlineLookup: on, scanAtLaunch: true };
+      if (cmd === "settings_set") {
+        on = (args as { settings: { onlineLookup: boolean } }).settings.onlineLookup;
+        return null;
+      }
+      const looked = online.handle(cmd, args);
+      if (looked !== NOT_ONLINE) return looked;
+      const answer = covers.handle(cmd, args);
+      if (answer === NOT_MINE) throw new Error(`no answer for ${cmd}`);
+      return answer;
+    },
+    { shouldMockEvents: true },
+  );
+  return { calls };
+}
+
+/** « Chercher en ligne… » of the window open on the album. */
+async function openOnline() {
+  const app = await renderWindow();
+  await pictures(app);
+  await app.user.click(app.dialog.getByRole("button", { name: "Chercher en ligne…" }));
+  expect(app.dialog.getByRole("heading").textContent).toBe("Pochette en ligne · Kind of Blue");
+  return app;
 }
 
 afterEach(async () => {
@@ -503,5 +549,226 @@ describe("Opening the cover window", () => {
     expect(heading.textContent).toBe(
       `Pochette · ${page.within(page.screen.getByRole("main")).getByRole("heading", { level: 2, name: /^(?!Pochette)/ }).textContent}`,
     );
+  });
+});
+
+describe("Covers found online", () => {
+  it("says what would leave first, then shows the editions' images and writes the one picked", async () => {
+    const { calls } = onlineBackend({ on: false });
+    const app = await openOnline();
+    expect(await app.dialog.findByText(/^Kanade envoie à MusicBrainz/)).toBeTruthy();
+    expect(app.dialog.getByText(/Cover Art Archive \(coverartarchive.org\)/)).toBeTruthy();
+    // Nothing asked of the network but the search, refused.
+    expect(calls.filter((c) => c.cmd.startsWith("cover_online")).map((c) => c.cmd)).toEqual([
+      "cover_online_search",
+    ]);
+    await app.user.click(app.dialog.getByRole("button", { name: "Activer et chercher" }));
+    expect(calls.find((c) => c.cmd === "settings_set")?.args).toEqual({
+      settings: { onlineLookup: true, scanAtLaunch: true },
+    });
+
+    // The editions with images (not the bootleg), the first one's front cover picked.
+    const edition = await app.dialog.findByRole("combobox", { name: "Édition" });
+    const options = app.within(edition).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      expect.stringMatching(/^Kind of Blue · 1959-08-17 · US · CD · 4 pistes · 3 images$/),
+      expect.stringMatching(/^Kind of Blue \(Legacy Edition\) · .* · 6 images$/),
+    ]);
+    expect(document.activeElement).toBe(edition);
+    const list = app.within(await app.dialog.findByRole("list", { name: "Images de l'édition" }));
+    const images = list.getAllByRole("button");
+    expect(images.map((b) => b.textContent)).toEqual(["Pochette", "Dos", "DisqueCD"]);
+    expect(images[0].getAttribute("aria-pressed")).toBe("true");
+    expect(await app.dialog.findByText(/^Pochette · 1 200 × 1 200 px · /)).toBeTruthy();
+    await app.user.click(images[1]);
+    expect(await app.dialog.findByText(/^Dos · 500 × 500 px · /)).toBeTruthy();
+
+    // Another edition: its images, its front cover picked.
+    await app.user.selectOptions(edition, options[1]);
+    const legacy = "00000002-0000-4000-8000-000000000000";
+    expect(await app.dialog.findByText(/^Pochette · Digipak · 1 200 × 1 200 px/)).toBeTruthy();
+    expect(
+      app
+        .within(app.dialog.getByRole("list", { name: "Images de l'édition" }))
+        .getAllByRole("button"),
+    ).toHaveLength(6);
+    await app.user.click(
+      app.dialog.getByRole("button", { name: "Mettre cette image sur toutes les pistes" }),
+    );
+    expect(await app.dialog.findByRole("heading", { name: "Pochette enregistrée" })).toBeTruthy();
+    expect(app.onWritten).toHaveBeenCalled();
+    const set = calls.find((c) => c.cmd === "cover_set")?.args as { source: unknown };
+    expect(set.source).toEqual({ kind: "online", release: legacy, image: "201" });
+
+    // Back to the tracks' pictures, the new cover on them.
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à la pochette" }));
+    const after = await pictures(app);
+    expect(after.getAllByRole("button")[0].textContent).toMatch(/^Pochette dans les 4 pistes/);
+  });
+
+  it("says when nothing is found or the network fails, and goes back", async () => {
+    onlineBackend({ scenario: "offline" });
+    let app = await openOnline();
+    expect((await app.dialog.findByRole("alert")).textContent).toMatch(
+      /connexion|réseau|Internet/i,
+    );
+    await app.user.click(app.dialog.getByRole("button", { name: "Réessayer" }));
+    expect(await app.dialog.findByRole("alert")).toBeTruthy();
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour" }));
+    expect(await pictures(app)).toBeTruthy();
+    app.cleanup();
+    clearMocks();
+
+    // The setting not saved: said, nothing searched.
+    onlineBackend(
+      { on: false },
+      { settings_set: refuse({ code: "database", message: "base verrouillée" }) },
+    );
+    app = await openOnline();
+    await app.user.click(await app.dialog.findByRole("button", { name: "Activer et chercher" }));
+    expect((await app.dialog.findByRole("alert")).textContent).toBe(
+      "Erreur de la base de Kanade : base verrouillée",
+    );
+    app.cleanup();
+    clearMocks();
+
+    onlineBackend({ scenario: "none" });
+    app = await openOnline();
+    expect(
+      await app.dialog.findByText(/^Cover Art Archive n'a d'image d'aucune édition/),
+    ).toBeTruthy();
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour" }));
+    expect(await pictures(app)).toBeTruthy();
+  });
+
+  it("says why an edition's images, or the image picked, could not be had", async () => {
+    let refusing = true;
+    onlineBackend(
+      {},
+      {
+        cover_online_images: () => {
+          if (refusing) return refuse({ code: "online", error: { kind: "timed_out" } })();
+          return Promise.resolve([{ id: "101", kind: "front", comment: null }]);
+        },
+        cover_online_pick: refuse({ code: "not_a_cover" }),
+        cover_online_view: refuse({ code: "online", error: { kind: "offline" } }),
+      },
+    );
+    const app = await openOnline();
+    expect(await app.dialog.findByRole("alert")).toBeTruthy();
+    expect(app.dialog.queryByRole("list", { name: "Images de l'édition" })).toBeNull();
+    refusing = false;
+    const edition = app.dialog.getByRole("combobox", { name: "Édition" });
+    const options = app.within(edition).getAllByRole("option");
+    await app.user.selectOptions(edition, options[1]);
+    expect((await app.dialog.findByRole("alert")).textContent).toMatch(
+      /Cette image ne peut pas servir de pochette/,
+    );
+    expect(
+      app.dialog.getByRole("button", { name: "Mettre cette image sur toutes les pistes" }),
+    ).toHaveProperty("disabled", true);
+  });
+
+  it("keeps only the answers for the edition and the image chosen last", async () => {
+    /** Answers the test gives by hand, in the order it wants. */
+    interface Deferred {
+      resolve: (v: unknown) => void;
+      reject: (e: unknown) => void;
+    }
+    const pending: Partial<Record<string, Deferred[]>> = {};
+    const later = (cmd: string) => () =>
+      new Promise((resolve, reject) => {
+        (pending[cmd] ??= []).push({ resolve, reject });
+      });
+    const edition = (n: number, title: string, artist: string) => ({
+      id: `e${String(n)}`,
+      title,
+      artist,
+      date: null,
+      country: null,
+      status: null,
+      formats: [],
+      discs: 1,
+      tracks: 4,
+      matched: 4,
+      files: 4,
+      lengthGapMs: null,
+      known: false,
+      covers: 2,
+    });
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    onlineBackend(
+      {},
+      {
+        cover_online_search: () => [
+          edition(0, "", ""),
+          edition(1, "Kind of Blue", "Miles Davis"),
+          edition(2, "Kind of Blue", "Miles Davis"),
+        ],
+        cover_online_images: later("images"),
+        cover_online_pick: later("pick"),
+        cover_online_view: (args) => {
+          const { image, size } = args as { image: string; size: string };
+          if (size === "large") return svg;
+          // The front cover: nothing to draw; the back: later.
+          return image === "101" ? new Uint8Array() : later("view")();
+        },
+      },
+    );
+    const settle = async (cmd: string, at: number, answer: unknown, ok = true) => {
+      const { resolve, reject } = await vi.waitFor(() => {
+        const asked = pending[cmd]?.[at];
+        if (!asked) throw new Error(`${cmd} not asked yet`);
+        return asked;
+      });
+      await app.act(async () => {
+        if (ok) resolve(answer);
+        else reject(answer);
+        await new Promise((done) => setTimeout(done, 0));
+      });
+    };
+    const two = [
+      { id: "101", kind: "front", comment: null },
+      { id: "102", kind: "back", comment: null },
+    ];
+    const app = await openOnline();
+    const box = await app.dialog.findByRole("combobox", { name: "Édition" });
+    const options = app.within(box).getAllByRole("option");
+    expect(options[0].textContent).toBe("Sans titre · 4 pistes · 2 images");
+    expect(app.dialog.getByText("Sans titre : 2 images sur Cover Art Archive.")).toBeTruthy();
+
+    // An edition left before its images came: they are not shown, nor picked.
+    await app.user.selectOptions(box, options[1]);
+    await settle("images", 0, two);
+    expect(app.dialog.getByText("Liste des images…")).toBeTruthy();
+    expect(pending.pick).toBeUndefined();
+    await app.user.selectOptions(box, options[2]);
+    await settle("images", 1, { code: "online", error: { kind: "offline" } }, false);
+    expect(app.dialog.queryByRole("alert")).toBeNull();
+    await settle("images", 2, []);
+    expect(
+      app.dialog.getByText("Cover Art Archive n'a plus d'image de cette édition."),
+    ).toBeTruthy();
+
+    // An image left before it came: its answer, or its refusal, changes nothing.
+    await app.user.selectOptions(box, options[1]);
+    await settle("images", 3, two);
+    const list = app.within(app.dialog.getByRole("list", { name: "Images de l'édition" }));
+    await app.user.click(list.getByRole("button", { name: "Dos" }));
+    await settle("pick", 0, { width: 10, height: 10, bytes: 10 });
+    expect(app.dialog.getByText("Téléchargement de l'image…")).toBeTruthy();
+    await app.user.click(list.getByRole("button", { name: "Pochette" }));
+    await settle("pick", 1, { code: "not_a_cover" }, false);
+    expect(app.dialog.queryByRole("alert")).toBeNull();
+    await settle("pick", 2, { width: 1200, height: 1200, bytes: 2048 });
+    expect(app.dialog.getByText("Pochette · 1 200 × 1 200 px · 2 Ko")).toBeTruthy();
+    expect(
+      await app.dialog.findByRole("img", { name: /^Pochette · 1\s200 × 1\s200 px/ }),
+    ).toHaveProperty("tagName", "IMG");
+    // The back's small views come once it is no longer in large.
+    for (const [at] of (pending.view ?? []).entries()) await settle("view", at, svg);
+    expect(
+      app.dialog.getByRole("button", { name: "Mettre cette image sur toutes les pistes" }),
+    ).toHaveProperty("disabled", false);
   });
 });

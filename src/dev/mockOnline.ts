@@ -3,12 +3,16 @@
 // one CD, a deluxe edition of two discs, a bootleg with half the tracks),
 // compared and written as the Rust side does, through the fake writing of
 // tags. Refused while the setting is off. ?online=offline makes MusicBrainz
-// unreachable, ?online=none finds nothing.
+// unreachable, ?online=none finds nothing. With them, the fake Cover Art
+// Archive (KAN-69): images of the first two editions, none of the bootleg,
+// drawn in SVG.
 import type { InvokeArgs } from "@tauri-apps/api/core";
+import { kindText, type OnlineImage, type PickedImage } from "../lib/coverEdit";
 import type { LibraryError } from "../lib/libraries";
 import type { EditionSummary, OnlineField, PreviewRow, Shown } from "../lib/online";
 import type { TagReport, TagValues } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
+import { draw } from "./mockCovers";
 
 export const NOT_MINE = Symbol("not an online command");
 
@@ -23,7 +27,15 @@ interface Edition {
   summary: EditionSummary;
   /** The track of each file asked about, in order; null for none. */
   tracks: (Shown | null)[];
+  /** What Cover Art Archive has of it. */
+  images: OnlineImage[];
 }
+
+const image = (id: number, kind: OnlineImage["kind"], comment: string | null = null) => ({
+  id: String(id),
+  kind,
+  comment,
+});
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -101,10 +113,24 @@ function editionsOf(rows: TrackRow[], album: string, artist: string): Edition[] 
     files: n,
     lengthGapMs: 1200,
     known: false,
+    covers: 0,
     ...extra,
   });
+  const first = [image(101, "front"), image(102, "back"), image(103, "media", "CD")];
+  const legacy = [
+    image(201, "front", "Digipak"),
+    image(202, "back"),
+    image(203, "leaflet", "page 1"),
+    image(204, "leaflet", "page 2"),
+    image(205, "media", "CD 1"),
+    image(206, "media", "CD 2"),
+  ];
   return [
-    { summary: summary(1, {}), tracks: rows.map((row, i) => track(row, i, {})) },
+    {
+      summary: summary(1, { covers: first.length }),
+      tracks: rows.map((row, i) => track(row, i, {})),
+      images: first,
+    },
     {
       summary: summary(2, {
         title: `${album} (Legacy Edition)`,
@@ -113,10 +139,12 @@ function editionsOf(rows: TrackRow[], album: string, artist: string): Edition[] 
         discs: 2,
         tracks: n + 3,
         lengthGapMs: 2400,
+        covers: legacy.length,
       }),
       tracks: rows.map((row, i) =>
         track(row, i, { album: `${album} (Legacy Edition)`, year: 2009, discTotal: 2 }),
       ),
+      images: legacy,
     },
     {
       summary: summary(3, {
@@ -131,6 +159,7 @@ function editionsOf(rows: TrackRow[], album: string, artist: string): Edition[] 
       tracks: rows.map((row, i) =>
         i < half ? track(row, i, { year: 1961, trackTotal: half }) : null,
       ),
+      images: [],
     },
   ];
 }
@@ -145,8 +174,10 @@ export function createMockOnline(
 ) {
   /** The last search: its tracks and editions. */
   let last: { rows: TrackRow[]; editions: Edition[] } | null = null;
+  /** The last search of covers: its editions, those listed, the image picked. */
+  let art: { editions: Edition[]; listed: Set<string>; picked: string | null } | null = null;
 
-  async function search(ids: unknown[]): Promise<EditionSummary[]> {
+  async function find(ids: unknown[]): Promise<{ rows: TrackRow[]; editions: Edition[] }> {
     if (!onlineOn()) return refuse({ code: "online_off" });
     const rows = [...new Set(ids)]
       .map(rowById)
@@ -159,8 +190,55 @@ export function createMockOnline(
     if (scenario === "offline") return refuse({ code: "online", error: { kind: "offline" } });
     const artist = mostCommon(rows.map((r) => r[7])) ?? mostCommon(rows.map((r) => r[6])) ?? "";
     const editions = scenario === "none" ? [] : editionsOf(rows, album, artist);
-    last = { rows, editions };
-    return editions.map((e) => e.summary);
+    return { rows, editions };
+  }
+
+  async function search(ids: unknown[]): Promise<EditionSummary[]> {
+    last = await find(ids);
+    return last.editions.map((e) => e.summary);
+  }
+
+  /** The editions Cover Art Archive has images of; a new search forgets the last. */
+  async function searchCovers(ids: unknown[]): Promise<EditionSummary[]> {
+    const { editions } = await find(ids);
+    const kept = editions.filter((e) => e.summary.covers > 0);
+    art = { editions: kept, listed: new Set(), picked: null };
+    return kept.map((e) => e.summary);
+  }
+
+  function artEdition(release: unknown): Edition | undefined {
+    return art?.editions.find((e) => e.summary.id === release);
+  }
+
+  async function images(release: unknown): Promise<OnlineImage[]> {
+    const found = artEdition(release);
+    if (!art || !found) return refuse({ code: "unknown_edition" });
+    await wait(stepMs);
+    art.listed.add(found.summary.id);
+    return found.images;
+  }
+
+  /** An image of an edition listed. */
+  function listed(release: unknown, id: unknown): OnlineImage | undefined {
+    const found = artEdition(release);
+    if (!art || !found || !art.listed.has(found.summary.id)) return undefined;
+    return found.images.find((i) => i.id === id);
+  }
+
+  async function pick(release: unknown, id: unknown): Promise<PickedImage> {
+    const found = listed(release, id);
+    if (!art || !found) return refuse({ code: "unknown_edition" });
+    await wait(stepMs);
+    art.picked = `${String(release)}/${found.id}`;
+    const side = found.kind === "front" ? 1_200 : 500;
+    return { width: side, height: side, bytes: 90_000 + Number(found.id) * 211 };
+  }
+
+  async function view(release: unknown, id: unknown): Promise<Uint8Array<ArrayBuffer>> {
+    const found = listed(release, id);
+    if (!found) return refuse({ code: "unknown_edition" });
+    await wait(stepMs / 2);
+    return draw(`${kindText(found.kind)}-${String(release)}-${found.id}`);
   }
 
   function edition(release: unknown): Edition | undefined {
@@ -194,7 +272,12 @@ export function createMockOnline(
   return {
     /** Answers an online command, or NOT_MINE. */
     handle(cmd: string, args?: InvokeArgs): unknown {
-      const given = (args ?? {}) as { ids?: unknown[]; release?: unknown; fields?: OnlineField[] };
+      const given = (args ?? {}) as {
+        ids?: unknown[];
+        release?: unknown;
+        image?: unknown;
+        fields?: OnlineField[];
+      };
       switch (cmd) {
         case "musicbrainz_search":
           return search(given.ids ?? []);
@@ -202,6 +285,14 @@ export function createMockOnline(
           return preview(given.release);
         case "musicbrainz_write":
           return write(given.release, given.fields ?? []);
+        case "cover_online_search":
+          return searchCovers(given.ids ?? []);
+        case "cover_online_images":
+          return images(given.release);
+        case "cover_online_pick":
+          return pick(given.release, given.image);
+        case "cover_online_view":
+          return view(given.release, given.image);
         default:
           return NOT_MINE;
       }

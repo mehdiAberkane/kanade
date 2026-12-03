@@ -42,8 +42,31 @@ export interface AlbumPictures {
 /** The key of the folder's image among the pictures. */
 export const FOLDER_KEY = "folder";
 
-/** Where a cover comes from: a file picked, the image dropped or pasted, a picture of the tracks. */
-export type CoverSource = { kind: "file" } | { kind: "staged" } | { kind: "picture"; key: string };
+/**
+ * Where a cover comes from: a file picked, the image dropped or pasted, a
+ * picture of the tracks, or the image of Cover Art Archive picked last.
+ */
+export type CoverSource =
+  | { kind: "file" }
+  | { kind: "staged" }
+  | { kind: "picture"; key: string }
+  | { kind: "online"; release: string; image: string };
+
+/** An image Cover Art Archive has of an edition (KAN-69): the front cover first. */
+export interface OnlineImage {
+  /** Cover Art Archive's identifier. */
+  id: string;
+  kind: PictureKind;
+  /** What it shows, as its sender wrote it: « Digipak », « page 3 ». */
+  comment: string | null;
+}
+
+/** The image picked, downloaded: the version a cover is made of. */
+export interface PickedImage {
+  width: number | null;
+  height: number | null;
+  bytes: number;
+}
 
 /** The change of covers an undo would undo. */
 export interface CoverChange {
@@ -85,6 +108,11 @@ const KINDS: Record<PictureKind, string> = {
 
 export function kindText(kind: PictureKind): string {
   return KINDS[kind];
+}
+
+/** « Livret · page 3 ». */
+export function onlineImageText(image: OnlineImage): string {
+  return image.comment ? `${kindText(image.kind)} · ${image.comment}` : kindText(image.kind);
 }
 
 const MIMES: Record<string, string> = {

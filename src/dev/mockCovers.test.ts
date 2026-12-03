@@ -104,6 +104,14 @@ describe("the fake covers", () => {
     await fresh.ask("cover_set", { ids: [3], source: { kind: "file" } });
     await fresh.ask("cover_undo");
     expect((fresh.ask("cover_pictures", { ids: [3] }) as AlbumPictures).without).toBe(1);
+    // An image found online (KAN-69): the one picked.
+    await fresh.ask("cover_set", {
+      ids: [3],
+      source: { kind: "online", release: "r", image: "201" },
+    });
+    expect((fresh.ask("cover_pictures", { ids: [3] }) as AlbumPictures).pictures[0].key).toBe(
+      "en ligne-201",
+    );
   });
 
   it("extracts a cover into a folder that has none", () => {

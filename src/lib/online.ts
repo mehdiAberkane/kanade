@@ -1,8 +1,10 @@
 // « Chercher les tags en ligne » (KAN-30): the editions MusicBrainz knows
 // of an album, compared with the files on the Rust side (library/lookup.rs),
 // and what writing one would change. The interface names an edition by its
-// identifier and the fields to write: never a value.
-import { count, formatNumber } from "./libraries";
+// identifier and the fields to write: never a value. The same editions
+// give the covers found online (KAN-69, CoverWindow).
+import { invoke } from "@tauri-apps/api/core";
+import { count, formatNumber, type Settings } from "./libraries";
 import type { TagField } from "./tags";
 
 /** An edition, as the Rust side lists it: best first. */
@@ -24,6 +26,8 @@ export interface EditionSummary {
   lengthGapMs: number | null;
   /** The release the files already name. */
   known: boolean;
+  /** The images Cover Art Archive has of it (KAN-69). */
+  covers: number;
 }
 
 /** A file's fields, as Kanade read them or as an edition would write them. */
@@ -59,13 +63,25 @@ export const ONLINE_FIELDS: { field: OnlineField; label: string }[] = [
   { field: "disc", label: "Disque" },
 ];
 
-/** What MusicBrainz receives, said before the first search and in Réglages. */
+/** What MusicBrainz and Cover Art Archive receive, said before the first search and in Réglages. */
 export const ONLINE_EXPLANATION =
   "Kanade envoie à MusicBrainz (musicbrainz.org) le titre de l'album et le nom de son " +
-  "artiste, ou l'identifiant MusicBrainz que les fichiers portent déjà. Comme tout site web, " +
-  "MusicBrainz voit aussi l'adresse IP de ce PC. Rien d'autre ne part : les titres et les " +
-  "durées des morceaux sont comparés ici, et rien n'est écrit avant que tu choisisses " +
-  "l'édition et les champs.";
+  "artiste, ou l'identifiant MusicBrainz que les fichiers portent déjà. Pour une pochette, " +
+  "Cover Art Archive (coverartarchive.org) reçoit l'identifiant de l'édition, et ses images " +
+  "viennent d'Internet Archive (archive.org). Comme tout site web, ils voient aussi l'adresse " +
+  "IP de ce PC. Rien d'autre ne part : les titres et les durées des morceaux sont comparés " +
+  "ici, et rien n'est écrit avant que tu choisisses l'édition et ce qu'elle donne.";
+
+/** Turns the search online on (Réglages › Recherche en ligne), the other settings kept. */
+export async function turnOnlineOn(): Promise<void> {
+  const settings = await invoke<Settings>("settings_get");
+  await invoke("settings_set", { settings: { ...settings, onlineLookup: true } });
+}
+
+/** « 3 images ». */
+export function coversText(edition: EditionSummary): string {
+  return count(edition.covers, "image", "images");
+}
 
 /** Ticked at first: every field, the disc only for an album of several. */
 export function firstFields(edition: EditionSummary): OnlineField[] {

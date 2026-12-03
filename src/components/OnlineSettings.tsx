@@ -19,12 +19,14 @@ export function OnlineSettings({ settings, save }: Props) {
           disabled={!settings}
           onChange={(event) => void save({ onlineLookup: event.target.checked })}
         />
-        Chercher les tags d'un album sur MusicBrainz quand je le demande
+        Chercher les tags et les pochettes d'un album en ligne quand je le demande
       </label>
       <p className="hint">
         « Chercher les tags en ligne… », sur un album ou dans le menu d'un morceau, propose les
         éditions que MusicBrainz connaît, puis écrit celle que tu choisis, avec ses identifiants
-        MusicBrainz. {ONLINE_EXPLANATION}
+        MusicBrainz. « Chercher en ligne… », dans la fenêtre « Pochette… », montre les images que
+        Cover Art Archive a de ces éditions, puis met dans les pistes celle que tu choisis.{" "}
+        {ONLINE_EXPLANATION}
       </p>
       <p className="hint">
         Kanade ne se connecte à rien d'autre, ni au lancement ni en arrière-plan, sauf pour chercher

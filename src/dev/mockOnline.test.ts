@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { OnlineImage, PickedImage } from "../lib/coverEdit";
 import type { EditionSummary, PreviewRow } from "../lib/online";
 import type { TagReport, TagValues } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
@@ -192,5 +193,75 @@ describe("the fake MusicBrainz", () => {
 
   it("leaves the other commands", () => {
     expect(setup(ALBUM).online.handle("tags_write")).toBe(NOT_MINE);
+  });
+});
+
+describe("the fake Cover Art Archive", () => {
+  const covers = (call: ReturnType<typeof setup>["call"], ids: number[]) =>
+    call("cover_online_search", { ids }) as Promise<EditionSummary[]>;
+
+  it("finds the editions it has images of, then lists, picks and draws them", async () => {
+    const { call } = setup(ALBUM);
+    const editions = await covers(call, [1, 2, 3, 4]);
+    expect(editions.map((e) => [e.title, e.covers])).toEqual([
+      ["Kind of Blue", 3],
+      ["Kind of Blue (Legacy Edition)", 6],
+    ]);
+    const images = (await call("cover_online_images", {
+      release: editions[1].id,
+    })) as OnlineImage[];
+    expect(images.map((i) => [i.kind, i.comment])).toEqual([
+      ["front", "Digipak"],
+      ["back", null],
+      ["leaflet", "page 1"],
+      ["leaflet", "page 2"],
+      ["media", "CD 1"],
+      ["media", "CD 2"],
+    ]);
+    const picked = (await call("cover_online_pick", {
+      release: editions[1].id,
+      image: images[0].id,
+    })) as PickedImage;
+    expect(picked).toMatchObject({ width: 1200, height: 1200 });
+    const back = (await call("cover_online_pick", {
+      release: editions[1].id,
+      image: images[1].id,
+    })) as PickedImage;
+    expect(back.width).toBe(500);
+    const drawn = (await call("cover_online_view", {
+      release: editions[1].id,
+      image: images[2].id,
+      size: "small",
+    })) as Uint8Array;
+    expect(new TextDecoder().decode(drawn)).toContain("LIVRET");
+  });
+
+  it("knows no image before its edition is found and listed", async () => {
+    const { call } = setup(ALBUM);
+    const unknown = { code: "unknown_edition" };
+    await expect(call("cover_online_images", { release: "x" })).rejects.toEqual(unknown);
+    const [first] = await covers(call, [1]);
+    const image = { release: first.id, image: "101" };
+    await expect(call("cover_online_pick", image)).rejects.toEqual(unknown);
+    await expect(call("cover_online_view", image)).rejects.toEqual(unknown);
+    await call("cover_online_images", { release: first.id });
+    await expect(call("cover_online_pick", { ...image, image: "999" })).rejects.toEqual(unknown);
+    // A new search forgets the images listed.
+    await covers(call, [1]);
+    await expect(call("cover_online_view", image)).rejects.toEqual(unknown);
+  });
+
+  it("refuses while the setting is off, and can be unreachable or know nothing", async () => {
+    await expect(covers(setup(ALBUM, { on: false }).call, [1])).rejects.toEqual({
+      code: "online_off",
+    });
+    await expect(covers(setup(ALBUM, { scenario: "offline" }).call, [1])).rejects.toEqual({
+      code: "online",
+      error: { kind: "offline" },
+    });
+    expect(await covers(setup(ALBUM, { scenario: "none" }).call, [1])).toEqual([]);
+    await expect(
+      setup(ALBUM).online.handle("cover_online_search") as Promise<unknown>,
+    ).rejects.toEqual({ code: "nothing_to_search" });
   });
 });
