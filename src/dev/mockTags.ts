@@ -3,6 +3,8 @@
 // Rust side sends it, and a journal to undo the last change. The tracks of
 // library 2 (OneDrive) are refused: their files are only online. The
 // ratings written into the files (KAN-49) are kept by track, as the files'.
+// The journal shows as the history of the changes (KAN-54), each of which
+// can be undone.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import type { LibraryError } from "../lib/libraries";
@@ -16,6 +18,14 @@ import {
   type TagReport,
   type TagValues,
 } from "../lib/tags";
+import {
+  FILES_PAGE,
+  type PastChange,
+  type PastEdit,
+  type PastFiles,
+  type TagItems,
+  type TagKey,
+} from "../lib/tagHistory";
 import type { TrackRow } from "../lib/tracks";
 
 /** Commands this fake answers, or NOT_MINE. */
@@ -55,6 +65,55 @@ interface Change {
   doneMs: number;
   edits: (Edit | RatingEdit)[];
   undone: boolean;
+  undoneMs?: number;
+}
+
+/** The item each kept column holds, in the Rust side's order; the last says untitled. */
+const KEYS: TagKey[] = [
+  "title",
+  "artist",
+  "albumArtist",
+  "album",
+  "track",
+  "disc",
+  "year",
+  "genre",
+];
+
+/** What a file held, or holds, in its items: no title tag when untitled. */
+function items(values: Kept, keys: TagKey[]): TagItems {
+  const untitled = values[KEPT.length - 1] === true;
+  return Object.fromEntries(
+    keys.map((key) => {
+      const value = values[KEYS.indexOf(key)];
+      const none = value === null || (key === "title" && untitled);
+      return [key, none ? [] : [String(value)]];
+    }),
+  );
+}
+
+/** The items an edit changed. */
+function editKeys(edit: Edit | RatingEdit): TagKey[] {
+  if ("stars" in edit) return ["rating"];
+  return KEYS.filter(
+    (_, i) => edit.before[i] !== edit.after[i] || (i === 0 && edit.before[8] !== edit.after[8]),
+  );
+}
+
+/** An edit as the history shows it. */
+function pastEdit(edit: Edit | RatingEdit): PastEdit {
+  const { row } = edit;
+  const file = { id: row[0], name: fileName(row[4]), path: row[4] };
+  if ("stars" in edit) {
+    const { before, after } = edit.stars;
+    return {
+      ...file,
+      before: { rating: before === null ? [] : [String(before)] },
+      after: { rating: [String(after)] },
+    };
+  }
+  const keys = editKeys(edit);
+  return { ...file, before: items(edit.before, keys), after: items(edit.after, keys) };
 }
 
 /** Kanade's rating of a track, as the list shows it, and every rated track. */
@@ -244,21 +303,52 @@ export function createMockTags(
     report.written += 1;
   }
 
-  async function undo(): Promise<TagReport> {
+  /** The changes kept with files, the last one first (KAN-54). */
+  function history(): PastChange[] {
+    return journal
+      .filter((c) => c.edits.length > 0)
+      .reverse()
+      .map((c) => {
+        const keys = new Set(c.edits.flatMap(editKeys));
+        return {
+          id: c.id,
+          doneMs: c.doneMs,
+          undoneMs: c.undoneMs ?? null,
+          files: c.edits.length,
+          keys: [...KEYS, "rating" as const].filter((key) => keys.has(key)),
+        };
+      });
+  }
+
+  /** A page of the files of a change. */
+  function changeFiles(id: unknown, from: number): PastFiles {
+    const edits = journal.find((c) => c.id === id)?.edits ?? [];
+    return { files: edits.slice(from, from + FILES_PAGE).map(pastEdit), total: edits.length };
+  }
+
+  /** Undoes `id`, or the last change: a file whose items changed since is refused. */
+  async function undo(id?: unknown): Promise<TagReport> {
     // As on the Rust side: busy before anything else.
     if (job.running) return refuse({ code: "tags_busy" });
-    const change = lastChange();
+    const change =
+      id === undefined
+        ? lastChange()
+        : journal.find((c) => c.id === id && !c.undone && c.edits.length > 0);
     if (!change) return refuse({ code: "nothing_to_undo" });
     const report = await run(change.edits, (edit, report) => {
       if ("stars" in edit) {
         undoRating(edit, report);
         return;
       }
+      // Only the items it wrote: a later change may have written others.
       const { row } = edit;
-      if (same(kept(row), edit.before)) {
+      const now = kept(row);
+      const touched = KEPT.map((_, i) => i).filter((i) => edit.before[i] !== edit.after[i]);
+      if (touched.every((i) => now[i] === edit.before[i])) {
         report.unchanged += 1;
-      } else if (same(kept(row), edit.after)) {
-        put(row, edit.before);
+      } else if (touched.every((i) => now[i] === edit.after[i])) {
+        for (const i of touched) now[i] = edit.before[i];
+        put(row, now);
         report.written += 1;
       } else {
         report.refused.push({
@@ -268,7 +358,10 @@ export function createMockTags(
         });
       }
     });
-    if (!report.cancelled) change.undone = true;
+    if (!report.cancelled) {
+      change.undone = true;
+      change.undoneMs = Date.now();
+    }
     return report;
   }
 
@@ -276,7 +369,13 @@ export function createMockTags(
     writeEach,
     /** Answers a tag command, or NOT_MINE. */
     handle(cmd: string, args?: InvokeArgs): unknown {
-      const given = (args ?? {}) as { ids?: unknown[]; fields?: TagValues; files?: FileFields[] };
+      const given = (args ?? {}) as {
+        ids?: unknown[];
+        fields?: TagValues;
+        files?: FileFields[];
+        change?: unknown;
+        from?: number;
+      };
       switch (cmd) {
         case "tags_write":
           return write(given.ids ?? [], given.fields ?? {});
@@ -285,7 +384,11 @@ export function createMockTags(
         case "tags_write_ratings":
           return writeRatings(given.ids);
         case "tags_undo":
-          return undo();
+          return undo(given.change);
+        case "tags_history":
+          return history();
+        case "tags_change_files":
+          return changeFiles(given.change, given.from ?? 0);
         case "tags_cancel":
           job.cancel = true;
           return null;

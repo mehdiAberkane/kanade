@@ -24,6 +24,8 @@ function row(
     status?: number;
     cover?: boolean;
     untitled?: boolean;
+    /** The album's folder, when not named after the album. */
+    folder?: string;
   } = {},
 ): TrackRow {
   const id = nextId++;
@@ -33,7 +35,7 @@ function row(
     1,
     fields.status ?? 0,
     null,
-    `D:\\Musique\\${fields.album ?? "Album"}\\${title}.flac`,
+    `D:\\Musique\\${fields.folder ?? fields.album ?? "Album"}\\${title}.flac`,
     title,
     fields.artist === undefined ? "Artiste" : fields.artist,
     "Artiste",
@@ -83,6 +85,45 @@ function backend(tracks: TrackRow[], overrides: Record<string, Override> = {}) {
     { shouldMockEvents: true },
   );
   return { calls };
+}
+
+/** The Rust side's writing of tags (KAN-7), on the test's rows: each file its fields. */
+function writer(tracks: TrackRow[]): Record<string, Override> {
+  const COLUMN: Record<string, number> = {
+    title: 5,
+    artist: 6,
+    albumArtist: 7,
+    album: 8,
+    genre: 12,
+  };
+  const apply = (id: number, fields: Record<string, string>) => {
+    const cells = tracks.find((t) => t[0] === id) as unknown[] | undefined;
+    let changed = false;
+    for (const [field, value] of Object.entries(fields)) {
+      if (cells && cells[COLUMN[field]] !== value) {
+        cells[COLUMN[field]] = value;
+        changed = true;
+      }
+    }
+    return changed;
+  };
+  const report = (written: number, total: number) => ({
+    written,
+    unchanged: total - written,
+    refused: [],
+    moreRefused: 0,
+    cancelled: false,
+  });
+  return {
+    tags_write: (args) => {
+      const { ids, fields } = args as { ids: number[]; fields: Record<string, string> };
+      return report(ids.filter((id) => apply(id, fields)).length, ids.length);
+    },
+    tags_write_each: (args) => {
+      const { files } = args as { files: { id: number; fields: Record<string, string> }[] };
+      return report(files.filter((f) => apply(f.id, f.fields)).length, files.length);
+    },
+  };
 }
 
 function refuse(error: unknown): () => Promise<never> {
@@ -192,6 +233,81 @@ describe("the Santé page", () => {
     await app.user.click(await line(app, "Artistes écrits de plusieurs façons"));
     expect(app.screen.getByText("AC/DC (2), ACDC (1)")).toBeTruthy();
     expect(app.screen.getByText("Proposé : « AC/DC »")).toBeTruthy();
+  });
+
+  it("fixes a report in the tag editor, the value proposed filled, and writes it (KAN-54)", async () => {
+    const tracks = [
+      row({ album: "Kind of Blue", folder: "KoB" }),
+      row({ album: "Kind of Blue", folder: "KoB" }),
+      row({ album: "kind of blue", folder: "KoB" }),
+    ];
+    const { calls } = backend(tracks, writer(tracks));
+    const app = await openHealth();
+    await app.user.click(await line(app, "Album écrit de plusieurs façons"));
+    // A single report: no button for them all.
+    expect(app.screen.queryByRole("button", { name: /^Corriger les/ })).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "Corriger…" }));
+    const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
+    expect(dialog.getByText("3 morceaux")).toBeTruthy();
+    const album = dialog.getByRole<HTMLInputElement>("textbox", { name: /^Album/ });
+    expect(album.value).toBe("Kind of Blue");
+    expect(album.labels?.[0].textContent).toContain("· modifié");
+    expect(dialog.getByText("1 fichier à modifier · 1 champ")).toBeTruthy();
+
+    await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
+    const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
+    expect(done.getByText("1 fichier modifié · 2 fichiers déjà à jour")).toBeTruthy();
+    expect(calls.find((c) => c.cmd === "tags_write")?.args).toEqual({
+      ids: [1, 2, 3],
+      fields: { album: "Kind of Blue" },
+    });
+    await app.user.click(done.getByRole("button", { name: "Fermer" }));
+    // The tracks read again: nothing left to report.
+    expect(await app.screen.findByText("Rien à signaler.")).toBeTruthy();
+  });
+
+  it("fixes every report at once, each track with its own value (KAN-54)", async () => {
+    const tracks = [
+      row({ artist: "AC/DC", album: "A" }),
+      row({ artist: "AC/DC", album: "B" }),
+      row({ artist: "ACDC", album: "C" }),
+      row({ artist: "Daft Punk", album: "D" }),
+      row({ artist: "Daft Punk", album: "E" }),
+      row({ artist: "daft punk", album: "F" }),
+    ];
+    backend(tracks, writer(tracks));
+    const app = await openHealth();
+    await app.user.click(await line(app, "Artistes écrits de plusieurs façons"));
+    expect(
+      app.screen.getByText(
+        "6 morceaux, chacun avec la valeur proposée ; rien n'est écrit avant « Enregistrer ».",
+      ),
+    ).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Corriger les 2 signalements…" }));
+    const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
+    expect(dialog.getByText("6 morceaux")).toBeTruthy();
+    expect(dialog.getByText("avant : ACDC")).toBeTruthy();
+    expect(dialog.getByText("avant : daft punk")).toBeTruthy();
+
+    await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
+    const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
+    // Only the files whose values differ are sent.
+    expect(done.getByText("2 fichiers modifiés")).toBeTruthy();
+    expect([tracks[2][6], tracks[5][6]]).toEqual(["AC/DC", "Daft Punk"]);
+    await app.user.click(done.getByRole("button", { name: "Fermer" }));
+    expect(await app.screen.findByText("Rien à signaler.")).toBeTruthy();
+  });
+
+  it("opens the editor on a report whose value is typed by hand (KAN-54)", async () => {
+    backend([row({ genre: null, album: "Seul" })]);
+    const app = await openHealth();
+    await app.user.click(await line(app, "Sans genre"));
+    await app.user.click(app.screen.getByRole("button", { name: "Modifier les tags…" }));
+    const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
+    expect(dialog.getByRole<HTMLInputElement>("textbox", { name: "Genre" }).value).toBe("");
+    expect(dialog.getByRole("button", { name: "Enregistrer" })).toHaveProperty("disabled", true);
+    await app.user.click(dialog.getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens a list also outside the window's page", async () => {

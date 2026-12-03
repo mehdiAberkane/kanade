@@ -147,6 +147,56 @@ fn undoes_the_last_change_then_the_one_before() {
     );
 }
 
+/// KAN-54: an older change undone from the history, the later ones kept;
+/// a file whose items a later change wrote again is left as it is.
+#[test]
+fn undoes_an_older_change_unless_a_later_one_wrote_its_items_again() {
+    let s = setup();
+    let ids = s.ids();
+    s.service
+        .write_tags(&ids, &edit(&[(TagField::Title, "First")]), |_| {})
+        .unwrap();
+    let first = s.service.last_tag_change().unwrap().unwrap().id;
+    // Later: the genre of every file, then the title of the first one.
+    s.service
+        .write_tags(&ids, &edit(&[(TagField::Genre, "Bebop")]), |_| {})
+        .unwrap();
+    s.service
+        .write_tags(&ids[..1], &edit(&[(TagField::Title, "Later")]), |_| {})
+        .unwrap();
+
+    let report = s.service.undo_tag_change(Some(first), |_| {}).unwrap();
+    assert_eq!(report.written, ids.len() - 1);
+    assert_eq!(report.refused.len(), 1);
+    assert_eq!(report.refused[0].id, ids[0]);
+    assert_eq!(report.refused[0].refusal, Refusal::Changed);
+    assert_eq!(s.title(ids[0]).as_deref(), Some("Later"));
+    assert_eq!(s.title(ids[1]).as_deref(), Some("So What"));
+    let genre = |id| s.service.index().track(id).unwrap().unwrap().track.genre;
+    assert_eq!(genre(ids[1]).as_deref(), Some("Bebop"));
+
+    let history = s.service.tag_history().unwrap();
+    assert_eq!(history.len(), 3);
+    assert_eq!(history[2].id, first);
+    assert!(history[2].undone_ms.is_some());
+    assert_eq!(history[2].keys, [Key::Title]);
+    assert_eq!(history[1].keys, [Key::Genre]);
+    assert!(history[0].undone_ms.is_none());
+    assert_eq!(
+        s.service.tag_change_files(first, 0).unwrap().total,
+        ids.len()
+    );
+    // Undone: not again.
+    assert_eq!(
+        s.service.undo_tag_change(Some(first), |_| {}),
+        Err(LibraryError::NothingToUndo)
+    );
+    // The last change is still the next undone.
+    let undone = s.service.undo_tags(|_| {}).unwrap();
+    assert_eq!(undone.written, 1);
+    assert_eq!(s.title(ids[0]).as_deref(), Some("First"));
+}
+
 #[test]
 fn says_which_files_it_could_not_write_and_why() {
     let s = setup();

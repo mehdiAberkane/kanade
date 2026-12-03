@@ -203,6 +203,8 @@ pub fn run() {
             commands::tags_undo,
             commands::tags_cancel,
             commands::tags_last_change,
+            commands::tags_history,
+            commands::tags_change_files,
             commands::musicbrainz_search,
             commands::musicbrainz_preview,
             commands::musicbrainz_write,

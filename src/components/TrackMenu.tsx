@@ -335,6 +335,18 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               Annuler la dernière modification des tags
             </button>
           )}
+          {tagging && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                tagging.history();
+                onClose();
+              }}
+            >
+              Historique des tags…
+            </button>
+          )}
           {covers && (
             <button
               type="button"

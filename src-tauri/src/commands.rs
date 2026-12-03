@@ -40,7 +40,7 @@ use crate::library::playback::PlayerChoice;
 use crate::library::playlists::{self as lists, EditOutcome, Imported, PlaylistEdit, PlaylistId};
 use crate::library::send::{SendPreview, SendReport, SendRequest};
 use crate::library::tag_changes::TagReport;
-use crate::library::tag_journal::TagChange;
+use crate::library::tag_journal::{PastChange, PastFiles, TagChange};
 use crate::library::tag_write::{TagEdit, TagField};
 use crate::library::tidy::TidyPreview;
 use crate::library::tidy_changes::{TidyReport, TidyState};
@@ -1820,15 +1820,34 @@ pub fn tags_write_ratings<R: Runtime>(
     })
 }
 
-/// « Annuler la dernière modification »: the last change of tags undone.
+/// « Annuler la dernière modification »: the last change of tags undone, or
+/// `change`, an older one, from the history (KAN-54).
 #[tauri::command(async)]
 pub fn tags_undo<R: Runtime>(
+    change: Option<i64>,
     app: AppHandle<R>,
     libraries: State<'_, Libraries>,
 ) -> Result<TagReport, LibraryError> {
-    libraries.get()?.undo_tags(|progress| {
+    libraries.get()?.undo_tag_change(change, |progress| {
         let _ = app.emit(TAGS_PROGRESS, progress);
     })
+}
+
+/// The history of the changes of tags, the last one first (KAN-54).
+#[tauri::command(async)]
+pub fn tags_history(libraries: State<'_, Libraries>) -> Result<Vec<PastChange>, LibraryError> {
+    libraries.get()?.tag_history()
+}
+
+/// The files `change` wrote, a page from the `from`th: their values before
+/// and after.
+#[tauri::command(async)]
+pub fn tags_change_files(
+    change: i64,
+    from: Option<usize>,
+    libraries: State<'_, Libraries>,
+) -> Result<PastFiles, LibraryError> {
+    libraries.get()?.tag_change_files(change, from.unwrap_or(0))
 }
 
 /// Stops the change of tags running after the file it is writing.
@@ -3447,6 +3466,8 @@ mod tests {
                 tags_undo,
                 tags_cancel,
                 tags_last_change,
+                tags_history,
+                tags_change_files,
                 tracks_list,
                 tracks_mark,
             ])
@@ -3559,6 +3580,55 @@ mod tests {
         assert_eq!(change["files"], 2);
         let undone = invoke(&webview, "tags_undo", serde_json::json!({})).unwrap();
         assert_eq!(undone["written"], 2);
+
+        // KAN-54: the history, the last change first, its files with their
+        // values, a page at a time; an older change undone by its id.
+        let history = invoke(&webview, "tags_history", serde_json::json!({})).unwrap();
+        assert_eq!(history.as_array().unwrap().len(), 2);
+        assert_eq!(history[0]["keys"], serde_json::json!(["title", "track"]));
+        assert!(history[0]["undoneMs"].as_i64().is_some());
+        assert_eq!(history[1]["keys"][0], "title");
+        let numbering = serde_json::json!({ "change": history[0]["id"] });
+        let files = invoke(&webview, "tags_change_files", numbering).unwrap();
+        assert_eq!(files["total"], 2);
+        assert_eq!(files["files"][0]["id"], ids[0]);
+        assert_eq!(
+            files["files"][0]["after"]["title"],
+            serde_json::json!(["One"])
+        );
+        let page = serde_json::json!({ "change": history[0]["id"], "from": 1 });
+        let page = invoke(&webview, "tags_change_files", page).unwrap();
+        assert_eq!(page["files"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            invoke(
+                &webview,
+                "tags_undo",
+                serde_json::json!({ "change": history[0]["id"] })
+            )
+            .unwrap_err(),
+            serde_json::json!({ "code": "nothing_to_undo" })
+        );
+        let write = |id: i64, fields: serde_json::Value| {
+            invoke(
+                &webview,
+                "tags_write",
+                serde_json::json!({ "ids": [id], "fields": fields }),
+            )
+            .unwrap();
+            invoke(&webview, "tags_last_change", serde_json::json!({})).unwrap()["id"].clone()
+        };
+        let older = write(ids[0], serde_json::json!({ "title": "Older" }));
+        let later = write(ids[1], serde_json::json!({ "genre": "Bebop" }));
+        let undone = invoke(
+            &webview,
+            "tags_undo",
+            serde_json::json!({ "change": older }),
+        )
+        .unwrap();
+        assert_eq!(undone["written"], 1);
+        let last = invoke(&webview, "tags_last_change", serde_json::json!({})).unwrap();
+        assert_eq!(last["id"], later);
+        invoke(&webview, "tags_undo", serde_json::json!({})).unwrap();
 
         // KAN-49: the ratings written, every rated track or those asked.
         let none = invoke(&webview, "tags_write_ratings", serde_json::json!({})).unwrap();

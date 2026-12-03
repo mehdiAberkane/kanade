@@ -2,7 +2,9 @@
 // the change written with its progress and its report, and the last change,
 // which the track menu offers to undo. Its window also writes Kanade's
 // ratings into the files (KAN-49), and the tags found on MusicBrainz
-// (KAN-30), each a change of tags undone the same way.
+// (KAN-30), each a change of tags undone the same way. The history of the
+// changes (KAN-54) undoes an older one; the Santé page opens the editor
+// with the values a report proposes.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -10,6 +12,7 @@ import { errorText } from "./libraries";
 import type { OnlineField } from "./online";
 import {
   TAGS_PROGRESS,
+  type EachValues,
   type FileFields,
   type TagChange,
   type TagProgress,
@@ -21,14 +24,16 @@ import { useTauriEvents } from "./useLibraries";
 
 /** What the track menu can do with the tags. */
 export interface TagEditing {
-  /** Opens the editor on these tracks. */
-  edit: (tracks: Track[]) => void;
+  /** Opens the editor on these tracks, `fills` already in its form. */
+  edit: (tracks: Track[], fills?: EachValues) => void;
   /** Asks to write the ratings of these tracks into their files (KAN-49). */
   rate: (tracks: Track[]) => void;
   /** Searches the tags of these tracks' album on MusicBrainz (KAN-30). */
   lookup: (tracks: Track[]) => void;
   /** Undoes the last change; its report shows in the editor's window. */
   undo: () => void;
+  /** Opens the history of the changes of tags (KAN-54). */
+  history: () => void;
   /** The change an undo would undo, null when there is none. */
   last: TagChange | null;
 }
@@ -55,10 +60,16 @@ export interface RatingsTarget {
   tracks: Track[] | null;
 }
 
+const NO_FILLS: EachValues = {};
+
 /** `onWritten` reads the list again once files changed. */
 export function useTagEditor(onWritten: () => void) {
   /** The tracks the editor opened on, null when it is closed. */
   const [tracks, setTracks] = useState<Track[] | null>(null);
+  /** The values its form opens with (KAN-54). */
+  const [fills, setFills] = useState<EachValues>(NO_FILLS);
+  /** Whether the history of the changes is open (KAN-54). */
+  const [history, setHistory] = useState(false);
   /** The ratings it was opened to write, null otherwise. */
   const [ratings, setRatings] = useState<RatingsTarget | null>(null);
   /** The tracks whose tags it searches online, null otherwise. */
@@ -103,10 +114,11 @@ export function useTagEditor(onWritten: () => void) {
     [onWritten, readLast],
   );
 
-  const edit = useCallback((chosen: Track[]) => {
+  const edit = useCallback((chosen: Track[], filled: EachValues = NO_FILLS) => {
     setRun(null);
     setRatings(null);
     setOnline(null);
+    setFills(filled);
     setTracks(chosen);
   }, []);
   const rate = useCallback((chosen: Track[] | null) => {
@@ -126,10 +138,13 @@ export function useTagEditor(onWritten: () => void) {
     setOnline(null);
     void start({ undo: true, ratings: false }, "tags_undo");
   }, [start]);
+  const showHistory = useCallback(() => {
+    setHistory(true);
+  }, []);
 
   const editing = useMemo<TagEditing>(
-    () => ({ edit, rate, lookup, undo, last }),
-    [edit, rate, lookup, undo, last],
+    () => ({ edit, rate, lookup, undo, history: showHistory, last }),
+    [edit, rate, lookup, undo, showHistory, last],
   );
 
   return {
@@ -137,6 +152,21 @@ export function useTagEditor(onWritten: () => void) {
     /** The editor's window, when open. */
     open: tracks !== null || ratings !== null || online !== null,
     tracks: tracks ?? [],
+    /** The values the form opens with. */
+    fills,
+    /** Whether the history of the changes is open. */
+    historyOpen: history,
+    closeHistory: () => {
+      setHistory(false);
+    },
+    /** Undoes a change of the history, older than the last maybe. */
+    undoChange: (change: number) => {
+      setHistory(false);
+      setRatings(null);
+      setOnline(null);
+      setTracks([]);
+      void start({ undo: true, ratings: false }, "tags_undo", { change });
+    },
     /** The ratings it was opened to write, null when it edits tags. */
     ratings,
     /** The tracks whose tags it searches online, null otherwise. */

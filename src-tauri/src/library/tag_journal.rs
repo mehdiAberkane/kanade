@@ -1,19 +1,64 @@
 //! The journal of the tag changes (KAN-7): for each file a change wrote,
-//! the values it held and the ones written, to undo the last change. Its
-//! history will be shown by KAN-54.
+//! the values it held and the ones written, to undo a change. Its history
+//! is shown change by change, with the items each wrote (KAN-54).
 //!
 //! A file written goes into the index and the journal in one transaction:
 //! the index has its new tags and stamp at once, so the watcher, which sees
 //! the file change, finds nothing to read again.
 
+use std::path::Path;
+
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
 use super::index::{Index, Print, TrackId, update_tracks};
-use super::tag_write::{Values, Written};
+use super::tag_write::{Key, Values, Written};
 
 /// How many changes the journal keeps, the oldest forgotten first.
 pub const KEEP_CHANGES: i64 = 100;
+
+/// The files of a change the history sends at once (KAN-54).
+pub const FILES_PAGE: usize = 100;
+
+/// The items the files of change `c.id` wrote, as a JSON list of `Key`
+/// names: kept with the change at its end (`keys`), so the history reads
+/// no file's values.
+const KEYS_OF_CHANGE: &str = "SELECT json_group_array(DISTINCT j.key) \
+     FROM tag_edits e, json_each(e.after) j WHERE e.change_id = c.id";
+
+/// A change of tags as its history shows it (KAN-54).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PastChange {
+    pub id: i64,
+    pub done_ms: i64,
+    /// When it was undone; none while it can be.
+    pub undone_ms: Option<i64>,
+    /// Files it wrote, still in the index.
+    pub files: usize,
+    /// The items it wrote, in `Key`'s order.
+    pub keys: Vec<Key>,
+}
+
+/// A file a change wrote, as its history shows it: the path is only shown,
+/// never sent back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PastEdit {
+    pub id: TrackId,
+    /// The file's name, without its folder…
+    pub name: String,
+    /// …and the whole path.
+    pub path: String,
+    pub before: Values,
+    pub after: Values,
+}
+
+/// A page of the files of a change, and how many it wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PastFiles {
+    pub files: Vec<PastEdit>,
+    pub total: usize,
+}
 
 /// A change of tags that can be undone: the last one not undone yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -37,10 +82,14 @@ fn json(values: &Values) -> rusqlite::Result<String> {
     serde_json::to_string(values).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))
 }
 
-fn values(json: &str) -> rusqlite::Result<Values> {
+fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> rusqlite::Result<T> {
     serde_json::from_str(json).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
     })
+}
+
+fn values(json: &str) -> rusqlite::Result<Values> {
+    from_json(json)
 }
 
 impl Index {
@@ -75,12 +124,17 @@ impl Index {
         tx.commit()
     }
 
-    /// The end of `change`: forgotten when it wrote nothing, and the oldest
-    /// changes past `KEEP_CHANGES` forgotten.
+    /// The end of `change`: forgotten when it wrote nothing, else the items
+    /// it wrote kept with it; and the oldest changes past `KEEP_CHANGES`
+    /// forgotten.
     pub fn end_tag_change(&mut self, change: i64) -> rusqlite::Result<()> {
         self.conn.execute(
             "DELETE FROM tag_changes WHERE id = ?1 \
              AND NOT EXISTS (SELECT 1 FROM tag_edits WHERE change_id = ?1)",
+            [change],
+        )?;
+        self.conn.execute(
+            &format!("UPDATE tag_changes AS c SET keys = ({KEYS_OF_CHANGE}) WHERE c.id = ?1"),
             [change],
         )?;
         self.conn.execute(
@@ -134,13 +188,87 @@ impl Index {
         )?;
         Ok(())
     }
+
+    /// `change`, when it can still be undone: not undone yet, with files
+    /// (KAN-54: an older change than the last one).
+    pub fn undoable_tag_change(&self, change: i64) -> rusqlite::Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT c.id FROM tag_changes c WHERE c.id = ?1 AND c.undone_ms IS NULL \
+                 AND EXISTS (SELECT 1 FROM tag_edits e WHERE e.change_id = c.id)",
+                [change],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// The changes kept that still have files, the last one first. One that
+    /// never ended (Kanade closed while writing) has its items read from
+    /// its files.
+    pub fn tag_history(&self) -> rusqlite::Result<Vec<PastChange>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT c.id, c.done_ms, c.undone_ms, \
+             (SELECT COUNT(*) FROM tag_edits e WHERE e.change_id = c.id), \
+             COALESCE(c.keys, ({KEYS_OF_CHANGE})) \
+             FROM tag_changes c \
+             WHERE EXISTS (SELECT 1 FROM tag_edits e WHERE e.change_id = c.id) \
+             ORDER BY c.id DESC"
+        ))?;
+        stmt.query_map([], |r| {
+            let mut keys: Vec<Key> = from_json(&r.get::<_, String>(4)?)?;
+            keys.sort_unstable();
+            keys.dedup();
+            Ok(PastChange {
+                id: r.get(0)?,
+                done_ms: r.get(1)?,
+                undone_ms: r.get(2)?,
+                files: r.get::<_, i64>(3)?.try_into().unwrap_or(0),
+                keys,
+            })
+        })?
+        .collect()
+    }
+
+    /// The files `change` wrote, `FILES_PAGE` from the `from`th, in the
+    /// order it wrote them.
+    pub fn tag_change_files(&self, change: i64, from: usize) -> rusqlite::Result<PastFiles> {
+        let total: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM tag_edits WHERE change_id = ?1",
+            [change],
+            |r| r.get(0),
+        )?;
+        let mut stmt = self.conn.prepare(
+            "SELECT e.track_id, t.path, e.before, e.after FROM tag_edits e \
+             JOIN tracks t ON t.id = e.track_id WHERE e.change_id = ?1 \
+             ORDER BY e.rowid LIMIT ?2 OFFSET ?3",
+        )?;
+        let page = i64::try_from(FILES_PAGE).unwrap_or(i64::MAX);
+        let from = i64::try_from(from).unwrap_or(i64::MAX);
+        let files = stmt
+            .query_map(params![change, page, from], |r| {
+                let path: String = r.get(1)?;
+                Ok(PastEdit {
+                    id: TrackId(r.get(0)?),
+                    name: Path::new(&path)
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                    path,
+                    before: values(&r.get::<_, String>(2)?)?,
+                    after: values(&r.get::<_, String>(3)?)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(PastFiles {
+            files,
+            total: total.try_into().unwrap_or(0),
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::library::index::Changes;
-    use crate::library::tag_write::Key;
     use crate::library::track::{FileStamp, Track};
 
     fn track(path: &str, title: &str) -> Track {
@@ -224,6 +352,75 @@ mod tests {
         assert_eq!(index.last_tag_change().unwrap().unwrap().id, first);
         let b = index.track(ids[1]).unwrap().unwrap();
         assert_eq!(b.track.title.as_deref(), Some("Old"));
+    }
+
+    /// KAN-54: the history, the last change first, with the items each
+    /// wrote, and its files in the order they were written.
+    #[test]
+    fn shows_each_change_the_last_first_with_its_items_and_files() {
+        let paths = [r"C:\Musique\b.mp3", r"C:\Musique\a.mp3"];
+        let (mut index, ids) = index_with(&paths);
+        assert!(index.tag_history().unwrap().is_empty());
+        let first = index.start_tag_change(10).unwrap();
+        for (id, path) in ids.iter().zip(paths) {
+            index
+                .record_tag_edit(first, *id, &written(path, "New"))
+                .unwrap();
+        }
+        index.end_tag_change(first).unwrap();
+        let second = index.start_tag_change(20).unwrap();
+        let genre = Written {
+            before: Values([(Key::Genre, vec![]), (Key::Title, vec!["New".to_owned()])].into()),
+            after: Values(
+                [
+                    (Key::Genre, vec!["Jazz".to_owned()]),
+                    (Key::Title, vec!["Newer".to_owned()]),
+                ]
+                .into(),
+            ),
+            track: track(paths[1], "Newer"),
+        };
+        index.record_tag_edit(second, ids[1], &genre).unwrap();
+        index.end_tag_change(second).unwrap();
+        index.mark_tag_change_undone(second, 30).unwrap();
+        // One that never ended (Kanade closed meanwhile): its items read
+        // from its files.
+        let third = index.start_tag_change(40).unwrap();
+        index
+            .record_tag_edit(third, ids[0], &written(paths[0], "Last"))
+            .unwrap();
+
+        let change = |id, done_ms, undone_ms, files, keys| PastChange {
+            id,
+            done_ms,
+            undone_ms,
+            files,
+            keys,
+        };
+        assert_eq!(
+            index.tag_history().unwrap(),
+            [
+                change(third, 40, None, 1, vec![Key::Title]),
+                change(second, 20, Some(30), 1, vec![Key::Title, Key::Genre]),
+                change(first, 10, None, 2, vec![Key::Title]),
+            ]
+        );
+
+        let files = index.tag_change_files(first, 0).unwrap();
+        assert_eq!(files.total, 2);
+        let names: Vec<&str> = files.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["b.mp3", "a.mp3"]);
+        assert_eq!(files.files[0].id, ids[0]);
+        assert_eq!(files.files[0].path, paths[0]);
+        assert_eq!(files.files[0].before, title("Old"));
+        assert_eq!(files.files[0].after, title("New"));
+        assert_eq!(index.tag_change_files(first, 1).unwrap().files.len(), 1);
+        assert!(index.tag_change_files(first, 2).unwrap().files.is_empty());
+
+        // Undone already, or unknown: nothing to undo.
+        assert_eq!(index.undoable_tag_change(first).unwrap(), Some(first));
+        assert_eq!(index.undoable_tag_change(second).unwrap(), None);
+        assert_eq!(index.undoable_tag_change(third + 1).unwrap(), None);
     }
 
     #[test]

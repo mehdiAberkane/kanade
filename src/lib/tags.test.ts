@@ -205,10 +205,16 @@ describe("a change's report", () => {
       { kind: "in_use" },
       { kind: "failed", message: "disk full" },
     ];
-    const texts = kinds.map(refusalText);
+    const texts = kinds.map((refusal) => refusalText(refusal));
     expect(new Set(texts).size).toBe(kinds.length);
+    expect(texts[1]).toBe("modifié ailleurs depuis que Kanade l'a lu : relis la bibliothèque");
     expect(texts[2]).toBe("fichier en lecture seule");
     expect(texts[8]).toBe("écriture échouée, fichier laissé tel quel (disk full)");
+    // Undone (KAN-54): its tags written again since, maybe by a later change.
+    expect(refusalText({ kind: "changed" }, true)).toBe(
+      "ses tags ont changé depuis cette modification : laissé tel quel",
+    );
+    expect(refusalText({ kind: "gone" }, true)).toBe("fichier introuvable");
   });
 
   it("sums up what was written, left and refused", () => {

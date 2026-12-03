@@ -3,7 +3,6 @@ import { count, formatNumber } from "../lib/libraries";
 import {
   fieldError,
   fileChanges,
-  filled,
   formValue,
   planned,
   preview,
@@ -14,6 +13,7 @@ import {
   reportTitle,
   sharedValues,
   TAG_FIELDS,
+  withFills,
   without,
   writable,
   type EachValues,
@@ -30,6 +30,8 @@ import { TagTools, type Fills } from "./TagTools";
 interface Props {
   /** The tracks chosen; empty for an undo. */
   tracks: Track[];
+  /** Values the form opens with, a report's fix of the Santé page (KAN-54). */
+  fills?: EachValues;
   /** Opened to write ratings (KAN-49) rather than to edit tags. */
   ratings: RatingsTarget | null;
   /** Opened to search these tracks' tags online (KAN-30). */
@@ -51,6 +53,8 @@ interface Props {
 
 const FOCUSABLE = ".tag-editor input:not(:disabled), .tag-editor button:not(:disabled)";
 
+const NO_FILLS: EachValues = {};
+
 /**
  * « Modifier les tags » (KAN-7): the fields of one track or of several (a
  * field they do not share says « valeurs multiples » and is left alone
@@ -61,6 +65,7 @@ const FOCUSABLE = ".tag-editor input:not(:disabled), .tag-editor button:not(:dis
  */
 export function TagEditor({
   tracks,
+  fills = NO_FILLS,
   ratings,
   online,
   run,
@@ -118,7 +123,13 @@ export function TagEditor({
       body = <OnlineLookup tracks={online} onWrite={onWriteOnline} onClose={onClose} />;
     } else if (ratings === null) {
       body = (
-        <Fields tracks={tracks} onWrite={onWrite} onWriteEach={onWriteEach} onClose={onClose} />
+        <Fields
+          tracks={tracks}
+          initial={fills}
+          onWrite={onWrite}
+          onWriteEach={onWriteEach}
+          onClose={onClose}
+        />
       );
     } else {
       body = <RatingsQuestion tracks={ratings.tracks} onRate={onRate} onClose={onClose} />;
@@ -142,7 +153,7 @@ export function TagEditor({
   } else if (run.report === null) {
     const progress = run.progress;
     let title = run.ratings ? "Écriture des notes" : "Écriture des tags";
-    if (run.undo) title = "Annulation de la dernière modification";
+    if (run.undo) title = "Annulation de la modification";
     body = (
       <>
         <h2 id="tag-editor-title">{title}</h2>
@@ -176,7 +187,7 @@ export function TagEditor({
           <ul className="tag-refused" aria-label="Fichiers non écrits">
             {report.refused.map((r) => (
               <li key={r.id}>
-                <strong>{r.name}</strong> : {refusalText(r)}
+                <strong>{r.name}</strong> : {refusalText(r, run.undo)}
               </li>
             ))}
           </ul>
@@ -267,20 +278,24 @@ function RatingsQuestion({
 /** The form: one field per tag, its tools, the preview, and the save. */
 function Fields({
   tracks,
+  initial,
   onWrite,
   onWriteEach,
   onClose,
 }: {
   tracks: Track[];
+  initial: EachValues;
   onWrite: (ids: number[], values: TagValues) => void;
   onWriteEach: (files: FileFields[]) => void;
   onClose: () => void;
 }) {
   const targets = useMemo(() => tracks.filter(writable), [tracks]);
   const shared = useMemo(() => sharedValues(targets), [targets]);
-  const [values, setValues] = useState<TagValues>({});
+  /** Filled at first by the fix of a report of the Santé page (KAN-54). */
+  const [start] = useState(() => withFills(targets, { values: {}, each: {} }, initial));
+  const [values, setValues] = useState<TagValues>(start.values);
   /** The fields a tool filled, a value per track (KAN-53). */
-  const [each, setEach] = useState<EachValues>({});
+  const [each, setEach] = useState<EachValues>(start.each);
   const errors = TAG_FIELDS.map(({ field }) => {
     const value = values[field];
     return value === undefined ? null : fieldError(field, value);
@@ -295,10 +310,7 @@ function Fields({
     [values, each],
   );
   const fill = (fills: Fills) => {
-    let form = { values, each };
-    for (const [field, byTrack] of Object.entries(fills) as [TagField, Map<number, string>][]) {
-      form = filled(targets, form.values, form.each, field, byTrack);
-    }
+    const form = withFills(targets, { values, each }, fills);
     setValues(form.values);
     setEach(form.each);
   };

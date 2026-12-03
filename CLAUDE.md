@@ -692,7 +692,24 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Annuler la dernière modification » remet les valeurs d'avant, sauf sur un champ
     changé ailleurs depuis. Le journal garde les 100 dernières modifications.
   - lofty garde ses options par fil : `configure_lofty` les pose sur chaque fil qui lit.
-  - Historique et corrections depuis la Santé : KAN-54 ; pochette : KAN-33.
+  - Pochette : KAN-33.
+- Historique des tags et corrections depuis la Santé (KAN-54, `tag_journal.rs`,
+  `src/lib/tagHistory.ts`, `TagHistory.tsx`, `src/lib/healthFix.ts`) :
+  - « Historique des tags… » du menu d'un morceau : les modifications du journal, la
+    plus récente en haut (`tags_history`), avec leurs éléments (colonne `keys` de
+    `tag_changes`, étape 16, tenue à la fin de chaque modification) ; leurs fichiers,
+    avant et après, par pages de 100 (`tags_change_files`).
+  - Annuler une modification plus ancienne que la dernière : `tags_undo` avec son
+    identifiant, par le même chemin que la dernière. Un fichier qui ne porte plus ses
+    valeurs (réécrit depuis, par Kanade ou ailleurs) est laissé, et le compte rendu le
+    dit.
+  - Santé : « Corriger… » ouvre l'éditeur sur les morceaux présents d'un signalement, la
+    valeur proposée déjà dans le champ fautif de chacun (`fills` de `TagEditor`, posés
+    par `withFills` comme ceux d'un outil de KAN-53) ; « Corriger les N signalements… »
+    les prend tous. Règles par contrôle dans `docs/sante.md`. La page relit la liste
+    après l'écriture.
+  - Mesuré sur 50 000 morceaux : les 366 « Artistes écrits de plusieurs façons » (25 000
+    morceaux) préparés en 11 ms.
 - Outils de l'édition groupée (KAN-53, `src/lib/tagTools.ts`, `TagTools.tsx`) : quatre
   boutons de l'éditeur, qui remplissent son formulaire. Rien n'est écrit avant
   « Enregistrer ».
