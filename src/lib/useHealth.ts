@@ -20,7 +20,7 @@ import { useTracks } from "./useTracks";
 
 /** Measured on 50,000 tracks: albums in about 95 ms, then checks in 100 ms. */
 export function useHealth() {
-  const { tracks, error } = useTracks();
+  const { tracks, error, refresh } = useTracks();
   const [checked, setChecked] = useState<{ albums: Album[]; health: Health } | null>(null);
   useEffect(() => {
     if (!tracks) return;
@@ -127,6 +127,8 @@ export function useHealth() {
     template: details?.template ?? null,
     ignored,
     toggleIgnored,
+    /** Reads the tracks again, once the tag editor wrote some (KAN-54). */
+    refresh,
     error: error ?? failure,
   };
 }

@@ -1,7 +1,8 @@
 // The Santé page (KAN-28): what is wrong in the collection, check by check,
-// from the gravest to the mildest; a click opens the list. Read only: it
-// shows, explains and proposes, and changes nothing in the files.
-import { useEffect, useState } from "react";
+// from the gravest to the mildest; a click opens the list. It shows,
+// explains and proposes; a report's tags are fixed in the tag editor
+// (KAN-54), the value proposed already filled, written only once saved.
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   CHECKS,
@@ -15,9 +16,12 @@ import {
   type Severity,
 } from "../lib/health";
 import { duplicateGroups, type Found } from "../lib/duplicates";
-import { formatNumber } from "../lib/libraries";
+import { fills, fixAll, fixOf, proposes, type Fix } from "../lib/healthFix";
+import { count, formatNumber } from "../lib/libraries";
 import type { Track } from "../lib/tracks";
 import { useHealth } from "../lib/useHealth";
+import { useTagEditor } from "../lib/useTagEditor";
+import { TagEditor } from "./TagEditor";
 
 const SEVERITY: Record<Severity, string> = {
   grave: "Grave",
@@ -29,8 +33,13 @@ const SEVERITY: Record<Severity, string> = {
 const PAGE = 100;
 
 export function HealthPage(props: { onDuplicates?: () => void }) {
-  const { tracks, health, pending, template, ignored, toggleIgnored, error } = useHealth();
+  const { tracks, health, pending, template, ignored, toggleIgnored, refresh, error } = useHealth();
   const [open, setOpen] = useState<CheckId | null>(null);
+  const tagEditor = useTagEditor(useCallback(() => void refresh(), [refresh]));
+  const byId = useMemo(() => new Map((tracks ?? []).map((t) => [t.id, t])), [tracks]);
+  const fix = (chosen: Fix) => {
+    tagEditor.editing.edit(chosen.tracks, chosen.fills);
+  };
   const check = CHECKS.find((c) => c.id === open);
   /** A list, or back to the dashboard: from the top of the page. */
   const show = (next: CheckId | null) => {
@@ -57,7 +66,9 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
           note={check.id === "misnamed" ? templateNote(template) : null}
           issues={health.get(check.id) ?? []}
           ignored={ignored}
+          byId={byId}
           onToggle={toggleIgnored}
+          onFix={fix}
           onBack={() => {
             show(null);
           }}
@@ -70,6 +81,22 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
           ignored={ignored}
           onOpen={show}
           onDuplicates={props.onDuplicates}
+        />
+      )}
+      {tagEditor.open && (
+        <TagEditor
+          tracks={tagEditor.tracks}
+          fills={tagEditor.fills}
+          ratings={tagEditor.ratings}
+          online={tagEditor.online}
+          run={tagEditor.run}
+          onWrite={tagEditor.write}
+          onWriteEach={tagEditor.writeEach}
+          onRate={tagEditor.writeRatings}
+          onWriteOnline={tagEditor.writeOnline}
+          onUndo={tagEditor.undo}
+          onCancel={tagEditor.cancel}
+          onClose={tagEditor.close}
         />
       )}
     </section>
@@ -160,15 +187,23 @@ function CheckList(props: {
   note: string | null;
   issues: Issue[];
   ignored: Set<string>;
+  byId: ReadonlyMap<number, Track>;
   onToggle: (issue: Issue) => Promise<void>;
+  onFix: (fix: Fix) => void;
   onBack: () => void;
 }) {
-  const { check, issues, ignored } = props;
+  const { check, issues, ignored, byId } = props;
   const [withIgnored, setWithIgnored] = useState(false);
   const [limit, setLimit] = useState(PAGE);
-  const left = shown(issues, ignored);
+  const left = useMemo(() => shown(issues, ignored), [issues, ignored]);
   const list = withIgnored ? issues : left;
   const more = Math.min(PAGE, list.length - limit);
+  // Every report not ignored, the values each proposes filled (KAN-54):
+  // 11 ms for 25,000 tracks, not done again at each event of a writing.
+  const all = useMemo(
+    () => (proposes(check.id) && left.length > 1 ? fixAll(left, byId) : null),
+    [check.id, left, byId],
+  );
 
   return (
     <>
@@ -178,6 +213,22 @@ function CheckList(props: {
       <h2>{check.label}</h2>
       <p className="hint">{check.explain}</p>
       {props.note && <p className="hint">{props.note}</p>}
+      {all && (
+        <p className="settings-row">
+          <button
+            className="btn"
+            onClick={() => {
+              props.onFix(all);
+            }}
+          >
+            Corriger les {formatNumber(left.length)} signalements…
+          </button>
+          <span className="hint">
+            {count(all.tracks.length, "morceau", "morceaux")}, chacun avec la valeur proposée ; rien
+            n'est écrit avant « Enregistrer ».
+          </span>
+        </p>
+      )}
       {issues.length > left.length && (
         <label className="settings-row">
           <input
@@ -199,7 +250,9 @@ function CheckList(props: {
               key={ignoredKey(issue)}
               issue={issue}
               ignored={ignored.has(ignoredKey(issue))}
+              fix={fixOf(issue, byId)}
               onToggle={props.onToggle}
+              onFix={props.onFix}
             />
           ))}
         </ul>
@@ -221,9 +274,12 @@ function CheckList(props: {
 function IssueRow(props: {
   issue: Issue;
   ignored: boolean;
+  /** Its tags fixed in the editor; null when the editor does not fix it. */
+  fix: Fix | null;
   onToggle: (issue: Issue) => Promise<void>;
+  onFix: (fix: Fix) => void;
 }) {
-  const { issue } = props;
+  const { issue, fix } = props;
   return (
     <li className={`health-issue${props.ignored ? " ignored" : ""}`}>
       <div className="health-issue-text">
@@ -232,6 +288,16 @@ function IssueRow(props: {
         {issue.proposal !== null && <span>Proposé : « {issue.proposal} »</span>}
       </div>
       <div className="health-issue-actions">
+        {fix && (
+          <button
+            className="btn"
+            onClick={() => {
+              props.onFix(fix);
+            }}
+          >
+            {fills(fix) ? "Corriger…" : "Modifier les tags…"}
+          </button>
+        )}
         <button
           className="btn"
           onClick={() => {
