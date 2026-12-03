@@ -108,18 +108,16 @@ export function DropZone() {
     [edit, say],
   );
 
-  // The files opened at launch, before the window listened.
+  // The files opened at launch, before the window listened. Rust gives them
+  // once: the answer is kept even if React ran this twice (StrictMode), as
+  // the second asks too late to get them.
   useEffect(() => {
-    let live = true;
     invoke<Opened | null>("handed_unseen").then(
       (files) => {
-        if (live && files) opened(files);
+        if (files) opened(files);
       },
       () => {},
     );
-    return () => {
-      live = false;
-    };
   }, [opened]);
 
   useTauriEvents(

@@ -430,10 +430,12 @@ h1 {
   font-weight: 600;
 }
 
+/* Clear of the player's bar, and above the page, as the other notices. */
 .drop-notice {
   position: fixed;
   right: 1.25rem;
-  bottom: 1.25rem;
+  bottom: 5rem;
+  z-index: 15;
   max-width: 28rem;
   border: 1px solid var(--border);
   border-radius: 10px;
