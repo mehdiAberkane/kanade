@@ -383,6 +383,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     introuvable, illisible ou d'un format non lu est passé, trois de suite arrêtent.
   - `clear` et `try_seek` de rodio attendent la sortie : la file de rodio est jetée au
     lieu d'être vidée, et une sortie perdue n'attend plus de seek.
+  - Pause et reprise en fondu (KAN-76, `audio/fade.rs`) : 250 ms (`FADE_MS`), au carré
+    de l'avancée, frame par frame, sur le son qui va à la sortie (`Fading`, dans
+    `Held`). La pause de rodio n'est plus utilisée pour la pause : fondu fini, `Held`
+    retient le son (du silence, rien n'est tiré de rodio, la position ne bouge pas).
+    - Un seek hors lecture met d'abord le lecteur de rodio en pause, dont le silence
+      est tiré : `try_seek` attend ce tirage.
+    - Un morceau lu depuis son début part à plein volume (`at_once`) ; après une pause
+      ou un seek ailleurs qu'au début, il revient en fondu.
+    - Un `Speaker` jeté lâche son son (`let_go`), sinon `Held` le retiendrait à jamais
+      dans le mélangeur.
+    - Un morceau rechargé en pause (la file change) n'est jamais lancé puis remis en
+      pause (`load_current`, `play`) : il s'éteindrait en fondu, audible.
   - Sortie et bibliothèque derrière des traits (`Output`, `Library`) : faux dans les
     tests, `Speakers::silent()` pour les commandes. Aucun test ne sort de son du PC.
   - Commandes : `audio_add` (lire, ensuite, à la fin), `audio_control` (les boutons),
