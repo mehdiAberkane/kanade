@@ -195,6 +195,7 @@ pub fn run() {
             commands::album_view_get,
             commands::album_view_set,
             commands::tracks_mark,
+            commands::tracks_merge_counts,
             commands::favorites_count,
             commands::tags_write,
             commands::tags_write_ratings,

@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
 use super::scan::LibraryError;
@@ -24,7 +24,7 @@ use crate::store;
 const HOUR_MS: i64 = 3_600_000;
 
 /// What the list shows of a track's listens, once one changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Counts {
     pub id: TrackId,
@@ -115,9 +115,39 @@ impl Index {
             )
             .optional()
     }
+
+    /// Listens read from an exchange file and found again by the interface
+    /// (KAN-48): each count becomes the larger of the two, as Ongaku merges
+    /// its play counts; nothing is taken away, and a last play is never
+    /// after `now_ms`. An id no longer in the index is left out. Returns
+    /// how many tracks changed.
+    pub fn merge_counts(&mut self, counts: &[Counts], now_ms: i64) -> rusqlite::Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut changed = 0;
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE tracks SET plays = max(plays, ?2), skips = max(skips, ?4), \
+                 played_ms = CASE WHEN ?3 IS NULL THEN played_ms \
+                 ELSE max(coalesce(played_ms, ?3), ?3) END \
+                 WHERE id = ?1 AND (plays < ?2 OR skips < ?4 \
+                 OR (?3 IS NOT NULL AND (played_ms IS NULL OR played_ms < ?3)))",
+            )?;
+            for c in counts {
+                let played = c.played_ms.filter(|ms| *ms > 0).map(|ms| ms.min(now_ms));
+                changed += stmt.execute(params![c.id.0, c.plays, played, c.skips])?;
+            }
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
 }
 
 impl LibraryService {
+    /// Listens of an exchange file, merged (`Index::merge_counts`).
+    pub fn merge_counts(&self, counts: &[Counts]) -> Result<usize, LibraryError> {
+        Ok(self.index().merge_counts(counts, store::now_ms())?)
+    }
+
     /// What the player heard at `at_ms`, written; the track's listens after,
     /// for the list, when they changed.
     pub fn hear(&self, heard: Heard, at_ms: i64) -> Result<Option<Counts>, LibraryError> {
@@ -264,6 +294,64 @@ mod tests {
         assert_eq!((counts.plays, counts.played_ms, counts.skips), (0, None, 1));
         assert_eq!(index.record_skip(ids[0]).unwrap().unwrap().skips, 2);
         assert!(history(&index).is_empty());
+    }
+
+    #[test]
+    fn the_counts_of_a_file_add_only_what_is_larger() {
+        let (mut index, ids) = index_with(&[Some("Un"), Some("Deux"), Some("Trois")]);
+        index.record_play(ids[0], NOW).unwrap();
+        index.record_play(ids[0], NOW).unwrap();
+        index.record_skip(ids[0]).unwrap();
+        let counts = |id, plays, played_ms, skips| Counts {
+            id,
+            plays,
+            played_ms,
+            skips,
+        };
+        let changed = index
+            .merge_counts(
+                &[
+                    // Fewer plays, an older last play, more skips.
+                    counts(ids[0], 1, Some(NOW - 5), 4),
+                    // Never played here; its last play is set to now at most.
+                    counts(ids[1], 3, Some(NOW + 60_000), 0),
+                    // Nothing larger: left as it is.
+                    counts(ids[2], 0, None, 0),
+                    counts(TrackId(999), 5, Some(NOW), 0),
+                ],
+                NOW,
+            )
+            .unwrap();
+        assert_eq!(changed, 2);
+        assert_eq!(
+            index.counts(ids[0]).unwrap(),
+            Some(counts(ids[0], 2, Some(NOW), 4))
+        );
+        assert_eq!(
+            index.counts(ids[1]).unwrap(),
+            Some(counts(ids[1], 3, Some(NOW), 0))
+        );
+        assert_eq!(
+            index.counts(ids[2]).unwrap(),
+            Some(counts(ids[2], 0, None, 0))
+        );
+        // A later play wins; a last play of 0 is none. Twice: nothing more.
+        let later = [
+            counts(ids[0], 0, Some(NOW + 1), 0),
+            counts(ids[2], 1, Some(0), 0),
+        ];
+        assert_eq!(index.merge_counts(&later, NOW + 10).unwrap(), 2);
+        assert_eq!(
+            index.counts(ids[0]).unwrap().unwrap().played_ms,
+            Some(NOW + 1)
+        );
+        assert_eq!(
+            index.counts(ids[2]).unwrap(),
+            Some(counts(ids[2], 1, None, 0))
+        );
+        assert_eq!(index.merge_counts(&later, NOW + 10).unwrap(), 0);
+        // The history is the player's own: an import adds nothing to it.
+        assert_eq!(history(&index).len(), 2);
     }
 
     #[test]

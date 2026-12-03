@@ -5,9 +5,11 @@
 //! They go out and come back in a file each track is described in by its
 //! title, artist and album, as Ongaku's backup describes its favourites;
 //! the interface finds the tracks again (src/lib/marks.ts). Ongaku's own
-//! backup is read too, for its favourites: its archive or its JSON
-//! (ongaku.rs).
+//! backup is read too, for its favourites and its play counts: its archive
+//! or its JSON (ongaku.rs). The listens (KAN-48) travel the same way: how
+//! many times each track was played and skipped, and when it last played.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use rusqlite::{OptionalExtension, params};
@@ -38,6 +40,12 @@ pub struct Mark {
     pub album: String,
     pub favorite: bool,
     pub rating: u8,
+    /// Times played, named as Ongaku's play counts name it (KAN-48).
+    pub count: u32,
+    /// When it was last played, in ms since 1970; 0 if never.
+    pub last: i64,
+    /// Times « Suivant » was pressed before it counted (Kanade only).
+    pub skips: u32,
 }
 
 impl Mark {
@@ -50,6 +58,9 @@ impl Mark {
             album: bounded(self.album),
             favorite: self.favorite,
             rating: self.rating.min(MAX_RATING),
+            count: self.count,
+            last: self.last.max(0),
+            skips: self.skips,
         }
     }
 }
@@ -61,11 +72,40 @@ struct MarksFile {
     tracks: Vec<Mark>,
 }
 
-/// Ongaku's backup (PlaylistBackup.kt): only its favourites are read.
+/// Ongaku's backup (PlaylistBackup.kt): only its favourites and its play
+/// counts are read.
 #[derive(Deserialize)]
 struct OngakuBackup {
     #[serde(default)]
     favorites: Vec<Mark>,
+    #[serde(default, rename = "playCounts")]
+    play_counts: Vec<Mark>,
+}
+
+impl OngakuBackup {
+    /// One mark per track it names: a favourite that was played too is
+    /// told once, with its count.
+    fn marks(self) -> Vec<Mark> {
+        let mut marks: Vec<Mark> = Vec::new();
+        let mut at = HashMap::new();
+        let favorites = self.favorites.into_iter().map(|mark| Mark {
+            favorite: true,
+            ..mark
+        });
+        for mark in favorites.chain(self.play_counts) {
+            let key = (mark.title.clone(), mark.artist.clone(), mark.album.clone());
+            if let Some(&i) = at.get(&key) {
+                let kept: &mut Mark = &mut marks[i];
+                kept.favorite |= mark.favorite;
+                kept.count = kept.count.max(mark.count);
+                kept.last = kept.last.max(mark.last);
+            } else {
+                at.insert(key, marks.len());
+                marks.push(mark);
+            }
+        }
+        marks
+    }
 }
 
 /// The format's name, to tell a file Kanade or Ongaku wrote.
@@ -101,13 +141,7 @@ pub fn from_file(bytes: &[u8]) -> Result<Vec<Mark>, LibraryError> {
         }
         ongaku::FORMAT => serde_json::from_slice::<OngakuBackup>(bytes)
             .map_err(|_| LibraryError::NotMarksFile)?
-            .favorites
-            .into_iter()
-            .map(|mark| Mark {
-                favorite: true,
-                ..mark
-            })
-            .collect(),
+            .marks(),
         _ => return Err(LibraryError::NotMarksFile),
     };
     Ok(marks
@@ -187,12 +221,13 @@ impl Index {
         Ok(rated)
     }
 
-    /// Every track with a favourite or a rating, as the exchange file
-    /// describes it: the title shown (the file's name without a tag).
+    /// Every track with a favourite, a rating or a listen, as the exchange
+    /// file describes it: the title shown (the file's name without a tag).
     pub fn marked_tracks(&self) -> rusqlite::Result<Vec<Mark>> {
         let mut stmt = self.conn.prepare(
-            "SELECT path, title, artist, album, favorite, rating FROM tracks \
-             WHERE favorite <> 0 OR rating > 0 ORDER BY id",
+            "SELECT path, title, artist, album, favorite, rating, plays, played_ms, skips \
+             FROM tracks WHERE favorite <> 0 OR rating > 0 OR plays > 0 OR skips > 0 \
+             ORDER BY id",
         )?;
         stmt.query_map([], |r| {
             let path: String = r.get(0)?;
@@ -207,6 +242,9 @@ impl Index {
                 album: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
                 favorite: r.get(4)?,
                 rating: r.get(5)?,
+                count: r.get(6)?,
+                last: r.get::<_, Option<i64>>(7)?.unwrap_or(0),
+                skips: r.get(8)?,
             })
         })?
         .collect()
@@ -269,6 +307,9 @@ mod tests {
             index.mark_tracks(&[ids[0]], Some(false), Some(2)).unwrap(),
             1
         );
+        // Played but neither a favourite nor rated: in the file too (KAN-48).
+        index.record_play(ids[2], 5_000).unwrap();
+        index.record_skip(ids[2]).unwrap();
         let marked = index.marked_tracks().unwrap();
         assert_eq!(
             marked,
@@ -277,8 +318,8 @@ mod tests {
                     title: "Un".into(),
                     artist: "Artiste".into(),
                     album: "Album".into(),
-                    favorite: false,
-                    rating: 2
+                    rating: 2,
+                    ..Mark::default()
                 },
                 // No title tag: the file's name, as the list shows it.
                 Mark {
@@ -286,7 +327,17 @@ mod tests {
                     artist: "Artiste".into(),
                     album: "Album".into(),
                     favorite: true,
-                    rating: MAX_RATING
+                    rating: MAX_RATING,
+                    ..Mark::default()
+                },
+                Mark {
+                    title: "Trois".into(),
+                    artist: "Artiste".into(),
+                    album: "Album".into(),
+                    count: 1,
+                    last: 5_000,
+                    skips: 1,
+                    ..Mark::default()
                 },
             ]
         );
@@ -320,6 +371,9 @@ mod tests {
             album: String::new(),
             favorite: true,
             rating: 4,
+            count: 12,
+            last: 1_764_000_000_000,
+            skips: 3,
         }];
         let file = to_file(marks.clone());
         assert!(file.contains(r#""format": "kanade-marks""#));
@@ -370,17 +424,55 @@ mod tests {
     }
 
     #[test]
+    fn reads_ongakus_play_counts_once_per_track() {
+        let ongaku = serde_json::json!({
+            "format": "ongaku-backup",
+            "favorites": [{ "title": "Yesterday", "artist": "The Beatles", "album": "Help!" }],
+            "playCounts": [
+                { "title": "Help!", "artist": "The Beatles", "album": "Help!", "count": 4, "last": 9_000 },
+                { "title": "Yesterday", "artist": "The Beatles", "album": "Help!", "count": 7, "last": 8_000 },
+                { "title": "Yesterday", "artist": "The Beatles", "album": "Help!", "count": 2, "last": 10_000 }
+            ]
+        });
+        let marks = from_file(ongaku.to_string().as_bytes()).unwrap();
+        assert_eq!(
+            marks,
+            vec![
+                // A favourite played too: told once, the larger of each.
+                Mark {
+                    title: "Yesterday".into(),
+                    artist: "The Beatles".into(),
+                    album: "Help!".into(),
+                    favorite: true,
+                    count: 7,
+                    last: 10_000,
+                    ..Mark::default()
+                },
+                Mark {
+                    title: "Help!".into(),
+                    artist: "The Beatles".into(),
+                    album: "Help!".into(),
+                    count: 4,
+                    last: 9_000,
+                    ..Mark::default()
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn what_a_file_says_is_bounded() {
         let long = "x".repeat(MAX_TEXT_CHARS + 10);
         let file = serde_json::json!({
             "format": "kanade-marks",
             "version": 1,
-            "tracks": [{ "title": long, "rating": 200 }]
+            "tracks": [{ "title": long, "rating": 200, "last": -5 }]
         });
         let marks = from_file(file.to_string().as_bytes()).unwrap();
         assert_eq!(marks[0].title.chars().count(), MAX_TEXT_CHARS);
         assert_eq!(marks[0].rating, MAX_RATING);
         assert_eq!(marks[0].artist, "");
+        assert_eq!(marks[0].last, 0);
     }
 
     #[test]
