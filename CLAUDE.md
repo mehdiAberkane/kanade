@@ -1031,3 +1031,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
   Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant
   de relancer, sinon la fenêtre garde l'ancienne.
+  - Dessin (KAN-80) : la note de KAN-19, blanche, dans un anneau lumineux violet → bleu →
+    cyan, sur un indigo nuit. Le halo vient de flous SVG (`feGaussianBlur`), que
+    `tauri icon` rend. Après un changement, regarder la note en 32 × 32 (`32x32.png`) :
+    c'est la taille de la barre des tâches.
+  - L'icône sert aussi à la pastille de Windows quand un morceau n'a pas de pochette
+    (`media.rs`, `128x128@2x.png`).
