@@ -3,7 +3,6 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import {
   albumLine,
   ALBUM_SORTS,
-  findAlbum,
   NO_ALBUM,
   TILE_SIZES,
   type Album,
@@ -21,7 +20,6 @@ const TEXT_HEIGHT = 64;
 const OVERSCAN = 2;
 /** jsdom and a hidden window have no size: a small screen's. */
 const FALLBACK = { width: 900, height: 600 };
-const TYPE_AHEAD_MS = 1000;
 
 interface Props {
   /** In the order shown. */
@@ -47,7 +45,6 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
       albums.findIndex((a) => a.key === start.key),
     ),
   );
-  const typed = useRef({ text: "", at: 0 });
 
   const tile = view.size;
   const columns = Math.max(1, Math.floor((size.width + GAP) / (tile + GAP)));
@@ -125,14 +122,8 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
     } else if (event.key === "Enter") {
       event.preventDefault();
       onOpen(albums[current], scrollTop);
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      // Letters typed jump to the first album whose title starts with them.
-      const now = Date.now();
-      const text = (now - typed.current.at < TYPE_AHEAD_MS ? typed.current.text : "") + event.key;
-      typed.current = { text, at: now };
-      const index = findAlbum(albums, text);
-      if (index >= 0) moveFocus(index);
     }
+    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys).
   }
 
   const shown = albums.slice(firstRow * columns, lastRow * columns);

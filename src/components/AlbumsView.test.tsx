@@ -281,7 +281,7 @@ describe("Albums", () => {
     expect(app.screen.getByRole("option", { name: /^Kind of Blue/ }).style.width).toBe("300px");
   });
 
-  it("moves through the grid with the keyboard and jumps to a title as it is typed", async () => {
+  it("moves through the grid with the keyboard; letters are the player's", async () => {
     backend();
     const app = await renderApp();
     const grid = await albums(app);
@@ -301,12 +301,11 @@ describe("Albums", () => {
     expect(focused(app, grid)).toMatch(/^Zen/);
     await app.user.keyboard("{PageUp}");
     expect(focused(app, grid)).toMatch(/^Gold/);
+    // No jump to a title typed: letters drive the player (KAN-75).
     await app.user.keyboard("zo");
-    expect(focused(app, grid)).toMatch(/^Zoo/);
-    await app.user.keyboard("q");
-    expect(focused(app, grid)).toMatch(/^Zoo/);
+    expect(focused(app, grid)).toMatch(/^Gold/);
     await app.user.keyboard("{Control>}a{/Control}");
-    expect(focused(app, grid)).toMatch(/^Zoo/);
+    expect(focused(app, grid)).toMatch(/^Gold/);
   });
 
   it("opens an album: its discs, its tracks, the ones missing", async () => {

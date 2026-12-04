@@ -15,6 +15,7 @@ import { LoudnessDialog, LoudnessNotice } from "./components/LoudnessDialog";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { Mediatheque } from "./components/Mediatheque";
 import { NowSide } from "./components/NowSide";
+import { PlayerKeys } from "./components/PlayerKeys";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { StatsPage } from "./components/StatsPage";
@@ -322,6 +323,8 @@ function Frame() {
                   <NowPlaying />
                 </>
               )}
+              {/* Winamp's keys, F1 and Ctrl+J (KAN-75). */}
+              <PlayerKeys />
               {/* What was added to a playlist, said for a moment. */}
               {playlists.notice && (
                 <p className="playlist-notice" role="status">

@@ -74,6 +74,8 @@ export interface PlayerState {
   leveling: Leveling;
   /** The gain the track playing has; none until it is loaded. */
   gain: AppliedGain | null;
+  /** « Arrêt après ce morceau » (KAN-75): the next one waits at its start. */
+  stopAfter: boolean;
 }
 
 /** Which ReplayGain a track gets (audio/gain.rs: Mode). */
@@ -138,7 +140,14 @@ export function appliedText(gain: AppliedGain): string {
 /** A button of the player (commands.rs: Control). */
 export type Control =
   | { action: "toggle" | "next" | "previous" | "clear" }
+  /** « Lecture » (from the start while it plays), « Stop », and in a fade
+   * (KAN-75). */
+  | { action: "play" | "stop" | "fadeOut" }
+  /** « Arrêt après ce morceau » (KAN-75). */
+  | { action: "stopAfter"; on: boolean }
   | { action: "seek"; ms: number }
+  /** Back (below zero) or forward in the track (KAN-75). */
+  | { action: "seekBy"; ms: number }
   | { action: "jump" | "remove"; position: number }
   | { action: "move"; from: number; to: number }
   | { action: "volume"; volume: number }

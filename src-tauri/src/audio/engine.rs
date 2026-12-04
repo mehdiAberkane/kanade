@@ -21,6 +21,9 @@ pub const RESTART_AFTER: Duration = Duration::from_secs(3);
 /// Tracks that cannot be played, one after the other, before the player stops
 /// instead of going through the whole queue.
 pub const MAX_FAILURES: usize = 3;
+/// « Arrêt en fondu » (KAN-75): ticks (`super::TICK`) between the pause and
+/// the stop, the fade of the pause (`super::fade::FADE`) over by then.
+pub const FADE_TICKS: u8 = 2;
 
 /// Why a sound did not come out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -174,6 +177,8 @@ pub struct PlayerState {
     pub leveling: Leveling,
     /// The gain the track playing has; none until it is loaded.
     pub gain: Option<Applied>,
+    /// « Arrêt après ce morceau » (KAN-75): the next track waits at its start.
+    pub stop_after: bool,
 }
 
 /// A track in the sink, and the gain it plays with.
@@ -218,6 +223,11 @@ pub struct Engine<O: Output, L: Library> {
     listened: Duration,
     /// What was heard since the last look (`take_heard`).
     heard: Vec<Heard>,
+    /// « Arrêt en fondu » (KAN-75): ticks left before the track faded out
+    /// stops; none at zero.
+    fading_out: u8,
+    /// « Arrêt après ce morceau » (KAN-75).
+    stop_after: bool,
 }
 
 impl<O: Output, L: Library> Engine<O, L> {
@@ -248,6 +258,8 @@ impl<O: Output, L: Library> Engine<O, L> {
             listening: None,
             listened: Duration::ZERO,
             heard: Vec::new(),
+            fading_out: 0,
+            stop_after: false,
         };
         engine.current = engine
             .queue
@@ -271,6 +283,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             notice: self.notice.clone(),
             leveling: self.leveling,
             gain: self.loaded.first().map(|loaded| loaded.applied),
+            stop_after: self.stop_after,
         }
     }
 
@@ -346,6 +359,7 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     /// Plays on from where it is; the current track loaded if it is not.
     pub fn resume(&mut self) {
+        self.fading_out = 0;
         if self.notice == Some(Notice::OutputGone) {
             self.notice = None;
         }
@@ -389,6 +403,60 @@ impl<O: Output, L: Library> Engine<O, L> {
             self.failures = 0;
             self.go_to(Some(id));
         }
+    }
+
+    /// « Lecture » (X, KAN-75): the current track again from its start while
+    /// it plays, else it plays on.
+    pub fn play_current(&mut self) {
+        if self.playing {
+            self.seek(Duration::ZERO);
+        } else {
+            self.resume();
+        }
+    }
+
+    /// « Stop » (V, KAN-75): silent at once, the current track waiting at its
+    /// start. « Lecture » plays it again, a new playback.
+    pub fn stop(&mut self) {
+        self.stop_after = false;
+        self.halt();
+    }
+
+    /// « Arrêt en fondu » (Shift+V, KAN-75): fades out as « Pause » does,
+    /// then stops once the sound is gone (`tick`).
+    pub fn fade_out(&mut self) {
+        if self.playing {
+            self.pause();
+            self.fading_out = FADE_TICKS;
+        } else {
+            self.stop();
+        }
+    }
+
+    /// « Arrêt après ce morceau » (Ctrl+V, KAN-75): at its end, the next
+    /// track waits at its start instead of playing; none is added ahead.
+    pub fn set_stop_after(&mut self, on: bool) {
+        self.stop_after = on;
+        if on {
+            self.drop_preloaded();
+        }
+    }
+
+    /// Moves `by` in the current track, back or `forward`, never past its
+    /// last second: « Suivant » goes to the next one.
+    pub fn seek_by(&mut self, forward: bool, by: Duration) {
+        let at = self.position();
+        let to = if forward {
+            at + by
+        } else {
+            at.saturating_sub(by)
+        };
+        let end = self
+            .current
+            .as_ref()
+            .and_then(|track| track.duration_ms)
+            .map(|ms| Duration::from_millis(ms).saturating_sub(Duration::from_secs(1)));
+        self.seek(end.map_or(to, |end| to.min(end)));
     }
 
     pub fn seek(&mut self, to: Duration) {
@@ -475,6 +543,13 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// before the end of the current one, and the queue moved on when it
     /// ends. True when the track changed (or the player stopped).
     pub fn tick(&mut self) -> bool {
+        if self.fading_out > 0 {
+            self.fading_out -= 1;
+            if self.fading_out == 0 {
+                self.stop();
+                return true;
+            }
+        }
         let Some(queued) = self.sink.as_ref().map(Sink::len) else {
             return false;
         };
@@ -491,7 +566,9 @@ impl<O: Output, L: Library> Engine<O, L> {
             self.loaded.drain(..ended);
             let next = self.queue.advance(self.repeat, false, &mut self.rng);
             self.failures = 0;
-            if next.is_some() && next == self.loaded.first().map(|loaded| loaded.id) {
+            if std::mem::take(&mut self.stop_after) {
+                self.halt();
+            } else if next.is_some() && next == self.loaded.first().map(|loaded| loaded.id) {
                 self.current = next.and_then(|id| self.library.playable(id));
                 self.follow_listening(true);
             } else {
@@ -585,6 +662,9 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// that had just started (KAN-76).
     fn load_current(&mut self, at: Duration, play: bool) {
         self.unload();
+        if play {
+            self.fading_out = 0;
+        }
         self.start_at = at;
         while let Some(id) = self.queue.current() {
             match self.load(id) {
@@ -634,15 +714,21 @@ impl<O: Output, L: Library> Engine<O, L> {
             self.start_current(Duration::ZERO);
         } else {
             // The end of the queue: back to the start of its last track, paused.
-            self.unload();
-            self.end_listening();
-            self.playing = false;
-            self.start_at = Duration::ZERO;
-            self.current = self
-                .queue
-                .current()
-                .and_then(|id| self.library.playable(id));
+            self.halt();
         }
+    }
+
+    /// Silent, the queue's current track waiting at its start.
+    fn halt(&mut self) {
+        self.unload();
+        self.end_listening();
+        self.playing = false;
+        self.fading_out = 0;
+        self.start_at = Duration::ZERO;
+        self.current = self
+            .queue
+            .current()
+            .and_then(|id| self.library.playable(id));
     }
 
     /// Puts `id` in the sink, alone. Err(None) when the track cannot be
@@ -716,7 +802,7 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     /// Adds the next track to the sink, near the end of the current one.
     fn preload(&mut self) {
-        if !self.playing || self.loaded.len() != 1 {
+        if !self.playing || self.loaded.len() != 1 || self.stop_after {
             return;
         }
         let Some(next) = self.queue.upcoming(self.repeat) else {

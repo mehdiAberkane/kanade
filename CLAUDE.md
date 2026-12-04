@@ -75,7 +75,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   sinon, dont une de deux disques et une pirate avec la moitié des pistes ; les deux
   premières ont des images sur Cover Art Archive), et les fichiers ouverts depuis
   l'Explorateur : `?handed=opened` (au lancement : deux morceaux, un fichier hors des
-  bibliothèques, un Opus). Dans
+  bibliothèques, un Opus). Les raccourcis globaux, une fois activés, disent
+  Ctrl+Alt+Origine pris par un autre programme ; L (ouvrir des fichiers) joue trois
+  morceaux comme s'ils venaient de l'Explorateur. Dans
   Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
   PC et celle d'une version plus récente, refusée. Ils se
   combinent
@@ -436,6 +438,48 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`press`) ; avance et retour rapides de 10 s. Windows derrière le trait `System` :
     faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
   - Boutons de la vignette de la barre des tâches : KAN-70 (Tauri ne les fait pas).
+- Raccourcis clavier du lecteur (KAN-75, `src/lib/keys.ts`, `PlayerKeys.tsx`,
+  `KeysSettings.tsx`, `src-tauri/src/hotkeys.rs`) : ceux de Winamp, pour le lecteur
+  intégré seulement.
+  - Dans la fenêtre : un seul écouteur `keydown` sur le document (`PlayerKeys`). Il
+    laisse la touche à un champ de texte, à un curseur (ses flèches), à une liste (↑ et
+    ↓), à une fenêtre ou un menu ouverts (`windowOpen` : `aria-modal`, `role="menu"`) et
+    à ce qui l'a déjà traitée (`defaultPrevented`). Ce que fait chaque touche :
+    `keyAction`, une fonction pure. Les lettres par leur nom (`key`), le pavé par sa
+    place (`code`), quel que soit Verr. num. Une touche tenue ne rebascule rien
+    (`repeat`) ; Alt reste à l'historique.
+  - Les chiffres du haut notent (KAN-32, par `event.code`), ceux du pavé sont au
+    lecteur. La recherche par lettres des listes est retirée : les lettres sont au
+    lecteur.
+  - Avec un autre lecteur choisi (« Lire avec VLC »), seuls J, Ctrl+F, Ctrl+T et F1
+    répondent. Le choix est relu à `PLAYER_CHOSEN` (évènement de la fenêtre, dit par
+    Réglages › Lecture) et à `DATA_IMPORTED` (`useBuiltinChosen`).
+  - J et Ctrl+F : `goToSearch` dit `kanade:search` (`SEARCH_KEY`) ; la barre de
+    recherche le prend, sinon la page Musique s'ouvre, son champ pris.
+  - Moteur : `play_current` (X, du début s'il joue), `stop` (V), `fade_out` (Maj+V, et
+    la touche Stop du clavier : pause en fondu, puis stop), `stop_after` (Ctrl+V : le
+    suivant attend à son début, une fois ; dit sur la barre du lecteur, que ✕ annule),
+    `seek_by` (±5 s, ←/→).
+  - Ctrl+J : aller à un temps (`parseTime` : « 83 », « 1:23 », « 1:02:03 »). Ctrl+T ou
+    un clic sur le temps : temps restant ou durée, gardé dans le stockage du navigateur
+    (`kanade.timeShown`, `timeShown.ts`).
+  - L et pavé 0 : `files_open`, un sélecteur de fichiers audio ouvert côté Rust
+    (`Dialogs::pick_audio`, extensions de `AUDIO_EXTENSIONS`) ; les fichiers choisis
+    jouent comme ceux de l'Explorateur (`handed::opened`, KAN-74).
+  - Raccourcis globaux, ceux de Winamp 5 (Ctrl+Alt+Inser, Origine, Fin, Page préc.,
+    Page suiv., flèches, J, L) : désactivés par défaut, Réglages › Lecture.
+    - Plugin `tauri-plugin-global-shortcut`, derrière le trait `System` (`Taken` dans
+      les tests : aucun vrai raccourci pris).
+    - Une touche déjà prise par un autre programme lui est laissée, et Réglages le dit
+      (`refused`) ; chaque activation réessaie.
+    - Réglage `global_keys` dans `settings`, hors de `Settings` et de la sauvegarde des
+      données : propre à ce PC.
+    - Aucune capacité ne donne les commandes du plugin à la page (un test le vérifie) :
+      tout se fait côté Rust, sur le fil principal. Ctrl+Alt+J ramène la fenêtre
+      devant (`window::to_front`) et dit `hotkey-search` ; Ctrl+Alt+L ouvre le
+      sélecteur sur un autre fil.
+  - La liste des touches (`SHORTCUTS`, `GLOBAL_SHORTCUTS`) est montrée par F1 et dans
+    Réglages › Lecture : une touche de plus s'ajoute à `keyAction` et à `SHORTCUTS`.
 - Fichiers remis par Windows (KAN-74, `src-tauri/src/handed.rs`, `library/handed.rs`,
   `library/passing.rs`, `src/lib/handed.ts`, `DropZone.tsx`) :
   - Ouverts depuis l'Explorateur (double clic, « Ouvrir avec ») : les arguments de la
@@ -487,8 +531,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `tracks` : ils suivent le morceau renommé ou déplacé ;
   - la liste les montre tout de suite (`mark` de `useTracks`, donné aux listes par
     `MarksContext`), puis les envoie à `tracks_mark` ; un refus relit la liste ;
-  - touches 0 à 5 : la sélection, sinon le morceau qui a le focus. Les lettres sautent
-    toujours au titre. Le favori : le cœur ou le menu du morceau ;
+  - touches 0 à 5 du haut du clavier : la sélection, sinon le morceau qui a le focus.
+    Les lettres et le pavé sont au lecteur (KAN-75). Le favori : le cœur ou le menu du
+    morceau ;
   - échange (`marks_export`, `marks_import`, Réglages › Favoris, notes et écoutes) : un
     JSON `kanade-marks` qui décrit chaque morceau par titre, artiste et album, avec ses
     écoutes (KAN-48). La sauvegarde d'Ongaku se lit aussi (ses favoris et ses

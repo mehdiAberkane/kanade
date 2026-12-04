@@ -349,6 +349,15 @@ impl LibraryService {
         Ok(self.index().save_player_choice(choice)?)
     }
 
+    /// Whether the player takes its keys anywhere in Windows (KAN-75).
+    pub fn global_keys(&self) -> Result<bool, LibraryError> {
+        Ok(self.index().global_keys()?)
+    }
+
+    pub fn save_global_keys(&self, on: bool) -> Result<(), LibraryError> {
+        Ok(self.index().save_global_keys(on)?)
+    }
+
     pub fn library(&self, id: LibraryId) -> Result<Library, LibraryError> {
         self.index().library(id)?.ok_or(LibraryError::NotFound)
     }

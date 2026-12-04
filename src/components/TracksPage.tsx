@@ -161,7 +161,6 @@ export function TracksPage() {
         view={view}
         onView={update}
         context={context}
-        ignoreArticles={ignoreArticles}
         offline={offline}
         label={label}
       />

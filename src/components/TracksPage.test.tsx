@@ -548,7 +548,7 @@ describe("Selection", () => {
     expect(selected()).toHaveLength(3);
   });
 
-  it("moves and selects with the keyboard, and jumps to a typed title", async () => {
+  it("moves and selects with the keyboard; letters are the player's", async () => {
     backend();
     const app = await renderApp();
     const table = await grid(app);
@@ -577,21 +577,15 @@ describe("Selection", () => {
     expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(1);
     await app.user.keyboard("{Control>} {/Control}");
     expect(app.screen.queryAllByRole("row", { selected: true })).toHaveLength(0);
-    // Letters typed together: « ete » finds « Été indien »; then later « y ».
+    // No jump to a title typed: letters drive the player (KAN-75).
     await app.user.keyboard("ete");
-    expect(focused()).toBe("Été indien");
-    await app.user.keyboard("q");
-    expect(focused()).toBe("Été indien");
-    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5000);
-    await app.user.keyboard("y");
-    expect(focused()).toBe("Yesterday");
-    vi.restoreAllMocks();
+    expect(focused()).toBe("Piste 2");
     // Other keys do nothing; nor do keys on a header button.
-    await app.user.keyboard("{Enter}{Alt>}x{/Alt}");
-    expect(focused()).toBe("Yesterday");
+    await app.user.keyboard("{Alt>}x{/Alt}");
+    expect(focused()).toBe("Piste 2");
     app.screen.getByRole("button", { name: "Titre" }).focus();
     await app.user.keyboard("{ArrowDown}");
-    expect(focused()).toBe("Yesterday");
+    expect(focused()).toBe("Piste 2");
   });
 
   it("follows the window's height, scrolls to the focused row, keeps the first row on screen", async () => {

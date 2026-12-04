@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { DATA_IMPORTED } from "../lib/backup";
 import { errorText } from "../lib/libraries";
 import { BUILTIN, playerIcon, type Player, type Players } from "../lib/player";
+import { PLAYER_CHOSEN } from "../lib/usePlayer";
 
 /** The icon Windows shows for a player, once it came; nothing otherwise. */
 function PlayerIcon({ id }: { id: string }) {
@@ -53,9 +54,15 @@ export function PlayerSettings() {
     }
   }
 
+  /** A player chosen: shown, and the keys told (KAN-75). */
+  const chosenNow = (next: Players) => {
+    setPlayers(next);
+    window.dispatchEvent(new Event(PLAYER_CHOSEN));
+  };
+
   const choose = (id: string | null) =>
     void run(async () => {
-      setPlayers(await invoke<Players>("player_set", { id }));
+      chosenNow(await invoke<Players>("player_set", { id }));
       return null;
     });
 
@@ -144,7 +151,7 @@ export function PlayerSettings() {
           onClick={() =>
             void run(async () => {
               const picked = await invoke<Players | null>("player_pick");
-              if (picked) setPlayers(picked);
+              if (picked) chosenNow(picked);
               return null;
             })
           }

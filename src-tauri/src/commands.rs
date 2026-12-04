@@ -24,6 +24,7 @@ use crate::audio::{
 };
 use crate::background;
 use crate::handed;
+use crate::hotkeys::{GlobalKeys, Hotkey};
 use crate::library::album_covers::{self, AlbumPictures};
 use crate::library::backup::{self, Backup, Preview, Saved, Sections};
 use crate::library::cover_changes::{CoverChange, ExtractReport};
@@ -426,6 +427,8 @@ trait Dialogs {
     /// A M3U playlist to save (`save`), or a file to import playlists
     /// from: a M3U playlist, or Ongaku's backup (KAN-31).
     fn playlist_file(&self, title: &str, save: Option<&str>) -> Option<PathBuf>;
+    /// Audio files, to play at once (KAN-75); none when closed.
+    fn pick_audio(&self, title: &str) -> Vec<PathBuf>;
 }
 
 /// The dialogs of Windows, over the window.
@@ -489,6 +492,22 @@ impl<R: Runtime> Dialogs for WindowDialogs<R> {
     #[cfg(feature = "e2e")]
     fn pick_image(&self, _: &str) -> Option<PathBuf> {
         None
+    }
+
+    #[cfg(not(feature = "e2e"))]
+    fn pick_audio(&self, title: &str) -> Vec<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(title)
+            .add_filter("Musique", crate::library::track::AUDIO_EXTENSIONS)
+            .set_parent(&self.0)
+            .pick_files()
+            .unwrap_or_default()
+    }
+
+    /// The end-to-end test build opens no dialog: nothing chosen.
+    #[cfg(feature = "e2e")]
+    fn pick_audio(&self, _: &str) -> Vec<PathBuf> {
+        Vec::new()
     }
 
     fn save_text(&self, title: &str, file_name: &str) -> Option<PathBuf> {
@@ -748,8 +767,21 @@ pub enum Control {
     Toggle,
     Next,
     Previous,
+    /// « Lecture » (X, KAN-75): from the start while it plays.
+    Play,
+    /// « Stop » (V), and in a fade (Shift+V, KAN-75).
+    Stop,
+    FadeOut,
+    /// « Arrêt après ce morceau » (Ctrl+V, KAN-75).
+    StopAfter {
+        on: bool,
+    },
     Seek {
         ms: u64,
+    },
+    /// Back (below zero) or forward in the track (← and →, KAN-75).
+    SeekBy {
+        ms: i64,
     },
     Jump {
         position: usize,
@@ -785,7 +817,14 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::Toggle => engine.toggle(),
         Control::Next => engine.next(),
         Control::Previous => engine.previous(),
+        Control::Play => engine.play_current(),
+        Control::Stop => engine.stop(),
+        Control::FadeOut => engine.fade_out(),
+        Control::StopAfter { on } => engine.set_stop_after(on),
         Control::Seek { ms } => engine.seek(std::time::Duration::from_millis(ms)),
+        Control::SeekBy { ms } => {
+            engine.seek_by(ms > 0, std::time::Duration::from_millis(ms.unsigned_abs()));
+        }
         Control::Jump { position } => engine.jump(position),
         Control::Remove { position } => engine.remove(position),
         Control::Move { from, to } => engine.move_track(from, to),
@@ -1395,6 +1434,62 @@ pub fn audio_coming(
 ) -> Result<Vec<Playable>, LibraryError> {
     let ids = audio.get()?.read(|engine| engine.coming(count));
     libraries.get()?.queue_entries(&ids)
+}
+
+/// « Ouvrir des fichiers » (L, KAN-75): audio files chosen in Windows'
+/// picker, played at once as files opened from the Explorer (KAN-74), the
+/// window told by `files-opened`. False when the picker is closed.
+#[tauri::command(async)]
+pub fn files_open<R: Runtime>(window: WebviewWindow<R>) -> bool {
+    open_files(window.app_handle(), &WindowDialogs(window.clone()))
+}
+
+/// Ctrl+Alt+L (KAN-75): the window to the front, and the picker over it.
+pub fn open_files_from_key<R: Runtime>(app: &AppHandle<R>) {
+    crate::window::to_front(app);
+    if let Some(window) = app.get_webview_window("main") {
+        open_files(app, &WindowDialogs(window));
+    }
+}
+
+fn open_files<R: Runtime>(app: &AppHandle<R>, dialogs: &impl Dialogs) -> bool {
+    let files = dialogs.pick_audio("Ouvrir des fichiers");
+    let chosen = !files.is_empty();
+    handed::opened(app, files);
+    chosen
+}
+
+/// The global hotkeys (KAN-75): on or off, and those another program holds.
+#[derive(Debug, Serialize)]
+pub struct HotkeysState {
+    pub on: bool,
+    pub refused: Vec<Hotkey>,
+}
+
+#[tauri::command(async)]
+pub fn hotkeys_get(
+    libraries: State<'_, Libraries>,
+    keys: State<'_, GlobalKeys>,
+) -> Result<HotkeysState, LibraryError> {
+    Ok(HotkeysState {
+        on: libraries.get()?.global_keys()?,
+        refused: keys.refused(),
+    })
+}
+
+/// Turns the global hotkeys on or off (Réglages › Lecture): kept, then
+/// taken from Windows or given back.
+#[tauri::command(async)]
+pub fn hotkeys_set(
+    on: bool,
+    libraries: State<'_, Libraries>,
+    keys: State<'_, GlobalKeys>,
+) -> Result<HotkeysState, LibraryError> {
+    libraries.get()?.save_global_keys(on)?;
+    Ok(HotkeysState {
+        on,
+        refused: keys.set(on),
+    })
 }
 
 /// The statistics' summary as text, saved where the user chooses; false
@@ -2457,6 +2552,9 @@ pub(crate) mod tests {
         fn playlist_file(&self, _: &str, _: Option<&str>) -> Option<PathBuf> {
             self.0.clone()
         }
+        fn pick_audio(&self, _: &str) -> Vec<PathBuf> {
+            self.0.clone().into_iter().collect()
+        }
     }
 
     /// The favourites and ratings go out to a file and come back from it
@@ -3312,6 +3410,93 @@ pub(crate) mod tests {
         (libraries, audio, tracks)
     }
 
+    /// KAN-75: files chosen in the picker play at once, as files opened
+    /// from the Explorer; the global hotkeys follow their setting, and those
+    /// another program holds are said.
+    #[test]
+    fn files_chosen_play_and_the_global_keys_follow_their_setting() {
+        use crate::hotkeys::tests::Taken;
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                hotkeys_get,
+                hotkeys_set,
+                handed::handed_unseen
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (libraries, audio, tracks) = with_player(dir.path(), Quiet);
+        app.manage(libraries);
+        app.manage(audio);
+        app.manage(handed::Handed::default());
+        app.manage(GlobalKeys::new(Taken::elsewhere(&[Hotkey::Search])));
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let (told, heard) = std::sync::mpsc::channel();
+        app.listen_any(handed::FILES_OPENED, move |event| {
+            let _ = told.send(event.payload().to_owned());
+        });
+
+        // The window, open, asked for the files of the launch: none.
+        assert_eq!(
+            invoke(&webview, "handed_unseen", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+        // The picker closed: nothing played.
+        assert!(!open_files(app.handle(), &Answer(None)));
+        let queue = || {
+            app.state::<Audio>()
+                .get()
+                .unwrap()
+                .read(|engine| engine.queue().to_vec())
+        };
+        assert_eq!(queue(), []);
+        let (id, _) = tracks.iter().find(|(_, f)| f == "FLAC").unwrap();
+        let file = app
+            .state::<Libraries>()
+            .get()
+            .unwrap()
+            .track_paths(&[*id])
+            .unwrap();
+        assert!(open_files(
+            app.handle(),
+            &Answer(Some(PathBuf::from(&file[0])))
+        ));
+        assert_eq!(queue(), [*id]);
+        let opened: serde_json::Value = serde_json::from_str(
+            &heard
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            (&opened["played"], &opened["added"]),
+            (&1.into(), &false.into())
+        );
+
+        let state = |cmd, args| invoke(&webview, cmd, args).unwrap();
+        assert_eq!(
+            state("hotkeys_get", serde_json::json!({})),
+            serde_json::json!({ "on": false, "refused": [] })
+        );
+        assert_eq!(
+            state("hotkeys_set", serde_json::json!({ "on": true })),
+            serde_json::json!({ "on": true, "refused": ["search"] })
+        );
+        assert_eq!(
+            state("hotkeys_get", serde_json::json!({})),
+            serde_json::json!({ "on": true, "refused": ["search"] })
+        );
+        assert_eq!(
+            state("hotkeys_set", serde_json::json!({ "on": false })),
+            serde_json::json!({ "on": false, "refused": [] })
+        );
+        assert_eq!(state("hotkeys_get", serde_json::json!({}))["on"], false);
+    }
+
     /// KAN-8: tracks to the built-in player by id; the formats it does not
     /// read left out, or given to Windows' own player when there are only
     /// those; files kept online only asked about first.
@@ -3611,6 +3796,34 @@ pub(crate) mod tests {
             control(serde_json::json!({ "action": "shuffle", "shuffle": true }))["shuffle"],
             true
         );
+        // KAN-75: « Lecture », « Arrêt après ce morceau », the stops, ± 5 s.
+        assert_eq!(
+            control(serde_json::json!({ "action": "play" }))["playing"],
+            true
+        );
+        assert_eq!(
+            control(serde_json::json!({ "action": "stopAfter", "on": true }))["stopAfter"],
+            true
+        );
+        let stopped = control(serde_json::json!({ "action": "stop" }));
+        assert_eq!(
+            serde_json::json!([
+                stopped["playing"],
+                stopped["stopAfter"],
+                stopped["positionMs"]
+            ]),
+            serde_json::json!([false, false, 0])
+        );
+        assert_eq!(
+            control(serde_json::json!({ "action": "fadeOut" }))["playing"],
+            false
+        );
+        for ms in [-5000, 5000] {
+            let moved = control(serde_json::json!({ "action": "seekBy", "ms": ms }));
+            assert!(moved["positionMs"].is_u64());
+        }
+        // Played again: the track loaded, with its gain.
+        control(serde_json::json!({ "action": "play" }));
         // KAN-63: evened out by default; the fixtures have no ReplayGain.
         let state = invoke(&webview, "audio_state", serde_json::json!({})).unwrap();
         assert_eq!(

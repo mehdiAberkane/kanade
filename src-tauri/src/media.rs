@@ -155,11 +155,8 @@ pub fn press<O: Output, L: Library>(engine: &mut Engine<O, L>, event: &MediaCont
         MediaControlEvent::Toggle => engine.toggle(),
         MediaControlEvent::Next => engine.next(),
         MediaControlEvent::Previous => engine.previous(),
-        // « Arrêt »: paused, back to the start of the track.
-        MediaControlEvent::Stop => {
-            engine.pause();
-            engine.seek(Duration::ZERO);
-        }
+        // « Arrêt »: faded out, then back to the start of the track (KAN-75).
+        MediaControlEvent::Stop => engine.fade_out(),
         MediaControlEvent::Seek(direction) => skip(engine, *direction, SKIP_BY),
         MediaControlEvent::SeekBy(direction, by) => skip(engine, *direction, *by),
         MediaControlEvent::SetPosition(MediaPosition(to)) => engine.seek(*to),
@@ -169,20 +166,8 @@ pub fn press<O: Output, L: Library>(engine: &mut Engine<O, L>, event: &MediaCont
     }
 }
 
-/// Moves `by` in the track, never past its last second: « Suivant » goes to
-/// the next one.
 fn skip<O: Output, L: Library>(engine: &mut Engine<O, L>, direction: SeekDirection, by: Duration) {
-    let at = engine.position();
-    let to = match direction {
-        SeekDirection::Forward => at + by,
-        SeekDirection::Backward => at.saturating_sub(by),
-    };
-    let end = engine
-        .state()
-        .current
-        .and_then(|track| track.duration_ms)
-        .map(|ms| Duration::from_millis(ms).saturating_sub(Duration::from_secs(1)));
-    engine.seek(end.map_or(to, |end| to.min(end)));
+    engine.seek_by(matches!(direction, SeekDirection::Forward), by);
 }
 
 /// What the bridge's thread hears.

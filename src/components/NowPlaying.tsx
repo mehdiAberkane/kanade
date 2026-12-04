@@ -16,6 +16,7 @@ import { useCover } from "../lib/covers";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { addedText, nameTaken } from "../lib/playlists";
+import { switchTimeShown, useTimeShown } from "../lib/timeShown";
 import { useLyrics } from "../lib/useLyrics";
 import { usePlaylists } from "../lib/usePlaylists";
 import { Icon, type IconName } from "./Icon";
@@ -113,6 +114,19 @@ export function NowPlaying({
           >
             {state.repeat === "one" ? glyph("repeatOne", "🔂") : glyph("repeat", "🔁")}
           </button>
+          {state.stopAfter && (
+            // Ctrl+V (KAN-75): said, and undone here.
+            <button
+              type="button"
+              className="now-stop-after"
+              title="Ne plus s'arrêter après ce morceau (Ctrl+V)"
+              onClick={() => {
+                control({ action: "stopAfter", on: false });
+              }}
+            >
+              Arrêt après ce morceau <span aria-hidden="true">✕</span>
+            </button>
+          )}
         </div>
         <Progress state={state} control={control} />
       </div>
@@ -220,6 +234,7 @@ function NowCover({ track }: { track: Playable }) {
  */
 function Progress({ state, control }: { state: PlayerState; control: (c: Control) => void }) {
   const heard = usePosition(state);
+  const timeShown = useTimeShown();
   /** Where the user drags to, until they let go. */
   const [dragged, setDragged] = useState<number | null>(null);
   const duration = state.current?.durationMs ?? 0;
@@ -248,7 +263,20 @@ function Progress({ state, control }: { state: PlayerState; control: (c: Control
         onKeyUp={commit}
         onBlur={commit}
       />
-      <span className="now-time">-{clock(duration - at)}</span>
+      {/* The time left or the length, as in Winamp: a click or Ctrl+T (KAN-75). */}
+      <button
+        type="button"
+        className="now-time now-time-switch"
+        aria-label={
+          timeShown === "left"
+            ? `Temps restant ${clock(duration - at)}, afficher la durée`
+            : `Durée ${clock(duration)}, afficher le temps restant`
+        }
+        title="Temps restant ou durée (Ctrl+T)"
+        onClick={switchTimeShown}
+      >
+        {timeShown === "left" ? `-${clock(duration - at)}` : clock(duration)}
+      </button>
     </div>
   );
 }

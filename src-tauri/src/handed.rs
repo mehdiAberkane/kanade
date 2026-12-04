@@ -324,11 +324,7 @@ pub fn opened<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
 /// A second launch of Kanade, with its command line: its files go to this
 /// one, whose window comes to the front.
 pub fn second_launch<R: Runtime>(app: &AppHandle<R>, args: &[String], cwd: &str) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    crate::window::to_front(app);
     let paths = files_of(args, Path::new(cwd));
     let app = app.clone();
     // Off the main thread: reading the files may take a moment.

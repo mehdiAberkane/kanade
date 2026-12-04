@@ -112,7 +112,6 @@ export function FavoritesPage() {
         view={view}
         onView={update}
         context={context}
-        ignoreArticles={ignoreArticles}
         offline={offline}
         label="Favoris"
       />

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { addedText, type AddMode, type AudioOutcome } from "./audio";
+import { DATA_IMPORTED } from "./backup";
 import { errorText } from "./libraries";
 import { outcomeText, playerInUse, type Outcome, type Playback, type Players } from "./player";
 
@@ -110,4 +111,30 @@ export function usePlayer() {
       },
     },
   };
+}
+
+/** Said once another player is chosen in Réglages › Lecture: the keys follow. */
+export const PLAYER_CHOSEN = "kanade:player-chosen";
+
+/**
+ * Whether Kanade's own player is the one chosen (KAN-75): its keys do
+ * nothing with another. Kanade's own until told.
+ */
+export function useBuiltinChosen(): boolean {
+  const [players, setPlayers] = useState<Players | null>(null);
+  useEffect(() => {
+    const read = () => {
+      invoke<Players>("players_list").then(setPlayers, () => {
+        // Not read: Kanade's own, the default.
+      });
+    };
+    read();
+    window.addEventListener(PLAYER_CHOSEN, read);
+    window.addEventListener(DATA_IMPORTED, read);
+    return () => {
+      window.removeEventListener(PLAYER_CHOSEN, read);
+      window.removeEventListener(DATA_IMPORTED, read);
+    };
+  }, []);
+  return playerInUse(players).builtin;
 }

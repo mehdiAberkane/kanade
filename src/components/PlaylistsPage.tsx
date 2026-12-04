@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { cardState, count, formatNumber, messageOf, type Settings } from "../lib/libraries";
+import { useMemo, useState } from "react";
+import { cardState, count, formatNumber, messageOf } from "../lib/libraries";
 import { useNavigation, type ChosenList, type Place } from "../lib/navigation";
 import {
   createdId,
@@ -67,7 +66,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const actions = useTrackActions(refresh);
   const { view, update } = useTrackView();
   const context = useLibraryContext(libraries);
-  const [ignoreArticles, setIgnoreArticles] = useState(true);
   const { place, go } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const chosen = place.list;
@@ -87,17 +85,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     setExporting(false);
     setSaid(null);
   }
-
-  useEffect(() => {
-    invoke<Settings>("settings_get").then(
-      (settings) => {
-        setIgnoreArticles(settings.ignoreArticles);
-      },
-      () => {
-        // Not read: articles ignored, the default.
-      },
-    );
-  }, []);
 
   const all = api.playlists;
   const tree = useMemo(() => (all ? playlistTree(all) : null), [all]);
@@ -273,7 +260,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             view={view}
             onView={update}
             context={context}
-            ignoreArticles={ignoreArticles}
             offline={offline}
             label={`Liste ${playlist.name}`}
             ordered={{

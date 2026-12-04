@@ -15,7 +15,7 @@
 
 use tauri::plugin::TauriPlugin;
 use tauri::window::{Effect, EffectsBuilder};
-use tauri::{LogicalSize, Monitor, PhysicalPosition, Runtime, WebviewWindow};
+use tauri::{AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, Runtime, WebviewWindow};
 use tauri_plugin_window_state::{Builder, StateFlags};
 
 use crate::player::registry::{Registry, Root, WindowsRegistry};
@@ -138,6 +138,17 @@ pub fn keep_in_view<R: Runtime>(window: &WebviewWindow<R>) {
         let _ = window.set_size(LogicalSize::new(FIRST_SIZE.0, FIRST_SIZE.1));
     }
     let _ = window.center();
+}
+
+/// Brings the main window to the front, out of the taskbar if it was
+/// minimized: a file opened from the Explorer (KAN-74), Ctrl+Alt+J and
+/// Ctrl+Alt+L (KAN-75).
+pub fn to_front<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 /// Where Windows keeps its build number.
@@ -279,7 +290,8 @@ mod tests {
     }
 
     /// The window's place is read and written by the Rust side alone: no
-    /// page may move the window through the plugin's commands.
+    /// page may move the window through the plugin's commands. Nor take
+    /// keys from every program (KAN-75, hotkeys.rs).
     #[test]
     fn no_page_is_granted_the_window_state_commands() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
@@ -288,6 +300,7 @@ mod tests {
             let path = entry.unwrap().path();
             let text = std::fs::read_to_string(&path).unwrap();
             assert!(!text.contains("window-state"), "{}", path.display());
+            assert!(!text.contains("global-shortcut"), "{}", path.display());
             read += 1;
         }
         assert!(read > 0);

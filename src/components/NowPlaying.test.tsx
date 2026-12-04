@@ -179,6 +179,7 @@ describe("Built-in player", () => {
       notice: { kind: "stopped" },
       leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
       gain: null,
+      stopAfter: false,
     };
     const { calls } = backend({
       audio_state: () => state,
@@ -256,6 +257,7 @@ describe("Built-in player", () => {
         notice: null,
         leveling: { mode: "off", preampDb: 0, fallbackDb: -6 },
         gain: null,
+        stopAfter: false,
       }),
       audio_queue: refuse({ code: "database", message: "fermée" }),
     });

@@ -8,7 +8,6 @@ import {
   COLUMNS,
   completeView,
   defaultView,
-  findByTitle,
   formatDate,
   formatDuration,
   formatSize,
@@ -456,16 +455,6 @@ describe("columns", () => {
       column: "year",
       descending: true,
     });
-  });
-});
-
-describe("type to jump", () => {
-  it("finds the first title starting with what was typed", () => {
-    const list = [track({ title: "Abba" }), track({ title: "The Écho" }), track({ title: "Été" })];
-    expect(findByTitle(list, "ec", true)).toBe(1);
-    expect(findByTitle(list, "ec", false)).toBe(-1);
-    expect(findByTitle(list, "ÉT", true)).toBe(2);
-    expect(findByTitle(list, "x", true)).toBe(-1);
   });
 });
 

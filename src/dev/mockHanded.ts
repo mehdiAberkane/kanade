@@ -4,7 +4,8 @@
 // an Opus the built-in player does not read. `?handed=opened`: such files
 // opened from the Explorer at launch.
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import type { HandedTracks, Opened, Played } from "../lib/handed";
+import { emit } from "@tauri-apps/api/event";
+import { HANDED_EVENTS, type HandedTracks, type Opened, type Played } from "../lib/handed";
 import type { DropReport, Library, LibraryError } from "../lib/libraries";
 import type { Outcome } from "../lib/player";
 import type { TrackRow } from "../lib/tracks";
@@ -37,6 +38,8 @@ interface Needs {
 export function createMockHanded(needs: Needs) {
   let launching = needs.openedAtLaunch;
   let unseen: Opened | null = null;
+  /** The batch of the next files chosen in the picker (KAN-75). */
+  let picked = 100;
 
   /** The tracks of the library in batch `batch`: two, a little further each time. */
   function ofLibrary(batch: number): TrackRow[] {
@@ -126,6 +129,14 @@ export function createMockHanded(needs: Needs) {
             fellBack: false,
           };
           return outcome;
+        }
+        case "files_open": {
+          // The picker gives the files of a batch, played at once and told
+          // as files opened from the Explorer.
+          picked += 1;
+          const opened: Opened = { batch: picked, ...play(picked) };
+          void emit(HANDED_EVENTS.opened, opened);
+          return true;
         }
         case "handed_unseen": {
           const opened = unseen;

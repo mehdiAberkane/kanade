@@ -4586,3 +4586,95 @@ fieldset.settings-section legend + * {
 .app-library .now-play {
   justify-content: center;
 }
+
+/* --- The player's keys (KAN-75) ------------------------------------------ */
+
+/* The time left or the length: a button, drawn as the time beside it. */
+.now-time-switch {
+  border: none;
+  border-radius: 4px;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.now-time-switch:hover {
+  color: var(--text);
+}
+
+.now-time-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* « Arrêt après ce morceau » (Ctrl+V), beside the buttons, undone by a click. */
+.now-stop-after {
+  margin-left: 0.25rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.05rem 0.55rem;
+  background: none;
+  color: var(--text);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.now-stop-after:hover {
+  background: var(--bg);
+}
+
+.now-stop-after:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.shortcut-table {
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.shortcut-table th,
+.shortcut-table td {
+  padding: 0.2rem 0.75rem 0.2rem 0;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.shortcut-table th {
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.shortcut-table kbd {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05rem 0.35rem;
+  background: var(--bg);
+  font-family: inherit;
+  font-size: 0.85em;
+}
+
+.shortcuts-window {
+  width: min(36rem, 100%);
+}
+
+.shortcuts-scroll {
+  overflow-y: auto;
+}
+
+.time-window {
+  width: min(22rem, 100%);
+}
+
+.time-field {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.time-field input {
+  width: 7rem;
+}

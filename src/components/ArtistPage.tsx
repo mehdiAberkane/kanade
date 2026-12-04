@@ -163,7 +163,6 @@ export function ArtistPage({
           view={view}
           onView={onView}
           context={context}
-          ignoreArticles={ignoreArticles}
           offline={offline}
           label={`Morceaux de ${artist.name}`}
         />

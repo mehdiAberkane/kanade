@@ -287,7 +287,7 @@ describe("Artists", () => {
     expect(app.screen.getByRole("article", { name: "Abba" })).toBeTruthy();
   });
 
-  it("moves through the list with the keyboard and jumps to a name as it is typed", async () => {
+  it("moves through the list with the keyboard; letters are the player's", async () => {
     backend();
     const app = await renderApp();
     const list = await artists(app);
@@ -300,12 +300,11 @@ describe("Artists", () => {
     expect(focused(app, list)).toMatch(/^Artistes divers/);
     await app.user.keyboard("{PageUp}");
     expect(focused(app, list)).toMatch(/^Abba/);
+    // No jump to a name typed: letters drive the player (KAN-75).
     await app.user.keyboard("mi");
-    expect(focused(app, list)).toMatch(/^Miles Davis/);
-    await app.user.keyboard("q");
-    expect(focused(app, list)).toMatch(/^Miles Davis/);
+    expect(focused(app, list)).toMatch(/^Abba/);
     await app.user.keyboard("{Control>}a{/Control}");
-    expect(focused(app, list)).toMatch(/^Miles Davis/);
+    expect(focused(app, list)).toMatch(/^Abba/);
     // A click between the rows opens nothing.
     await app.user.click(list);
     expect(app.screen.queryByRole("article")).toBeNull();

@@ -57,7 +57,6 @@ function table(tracks: Track[], view: TrackView = defaultView()) {
       view={view}
       onView={() => undefined}
       context={context}
-      ignoreArticles
       offline={new Set()}
       label="Musique"
     />

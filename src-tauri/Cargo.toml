@@ -103,6 +103,11 @@ souvlaki = { version = "0.9.3", default-features = false }
 # Windows it brings windows-sys (its unsafe code stays in the crate); zbus
 # is for Linux only. 2.5.5 asks Tauri 2.12, as here.
 tauri-plugin-single-instance = "2.5.5"
+# Winamp's global hotkeys (KAN-75, hotkeys.rs), taken from Windows only once
+# the user turns them on. MIT or Apache-2.0; on Windows it brings
+# global-hotkey (its unsafe code stays in the crate), keyboard-types 0.7 and
+# windows-sys 0.59 beside the versions already here (chosen on 04/12/2026).
+tauri-plugin-global-shortcut = "2.4.1"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
