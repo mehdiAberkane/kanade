@@ -13,14 +13,16 @@ import {
   type PlayerState,
 } from "../lib/audio";
 import { useCover } from "../lib/covers";
-import { useLibraryLayout } from "../lib/useAppearance";
+import { useAppearance, useLibraryLayout } from "../lib/useAppearance";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { addedText, nameTaken } from "../lib/playlists";
 import { switchTimeShown, useTimeShown } from "../lib/timeShown";
 import { useLyrics } from "../lib/useLyrics";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import { usePlaylists } from "../lib/usePlaylists";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
+import { Waves } from "./Waves";
 
 /**
  * The built-in player's bar, at the bottom of every page (KAN-8): the track
@@ -39,12 +41,17 @@ export function NowPlaying({
   // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
   const icons = useLibraryLayout();
   const glyph = (name: IconName, text: string) => (icons ? <Icon name={name} size={18} /> : text);
+  // The sound's waves behind it (KAN-79), unless animations are fewer.
+  const { appearance } = useAppearance();
+  const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const waves = appearance.waves && !appearance.reduceMotion && !fewer;
   if (!state || (state.current === null && state.queueLength === 0)) return null;
   const { current } = state;
 
   return (
     // Files dropped on it play at once (KAN-74, DropZone).
     <section className="now-playing" aria-label="Lecteur" data-drop="play">
+      {waves && <Waves />}
       <div className="now-track">
         {current && <NowCover track={current} />}
         <div className="now-titles">

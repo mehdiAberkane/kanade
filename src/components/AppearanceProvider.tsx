@@ -31,6 +31,7 @@ import { ImageError, imageToBackground } from "../lib/image";
 import { errorText } from "../lib/libraries";
 import { useTauriEvents } from "../lib/useLibraries";
 import { AppearanceContext, type AppearanceState } from "../lib/useAppearance";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import { setPageZoom, setWindowTheme } from "../lib/window";
 
 /** A slider or a colour being dragged is kept once it rests. */
@@ -39,26 +40,6 @@ const SAVE_DELAY_MS = 300;
 const ZOOM_SHOWN_MS = 1200;
 /** Wheel distance for one zoom level: a notch of a mouse wheel. */
 const WHEEL_STEP = 50;
-
-function useMediaQuery(query: string): boolean {
-  // jsdom (the component tests) has no matchMedia, despite its types.
-  const list = useMemo(
-    () => (typeof window.matchMedia === "function" ? window.matchMedia(query) : null),
-    [query],
-  );
-  const [matches, setMatches] = useState(() => list?.matches ?? false);
-  useEffect(() => {
-    if (!list) return;
-    const change = (event: MediaQueryListEvent) => {
-      setMatches(event.matches);
-    };
-    list.addEventListener("change", change);
-    return () => {
-      list.removeEventListener("change", change);
-    };
-  }, [list]);
-  return matches;
-}
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [appearance, setAppearance] = useState(cachedAppearance);

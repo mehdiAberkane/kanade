@@ -132,14 +132,11 @@ pub fn run() {
             app.manage(status);
             let covers = cache.join("cache").join("covers");
             // The built-in player, as it was left (KAN-8), and Windows' media
-            // keys and flyout (KAN-55).
+            // keys and flyout (KAN-55); the waves behind its bar (KAN-79).
+            let speakers = audio::Speakers::default();
+            app.manage(commands::SoundScope::start(app.handle(), speakers.scope()));
             app.manage(commands::Audio(libraries.0.as_ref().map(|service| {
-                commands::start_player(
-                    app.handle(),
-                    service,
-                    audio::Speakers::default(),
-                    &cache.join("cache"),
-                )
+                commands::start_player(app.handle(), service, speakers, &cache.join("cache"))
             })));
             let keys = hotkeys::GlobalKeys::new(hotkeys::Windows(app.handle().clone()));
             if let Some(service) = &libraries.0
@@ -208,6 +205,7 @@ pub fn run() {
             commands::audio_state,
             commands::audio_queue,
             commands::audio_coming,
+            commands::audio_scope,
             commands::files_open,
             commands::hotkeys_get,
             commands::hotkeys_set,

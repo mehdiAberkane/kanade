@@ -194,7 +194,7 @@ fn the_sound_is_held_once_the_output_is_lost() {
         .find(|(_, format)| *format == "WAV")
         .unwrap();
     let lost = Arc::new(AtomicBool::new(false));
-    let (mut speaker, mut held) = Speaker::new(Arc::clone(&lost));
+    let (mut speaker, mut held) = Speaker::new(Arc::clone(&lost), Arc::default());
     speaker.append(&fixture(wav), &Level::new(1.0)).unwrap();
     speaker.play();
     let (channels, rate) = (held.channels(), held.sample_rate());

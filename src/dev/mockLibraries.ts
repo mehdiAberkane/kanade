@@ -278,6 +278,8 @@ export interface MockLibraryOptions {
   online?: OnlineScenario;
   /** Files opened from the Explorer at launch (KAN-74). */
   openedAtLaunch?: boolean;
+  /** How often the fake player's bands are told (KAN-79): never in the tests. */
+  wavesMs?: number;
 }
 
 export type MockLibraries = ReturnType<typeof createMockLibraries>;
@@ -289,6 +291,7 @@ export function createMockLibraries({
   noPlaylists = false,
   online: onlineScenario = "found",
   openedAtLaunch = false,
+  wavesMs = 0,
 }: MockLibraryOptions = {}) {
   const entries: Entry[] = scenario === "empty" ? [] : sample(Date.now());
   let nextId = entries.length + 1;
@@ -392,7 +395,7 @@ export function createMockLibraries({
     return changed;
   }
   const players = createMockPlayers(rowById);
-  const audio = createMockAudio(rowById, stepMs / 2);
+  const audio = createMockAudio(rowById, stepMs / 2, wavesMs);
   const tags = createMockTags(rowById, stepMs, {
     of: (row) => marked(row)[22],
     all: () => listed().filter((row) => row[22] > 0),

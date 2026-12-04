@@ -172,6 +172,8 @@ export function installMockBackend(): void {
     noPlaylists: playlistsEmpty(window.location.search),
     online: onlineScenario(window.location.search),
     openedAtLaunch: openedAtLaunch(window.location.search),
+    // The waves behind the player's bar (KAN-79), 30 times a second.
+    wavesMs: 33,
   });
   if (watchScenario(window.location.search)) {
     setInterval(() => {

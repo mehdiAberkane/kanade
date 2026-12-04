@@ -11,6 +11,8 @@
 //!   sound card never waits for the disk (KAN-65);
 //! - `listening`: what counts as a listen, and a skip (KAN-48);
 //! - `fade`: a pause and a play that fade, instead of a jolt (KAN-76);
+//! - `scope`: the sound's bands, for the waves behind the player's bar
+//!   (KAN-79);
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
@@ -19,6 +21,7 @@ mod fade;
 pub mod gain;
 pub mod listening;
 pub mod queue;
+pub mod scope;
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -35,6 +38,7 @@ use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
 use fade::{Fading, Switch};
+use scope::{Scope, Tap};
 
 pub use engine::{
     AudioError, Change, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip,
@@ -68,6 +72,8 @@ pub struct Speakers {
     device: Option<Opened>,
     /// For the tests of the commands: the tracks are queued, never played.
     silent: bool,
+    /// What the window sees of the sound played (KAN-79).
+    scope: Arc<Scope>,
 }
 
 /// The output opened, and what Windows said of it since.
@@ -87,6 +93,12 @@ impl Speakers {
             silent: true,
             ..Self::default()
         }
+    }
+
+    /// Where the sound played is heard for the waves behind the player's
+    /// bar (KAN-79).
+    pub fn scope(&self) -> Arc<Scope> {
+        Arc::clone(&self.scope)
     }
 }
 
@@ -158,7 +170,7 @@ impl Output for Speakers {
     fn sink(&mut self) -> Result<Speaker, AudioError> {
         if self.silent {
             // Seen as lost: a seek does not wait for an output that never plays.
-            let (speaker, _) = Speaker::new(Arc::new(AtomicBool::new(true)));
+            let (speaker, _) = Speaker::new(Arc::new(AtomicBool::new(true)), self.scope());
             return Ok(speaker);
         }
         if self
@@ -172,7 +184,7 @@ impl Output for Speakers {
             Some(opened) => opened,
             none => none.insert(open()?),
         };
-        let (speaker, held) = Speaker::new(Arc::clone(&opened.lost));
+        let (speaker, held) = Speaker::new(Arc::clone(&opened.lost), Arc::clone(&self.scope));
         opened.sink.mixer().add(held);
         Ok(speaker)
     }
@@ -192,10 +204,12 @@ impl Output for Speakers {
 /// A sink's sound on its way to the device, faded at each pause and each
 /// play (KAN-76). Once the output is lost, it gives silence and takes
 /// nothing more: no note reaches another device before the player follows
-/// it or pauses, and the position does not move.
+/// it or pauses, and the position does not move. What goes out is heard for
+/// the waves behind the player's bar (KAN-79).
 struct Held {
     sound: Fading<rodio::queue::SourcesQueueOutput>,
     lost: Arc<AtomicBool>,
+    tap: Tap,
 }
 
 impl Iterator for Held {
@@ -205,7 +219,12 @@ impl Iterator for Held {
         if self.lost.load(Ordering::Relaxed) {
             return Some(0.0);
         }
-        self.sound.next()
+        let sample = self.sound.next()?;
+        let sound = &self.sound;
+        self.tap.hear(sample, || {
+            (sound.channels().get(), sound.sample_rate().get())
+        });
+        Some(sample)
     }
 }
 
@@ -238,8 +257,8 @@ pub struct Speaker {
 
 impl Speaker {
     /// A queue of tracks, paused, and its sound for the output, `lost` with
-    /// it.
-    fn new(lost: Arc<AtomicBool>) -> (Self, Held) {
+    /// it, heard by `scope`.
+    fn new(lost: Arc<AtomicBool>, scope: Arc<Scope>) -> (Self, Held) {
         let (player, queue) = Player::new();
         // Paused until it plays: its silence is taken, and with it a seek
         // asked before.
@@ -248,6 +267,7 @@ impl Speaker {
         let held = Held {
             sound: Fading::new(queue, Arc::clone(&switch)),
             lost: Arc::clone(&lost),
+            tap: Tap::new(scope),
         };
         (
             Self {
@@ -262,7 +282,7 @@ impl Speaker {
     /// A queue not connected to any output: the tests pull its sound.
     #[cfg(test)]
     fn detached() -> (Self, Held) {
-        Self::new(Arc::new(AtomicBool::new(false)))
+        Self::new(Arc::new(AtomicBool::new(false)), Arc::default())
     }
 }
 

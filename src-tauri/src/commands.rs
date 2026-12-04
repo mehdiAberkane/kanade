@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use souvlaki::MediaControlEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, WindowEvent};
 
+use crate::audio::scope::Scope;
 use crate::audio::{
     Engine, Leveling, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
 };
@@ -274,6 +275,9 @@ const COVER_DROPPED: &str = "cover-dropped";
 const PLAYER_STATE: &str = "player-state";
 /// Where its track is, a few times a second while it plays.
 const PLAYER_POSITION: &str = "player-position";
+/// The sound's bands, 30 times a second while the window shows the waves
+/// behind the player's bar (KAN-79).
+const PLAYER_SCOPE: &str = "player-scope";
 /// The listens of a track changed (KAN-48): its plays, last play and skips.
 const TRACK_HEARD: &str = "track-heard";
 
@@ -311,6 +315,21 @@ impl Audio {
         if let Some(playback) = &self.0 {
             playback.with(|engine| media::press(engine, event));
         }
+    }
+}
+
+/// The sound played, heard for the waves behind the player's bar (KAN-79):
+/// measured only while the window shows them.
+pub struct SoundScope(Arc<Scope>);
+
+impl SoundScope {
+    /// Starts the thread that tells the window the bands of `scope`.
+    pub fn start<R: Runtime>(app: &AppHandle<R>, scope: Arc<Scope>) -> Self {
+        let told = app.clone();
+        crate::audio::scope::paint(&scope, move |bands| {
+            let _ = told.emit(PLAYER_SCOPE, bands);
+        });
+        Self(scope)
     }
 }
 
@@ -1434,6 +1453,13 @@ pub fn audio_coming(
 ) -> Result<Vec<Playable>, LibraryError> {
     let ids = audio.get()?.read(|engine| engine.coming(count));
     libraries.get()?.queue_entries(&ids)
+}
+
+/// The window shows the waves behind the player's bar (`on`), or no longer
+/// does: the sound is measured only while it does (KAN-79).
+#[tauri::command]
+pub fn audio_scope(on: bool, scope: State<'_, SoundScope>) {
+    scope.0.want(on);
 }
 
 /// « Ouvrir des fichiers » (L, KAN-75): audio files chosen in Windows'
@@ -3893,6 +3919,51 @@ pub(crate) mod tests {
             serde_json::json!({ "ids": [9999], "enqueue": false, "allowOnline": false }),
         );
         assert_eq!(unknown.unwrap_err()["code"], "track_not_found");
+    }
+
+    /// KAN-79: the waves behind the player's bar, measured once the window
+    /// looks, and told to it as their bands.
+    #[test]
+    fn the_window_hears_the_sound_bands_once_it_looks() {
+        use std::sync::mpsc;
+        use tauri::Listener;
+
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![audio_scope])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let speakers = Speakers::silent();
+        let scope = speakers.scope();
+        app.manage(SoundScope::start(app.handle(), speakers.scope()));
+        let (told, heard) = mpsc::channel();
+        app.listen_any(PLAYER_SCOPE, move |event| {
+            let _ = told.send(event.payload().to_owned());
+        });
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        invoke(&webview, "audio_scope", serde_json::json!({ "on": true })).unwrap();
+        assert!(scope.wanted());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let bands = loop {
+            // A loud low hum, as the output would give it.
+            let hum: Vec<f32> = (0..256)
+                .map(|i| if i % 64 < 32 { 0.5 } else { -0.5 })
+                .collect();
+            for _ in 0..8 {
+                scope.take(&hum, 44_100, std::time::Instant::now());
+            }
+            if let Ok(payload) = heard.recv_timeout(std::time::Duration::from_millis(50)) {
+                let bands: Vec<u8> = serde_json::from_str(&payload).unwrap();
+                if bands.iter().any(|&level| level > 0) {
+                    break bands;
+                }
+            }
+            assert!(std::time::Instant::now() < deadline, "never told");
+        };
+        assert_eq!(bands.len(), crate::audio::scope::BANDS);
+        invoke(&webview, "audio_scope", serde_json::json!({ "on": false })).unwrap();
+        assert!(!scope.wanted());
     }
 
     /// A track gone from the index shows in the queue without a title.

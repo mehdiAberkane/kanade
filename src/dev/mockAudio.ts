@@ -2,7 +2,8 @@
 // (KAN-8): a queue of the fake tracks, a position that moves on while it
 // plays, its state and position sent as the Rust side sends them. The
 // tracks of library 2 (OneDrive) are kept online only. Its listens (KAN-48)
-// go on the fake rows, told as `track-heard`.
+// go on the fake rows, told as `track-heard`. In the preview, its sound's
+// bands (KAN-79) are made up as it plays, while the window looks.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import {
@@ -19,6 +20,7 @@ import {
   type PlayerState,
   type Repeat,
 } from "../lib/audio";
+import { BANDS, SCOPE_EVENT } from "../lib/scope";
 import type { TrackRow } from "../lib/tracks";
 
 /** Commands this fake answers, or NOT_MINE. */
@@ -71,10 +73,29 @@ function mockGain(
 }
 
 /**
- * `rowById` finds a track of the fake libraries; the position moves on by
- * `TICK_MS` every `tickMs` of real time while it plays.
+ * Bands as music would give them (KAN-79), at `ms`: a beat in the low ones,
+ * the others swaying slower, 0 to 255.
  */
-export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, tickMs: number) {
+function madeUpBands(ms: number): number[] {
+  const beat = Math.max(0, Math.cos((ms / 500) * Math.PI)) ** 4;
+  return Array.from({ length: BANDS }, (_, band) => {
+    const low = 1 - band / BANDS;
+    const sway = 0.5 + 0.5 * Math.sin(ms / (300 + band * 23) + band);
+    const level = 0.2 + 0.45 * low * beat + 0.3 * sway * (0.4 + 0.6 * low);
+    return Math.round(255 * Math.min(1, level));
+  });
+}
+
+/**
+ * `rowById` finds a track of the fake libraries; the position moves on by
+ * `TICK_MS` every `tickMs` of real time while it plays. Its bands are told
+ * every `wavesMs` while it plays (KAN-79): never with 0, the tests.
+ */
+export function createMockAudio(
+  rowById: (id: unknown) => TrackRow | undefined,
+  tickMs: number,
+  wavesMs = 0,
+) {
   let queue: number[] = [];
   let at: number | null = null;
   let playing = false;
@@ -91,6 +112,9 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
   let counted = false;
   /** « Arrêt après ce morceau » (KAN-75). */
   let stopAfter = false;
+  /** The clock of the bands while the window looks (KAN-79), and the flat frame told. */
+  let waves: ReturnType<typeof setInterval> | null = null;
+  let flatTold = false;
 
   function state(): PlayerState {
     const row = at === null ? undefined : rowById(queue[at]);
@@ -166,6 +190,25 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
     } else if (!playing && timer !== null) {
       clearInterval(timer);
       timer = null;
+    }
+  }
+
+  /** The window shows the waves, or no longer does: as the Rust side, one flat frame once the sound stops. */
+  function look(on: boolean) {
+    if (on && wavesMs > 0 && waves === null) {
+      flatTold = false;
+      waves = setInterval(() => {
+        if (playing) {
+          flatTold = false;
+          void emit(SCOPE_EVENT, madeUpBands(Date.now()));
+        } else if (!flatTold) {
+          flatTold = true;
+          void emit(SCOPE_EVENT, new Array<number>(BANDS).fill(0));
+        }
+      }, wavesMs);
+    } else if (!on && waves !== null) {
+      clearInterval(waves);
+      waves = null;
     }
   }
 
@@ -329,6 +372,9 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
           // Only tracks found are queued (add): each one is there.
           return queue.slice(from, from + count).map((id) => playable(rowById(id) as TrackRow));
         }
+        case "audio_scope":
+          look((args as { on: boolean }).on);
+          return null;
         case "audio_coming": {
           // The fake plays in the queue's order, shuffled or not; repeated,
           // its start follows its end.
@@ -343,9 +389,10 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
           return NOT_MINE;
       }
     },
-    /** Stops its clock (the tests, between two). */
+    /** Stops its clocks (the tests, between two). */
     dispose() {
       run(false);
+      look(false);
     },
   };
 }

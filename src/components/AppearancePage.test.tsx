@@ -184,6 +184,21 @@ describe("the Appearance page", () => {
     expect(root().dataset.motion).toBeUndefined();
   });
 
+  it("shows the sound's waves behind the player unless turned off (KAN-79)", async () => {
+    backend();
+    const { screen, user, waitFor } = await openAppearance();
+    const waves = screen.getByRole("checkbox", {
+      name: "Ondes du son derrière la barre du lecteur",
+    });
+    expect(waves).toHaveProperty("checked", true);
+    await user.click(waves);
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ waves: false });
+    });
+    await user.click(screen.getByRole("checkbox", { name: "Réduire les animations" }));
+    expect(waves).toHaveProperty("disabled", true);
+  });
+
   it("applies a theme made in advance in one click", async () => {
     backend();
     const { screen, user } = await openAppearance();

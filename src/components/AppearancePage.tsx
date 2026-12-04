@@ -218,6 +218,19 @@ export function AppearancePage() {
         <p className="hint">
           Quand Windows demande moins d'animations ou un contraste élevé, Kanade le suit aussi.
         </p>
+        <Check
+          checked={appearance.waves}
+          disabled={appearance.reduceMotion}
+          onChange={(waves) => {
+            update({ waves });
+          }}
+        >
+          Ondes du son derrière la barre du lecteur
+        </Check>
+        <p className="hint">
+          Elles suivent la musique jouée par le lecteur intégré. Sans animations, elles ne sont pas
+          montrées.
+        </p>
       </Section>
 
       <Section title="Fond d'écran" disabled={!loaded}>
