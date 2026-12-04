@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
-import { artistLine, findArtist, type Artist } from "../lib/artists";
+import { artistLine, type Artist } from "../lib/artists";
 import { formatNumber } from "../lib/libraries";
 import { Cover } from "./AlbumGrid";
 import { useRowHeight } from "../lib/useAppearance";
@@ -9,7 +9,6 @@ import { useRowHeight } from "../lib/useAppearance";
 const OVERSCAN = 6;
 /** jsdom and a hidden window have no height: a small screen's. */
 const FALLBACK_HEIGHT = 600;
-const TYPE_AHEAD_MS = 1000;
 
 interface Props {
   /** In the order shown. */
@@ -17,7 +16,6 @@ interface Props {
   /** The track-only artists are listed too. */
   showAll: boolean;
   onShowAll: (showAll: boolean) => void;
-  ignoreArticles: boolean;
   /** Name of the list, for screen readers. */
   label: string;
   /** Where the list was left: the artist focused and the scroll. */
@@ -25,15 +23,7 @@ interface Props {
   onOpen: (artist: Artist, scrollTop: number) => void;
 }
 
-export function ArtistList({
-  artists,
-  showAll,
-  onShowAll,
-  ignoreArticles,
-  label,
-  start,
-  onOpen,
-}: Props) {
+export function ArtistList({ artists, showAll, onShowAll, label, start, onOpen }: Props) {
   const rowHeight = useRowHeight("artist");
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(start.scrollTop);
@@ -44,7 +34,6 @@ export function ArtistList({
       artists.findIndex((a) => a.key === start.key),
     ),
   );
-  const typed = useRef({ text: "", at: 0 });
   const current = Math.min(focus, artists.length - 1);
   const first = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
   const last = Math.min(artists.length, Math.ceil((scrollTop + height) / rowHeight) + OVERSCAN);
@@ -112,14 +101,8 @@ export function ArtistList({
     } else if (event.key === "Enter") {
       event.preventDefault();
       onOpen(artists[current], scrollTop);
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      // Letters typed jump to the first artist whose name starts with them.
-      const now = Date.now();
-      const text = (now - typed.current.at < TYPE_AHEAD_MS ? typed.current.text : "") + event.key;
-      typed.current = { text, at: now };
-      const index = findArtist(artists, text, ignoreArticles);
-      if (index >= 0) moveFocus(index);
     }
+    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys).
   }
 
   const count = artists.length;

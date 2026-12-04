@@ -156,14 +156,6 @@ export function sortArtists(artists: Artist[], ignoreArticles: boolean): Artist[
   );
 }
 
-/** The first artist whose name starts with what was typed, or -1. */
-export function findArtist(artists: Artist[], typed: string, ignoreArticles: boolean): number {
-  const wanted = searchable(typed);
-  return artists.findIndex((a) =>
-    searchable(ignoreArticles ? withoutArticle(a.name) : a.name).startsWith(wanted),
-  );
-}
-
 /** Their own albums (« Sans album » aside). */
 export function albumCount(artist: Artist): number {
   return artist.albums.filter((a) => !a.noAlbum).length;

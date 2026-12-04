@@ -372,12 +372,6 @@ export function sortAlbums(albums: Album[], sort: AlbumSort, ignoreArticles: boo
   );
 }
 
-/** The first album whose title starts with what was typed, or -1. */
-export function findAlbum(albums: Album[], typed: string): number {
-  const wanted = searchable(typed);
-  return albums.findIndex((a) => searchable(a.title || NO_ALBUM).startsWith(wanted));
-}
-
 /** Per disc, the track numbers missing between 1 and the highest one there. */
 export function missingTracks(album: Album): Map<number, number[]> {
   const numbers = new Map<number, Set<number>>();

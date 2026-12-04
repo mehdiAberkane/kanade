@@ -569,22 +569,12 @@ export function sortTracks(tracks: Track[], sort: SortPref | null, options: Sort
     .map((i) => tracks[i]);
 }
 
-// --- Type to jump -------------------------------------------------------
-
-/** For « taper des lettres » and the album keys: no accents, no case. */
+/** For the album and artist keys: no accents, no case. */
 export function searchable(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
-}
-
-/** The first track whose title starts with what was typed, or -1. */
-export function findByTitle(tracks: Track[], typed: string, ignoreArticles: boolean): number {
-  const wanted = searchable(typed);
-  return tracks.findIndex((t) =>
-    searchable(ignoreArticles ? withoutArticle(t.title) : t.title).startsWith(wanted),
-  );
 }
 
 // --- Selection ----------------------------------------------------------

@@ -5,7 +5,6 @@ import {
   columnById,
   COLUMN_MAX,
   COLUMN_MIN,
-  findByTitle,
   moveTo,
   NO_SELECTION,
   selectAll,
@@ -28,8 +27,6 @@ import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
 const OVERSCAN = 8;
 /** jsdom and a hidden window have no height: as many rows as a small screen. */
 const FALLBACK_HEIGHT = 600;
-/** Letters typed within this delay search together (« bea » for Beatles). */
-const TYPE_AHEAD_MS = 1000;
 const RESIZE_STEP = 16;
 /** A row pressed then moved this far is dragged (a playlist's, KAN-31). */
 const DRAG_START = 5;
@@ -45,7 +42,7 @@ function cellClass(column: { id: string; numeric: boolean }): string | undefined
 }
 
 /** Keys that rate the selected tracks (KAN-32): 0 takes the rating away. */
-const RATING_KEY = /^[0-5]$/;
+const RATING_KEY = /^Digit[0-5]$/;
 
 /**
  * The heart and the stars of a row. Clicked with the mouse, they leave the
@@ -135,7 +132,6 @@ interface Props {
   view: TrackView;
   onView: (view: TrackView) => void;
   context: Context;
-  ignoreArticles: boolean;
   /** Tracks of an offline library: greyed. */
   offline: Set<number>;
   /** Name of the list, for screen readers. */
@@ -144,16 +140,7 @@ interface Props {
   ordered?: Ordered;
 }
 
-export function TrackTable({
-  tracks,
-  view,
-  onView,
-  context,
-  ignoreArticles,
-  offline,
-  label,
-  ordered,
-}: Props) {
+export function TrackTable({ tracks, view, onView, context, offline, label, ordered }: Props) {
   // The médiathèque's rows are airier, a playlist's have their covers (KAN-66).
   const libraryLayout = useLibraryLayout();
   const covered = libraryLayout && ordered !== undefined;
@@ -170,7 +157,6 @@ export function TrackTable({
     focus: Track;
     tracks: Track[];
   } | null>(null);
-  const typed = useRef({ text: "", at: 0 });
   /** Where dragged rows would go: before the row at this index. */
   const [dropAt, setDropAt] = useState<number | null>(null);
   /** A drag just ended: the click it makes is not a selection. */
@@ -381,23 +367,19 @@ export function TrackTable({
         clickRow(selection, tracks, tracks[here].id, { ctrl: event.ctrlKey, shift: false }),
         here,
       );
-    } else if (RATING_KEY.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      // 0 to 5 rate the selection, else the track with the focus.
+    } else if (RATING_KEY.test(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      // 0 to 5 of the main keys rate the selection, else the track with
+      // the focus; those of the keypad are the player's (KAN-75). By their
+      // place: on an AZERTY keyboard, without Shift.
       event.preventDefault();
       const rated = selected.length > 0 ? selected : focusIndex >= 0 ? [tracks[focusIndex]] : [];
       if (rated.length > 0)
         mark(
           rated.map((t) => t.id),
-          { rating: Number(event.key) },
+          { rating: Number(event.code.slice(-1)) },
         );
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      // Letters typed jump to the first title that starts with them.
-      const now = Date.now();
-      const text = (now - typed.current.at < TYPE_AHEAD_MS ? typed.current.text : "") + event.key;
-      typed.current = { text, at: now };
-      const index = findByTitle(tracks, text, ignoreArticles);
-      if (index >= 0) select(moveTo(selection, tracks, index, false), index);
     }
+    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys).
   }
 
   /** Where rows dragged to `clientY` over `body` would go: before the row at this index. */

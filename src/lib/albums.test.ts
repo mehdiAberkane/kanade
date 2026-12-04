@@ -3,7 +3,6 @@ import { mockTracks } from "../dev/mockTracks";
 import {
   albumLine,
   discOfFolder,
-  findAlbum,
   groupAlbums,
   missingTracks,
   NO_ALBUM,
@@ -302,21 +301,6 @@ describe("sortAlbums", () => {
 });
 
 describe("album helpers", () => {
-  it("finds an album by the first letters of its title", () => {
-    const albums = sortAlbums(
-      groupAlbums([
-        ...numbered("1", 1, { album: "Été indien" }),
-        ...numbered("2", 1, { album: "Abbey Road" }),
-        track("3", { album: null }),
-      ]),
-      { column: "title", descending: false },
-      true,
-    );
-    expect(findAlbum(albums, "ete")).toBe(1);
-    expect(findAlbum(albums, "SANS")).toBe(2);
-    expect(findAlbum(albums, "zz")).toBe(-1);
-  });
-
   it("lists the missing track numbers of each disc", () => {
     const [album] = groupAlbums([
       track("A", { track: 1, disc: 1 }),

@@ -99,7 +99,6 @@ export function ArtistsView({
       artists={shown}
       showAll={showAll}
       onShowAll={onShowAll}
-      ignoreArticles={ignoreArticles}
       label={label}
       start={position.current}
       onOpen={onOpen}

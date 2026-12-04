@@ -5,7 +5,6 @@ import {
   albumArtists,
   albumCount,
   artistLine,
-  findArtist,
   groupArtists,
   isVarious,
   sortArtists,
@@ -227,13 +226,6 @@ describe("sortArtists", () => {
       true,
     );
     expect(sortArtists(twins, true)).toHaveLength(1);
-  });
-
-  it("finds an artist by the first letters, articles aside or not", () => {
-    const sorted = sortArtists(list, true);
-    expect(findArtist(sorted, "bea", true)).toBe(1);
-    expect(findArtist(sorted, "the", true)).toBe(-1);
-    expect(findArtist(sorted, "the", false)).toBe(1);
   });
 });
 
