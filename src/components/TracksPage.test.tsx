@@ -888,6 +888,95 @@ describe("Playing with a player (KAN-45)", () => {
   });
 });
 
+describe("« Lire » of the page (KAN-77)", () => {
+  /** Tracks of each kind: library 3 is offline, the others are not. */
+  const TRACKS = (): TrackRow[] => [
+    row({ title: "Bravo", artist: "Abba" }),
+    row({ title: "Alpha", artist: "Abba" }),
+    row({ title: "Delta", artist: "Blur", library: 3 }),
+    row({ title: "Echo", artist: "Blur", status: 2 }),
+    row({ title: "Foxtrot", artist: "Blur", status: 1 }),
+    row({ title: "Golf", artist: "Cure" }),
+  ];
+  const idOf = (tracks: TrackRow[], title: string) => tracks.find((r) => r[5] === title)?.[0] ?? -1;
+  const sent = (calls: { cmd: string; args: InvokeArgs | undefined }[], cmd: string) =>
+    calls.filter((c) => c.cmd === cmd).map((c) => c.args);
+
+  it("plays what the page shows, in its order, but the tracks that cannot play", async () => {
+    const tracks = TRACKS();
+    const { calls } = backend({ tracks });
+    const app = await renderApp();
+    await grid(app);
+    expect(titles(app)).toEqual(["Bravo", "Alpha", "Delta", "Echo", "Foxtrot", "Golf"]);
+    await app.user.click(app.screen.getByRole("button", { name: "Lire « Toute la musique »" }));
+    // Neither the offline library's, nor a file gone, nor an unreadable one.
+    expect(sent(calls, "audio_add")).toEqual([
+      {
+        ids: ["Bravo", "Alpha", "Golf"].map((t) => idOf(tracks, t)),
+        start: 0,
+        mode: "play",
+        allowOnline: false,
+      },
+    ]);
+
+    // Sorted by title: in that order.
+    await app.user.click(app.screen.getByRole("button", { name: "Titre" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Lire « Toute la musique »" }));
+    expect((sent(calls, "audio_add")[1] as { ids: number[] }).ids).toEqual(
+      ["Alpha", "Bravo", "Golf"].map((t) => idOf(tracks, t)),
+    );
+
+    // A search: what it found, from the other tabs too.
+    await app.user.type(app.screen.getByRole("searchbox", { name: /^Rechercher/ }), "golf");
+    await app.waitFor(() => {
+      expect(titles(app)).toEqual(["Golf"]);
+    });
+    await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Lire les morceaux trouvés" }));
+    expect((sent(calls, "audio_add")[2] as { ids: number[] }).ids).toEqual([idOf(tracks, "Golf")]);
+
+    // A library offline: nothing it can play.
+    const side = app.within(app.screen.getByRole("navigation", { name: "Bibliothèques suivies" }));
+    await app.user.click(side.getByRole("button", { name: /^Disque externe/ }));
+    await app.user.clear(app.screen.getByRole("searchbox", { name: /^Rechercher/ }));
+    const external = await app.screen.findByRole("button", { name: "Lire « Disque externe »" });
+    expect(external).toHaveProperty("disabled", true);
+  });
+
+  it("gives the list to the player chosen, and is not there without a track", async () => {
+    const tracks = TRACKS();
+    const { calls } = backend({
+      tracks,
+      windowsPlayer: true,
+      overrides: {
+        tracks_play: () => ({
+          launched: true,
+          player: "VLC",
+          online: 0,
+          playlist: false,
+          onlyFirst: false,
+          fellBack: false,
+        }),
+      },
+    });
+    const app = await renderApp();
+    await grid(app);
+    await app.user.click(app.screen.getByRole("button", { name: "Lire « Toute la musique »" }));
+    expect(sent(calls, "tracks_play")).toEqual([
+      {
+        ids: ["Bravo", "Alpha", "Golf"].map((t) => idOf(tracks, t)),
+        enqueue: false,
+        allowOnline: false,
+      },
+    ]);
+    // A library without a track yet: nothing to play, no button.
+    const side = app.within(app.screen.getByRole("navigation", { name: "Bibliothèques suivies" }));
+    await app.user.click(side.getByRole("button", { name: /^OneDrive/ }));
+    expect(await app.screen.findByText("Aucun morceau pour l'instant.")).toBeTruthy();
+    expect(app.screen.queryByRole("button", { name: /^Lire « / })).toBeNull();
+  });
+});
+
 describe("Track menu", () => {
   it("stays in the window: under the click high in it, above it low in it", async () => {
     backend();

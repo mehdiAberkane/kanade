@@ -15,6 +15,7 @@ import { useAddLibrary, useLibraries, useLibraryContext, useWatchNews } from "..
 import { useListSettings, useTracks, useTrackView } from "../lib/useTracks";
 import { AlbumsView } from "./AlbumsView";
 import { ArtistsView } from "./ArtistsView";
+import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
 import { ALL_MUSIC, LibraryNav } from "./SideLists";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
@@ -82,8 +83,15 @@ export function TracksPage() {
     for (const t of tracks ?? []) byLibrary.set(t.libraryId, (byLibrary.get(t.libraryId) ?? 0) + 1);
     return byLibrary;
   }, [tracks]);
-  const offline = new Set(
-    (libraries ?? []).filter((l) => cardState(l) === "offline").map((l) => l.id),
+  const offline = useMemo(
+    () => new Set((libraries ?? []).filter((l) => cardState(l) === "offline").map((l) => l.id)),
+    [libraries],
+  );
+  // « Lire » (KAN-77): what the page shows, in the list's order, but the
+  // tracks that cannot play; three of them in a row would stop the player.
+  const playable = useMemo(
+    () => shown.filter((t) => t.status === "present" && !offline.has(t.libraryId)).map((t) => t.id),
+    [shown, offline],
   );
   const state = library ? cardState(library) : null;
   const label = library?.name ?? (libraryId === null ? ALL_MUSIC : "");
@@ -209,64 +217,75 @@ export function TracksPage() {
             now={now}
           />
         )}
-        <div className="view-bar">
-          <div className="view-tabs" role="tablist" aria-label="Affichage">
-            {TABS.map((t) => (
-              <button
-                key={t}
-                id={`tab-${t}`}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                aria-controls="view-panel"
-                tabIndex={tab === t ? 0 : -1}
-                onClick={() => {
-                  setTab(t);
-                }}
-                onKeyDown={(event) => {
-                  // Left and right go from one tab to the other.
-                  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-                  if (step === undefined) return;
-                  event.preventDefault();
-                  const next = TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length];
-                  setTab(next);
-                  document.getElementById(`tab-${next}`)?.focus();
-                }}
-              >
-                {TAB_LABELS[t]}
-              </button>
-            ))}
+        <TrackContexts actions={actions} mark={mark}>
+          <div className="view-bar">
+            {inLibrary.length > 0 && (
+              <PlayAll
+                ids={playable}
+                label={searching ? "Lire les morceaux trouvés" : `Lire « ${label} »`}
+              />
+            )}
+            <div className="view-tabs" role="tablist" aria-label="Affichage">
+              {TABS.map((t) => (
+                <button
+                  key={t}
+                  id={`tab-${t}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  aria-controls="view-panel"
+                  tabIndex={tab === t ? 0 : -1}
+                  onClick={() => {
+                    setTab(t);
+                  }}
+                  onKeyDown={(event) => {
+                    // Left and right go from one tab to the other.
+                    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+                    if (step === undefined) return;
+                    event.preventDefault();
+                    const next = TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length];
+                    setTab(next);
+                    document.getElementById(`tab-${next}`)?.focus();
+                  }}
+                >
+                  {TAB_LABELS[t]}
+                </button>
+              ))}
+            </div>
+            <p className="watch-news" role="status">
+              {news}
+            </p>
           </div>
-          <p className="watch-news" role="status">
-            {news}
-          </p>
-        </div>
-        {error && (
-          <p className="status status-error" role="alert">
-            Impossible de lire les morceaux : {error}
-          </p>
-        )}
-        <PlayerNotices actions={actions} />
-        {markError && (
-          <p className="status status-error" role="alert">
-            Favori ou note non enregistré : {markError}
-          </p>
-        )}
-        {refusal && (
-          <p className="status status-error" role="alert">
-            {refusal}
-          </p>
-        )}
-        {state === "offline" && (
-          <p className="notice">
-            « {label} » est hors ligne : ses morceaux restent, grisés, jusqu'à son retour.
-          </p>
-        )}
-        <div className="view-panel" id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          <TrackContexts actions={actions} mark={mark}>
+          {error && (
+            <p className="status status-error" role="alert">
+              Impossible de lire les morceaux : {error}
+            </p>
+          )}
+          <PlayerNotices actions={actions} />
+          {markError && (
+            <p className="status status-error" role="alert">
+              Favori ou note non enregistré : {markError}
+            </p>
+          )}
+          {refusal && (
+            <p className="status status-error" role="alert">
+              {refusal}
+            </p>
+          )}
+          {state === "offline" && (
+            <p className="notice">
+              « {label} » est hors ligne : ses morceaux restent, grisés, jusqu'à son retour.
+            </p>
+          )}
+          <div
+            className="view-panel"
+            id="view-panel"
+            role="tabpanel"
+            aria-labelledby={`tab-${tab}`}
+          >
             {main}
-          </TrackContexts>
-        </div>
+          </div>
+        </TrackContexts>
         <TrackDialogs actions={actions} />
       </section>
     </div>
