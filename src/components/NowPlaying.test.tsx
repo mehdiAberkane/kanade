@@ -6,15 +6,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
+import { createMockAppearance, type MockAppearance } from "../dev/mockAppearance";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { cacheAppearance, DEFAULT_APPEARANCE, type Appearance } from "../lib/appearance";
 import { PLAYER_EVENTS, type PlayerState } from "../lib/audio";
+import { BANDS, SCOPE_EVENT } from "../lib/scope";
 
 let libraries: MockLibraries | undefined;
 
 type Override = (args: InvokeArgs | undefined) => unknown;
 
-function backend(overrides: Partial<Record<string, Override>> = {}) {
+function backend(overrides: Partial<Record<string, Override>> = {}, appearance?: MockAppearance) {
   const calls: { cmd: string; args: InvokeArgs | undefined }[] = [];
   libraries = createMockLibraries({ scenario: "sample", stepMs: 400, trackScale: 0.0002 });
   const mock = libraries;
@@ -23,7 +26,7 @@ function backend(overrides: Partial<Record<string, Override>> = {}) {
       calls.push({ cmd, args });
       const override = overrides[cmd];
       if (override) return override(args);
-      return handleMockCommand(cmd, args, { libraries: mock });
+      return handleMockCommand(cmd, args, { libraries: mock, appearance });
     },
     { shouldMockEvents: true },
   );
@@ -274,6 +277,142 @@ describe("Built-in player", () => {
     // Another key than Escape leaves it open.
     await app.user.keyboard("a");
     expect(app.screen.getByRole("dialog", { name: "File d'attente" })).toBeTruthy();
+  });
+});
+
+describe("The sound's waves behind the bar (KAN-79)", () => {
+  /** A canvas that counts what it is asked to draw, and frames run by hand. */
+  function canvas() {
+    const context = {
+      clearRect: vi.fn(),
+      createLinearGradient: () => ({ addColorStop: vi.fn() }),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      strokeStyle: null as unknown,
+      lineJoin: "",
+      lineCap: "",
+      globalAlpha: 1,
+      lineWidth: 1,
+    };
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue(context as never);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      frames.push(callback),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    /** Runs `count` frames at 60 Hz, each with those the last one asked for. */
+    let time = 0;
+    const run = (count: number) => {
+      for (let i = 0; i < count; i++) {
+        time += 1000 / 60;
+        for (const frame of frames.splice(0)) frame(time);
+      }
+    };
+    return { context, getContext, frames, run };
+  }
+
+  const scope = (calls: { cmd: string; args: InvokeArgs | undefined }[]) =>
+    calls.filter((c) => c.cmd === "audio_scope").map((c) => (c.args as { on: boolean }).on);
+
+  const bands = (level: number) => new Array<number>(BANDS).fill(level);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("asks for them while the bar shows them, and draws them until they are still", async () => {
+    const { calls } = backend();
+    const drawn = canvas();
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    await app.screen.findByRole("region", { name: "Lecteur" });
+    await app.waitFor(() => {
+      expect(scope(calls)).toEqual([true]);
+    });
+    expect(document.querySelector(".now-waves")?.getAttribute("aria-hidden")).toBe("true");
+
+    await app.act(() => emit(SCOPE_EVENT, bands(200)));
+    expect(drawn.frames).toHaveLength(1);
+    // Told again before it is drawn: still one frame asked.
+    await app.act(() => emit(SCOPE_EVENT, bands(220)));
+    expect(drawn.frames).toHaveLength(1);
+    drawn.run(3);
+    expect(drawn.context.stroke).toHaveBeenCalled();
+    // The sound stops: the waves settle, then nothing more is drawn.
+    await app.act(() => emit(SCOPE_EVENT, bands(0)));
+    drawn.run(200);
+    expect(drawn.frames).toHaveLength(0);
+    expect(drawn.context.clearRect).toHaveBeenCalled();
+
+    // The window hidden (minimised): nothing measured; seen again: measured.
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await app.waitFor(() => {
+      expect(scope(calls)).toEqual([true, false, true]);
+    });
+
+    // A canvas that cannot draw draws nothing, and asks no more.
+    drawn.getContext.mockReturnValue(null);
+    await app.act(() => emit(SCOPE_EVENT, bands(200)));
+    drawn.run(1);
+    expect(drawn.frames).toHaveLength(0);
+
+    // A frame waiting as the queue is cleared: the bar goes, and the waves.
+    drawn.getContext.mockReturnValue(drawn.context as never);
+    await app.act(() => emit(SCOPE_EVENT, bands(200)));
+    const { invoke } = await import("@tauri-apps/api/core");
+    await app.act(() => invoke("audio_control", { control: { action: "clear" } }));
+    await app.waitFor(() => {
+      expect(scope(calls)).toEqual([true, false, true, false]);
+    });
+    expect(cancelAnimationFrame).toHaveBeenCalled();
+    // Had it come all the same, the frame finds no canvas: nothing drawn.
+    const strokes = drawn.context.stroke.mock.calls.length;
+    drawn.run(1);
+    expect(drawn.context.stroke).toHaveBeenCalledTimes(strokes);
+  });
+
+  it("plays on when the player cannot measure the sound", async () => {
+    backend({ audio_scope: refuse({ code: "database", message: "fermée" }) });
+    canvas();
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    const on = bar(app);
+    expect(on.getByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(document.querySelector(".now-waves")).not.toBeNull();
+  });
+
+  it.each<[string, Partial<Appearance>, boolean]>([
+    ["turned off", { waves: false }, false],
+    ["with fewer animations", { reduceMotion: true }, false],
+    ["when Windows asks for fewer animations", {}, true],
+  ])("shows none %s", async (_, change, fewer) => {
+    const appearance = createMockAppearance();
+    const kept = { ...DEFAULT_APPEARANCE, ...change };
+    appearance.handle("appearance_set", { appearance: kept });
+    cacheAppearance(kept);
+    if (fewer) {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("reduced-motion"),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+    }
+    const { calls } = backend({}, appearance);
+    canvas();
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    await app.screen.findByRole("region", { name: "Lecteur" });
+    expect(document.querySelector(".now-waves")).toBeNull();
+    expect(scope(calls)).toEqual([]);
   });
 });
 

@@ -2797,6 +2797,30 @@ fieldset.settings-section legend + * {
   background: var(--panel);
 }
 
+/* The sound's waves behind the bar (KAN-79): under its content, which is
+   positioned to stay above them, the bar making no stacking context of its
+   own (the queue's panel stays above the page). */
+.now-waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.now-track,
+.now-center,
+.now-side,
+.now-notice {
+  position: relative;
+}
+
+:root[data-contrast="high"] .now-waves {
+  display: none;
+}
+
 .now-track {
   display: flex;
   align-items: center;

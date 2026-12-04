@@ -10,6 +10,7 @@ import {
   type Playable,
   type PlayerState,
 } from "../lib/audio";
+import { BANDS, SCOPE_EVENT } from "../lib/scope";
 import type { TrackRow } from "../lib/tracks";
 import { createMockAudio, NOT_MINE } from "./mockAudio";
 
@@ -83,6 +84,56 @@ afterEach(() => {
 });
 
 describe("the fake built-in player", () => {
+  it("tells its made-up bands while the window looks, flat once paused (KAN-79)", async () => {
+    const rows = [row(1, { durationMs: 600_000 })];
+    audio = createMockAudio((id) => rows.find((r) => r[0] === id), 1000, 2);
+    mockIPC(() => null, { shouldMockEvents: true });
+    const frames: number[][] = [];
+    await listen<number[]>(SCOPE_EVENT, (e) => {
+      frames.push(e.payload);
+    });
+    const player = audio;
+    const look = (on: boolean) => player.handle("audio_scope", { on });
+    player.handle("audio_add", { ids: [1], mode: "play" });
+    await wait(20);
+    expect(frames).toEqual([]);
+    expect(look(true)).toBeNull();
+    look(true);
+    for (let i = 0; i < 100 && frames.length < 3; i++) await wait(2);
+    expect(frames[0]).toHaveLength(BANDS);
+    expect(frames.flat().every((level) => level >= 0 && level <= 255)).toBe(true);
+    expect(frames.flat().some((level) => level > 0)).toBe(true);
+    // Paused: one flat frame, then nothing.
+    player.handle("audio_control", { control: { action: "toggle" } });
+    const flat = new Array<number>(BANDS).fill(0);
+    for (let i = 0; i < 100 && !frames.some((f) => f.every((l) => l === 0)); i++) await wait(2);
+    await wait(20);
+    expect(frames.filter((f) => f.every((l) => l === 0))).toEqual([flat]);
+    // Playing again: the bands come back; turned away, they stop.
+    player.handle("audio_control", { control: { action: "toggle" } });
+    const before = frames.length;
+    for (let i = 0; i < 100 && frames.length === before; i++) await wait(2);
+    expect(frames[frames.length - 1].some((level) => level > 0)).toBe(true);
+    look(false);
+    look(false);
+    const seen = frames.length;
+    await wait(20);
+    expect(frames.length).toBe(seen);
+  });
+
+  it("tells no bands in the tests", async () => {
+    const rows = [row(1, { durationMs: 600_000 })];
+    const { player } = await setup(rows);
+    const frames: unknown[] = [];
+    await listen(SCOPE_EVENT, (e) => {
+      frames.push(e.payload);
+    });
+    player.handle("audio_add", { ids: [1], mode: "play" });
+    player.handle("audio_scope", { on: true });
+    await wait(20);
+    expect(frames).toEqual([]);
+  });
+
   it("plays the tracks added, moves on by itself, and says so", async () => {
     // The last one says no duration: it ends at once.
     const rows = [row(1), row(2, { durationMs: 250 }), row(3, { durationMs: null })];
