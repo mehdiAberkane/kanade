@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigation } from "../lib/navigation";
+import { SEARCH_KEY, useNavigation } from "../lib/navigation";
 import { chips, facets, filterCount, genreLabels, NO_FILTERS, type Filters } from "../lib/search";
 import type { Track } from "../lib/tracks";
 import { FilterPanel } from "./FilterPanel";
@@ -92,18 +92,16 @@ export function SearchBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
   }, [searchAsked]);
 
-  // Ctrl+F, anywhere on the page, comes to the field.
+  // Ctrl+F and J, anywhere on the page, come to the field (PlayerKeys).
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        field.current?.focus();
-        field.current?.select();
-      }
+    const onSearch = (event: Event) => {
+      event.preventDefault();
+      field.current?.focus();
+      field.current?.select();
     };
-    document.addEventListener("keydown", onKey);
+    window.addEventListener(SEARCH_KEY, onSearch);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      window.removeEventListener(SEARCH_KEY, onSearch);
     };
   }, []);
 

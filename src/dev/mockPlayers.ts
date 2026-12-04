@@ -3,6 +3,7 @@
 // picker that hands out MusicBee; plays that answer as the Rust side does.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { LibraryError } from "../lib/libraries";
+import type { HotkeysState } from "../lib/keys";
 import { BUILTIN, type Chosen, type Outcome, type Player, type Players } from "../lib/player";
 import type { TrackRow } from "../lib/tracks";
 
@@ -48,6 +49,8 @@ function iconOf(p: Player): Uint8Array<ArrayBuffer> {
 export function createMockPlayers(rowById: (id: unknown) => TrackRow | undefined) {
   /** Kanade's own player (KAN-8) until another is chosen. */
   let chosen: Player | "default" | "builtin" = "builtin";
+  /** The global hotkeys (KAN-75): off until turned on. */
+  let hotkeys: HotkeysState = { on: false, refused: [] };
 
   function players(): Players {
     const kind: Chosen =
@@ -111,6 +114,14 @@ export function createMockPlayers(rowById: (id: unknown) => TrackRow | undefined
       case "player_icon": {
         const found = known().find((p) => p.id === named.id);
         return found ? iconOf(found) : refuse({ code: "player_not_found" });
+      }
+      case "hotkeys_get":
+        return hotkeys;
+      case "hotkeys_set": {
+        // As if Winamp, open too, held its Ctrl+Alt+Origine.
+        const on = (args as { on: boolean }).on;
+        hotkeys = { on, refused: on ? ["pause"] : [] };
+        return hotkeys;
       }
       case "tracks_play":
         return play(args as { ids?: number[]; enqueue?: boolean; allowOnline?: boolean });

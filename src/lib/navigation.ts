@@ -93,6 +93,18 @@ export interface Navigation {
   searchSlot: HTMLElement | null;
 }
 
+/**
+ * J, Ctrl+F and Ctrl+Alt+J (KAN-75): said to the search field of the page,
+ * which takes it (`preventDefault`).
+ */
+export const SEARCH_KEY = "kanade:search";
+
+/** The search of the page when it has one, else the music's. */
+export function goToSearch(navigation: Navigation) {
+  const taken = !window.dispatchEvent(new Event(SEARCH_KEY, { cancelable: true }));
+  if (!taken) navigation.askSearch();
+}
+
 /** Outside App (a component tested alone): the music, and nowhere to go. */
 export const NavigationContext = createContext<Navigation>({
   place: HOME,

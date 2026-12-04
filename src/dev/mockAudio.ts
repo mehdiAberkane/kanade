@@ -89,6 +89,8 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
   /** What was heard of this playback, a seek aside, and whether it counted. */
   let heardMs = 0;
   let counted = false;
+  /** « Arrêt après ce morceau » (KAN-75). */
+  let stopAfter = false;
 
   function state(): PlayerState {
     const row = at === null ? undefined : rowById(queue[at]);
@@ -108,6 +110,7 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
       leveling,
       // As on the Rust side: known once the track is loaded, as it plays.
       gain: row && playing ? mockGain(leveling, row, around) : null,
+      stopAfter,
     };
   }
 
@@ -147,7 +150,13 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
           });
         }
         if (positionMs >= duration) {
-          if (repeat === "one") fresh();
+          if (stopAfter) {
+            // The next one waits at its start, once.
+            stopAfter = false;
+            step(1, false);
+            fresh();
+            run(false);
+          } else if (repeat === "one") fresh();
           else step(1, false);
           told();
         } else {
@@ -225,6 +234,30 @@ export function createMockAudio(rowById: (id: unknown) => TrackRow | undefined, 
         break;
       case "seek":
         positionMs = sent.ms;
+        break;
+      case "seekBy": {
+        // Never past the track's last second.
+        const end = Math.max(0, (current()?.[14] ?? 0) - 1000);
+        positionMs = Math.min(end, Math.max(0, positionMs + sent.ms));
+        break;
+      }
+      case "play":
+        // From its start while it plays; else as « Lecture » does.
+        if (playing) positionMs = 0;
+        else {
+          if (at === null && queue.length > 0) at = 0;
+          run(true);
+        }
+        break;
+      case "stop":
+      case "fadeOut":
+        // The fake fades in no time.
+        stopAfter = false;
+        fresh();
+        run(false);
+        break;
+      case "stopAfter":
+        stopAfter = sent.on;
         break;
       case "jump":
         at = sent.position;

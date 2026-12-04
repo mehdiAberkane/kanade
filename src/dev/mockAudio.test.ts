@@ -164,6 +164,32 @@ describe("the fake built-in player", () => {
     expect(control({ action: "next" }).at).toBe(0);
   });
 
+  it("plays from the start, stops, and stops after the track (KAN-75)", async () => {
+    const rows = [row(1, { durationMs: 600_000 }), row(2, { durationMs: 250 }), row(3)];
+    const { player, control, state } = await setup(rows);
+    // Nothing playing: nowhere to move.
+    expect(control({ action: "seekBy", ms: 5000 }).positionMs).toBe(0);
+    // Nothing chosen yet: « Lecture » starts the queue's first.
+    player.handle("audio_add", { ids: [1, 2, 3], mode: "last" });
+    expect(control({ action: "play" })).toMatchObject({ at: 0, playing: true });
+    expect(control({ action: "seekBy", ms: 5000 }).positionMs).toBe(5000);
+    // Playing: from its start.
+    expect(control({ action: "play" }).positionMs).toBe(0);
+    expect(control({ action: "seekBy", ms: -5000 }).positionMs).toBe(0);
+    expect(control({ action: "seekBy", ms: 900_000 }).positionMs).toBe(599_000);
+    expect(control({ action: "stop" })).toMatchObject({ at: 0, playing: false, positionMs: 0 });
+    control({ action: "play" });
+    expect(control({ action: "fadeOut" })).toMatchObject({ playing: false, positionMs: 0 });
+    // Stop after this one: the next waits at its start, once.
+    control({ action: "jump", position: 1 });
+    expect(control({ action: "stopAfter", on: true }).stopAfter).toBe(true);
+    for (let i = 0; i < 200 && state().playing; i++) await wait(5);
+    expect(state()).toMatchObject({ at: 2, playing: false, positionMs: 0, stopAfter: false });
+    // A stop undoes it too.
+    control({ action: "stopAfter", on: true });
+    expect(control({ action: "stop" }).stopAfter).toBe(false);
+  });
+
   it("plays one track again when it repeats it", async () => {
     const rows = [row(1, { durationMs: 250 }), row(2)];
     const { player, control, state } = await setup(rows);
