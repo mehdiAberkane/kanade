@@ -60,6 +60,8 @@ pub struct Appearance {
     /// The cover of the track loaded in the player, blurred, in place of the
     /// background image.
     pub cover_background: bool,
+    /// The sound's waves behind the player's bar (KAN-79), shown by default.
+    pub waves: bool,
 }
 
 /// A light that sweeps across the background like a wave.
@@ -89,6 +91,7 @@ impl Default for Appearance {
             text_size: 100,
             mica: false,
             cover_background: false,
+            waves: true,
         }
     }
 }
@@ -147,6 +150,7 @@ impl Appearance {
             },
             mica: self.mica,
             cover_background: self.cover_background,
+            waves: self.waves,
         }
     }
 }
@@ -205,6 +209,7 @@ mod tests {
             text_size: 130,
             mica: true,
             cover_background: true,
+            waves: false,
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
         assert_eq!(saved.accent, "#2563eb", "kept in lower case");
@@ -216,6 +221,15 @@ mod tests {
                 ..chosen
             }
         );
+    }
+
+    /// KAN-79: an appearance kept before the waves came shows them.
+    #[test]
+    fn the_waves_show_unless_turned_off() {
+        let before: Appearance = serde_json::from_str(r#"{"theme":"light"}"#).unwrap();
+        assert!(before.waves);
+        let off: Appearance = serde_json::from_str(r#"{"waves":false}"#).unwrap();
+        assert!(!off.sanitized().waves);
     }
 
     #[test]

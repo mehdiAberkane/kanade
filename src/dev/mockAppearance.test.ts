@@ -35,6 +35,7 @@ describe("the fake appearance", () => {
         textSize: 130,
         mica: true,
         coverBackground: true,
+        waves: false,
       },
     });
     expect(kept).toEqual({
@@ -51,6 +52,7 @@ describe("the fake appearance", () => {
       textSize: 130,
       mica: true,
       coverBackground: true,
+      waves: false,
     });
     expect(mock.handle("appearance_get")).toEqual(kept);
     expect(sanitize(undefined)).toEqual(DEFAULT_APPEARANCE);
@@ -61,6 +63,8 @@ describe("the fake appearance", () => {
     expect(sanitize({ textSize: 120, mica: "yes", coverBackground: 1 } as never)).toEqual(
       DEFAULT_APPEARANCE,
     );
+    // The waves are shown unless turned off (KAN-79).
+    expect(sanitize({ waves: 0 } as never).waves).toBe(true);
   });
 
   it("keeps a JPEG as the background, refuses anything else", async () => {

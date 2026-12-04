@@ -38,6 +38,8 @@ export interface Appearance {
   mica: boolean;
   /** The cover of the track loaded in the player, blurred, in place of the image. */
   coverBackground: boolean;
+  /** The sound's waves behind the player's bar (KAN-79). */
+  waves: boolean;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -54,6 +56,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   textSize: 100,
   mica: false,
   coverBackground: false,
+  waves: true,
 };
 
 /** The layouts of the window (KAN-66), the Rust side knows the same ids. */
