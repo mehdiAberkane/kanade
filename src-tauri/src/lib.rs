@@ -10,6 +10,7 @@ mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
 mod handed;
+mod hotkeys;
 pub mod library;
 mod media;
 pub mod online;
@@ -112,6 +113,9 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // The main window back where it was closed, at its size (KAN-67).
         .plugin(window::place_plugin())
+        // Winamp's keys anywhere in Windows (KAN-75), taken only once the
+        // user turns them on.
+        .plugin(hotkeys::plugin())
         .setup(|app| {
             // The plugin put it back as the window was made, before this.
             if let Some(main) = app.get_webview_window("main") {
@@ -137,6 +141,13 @@ pub fn run() {
                     &cache.join("cache"),
                 )
             })));
+            let keys = hotkeys::GlobalKeys::new(hotkeys::Windows(app.handle().clone()));
+            if let Some(service) = &libraries.0
+                && service.global_keys().unwrap_or(false)
+            {
+                keys.set(true);
+            }
+            app.manage(keys);
             app.manage(libraries);
             app.manage(Covers(covers.clone()));
             app.manage(commands::Playlists(cache.join("cache").join("playlists")));
@@ -197,6 +208,9 @@ pub fn run() {
             commands::audio_state,
             commands::audio_queue,
             commands::audio_coming,
+            commands::files_open,
+            commands::hotkeys_get,
+            commands::hotkeys_set,
             commands::track_open_with,
             commands::stats_save_text,
             commands::stats_save_image,

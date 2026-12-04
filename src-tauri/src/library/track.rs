@@ -32,7 +32,7 @@ use super::rating::Rated;
 pub const READ_VERSION: i64 = 2;
 
 /// Extensions of the audio files Kanade lists, in lower case.
-pub(super) const AUDIO_EXTENSIONS: &[&str] = &[
+pub const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "m4a", "m4b", "mp4", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff", "wv",
     "ape", "mpc", "spx", "wma",
 ];

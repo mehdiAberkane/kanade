@@ -11,6 +11,10 @@ use crate::audio::Memory;
 
 pub(super) const PLAYER: &str = "player";
 const PLAYER_MEMORY: &str = "player_memory";
+/// Winamp's keys anywhere in Windows (KAN-75, `crate::hotkeys`): off until
+/// the user turns them on. Kept for this PC only, out of the data's backup:
+/// another program may hold the keys on another PC.
+const GLOBAL_KEYS: &str = "global_keys";
 
 /// The player chosen in Settings › Lecture.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +48,15 @@ impl Index {
 
     pub fn save_player_memory(&self, memory: &Memory) -> rusqlite::Result<()> {
         self.save_json(PLAYER_MEMORY, memory)
+    }
+
+    /// Whether the player takes its keys anywhere in Windows (KAN-75).
+    pub fn global_keys(&self) -> rusqlite::Result<bool> {
+        Ok(self.json(GLOBAL_KEYS)?.unwrap_or(false))
+    }
+
+    pub fn save_global_keys(&self, on: bool) -> rusqlite::Result<()> {
+        self.save_json(GLOBAL_KEYS, &on)
     }
 
     pub(super) fn json<T: serde::de::DeserializeOwned>(
@@ -92,5 +105,17 @@ mod tests {
         assert_eq!(index.player_memory().unwrap(), Some(memory));
         index.save_json(PLAYER_MEMORY, &"not a memory").unwrap();
         assert_eq!(index.player_memory().unwrap(), None);
+    }
+
+    #[test]
+    fn takes_the_keys_anywhere_only_once_asked() {
+        let index = Index::open_in_memory().unwrap();
+        assert!(!index.global_keys().unwrap(), "off by default");
+        index.save_global_keys(true).unwrap();
+        assert!(index.global_keys().unwrap());
+        index.save_global_keys(false).unwrap();
+        assert!(!index.global_keys().unwrap());
+        index.save_json(GLOBAL_KEYS, &"on").unwrap();
+        assert!(!index.global_keys().unwrap());
     }
 }
