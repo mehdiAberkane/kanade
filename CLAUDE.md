@@ -442,6 +442,29 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`press`) ; avance et retour rapides de 10 s. Windows derrière le trait `System` :
     faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
   - Boutons de la vignette de la barre des tâches : KAN-70 (Tauri ne les fait pas).
+- Ondes du son (KAN-79, `audio/scope.rs`, `src/lib/scope.ts`, `Waves.tsx`) : des lignes
+  lumineuses cyan → violet → rose derrière la barre du lecteur, tirées du son que le
+  lecteur intégré joue vraiment.
+  - Le son qui part vers la sortie (`Held`) est entendu par un `Tap` : ramené en mono,
+    par paquets de 256, dans les 2 048 derniers échantillons du `Scope`. Seulement
+    pendant que la fenêtre regarde (`audio_scope`, `want`) ; le fil de la carte son
+    n'attend jamais (un paquet qui trouve le `Scope` occupé est laissé) et n'alloue rien.
+  - Un fil à part (`paint`) en fait le spectre 30 fois par seconde (fenêtre de Hann,
+    transformée de Fourier écrite à la main : pas de crate), en 48 bandes espacées par
+    octaves de 40 Hz à 16 kHz, de 0 à 255 (−60 dB sous une sinusoïde pleine échelle,
+    +3 dB par octave au-dessus de 1 kHz), dites par `player-scope`. Pause, silence ou
+    plus rien joué depuis 250 ms : une image plate, puis plus rien. Mesuré en release
+    (`scope_cost`) : 78 µs par image.
+  - L'interface amortit les niveaux (vite en montant, lentement en descendant, au même
+    rythme quelle que soit la fréquence de l'écran), les basses au milieu, et ne dessine
+    plus rien une fois immobile. Fenêtre masquée ou réduite : `audio_scope` à faux.
+  - Sous le contenu de la barre sans contexte d'empilement à elle (le panneau de la
+    file reste au-dessus de la page) : ses enfants sont `position: relative`.
+  - Réglage `waves` d'Apparence, activé par défaut ; rien avec « Réduire les
+    animations », quand Windows en demande moins, ni en contraste élevé.
+  - Le faux lecteur invente ses bandes dans l'aperçu (`wavesMs`), jamais dans les
+    tests : un test de la barre envoie ses images lui-même, canvas et
+    `requestAnimationFrame` simulés.
 - Raccourcis clavier du lecteur (KAN-75, `src/lib/keys.ts`, `PlayerKeys.tsx`,
   `KeysSettings.tsx`, `src-tauri/src/hotkeys.rs`) : ceux de Winamp, pour le lecteur
   intégré seulement.
