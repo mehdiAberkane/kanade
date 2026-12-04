@@ -4136,6 +4136,15 @@ fieldset.settings-section legend + * {
   border-bottom: none;
 }
 
+/* « Lire » of the music's page (KAN-77), the round button beside the tabs. */
+.app-library .view-bar {
+  align-items: center;
+}
+
+.app-library .view-bar .watch-news {
+  margin: 0;
+}
+
 .app-library .view-tabs [role="tab"] {
   margin: 0;
   border: none;

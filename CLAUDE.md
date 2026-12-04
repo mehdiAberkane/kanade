@@ -278,6 +278,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le tri passe par `Intl.Collator` (accents, casse, nombres) sur des rangs calculés une
   fois par valeur distincte ; ajouter un champ = l'ajouter à `TrackRow` des deux côtés,
   dans le même ordre.
+  - « Lire » de la page Musique (KAN-77, `PlayAll` à gauche des onglets) : ce que la
+    page montre (bibliothèque, recherche, filtres), dans l'ordre de la liste, sans les
+    morceaux introuvables, illisibles ou d'une bibliothèque hors ligne : trois de suite
+    arrêteraient le lecteur intégré.
 - Ce que Kanade lit d'un fichier (KAN-26, `library/track.rs`) :
   - le format vient du contenu, l'extension seulement quand le contenu ne dit rien. Un
     fichier dont l'extension ment se lit, marqué `extension_mismatch`. Un MP4 est lu
