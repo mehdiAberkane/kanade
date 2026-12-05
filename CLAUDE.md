@@ -1050,13 +1050,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     épingle déjà blanche n'est redessinée qu'à son prochain rafraîchissement.
   - Le dossier des épingles est l'état `Pins` : les tests de commandes lui donnent un
     dossier temporaire, jamais les vraies épingles.
-- Icône : la source est `app-icon.svg`. Pour la changer, `npm run tauri icon app-icon.svg`,
-  puis supprimer `src-tauri/icons/android` et `src-tauri/icons/ios` (app Windows seulement).
-  Cargo ne voit pas le changement d'icône : `cargo clean -p kanade` dans `src-tauri` avant
-  de relancer, sinon la fenêtre garde l'ancienne.
-  - Dessin (KAN-80) : la note de KAN-19, blanche, dans un anneau lumineux violet → bleu →
-    cyan, sur un indigo nuit. Le halo vient de flous SVG (`feGaussianBlur`), que
-    `tauri icon` rend. Après un changement, regarder la note en 32 × 32 (`32x32.png`) :
-    c'est la taille de la barre des tâches.
+- Icône : la source est `app-icon.png` (1 024 px, coins arrondis transparents). Pour la
+  changer, `npm run tauri icon app-icon.png`, puis supprimer `src-tauri/icons/android` et
+  `src-tauri/icons/ios` (app Windows seulement). Cargo ne voit pas le changement d'icône :
+  `cargo clean -p kanade` dans `src-tauri` avant de relancer, sinon la fenêtre garde
+  l'ancienne.
+  - Dessin (KAN-81) : une image donnée par l'utilisateur, un carré arrondi bleu nuit
+    cerclé de métal, un casque, une note avec un triangle de lecture, des ondes et des
+    barres cyan, violettes et vertes. Découpée de l'image d'origine (le cadre gardé, le
+    fond autour rendu transparent), agrandie à 1 024 px. Il n'y a pas de dessin
+    vectoriel : un changement repart d'une image. Après un changement, regarder
+    l'icône en 32 × 32 (`32x32.png`) : c'est la taille de la barre des tâches (on y lit
+    le carré sombre, l'anneau cyan et la note).
   - L'icône sert aussi à la pastille de Windows quand un morceau n'a pas de pochette
     (`media.rs`, `128x128@2x.png`).
