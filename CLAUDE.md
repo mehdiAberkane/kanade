@@ -70,8 +70,10 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   `?mica=unsupported` (un Windows 10 ; ailleurs la page imite Mica par un dégradé), et la
   surveillance des dossiers : `?watch=live` (12 fichiers arrivent dans « Musique » toutes
   les 8 s), et les écoutes : `?listens=none` (aucune ; 400 jours d'exemple sinon), et
-  les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
-  « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku), et
+  les listes de lecture : `?playlists=empty` (six d'exemple sinon, dont deux par
+  règle ; « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku avec
+  trois listes par règle, dont une refusée ; « Choisir un dossier… » de Réglages ›
+  Listes de lecture choisit un dossier où « Voiture » est déjà prise, puis se ferme), et
   MusicBrainz : `?online=offline` (injoignable) ou `?online=none` (aucune édition ; trois
   sinon, dont une de deux disques et une pirate avec la moitié des pistes ; les deux
   premières ont des images sur Cover Art Archive), et les fichiers ouverts depuis
@@ -635,8 +637,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Mesuré en release, sur disque, avec 100 000 écoutes dans l'historique
     (`listens_cost`) : une écoute écrite en 84 µs, la base à 7,7 Mo. La liste avec ces
     trois champs, sur 50 000 morceaux (`list_cost`) : 135 à 140 ms et 15,9 Mo.
-  - Statistiques d'écoute : KAN-50, ci-dessous ; listes par règle (jamais écoutés,
-    souvent passés) : KAN-57.
+  - Statistiques d'écoute : KAN-50, ci-dessous ; listes par règle et automatiques
+    (jamais écoutés, les moins écoutés…) : KAN-57.
 - Statistiques d'écoute (KAN-50, `src/lib/listening.ts`, `useListening.ts`,
   `ListeningStats.tsx`, `StatsExport.tsx`) : onglet « Écoutes » de la page Statistiques,
   pour toutes les bibliothèques. Définitions d'Ongaku (ONG-33, ONG-58) dans
@@ -717,7 +719,46 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     avec Ongaku (`docs/listes.md`) : les garder pareilles ;
   - la crate `zip`, déjà là par le module de mise à jour, lit la sauvegarde d'Ongaku
     (option `deflate-flate2` seulement) ; ses favoris aussi (KAN-32) ;
-  - listes par règle, listes automatiques, dossier d'exports tenu à jour : KAN-57.
+  - listes par règle, listes automatiques, dossier de listes tenu à jour : KAN-57,
+    ci-dessous.
+- Listes par règle et listes automatiques (KAN-57, `library/rules.rs`,
+  `playlist_folder.rs`, `src/lib/rules.ts`, `RuleEditor.tsx`, `playlistFolder.ts`,
+  `PlaylistSettings.tsx`) : règles communes avec Ongaku dans `docs/listes.md`, à garder
+  pareilles.
+  - Une liste par règle garde sa règle (colonne `rule` de `playlists`, en JSON, étape
+    17), jamais ses morceaux : `Index::playlists_at` les calcule à chaque lecture des
+    listes, parmi les morceaux présents (`rule_tracks`, puis `rules::select`, pure).
+    Le dossier d'une règle est gardé tel que tapé, `/` entre les noms, comparé sans
+    casse. Les listes automatiques (`rules::automatic`) sont calculées au même moment,
+    à la taille du réglage `autoListSize` (25, 50, 100 ou 200).
+  - Mesuré en release sur 50 000 morceaux, cinq règles et les sept listes
+    automatiques (`playlists_cost`) : les listes lues en 120 à 160 ms, 149 Ko de JSON.
+  - L'interface n'évalue jamais une règle : elle l'écrit (`ruleOf`, `formOf`), la dit
+    (`ruleSummary`) et montre ce qui revient. L'aperçu de l'éditeur passe par
+    `playlist_rule_preview` (250 ms de calme) ; le faux backend évalue les règles comme
+    `rules.rs` (`src/dev/mockRules.ts`), pour l'aperçu et les tests.
+  - Changements : `createRule`, `importRule`, `setRule` (dont « Remélanger », une autre
+    `seed`), `freeze` (la liste garde ses morceaux du moment et perd sa règle). Une
+    liste par règle refuse `add`, `remove`, `reorder` (`playlist_by_rule`) ; une règle
+    refusée dit pourquoi (`invalid_rule`, `RuleProblem`). Ni dépôt de fichiers, ni
+    glisser, ni tri : `fixedOrder` de `TrackTable`.
+  - Les listes sont relues à `libraries-changed`, et 500 ms après le calme de
+    `library-updated`, `track-heard` et `tracks-marked` (`usePlaylistsState`).
+  - Listes automatiques : dans la colonne (`PlaylistNav`) seulement quand elles
+    tiennent des morceaux, ou qu'elles sont montrées ; choisies par `{ kind: "auto" }`
+    (`navigation.ts`). « Copier en liste » en fait une liste ordinaire (`import`),
+    « Envoyer vers un dossier… » les envoie comme une liste.
+  - Sauvegarde d'Ongaku : ses `ruleLists` deviennent des listes par règle, chacune à
+    part ; une règle refusée est dite dans le compte rendu. Sauvegarde des données
+    (KAN-42) : la règle suit sa liste, sa bibliothèque par sa racine.
+  - Dossier de listes tenu à jour (Réglages › Listes de lecture) : choisi par le
+    sélecteur côté Rust (`playlist_folder_pick`), gardé dans `playlist-folder.json` à
+    côté de `kanade.db` (propre à ce PC, hors de la sauvegarde). Un fil à lui
+    (`Keeper`) récrit les M3U8 des listes changées quelques secondes après un
+    changement de la base (`PRAGMA data_version`), au moins tous les quarts d'heure, et
+    dit `playlist-folder` (`FolderState`). Jamais par-dessus un fichier qu'il n'a pas
+    écrit ou modifié depuis (nom et FNV-1a gardés) : `conflicts`, montrés dans
+    Réglages.
 - Pochettes (`library/covers.rs`, `src/lib/covers.ts`) :
   - `track_cover` reçoit un identifiant de morceau et renvoie un JPEG de 400 ou 900 px,
     jamais l'image d'origine ni un chemin ;

@@ -70,4 +70,80 @@ Kanade lit la sauvegarde d'Ongaku (`ongaku-backup`) : l'archive ZIP, dont seul
   retrouve ses favoris (KAN-32) : même titre, artiste et album, sinon même titre et
   artiste. Un morceau présent est préféré à un fichier disparu.
 - Ses favoris continuent d'aller aux favoris (KAN-32), depuis l'archive aussi.
-- Ses listes par règle (`ruleLists`) attendent KAN-57.
+- Ses listes par règle (`ruleLists`) deviennent des listes par règle de Kanade
+  (KAN-57), chacune lue à part : une règle que Kanade ne sait pas lire, ou qui n'a ni
+  condition ni limite, est écartée et le compte rendu le dit. Son dossier (`folder`)
+  se lit depuis la racine de chaque bibliothèque : le compte rendu demande de le
+  vérifier, car les dossiers du téléphone ne sont pas ceux du PC.
+
+## Les listes par règle
+
+Une liste par règle (KAN-57, `src-tauri/src/library/rules.rs`) garde sa règle, jamais
+ses morceaux : ils sont calculés à chaque lecture des listes, parmi les morceaux
+présents (ni manquants, ni illisibles). Elle suit donc les morceaux ajoutés, retagués,
+notés, écoutés ou partis.
+
+- **Les mots d'Ongaku** (son `RuleList`), mêmes clés dans la sauvegarde et dans Kanade :
+  - `genre` : un des genres du morceau (coupés à « ; »), sans casse ni accents ;
+  - `yearFrom`, `yearTo` : années comprises ; un morceau sans année n'y répond pas ;
+  - `minSeconds`, `maxSeconds` : durée en secondes entières, bornes comprises ; un
+    morceau sans durée n'y répond pas ;
+  - `folder` : le dossier, ou un de ses sous-dossiers, depuis la racine de sa
+    bibliothèque (de n'importe laquelle sans `library`), `\` ou `/` entre les noms,
+    sans casse. Un texte comparé aux chemins de l'index, jamais ouvert.
+- **Ceux de Kanade en plus** :
+  - `artist` : l'artiste, celui de l'album, ou un invité après « feat. » (coupé
+    comme ONG-21), sans casse ni accents ;
+  - `formats` : un de ces formats (16 au plus) ;
+  - `lossless` : sans perte ou avec, d'après l'index, sinon d'après le format ;
+  - `library` : l'identifiant d'une bibliothèque ;
+  - `minRating` : au moins tant d'étoiles (0 à 5) ;
+  - `minPlays`, `maxPlays` : écoutes du lecteur intégré (KAN-48), `maxPlays: 0` pour
+    les jamais écoutés ;
+  - `addedDays` : ajoutés ces derniers jours.
+- **Toutes ensemble** : un morceau doit répondre à chaque condition. Une condition à 0
+  ou vide n'en est pas une.
+- **Ordre** (`order`) : `library` (par défaut, celui d'Ongaku : artiste de l'album,
+  sinon artiste, puis album, disque, piste, titre ; un numéro inconnu en dernier),
+  `random` (tiré de `seed` : le même tant que « Remélanger » n'en donne pas un autre),
+  `added` (les derniers ajoutés d'abord), `rating` (les mieux notés, puis les plus
+  écoutés). Égalité : le titre, sans casse ni accents.
+- **Limite** (`limit`) : `tracks`, `minutes` ou `megabytes` (Mo de l'Explorateur,
+  1 024 × 1 024 octets), de 1 à 1 000 000. Les morceaux sont pris dans l'ordre tant
+  que le total ne dépasse pas la limite.
+- **Refusée** : ni condition ni limite (elle prendrait toute la musique), un début
+  après sa fin, plus de 5 étoiles, une limite hors bornes, une bibliothèque absente.
+- **Figer** : la liste garde ses morceaux du moment et devient une liste ordinaire.
+
+## Les listes automatiques
+
+Celles d'Ongaku (ONG-32), plus « Mieux notés », calculées à chaque lecture parmi les
+morceaux présents. Leur taille se règle (25, 50, 100 ou 200, 50 par défaut). Égalité :
+le titre, sans casse ni accents.
+
+| Liste | Morceaux | Ordre |
+| --- | --- | --- |
+| Ajouts récents | ceux dont la date d'ajout est connue | les derniers ajoutés |
+| Top N | écoutés au moins une fois | les plus écoutés, puis les derniers écoutés |
+| Écoutés récemment | écoutés au moins une fois | les derniers écoutés |
+| Jamais écoutés | jamais écoutés | les derniers ajoutés |
+| Les moins écoutés | écoutés au moins une fois | les moins écoutés, puis les plus anciennement écoutés |
+| Redécouvertes | favoris pas écoutés depuis 30 jours (ou jamais) | les plus oubliés, jamais écoutés d'abord |
+| Mieux notés | notés | les mieux notés, puis les plus écoutés |
+
+« Copier en liste » en fait une liste ordinaire, avec ses morceaux du moment.
+
+## Le dossier de listes tenu à jour
+
+Au choix (Réglages › Listes de lecture), Kanade écrit chaque liste, faite à la main ou
+par règle, dans un fichier M3U8 d'un dossier choisi (`playlist_folder.rs`), au format
+d'« Exporter » : chemins relatifs au dossier, `\` entre les noms. Le fichier d'une
+liste porte son nom, comme celui que propose « Exporter » (`playlists::file_name` :
+les caractères que Windows refuse deviennent `_`).
+
+- Récrit quelques secondes après un changement de la base, et au moins tous les quarts
+  d'heure (une règle « ajoutés depuis N jours » change avec les jours).
+- Jamais par-dessus un fichier que Kanade n'a pas écrit, ou modifié depuis : il est
+  laissé, et Réglages le dit. Une liste supprimée ou renommée emporte son ancien
+  fichier, sauf s'il a été modifié.
+- Changer de dossier ou arrêter laisse les fichiers déjà écrits.
