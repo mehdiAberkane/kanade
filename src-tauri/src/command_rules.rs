@@ -303,3 +303,69 @@ fn reads_the_commands_registered() {
     );
     assert_eq!(source.registered, ["a", "b"]);
 }
+
+/// The commands each window is granted (KAN-78): the main window every one
+/// the app registers (build.rs writes its set from lib.rs), the mini player
+/// its own few, written by hand; no other window any.
+#[test]
+fn each_window_is_granted_its_own_commands() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let allowed = |file: &str| -> Vec<String> {
+        fs::read_to_string(root.join("permissions").join(file))
+            .unwrap()
+            .lines()
+            .filter_map(|line| {
+                let name = line.trim().strip_prefix("\"allow-")?.strip_suffix("\",")?;
+                Some(name.replace('-', "_"))
+            })
+            .collect()
+    };
+    let source = crate_source();
+    assert_eq!(allowed("main-window.toml"), source.registered);
+    let mini = allowed("mini-player.toml");
+    assert_eq!(
+        mini,
+        [
+            "audio_state",
+            "audio_control",
+            "audio_scope",
+            "track_cover",
+            "track_favorite",
+            "tracks_mark",
+        ]
+    );
+    assert!(mini.iter().all(|name| source.registered.contains(name)));
+
+    let capability = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(root.join("capabilities").join(file)).unwrap())
+            .unwrap()
+    };
+    let main = capability("default.json");
+    assert_eq!(main["windows"], serde_json::json!(["main"]));
+    assert!(
+        main["permissions"]
+            .as_array()
+            .unwrap()
+            .contains(&"main-window".into())
+    );
+    let mini = capability("mini.json");
+    assert_eq!(mini["windows"], serde_json::json!(["mini"]));
+    // Its own set, and from Tauri only what moves, pins and closes its
+    // window and hears the player: not `core:default`.
+    assert_eq!(
+        mini["permissions"],
+        serde_json::json!([
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:window:allow-start-dragging",
+            "core:window:allow-set-always-on-top",
+            "core:window:allow-close",
+            "mini-player"
+        ])
+    );
+    let files = fs::read_dir(root.join("capabilities")).unwrap().count();
+    assert_eq!(
+        files, 2,
+        "a new window gets its capabilities, and this test"
+    );
+}

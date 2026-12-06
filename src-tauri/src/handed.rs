@@ -259,6 +259,16 @@ fn play(
     Ok(played)
 }
 
+/// Files dropped on the mini player (KAN-78): played at once, instead of
+/// the queue.
+pub fn play_dropped(
+    libraries: &Libraries,
+    audio: &Audio,
+    paths: &[PathBuf],
+) -> Result<Played, LibraryError> {
+    play(libraries, audio, paths, false)
+}
+
 /// The tracks of the index among `paths`, for a playlist.
 fn tracks(libraries: &Libraries, paths: &[PathBuf]) -> Result<HandedTracks, LibraryError> {
     let found = libraries.get()?.find_handed(paths, false);
