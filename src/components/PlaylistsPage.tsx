@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cardState, count, formatNumber, messageOf } from "../lib/libraries";
 import { useNavigation, type ChosenList, type Place } from "../lib/navigation";
 import {
   createdId,
   DEFAULT_EXPORT,
+  importedRuleText,
   importedText,
   leftOutSummary,
   leftOutText,
@@ -16,6 +17,7 @@ import {
   type PlaylistEdit,
   type PlaylistFolder,
 } from "../lib/playlists";
+import { AUTO_TEXTS, newSeed, ruleSummary, type AutoList, type Rule } from "../lib/rules";
 import { formatDate, formatTotalDuration, totals, type Track } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
@@ -29,6 +31,7 @@ import { useTracks, useTrackView } from "../lib/useTracks";
 import { NameForm } from "./NameForm";
 import { PlayAll } from "./PlayAll";
 import { PlaylistNav, PlaylistThumb } from "./SideLists";
+import { RuleEditor } from "./RuleEditor";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
@@ -38,6 +41,9 @@ type Naming =
   | { kind: "newFolder" }
   | { kind: "renamePlaylist"; id: number }
   | { kind: "renameFolder"; id: number };
+
+/** The rule being written: a new playlist by rule, or the rule of one (KAN-57). */
+type Ruling = { kind: "new" } | { kind: "edit"; id: number };
 
 /** What the page says after an action, in green or red. */
 interface Said {
@@ -52,7 +58,9 @@ const LISTED = 200;
  * The playlists (KAN-31): on the left, the folders and the playlists, with
  * « Nouvelle liste », « Nouveau dossier » and « Importer… »; on the right,
  * the playlist chosen, its tracks in its order, or a folder's playlists.
- * Tracks come from the music's page (« Ajouter à une liste »).
+ * Tracks come from the music's page (« Ajouter à une liste »). A playlist
+ * by rule takes them from its rule, an automatic one from the listens and
+ * the additions (KAN-57).
  */
 export function PlaylistsPage() {
   const api = usePlaylists();
@@ -73,6 +81,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const [said, setSaid] = useState<Said | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [freezing, setFreezing] = useState(false);
+  const [ruling, setRuling] = useState<Ruling | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportOptions, setExportOptions] = useState<ExportOptions>(DEFAULT_EXPORT);
   // Another playlist chosen, here or in the médiathèque's column: what was
@@ -82,6 +92,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     setShownAt(place);
     setNaming(null);
     setConfirming(false);
+    setFreezing(false);
+    setRuling(null);
     setExporting(false);
     setSaid(null);
   }
@@ -98,9 +110,12 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const first = tree ? (tree.folders.flatMap((f) => f.playlists)[0] ?? tree.loose[0]) : undefined;
   const folder =
     chosen?.kind === "folder" ? all?.folders.find((f) => f.id === chosen.id) : undefined;
+  const auto = chosen?.kind === "auto" ? all?.auto.find((a) => a.kind === chosen.id) : undefined;
   const playlist =
     (chosen?.kind === "playlist" ? all?.playlists.find((p) => p.id === chosen.id) : undefined) ??
-    (folder ? undefined : first);
+    (folder || auto ? undefined : first);
+  const known = libraries ?? [];
+  const libraryName = (id: number) => known.find((l) => l.id === id)?.name;
 
   function choose(next: ChosenList | null) {
     go({ page: "playlists", list: next });
@@ -129,11 +144,64 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   }
 
   const names = all?.playlists ?? [];
+  const isTaken = (name: string) => nameTaken(names, name);
   const folders = all?.folders ?? [];
+
+  /** « Copier en liste »: a playlist by hand holding what an automatic one holds now. */
+  async function copyAuto(list: AutoList) {
+    const done = await run({ kind: "import", name: list.name, tracks: list.tracks });
+    if (!done) return;
+    const id = createdId(done);
+    const made = done.playlists.playlists.find((p) => p.id === id);
+    choose({ kind: "playlist", id });
+    api.say(`Liste « ${made?.name ?? list.name} » créée.`);
+  }
 
   let main;
   if (all === null) {
     main = !api.error && <p className="hint">Chargement…</p>;
+  } else if (ruling?.kind === "new") {
+    main = (
+      <RuleEditor
+        rule={null}
+        libraries={known}
+        tracks={tracks}
+        taken={isTaken}
+        onSubmit={async (name, rule) => {
+          // In the folder shown, if one is.
+          const inFolder = folder?.id ?? playlist?.folder ?? null;
+          const done = await api.edit({ kind: "createRule", name, folder: inFolder, rule });
+          choose({ kind: "playlist", id: createdId(done) });
+        }}
+        onCancel={() => {
+          setRuling(null);
+        }}
+      />
+    );
+  } else if (auto) {
+    main = (
+      <AutoView
+        list={auto}
+        byId={byId}
+        loading={tracks === null && !error}
+        onCopy={() => void copyAuto(auto)}
+        onSend={(shown) => {
+          actions.send.sending.open({ tracks: shown, playlists: [], title: auto.name });
+        }}
+        table={(shown) => (
+          <TrackTable
+            key={auto.kind}
+            tracks={shown}
+            view={view}
+            onView={update}
+            context={context}
+            offline={offline}
+            label={`Liste ${auto.name}`}
+            fixedOrder
+          />
+        )}
+      />
+    );
   } else if (folder) {
     main = (
       <FolderView
@@ -229,8 +297,49 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
               api.say(`Liste « ${playlist.name} » supprimée.`);
             }
           }}
+          summary={playlist.rule && ruleSummary(playlist.rule, libraryName)}
+          editingRule={ruling?.kind === "edit"}
+          onEditRule={() => {
+            setRuling({ kind: "edit", id: playlist.id });
+          }}
+          onReshuffle={(rule) =>
+            void run({ kind: "setRule", id: playlist.id, rule: { ...rule, seed: newSeed() } })
+          }
+          freezing={freezing}
+          onAskFreeze={() => {
+            setFreezing(true);
+          }}
+          onCancelFreeze={() => {
+            setFreezing(false);
+          }}
+          onFreeze={async () => {
+            const done = await run({ kind: "freeze", id: playlist.id });
+            setFreezing(false);
+            if (done) {
+              api.say(
+                `« ${playlist.name} » est figée : ${count(done.added, "morceau gardé", "morceaux gardés")}.`,
+              );
+            }
+          }}
         />
-        {hidden.length > 0 && (
+        {ruling?.kind === "edit" && playlist.rule && (
+          <RuleEditor
+            key={`rule-${String(playlist.id)}`}
+            rule={playlist.rule}
+            libraries={known}
+            tracks={tracks}
+            // Its name is not asked.
+            taken={isTaken}
+            onSubmit={async (_, rule) => {
+              await api.edit({ kind: "setRule", id: playlist.id, rule });
+              setRuling(null);
+            }}
+            onCancel={() => {
+              setRuling(null);
+            }}
+          />
+        )}
+        {hidden.length > 0 && !playlist.rule && (
           <p className="notice">
             {count(
               hidden.length,
@@ -250,9 +359,21 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           !error && <p className="hint">Chargement…</p>
         ) : shown.length === 0 ? (
           <p className="hint">
-            Cette liste est vide. Ajoute des morceaux depuis la page Musique : clic droit sur un
-            morceau, ou sur une sélection, puis « Ajouter à une liste… ».
+            {playlist.rule
+              ? "Aucun morceau ne répond à cette règle pour l'instant : la liste se remplira d'elle-même, ou change la règle."
+              : "Cette liste est vide. Ajoute des morceaux depuis la page Musique : clic droit sur un morceau, ou sur une sélection, puis « Ajouter à une liste… »."}
           </p>
+        ) : playlist.rule ? (
+          <TrackTable
+            key={playlist.id}
+            tracks={shown}
+            view={view}
+            onView={update}
+            context={context}
+            offline={offline}
+            label={`Liste ${playlist.name}`}
+            fixedOrder
+          />
         ) : (
           <TrackTable
             key={playlist.id}
@@ -276,7 +397,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       <div className="empty">
         <p>
           Aucune liste de lecture pour l'instant. Crée-en une, puis ajoute-y des morceaux depuis la
-          page Musique ; ou importe une liste M3U, ou la sauvegarde d'Ongaku.
+          page Musique ; ou fais une liste par règle, qui prend d'elle-même les morceaux d'un genre,
+          d'une décennie, d'un dossier… ; ou importe une liste M3U, ou la sauvegarde d'Ongaku.
         </p>
       </div>
     );
@@ -293,6 +415,17 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           }}
         >
           Nouvelle liste
+        </button>
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={ruling?.kind === "new"}
+          onClick={() => {
+            setNaming(null);
+            setRuling({ kind: "new" });
+          }}
+        >
+          Nouvelle liste par règle
         </button>
         <button
           type="button"
@@ -342,12 +475,15 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       )}
     </>
   );
-  // What is shown: a folder, or the playlist (the first when none is chosen).
+  // What is shown: a folder, an automatic playlist, or the playlist (the
+  // first when none is chosen).
   const shown: ChosenList | null = folder
     ? { kind: "folder", id: folder.id }
-    : playlist
-      ? { kind: "playlist", id: playlist.id }
-      : null;
+    : auto
+      ? { kind: "auto", id: auto.kind }
+      : playlist
+        ? { kind: "playlist", id: playlist.id }
+        : null;
 
   return (
     <div className={`tracks-page playlists-page${libraryLayout ? " tracks-page-wide" : ""}`}>
@@ -355,14 +491,23 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       {!libraryLayout && (
         <nav className="side-panel" aria-label="Listes de lecture">
           {making}
-          {tree && <PlaylistNav tree={tree} current={shown} onChoose={choose} rich={false} />}
+          {tree && all && (
+            <PlaylistNav
+              tree={tree}
+              auto={all.auto}
+              current={shown}
+              onChoose={choose}
+              rich={false}
+            />
+          )}
         </nav>
       )}
       <section
         className="tracks-main playlist-main"
-        aria-label={playlist?.name ?? folder?.name ?? "Listes"}
-        // Files dropped here join the playlist open (KAN-74, DropZone).
-        data-drop={playlist ? "playlist" : undefined}
+        aria-label={auto?.name ?? playlist?.name ?? folder?.name ?? "Listes"}
+        // Files dropped here join the playlist open (KAN-74, DropZone); one
+        // by rule takes none by hand.
+        data-drop={playlist && !playlist.rule && !auto ? "playlist" : undefined}
         data-drop-id={playlist?.id}
         data-drop-name={playlist?.name}
       >
@@ -437,11 +582,22 @@ interface HeaderProps {
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onDelete: () => Promise<void>;
+  /** A playlist by rule (KAN-57): its rule in words; null for one by hand. */
+  summary: string | null;
+  editingRule: boolean;
+  onEditRule: () => void;
+  /** « Remélanger »: the rule with another seed. */
+  onReshuffle: (rule: Rule) => void;
+  freezing: boolean;
+  onAskFreeze: () => void;
+  onCancelFreeze: () => void;
+  onFreeze: () => Promise<void>;
 }
 
 /** A playlist's name, what it holds, and what can be done with it. */
 function PlaylistHeader(props: HeaderProps) {
   const { playlist, tracks } = props;
+  const { rule } = playlist;
   const libraryLayout = useLibraryLayout();
   const sum = totals(tracks);
   const line = [
@@ -463,6 +619,7 @@ function PlaylistHeader(props: HeaderProps) {
         <h1>{playlist.name}</h1>
       )}
       <p className="hint">{line.join(" · ")}</p>
+      {props.summary && <p className="rule-summary">{props.summary}</p>}
     </>
   );
   return (
@@ -472,7 +629,7 @@ function PlaylistHeader(props: HeaderProps) {
         <div className="page-hero">
           <PlaylistThumb playlist={playlist} large />
           <div className="page-hero-text">
-            <p className="page-kind">Liste de lecture</p>
+            <p className="page-kind">{rule ? "Liste par règle" : "Liste de lecture"}</p>
             {title}
           </div>
         </div>
@@ -481,6 +638,37 @@ function PlaylistHeader(props: HeaderProps) {
       )}
       <div className="settings-row playlist-actions">
         <PlayAll ids={tracks.map((t) => t.id)} />
+        {rule && (
+          <>
+            <button
+              type="button"
+              className="btn"
+              aria-expanded={props.editingRule}
+              onClick={props.onEditRule}
+            >
+              Modifier la règle…
+            </button>
+            {rule.order === "random" && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  props.onReshuffle(rule);
+                }}
+              >
+                Remélanger
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn"
+              title="En faire une liste ordinaire, qui garde ses morceaux d'aujourd'hui"
+              onClick={props.onAskFreeze}
+            >
+              Figer…
+            </button>
+          </>
+        )}
         <button type="button" className="btn" onClick={props.onRename}>
           Renommer
         </button>
@@ -575,6 +763,20 @@ function PlaylistHeader(props: HeaderProps) {
             </button>
           </div>
         </fieldset>
+      )}
+      {props.freezing && (
+        <div className="notice confirm" role="alertdialog" aria-label="Figer la liste">
+          <span>
+            Figer « {playlist.name} » ? Elle garde ses {count(tracks.length, "morceau", "morceaux")}{" "}
+            d'aujourd'hui, devient une liste ordinaire et ne suit plus sa règle.
+          </span>
+          <button type="button" className="btn btn-primary" onClick={() => void props.onFreeze()}>
+            Figer
+          </button>
+          <button type="button" className="btn" onClick={props.onCancelFreeze}>
+            Annuler
+          </button>
+        </div>
       )}
       {props.confirming && (
         <div className="notice confirm" role="alertdialog" aria-label="Supprimer la liste">
@@ -676,10 +878,17 @@ function ImportReportPanel({ report, onClose }: { report: ImportReport; onClose:
   return (
     <section className="import-report notice" aria-label="Import de listes">
       <h2>Import terminé</h2>
-      {report.lists.length === 0 ? (
+      {report.lists.length + report.rules.length === 0 ? (
         <p>Cette sauvegarde ne contient aucune liste de lecture.</p>
       ) : (
-        report.lists.map((l) => <p key={l.id}>{importedText(l)}</p>)
+        <>
+          {report.lists.map((l) => (
+            <p key={l.id}>{importedText(l)}</p>
+          ))}
+          {report.rules.map((r) => (
+            <p key={r.name}>{importedRuleText(r)}</p>
+          ))}
+        </>
       )}
       {summary && <p>{summary}</p>}
       {missing.length > 0 && (
@@ -712,5 +921,74 @@ function ImportReportPanel({ report, onClose }: { report: ImportReport; onClose:
         Fermer
       </button>
     </section>
+  );
+}
+
+interface AutoProps {
+  list: AutoList;
+  byId: Map<number, Track>;
+  loading: boolean;
+  onCopy: () => void;
+  onSend: (tracks: Track[]) => void;
+  /** The list of its tracks. */
+  table: (tracks: Track[]) => ReactNode;
+}
+
+/** An automatic playlist (KAN-57): what it holds, read only; « Copier en liste » keeps it. */
+function AutoView({ list, byId, loading, onCopy, onSend, table }: AutoProps) {
+  const libraryLayout = useLibraryLayout();
+  const { tracks } = playlistTracks({ tracks: list.tracks }, byId);
+  const sum = totals(tracks);
+  const title = (
+    <>
+      <h1>{list.name}</h1>
+      <p className="hint">
+        {count(list.tracks.length, "morceau", "morceaux")} · {formatTotalDuration(sum.durationMs)}
+      </p>
+      <p className="rule-summary">{AUTO_TEXTS[list.kind]}</p>
+    </>
+  );
+  return (
+    <>
+      <header className="playlist-header">
+        {libraryLayout ? (
+          <div className="page-hero">
+            <PlaylistThumb playlist={list} large />
+            <div className="page-hero-text">
+              <p className="page-kind">Liste automatique</p>
+              {title}
+            </div>
+          </div>
+        ) : (
+          title
+        )}
+        <div className="settings-row playlist-actions">
+          <PlayAll ids={tracks.map((t) => t.id)} />
+          <button type="button" className="btn" disabled={tracks.length === 0} onClick={onCopy}>
+            Copier en liste
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={tracks.length === 0}
+            onClick={() => {
+              onSend(tracks);
+            }}
+          >
+            Envoyer vers un dossier…
+          </button>
+        </div>
+      </header>
+      {loading ? (
+        <p className="hint">Chargement…</p>
+      ) : tracks.length === 0 ? (
+        <p className="hint">
+          Rien pour l'instant : cette liste se remplit d'elle-même, au fil des ajouts et des écoutes
+          avec le lecteur de Kanade.
+        </p>
+      ) : (
+        table(tracks)
+      )}
+    </>
   );
 }

@@ -6,6 +6,7 @@ import { useCover } from "../lib/covers";
 import { cardState, count, formatNumber, type LibraryView } from "../lib/libraries";
 import type { ChosenList } from "../lib/navigation";
 import type { Playlist, PlaylistFolder } from "../lib/playlists";
+import type { AutoList } from "../lib/rules";
 import { Icon } from "./Icon";
 
 export const ALL_MUSIC = "Toute la musique";
@@ -110,17 +111,23 @@ export function LibraryNav(props: {
   );
 }
 
-/** The folders and their playlists, then the playlists in none. */
+/**
+ * The folders and their playlists, then the playlists in none, then the
+ * automatic playlists that hold tracks (KAN-57).
+ */
 export function PlaylistNav(props: {
   tree: { folders: { folder: PlaylistFolder; playlists: Playlist[] }[]; loose: Playlist[] };
+  auto: AutoList[];
   /** The playlist or folder shown, if any. */
   current: ChosenList | null;
   onChoose: (chosen: ChosenList) => void;
   rich: boolean;
 }) {
   const { tree, current, rich } = props;
-  const isCurrent = (kind: ChosenList["kind"], id: number) =>
+  const isCurrent = (kind: ChosenList["kind"], id: ChosenList["id"]) =>
     current?.kind === kind && current.id === id;
+  // One shown stays, even emptied: the page shows it.
+  const auto = props.auto.filter((a) => a.tracks.length > 0 || isCurrent("auto", a.kind));
   const item = (p: Playlist) => (
     <li key={p.id}>
       <Item
@@ -132,7 +139,7 @@ export function PlaylistNav(props: {
         number={p.tracks.length}
         rich={rich}
         thumb={<PlaylistThumb playlist={p} />}
-        sub={`Liste · ${tracksText(p.tracks.length)}`}
+        sub={`${p.rule ? "Liste par règle" : "Liste"} · ${tracksText(p.tracks.length)}`}
       />
     </li>
   );
@@ -160,12 +167,40 @@ export function PlaylistNav(props: {
         </li>
       ))}
       {tree.loose.map(item)}
+      {auto.length > 0 && (
+        <li>
+          <span className="side-heading">Listes automatiques</span>
+          <ul className="side-sub">
+            {auto.map((a) => (
+              <li key={a.kind}>
+                <Item
+                  current={isCurrent("auto", a.kind)}
+                  onClick={() => {
+                    props.onChoose({ kind: "auto", id: a.kind });
+                  }}
+                  name={a.name}
+                  number={a.tracks.length}
+                  rich={rich}
+                  thumb={<PlaylistThumb playlist={a} />}
+                  sub={`Automatique · ${tracksText(a.tracks.length)}`}
+                />
+              </li>
+            ))}
+          </ul>
+        </li>
+      )}
     </ul>
   );
 }
 
 /** A playlist's picture: its first track's cover, else a note. */
-export function PlaylistThumb({ playlist, large }: { playlist: Playlist; large?: boolean }) {
+export function PlaylistThumb({
+  playlist,
+  large,
+}: {
+  playlist: { tracks: number[] };
+  large?: boolean;
+}) {
   const first = playlist.tracks[0] as number | undefined;
   return (
     <span className={`side-thumb${large ? " side-thumb-large" : ""}`}>

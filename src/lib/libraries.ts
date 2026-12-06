@@ -1,6 +1,7 @@
 // The libraries (Rust: library::LibraryView and the commands of
 // commands.rs) and what the interface says about them.
 import type { Exclusions } from "./exclusions";
+import { problemText, type RuleProblem } from "./rules";
 import type { TagField } from "./tags";
 import type { TemplateProblem } from "./tidy";
 
@@ -101,6 +102,9 @@ export type LibraryError =
   | { code: "playlist_name_taken"; name: string }
   | { code: "playlist_name_empty" }
   | { code: "playlist_full"; max: number }
+  | { code: "invalid_rule"; problem: RuleProblem }
+  | { code: "playlist_by_rule" }
+  | { code: "playlist_by_hand" }
   | { code: "not_playlist_file" }
   | { code: "not_backup_file" }
   | { code: "backup_too_new"; version: number }
@@ -175,6 +179,8 @@ export interface Settings {
   groupFeaturing: boolean;
   /** Search tags on MusicBrainz when asked (KAN-30): off until turned on. */
   onlineLookup: boolean;
+  /** The tracks of each automatic playlist (KAN-57): 25, 50, 100 or 200. */
+  autoListSize: number;
 }
 
 /** The events the Rust side sends (commands.rs). */
@@ -310,6 +316,12 @@ export function errorText(error: unknown): string {
       return "Il faut un nom.";
     case "playlist_full":
       return `Une liste de lecture contient au plus ${formatNumber(error.max)} morceaux.`;
+    case "invalid_rule":
+      return problemText(error.problem);
+    case "playlist_by_rule":
+      return "Une liste par règle prend ses morceaux de sa règle : change la règle, ou fige la liste.";
+    case "playlist_by_hand":
+      return "Cette liste n'a pas de règle : elle a peut-être été figée entre-temps.";
     case "not_playlist_file":
       return (
         "Ce fichier n'est pas une liste de lecture : choisis un fichier M3U ou M3U8, ou une " +

@@ -236,7 +236,7 @@ describe("the médiathèque", () => {
 
   it("says when there is no playlist yet", async () => {
     backend({
-      overrides: { playlists_get: () => ({ playlists: [], folders: [] }) },
+      overrides: { playlists_get: () => ({ playlists: [], folders: [], auto: [] }) },
     });
     const app = await renderApp();
     await rows(app);
@@ -422,14 +422,33 @@ describe("the classic layout", () => {
     const lists = side(app, "Listes de lecture");
     // Each with its number at the right.
     const names = (await lists.findAllByRole("button")).map((b) => b.textContent);
-    expect(names.slice(0, 3)).toEqual(["Nouvelle liste", "Nouveau dossier", "Importer…"]);
-    expect(names.slice(3).map((n) => n.replace(/\d+$/, "#"))).toEqual([
+    expect(names.slice(0, 4)).toEqual([
+      "Nouvelle liste",
+      "Nouvelle liste par règle",
+      "Nouveau dossier",
+      "Importer…",
+    ]);
+    expect(names.slice(4).map((n) => n.replace(/\d+$/, "#"))).toEqual([
       "Soirées#",
       "Apéro jazz#",
       "Dîner#",
       "Découvertes#",
+      "Longues écoutes#",
+      // « Rock des années 90 », 0.
+      "Rock des années #",
       "Voiture#",
+      // The automatic playlists that hold tracks (KAN-57): « Top 50 », 3.
+      "Ajouts récents#",
+      "Top #",
+      "Écoutés récemment#",
+      "Jamais écoutés#",
+      "Les moins écoutés#",
+      "Mieux notés#",
     ]);
+    // An automatic playlist: its name, no picture nor kind.
+    await app.user.click(lists.getByRole("button", { name: /^Top / }));
+    expect(heading(app)).toBe("Top 50");
+    expect(app.screen.queryByText("Liste automatique")).toBeNull();
     await app.user.click(lists.getByRole("button", { name: /^Apéro jazz/ }));
     expect(heading(app)).toBe("Apéro jazz");
     expect(app.screen.queryByText("Liste de lecture")).toBeNull();

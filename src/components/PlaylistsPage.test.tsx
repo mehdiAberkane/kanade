@@ -10,7 +10,11 @@ import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { MOCK_LIST_FOLDER } from "../dev/mockPlaylists";
+import { PLAYER_EVENTS } from "../lib/audio";
 import { LIBRARY_EVENTS } from "../lib/libraries";
+import { TRACKS_MARKED } from "../lib/marks";
+import { PLAYLIST_FOLDER_EVENT } from "../lib/playlistFolder";
 import { ROW_HEIGHTS } from "../lib/appearance";
 import type { Imported, PlaylistEdit, Playlists } from "../lib/playlists";
 
@@ -142,7 +146,17 @@ describe("Listes page", () => {
       "Apéro jazzListe · 24 morceaux",
       "DînerListe · 12 morceaux",
       "DécouvertesListe · 0 morceau",
+      "Longues écoutesListe par règle · 17 morceaux",
+      "Rock des années 90Liste par règle · 0 morceau",
       "VoitureListe · 50 morceaux",
+      // The automatic playlists that hold tracks (KAN-57).
+      "Ajouts récentsAutomatique · 50 morceaux",
+      "Top 50Automatique · 34 morceaux",
+      "Écoutés récemmentAutomatique · 34 morceaux",
+      "Jamais écoutésAutomatique · 50 morceaux",
+      "Les moins écoutésAutomatique · 34 morceaux",
+      "RedécouvertesAutomatique · 2 morceaux",
+      "Mieux notésAutomatique · 11 morceaux",
     ]);
     expect(tree.getByRole("button", { name: /^Apéro jazz/ }).getAttribute("aria-current")).toBe(
       "true",
@@ -150,6 +164,7 @@ describe("Listes page", () => {
     const making = app.within(app.screen.getByRole("group", { name: "Créer ou importer" }));
     expect(making.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Nouvelle liste",
+      "Nouvelle liste par règle",
       "Nouveau dossier",
       "Importer…",
     ]);
@@ -257,9 +272,9 @@ describe("Listes page", () => {
       expect(heading(app)).toBe("Trajet (copie)");
     });
     await app.user.selectOptions(app.screen.getByRole("combobox", { name: "Dossier" }), "");
-    expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 6, folder: null });
+    expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 8, folder: null });
     await app.user.selectOptions(app.screen.getByRole("combobox", { name: "Dossier" }), "1");
-    expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 6, folder: 1 });
+    expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 8, folder: 1 });
 
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer…" }));
     const ask = app.within(app.screen.getByRole("alertdialog", { name: "Supprimer la liste" }));
@@ -343,8 +358,8 @@ describe("Listes page", () => {
     await app.waitFor(() => {
       expect(heading(app)).toBe("Plage");
     });
-    // « Vacances », the fake's fifth id.
-    expect(edits().slice(-1)[0]).toEqual({ kind: "create", name: "Plage", folder: 5, tracks: [] });
+    // « Vacances », the fake's seventh id.
+    expect(edits().slice(-1)[0]).toEqual({ kind: "create", name: "Plage", folder: 7, tracks: [] });
 
     // A folder's page opens its playlists.
     await app.user.click(side.getByRole("button", { name: /^Soirées/ }));
@@ -528,7 +543,10 @@ describe("Listes page", () => {
   it("tells about tracks its library leaves out, and takes them out", async () => {
     const playlists: Playlists = {
       folders: [],
-      playlists: [{ id: 1, name: "Mêlée", folder: null, tracks: [1_000_001, 999], changedMs: 1 }],
+      playlists: [
+        { id: 1, name: "Mêlée", folder: null, tracks: [1_000_001, 999], changedMs: 1, rule: null },
+      ],
+      auto: [],
     };
     const { edits } = backend({ overrides: { playlists_get: () => playlists } });
     const app = await renderApp();
@@ -565,6 +583,17 @@ describe("Import and export", () => {
       ).toBeTruthy();
     });
     expect(report.getByText("« Course à pied » : 5 morceaux retrouvés sur 5.")).toBeTruthy();
+    // Its playlists by rule (KAN-57): made again, a folder to check, one refused.
+    expect(
+      plain(report.getByText(/^« Années 80 »/).textContent).replace(/\d+ morceaux?/, "N morceaux"),
+    ).toBe("« Années 80 » : liste par règle, N morceaux pour l'instant.");
+    expect(report.getByText(/^« Rock de mon dossier »/).textContent).toMatch(
+      /pour l'instant\. Son dossier « Rock » se lit depuis la racine de chaque bibliothèque : vérifie qu'il y est\.$/,
+    );
+    expect(report.getByText(/^« Tout »/).textContent).toBe(
+      "« Tout » : non importée. Cette règle n'a ni condition ni limite : elle prendrait toute la musique.",
+    );
+    expect(app.screen.getByRole("button", { name: /^Rock de mon dossier/ })).toBeTruthy();
     expect(report.queryByText("Lignes écartées")).toBeNull();
     await app.user.click(report.getByRole("button", { name: "Fermer" }));
     expect(app.screen.queryByRole("region", { name: "Import de listes" })).toBeNull();
@@ -596,7 +625,7 @@ describe("Import and export", () => {
     expect(report.getByText("… et 5 autres.")).toBeTruthy();
     expect(report.getByText("4 lignes non comprises.")).toBeTruthy();
 
-    answer = { kind: "ongaku", playlists: [] };
+    answer = { kind: "ongaku", playlists: [], ruleLists: [] };
     await app.user.click(side.getByRole("button", { name: "Importer…" }));
     expect(
       await report.findByText("Cette sauvegarde ne contient aucune liste de lecture."),
@@ -612,7 +641,7 @@ describe("Import and export", () => {
     backend({
       overrides: {
         playlists_edit: () => ({
-          playlists: { folders: [], playlists: [] },
+          playlists: { folders: [], playlists: [], auto: [] },
           created: null,
           added: 0,
           already: 0,
@@ -622,11 +651,19 @@ describe("Import and export", () => {
     const app = await renderApp();
     const side = await openPlaylists(app);
     await playlistGrid(app, "Apéro jazz", 24);
+    // An automatic playlist copied: named as it was (KAN-57).
+    await app.user.click(side.getByRole("button", { name: /^Top 50/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Copier en liste" }));
+    expect((await app.screen.findByRole("status")).textContent).toBe("Liste « Top 50 » créée.");
     await app.user.click(side.getByRole("button", { name: "Importer…" }));
     expect(
       await app.screen.findByText(
         "« Soirée d'été » : 8 morceaux retrouvés sur 10 ; 2 introuvables.",
       ),
+    ).toBeTruthy();
+    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    expect(
+      await app.screen.findByText("« Années 80 » : liste par règle, 0 morceau pour l'instant."),
     ).toBeTruthy();
   });
 
@@ -883,5 +920,530 @@ describe("Ajouter à une liste", () => {
     await app.waitFor(() => {
       expect(calls.filter((c) => c.cmd === "playlists_get")).toHaveLength(2);
     });
+  });
+});
+
+describe("Playlists by rule and automatic playlists (KAN-57)", () => {
+  /** The page's own column, in the médiathèque. */
+  const sideOf = (app: App) =>
+    app.within(app.screen.getByRole("navigation", { name: "Listes de lecture" }));
+  const lastEdit = (edits: () => PlaylistEdit[]) => edits().slice(-1)[0];
+
+  it("shows a playlist by rule: its rule in words, its tracks in its order", async () => {
+    const { edits } = backend();
+    const app = await renderApp();
+    await openPlaylists(app);
+    await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
+    expect(heading(app)).toBe("Longues écoutes");
+    expect(app.screen.getByText("Liste par règle", { selector: ".page-kind" })).toBeTruthy();
+    expect(app.screen.getByText(/^Durée de 6:00 ou plus/).textContent).toBe(
+      "Durée de 6:00 ou plus · par artiste, album et piste · 2 h au plus",
+    );
+    const grid = await playlistGrid(app, "Longues écoutes", 17);
+    for (const sort of app.within(grid).getAllByRole("button", { name: /^(Titre|Artiste)/ })) {
+      expect(sort).toHaveProperty("disabled", true);
+    }
+    // Its tracks come from its rule: nothing dropped joins it.
+    expect(
+      app.screen.getByRole("region", { name: "Longues écoutes" }).getAttribute("data-drop"),
+    ).toBeNull();
+    expect(app.screen.queryByRole("button", { name: "Remélanger" })).toBeNull();
+
+    // At random, it can be shuffled again; empty, it says why.
+    await app.user.click(sideOf(app).getByRole("button", { name: /^Rock des années 90/ }));
+    expect(app.screen.getByText(/Aucun morceau ne répond à cette règle/)).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Remélanger" }));
+    await app.waitFor(() => {
+      expect(lastEdit(edits)).toMatchObject({ kind: "setRule", id: 5 });
+    });
+    const shuffled = lastEdit(edits) as Extract<PlaylistEdit, { kind: "setRule" }>;
+    expect(shuffled.rule).toEqual({
+      genre: "Rock",
+      yearFrom: 1990,
+      yearTo: 1999,
+      order: "random",
+      seed: expect.any(Number) as number,
+      limit: { unit: "tracks", value: 50 },
+    });
+  });
+
+  it("changes a rule, says what it would hold, and what is wrong", async () => {
+    const { edits } = backend();
+    const app = await renderApp();
+    await openPlaylists(app);
+    await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
+    const open = app.screen.getByRole("button", { name: "Modifier la règle…" });
+    await app.user.click(open);
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    const form = app.within(app.screen.getByRole("form", { name: "Modifier la règle" }));
+    const minimum = form.getByRole("textbox", { name: "Durée de" });
+    expect(document.activeElement).toBe(form.getByRole("combobox", { name: "Genre" }));
+    expect(minimum).toHaveProperty("value", "6:00");
+    expect(form.getByRole("checkbox", { name: "Au plus" })).toHaveProperty("checked", true);
+    expect(form.getByRole("combobox", { name: "Unité de la limite" })).toHaveProperty(
+      "value",
+      "hours",
+    );
+    // What it holds, once the form rests.
+    await app.waitFor(() => {
+      expect(plain(form.getByRole("status").textContent)).toMatch(/^17 morceaux · 1 h 5\d min · /);
+    });
+
+    await app.user.clear(minimum);
+    await app.user.type(minimum, "six");
+    expect(form.getByRole("status").textContent).toBe(
+      "Une durée s'écrit 3:30, ou en secondes (210).",
+    );
+    const save = form.getByRole("button", { name: "Enregistrer la règle" });
+    expect(save).toHaveProperty("disabled", true);
+    await app.user.clear(minimum);
+    expect(form.getByRole("status").textContent).toBe("Calcul de ce que la règle prend…");
+    await app.user.type(minimum, "5:00");
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Qualité" }), "Sans perte");
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Bibliothèque" }), "Musique");
+    await app.user.click(save);
+    await app.waitFor(() => {
+      expect(app.screen.queryByRole("form")).toBeNull();
+    });
+    expect(lastEdit(edits)).toEqual({
+      kind: "setRule",
+      id: 6,
+      rule: {
+        minSeconds: 300,
+        lossless: true,
+        library: 1,
+        order: "library",
+        limit: { unit: "minutes", value: 120 },
+      },
+    });
+    expect(app.screen.getByText(/^Durée de 5:00 ou plus/).textContent).toBe(
+      "Durée de 5:00 ou plus, sans perte, bibliothèque « Musique » · par artiste, album et piste · 2 h au plus",
+    );
+
+    // Échap or « Annuler » leave it as it was.
+    await app.user.click(app.screen.getByRole("button", { name: "Modifier la règle…" }));
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("form")).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "Modifier la règle…" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("form")).toBeNull();
+    expect(edits()).toHaveLength(1);
+
+    // At random, another order and back: the same draw.
+    await app.user.click(sideOf(app).getByRole("button", { name: /^Rock des années 90/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Modifier la règle…" }));
+    const order = app.screen.getByRole("combobox", { name: "Ordre" });
+    await app.user.selectOptions(order, "Par artiste, album et piste");
+    await app.user.selectOptions(order, "Au hasard");
+    await app.user.click(app.screen.getByRole("button", { name: "Enregistrer la règle" }));
+    await app.waitFor(() => {
+      expect(edits()).toHaveLength(2);
+    });
+    expect(lastEdit(edits)).toMatchObject({ kind: "setRule", id: 5, rule: { seed: 7 } });
+  });
+
+  it("makes a new playlist by rule, in the folder shown", async () => {
+    const { edits } = backend();
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    await playlistGrid(app, "Apéro jazz", 24);
+    const making = side.getByRole("button", { name: "Nouvelle liste par règle" });
+    await app.user.click(making);
+    expect(making.getAttribute("aria-expanded")).toBe("true");
+    const form = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
+    const name = form.getByRole("textbox", { name: "Nom de la liste" });
+    expect(document.activeElement).toBe(name);
+    expect(form.getByRole("status").textContent).toBe(
+      "Choisis au moins une condition ou une limite : sans elles, la liste prendrait toute la musique.",
+    );
+    const create = form.getByRole("button", { name: "Créer la liste" });
+    expect(create).toHaveProperty("disabled", true);
+
+    // The decades of the tracks, the latest first; one fills both years.
+    const decade = form.getByRole("combobox", { name: "ou la décennie" });
+    const offered = app.within(decade).getAllByRole("option").slice(1);
+    expect(offered.length).toBeGreaterThan(0);
+    const latest = (offered[0] as HTMLOptionElement).value;
+    await app.user.selectOptions(decade, latest);
+    expect(form.getByRole("textbox", { name: "Années de" })).toHaveProperty("value", latest);
+    expect(form.getAllByRole("textbox", { name: "à" })[0]).toHaveProperty(
+      "value",
+      String(Number(latest) + 9),
+    );
+    await app.user.click(form.getByRole("checkbox", { name: "Au plus" }));
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Unité de la limite" }), "Go");
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Ordre" }), "Au hasard");
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Note" }), "★★ ou plus");
+
+    await app.user.click(create);
+    expect(form.getByRole("alert").textContent).toBe("Il faut un nom.");
+    await app.user.type(name, "voiture{Enter}");
+    expect(form.getByRole("alert").textContent).toBe(
+      "Le nom « voiture » est déjà pris : choisis-en un autre.",
+    );
+    await app.user.clear(name);
+    await app.user.type(name, "Ma décennie{Enter}");
+    await app.waitFor(() => {
+      expect(heading(app)).toBe("Ma décennie");
+    });
+    expect(lastEdit(edits)).toEqual({
+      kind: "createRule",
+      name: "Ma décennie",
+      folder: 1,
+      rule: {
+        yearFrom: Number(latest),
+        yearTo: Number(latest) + 9,
+        minRating: 2,
+        order: "random",
+        limit: { unit: "megabytes", value: 50 * 1024 },
+        seed: expect.any(Number) as number,
+      },
+    });
+    // Back to « —, the decade empties both years.
+    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    const again = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
+    await app.user.selectOptions(again.getByRole("combobox", { name: "ou la décennie" }), latest);
+    await app.user.selectOptions(again.getByRole("combobox", { name: "ou la décennie" }), "—");
+    expect(again.getByRole("textbox", { name: "Années de" })).toHaveProperty("value", "");
+    await app.user.click(again.getByRole("button", { name: "Annuler" }));
+    expect(heading(app)).toBe("Ma décennie");
+  });
+
+  it("offers the formats found, and tells what the Rust side refused", async () => {
+    const fake = backend({
+      overrides: {
+        playlist_rule_preview: refuse({ code: "database", message: "locked" }),
+        playlists_edit: refuse({ code: "invalid_rule", problem: "library" }),
+      },
+    });
+    const { edits } = fake;
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    await playlistGrid(app, "Apéro jazz", 24);
+    // From a playlist in no folder.
+    await app.user.click(side.getByRole("button", { name: /^Voiture/ }));
+    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    const form = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
+    const formats = app.within(form.getByRole("group", { name: "Formats (un de ceux cochés)" }));
+    const first = formats.getAllByRole("checkbox")[0];
+    await app.user.click(first);
+    expect(first).toHaveProperty("checked", true);
+    await app.user.click(first);
+    expect(first).toHaveProperty("checked", false);
+    await app.user.type(form.getByRole("combobox", { name: "Genre" }), "Jazz");
+    await app.user.type(form.getByRole("textbox", { name: "Artiste (ou invité)" }), "Nina");
+    await app.user.type(form.getByRole("textbox", { name: /^Dossier/ }), "Live");
+    await app.user.type(form.getByRole("textbox", { name: "Ajoutés depuis (jours)" }), "30");
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Bibliothèque" }), "Musique");
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Écoutes" }), "Au moins…");
+    await app.user.type(form.getByRole("textbox", { name: "fois" }), "2");
+    await app.user.type(form.getByRole("textbox", { name: "Années de" }), "1960");
+    const [lastYear, longest] = form.getAllByRole("textbox", { name: "à" });
+    await app.user.type(lastYear, "1969");
+    await app.user.type(longest, "8:00");
+    await app.user.click(form.getByRole("checkbox", { name: "Au plus" }));
+    const most = form.getByRole("textbox", { name: "Limite" });
+    await app.user.clear(most);
+    await app.user.type(most, "20");
+    expect(
+      await form.findByText("Erreur de la base de Kanade : locked", { selector: "[role=status]" }),
+    ).toBeTruthy();
+    await app.user.type(form.getByRole("textbox", { name: "Nom de la liste" }), "Nina{Enter}");
+    expect((await form.findByRole("alert")).textContent).toBe(
+      "Cette bibliothèque n'existe plus : choisis-en une autre.",
+    );
+    expect(form.getByRole("button", { name: "Créer la liste" })).toHaveProperty("disabled", false);
+    expect(edits()).toEqual([
+      {
+        kind: "createRule",
+        name: "Nina",
+        folder: null,
+        rule: {
+          order: "library",
+          genre: "Jazz",
+          artist: "Nina",
+          yearFrom: 1960,
+          yearTo: 1969,
+          maxSeconds: 480,
+          library: 1,
+          folder: "Live",
+          minPlays: 2,
+          addedDays: 30,
+          limit: { unit: "tracks", value: 20 },
+        },
+      },
+    ]);
+    // A form with a problem is not sent, even submitted by hand.
+    await app.user.clear(lastYear);
+    await app.user.type(lastYear, "1950");
+    app.fireEvent.submit(app.screen.getByRole("form"));
+    expect(edits()).toHaveLength(1);
+
+    // From a folder: made in it.
+    await app.user.click(form.getByRole("button", { name: "Annuler" }));
+    await app.user.click(side.getByRole("button", { name: /^Soirées/ }));
+    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    const other = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
+    await app.user.type(other.getByRole("combobox", { name: "Genre" }), "Soul");
+    await app.user.type(other.getByRole("textbox", { name: "Nom de la liste" }), "Soul{Enter}");
+    await app.waitFor(() => {
+      expect(edits()).toHaveLength(2);
+    });
+    expect(edits()[1]).toMatchObject({ kind: "createRule", folder: 1 });
+  });
+
+  it("freezes a playlist by rule into one by hand, once asked", async () => {
+    const { edits } = backend();
+    const app = await renderApp();
+    await openPlaylists(app);
+    await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
+    await playlistGrid(app, "Longues écoutes", 17);
+    await app.user.click(app.screen.getByRole("button", { name: "Figer…" }));
+    const ask = app.screen.getByRole("alertdialog", { name: "Figer la liste" });
+    expect(plain(ask.querySelector("span")?.textContent)).toBe(
+      "Figer « Longues écoutes » ? Elle garde ses 17 morceaux d'aujourd'hui, devient une liste ordinaire et ne suit plus sa règle.",
+    );
+    await app.user.click(app.within(ask).getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "Figer…" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Figer" }));
+    expect((await app.screen.findByRole("status")).textContent).toBe(
+      "« Longues écoutes » est figée : 17 morceaux gardés.",
+    );
+    expect(lastEdit(edits)).toEqual({ kind: "freeze", id: 6 });
+    expect(app.screen.queryByRole("button", { name: "Modifier la règle…" })).toBeNull();
+    expect(app.screen.getByText("Liste de lecture", { selector: ".page-kind" })).toBeTruthy();
+    expect(sideOf(app).getByRole("button", { name: /^Longues écoutes/ }).textContent).toBe(
+      "Longues écoutesListe · 17 morceaux",
+    );
+  });
+
+  it("says why a playlist could not be frozen", async () => {
+    backend({ overrides: { playlists_edit: refuse({ code: "playlist_by_hand" }) } });
+    const app = await renderApp();
+    await openPlaylists(app);
+    await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Figer…" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Figer" }));
+    expect((await app.screen.findByRole("alert")).textContent).toBe(
+      "Cette liste n'a pas de règle : elle a peut-être été figée entre-temps.",
+    );
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
+    await app.user.click(sideOf(app).getByRole("button", { name: /^Top 50/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Copier en liste" }));
+    expect((await app.screen.findByRole("alert")).textContent).toBe(
+      "Cette liste n'a pas de règle : elle a peut-être été figée entre-temps.",
+    );
+    expect(heading(app)).toBe("Top 50");
+  });
+
+  it("waits for the tracks before showing an automatic playlist or a rule's choices", async () => {
+    backend({ overrides: { tracks_list: () => new Promise(() => undefined) } });
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    await app.user.click(await side.findByRole("button", { name: /^Top 50/ }));
+    expect(app.screen.getByText("Chargement…")).toBeTruthy();
+    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    const form = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
+    expect(form.queryByRole("group", { name: /^Formats/ })).toBeNull();
+    expect(
+      app.within(form.getByRole("combobox", { name: "ou la décennie" })).getAllByRole("option"),
+    ).toHaveLength(1);
+  });
+
+  it("shows an automatic playlist, copies it into a playlist and sends it", async () => {
+    const { edits } = backend();
+    const app = await renderApp();
+    await openPlaylists(app);
+    await app.user.click(await sideOf(app).findByRole("button", { name: /^Top 50/ }));
+    expect(heading(app)).toBe("Top 50");
+    expect(app.screen.getByText("Liste automatique", { selector: ".page-kind" })).toBeTruthy();
+    expect(
+      app.screen.getByText("Les morceaux les plus écoutés avec le lecteur de Kanade."),
+    ).toBeTruthy();
+    const grid = await playlistGrid(app, "Top 50", 34);
+    expect(app.within(grid).getAllByRole("columnheader")[0].getAttribute("aria-sort")).toBe("none");
+
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer vers un dossier…" }));
+    const sending = await app.screen.findByRole("dialog", {
+      name: "Envoyer vers un dossier : Top 50",
+    });
+    await app.user.click(app.within(sending).getByRole("button", { name: "Annuler" }));
+
+    await app.user.click(app.screen.getByRole("button", { name: "Copier en liste" }));
+    expect((await app.screen.findByRole("status")).textContent).toBe("Liste « Top 50 » créée.");
+    const copied = lastEdit(edits) as Extract<PlaylistEdit, { kind: "import" }>;
+    expect([copied.kind, copied.name, copied.tracks.length]).toEqual(["import", "Top 50", 34]);
+    expect(app.screen.getByText("Liste de lecture", { selector: ".page-kind" })).toBeTruthy();
+    expect(
+      sideOf(app)
+        .getAllByRole("button", { name: /^Top 50/ })
+        .map((b) => b.textContent),
+    ).toEqual(["Top 50Liste · 34 morceaux", "Top 50Automatique · 34 morceaux"]);
+  });
+
+  it("keeps an automatic playlist shown once it holds nothing", async () => {
+    let emptied = false;
+    const fake = backend({
+      overrides: {
+        playlists_get: async (args) => {
+          const real = (await handleMockCommand("playlists_get", args, {
+            libraries: fake.mock,
+          })) as Playlists;
+          const emptying = (kind: string) => kind === "bestRated" || (emptied && kind === "top");
+          return {
+            ...real,
+            auto: real.auto.map((a) => (emptying(a.kind) ? { ...a, tracks: [] } : a)),
+          };
+        },
+      },
+    });
+    const app = await renderApp();
+    await openPlaylists(app);
+    await app.user.click(await sideOf(app).findByRole("button", { name: /^Top 50/ }));
+    await playlistGrid(app, "Top 50", 34);
+    // An empty one is not listed.
+    expect(sideOf(app).queryByRole("button", { name: /^Mieux notés/ })).toBeNull();
+    emptied = true;
+    await emit(LIBRARY_EVENTS.changed);
+    expect(await app.screen.findByText(/^Rien pour l'instant/)).toBeTruthy();
+    expect(sideOf(app).getByRole("button", { name: /^Top 50/ }).textContent).toBe(
+      "Top 50Automatique · 0 morceau",
+    );
+    expect(app.screen.getByRole("button", { name: "Copier en liste" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(app.screen.getByRole("button", { name: "Envoyer vers un dossier…" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
+
+  it("reads the playlists again, once, as tracks are played, rated or found", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await openPlaylists(app);
+    const reads = () => calls.filter((c) => c.cmd === "playlists_get").length;
+    await app.waitFor(() => {
+      expect(reads()).toBe(1);
+    });
+    await emit(PLAYER_EVENTS.heard, { id: 1, plays: 1, playedMs: 1, skips: 0 });
+    await emit(TRACKS_MARKED, { ids: [], favorite: null, rating: null });
+    await emit(LIBRARY_EVENTS.updated, { libraryId: 1, added: 1, updated: 0, removed: 0 });
+    expect(reads()).toBe(1);
+    await app.waitFor(
+      () => {
+        expect(reads()).toBe(2);
+      },
+      { timeout: 2000 },
+    );
+    await emit(TRACKS_MARKED, { ids: [], favorite: null, rating: null });
+    app.cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(reads()).toBe(2);
+  });
+});
+
+describe("Réglages › Listes de lecture (KAN-57)", () => {
+  async function openSettings(app: App) {
+    await app.user.click(await app.screen.findByRole("button", { name: "Réglages" }));
+    const title = await app.screen.findByRole("heading", { level: 2, name: "Listes de lecture" });
+    return app.within(title.parentElement as HTMLElement);
+  }
+
+  it("sizes the automatic playlists, and reads them again", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const section = await openSettings(app);
+    const size = section.getByRole("combobox", { name: /^Les listes automatiques/ });
+    await app.waitFor(() => {
+      expect(size).toHaveProperty("disabled", false);
+    });
+    expect(size).toHaveProperty("value", "50");
+    const reads = calls.filter((c) => c.cmd === "playlists_get").length;
+    await app.user.selectOptions(size, "100 morceaux");
+    await app.waitFor(() => {
+      expect(calls.filter((c) => c.cmd === "playlists_get").length).toBe(reads + 1);
+    });
+    const saved = calls.filter((c) => c.cmd === "settings_set").slice(-1)[0];
+    expect(saved.args).toMatchObject({ settings: { autoListSize: 100 } });
+    expect(size).toHaveProperty("value", "100");
+  });
+
+  it("keeps a folder of playlists, says how it stands, and stops", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const section = await openSettings(app);
+    const choose = section.getByRole("button", { name: "Choisir un dossier…" });
+    await app.waitFor(() => {
+      expect(choose).toHaveProperty("disabled", false);
+    });
+    await app.user.click(choose);
+    expect(plain((await section.findByText(/^Dossier :/)).textContent)).toBe(
+      `Dossier : ${MOCK_LIST_FOLDER}`,
+    );
+    expect(plain(section.getByRole("status").textContent)).toMatch(/^5 listes à jour, le .+\.$/);
+    expect(section.getByRole("listitem").textContent).toBe("Voiture");
+    // The dialog closed: the folder stays.
+    await app.user.click(section.getByRole("button", { name: "Changer de dossier…" }));
+    await app.waitFor(() => {
+      expect(calls.filter((c) => c.cmd === "playlist_folder_pick")).toHaveLength(2);
+    });
+    expect(section.getByText(/^Dossier :/)).toBeTruthy();
+
+    // Told by the Rust side as it writes there.
+    const told = {
+      folder: MOCK_LIST_FOLDER,
+      files: 0,
+      conflicts: [],
+      error: null,
+      updatedMs: null,
+    };
+    await emit(PLAYLIST_FOLDER_EVENT, told);
+    expect((await section.findByRole("status")).textContent).toBe("Mise à jour en cours…");
+    await emit(PLAYLIST_FOLDER_EVENT, { ...told, error: "accès refusé" });
+    await app.waitFor(() => {
+      expect(section.getByRole("status").textContent).toBe(
+        "Impossible d'écrire dans ce dossier (accès refusé) : Kanade réessaie toutes les quelques secondes.",
+      );
+    });
+    expect(section.queryByRole("listitem")).toBeNull();
+
+    await app.user.click(section.getByRole("button", { name: "Ne plus tenir de dossier" }));
+    expect(await section.findByRole("button", { name: "Choisir un dossier…" })).toBeTruthy();
+    expect(section.queryByText(/^Dossier :/)).toBeNull();
+  });
+
+  it("says why the folder could not be read or chosen", async () => {
+    backend({
+      overrides: {
+        playlist_folder_get: refuse({ code: "database", message: "locked" }),
+        playlist_folder_pick: refuse({ code: "database", message: "busy" }),
+      },
+    });
+    const app = await renderApp();
+    const section = await openSettings(app);
+    expect((await section.findByRole("alert")).textContent).toBe(
+      "Erreur de la base de Kanade : locked",
+    );
+    // Nothing read: nothing to choose yet.
+    expect(section.getByRole("button", { name: "Choisir un dossier…" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    app.cleanup();
+
+    backend({ overrides: { playlist_folder_pick: refuse({ code: "database", message: "busy" }) } });
+    const again = await renderApp();
+    const other = await openSettings(again);
+    const choose = other.getByRole("button", { name: "Choisir un dossier…" });
+    await again.waitFor(() => {
+      expect(choose).toHaveProperty("disabled", false);
+    });
+    await again.user.click(choose);
+    expect((await other.findByRole("alert")).textContent).toBe(
+      "Erreur de la base de Kanade : busy",
+    );
   });
 });

@@ -306,6 +306,7 @@ export function createMockLibraries({
     checkUpdates: true,
     groupFeaturing: true,
     onlineLookup: false,
+    autoListSize: 50,
   };
   let view: TrackView | null = null;
   let albumView: AlbumView | null = null;
@@ -422,7 +423,11 @@ export function createMockLibraries({
     },
     stepMs,
   );
-  const lists = createMockPlaylists(() => listed(), { empty: noPlaylists });
+  const lists = createMockPlaylists(() => listed(), {
+    empty: noPlaylists,
+    roots: () => new Map(entries.map((e) => [e.view.id, e.view.root])),
+    autoSize: () => settings.autoListSize,
+  });
   const covers = createMockCovers(rowById, stepMs / 4);
   const send = createMockSend(
     rowById,

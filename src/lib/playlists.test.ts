@@ -75,7 +75,7 @@ function playlist(
   folder: number | null,
   tracks: number[] = [],
 ): Playlist {
-  return { id, name, folder, tracks, changedMs: 1 };
+  return { id, name, folder, tracks, changedMs: 1, rule: null };
 }
 
 function entry(path: string, fields: Partial<M3uEntry> = {}): M3uEntry {
@@ -99,6 +99,7 @@ describe("the side panel", () => {
         // A folder no longer there: with the others.
         playlist(6, "Perdue", 9),
       ],
+      auto: [],
     });
     expect(tree.folders.map((f) => [f.folder.name, f.playlists.map((p) => p.name)])).toEqual([
       ["Soirées", ["apéro", "Zouk"]],
@@ -109,7 +110,13 @@ describe("the side panel", () => {
     expect(
       playlistsByName({
         folders: [],
-        playlists: [playlist(1, "b", null), playlist(2, "A", 1)],
+        playlists: [
+          playlist(1, "b", null),
+          playlist(2, "A", 1),
+          // By rule: it takes no track by hand.
+          { ...playlist(3, "Rock", null), rule: { genre: "Rock", order: "library" } },
+        ],
+        auto: [],
       }).map((p) => p.name),
     ).toEqual(["A", "b"]);
   });
@@ -274,7 +281,7 @@ describe("what is said", () => {
   });
 
   it("tells what it left out of the file", () => {
-    const report = { lists: [], leftOut: [], moreLeftOut: 0, beyond: 0 };
+    const report = { lists: [], rules: [], leftOut: [], moreLeftOut: 0, beyond: 0 };
     expect(leftOutSummary(report)).toBeNull();
     expect(
       plain(
@@ -312,7 +319,7 @@ describe("what is said", () => {
   });
 
   it("tells the playlist or folder an edit made", () => {
-    const playlists = { folders: [], playlists: [] };
+    const playlists = { folders: [], playlists: [], auto: [] };
     expect(createdId({ playlists, created: 7, added: 0, already: 0 })).toBe(7);
     expect(createdId({ playlists, created: null, added: 0, already: 0 })).toBe(0);
   });

@@ -8,6 +8,7 @@ import { LibrarySettings } from "./LibrarySettings";
 import { MarksSettings } from "./MarksSettings";
 import { OnlineSettings } from "./OnlineSettings";
 import { PlayerSettings } from "./PlayerSettings";
+import { PlaylistSettings } from "./PlaylistSettings";
 
 interface Props {
   /** Installed version, from the Rust side; empty until it answers. */
@@ -40,6 +41,8 @@ export function SettingsPage({ version, onInstall }: Props) {
       <KeysSettings />
 
       <MarksSettings />
+
+      <PlaylistSettings settings={settings} save={save} />
 
       <OnlineSettings settings={settings} save={save} />
 

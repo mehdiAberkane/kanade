@@ -101,20 +101,20 @@ export function Mediatheque() {
             />
           </nav>
         )}
-        {shown !== "libraries" && tree && (
+        {shown !== "libraries" && all && tree && (
           <nav className="side-list" aria-label="Listes de lecture">
-            {tree.folders.length + tree.loose.length === 0 ? (
+            {tree.folders.length + tree.loose.length === 0 && (
               <p className="hint">Aucune liste pour l'instant : « + » en crée une.</p>
-            ) : (
-              <PlaylistNav
-                tree={tree}
-                current={list}
-                onChoose={(chosen) => {
-                  go({ page: "playlists", list: chosen });
-                }}
-                rich
-              />
             )}
+            <PlaylistNav
+              tree={tree}
+              auto={all.auto}
+              current={list}
+              onChoose={(chosen) => {
+                go({ page: "playlists", list: chosen });
+              }}
+              rich
+            />
           </nav>
         )}
       </div>
