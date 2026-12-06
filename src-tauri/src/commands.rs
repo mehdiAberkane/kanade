@@ -4909,6 +4909,7 @@ pub(crate) mod tests {
                 health_details,
                 tracks_mark,
                 tracks_merge_counts,
+                listening_history,
                 favorites_count,
                 players_list,
                 player_set,
