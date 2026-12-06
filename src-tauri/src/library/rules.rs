@@ -169,7 +169,8 @@ impl Rule {
         let invalid = |problem| LibraryError::InvalidRule { problem };
         self.genre = clean_text(&self.genre);
         self.artist = clean_text(&self.artist);
-        self.folder = folder_key(&clean_text(&self.folder)).replace('\\', "/");
+        // As typed, for the interface to show it; compared without case.
+        self.folder = folder_names(&clean_text(&self.folder)).join("/");
         let mut formats: Vec<String> = Vec::new();
         for format in self.formats.iter().map(|f| clean_text(f)) {
             if !format.is_empty() && !formats.iter().any(|f| f.eq_ignore_ascii_case(&format)) {
@@ -231,16 +232,19 @@ fn clean_text(text: &str) -> String {
     kept.trim_end().to_owned()
 }
 
-/// A folder as rules compare them: its names, without case, between « \ »,
-/// the empty ones dropped (Ongaku drops them too).
-fn folder_key(folder: &str) -> String {
+/// A folder's names, cut at « \ » or « / », the empty ones dropped (Ongaku
+/// drops them too).
+fn folder_names(folder: &str) -> Vec<&str> {
     folder
         .split(['\\', '/'])
         .map(str::trim)
         .filter(|name| !name.is_empty())
-        .collect::<Vec<_>>()
-        .join("\\")
-        .to_lowercase()
+        .collect()
+}
+
+/// A folder as rules compare them: its names, without case, between « \ ».
+fn folder_key(folder: &str) -> String {
+    folder_names(folder).join("\\").to_lowercase()
 }
 
 /// A text without case nor accents, to compare and to sort as the

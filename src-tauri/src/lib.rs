@@ -27,7 +27,7 @@ use std::sync::Arc;
 use commands::{Background, Covers, Libraries, TauriEvents};
 use library::{LibraryService, ScanEvents, TooBroad};
 use store::{DatabaseStatus, StoreError};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// Version of the app, shown in the interface.
 #[tauri::command]
@@ -158,6 +158,19 @@ pub fn run() {
             app.manage(online::Web::default());
             app.manage(commands::StagedLookup::default());
             app.manage(commands::SendFolder::default());
+            // The folder of playlists kept up to date for other players
+            // (KAN-57), on a thread of its own, with the database.
+            let handle = app.handle().clone();
+            app.manage(commands::PlaylistFolder(
+                data.as_ref()
+                    .ok()
+                    .filter(|_| app.state::<Libraries>().0.is_some())
+                    .map(|data| {
+                        library::playlist_folder::Keeper::start(data, move |state| {
+                            let _ = handle.emit(commands::PLAYLIST_FOLDER, state);
+                        })
+                    }),
+            ));
             // Kanade's taskbar pins given the icon of its exe (KAN-68), off the
             // main thread; again before an update installs.
             let pins = pins::folder();
@@ -261,6 +274,9 @@ pub fn run() {
             commands::playlists_get,
             commands::playlists_edit,
             commands::playlist_rule_preview,
+            commands::playlist_folder_get,
+            commands::playlist_folder_pick,
+            commands::playlist_folder_clear,
             commands::playlist_export,
             commands::playlist_import,
             commands::cover_pictures,

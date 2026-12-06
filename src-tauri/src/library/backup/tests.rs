@@ -1096,7 +1096,7 @@ fn a_rule_naming_a_library_not_here_holds_any_librarys() {
     assert_eq!(
         lists[0].rule,
         Some(Rule {
-            folder: "rock".into(),
+            folder: "Rock".into(),
             ..Rule::default()
         })
     );

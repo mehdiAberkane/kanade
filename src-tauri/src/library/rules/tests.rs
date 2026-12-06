@@ -124,7 +124,7 @@ fn a_rule_is_kept_cleaned() {
     .unwrap();
     assert_eq!(rule.genre, "Rock");
     assert_eq!(rule.artist.chars().count(), MAX_TEXT_CHARS);
-    assert_eq!(rule.folder, "rock/années 80");
+    assert_eq!(rule.folder, "Rock/Années 80");
     assert_eq!(rule.formats, ["FLAC", "MP3"]);
     let many = Rule {
         formats: (0..40).map(|i| format!("F{i}")).collect(),

@@ -1483,7 +1483,6 @@ impl Index {
         }
         Ok(())
     }
-
 }
 
 /// A rule of the file as this PC keeps it (JSON): its library found by its

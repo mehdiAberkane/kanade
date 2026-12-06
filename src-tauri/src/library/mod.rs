@@ -30,6 +30,7 @@ pub mod ongaku;
 pub mod passing;
 pub mod paths;
 pub mod playback;
+pub mod playlist_folder;
 pub mod playlists;
 pub mod rating;
 pub mod rules;
