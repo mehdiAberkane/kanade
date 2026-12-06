@@ -153,6 +153,7 @@ pub fn run() {
                 cache.join("cache").join("cover-undo"),
             ));
             app.manage(commands::StagedCover::default());
+            app.manage(library::cover_lighten::Lightening::default());
             app.manage(commands::StagedBackup::default());
             // MusicBrainz, asked only when the user searches tags online (KAN-30).
             app.manage(online::Web::default());
@@ -287,6 +288,9 @@ pub fn run() {
             commands::cover_undo,
             commands::cover_last,
             commands::cover_cancel,
+            commands::cover_lighten_preview,
+            commands::cover_lighten_stop,
+            commands::cover_lighten,
             commands::cover_online_search,
             commands::cover_online_images,
             commands::cover_online_pick,
