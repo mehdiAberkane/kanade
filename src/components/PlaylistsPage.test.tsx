@@ -1066,7 +1066,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     const latest = (offered[0] as HTMLOptionElement).value;
     await app.user.selectOptions(decade, latest);
     expect(form.getByRole("textbox", { name: "Années de" })).toHaveProperty("value", latest);
-    expect(form.getAllByRole("textbox", { name: "à" })[0]).toHaveProperty(
+    expect(form.getByRole("textbox", { name: "Jusqu'à l'année" })).toHaveProperty(
       "value",
       String(Number(latest) + 9),
     );
@@ -1138,7 +1138,8 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     await app.user.selectOptions(form.getByRole("combobox", { name: "Écoutes" }), "Au moins…");
     await app.user.type(form.getByRole("textbox", { name: "fois" }), "2");
     await app.user.type(form.getByRole("textbox", { name: "Années de" }), "1960");
-    const [lastYear, longest] = form.getAllByRole("textbox", { name: "à" });
+    const lastYear = form.getByRole("textbox", { name: "Jusqu'à l'année" });
+    const longest = form.getByRole("textbox", { name: "Durée jusqu'à" });
     await app.user.type(lastYear, "1969");
     await app.user.type(longest, "8:00");
     await app.user.click(form.getByRole("checkbox", { name: "Au plus" }));

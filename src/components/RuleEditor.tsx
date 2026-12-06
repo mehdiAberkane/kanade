@@ -200,6 +200,7 @@ export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel 
           <label>
             <span>à</span>
             <input
+              aria-label="Jusqu'à l'année"
               inputMode="numeric"
               size={5}
               value={form.yearTo}
@@ -241,6 +242,7 @@ export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel 
           <label>
             <span>à</span>
             <input
+              aria-label="Durée jusqu'à"
               placeholder="6:00"
               size={6}
               value={form.maxLength}
