@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   kindText,
@@ -143,7 +143,10 @@ export function OnlineCovers({ ids, title, onWrite, onBack }: Props) {
     void search();
   }, [search]);
 
-  useEffect(() => {
+  // Set with what it focuses, in the same commit: the focus is never left
+  // on the page in between (a key typed then would be lost), and whatever
+  // sees the content sees the focus too.
+  useLayoutEffect(() => {
     box.current?.querySelector<HTMLElement>("[data-first]")?.focus();
   }, [phase.kind]);
 

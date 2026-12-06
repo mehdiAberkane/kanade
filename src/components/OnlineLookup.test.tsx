@@ -237,6 +237,23 @@ describe("Chercher les tags en ligne", () => {
     expect(dialog.queryByRole("button", { name: "Activer et chercher" })).toBeNull();
   });
 
+  it("gives the focus back to the button that opened it", async () => {
+    backend();
+    const app = await renderApp();
+    await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
+    const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
+    await app.user.click((await app.within(albums).findAllByRole("option"))[0]);
+    const opener = await app.screen.findByRole("button", { name: OPEN });
+    await app.user.click(opener);
+    const dialog = await lookup(app);
+    expect(document.activeElement).toBe(
+      await dialog.findByRole("button", { name: "Activer et chercher" }),
+    );
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("is turned on in Réglages, and says when MusicBrainz cannot be reached", async () => {
     let tries = 0;
     const { real } = backend({

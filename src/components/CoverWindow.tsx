@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -207,14 +207,20 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
     ),
   );
 
-  // Focus inside, then back where it was once closed.
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    return () => {
-      before?.focus();
-    };
-  }, []);
-  useEffect(() => {
+  // Focus inside, then back where it was once closed. What had it is taken
+  // at the first render: a window inside (the online search) focuses itself
+  // in its own effects, which run before these.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(
+    () => () => {
+      opener?.focus();
+    },
+    [opener],
+  );
+  // Set with what it focuses, in the same commit: the focus is never left
+  // on the page in between (a key typed then would be lost), and whatever
+  // sees the content sees the focus too.
+  useLayoutEffect(() => {
     dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
   }, [run, found]);
 
