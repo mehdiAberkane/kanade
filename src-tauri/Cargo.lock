@@ -2469,7 +2469,7 @@ dependencies = [
 
 [[package]]
 name = "kanade"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "chardetng",
  "ebur128",
