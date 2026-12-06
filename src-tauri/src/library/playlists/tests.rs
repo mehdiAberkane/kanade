@@ -884,3 +884,89 @@ fn the_automatic_playlists_come_with_the_playlists() {
     );
     assert_eq!(done.playlists.auto.len(), AUTO_KINDS.len());
 }
+
+/// The cost of reading the playlists with five by rule and the automatic
+/// ones: 1,000 tracks in the tests, 50,000 to measure, in release:
+/// `$env:KANADE_PLAYLIST_ROWS=50000; cargo test --release --lib playlists_cost -- --nocapture`.
+#[test]
+fn playlists_cost() {
+    let count: usize = std::env::var("KANADE_PLAYLIST_ROWS").map_or(1_000, |n| n.parse().unwrap());
+    let (mut index, _) = library_of(count);
+    index
+        .conn
+        .execute_batch(
+            "UPDATE tracks SET
+               genre = CASE id % 4 WHEN 0 THEN 'Jazz' WHEN 1 THEN 'Rock; Pop' ELSE 'Électro' END,
+               year = 1960 + id % 60,
+               album = 'Album ' || (id / 12),
+               track_number = id % 12 + 1,
+               format = 'FLAC',
+               size = 30000000,
+               added_ms = id * 1000,
+               plays = id % 7,
+               played_ms = CASE WHEN id % 7 = 0 THEN NULL ELSE id * 500 END,
+               rating = id % 6,
+               favorite = id % 9 = 0;",
+        )
+        .unwrap();
+    let rules = [
+        Rule {
+            genre: "Jazz".into(),
+            order: rules::Order::Random,
+            seed: 3,
+            limit: Some(rules::Limit {
+                unit: rules::LimitUnit::Tracks,
+                value: 50,
+            }),
+            ..Rule::default()
+        },
+        Rule {
+            year_from: 1990,
+            year_to: 1999,
+            ..Rule::default()
+        },
+        Rule {
+            artist: "artiste".into(),
+            min_rating: 4,
+            order: rules::Order::Rating,
+            ..Rule::default()
+        },
+        Rule {
+            min_seconds: 60,
+            lossless: Some(true),
+            order: rules::Order::Added,
+            limit: Some(rules::Limit {
+                unit: rules::LimitUnit::Minutes,
+                value: 120,
+            }),
+            ..Rule::default()
+        },
+        Rule {
+            max_plays: Some(0),
+            limit: Some(rules::Limit {
+                unit: rules::LimitUnit::Megabytes,
+                value: 1024,
+            }),
+            ..Rule::default()
+        },
+    ];
+    for (i, rule) in rules.into_iter().enumerate() {
+        create_rule(&mut index, &format!("Règle {i}"), rule);
+    }
+    let started = std::time::Instant::now();
+    let lists = index.playlists_at(7).unwrap();
+    let elapsed = started.elapsed();
+    let json = serde_json::to_vec(&lists).unwrap();
+    println!(
+        "{count} tracks: playlists read in {elapsed:?}, {} bytes; rules hold {:?}",
+        json.len(),
+        lists
+            .playlists
+            .iter()
+            .map(|p| p.tracks.len())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(lists.playlists.len(), 5);
+    assert_eq!(lists.auto.len(), AUTO_KINDS.len());
+    assert_eq!(lists.playlists[0].tracks.len(), 50.min(count.div_ceil(4)));
+}
