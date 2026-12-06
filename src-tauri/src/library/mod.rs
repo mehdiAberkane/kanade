@@ -32,6 +32,7 @@ pub mod paths;
 pub mod playback;
 pub mod playlists;
 pub mod rating;
+pub mod rules;
 pub mod scan;
 pub mod scanner;
 pub mod send;

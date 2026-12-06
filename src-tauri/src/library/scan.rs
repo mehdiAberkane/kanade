@@ -16,6 +16,7 @@ use super::fingerprint::{self, Print};
 use super::index::{Candidate, Changes, Index, Known, TrackId, TrackStatus};
 use super::naming::TemplateError;
 use super::paths;
+use super::rules::RuleProblem;
 use super::tag_write::TagField;
 use super::track::{
     FileStamp, READ_VERSION, ReadError, ReadErrorKind, Track, is_audio_file, read_track,
@@ -219,6 +220,15 @@ pub enum LibraryError {
     PlaylistFull {
         max: usize,
     },
+    /// The rule of a playlist cannot be kept (KAN-57).
+    InvalidRule {
+        problem: RuleProblem,
+    },
+    /// A playlist by rule takes its tracks from its rule: none is added,
+    /// removed or moved by hand.
+    PlaylistByRule,
+    /// A playlist by hand has no rule to change or freeze.
+    PlaylistByHand,
     /// The file chosen to import is neither a M3U playlist nor a backup
     /// of Ongaku's.
     NotPlaylistFile,
@@ -317,6 +327,11 @@ impl fmt::Display for LibraryError {
             Self::PlaylistNameTaken { name } => write!(f, "a playlist is already named {name}"),
             Self::PlaylistNameEmpty => f.write_str("a playlist needs a name"),
             Self::PlaylistFull { max } => write!(f, "a playlist holds {max} tracks at most"),
+            Self::InvalidRule { problem } => write!(f, "rule not usable: {problem:?}"),
+            Self::PlaylistByRule => {
+                f.write_str("a playlist by rule takes its tracks from its rule")
+            }
+            Self::PlaylistByHand => f.write_str("a playlist by hand has no rule"),
             Self::NotPlaylistFile => f.write_str("not a playlist file"),
             Self::NotBackupFile => f.write_str("not a backup of Kanade's data"),
             Self::BackupTooNew { version } => {

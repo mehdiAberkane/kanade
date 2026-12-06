@@ -260,6 +260,7 @@ pub fn run() {
             commands::backup_close,
             commands::playlists_get,
             commands::playlists_edit,
+            commands::playlist_rule_preview,
             commands::playlist_export,
             commands::playlist_import,
             commands::cover_pictures,

@@ -98,6 +98,11 @@ tokio = { version = "1.54.1", default-features = false, features = ["time"] }
 # window's handle given to Windows) stays in the crate. On Windows it needs
 # only windows 0.62, already here; its default feature is for Linux (D-Bus).
 souvlaki = { version = "0.9.3", default-features = false }
+# Texts compared and sorted without accents, as the interface does, by the
+# playlists by rule (KAN-57, library/rules.rs): Unicode's decomposition.
+# Already in the tree through url (idna), with its data: no new crate
+# (chosen on 06/12/2026).
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 # One Kanade at a time (KAN-74, handed.rs): a file opened from the Explorer
 # while Kanade runs goes to the window already open. MIT or Apache-2.0; on
 # Windows it brings windows-sys (its unsafe code stays in the crate); zbus

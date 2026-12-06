@@ -2,7 +2,8 @@
 //! archive holding `ongaku.json` and images, or, from its older versions,
 //! that JSON alone. Each track is described by its title, artist and
 //! album; Kanade reads its favourites (marks.rs) and its playlists, and the
-//! interface finds the tracks again, as Ongaku does (src/lib/marks.ts).
+//! interface finds the tracks again, as Ongaku does (src/lib/marks.ts). Its
+//! playlists by rule (`ruleLists`) are rules already (KAN-57, rules.rs).
 //!
 //! The file is not trusted: only the JSON is read from the archive, bounded,
 //! and an archive of too many entries is refused before any is read.
@@ -15,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::marks::{MAX_ENTRIES, MAX_FILE_BYTES, Mark};
 use super::playlists::{MAX_NAME_CHARS, MAX_TRACKS};
+use super::rules::Rule;
 use super::scan::LibraryError;
 
 /// The backup's format, as its JSON says it.
@@ -86,11 +88,31 @@ pub struct OngakuPlaylist {
     pub tracks: Vec<Mark>,
 }
 
+/// A playlist by rule of Ongaku's (its `RuleList`): its keys are those of
+/// Kanade's rules, 0 or empty for no condition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OngakuRuleList {
+    pub name: String,
+    pub rule: Rule,
+}
+
+/// The playlists of Ongaku's backup, by hand and by rule.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OngakuLists {
+    pub playlists: Vec<OngakuPlaylist>,
+    pub rule_lists: Vec<OngakuRuleList>,
+}
+
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Backup {
     format: String,
     #[serde(default)]
     playlists: Vec<BackupPlaylist>,
+    /// Each read on its own: one Kanade cannot read is left out.
+    #[serde(default)]
+    rule_lists: Vec<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -103,7 +125,7 @@ struct BackupPlaylist {
 
 /// The playlists of a backup's JSON, bounded; refused when it is no
 /// backup of Ongaku's.
-pub fn playlists(json: &[u8]) -> Result<Vec<OngakuPlaylist>, LibraryError> {
+pub fn playlists(json: &[u8]) -> Result<OngakuLists, LibraryError> {
     if json.len() as u64 > MAX_FILE_BYTES {
         return Err(LibraryError::NotPlaylistFile);
     }
@@ -112,7 +134,22 @@ pub fn playlists(json: &[u8]) -> Result<Vec<OngakuPlaylist>, LibraryError> {
         return Err(LibraryError::NotPlaylistFile);
     }
     let mut left = MAX_ENTRIES;
-    Ok(backup
+    let rule_lists = backup
+        .rule_lists
+        .into_iter()
+        .take(MAX_PLAYLISTS)
+        .filter_map(|list| {
+            let name = list
+                .get("name")?
+                .as_str()?
+                .chars()
+                .take(MAX_NAME_CHARS)
+                .collect();
+            let rule = serde_json::from_value(list).ok()?;
+            Some(OngakuRuleList { name, rule })
+        })
+        .collect();
+    let playlists = backup
         .playlists
         .into_iter()
         .take(MAX_PLAYLISTS)
@@ -134,7 +171,11 @@ pub fn playlists(json: &[u8]) -> Result<Vec<OngakuPlaylist>, LibraryError> {
                 tracks,
             }
         })
-        .collect())
+        .collect();
+    Ok(OngakuLists {
+        playlists,
+        rule_lists,
+    })
 }
 
 #[cfg(test)]
@@ -168,7 +209,13 @@ pub(crate) mod tests {
                 ]},
                 { "name": "Vide", "tracks": [] }
             ],
-            "ruleLists": []
+            "ruleLists": [
+                { "name": "Rock 90", "genre": "Rock", "yearFrom": 1990, "yearTo": 1999,
+                  "minSeconds": 0, "maxSeconds": 0, "folder": "" },
+                { "name": "Courts", "maxSeconds": 120, "folder": "Music/Rock" },
+                { "genre": "Sans nom" },
+                { "name": "Abîmée", "yearFrom": -3 }
+            ]
         })
         .to_string()
     }
@@ -178,13 +225,43 @@ pub(crate) mod tests {
         for bytes in [archive(&backup()), backup().into_bytes()] {
             assert_eq!(is_archive(&bytes), bytes.starts_with(b"PK"));
             let json = json_of(&bytes).unwrap();
-            let lists = playlists(&json).unwrap();
+            let OngakuLists {
+                playlists: lists,
+                rule_lists,
+            } = playlists(&json).unwrap();
             assert_eq!(lists.len(), 2);
             assert_eq!(lists[0].name, "Voiture");
             assert_eq!(lists[0].tracks[1].title, "Été");
             assert_eq!(lists[0].tracks[0].album, "Kind of Blue");
             assert!(lists[1].tracks.is_empty());
+            // Its rules are Kanade's; one without a name or of a negative
+            // year is left out.
+            assert_eq!(
+                rule_lists,
+                [
+                    OngakuRuleList {
+                        name: "Rock 90".into(),
+                        rule: Rule {
+                            genre: "Rock".into(),
+                            year_from: 1990,
+                            year_to: 1999,
+                            ..Rule::default()
+                        },
+                    },
+                    OngakuRuleList {
+                        name: "Courts".into(),
+                        rule: Rule {
+                            max_seconds: 120,
+                            folder: "Music/Rock".into(),
+                            ..Rule::default()
+                        },
+                    },
+                ]
+            );
         }
+        // An older backup has none.
+        let older = br#"{"format":"ongaku-backup","playlists":[]}"#;
+        assert_eq!(playlists(older).unwrap(), OngakuLists::default());
     }
 
     #[test]
@@ -212,7 +289,7 @@ pub(crate) mod tests {
             "format": "ongaku-backup",
             "playlists": [{ "name": long, "tracks": many }, { "name": "B", "tracks": many }]
         });
-        let lists = playlists(json.to_string().as_bytes()).unwrap();
+        let lists = playlists(json.to_string().as_bytes()).unwrap().playlists;
         assert_eq!(lists[0].name.chars().count(), MAX_NAME_CHARS);
         assert_eq!(lists[0].tracks.len(), MAX_TRACKS);
         // No more than MAX_ENTRIES in all.
@@ -226,7 +303,7 @@ pub(crate) mod tests {
         let zipped = dir.path().join("ongaku.zip");
         std::fs::write(&zipped, archive(&backup())).unwrap();
         let json = read_exchange_file(&zipped, &refused).unwrap();
-        assert_eq!(playlists(&json).unwrap().len(), 2);
+        assert_eq!(playlists(&json).unwrap().playlists.len(), 2);
 
         let plain = dir.path().join("ongaku.json");
         std::fs::write(&plain, backup()).unwrap();

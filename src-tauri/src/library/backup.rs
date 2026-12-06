@@ -26,7 +26,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path};
 
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -40,6 +40,7 @@ use super::naming::Template;
 use super::paths;
 use super::playback::{PLAYER, PlayerChoice};
 use super::playlists::{self, PlaylistId};
+use super::rules::Rule;
 use super::scan::LibraryError;
 use super::scanner::ScanHold;
 use super::service::LibraryService;
@@ -253,8 +254,17 @@ pub struct PlaylistEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
     pub changed_ms: i64,
-    /// Its tracks in order, by their id in `tracks`.
+    /// Its tracks in order, by their id in `tracks`; none for a playlist by
+    /// rule.
     pub tracks: Vec<i64>,
+    /// Its rule, for a playlist by rule (KAN-57). An older Kanade reads it
+    /// as an empty playlist.
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub rule: Option<Rule>,
+    /// The root of the library its rule names, as `libraries` writes it:
+    /// the library's id is this PC's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule_library: Option<String>,
 }
 
 /// The changes made to the files, as their journals keep them.
@@ -666,6 +676,9 @@ struct NewPlaylist {
     replaces: Option<PlaylistId>,
     changed_ms: i64,
     tracks: Vec<Target>,
+    /// For a playlist by rule: its rule, checked, and the root of the
+    /// library it names.
+    rule: Option<(Rule, Option<String>)>,
 }
 
 /// An ignored report of the file, its tracks found here.
@@ -917,19 +930,25 @@ impl Index {
             .iter()
             .map(|f| (f.id.0, f.name.clone()))
             .collect();
+        let libraries = self.libraries()?;
+        let root_of = |id: i64| {
+            libraries
+                .iter()
+                .find(|l| l.id.0 == id)
+                .map(|l| l.root.clone())
+        };
         Ok(Backup {
             format: FORMAT.to_owned(),
             version: VERSION,
             exported_ms: now_ms,
             app: app.to_owned(),
-            libraries: self
-                .libraries()?
-                .into_iter()
+            libraries: libraries
+                .iter()
                 .map(|l| LibraryEntry {
-                    name: l.name,
-                    root: l.root,
+                    name: l.name.clone(),
+                    root: l.root.clone(),
                     watch: l.watch,
-                    exclusions: l.exclusions,
+                    exclusions: l.exclusions.clone(),
                 })
                 .collect(),
             settings: SettingsEntry {
@@ -953,6 +972,8 @@ impl Index {
                     folder: p.folder.and_then(|f| folders.get(&f.0).cloned()),
                     changed_ms: p.changed_ms,
                     tracks: p.tracks.iter().map(|t| t.0).collect(),
+                    rule_library: p.rule.as_ref().and_then(|r| r.library).and_then(root_of),
+                    rule: p.rule,
                 })
                 .collect(),
             listens,
@@ -1301,6 +1322,15 @@ impl Index {
             let Ok(name) = playlists::clean_name(&entry.name) else {
                 continue;
             };
+            // A rule this Kanade would refuse is left out with its playlist.
+            let rule = match entry.rule.clone().map(|mut rule| {
+                rule.library = None;
+                rule.checked()
+            }) {
+                Some(Ok(rule)) => Some((rule, entry.rule_library.clone())),
+                Some(Err(_)) => continue,
+                None => None,
+            };
             let named = playlists::name_key(&name);
             if !seen.insert(named.clone()) {
                 continue;
@@ -1324,7 +1354,8 @@ impl Index {
                 folder: in_folder,
                 replaces,
                 changed_ms: entry.changed_ms,
-                tracks,
+                tracks: if rule.is_some() { Vec::new() } else { tracks },
+                rule,
             });
         }
         Ok(())
@@ -1453,6 +1484,27 @@ impl Index {
         Ok(())
     }
 
+}
+
+/// A rule of the file as this PC keeps it (JSON): its library found by its
+/// root, among those here and those the import adds; none when it is not
+/// there.
+fn rule_here(tx: &Transaction<'_>, rule: &Rule, root: Option<&str>) -> rusqlite::Result<String> {
+    let mut rule = rule.clone();
+    rule.library = match root {
+        Some(root) => tx
+            .query_row(
+                "SELECT id FROM libraries WHERE root_key = ?1",
+                [paths::compare_key(root)],
+                |r| r.get(0),
+            )
+            .optional()?,
+        None => None,
+    };
+    Ok(serde_json::to_string(&rule).unwrap_or_default())
+}
+
+impl Index {
     /// Writes `plan`, all or nothing; the libraries it added.
     pub fn apply_import(&mut self, plan: &Plan, now_ms: i64) -> rusqlite::Result<Vec<LibraryId>> {
         let tx = self.conn.transaction()?;
@@ -1555,22 +1607,28 @@ impl Index {
             } else {
                 now_ms
             };
+            let rule = list
+                .rule
+                .as_ref()
+                .map(|(rule, root)| rule_here(&tx, rule, root.as_deref()))
+                .transpose()?;
             let id = if let Some(id) = list.replaces {
                 tx.execute(
-                    "UPDATE playlists SET folder_id = ?2, changed_ms = ?3 WHERE id = ?1",
-                    params![id.0, folder, changed_ms],
+                    "UPDATE playlists SET folder_id = ?2, changed_ms = ?3, rule = ?4 WHERE id = ?1",
+                    params![id.0, folder, changed_ms, rule],
                 )?;
                 tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
                 id.0
             } else {
                 tx.execute(
-                    "INSERT INTO playlists (name, name_key, folder_id, changed_ms) \
-                     VALUES (?1, ?2, ?3, ?4)",
+                    "INSERT INTO playlists (name, name_key, folder_id, changed_ms, rule) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![
                         list.name,
                         playlists::name_key(&list.name),
                         folder,
-                        changed_ms
+                        changed_ms,
+                        rule
                     ],
                 )?;
                 tx.last_insert_rowid()

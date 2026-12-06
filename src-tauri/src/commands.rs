@@ -42,6 +42,7 @@ use crate::library::marks;
 use crate::library::paths as library_paths;
 use crate::library::playback::PlayerChoice;
 use crate::library::playlists::{self as lists, EditOutcome, Imported, PlaylistEdit, PlaylistId};
+use crate::library::rules::{Rule, RulePreview};
 use crate::library::send::{SendPreview, SendReport, SendRequest};
 use crate::library::tag_changes::TagReport;
 use crate::library::tag_journal::{PastChange, PastFiles, TagChange};
@@ -1808,6 +1809,16 @@ pub fn backup_close(staged: State<'_, StagedBackup>) {
 #[tauri::command(async)]
 pub fn playlists_get(libraries: State<'_, Libraries>) -> Result<lists::Playlists, LibraryError> {
     libraries.get()?.playlists()
+}
+
+/// What `rule` would hold now (KAN-57): the editor of a playlist by rule
+/// says it as the rule is written.
+#[tauri::command(async)]
+pub fn playlist_rule_preview(
+    rule: Rule,
+    libraries: State<'_, Libraries>,
+) -> Result<RulePreview, LibraryError> {
+    libraries.get()?.rule_preview(&rule)
 }
 
 /// Changes the playlists, all or nothing; answers with them all.
@@ -4415,6 +4426,7 @@ pub(crate) mod tests {
             .invoke_handler(tauri::generate_handler![
                 playlists_get,
                 playlists_edit,
+                playlist_rule_preview,
                 cover_pictures,
                 cover_picture,
                 cover_stage,
@@ -4460,6 +4472,40 @@ pub(crate) mod tests {
         assert_eq!(made["added"], 2);
         let all = invoke(&webview, "playlists_get", serde_json::json!({})).unwrap();
         assert_eq!(all["playlists"][0]["tracks"], serde_json::json!(ids));
+        assert_eq!(all["auto"][0]["name"], "Ajouts récents");
+        // A playlist by rule: what it would hold, then what it holds.
+        let rule = serde_json::json!({ "formats": ["FLAC"] });
+        let preview = invoke(
+            &webview,
+            "playlist_rule_preview",
+            serde_json::json!({ "rule": rule }),
+        )
+        .unwrap();
+        assert_eq!(preview["tracks"], 1);
+        assert!(preview["durationMs"].as_i64().unwrap() > 0);
+        assert!(preview["size"].as_i64().unwrap() > 0);
+        let made = invoke(
+            &webview,
+            "playlists_edit",
+            serde_json::json!({ "edit": { "kind": "createRule", "name": "Sans perte", "folder": null, "rule": rule } }),
+        )
+        .unwrap();
+        assert_eq!(
+            made["playlists"]["playlists"][1]["tracks"],
+            serde_json::json!([ids[1]])
+        );
+        assert_eq!(
+            made["playlists"]["playlists"][1]["rule"]["formats"],
+            serde_json::json!(["FLAC"])
+        );
+        let refused = invoke(
+            &webview,
+            "playlists_edit",
+            serde_json::json!({ "edit": { "kind": "setRule", "id": made["created"], "rule": {} } }),
+        )
+        .unwrap_err();
+        assert_eq!(refused["code"], "invalid_rule");
+        assert_eq!(refused["problem"], "empty");
 
         let found = invoke(
             &webview,

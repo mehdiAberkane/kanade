@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::exclusions::{self, Exclusions};
 use super::index::Index;
 use super::paths;
+use super::rules::{AUTO_SIZES, DEFAULT_AUTO_SIZE};
 use super::scan::{LibraryError, ScanError, ScanReport};
 
 /// A library's identity, the one the commands and the interface use.
@@ -172,6 +173,9 @@ pub struct Settings {
     /// Search tags on MusicBrainz when asked (KAN-30): off until the user
     /// turns it on, having read what is sent and to whom.
     pub online_lookup: bool,
+    /// Tracks of each automatic playlist (KAN-57): 25, 50, 100 or 200, as
+    /// Ongaku offers.
+    pub auto_list_size: u32,
 }
 
 impl Default for Settings {
@@ -182,6 +186,7 @@ impl Default for Settings {
             check_updates: true,
             group_featuring: true,
             online_lookup: false,
+            auto_list_size: DEFAULT_AUTO_SIZE,
         }
     }
 }
@@ -191,17 +196,28 @@ const IGNORE_ARTICLES: &str = "ignore_articles";
 const CHECK_UPDATES: &str = "check_updates";
 const GROUP_FEATURING: &str = "group_featuring";
 const ONLINE_LOOKUP: &str = "online_lookup";
+const AUTO_LIST_SIZE: &str = "auto_list_size";
+
+/// A size of the automatic playlists Kanade offers, else the default.
+fn auto_size(size: u32) -> u32 {
+    if AUTO_SIZES.contains(&size) {
+        size
+    } else {
+        DEFAULT_AUTO_SIZE
+    }
+}
 
 impl Settings {
     /// The rows of `settings` that keep them, as `save_settings` writes
     /// them.
-    pub(super) fn rows(&self) -> [(&'static str, String); 5] {
+    pub(super) fn rows(&self) -> [(&'static str, String); 6] {
         [
             (SCAN_ON_STARTUP, self.scan_on_startup.to_string()),
             (IGNORE_ARTICLES, self.ignore_articles.to_string()),
             (CHECK_UPDATES, self.check_updates.to_string()),
             (GROUP_FEATURING, self.group_featuring.to_string()),
             (ONLINE_LOOKUP, self.online_lookup.to_string()),
+            (AUTO_LIST_SIZE, auto_size(self.auto_list_size).to_string()),
         ]
     }
 }
@@ -412,6 +428,11 @@ impl Index {
             check_updates: on(CHECK_UPDATES)?,
             group_featuring: on(GROUP_FEATURING)?,
             online_lookup: value(ONLINE_LOOKUP)?.as_deref() == Some("true"),
+            auto_list_size: auto_size(
+                value(AUTO_LIST_SIZE)?
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(DEFAULT_AUTO_SIZE),
+            ),
         })
     }
 
@@ -990,6 +1011,7 @@ mod tests {
             check_updates: false,
             group_featuring: false,
             online_lookup: false,
+            auto_list_size: 25,
         };
         index.save_settings(&off).unwrap();
         assert_eq!(index.settings().unwrap(), off);
@@ -999,9 +1021,23 @@ mod tests {
             check_updates: false,
             group_featuring: true,
             online_lookup: true,
+            auto_list_size: 200,
         };
         index.save_settings(&mixed).unwrap();
         assert_eq!(index.settings().unwrap(), mixed);
+        // A size Kanade does not offer is its default.
+        let odd = Settings {
+            auto_list_size: 51,
+            ..mixed.clone()
+        };
+        index.save_settings(&odd).unwrap();
+        assert_eq!(
+            index.settings().unwrap(),
+            Settings {
+                auto_list_size: 50,
+                ..mixed
+            }
+        );
         index.save_settings(&Settings::default()).unwrap();
         assert_eq!(index.settings().unwrap(), Settings::default());
     }
@@ -1057,6 +1093,7 @@ mod tests {
                 check_updates: true,
                 group_featuring: true,
                 online_lookup: false,
+                auto_list_size: 50,
             }
         );
         assert_eq!(
@@ -1066,7 +1103,8 @@ mod tests {
                 "ignoreArticles": true,
                 "checkUpdates": true,
                 "groupFeaturing": true,
-                "onlineLookup": false
+                "onlineLookup": false,
+                "autoListSize": 50
             })
         );
     }
