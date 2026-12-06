@@ -2685,6 +2685,89 @@ fieldset.settings-section legend + * {
   font-size: 0.9rem;
 }
 
+/* --- Listening statistics (KAN-50) --------------------------------------- */
+
+.stats-tabs {
+  margin-bottom: 1rem;
+}
+
+.stats-year,
+.stats-choice {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.stats-year select,
+.stats-choice select {
+  margin-left: 0.25rem;
+}
+
+/* Today, this week, this month…: side by side, as many as fit. */
+.stats-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.stats-figures div {
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  background: var(--hover);
+}
+
+.stats-figures dt,
+.stats-facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.stats-figures dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-facts {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+}
+
+.stats-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rediscover {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.rediscover li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.rediscover-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rediscover-when {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
 /* --- Playing with a player installed on Windows (KAN-45) ---------------- */
 
 .player-choices {

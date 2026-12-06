@@ -233,6 +233,7 @@ pub fn run() {
             commands::tracks_mark,
             commands::track_favorite,
             commands::tracks_merge_counts,
+            commands::listening_history,
             commands::favorites_count,
             commands::tags_write,
             commands::tags_write_each,

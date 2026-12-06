@@ -150,7 +150,7 @@ describe("matcher, the filters", () => {
     track({ title: "nocover", hasCover: false }),
     track({ title: "notrack", track: null }),
     track({ title: "other", format: "Other", bitrateKbps: null }),
-    track({ title: "loved", favorite: true, rating: 2 }),
+    track({ title: "loved", favorite: true, rating: 2, plays: 4 }),
     track({ title: "best", rating: 5 }),
     // KAN-37: in the tags, in a `.lrc`, both.
     track({ title: "sung", lyrics: 1 }),
@@ -206,6 +206,12 @@ describe("matcher, the filters", () => {
     expect(only({ favorite: true, minRating: 3 })).toEqual([]);
   });
 
+  it("filters the tracks never played (KAN-50)", () => {
+    expect(only({ neverPlayed: true })).toHaveLength(tracks.length - 1);
+    expect(only({ neverPlayed: true })).not.toContain("loved");
+    expect(only({ neverPlayed: true, favorite: true })).toEqual([]);
+  });
+
   it("filters by lyrics, wherever they are (KAN-37)", () => {
     expect(only({ lyrics: ["with"] })).toEqual(["sung", "lrc", "both"]);
     expect(only({ lyrics: ["without"] })).toHaveLength(tracks.length - 3);
@@ -232,7 +238,15 @@ describe("facets", () => {
     track({ genre: "Jazz", year: 1965 }),
     track({ genre: "jazz", year: 1968, hasCover: false }),
     track({ genre: "Rock", year: 1975, format: "MP3", bitrateKbps: 192, addedMs: NOW }),
-    track({ genre: null, year: null, artist: null, favorite: true, rating: 4, lyrics: 2 }),
+    track({
+      genre: null,
+      year: null,
+      artist: null,
+      favorite: true,
+      rating: 4,
+      lyrics: 2,
+      plays: 1,
+    }),
   ];
 
   it("counts what each choice would leave, its own group aside", () => {
@@ -262,6 +276,7 @@ describe("facets", () => {
     expect(all.noCover).toBe(1);
     expect(all.incomplete).toBe(1);
     expect(all.favorite).toBe(1);
+    expect(all.neverPlayed).toBe(3);
     expect(all.minRating.map((r) => [r.label, r.count])).toEqual([
       ["1 étoile ou plus", 1],
       ["2 étoiles ou plus", 1],
@@ -294,6 +309,7 @@ describe("chips", () => {
       incomplete: true,
       noGain: true,
       favorite: true,
+      neverPlayed: true,
       minRating: 3,
     };
     const list = chips(filters, new Map([["jazz", "Jazz"]]));
@@ -314,6 +330,7 @@ describe("chips", () => {
       "Tags incomplets",
       "Sans ReplayGain",
       "Favoris",
+      "Jamais écoutés",
       "3 étoiles ou plus",
     ]);
     expect(list[0].without.genres).toEqual([""]);
@@ -323,7 +340,8 @@ describe("chips", () => {
     expect(list[13].without).toEqual({ ...filters, incomplete: false });
     expect(list[14].without.noGain).toBe(false);
     expect(list[15].without.favorite).toBe(false);
-    expect(list[16].without.minRating).toBeNull();
+    expect(list[16].without.neverPlayed).toBe(false);
+    expect(list[17].without.minRating).toBeNull();
     expect(chips({ ...NO_FILTERS, genres: ["blues"] }, new Map())[0].label).toBe("blues");
     expect(chips(NO_FILTERS, new Map())).toEqual([]);
   });

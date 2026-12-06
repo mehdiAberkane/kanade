@@ -86,6 +86,14 @@ function madeUpBands(ms: number): number[] {
   });
 }
 
+/** What the fake player tells the fake history (KAN-50) as it plays. */
+export interface Listener {
+  /** A playback counted, before it is told. */
+  played?: (row: TrackRow, atMs: number) => void;
+  /** Time played, as it goes. */
+  listened?: (atMs: number, ms: number) => void;
+}
+
 /**
  * `rowById` finds a track of the fake libraries; the position moves on by
  * `TICK_MS` every `tickMs` of real time while it plays. Its bands are told
@@ -95,6 +103,7 @@ export function createMockAudio(
   rowById: (id: unknown) => TrackRow | undefined,
   tickMs: number,
   wavesMs = 0,
+  listener: Listener = {},
 ) {
   let queue: number[] = [];
   let at: number | null = null;
@@ -164,10 +173,12 @@ export function createMockAudio(
       timer = setInterval(() => {
         positionMs += TICK_MS;
         heardMs += TICK_MS;
+        listener.listened?.(Date.now(), TICK_MS);
         const row = current();
         const duration = row?.[14] ?? 0;
         if (row && !counted && counts(heardMs, row[14])) {
           counted = true;
+          listener.played?.(row, Date.now());
           heard(row, (r) => {
             r[31] += 1;
             r[32] = Date.now();

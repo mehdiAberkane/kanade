@@ -1,9 +1,10 @@
 // The Statistiques page (KAN-36): what the collection is made of, worked
-// out in the interface from the list's rows (src/lib/stats.ts). Read only;
-// a figure a filter can tell opens the list of its tracks.
-import { useEffect, useMemo, useRef, useState, type Ref, type RefObject } from "react";
+// out in the interface from the list's rows (src/lib/stats.ts), and, in a
+// tab of its own, what was listened to (KAN-50, ListeningStats.tsx). Read
+// only; a figure a filter can tell opens the list of its tracks.
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { count, errorText, formatNumber, type Settings } from "../lib/libraries";
+import { count, formatNumber, type Settings } from "../lib/libraries";
 import { NO_FILTERS, type Filters } from "../lib/search";
 import {
   durationText,
@@ -17,11 +18,12 @@ import {
   type Slice,
   type Stats,
 } from "../lib/stats";
-import { summaryPng } from "../lib/summaryImage";
 import { formatSize, formatTotalDuration, type Track } from "../lib/tracks";
 import { useLibraries } from "../lib/useLibraries";
 import { useTracks } from "../lib/useTracks";
-import { BarList, Columns, type Bar } from "./Charts";
+import { BarList, Columns, Ranking, type Bar } from "./Charts";
+import { ListeningStats } from "./ListeningStats";
+import { StatsExport } from "./StatsExport";
 
 /** Where the list opens from a figure: a library, and filters. */
 export interface TracksStart {
@@ -30,6 +32,10 @@ export interface TracksStart {
 }
 
 const ALL = "Toute la musique";
+
+type Tab = "collection" | "listening";
+const TABS: Tab[] = ["collection", "listening"];
+const TAB_LABELS: Record<Tab, string> = { collection: "Collection", listening: "Écoutes" };
 
 /** « 1 234 morceaux · 3 h 20 min · 4,2 Go ». */
 const sliceText = (s: Slice<unknown>) =>
@@ -42,6 +48,7 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
   const [featuring, setFeaturing] = useState(true);
   const [stats, setStats] = useState<Stats | null>(null);
   const [now] = useState(() => Date.now());
+  const [tab, setTab] = useState<Tab>("collection");
 
   useEffect(() => {
     invoke<Settings>("settings_get").then(
@@ -82,7 +89,7 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
     <section className="page stats">
       <div className="page-head">
         <h1>Statistiques</h1>
-        {libraries && libraries.length > 1 && (
+        {tab === "collection" && libraries && libraries.length > 1 && (
           <label className="stats-scope">
             Bibliothèque{" "}
             <select
@@ -101,28 +108,65 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
           </label>
         )}
       </div>
+      <div className="view-tabs stats-tabs" role="tablist" aria-label="Statistiques">
+        {TABS.map((t) => (
+          <button
+            key={t}
+            id={`stats-tab-${t}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            aria-controls="stats-panel"
+            tabIndex={tab === t ? 0 : -1}
+            onClick={() => {
+              setTab(t);
+            }}
+            onKeyDown={(event) => {
+              // Left and right go from one tab to the other.
+              const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+              if (step === undefined) return;
+              event.preventDefault();
+              const next = TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length];
+              setTab(next);
+              document.getElementById(`stats-tab-${next}`)?.focus();
+            }}
+          >
+            {TAB_LABELS[t]}
+          </button>
+        ))}
+      </div>
       {error && (
         <p className="status status-error" role="alert">
           {error}
         </p>
       )}
-      {!tracks || !stats ? (
-        !error && <p className="hint">Calcul des statistiques…</p>
-      ) : stats.tracks === 0 ? (
-        <p className="empty">
-          Rien à compter : ajoute d'abord une bibliothèque, ou attends son scan.
-        </p>
-      ) : (
-        <Figures
-          stats={stats}
-          scope={name}
-          now={now}
-          tracks={scoped}
-          libraries={libraryId === null ? known : []}
-          root={library?.root ?? null}
-          show={show}
-        />
-      )}
+      <div id="stats-panel" role="tabpanel" aria-labelledby={`stats-tab-${tab}`}>
+        {tab === "listening" ? (
+          <ListeningStats
+            tracks={tracks}
+            now={now}
+            show={(filters) => {
+              onShow({ libraryId: null, filters: { ...NO_FILTERS, ...filters } });
+            }}
+          />
+        ) : !tracks || !stats ? (
+          !error && <p className="hint">Calcul des statistiques…</p>
+        ) : stats.tracks === 0 ? (
+          <p className="empty">
+            Rien à compter : ajoute d'abord une bibliothèque, ou attends son scan.
+          </p>
+        ) : (
+          <Figures
+            stats={stats}
+            scope={name}
+            now={now}
+            tracks={scoped}
+            libraries={libraryId === null ? known : []}
+            root={library?.root ?? null}
+            show={show}
+          />
+        )}
+      </div>
     </section>
   );
 }
@@ -157,7 +201,7 @@ function Figures(props: {
   return (
     <>
       <SummaryCard ref={card} stats={stats} scope={props.scope} now={props.now} />
-      <Export stats={stats} scope={props.scope} now={props.now} card={card} />
+      <StatsExport text={() => summaryText(stats, props.scope, props.now)} card={card} />
       {stats.missing > 0 && (
         <p className="hint">
           {count(
@@ -368,20 +412,6 @@ function Figures(props: {
   );
 }
 
-/** A numbered ranking, its bars to compare. */
-function Ranking({ title, items }: { title: string; items: Bar[] }) {
-  if (items.length === 0) return null;
-  return (
-    <>
-      <h3>{title}</h3>
-      <BarList
-        label={title}
-        bars={items.map((item, i) => ({ ...item, label: `${String(i + 1)}. ${item.label}` }))}
-      />
-    </>
-  );
-}
-
 /** The space taken, folder by folder, one level at a time. */
 function Folders(props: {
   tracks: Track[];
@@ -562,83 +592,5 @@ function SummaryCard({
         </g>
       ))}
     </svg>
-  );
-}
-
-/** Copy the summary, or save it as text or as a picture, by Windows' dialog. */
-function Export(props: {
-  stats: Stats;
-  scope: string;
-  now: number;
-  card: RefObject<SVGSVGElement | null>;
-}) {
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const text = () => summaryText(props.stats, props.scope, props.now);
-
-  async function run(action: () => Promise<string | null>) {
-    setBusy(true);
-    setStatus(null);
-    try {
-      const said = await action();
-      if (said) setStatus({ text: said, error: false });
-    } catch (e) {
-      setStatus({ text: e instanceof Error ? e.message : errorText(e), error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="stats-export">
-      <button
-        type="button"
-        className="btn"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            await navigator.clipboard.writeText(text());
-            return "Résumé copié.";
-          })
-        }
-      >
-        Copier le résumé
-      </button>
-      <button
-        type="button"
-        className="btn"
-        disabled={busy}
-        onClick={() =>
-          void run(async () =>
-            (await invoke<boolean>("stats_save_text", { text: text() }))
-              ? "Résumé enregistré."
-              : null,
-          )
-        }
-      >
-        Enregistrer en texte…
-      </button>
-      <button
-        type="button"
-        className="btn"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const png = await summaryPng(props.card.current as SVGSVGElement);
-            return (await invoke<boolean>("stats_save_image", png)) ? "Image enregistrée." : null;
-          })
-        }
-      >
-        Enregistrer en image…
-      </button>
-      {status && (
-        <span
-          className={`status ${status.error ? "status-error" : "status-ok"}`}
-          role={status.error ? "alert" : "status"}
-        >
-          {status.text}
-        </span>
-      )}
-    </div>
   );
 }

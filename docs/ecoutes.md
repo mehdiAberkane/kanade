@@ -47,6 +47,41 @@ règles communes. Le code est dans `src-tauri/src/audio/listening.rs` (la règle
   passages s'ajoutent à ceux du morceau gardé, avec la plus récente des deux dernières
   écoutes ; son historique le suit.
 
+## Les statistiques d'écoute (KAN-50)
+
+Onglet « Écoutes » de la page Statistiques. Les définitions sont celles d'Ongaku
+(ONG-33, ONG-58, `ListeningStats`), pour comparer le PC et le téléphone. Le code est dans
+`src/lib/listening.ts`, chaque règle avec son test.
+
+- **Jours** : ceux du calendrier du PC (son fuseau, heure d'été comprise). Une semaine
+  commence le lundi. Rien n'est compté après aujourd'hui, même si l'horloge a reculé.
+- **Temps écouté** : la somme des heures de `listening_hours` (pas la durée des
+  morceaux). Aujourd'hui, cette semaine, ce mois-ci, cette année et en tout ; un
+  graphique des 30 derniers jours, des 26 dernières semaines ou des 24 derniers mois.
+- **Périodes des classements** : les 7 derniers jours (aujourd'hui et les 6 d'avant), les
+  30 derniers jours, l'année en cours, depuis le début.
+- **Classements** : les écoutes de l'historique, pas le compteur du morceau. Un morceau
+  est son titre et son artiste, un artiste son nom, un album son titre et son artiste
+  d'album (l'artiste du morceau sans lui), sans casse, accents ni espaces autour. Chacun
+  est nommé par les tags de sa dernière écoute. À égalité, le dernier écouté passe
+  devant. Une écoute sans artiste ne compte pas pour les artistes, sans album pour les
+  albums. 10 par classement sur la page, 5 dans le bilan.
+  - Différence avec Ongaku : ses écoutes n'ont pas d'artiste d'album, il range un album
+    sous l'artiste du morceau. Une compilation y est donc un album par artiste.
+- **Bilan de l'année** : le temps écouté et son écart avec l'année d'avant (rien si elle
+  n'a pas de temps écouté), les écoutes, les morceaux différents, les découvertes (les
+  morceaux dont la toute première écoute de l'historique est dans l'année), le jour le
+  plus écouté (le premier à égalité), les 5 premiers de chaque classement et le temps
+  par mois. Les années proposées sont celles qui ont des écoutes ou du temps écouté.
+- **Jamais écoutés** : les morceaux présents dont le compteur est à 0 (ni ici, ni dans
+  un fichier importé). Le chiffre ouvre la Musique avec le filtre « Jamais écoutés ».
+- **À redécouvrir** : les favoris présents sans écoute depuis 30 jours (ou jamais
+  écoutés), le plus oublié d'abord, puis par titre.
+- Un fichier introuvable ne compte pas dans la collection ; ses écoutes restent dans
+  l'historique et les classements.
+- Export : texte (copier ou enregistrer) et image de la carte du bilan, comme le résumé
+  de la collection (KAN-36).
+
 ## L'échange avec Ongaku
 
 Réglages › Favoris, notes et écoutes : un fichier JSON lisible, `kanade-marks`, où chaque

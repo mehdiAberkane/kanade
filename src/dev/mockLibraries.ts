@@ -24,6 +24,7 @@ import { createMockBackup, NOT_MINE as NOT_A_BACKUP } from "./mockBackup";
 import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
 import { createMockHanded, NOT_MINE as NOT_HANDED } from "./mockHanded";
+import { createMockListening, NOT_MINE as NOT_LISTENING } from "./mockListening";
 import { mockHealthDetails } from "./mockHealth";
 import { mockLyrics } from "./mockLyrics";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
@@ -280,6 +281,8 @@ export interface MockLibraryOptions {
   openedAtLaunch?: boolean;
   /** How often the fake player's bands are told (KAN-79): never in the tests. */
   wavesMs?: number;
+  /** Nothing in the listening history (KAN-50). */
+  noListens?: boolean;
 }
 
 export type MockLibraries = ReturnType<typeof createMockLibraries>;
@@ -292,6 +295,7 @@ export function createMockLibraries({
   online: onlineScenario = "found",
   openedAtLaunch = false,
   wavesMs = 0,
+  noListens = false,
 }: MockLibraryOptions = {}) {
   const entries: Entry[] = scenario === "empty" ? [] : sample(Date.now());
   let nextId = entries.length + 1;
@@ -395,7 +399,8 @@ export function createMockLibraries({
     return changed;
   }
   const players = createMockPlayers(rowById);
-  const audio = createMockAudio(rowById, stepMs / 2, wavesMs);
+  const history = createMockListening(() => listed(), now, { none: noListens });
+  const audio = createMockAudio(rowById, stepMs / 2, wavesMs, history.listener);
   const tags = createMockTags(rowById, stepMs, {
     of: (row) => marked(row)[22],
     all: () => listed().filter((row) => row[22] > 0),
@@ -593,6 +598,8 @@ export function createMockLibraries({
     if (played !== NOT_A_PLAYER) return played;
     const heard = audio.handle(cmd, args);
     if (heard !== NOT_AUDIO) return heard;
+    const listens = history.handle(cmd);
+    if (listens !== NOT_LISTENING) return listens;
     const tagged = tags.handle(cmd, args);
     if (tagged !== NOT_A_TAG) return tagged;
     const looked = online.handle(cmd, args);
