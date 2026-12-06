@@ -236,11 +236,13 @@ describe("Mini player (KAN-78)", () => {
       expect(pending).toHaveLength(2);
     });
     // The second track's answer, then the first's, late: the second's stays.
-    await mini.act(() => {
+    await mini.act(async () => {
       pending[1](false);
+      await Promise.resolve();
     });
-    await mini.act(() => {
+    await mini.act(async () => {
       pending[0](true);
+      await Promise.resolve();
     });
     const heart = button(mini, "Favori");
     expect(heart.hasAttribute("disabled")).toBe(false);

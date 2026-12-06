@@ -571,6 +571,8 @@ it("opens the mini player in Kanade's place, and brings Kanade back from it", as
   await kanade.run(
     `document.querySelector('section[aria-label="Lecteur"] [aria-label="Mini-lecteur"]').click();`,
   );
+  // Hidden once the mini player is made (mini_open).
+  await waitFor(async () => !(await mainShown()), "the main window hidden");
   let open = [];
   const mini = await waitFor(
     async () => {
@@ -579,7 +581,6 @@ it("opens the mini player in Kanade's place, and brings Kanade back from it", as
     },
     () => `the mini player's window, got ${JSON.stringify(open)}`,
   );
-  await waitFor(async () => !(await mainShown()), "the main window hidden");
   await kanade.switchTo(mini);
   let shown = null;
   await waitFor(

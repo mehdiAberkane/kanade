@@ -66,6 +66,9 @@ fn open<R: Runtime>(app: &AppHandle<R>, on_top: bool) -> Result<(), LibraryError
     if let Some((x, y)) = first_place(app.get_webview_window(window::MAIN).as_ref(), size) {
         builder = builder.position(x, y);
     }
+    if let Some(options) = browser_options(app) {
+        builder = builder.additional_browser_args(&options);
+    }
     let mini = builder.build().map_err(|error| LibraryError::Io {
         message: error.to_string(),
     })?;
@@ -75,6 +78,19 @@ fn open<R: Runtime>(app: &AppHandle<R>, on_top: bool) -> Result<(), LibraryError
     let _ = mini.show();
     let _ = mini.set_focus();
     Ok(())
+}
+
+/// The main window's WebView2 options, if it has its own: WebView2 runs
+/// the windows of an app with one set of options and refuses a window with
+/// others. The end-to-end build gives the main window the Edge driver's
+/// (`e2e.rs`); the mini player takes them too.
+fn browser_options<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.config()
+        .app
+        .windows
+        .iter()
+        .find(|config| config.label == window::MAIN)
+        .and_then(|config| config.additional_browser_args.clone())
 }
 
 /// Its size, in logical pixels, for the text size the user chose; that of
@@ -208,6 +224,26 @@ mod tests {
         );
         // A screen too small: its top-left corner.
         assert_eq!(corner((10.0, 20.0), (200.0, 100.0), SIZE), (10.0, 20.0));
+    }
+
+    /// It runs with the main window's WebView2 options, if it has any.
+    #[test]
+    fn it_takes_the_browser_options_of_the_main_window() {
+        assert_eq!(browser_options(app().handle()), None);
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context
+            .config_mut()
+            .app
+            .windows
+            .push(tauri::utils::config::WindowConfig {
+                additional_browser_args: Some("--remote-debugging-port=0".to_owned()),
+                ..Default::default()
+            });
+        let app = tauri::test::mock_builder().build(context).unwrap();
+        assert_eq!(
+            browser_options(app.handle()).as_deref(),
+            Some("--remote-debugging-port=0")
+        );
     }
 
     /// The text larger (Appearance), the window larger: what is in it is

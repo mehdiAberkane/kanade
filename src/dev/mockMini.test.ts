@@ -26,10 +26,9 @@ describe("createMockMini", () => {
   it("goes to the other window's page in the preview, the scenarios kept", () => {
     const assign = vi.fn();
     vi.spyOn(window, "location", "get").mockReturnValue({
-      ...window.location,
       search: "?db=restored",
       assign,
-    });
+    } as unknown as Location);
     const mini = createMockMini({ pages: true });
     mini.handle("mini_open", { onTop: false });
     mini.handle("plugin:window|close");
