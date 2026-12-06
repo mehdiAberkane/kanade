@@ -154,6 +154,8 @@ export interface Filters {
   noGain: boolean;
   /** The user's favourites only (KAN-32). */
   favorite: boolean;
+  /** Never played by the built-in player, nor in an imported file (KAN-50). */
+  neverPlayed: boolean;
   minRating: MinRating | null;
 }
 
@@ -170,6 +172,7 @@ export const NO_FILTERS: Filters = {
   incomplete: false,
   noGain: false,
   favorite: false,
+  neverPlayed: false,
   minRating: null,
 };
 
@@ -236,6 +239,8 @@ function passes(track: Track, group: FilterGroup, filters: Filters, now: number)
       return !filters.noGain || track.trackGain === null;
     case "favorite":
       return !filters.favorite || track.favorite;
+    case "neverPlayed":
+      return !filters.neverPlayed || track.plays === 0;
     case "minRating":
       return filters.minRating === null || track.rating >= filters.minRating;
   }
@@ -292,6 +297,7 @@ export interface Facets {
   incomplete: number;
   noGain: number;
   favorite: number;
+  neverPlayed: number;
   minRating: Choice<MinRating>[];
 }
 
@@ -392,6 +398,7 @@ export function facets(tracks: Track[], query: string, filters: Filters, now: nu
     ),
     noGain: count("noGain", (t) => t.trackGain === null),
     favorite: count("favorite", (t) => t.favorite),
+    neverPlayed: count("neverPlayed", (t) => t.plays === 0),
     minRating: MIN_RATINGS.map((value) => ({
       value,
       label: minRatingText(value),
@@ -495,6 +502,9 @@ export function chips(filters: Filters, genreLabels: Map<string, string>): Chip[
   }
   if (filters.noGain) list.push({ label: "Sans ReplayGain", without: drop("noGain", false) });
   if (filters.favorite) list.push({ label: "Favoris", without: drop("favorite", false) });
+  if (filters.neverPlayed) {
+    list.push({ label: "Jamais écoutés", without: drop("neverPlayed", false) });
+  }
   if (filters.minRating !== null) {
     list.push({ label: minRatingText(filters.minRating), without: drop("minRating", null) });
   }

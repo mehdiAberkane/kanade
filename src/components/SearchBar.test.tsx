@@ -22,6 +22,7 @@ function row(fields: {
   file?: string;
   favorite?: boolean;
   rating?: number;
+  plays?: number;
 }): TrackRow {
   const id = nextId++;
   const album = fields.album ?? "Album";
@@ -57,7 +58,7 @@ function row(fields: {
     null,
     null,
     0,
-    0,
+    fields.plays ?? 0,
     null,
     0,
   ];
@@ -74,6 +75,7 @@ const SAMPLE = (): TrackRow[] => {
       year: 1959,
       favorite: true,
       rating: 4,
+      plays: 12,
     }),
     row({
       title: "Highway to Hell",
@@ -291,6 +293,11 @@ describe("Filters", () => {
     await app.user.click(panel.getByRole("checkbox", { name: /^Seulement les favoris/ }));
     expect(titles(app)).toEqual(["So What"]);
     await app.user.click(panel.getByRole("checkbox", { name: /^Seulement les favoris/ }));
+    // KAN-50: the tracks never played.
+    await app.user.click(panel.getByRole("checkbox", { name: /^Jamais écoutés/ }));
+    expect(titles(app)).not.toContain("So What");
+    expect(titles(app)).toHaveLength(3);
+    await app.user.click(panel.getByRole("checkbox", { name: /^Jamais écoutés/ }));
     const rating = app.within(panel.getByRole("group", { name: "Note" }));
     expect(rating.getByRole("radio", { name: /^5 étoiles/ }).parentElement?.textContent).toMatch(
       /0$/,

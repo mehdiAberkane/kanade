@@ -125,6 +125,18 @@ export function FilterPanel({ facets, filters, onFilters }: Props) {
               Seulement les favoris <span className="count">{formatNumber(facets.favorite)}</span>
             </label>
           </li>
+          <li>
+            <label>
+              <input
+                type="checkbox"
+                checked={filters.neverPlayed}
+                onChange={(event) => {
+                  set("neverPlayed")(event.target.checked);
+                }}
+              />{" "}
+              Jamais écoutés <span className="count">{formatNumber(facets.neverPlayed)}</span>
+            </label>
+          </li>
         </ul>
       </fieldset>
       <Radios<MinRating>
