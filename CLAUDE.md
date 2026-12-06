@@ -429,6 +429,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     lecture : aléatoire compris, et le début de la file après sa fin quand elle se
     répète, KAN-71). Évènements : `player-state`, et `player-position` quatre fois par
     seconde, écouté par la seule barre de progression.
+  - S'abonner, puis lire : la fenêtre écoute `player-state` avant de demander
+    `audio_state` (`followPlayer`), et laisse une lecture qui répond après un
+    évènement. Sinon un morceau lancé pendant l'ouverture de la fenêtre (un fichier
+    de l'Explorateur) n'est jamais vu. De même, `handed_unseen` n'est demandé qu'une
+    fois `files-opened` écouté.
   - Double clic : la liste depuis la ligne ; seule la piste de départ, si elle n'est que
     sur OneDrive, fait poser la question. Un autre lecteur lancé met Kanade en pause.
   - File, position, volume, répétition et volume égalisé gardés dans `settings`
