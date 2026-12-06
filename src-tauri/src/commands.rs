@@ -33,7 +33,7 @@ use crate::library::coverart::OnlineImage;
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::health::HealthDetails;
-use crate::library::listens::{Counts, ListenLog};
+use crate::library::listens::{Counts, History, ListenLog};
 use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
 use crate::library::lyrics::TrackLyrics;
@@ -1697,6 +1697,13 @@ pub fn tracks_merge_counts(
 ) -> Result<usize, LibraryError> {
     let counts = &counts[..counts.len().min(marks::MAX_ENTRIES)];
     libraries.get()?.merge_counts(counts)
+}
+
+/// The history of the listens and the time played per hour, for the
+/// listening statistics (KAN-50).
+#[tauri::command(async)]
+pub fn listening_history(libraries: State<'_, Libraries>) -> Result<History, LibraryError> {
+    libraries.get()?.listening_history()
 }
 
 /// How many favourites the list has, for the entry of their page (KAN-52).
@@ -5130,6 +5137,11 @@ pub(crate) mod tests {
         assert_eq!(
             invoke(&webview, "favorites_count", serde_json::json!({})).unwrap(),
             0
+        );
+        // KAN-50: nothing played yet.
+        assert_eq!(
+            invoke(&webview, "listening_history", serde_json::json!({})).unwrap(),
+            serde_json::json!({ "texts": [""], "listens": [], "hours": [] })
         );
         // KAN-43: what the library leaves out.
         let wav = invoke(

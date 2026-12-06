@@ -6,6 +6,7 @@
 //! writes it here (`ListenLog`), so that the player never waits for the
 //! database. Each playback is one row added: nothing is written again.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -33,6 +34,55 @@ pub struct Counts {
     /// When it was last played, in ms since 1970; none if never.
     pub played_ms: Option<i64>,
     pub skips: u32,
+}
+
+/// A listen of the history, as the interface reads it: when (ms since
+/// 1970), the track (none once it left the index), then its title,
+/// artist, album artist and album when it played, each the place of its
+/// text in `History::texts`.
+pub type Listen = (i64, Option<TrackId>, u32, u32, u32, u32);
+
+/// The history of the listens and the time played per hour, for the
+/// listening statistics (KAN-50), which the interface works out in its own
+/// time zone. Each text is given once: a year of listens names the same
+/// few thousand titles and artists again and again.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct History {
+    /// The texts the listens name; the first is the empty one, for a tag
+    /// missing.
+    pub texts: Vec<String>,
+    /// Oldest first.
+    pub listens: Vec<Listen>,
+    /// The hour (since 1970, in UTC) and the ms played in it, in order.
+    pub hours: Vec<(i64, i64)>,
+}
+
+/// The texts of a history, each kept once.
+struct Texts {
+    texts: Vec<String>,
+    places: HashMap<String, u32>,
+}
+
+impl Texts {
+    fn new() -> Self {
+        Self {
+            texts: vec![String::new()],
+            places: HashMap::from([(String::new(), 0)]),
+        }
+    }
+
+    /// The place of `text`, given a place the first time; 0 for none.
+    fn place(&mut self, text: Option<&str>) -> u32 {
+        let text = text.unwrap_or_default();
+        if let Some(place) = self.places.get(text) {
+            return *place;
+        }
+        let place = u32::try_from(self.texts.len()).unwrap_or(u32::MAX);
+        self.texts.push(text.to_owned());
+        self.places.insert(text.to_owned(), place);
+        place
+    }
 }
 
 /// The title the list shows: the tag, or else the file's name.
@@ -99,6 +149,38 @@ impl Index {
         Ok(())
     }
 
+    /// The whole history of the listens, and the time played per hour.
+    pub fn listening_history(&self) -> rusqlite::Result<History> {
+        let mut texts = Texts::new();
+        let mut listens = Vec::new();
+        let mut stmt = self.conn.prepare(
+            "SELECT at_ms, track_id, title, artist, album_artist, album FROM listens \
+             ORDER BY at_ms, rowid",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            listens.push((
+                r.get(0)?,
+                r.get::<_, Option<i64>>(1)?.map(TrackId),
+                texts.place(Some(r.get_ref(2)?.as_str()?)),
+                texts.place(r.get_ref(3)?.as_str_or_null()?),
+                texts.place(r.get_ref(4)?.as_str_or_null()?),
+                texts.place(r.get_ref(5)?.as_str_or_null()?),
+            ));
+        }
+        let mut stmt = self
+            .conn
+            .prepare("SELECT hour, ms FROM listening_hours WHERE ms > 0 ORDER BY hour")?;
+        let hours = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(History {
+            texts: texts.texts,
+            listens,
+            hours,
+        })
+    }
+
     /// The listens of `id`; none when it left the index.
     pub fn counts(&self, id: TrackId) -> rusqlite::Result<Option<Counts>> {
         self.conn
@@ -144,6 +226,11 @@ impl Index {
 }
 
 impl LibraryService {
+    /// The history of the listens, for the listening statistics (KAN-50).
+    pub fn listening_history(&self) -> Result<History, LibraryError> {
+        Ok(self.index().listening_history()?)
+    }
+
     /// Listens of an exchange file, merged (`Index::merge_counts`).
     pub fn merge_counts(&self, counts: &[Counts]) -> Result<usize, LibraryError> {
         Ok(self.index().merge_counts(counts, store::now_ms())?)
@@ -405,6 +492,64 @@ mod tests {
     }
 
     #[test]
+    fn the_history_names_each_text_once_oldest_first() {
+        let (mut index, ids) = index_with(&[Some("Un"), Some("Deux")]);
+        assert_eq!(
+            index.listening_history().unwrap(),
+            History {
+                texts: vec![String::new()],
+                ..History::default()
+            }
+        );
+        index.record_play(ids[1], NOW + 10).unwrap();
+        index.record_play(ids[0], NOW).unwrap();
+        index.record_play(ids[0], NOW + 20).unwrap();
+        // Gone from the index since: kept, by its tags.
+        index
+            .conn
+            .execute("DELETE FROM tracks WHERE id = ?1", [ids[1].0])
+            .unwrap();
+        // No album artist, no album for the last one.
+        index
+            .conn
+            .execute(
+                "INSERT INTO listens (at_ms, track_id, title, artist, album_artist, album) \
+                 VALUES (?1, NULL, 'Trois', 'Album', NULL, '')",
+                [NOW + 30],
+            )
+            .unwrap();
+        index.add_listened(NOW, Duration::from_secs(90)).unwrap();
+        index.add_listened(NOW - HOUR_MS, Duration::ZERO).unwrap();
+        let history = index.listening_history().unwrap();
+        assert_eq!(
+            history.texts,
+            ["", "Un", "Artiste", "Album", "Deux", "Trois"]
+        );
+        assert_eq!(
+            history.listens,
+            [
+                (NOW, Some(ids[0]), 1, 2, 0, 3),
+                (NOW + 10, None, 4, 2, 0, 3),
+                (NOW + 20, Some(ids[0]), 1, 2, 0, 3),
+                (NOW + 30, None, 5, 3, 0, 0),
+            ]
+        );
+        // An hour without time played is left out.
+        assert_eq!(history.hours, [(NOW.div_euclid(HOUR_MS), 90_000)]);
+        // As the interface reads it: arrays, ids as numbers.
+        let json = serde_json::to_value(&history).unwrap();
+        assert_eq!(
+            json["listens"][0],
+            serde_json::json!([NOW, ids[0].0, 1, 2, 0, 3])
+        );
+        assert_eq!(json["listens"][1][1], serde_json::Value::Null);
+        assert_eq!(
+            json["hours"][0],
+            serde_json::json!([NOW.div_euclid(HOUR_MS), 90_000])
+        );
+    }
+
+    #[test]
     fn what_the_player_heard_is_written_on_a_thread_of_its_own() {
         let written = Arc::new(Mutex::new(Vec::new()));
         let kept = Arc::clone(&written);
@@ -505,5 +650,30 @@ mod tests {
         assert_eq!(index.counts(ids[0]).unwrap().unwrap().plays, 100);
         // Instant: well under a frame, even on a busy machine.
         assert!(each < Duration::from_millis(50), "{each:?}");
+
+        // Read for the statistics (KAN-50), with a year of hours.
+        index
+            .conn
+            .execute(
+                "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < 8760) \
+                 INSERT INTO listening_hours (hour, ms) SELECT ?1 + i, 600000 FROM n",
+                [NOW / HOUR_MS],
+            )
+            .unwrap();
+        let started = Instant::now();
+        let history = index.listening_history().unwrap();
+        let read = started.elapsed();
+        let json = serde_json::to_vec(&history).unwrap();
+        println!(
+            "the history read in {read:?}: {} listens, {} texts, {} KB of JSON",
+            history.listens.len(),
+            history.texts.len(),
+            json.len() / 1024
+        );
+        assert_eq!(
+            history.listens.len(),
+            usize::try_from(count + plays).unwrap()
+        );
+        assert_eq!(history.hours.len(), 8760);
     }
 }
