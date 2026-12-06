@@ -235,6 +235,47 @@ describe("Built-in player", () => {
     expect(on.getAllByText("0:42").length).toBeGreaterThan(0);
   });
 
+  it("hears a track played as the window opens, and leaves the older read", async () => {
+    const state = (title: string, playing: boolean): PlayerState => ({
+      current: {
+        id: title.length,
+        title,
+        artist: null,
+        album: null,
+        durationMs: 60_000,
+        hasCover: false,
+        skip: null,
+      },
+      playing,
+      positionMs: 0,
+      volume: 1,
+      muted: false,
+      repeat: "off",
+      shuffle: false,
+      queueLength: 1,
+      queueVersion: 1,
+      at: 0,
+      notice: null,
+      leveling: { mode: "off", preampDb: 0, fallbackDb: -6 },
+      gain: null,
+      stopAfter: false,
+    });
+    backend({
+      // A file opened from the Explorer (KAN-74) plays as the window reads
+      // the player: it is told, and the read, older, answers after.
+      audio_state: async () => {
+        await emit(PLAYER_EVENTS.state, state("De passage", true));
+        return state("Avant", false);
+      },
+    });
+    const app = await renderApp();
+    const on = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+    expect(await on.findByText("De passage")).toBeTruthy();
+    await app.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(on.queryByText("Avant")).toBeNull();
+    expect(on.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+
   it("has no bar without a player, nor a queue when it fails", async () => {
     backend({
       audio_state: refuse({ code: "database", message: "fermée" }),

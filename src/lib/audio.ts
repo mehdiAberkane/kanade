@@ -222,27 +222,49 @@ export function addedText(outcome: AudioOutcome): string | null {
   return null;
 }
 
+/**
+ * Tells `heard` the player's state, then each change, until the returned
+ * function is called. It listens first and reads after: a track played
+ * while the window opens (a file opened from the Explorer, KAN-74) is never
+ * missed. Once a change is heard, the read is older, and left. Nothing
+ * without a player (no database).
+ */
+export function followPlayer(heard: (state: PlayerState) => void): () => void {
+  let stopped = false;
+  let told = false;
+  const listening = listen<PlayerState>(PLAYER_EVENTS.state, (event) => {
+    if (stopped) return;
+    told = true;
+    heard(event.payload);
+  });
+  void listening
+    .catch(() => undefined)
+    .then(() => invoke<PlayerState>("audio_state"))
+    .then(
+      (state) => {
+        if (!stopped && !told) heard(state);
+      },
+      () => {
+        // No database: no player.
+      },
+    );
+  return () => {
+    stopped = true;
+    void listening.then(
+      (stop) => {
+        stop();
+      },
+      () => {},
+    );
+  };
+}
+
 /** The player's state, and its buttons. Null without a player (no database). */
 export function useAudio() {
   const [state, setState] = useState<PlayerState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    invoke<PlayerState>("audio_state").then(setState, () => {
-      // No database: no player, no bar.
-    });
-  }, []);
-
-  useTauriEvents(
-    useCallback(
-      () => [
-        listen<PlayerState>(PLAYER_EVENTS.state, (event) => {
-          setState(event.payload);
-        }),
-      ],
-      [],
-    ),
-  );
+  useEffect(() => followPlayer(setState), []);
 
   const control = useCallback((sent: Control) => {
     invoke<PlayerState>("audio_control", { control: sent }).then(

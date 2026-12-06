@@ -336,6 +336,26 @@ describe("Files opened from the Explorer", () => {
     ...more,
   });
 
+  it("are said when opened as the window starts, the launch's asked once it listens", async () => {
+    backend({
+      overrides: {
+        // From this answer on, Rust tells the files opened: the window
+        // listens already.
+        handed_unseen: async () => {
+          await emit("files-opened", opened({ passing: 1 }));
+          return null;
+        },
+      },
+    });
+    const app = await renderApp();
+    await app.waitFor(() => {
+      expect(lines()).toEqual([
+        "1 morceau en lecture.",
+        "1 fichier hors des bibliothèques, lu de passage : ni favori, ni note, ni écoute comptée.",
+      ]);
+    });
+  });
+
   it("play at once, those of a selection said together", async () => {
     const { asked } = backend({ openedAtLaunch: true });
     const app = await renderApp();

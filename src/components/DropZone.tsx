@@ -108,16 +108,32 @@ export function DropZone() {
     [edit, say],
   );
 
-  // The files opened at launch, before the window listened. Rust gives them
-  // once: the answer is kept even if React ran this twice (StrictMode), as
-  // the second asks too late to get them.
+  // The files opened from the Explorer. Those of the launch, before the
+  // window listened, are asked once it listens: from that answer on, Rust
+  // tells the others as `files-opened`, so none falls in between. Rust gives
+  // them once: the answer is kept even if React ran this twice (StrictMode),
+  // as the second asks too late to get them.
   useEffect(() => {
-    invoke<Opened | null>("handed_unseen").then(
-      (files) => {
-        if (files) opened(files);
-      },
-      () => {},
-    );
+    const listening = listen<Opened>(HANDED_EVENTS.opened, ({ payload }) => {
+      opened(payload);
+    });
+    void listening
+      .catch(() => undefined)
+      .then(() => invoke<Opened | null>("handed_unseen"))
+      .then(
+        (files) => {
+          if (files) opened(files);
+        },
+        () => {},
+      );
+    return () => {
+      void listening.then(
+        (stop) => {
+          stop();
+        },
+        () => {},
+      );
+    };
   }, [opened]);
 
   useTauriEvents(
@@ -143,9 +159,6 @@ export function DropZone() {
         listen<Dropped>(HANDED_EVENTS.dropped, ({ payload }) => {
           void answer(payload.batch, target.current);
         }),
-        listen<Opened>(HANDED_EVENTS.opened, ({ payload }) => {
-          opened(payload);
-        }),
         // An image with no cover window to take it.
         listen<CoverDropped>(COVER_EVENTS.dropped, ({ payload }) => {
           if (coverDrop.open) return;
@@ -156,7 +169,7 @@ export function DropZone() {
           ]);
         }),
       ],
-      [aim, answer, opened, say],
+      [aim, answer, say],
     ),
   );
 

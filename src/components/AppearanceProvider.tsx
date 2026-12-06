@@ -14,7 +14,6 @@ import {
   type ReactNode,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import {
   applyAppearance,
   cacheAppearance,
@@ -24,12 +23,11 @@ import {
   stepZoom,
   type Appearance,
 } from "../lib/appearance";
-import { PLAYER_EVENTS, type Playable, type PlayerState } from "../lib/audio";
+import { followPlayer, type Playable } from "../lib/audio";
 import { DATA_IMPORTED } from "../lib/backup";
 import { loadCover, toBlob } from "../lib/covers";
 import { ImageError, imageToBackground } from "../lib/image";
 import { errorText } from "../lib/libraries";
-import { useTauriEvents } from "../lib/useLibraries";
 import { AppearanceContext, type AppearanceState } from "../lib/useAppearance";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { setPageZoom, setWindowTheme } from "../lib/window";
@@ -266,31 +264,12 @@ function useLoadedCover(wanted: boolean): string | null {
 
   useEffect(() => {
     // The track is shown only while wanted: an answer that comes after the
-    // box was unticked does nothing.
+    // box was unticked does nothing. No player (no database): no cover.
     if (!wanted) return;
-    invoke<PlayerState>("audio_state").then(
-      (state) => {
-        setTrack(state.current);
-      },
-      () => {
-        // No player (no database): no cover.
-      },
-    );
+    return followPlayer((state) => {
+      setTrack(state.current);
+    });
   }, [wanted]);
-
-  useTauriEvents(
-    useCallback(
-      () =>
-        wanted
-          ? [
-              listen<PlayerState>(PLAYER_EVENTS.state, (event) => {
-                setTrack(event.payload.current);
-              }),
-            ]
-          : [],
-      [wanted],
-    ),
-  );
 
   const id = wanted && track?.hasCover ? track.id : null;
   useEffect(() => {
