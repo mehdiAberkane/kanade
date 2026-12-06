@@ -634,8 +634,20 @@ export function createMockLibraries({
         return null;
       case "tracks_list":
         return listed();
-      case "tracks_mark":
-        return mark(args as MarkArgs);
+      case "tracks_mark": {
+        // Told to every window, as commands.rs does (KAN-78).
+        const { ids = [], favorite = null, rating = null } = args as MarkArgs;
+        const count = mark({ ids, favorite, rating });
+        emit("tracks-marked", { ids, favorite, rating }).catch(() => {
+          // No IPC (a test marking its tracks first): no window to tell.
+        });
+        return count;
+      }
+      case "track_favorite": {
+        // Whether a track is a favourite (the mini player's heart).
+        const row = rowById(idOf(args));
+        return row ? marked(row)[21] : false;
+      }
       case "tracks_merge_counts":
         return mergeCounts((args as { counts: ListenCounts[] }).counts);
       case "favorites_count":

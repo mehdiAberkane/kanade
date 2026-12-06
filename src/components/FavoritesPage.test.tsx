@@ -13,6 +13,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 import { LIBRARY_EVENTS } from "../lib/libraries";
+import { TRACKS_MARKED, type Marked } from "../lib/marks";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -319,6 +320,38 @@ describe("Favoris page", () => {
       update: { added: 0, updated: 1, removed: 0 },
     });
     await entryCount(app, "2");
+  });
+
+  it("follows a heart set from the mini player (KAN-78)", async () => {
+    const { rows } = backend();
+    const app = await renderApp();
+    await entryCount(app, "4");
+    const grid = await app.screen.findByRole("grid", { name: "Toute la musique" });
+    const yesterday = async () => {
+      await app.waitFor(() => {
+        expect(app.within(grid).getAllByRole("row")).toHaveLength(7);
+      });
+      const found = app
+        .within(grid)
+        .getAllByRole("row")
+        .find((r) => titleOf(r) === "Yesterday");
+      if (!found) throw new Error("no Yesterday");
+      return found;
+    };
+    // Told by Rust once the other window marked it: the list and the number follow.
+    rows[1][21] = true;
+    await app.act(() =>
+      emit<Marked>(TRACKS_MARKED, { ids: [rows[1][0]], favorite: true, rating: null }),
+    );
+    await entryCount(app, "5");
+    expect(heartOf(app, await yesterday()).getAttribute("aria-pressed")).toBe("true");
+    // A rating only: the heart stays, the number is not read again.
+    const counted = () => app.screen.getByRole("button", { name: /^Favoris/ }).textContent;
+    await app.act(() =>
+      emit<Marked>(TRACKS_MARKED, { ids: [rows[1][0]], favorite: null, rating: 4 }),
+    );
+    expect(heartOf(app, await yesterday()).getAttribute("aria-pressed")).toBe("true");
+    expect(counted()).toBe("Favoris5");
   });
 
   it("says how to add a favourite when there is none", async () => {

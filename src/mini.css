@@ -1,0 +1,180 @@
+/* The mini player's window (KAN-78): a card of dark glass over the cover
+   of the track playing, its corners rounded, in a transparent window. Its
+   text stays light whatever the theme: it is always on the dark veil. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.mini {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  height: 100%;
+  padding: 0.6rem 0.85rem 0.55rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 14px;
+  color: #f5f5f7;
+  background: linear-gradient(135deg, #1b1530, #0e1424);
+  user-select: none;
+  cursor: default;
+}
+
+/* The cover behind it all, under a veil dark enough for its text. */
+.mini-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.mini::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, rgb(8 8 16 / 0.82), rgb(8 8 16 / 0.6));
+  pointer-events: none;
+}
+
+.mini .now-waves {
+  z-index: 1;
+}
+
+/* Above the veil and the waves. */
+.mini > :not(.mini-cover, .now-waves) {
+  position: relative;
+  z-index: 2;
+}
+
+.mini-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.mini-brand {
+  flex: 1;
+  font-size: 0.8rem;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.mini-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mini-title,
+.mini-artist,
+.mini-notice {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+}
+
+.mini-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.mini-artist,
+.mini-notice {
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  color: rgb(245 245 247 / 0.78);
+}
+
+.mini-notice {
+  color: #ffd0d0;
+}
+
+.mini .now-time {
+  color: rgb(245 245 247 / 0.78);
+}
+
+.mini .now-time-switch:hover {
+  color: #ffffff;
+}
+
+.mini-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mini-btn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.mini-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
+}
+
+.mini-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.mini-btn[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.mini-play {
+  width: 2.5rem;
+  height: 2.5rem;
+  color: #111111;
+  background: #f5f5f7;
+}
+
+.mini-play:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+/* The heart at the far right, as in a phone's player. */
+.mini-heart {
+  margin-left: auto;
+}
+
+.mini-buttons .mini-btn:first-child {
+  margin-left: auto;
+}
+
+/* High contrast: no veil over a picture, plain black and white. */
+:root[data-contrast="high"] .mini {
+  border-color: #ffffff;
+  background: #000000;
+}
+
+:root[data-contrast="high"] .mini-cover,
+:root[data-contrast="high"] .mini::before {
+  display: none;
+}

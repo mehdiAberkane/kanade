@@ -24,6 +24,8 @@ import {
 } from "./mockAppearance";
 import { onlineScenario } from "./mockOnline";
 import { openedAtLaunch } from "./mockHanded";
+import { createMockMini, type MockMini } from "./mockMini";
+import type { TrackRow } from "../lib/tracks";
 
 export const MOCK_VERSION = "0.0.0-dev";
 export const MOCK_NEXT_VERSION = "0.0.1-dev";
@@ -66,10 +68,13 @@ export interface Scenarios {
   libraries?: MockLibraries;
   /** The fake appearance (mockAppearance.ts); the default one otherwise. */
   appearance?: MockAppearance;
+  /** The fake mini player's window (mockMini.ts, KAN-78). */
+  mini?: MockMini;
 }
 
 let sampleLibraries: MockLibraries | undefined;
 let sampleAppearance: MockAppearance | undefined;
+let sampleMini: MockMini | undefined;
 
 const MOCK_BROKEN = String.raw`C:\Users\you\AppData\Local\fr.devsecopsforce.kanade\kanade-broken-20261124-101500.db`;
 
@@ -157,6 +162,8 @@ export function handleMockCommand(
       const appearance = scenarios.appearance ?? (sampleAppearance ??= createMockAppearance());
       const looks = appearance.handle(cmd, args);
       if (looks !== NOT_MINE) return looks;
+      const mini = (scenarios.mini ?? (sampleMini ??= createMockMini())).handle(cmd, args);
+      if (mini !== NOT_MINE) return mini;
       const libraries = scenarios.libraries ?? (sampleLibraries ??= createMockLibraries());
       const answer = libraries.handle(cmd, args);
       if (answer !== NOT_MINE) return answer;
@@ -166,7 +173,17 @@ export function handleMockCommand(
   }
 }
 
-export function installMockBackend(): void {
+/** How many tracks already play in the mini player's page. */
+const MINI_QUEUE = 40;
+
+/**
+ * Installs the fake backend for the page of a window: the main one
+ * (index.html), or the mini player (mini.html, KAN-78), where a few tracks
+ * already play, as they would when it opens.
+ */
+export function installMockBackend({
+  window: label = "main",
+}: { window?: "main" | "mini" } = {}): void {
   const libraries = createMockLibraries({
     scenario: librariesScenario(window.location.search),
     noPlaylists: playlistsEmpty(window.location.search),
@@ -190,9 +207,16 @@ export function installMockBackend(): void {
       zoomsPage: true,
       mica: micaSupported(window.location.search),
     }),
+    mini: createMockMini({ pages: true }),
   };
   // getCurrentWindow() and getCurrentWebview() need a window to name.
-  mockWindows("main");
+  mockWindows(label);
   // The events (scan progress, libraries changed) go to the listeners too.
   mockIPC((cmd, args) => handleMockCommand(cmd, args, scenarios), { shouldMockEvents: true });
+  if (label === "mini") {
+    // Once the IPC is there: the player tells what it plays.
+    const rows = libraries.handle("tracks_list") as TrackRow[];
+    const ids = rows.slice(0, MINI_QUEUE).map((row) => row[0]);
+    libraries.handle("audio_add", { ids, start: 0, mode: "play", allowOnline: true });
+  }
 }

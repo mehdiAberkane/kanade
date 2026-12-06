@@ -16,7 +16,8 @@ import {
 } from "./mockLibraries";
 import type { Found, TrashReport } from "../lib/duplicates";
 import type { LibraryView } from "../lib/libraries";
-import type { Mark } from "../lib/marks";
+import type { Mark, Marked } from "../lib/marks";
+import type { PlayerState } from "../lib/audio";
 import type { TrackLyrics } from "../lib/lyrics";
 import type { Players } from "../lib/player";
 import type { TrackRow } from "../lib/tracks";
@@ -226,6 +227,9 @@ describe("fake tracks", () => {
     expect(await invoke("tracks_mark", { ids: [a[0]], favorite: null, rating: 9 })).toBe(1);
     expect(await invoke("tracks_mark", {})).toBe(0);
     const [a2, b2] = await invoke<TrackRow[]>("tracks_list");
+    // The mini player's heart (KAN-78): the favourite as marked since.
+    expect(await invoke("track_favorite", { id: a[0] })).toBe(true);
+    expect(await invoke("track_favorite", { id: -1 })).toBe(false);
     expect([a2[21], a2[22]]).toEqual([true, 5]);
     expect([b2[21], b2[22]]).toEqual([true, b[22]]);
     // With the tracks listened to (KAN-48).
@@ -440,6 +444,26 @@ describe("the fake players", () => {
   });
 });
 
+describe("the marks told to every window (KAN-78)", () => {
+  it("says each tracks_mark, as it was sent", async () => {
+    setup();
+    const [a] = await invoke<TrackRow[]>("tracks_list");
+    const told: Marked[] = [];
+    await listen<Marked>("tracks-marked", ({ payload }) => told.push(payload));
+    await invoke("tracks_mark", { ids: [a[0]], favorite: false });
+    await invoke("tracks_mark", { ids: [a[0]], rating: 3 });
+    await invoke("tracks_mark", {});
+    await vi.waitFor(() => {
+      expect(told).toEqual([
+        { ids: [a[0]], favorite: false, rating: null },
+        { ids: [a[0]], favorite: null, rating: 3 },
+        { ids: [], favorite: null, rating: null },
+      ]);
+    });
+    expect(await invoke("track_favorite", { id: a[0] })).toBe(false);
+  });
+});
+
 describe("the fake statistics", () => {
   it("saves the summary, as text or as a picture (KAN-36)", async () => {
     setup();
@@ -458,6 +482,17 @@ describe("installMockBackend", () => {
     expect((await byName("Musique"))?.tracks).toBe(before + LIVE_WATCH.added);
     vi.clearAllTimers();
     vi.useRealTimers();
+  });
+
+  it("plays a few tracks at once in the mini player's page (KAN-78)", async () => {
+    window.history.replaceState(null, "", "/mini.html");
+    installMockBackend({ window: "mini" });
+    const state = await invoke<PlayerState>("audio_state");
+    expect(state.playing).toBe(true);
+    expect(state.queueLength).toBe(40);
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    expect(getCurrentWindow().label).toBe("mini");
+    await invoke("audio_control", { control: { action: "clear" } });
   });
 
   it("answers from the libraries chosen in the address", async () => {

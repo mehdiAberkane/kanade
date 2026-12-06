@@ -1,15 +1,22 @@
 // The tracks as the Rust side lists them (tracks_list), read again when the
 // libraries change and, while a scan runs, every few seconds at most; the
 // favourites and ratings changed on them at once (KAN-32), and the listens
-// as the built-in player tells them (KAN-48); and the list's columns, kept
-// on the Rust side.
+// as the built-in player tells them (KAN-48), and the marks set from the
+// mini player (KAN-78); and the list's columns, kept on the Rust side.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { completeAlbumView, defaultAlbumView, type AlbumView } from "./albums";
 import { PLAYER_EVENTS, type ListenCounts } from "./audio";
 import { errorText, LIBRARY_EVENTS, type Settings } from "./libraries";
-import { announceMarks, markArgs, MARKS_CHANGED, type Marker } from "./marks";
+import {
+  announceMarks,
+  markArgs,
+  MARKS_CHANGED,
+  TRACKS_MARKED,
+  type Marked,
+  type Marker,
+} from "./marks";
 import {
   completeView,
   defaultView,
@@ -66,6 +73,23 @@ export function useTracks() {
               ),
           );
         }),
+        // Marked by either window (KAN-78): the same once more for this one.
+        listen<Marked>(TRACKS_MARKED, ({ payload }) => {
+          const chosen = new Set(payload.ids);
+          setTracks(
+            (current) =>
+              current &&
+              current.map((t) =>
+                chosen.has(t.id)
+                  ? {
+                      ...t,
+                      favorite: payload.favorite ?? t.favorite,
+                      rating: payload.rating ?? t.rating,
+                    }
+                  : t,
+              ),
+          );
+        }),
       ],
       [refresh],
     ),
@@ -117,8 +141,8 @@ export function useTracks() {
 
 /**
  * How many favourites the list has, for the entry of their page (KAN-52):
- * read again when the libraries change or favourites are kept. Null until
- * known.
+ * read again when the libraries change or favourites are kept, by either
+ * window (KAN-78). Null until known.
  */
 export function useFavoriteCount(): number | null {
   const [count, setCount] = useState<number | null>(null);
@@ -130,7 +154,13 @@ export function useFavoriteCount(): number | null {
 
   useTauriEvents(
     useCallback(
-      () => [listen(LIBRARY_EVENTS.changed, read), listen(LIBRARY_EVENTS.updated, read)],
+      () => [
+        listen(LIBRARY_EVENTS.changed, read),
+        listen(LIBRARY_EVENTS.updated, read),
+        listen<Marked>(TRACKS_MARKED, ({ payload }) => {
+          if (payload.favorite !== null) read();
+        }),
+      ],
       [read],
     ),
   );
