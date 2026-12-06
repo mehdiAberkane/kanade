@@ -20,9 +20,9 @@ export default defineConfig((env) =>
         // they run in the real app and the preview.
         exclude: ["src/**/*.test.{ts,tsx}", "src/main.tsx", "src/mini.tsx", "src/vite-env.d.ts"],
         reporter: ["text", "html"],
-        // Reached on 06/12/2026, with the mini player (KAN-78):
-        // 99.94 / 99.54 / 100 / 99.97 %.
-        thresholds: { statements: 99.93, branches: 99.53, functions: 99.99, lines: 99.97 },
+        // Reached on 06/12/2026, with the listening statistics (KAN-50):
+        // 99.93 / 99.56 / 100 / 99.97 %.
+        thresholds: { statements: 99.93, branches: 99.55, functions: 99.99, lines: 99.97 },
       },
     },
   }),

@@ -41,6 +41,20 @@ export function BarList({ label, bars }: { label: string; bars: Bar[] }) {
   );
 }
 
+/** A numbered ranking, its bars to compare; nothing when it is empty. */
+export function Ranking({ title, items }: { title: string; items: Bar[] }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <h3>{title}</h3>
+      <BarList
+        label={title}
+        bars={items.map((item, i) => ({ ...item, label: `${String(i + 1)}. ${item.label}` }))}
+      />
+    </>
+  );
+}
+
 export interface Column {
   key: string;
   /** Under the column, when there is room. */
