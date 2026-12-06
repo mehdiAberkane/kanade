@@ -33,6 +33,12 @@ const PATHS = {
   lyrics: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
   queue: "M3 6h18M3 12h18M3 18h11",
   heart: "M12 20s-7.5-4.6-9.3-9.2A5 5 0 0 1 12 6.1a5 5 0 0 1 9.3 4.7C19.5 15.4 12 20 12 20Z",
+  /** The mini player (KAN-78): a small window in a big one. */
+  mini: "M3 5h18v14H3ZM12 11h7v6h-7Z",
+  /** Kept above the other windows. */
+  pin: "M12 17v5M9 3h6l-1 6 4 4H6l4-4Z",
+  /** Back to the main window. */
+  expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
 } as const;
 
 /** Drawn full rather than in outline. */
@@ -40,15 +46,26 @@ const FILLED = new Set<string>(["play", "pause", "previous", "next"]);
 
 export type IconName = keyof typeof PATHS;
 
-/** An icon, hidden from screen readers: its button or link says what it does. */
-export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+/**
+ * An icon, hidden from screen readers: its button or link says what it
+ * does. `filled`: drawn full (a favourite's heart).
+ */
+export function Icon({
+  name,
+  size = 20,
+  filled = FILLED.has(name),
+}: {
+  name: IconName;
+  size?: number;
+  filled?: boolean;
+}) {
   return (
     <svg
       className={`icon icon-${name}`}
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill={FILLED.has(name) ? "currentColor" : "none"}
+      fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={2}
       strokeLinecap="round"

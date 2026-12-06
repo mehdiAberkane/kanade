@@ -31,6 +31,20 @@ export function announceMarks() {
   window.dispatchEvent(new Event(MARKS_CHANGED));
 }
 
+/**
+ * Told by the Rust side to every window once tracks are marked, by any of
+ * them (KAN-78, commands.rs: Marked): the main window sees the heart set
+ * from the mini player, and the other way round.
+ */
+export const TRACKS_MARKED = "tracks-marked";
+
+/** The marks set, as `tracks_mark` received them: a field left out is null. */
+export interface Marked {
+  ids: number[];
+  favorite: boolean | null;
+  rating: number | null;
+}
+
 /** Without the music's page (a list on its own): straight to the Rust side. */
 export const MarksContext = createContext<Marker>((ids, change) => {
   invoke("tracks_mark", markArgs(ids, change)).then(announceMarks, () => undefined);

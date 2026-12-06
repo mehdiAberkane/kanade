@@ -184,6 +184,19 @@ impl Index {
         Ok(changed)
     }
 
+    /// Whether track `id` is a favourite (the mini player, KAN-78): no for
+    /// one no longer in the index, or read in passing.
+    pub fn is_favorite(&self, id: TrackId) -> rusqlite::Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT favorite <> 0 FROM tracks WHERE id = ?1",
+                [id.0],
+                |r| r.get(0),
+            )
+            .optional()
+            .map(|favorite| favorite.unwrap_or(false))
+    }
+
     /// How many favourites the list shows (KAN-52): not the tracks their
     /// library leaves out.
     pub fn favorite_count(&self) -> rusqlite::Result<u64> {
@@ -361,6 +374,12 @@ mod tests {
             )
             .unwrap();
         assert_eq!(index.favorite_count().unwrap(), 1);
+        // One by one (the mini player, KAN-78).
+        assert!(index.is_favorite(ids[0]).unwrap());
+        assert!(!index.is_favorite(ids[2]).unwrap());
+        // Gone from the index, or read in passing: not a favourite.
+        assert!(!index.is_favorite(TrackId(999)).unwrap());
+        assert!(!index.is_favorite(TrackId(-1)).unwrap());
     }
 
     #[test]

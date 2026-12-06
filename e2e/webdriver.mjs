@@ -74,6 +74,21 @@ export class Session {
     await command(`${this.url}/element/${element[ELEMENT]}/value`, "POST", { text });
   }
 
+  /** The window the commands go to, as WebDriver names it. */
+  handle() {
+    return command(`${this.url}/window`, "GET");
+  }
+
+  /** Every window the app has open, as WebDriver names them. */
+  handles() {
+    return command(`${this.url}/window/handles`, "GET");
+  }
+
+  /** Sends the next commands to another window of the app. */
+  async switchTo(handle) {
+    await command(`${this.url}/window`, "POST", { handle });
+  }
+
   /** What the window shows, as a PNG. */
   async screenshot() {
     return Buffer.from(await command(`${this.url}/screenshot`, "GET"), "base64");

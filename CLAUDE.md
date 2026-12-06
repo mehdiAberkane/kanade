@@ -79,7 +79,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   Ctrl+Alt+Origine pris par un autre programme ; L (ouvrir des fichiers) joue trois
   morceaux comme s'ils venaient de l'Explorateur. Dans
   Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
-  PC et celle d'une version plus récente, refusée. Ils se
+  PC et celle d'une version plus récente, refusée. Le mini-lecteur (KAN-78) est la page
+  `/mini.html`, où 40 morceaux jouent déjà ; son bouton de la barre du lecteur y mène,
+  « Ouvrir Kanade » ramène à `/` (garder les paramètres de l'adresse). Ils se
   combinent
   (`?update=available&db=restored`). Le zoom de la fenêtre y est imité par le zoom CSS de
   la page. Le faux sélecteur de dossier (`src/dev/mockLibraries.ts`)
@@ -184,10 +186,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (jamais une adresse personnelle).
   - Un nouvel hôte s'ajoute à `HOSTS`, et la PR dit pourquoi. Rien ne part sans un
     geste de l'utilisateur et un réglage activé.
-- Une seule fenêtre, `main`, qui reçoit toutes les commandes. **Une deuxième fenêtre**
-  (mini-lecteur…) oblige à faire deux choses :
-  - déclarer les commandes dans `build.rs` (`AppManifest::commands`) ;
-  - donner à chaque fenêtre ses propres capacités (`capabilities/`).
+- Deux fenêtres (KAN-78), chacune avec ses commandes :
+  - `build.rs` déclare à Tauri les commandes de `generate_handler!` (`lib.rs`,
+    `AppManifest::commands`) : une fenêtre n'atteint plus que celles que ses capacités
+    lui donnent. Il écrit aussi le jeu `main-window` (`permissions/main-window.toml`,
+    ignoré par git) : toutes les commandes, pour la fenêtre `main`
+    (`capabilities/default.json`). Une nouvelle commande n'a rien d'autre à faire.
+  - Le mini-lecteur (`mini`, `capabilities/mini.json`) n'a que les six de
+    `permissions/mini-player.toml` (le lecteur, les pochettes, le cœur), et de la
+    fenêtre seulement la déplacer, l'épingler et la fermer. Lui en donner une autre se
+    fait à la main, et la PR dit pourquoi.
+  - `each_window_is_granted_its_own_commands` (`command_rules.rs`) vérifie les deux
+    capacités et les deux jeux ; `each_window_reaches_only_the_commands_it_is_granted`
+    (`mini.rs`) les essaie depuis chaque fenêtre.
+  - Une troisième fenêtre : sa capacité, son jeu de commandes, et ces deux tests.
 - Pas de code `unsafe`, paniques de lofty rattrapées, lecture des fichiers abîmés
   fuzzée : voir « À savoir ».
 
@@ -442,6 +454,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`press`) ; avance et retour rapides de 10 s. Windows derrière le trait `System` :
     faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
   - Boutons de la vignette de la barre des tâches : KAN-70 (Tauri ne les fait pas).
+  - Mini-lecteur : KAN-78, plus bas.
 - Ondes du son (KAN-79, `audio/scope.rs`, `src/lib/scope.ts`, `Waves.tsx`) : des lignes
   lumineuses cyan → violet → rose derrière la barre du lecteur, tirées du son que le
   lecteur intégré joue vraiment.
@@ -629,6 +642,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `libraries-changed`, `library-updated` et à `MARKS_CHANGED`. Ce dernier, un
     évènement de la fenêtre, est dit après chaque `tracks_mark` réussi
     (`announceMarks`) : tout nouvel appel à `tracks_mark` l'annonce aussi.
+  - Rust dit aussi chaque `tracks_mark` à toutes les fenêtres (`tracks-marked`,
+    `TRACKS_MARKED`, KAN-78) : la liste et le nombre suivent un cœur mis depuis le
+    mini-lecteur.
 - Sauvegarde des données (KAN-42, `library/backup.rs`, `src/lib/backup.ts`,
   `BackupSettings.tsx`, `BackupDialog.tsx`) : Réglages › Sauvegarde des données.
   - Un JSON lisible, format `kanade-data` numéroté (`VERSION`) : bibliothèques,
@@ -1021,9 +1037,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Modifier, coller, enregistrer et convertir en masse : KAN-64.
 - Place de la fenêtre (KAN-67, `src-tauri/src/window.rs`), comme Todoom : la fenêtre
   principale rouvre à sa taille, à sa place (donc sur son écran), agrandie ou non.
-  - Plugin `tauri-plugin-window-state`, fenêtre `main` seulement : une deuxième fenêtre
-    (mini-lecteur) n'en hérite pas. Il est resté en 2.5.0, la dernière pour Tauri 2.12 :
-    le monter avec Tauri.
+  - Plugin `tauri-plugin-window-state`, pour les fenêtres `main` et `mini` (`kept`) :
+    une autre fenêtre n'en hérite pas. Il est resté en 2.5.0, la dernière pour Tauri
+    2.12 : le monter avec Tauri.
   - Fichier `.window-state.json` dans `%APPDATA%\fr.devsecopsforce.kanade` : propre à
     ce PC, ni dans `kanade.db` ni dans la sauvegarde des données. L'enregistrement se
     fait à la fermeture normale de Kanade.
@@ -1032,7 +1048,38 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Une fenêtre dont la barre de titre ne tombe sur aucun écran (au-dessus d'un écran,
     sur un écran débranché depuis) revient au centre de l'écran principal, à sa taille
     de départ (`FIRST_SIZE`, celle de `tauri.conf.json`) si elle n'y tient plus
-    (`keep_in_view`, au lancement). Une fenêtre agrandie est laissée à Windows.
+    (`keep_in_view`, au lancement). Une fenêtre agrandie est laissée à Windows. Le
+    mini-lecteur aussi, à chaque ouverture, à sa taille.
+- Mini-lecteur (KAN-78, `src-tauri/src/mini.rs`, `mini.html`, `src/mini.tsx`,
+  `MiniPlayer.tsx`, `src/lib/mini.ts`, `src/mini.css`) : une petite fenêtre sans cadre,
+  coins arrondis, qui pilote le lecteur intégré à la place de Kanade.
+  - Ouvert par « Mini-lecteur » de la barre du lecteur (`mini_open`, une commande
+    `async` : Windows ne crée pas de fenêtre sur le fil principal). Il cache la fenêtre
+    principale ; quoi qui le ferme (« Ouvrir Kanade », Alt+F4), elle revient devant.
+    Fermer la fenêtre principale le ferme aussi. Déjà ouvert : ramené devant.
+  - La première fois, en bas à droite de l'écran de la fenêtre principale, au-dessus
+    de la barre des tâches ; ensuite à sa place (plugin de la place des fenêtres).
+  - 380 × 176 (`mini::SIZE`) avec le texte à 100 %, agrandie avec la taille du texte
+    d'Apparence, que Rust lit dans la base (`size`) : tout y est en `rem`. Changée,
+    elle compte à la prochaine ouverture.
+  - Au-dessus des autres fenêtres sauf si on le désépingle : le choix est dans le
+    stockage du navigateur (`kanade.miniOnTop`), commun aux deux fenêtres.
+  - Une page à elle (`mini.html`, deuxième entrée de `vite.config.ts`), qui reprend
+    l'apparence mise en cache par la fenêtre principale, toujours en sombre (son texte
+    est sur un voile sombre). La pochette en fond, les ondes de KAN-79 (mêmes règles),
+    titre, artiste, position, les boutons du lecteur et le cœur. L'avis du lecteur
+    (morceau passé, sortie débranchée) prend la place de l'artiste.
+  - Les ondes sont demandées par fenêtre (`SoundScope`, par libellé) : la fenêtre
+    cachée ne les arrête pas pour l'autre.
+  - Cœur : `track_favorite` (par identifiant), puis `tracks_mark` ; il suit
+    `tracks-marked`. Un morceau lu de passage (identifiant négatif) n'en a pas.
+  - Fichiers déposés dessus : joués tout de suite, côté Rust (`mini::dropped`,
+    `handed::play_dropped`), sans évènement : `listen` de chaque fenêtre reçoit tous
+    les évènements, la fenêtre principale cachée les aurait aussi.
+  - Le déplacer : tout ce qui n'est pas un bouton (`data-tauri-drag-region`).
+  - Limites du runtime de test de Tauri : `AppHandle::primary_monitor` y panique (le
+    mini passe par l'écran de la fenêtre principale), et `destroy()` n'y dit pas
+    `Destroyed` (les tests appellent `on_window_event` eux-mêmes).
 - Épingle de la barre des tâches (KAN-68, `src-tauri/src/pins.rs`), comme Todoom
   (TOD-126) :
   - Le raccourci du menu Démarrer de l'installeur MSI de Tauri prend son icône dans

@@ -540,3 +540,65 @@ it("plays a file opened from the Explorer while it is open, in passing", async (
   );
   expect(said[0]).toBe("1 morceau en lecture.");
 });
+
+/** What the mini player shows: its title, once its page is there. */
+function miniTitle() {
+  return kanade.run(`return document.querySelector(".mini-title")?.textContent ?? null;`);
+}
+
+/** Whether the main window shows, as Tauri says (a hidden page may not know). */
+function mainShown() {
+  return kanade.run(
+    `return window.__TAURI_INTERNALS__.invoke("plugin:window|is_visible", { label: "main" });`,
+  );
+}
+
+// KAN-78: the mini player is a second window, with its own page and only
+// its own commands. Opened from the player's bar, it takes Kanade's place
+// and shows the track playing; « Ouvrir Kanade » closes it and brings the
+// main window back.
+it("opens the mini player in Kanade's place, and brings Kanade back from it", async () => {
+  await launch();
+  await listed();
+  const title = await kanade.run(`
+    const row = document.querySelector('[role="row"][aria-rowindex="2"]');
+    row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    return row.querySelector('[role="gridcell"]').firstChild.textContent;
+  `);
+  await waitFor(async () => (await nowPlaying())?.title === title, `« ${title} » playing`);
+  const main = await kanade.handle();
+
+  await kanade.run(
+    `document.querySelector('section[aria-label="Lecteur"] [aria-label="Mini-lecteur"]').click();`,
+  );
+  // Hidden once the mini player is made (mini_open).
+  await waitFor(async () => !(await mainShown()), "the main window hidden");
+  let open = [];
+  const mini = await waitFor(
+    async () => {
+      open = await kanade.handles();
+      return open.find((handle) => handle !== main);
+    },
+    () => `the mini player's window, got ${JSON.stringify(open)}`,
+  );
+  await kanade.switchTo(mini);
+  let shown = null;
+  await waitFor(
+    async () => {
+      shown = await miniTitle();
+      return shown === title;
+    },
+    () => `« ${title} » in the mini player, got ${JSON.stringify(shown)}`,
+  );
+
+  await kanade.run(`document.querySelector('[aria-label="Ouvrir Kanade"]').click();`);
+  await kanade.switchTo(main);
+  await waitFor(
+    async () => {
+      open = await kanade.handles();
+      return open.length === 1;
+    },
+    () => `the mini player closed, got ${JSON.stringify(open)}`,
+  );
+  await waitFor(mainShown, "the main window shown again");
+});

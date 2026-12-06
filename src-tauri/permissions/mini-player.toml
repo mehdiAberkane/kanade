@@ -1,0 +1,16 @@
+# The commands of the mini player (KAN-78), and only those: it shows the
+# track playing with its cover, drives the player, says and sets whether
+# the track is a favourite, and draws the waves. Never a command that
+# reads the library, writes a file or opens a dialog.
+
+[[set]]
+identifier = "mini-player"
+description = "The commands the mini player window uses."
+permissions = [
+  "allow-audio-state",
+  "allow-audio-control",
+  "allow-audio-scope",
+  "allow-track-cover",
+  "allow-track-favorite",
+  "allow-tracks-mark",
+]

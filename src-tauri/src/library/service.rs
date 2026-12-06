@@ -562,6 +562,10 @@ impl LibraryService {
         Ok(self.index().mark_tracks(ids, favorite, rating)?)
     }
 
+    pub fn is_favorite(&self, id: TrackId) -> Result<bool, LibraryError> {
+        Ok(self.index().is_favorite(id)?)
+    }
+
     pub fn favorite_count(&self) -> Result<u64, LibraryError> {
         Ok(self.index().favorite_count()?)
     }

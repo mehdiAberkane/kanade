@@ -278,6 +278,36 @@ describe("Built-in player", () => {
     await app.user.keyboard("a");
     expect(app.screen.getByRole("dialog", { name: "File d'attente" })).toBeTruthy();
   });
+
+  it("opens the mini player in Kanade's place, pinned as it was left (KAN-78)", async () => {
+    let refused = false;
+    const { calls } = backend({
+      mini_open: () => {
+        if (refused) return refuse("not allowed")();
+        return null;
+      },
+    });
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    const mini = bar(app).getByRole("button", { name: "Mini-lecteur" });
+    expect(mini.getAttribute("title")).toBe(
+      "Mini-lecteur : une petite fenêtre à la place de Kanade",
+    );
+    expect(mini.querySelector(".icon-mini")).toBeTruthy();
+    await app.user.click(mini);
+    localStorage.setItem("kanade.miniOnTop", "false");
+    // Refused (no window made): the bar stays as it is.
+    refused = true;
+    await app.user.click(mini);
+    await app.waitFor(() => {
+      expect(calls.filter((c) => c.cmd === "mini_open").map((c) => c.args)).toEqual([
+        { onTop: true },
+        { onTop: false },
+      ]);
+    });
+    expect(bar(app).getByRole("button", { name: "Mini-lecteur" })).toBeTruthy();
+    localStorage.clear();
+  });
 });
 
 describe("The sound's waves behind the bar (KAN-79)", () => {

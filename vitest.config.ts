@@ -16,12 +16,13 @@ export default defineConfig((env) =>
       coverage: {
         provider: "v8",
         include: ["src/**/*.{ts,tsx}"],
-        // main.tsx only mounts App; it runs in the real app and the preview.
-        exclude: ["src/**/*.test.{ts,tsx}", "src/main.tsx", "src/vite-env.d.ts"],
+        // main.tsx and mini.tsx only mount App and the mini player (KAN-78);
+        // they run in the real app and the preview.
+        exclude: ["src/**/*.test.{ts,tsx}", "src/main.tsx", "src/mini.tsx", "src/vite-env.d.ts"],
         reporter: ["text", "html"],
-        // Reached on 03/12/2026, with the history of the changes of tags
-        // (KAN-54): 99.93 / 99.50 / 99.95 / 99.97 %.
-        thresholds: { statements: 99.93, branches: 99.5, functions: 99.95, lines: 99.97 },
+        // Reached on 06/12/2026, with the mini player (KAN-78):
+        // 99.94 / 99.54 / 100 / 99.97 %.
+        thresholds: { statements: 99.93, branches: 99.53, functions: 99.99, lines: 99.97 },
       },
     },
   }),

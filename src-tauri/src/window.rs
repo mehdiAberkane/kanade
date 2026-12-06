@@ -3,6 +3,8 @@
 //! window comes back with its size, its place (so its screen), maximized or
 //! not, through Tauri's window-state plugin.
 //!
+//! The mini player (KAN-78, `mini.rs`) keeps its place the same way.
+//!
 //! Its file, `.window-state.json`, belongs to this computer
 //! (`%APPDATA%\fr.devsecopsforce.kanade`): neither in `kanade.db` nor in the
 //! data backup, since another PC has other screens. Nothing is granted to the
@@ -20,12 +22,12 @@ use tauri_plugin_window_state::{Builder, StateFlags};
 
 use crate::player::registry::{Registry, Root, WindowsRegistry};
 
-/// The label of Kanade's one window (tauri.conf.json).
-const MAIN: &str = "main";
+/// The label of Kanade's main window (tauri.conf.json).
+pub const MAIN: &str = "main";
 
 /// The size the main window first opens at (tauri.conf.json), in logical
 /// pixels: given back to a window too big for the main screen.
-const FIRST_SIZE: (f64, f64) = (1200.0, 800.0);
+pub const FIRST_SIZE: (f64, f64) = (1200.0, 800.0);
 
 /// The rows of the title bar, from the top of the window's outer frame (its
 /// invisible border included), that must lie on a screen for the mouse to
@@ -34,15 +36,21 @@ const TITLE_BAR: (i64, i64) = (8, 28);
 /// How much of the title bar, across, must lie on that screen.
 const GRAB_WIDTH: i64 = 120;
 
-/// The plugin, for the main window only: a second window to come (a mini
-/// player) would keep its own place, or none.
+/// The plugin, for the main window and the mini player (KAN-78), each by
+/// its label; no other window.
 pub fn place_plugin<R: Runtime>() -> TauriPlugin<R> {
     Builder::new()
-        // Not VISIBLE: a window closed while hidden must not open hidden.
+        // Not VISIBLE: a window closed while hidden must not open hidden
+        // (the main window is, while the mini player shows).
         // Not FULLSCREEN: Kanade has no full screen.
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-        .with_filter(|label| label == MAIN)
+        .with_filter(kept)
         .build()
+}
+
+/// The windows whose place is kept.
+fn kept(label: &str) -> bool {
+    label == MAIN || label == crate::mini::MINI
 }
 
 /// A screen, in physical pixels: its top-left corner, then its size.
@@ -105,10 +113,11 @@ fn out_of_view(
     })
 }
 
-/// At launch, once the plugin put the main window back: brings it into view
-/// if its title bar is out of reach. A maximized window is left alone:
-/// Windows maximizes it on a screen.
-pub fn keep_in_view<R: Runtime>(window: &WebviewWindow<R>) {
+/// Once the plugin put a window back (the main one at launch, the mini
+/// player as it opens): brings it into view if its title bar is out of
+/// reach, at `first_size` if it no longer fits. A maximized window is left
+/// alone: Windows maximizes it on a screen.
+pub fn keep_in_view<R: Runtime>(window: &WebviewWindow<R>, first_size: (f64, f64)) {
     if window.is_maximized().unwrap_or(false) {
         return;
     }
@@ -135,7 +144,7 @@ pub fn keep_in_view<R: Runtime>(window: &WebviewWindow<R>) {
     };
     let _ = window.set_position(PhysicalPosition::new(back.screen.x, back.screen.y));
     if back.first_size {
-        let _ = window.set_size(LogicalSize::new(FIRST_SIZE.0, FIRST_SIZE.1));
+        let _ = window.set_size(LogicalSize::new(first_size.0, first_size.1));
     }
     let _ = window.center();
 }
@@ -208,6 +217,13 @@ mod tests {
 
     /// A 1920 × 1080 main screen, and a 2560 × 1440 one on its right.
     const TWO: [Screen; 2] = [screen(0, 0, 1920, 1080), screen(1920, 0, 2560, 1440)];
+
+    #[test]
+    fn the_place_of_the_main_window_and_the_mini_player_is_kept() {
+        assert!(kept(MAIN));
+        assert!(kept(crate::mini::MINI));
+        assert!(!kept("other"));
+    }
 
     #[test]
     fn a_window_whose_title_bar_can_be_grabbed_stays_where_it_was() {
@@ -317,7 +333,7 @@ mod tests {
         let window = tauri::WebviewWindowBuilder::new(&app, MAIN, tauri::WebviewUrl::default())
             .build()
             .unwrap();
-        keep_in_view(&window);
+        keep_in_view(&window, FIRST_SIZE);
         assert_eq!(
             window.outer_position().unwrap(),
             PhysicalPosition::new(0, 0)

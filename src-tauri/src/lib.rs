@@ -13,6 +13,7 @@ mod handed;
 mod hotkeys;
 pub mod library;
 mod media;
+mod mini;
 pub mod online;
 mod pins;
 mod player;
@@ -119,7 +120,7 @@ pub fn run() {
         .setup(|app| {
             // The plugin put it back as the window was made, before this.
             if let Some(main) = app.get_webview_window("main") {
-                window::keep_in_view(&main);
+                window::keep_in_view(&main, window::FIRST_SIZE);
             }
             let (data, cache) = folders(app.handle());
             let (status, libraries) = open_database(
@@ -230,6 +231,7 @@ pub fn run() {
             commands::album_view_get,
             commands::album_view_set,
             commands::tracks_mark,
+            commands::track_favorite,
             commands::tracks_merge_counts,
             commands::favorites_count,
             commands::tags_write,
@@ -293,6 +295,7 @@ pub fn run() {
             commands::background_set,
             commands::background_clear,
             window::window_mica,
+            mini::mini_open,
             handed::handed_play,
             handed::handed_tracks,
             handed::handed_libraries,

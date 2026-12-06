@@ -18,6 +18,7 @@ import { count, errorText, formatNumber } from "../lib/libraries";
 import { addedText, nameTaken } from "../lib/playlists";
 import { switchTimeShown, useTimeShown } from "../lib/timeShown";
 import { useLyrics } from "../lib/useLyrics";
+import { openMini } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { usePlaylists } from "../lib/usePlaylists";
 import { Icon, type IconName } from "./Icon";
@@ -193,6 +194,19 @@ export function NowPlaying({
         <button
           type="button"
           className="now-btn"
+          aria-label="Mini-lecteur"
+          title="Mini-lecteur : une petite fenêtre à la place de Kanade"
+          onClick={() => {
+            openMini().catch(() => {
+              // No second window: Kanade stays as it is.
+            });
+          }}
+        >
+          {glyph("mini", "⧉")}
+        </button>
+        <button
+          type="button"
+          className="now-btn"
           aria-label="File d'attente"
           aria-expanded={queueOpen}
           title="File d'attente"
@@ -237,9 +251,16 @@ function NowCover({ track }: { track: Playable }) {
 
 /**
  * Where the track is, and the bar to move in it. Only this part hears the
- * position: the rest of the window is not drawn again for it.
+ * position: the rest of the window is not drawn again for it. The mini
+ * player has it too (KAN-78).
  */
-function Progress({ state, control }: { state: PlayerState; control: (c: Control) => void }) {
+export function Progress({
+  state,
+  control,
+}: {
+  state: PlayerState;
+  control: (c: Control) => void;
+}) {
   const heard = usePosition(state);
   const timeShown = useTimeShown();
   /** Where the user drags to, until they let go. */

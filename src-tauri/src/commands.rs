@@ -319,8 +319,12 @@ impl Audio {
 }
 
 /// The sound played, heard for the waves behind the player's bar (KAN-79):
-/// measured only while the window shows them.
-pub struct SoundScope(Arc<Scope>);
+/// measured only while a window shows them, the main one or the mini
+/// player (KAN-78), each by its label.
+pub struct SoundScope(
+    Arc<Scope>,
+    std::sync::Mutex<std::collections::BTreeSet<String>>,
+);
 
 impl SoundScope {
     /// Starts the thread that tells the window the bands of `scope`.
@@ -329,7 +333,22 @@ impl SoundScope {
         crate::audio::scope::paint(&scope, move |bands| {
             let _ = told.emit(PLAYER_SCOPE, bands);
         });
-        Self(scope)
+        Self(scope, std::sync::Mutex::default())
+    }
+
+    /// Window `label` shows the waves (`on`), or no longer does: the sound
+    /// is measured while one of them does.
+    pub fn show(&self, label: &str, on: bool) {
+        let mut showing = self
+            .1
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if on {
+            showing.insert(label.to_owned());
+        } else {
+            showing.remove(label);
+        }
+        self.0.want(!showing.is_empty());
     }
 }
 
@@ -1456,10 +1475,12 @@ pub fn audio_coming(
 }
 
 /// The window shows the waves behind the player's bar (`on`), or no longer
-/// does: the sound is measured only while it does (KAN-79).
+/// does: the sound is measured only while one does (KAN-79).
 #[tauri::command]
-pub fn audio_scope(on: bool, scope: State<'_, SoundScope>) {
-    scope.0.want(on);
+// Tauri hands a command its arguments by value, the window included.
+#[allow(clippy::needless_pass_by_value)]
+pub fn audio_scope<R: Runtime>(on: bool, window: WebviewWindow<R>, scope: State<'_, SoundScope>) {
+    scope.show(window.label(), on);
 }
 
 /// « Ouvrir des fichiers » (L, KAN-75): audio files chosen in Windows'
@@ -1625,16 +1646,45 @@ pub fn settings_set(
     libraries.get()?.save_settings(&settings)
 }
 
+/// Told to every window once tracks are marked (KAN-78): the mini player
+/// and the main window each mark tracks, and each shows the other's marks.
+const TRACKS_MARKED: &str = "tracks-marked";
+
+/// The marks set, as `tracks_mark` received them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Marked {
+    pub ids: Vec<TrackId>,
+    pub favorite: Option<bool>,
+    pub rating: Option<u8>,
+}
+
 /// Sets the favourite, the rating (0 to 5), or both, of these tracks
-/// (KAN-32). By id; returns how many changed.
+/// (KAN-32). By id; returns how many changed. Every window hears it
+/// (`tracks-marked`).
 #[tauri::command(async)]
-pub fn tracks_mark(
+pub fn tracks_mark<R: Runtime>(
     ids: Vec<TrackId>,
     favorite: Option<bool>,
     rating: Option<u8>,
+    app: AppHandle<R>,
     libraries: State<'_, Libraries>,
 ) -> Result<usize, LibraryError> {
-    libraries.get()?.mark(&ids, favorite, rating)
+    let changed = libraries.get()?.mark(&ids, favorite, rating)?;
+    let _ = app.emit(
+        TRACKS_MARKED,
+        Marked {
+            ids,
+            favorite,
+            rating,
+        },
+    );
+    Ok(changed)
+}
+
+/// Whether track `id` is a favourite: the mini player shows it (KAN-78).
+#[tauri::command(async)]
+pub fn track_favorite(id: TrackId, libraries: State<'_, Libraries>) -> Result<bool, LibraryError> {
+    libraries.get()?.is_favorite(id)
 }
 
 /// The listens of an imported file, found again by the interface
@@ -2520,15 +2570,25 @@ pub fn album_view_set(
     libraries.get()?.save_album_view(view)
 }
 
-/// Files and folders dropped on the window (KAN-74): kept, and the
+/// Files and folders dropped on the main window (KAN-74): kept, and the
 /// interface, which knows where they fell, says what becomes of them
-/// (handed.rs). An image is a cover for the cover window (KAN-33).
+/// (handed.rs). An image is a cover for the cover window (KAN-33). Those
+/// dropped on the mini player play (KAN-78). A window gone: `mini.rs`.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if matches!(event, WindowEvent::Destroyed) {
+        crate::mini::destroyed(window);
+        return;
+    }
     let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event else {
         return;
     };
     let app = window.app_handle().clone();
     let paths = paths.clone();
+    // On the mini player (KAN-78): played at once.
+    if window.label() == crate::mini::MINI {
+        crate::mini::dropped(&app, paths);
+        return;
+    }
     // Off the event loop: reaching the files may take a moment.
     tauri::async_runtime::spawn_blocking(move || {
         if all_images(&paths) {
