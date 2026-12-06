@@ -69,7 +69,8 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   `?background=light` (une image claire, pour vérifier le texte dessus), et Mica :
   `?mica=unsupported` (un Windows 10 ; ailleurs la page imite Mica par un dégradé), et la
   surveillance des dossiers : `?watch=live` (12 fichiers arrivent dans « Musique » toutes
-  les 8 s), et les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
+  les 8 s), et les écoutes : `?listens=none` (aucune ; 400 jours d'exemple sinon), et
+  les listes de lecture : `?playlists=empty` (quatre d'exemple sinon ;
   « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku), et
   MusicBrainz : `?online=offline` (injoignable) ou `?online=none` (aucune édition ; trois
   sinon, dont une de deux disques et une pirate avec la moitié des pistes ; les deux
@@ -565,7 +566,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     du résumé, ses styles recopiés sur chaque élément (`summaryImage.ts`), dessinée
     sur un canvas, puis envoyée en PNG à `stats_save_image`. Rust n'accepte qu'un
     texte de taille raisonnable ou un vrai PNG (`summary.rs`) ;
-  - les statistiques d'écoute iront dans KAN-50, avec les écoutes de KAN-48.
+  - les statistiques d'écoute : onglet « Écoutes » (KAN-50, plus bas).
 - Favoris et notes (KAN-32, `library/marks.rs`, `src/lib/marks.ts`) :
   - un cœur et une note de 0 à 5 étoiles, dans les colonnes `favorite` et `rating` de
     `tracks` : ils suivent le morceau renommé ou déplacé ;
@@ -629,8 +630,26 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Mesuré en release, sur disque, avec 100 000 écoutes dans l'historique
     (`listens_cost`) : une écoute écrite en 84 µs, la base à 7,7 Mo. La liste avec ces
     trois champs, sur 50 000 morceaux (`list_cost`) : 135 à 140 ms et 15,9 Mo.
-  - Statistiques d'écoute : KAN-50 ; listes par règle (jamais écoutés, souvent passés) :
-    KAN-57.
+  - Statistiques d'écoute : KAN-50, ci-dessous ; listes par règle (jamais écoutés,
+    souvent passés) : KAN-57.
+- Statistiques d'écoute (KAN-50, `src/lib/listening.ts`, `useListening.ts`,
+  `ListeningStats.tsx`, `StatsExport.tsx`) : onglet « Écoutes » de la page Statistiques,
+  pour toutes les bibliothèques. Définitions d'Ongaku (ONG-33, ONG-58) dans
+  `docs/ecoutes.md`, à garder pareilles.
+  - `listening_history` (`library/listens.rs`) envoie tout l'historique d'un coup,
+    compact : chaque texte une fois (`texts`, 0 pour aucun), les écoutes en tableaux
+    de places, les heures avec du temps écouté. Relu à `track-heard` et
+    `libraries-changed` ; une réponse plus ancienne qu'une autre demande est ignorée.
+  - L'interface normalise chaque texte une fois (`prepare`), regroupe les heures en
+    jours du PC (« 2026-12-06 », comparés comme du texte), puis calcule tout en
+    mémoire, comme la Santé.
+  - Mesuré : 100 100 écoutes et une année d'heures lues en 60 ms, 3,4 Mo de JSON
+    (release, `listens_cost`) ; 20 000 ou 100 000 écoutes d'une année avec 50 000
+    morceaux, préparées et calculées en 100 ms environ.
+  - Filtre « Jamais écoutés » (`neverPlayed` de `search.ts`), ouvert par le chiffre de
+    l'onglet.
+  - Faux historique de l'aperçu (`src/dev/mockListening.ts`) : 400 jours tirés sans
+    hasard des faux morceaux déjà écoutés, et ce que le faux lecteur compte.
 - Page Favoris (KAN-52, `FavoritesPage.tsx`) : les favoris de toutes les bibliothèques,
   dans la liste de la Musique (mêmes colonnes et tri, `useTrackView`), avec sa recherche
   dans la barre du haut. Mesuré sur 50 000 morceaux dont 5 000 favoris : la liste en
