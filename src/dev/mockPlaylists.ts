@@ -2,7 +2,10 @@
 // (KAN-31): edited as playlists.rs edits them (names unique without case,
 // each track once, all or nothing), a few sample ones made of the sample
 // tracks, and the files of the dialogs: an export saved, then imports of a
-// M3U playlist and of Ongaku's backup, mostly found among the tracks.
+// M3U playlist and of Ongaku's backup, mostly found among the tracks. The
+// playlists by rule and the automatic ones (KAN-57) are worked out at each
+// read (mockRules.ts), and the folder of playlists kept up to date is
+// chosen in a fake dialog.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { LibraryError } from "../lib/libraries";
 import { matchKey, type Mark } from "../lib/marks";
@@ -17,7 +20,10 @@ import {
   type PlaylistFolder,
   type Playlists,
 } from "../lib/playlists";
+import type { FolderState } from "../lib/playlistFolder";
+import type { Rule } from "../lib/rules";
 import type { TrackRow } from "../lib/tracks";
+import { automatic, preview, problemOf, selectRows } from "./mockRules";
 
 /** Commands this fake answers, or NOT_MINE. */
 export const NOT_MINE = Symbol("not a playlist command");
@@ -53,18 +59,36 @@ function reordered(list: number[], moved: number[], before: number | null): numb
 export interface MockPlaylistOptions {
   /** No playlist at first (?playlists=empty). */
   empty?: boolean;
+  /** Each library's root, by id: a rule's folder is relative to it. */
+  roots?: () => Map<number, string>;
+  /** The tracks of each automatic playlist (Réglages). */
+  autoSize?: () => number;
 }
+
+/** Where the fake folder of playlists is (Réglages › Listes de lecture). */
+export const MOCK_LIST_FOLDER = "D:\\Listes de lecture";
+
+const NO_FOLDER: FolderState = {
+  folder: null,
+  files: 0,
+  conflicts: [],
+  error: null,
+  updatedMs: null,
+};
 
 /** `rows`: the tracks as the list has them. */
 export function createMockPlaylists(
   rows: () => TrackRow[],
-  { empty = false }: MockPlaylistOptions = {},
+  { empty = false, roots = () => new Map(), autoSize = () => 50 }: MockPlaylistOptions = {},
 ) {
   let folders: PlaylistFolder[] = [];
+  /** Those by rule hold no track here: `state` works them out. */
   let playlists: Playlist[] = [];
   let nextId = 1;
   let seeded = empty;
   let imports = 0;
+  let picks = 0;
+  let listFolder = NO_FOLDER;
   const now = Date.now();
 
   /** The sample: « Soirées » holding two playlists, two others outside. */
@@ -74,16 +98,67 @@ export function createMockPlaylists(
     const ids = rows().map((r) => r[0]);
     const some = (from: number, n: number) => ids.slice(from, from + n);
     folders = [{ id: 1, name: "Soirées" }];
+    const byHand = (
+      id: number,
+      name: string,
+      folder: number | null,
+      tracks: number[],
+      ago: number,
+    ): Playlist => ({ id, name, folder, tracks, changedMs: now - ago, rule: null });
+    const byRule = (id: number, name: string, rule: Rule, ago: number): Playlist => ({
+      id,
+      name,
+      folder: null,
+      tracks: [],
+      changedMs: now - ago,
+      rule,
+    });
     playlists = [
-      { id: 1, name: "Apéro jazz", folder: 1, tracks: some(0, 24), changedMs: now - 3_600_000 },
-      { id: 2, name: "Dîner", folder: 1, tracks: some(30, 12), changedMs: now - 86_400_000 },
-      { id: 3, name: "Voiture", folder: null, tracks: some(50, 60), changedMs: now - 600_000 },
-      { id: 4, name: "Découvertes", folder: null, tracks: [], changedMs: now - 7_200_000 },
+      byHand(1, "Apéro jazz", 1, some(0, 24), 3_600_000),
+      byHand(2, "Dîner", 1, some(30, 12), 86_400_000),
+      byHand(3, "Voiture", null, some(50, 60), 600_000),
+      byHand(4, "Découvertes", null, [], 7_200_000),
+      byRule(
+        5,
+        "Rock des années 90",
+        {
+          genre: "Rock",
+          yearFrom: 1990,
+          yearTo: 1999,
+          order: "random",
+          seed: 7,
+          limit: { unit: "tracks", value: 50 },
+        },
+        1_800_000,
+      ),
+      byRule(
+        6,
+        "Longues écoutes",
+        { minSeconds: 360, order: "library", limit: { unit: "minutes", value: 120 } },
+        172_800_000,
+      ),
     ];
-    nextId = 5;
+    nextId = 7;
   }
 
-  const state = (): Playlists => structuredClone({ folders, playlists });
+  /** The playlists as playlists_get gives them: those by rule worked out now. */
+  function state(): Playlists {
+    const all = rows();
+    const at = Date.now();
+    return structuredClone({
+      folders,
+      playlists: playlists.map((p) =>
+        p.rule ? { ...p, tracks: selectRows(p.rule, all, roots(), at).map((r) => r[0]) } : p,
+      ),
+      auto: automatic(all, autoSize(), at),
+    });
+  }
+
+  /** Why rules.rs would refuse a rule; null when it keeps it. */
+  function checked(rule: Rule): LibraryError | null {
+    const problem = problemOf(rule, [...roots().keys()]);
+    return problem ? { code: "invalid_rule", problem } : null;
+  }
 
   function taken(names: { id: number; name: string }[], name: string, own?: number) {
     return names.some((n) => n.id !== own && n.name.toLowerCase() === name.toLowerCase());
@@ -152,11 +227,51 @@ export function createMockPlaylists(
           folder: change.kind === "create" ? change.folder : null,
           tracks: [],
           changedMs: Date.now(),
+          rule: null,
         };
         const done = append(made, change.tracks);
         if ("code" in done) return refuse(done);
         playlists.push(made);
         Object.assign(outcome, done, { created: made.id });
+        break;
+      }
+      case "createRule":
+      case "importRule": {
+        let name: string;
+        if (change.kind === "createRule") {
+          if (named === null) return refuse({ code: "playlist_name_empty" });
+          if (taken(playlists, named)) return refuse({ code: "playlist_name_taken", name: named });
+          name = named;
+        } else {
+          name = free(named ?? "Liste importée");
+        }
+        const refused = checked(change.rule);
+        if (refused) return refuse(refused);
+        playlists.push({
+          id: nextId,
+          name,
+          folder: change.kind === "createRule" ? change.folder : null,
+          tracks: [],
+          changedMs: Date.now(),
+          rule: change.rule,
+        });
+        outcome.created = nextId++;
+        break;
+      }
+      case "setRule":
+      case "freeze": {
+        if (!playlist) return refuse({ code: "playlist_not_found" });
+        if (!playlist.rule) return refuse({ code: "playlist_by_hand" });
+        if (change.kind === "setRule") {
+          const refused = checked(change.rule);
+          if (refused) return refuse(refused);
+          playlist.rule = change.rule;
+        } else {
+          playlist.tracks = selectRows(playlist.rule, rows(), roots(), Date.now()).map((r) => r[0]);
+          playlist.rule = null;
+          outcome.added = playlist.tracks.length;
+        }
+        playlist.changedMs = Date.now();
         break;
       }
       case "rename":
@@ -188,6 +303,7 @@ export function createMockPlaylists(
         break;
       case "add": {
         if (!playlist) return refuse({ code: "playlist_not_found" });
+        if (playlist.rule) return refuse({ code: "playlist_by_rule" });
         const done = append(playlist, change.tracks);
         if ("code" in done) return refuse(done);
         Object.assign(outcome, done);
@@ -196,6 +312,7 @@ export function createMockPlaylists(
       }
       case "remove": {
         if (!playlist) return refuse({ code: "playlist_not_found" });
+        if (playlist.rule) return refuse({ code: "playlist_by_rule" });
         const gone = new Set(change.tracks);
         playlist.tracks = playlist.tracks.filter((t) => !gone.has(t));
         playlist.changedMs = Date.now();
@@ -203,6 +320,7 @@ export function createMockPlaylists(
       }
       case "reorder":
         if (!playlist) return refuse({ code: "playlist_not_found" });
+        if (playlist.rule) return refuse({ code: "playlist_by_rule" });
         playlist.tracks = reordered(playlist.tracks, change.tracks, change.before);
         playlist.changedMs = Date.now();
         break;
@@ -254,6 +372,15 @@ export function createMockPlaylists(
       });
       return {
         kind: "ongaku",
+        ruleLists: [
+          { name: "Années 80", rule: { yearFrom: 1980, yearTo: 1989, order: "library" } },
+          {
+            name: "Rock de mon dossier",
+            rule: { genre: "rock", folder: "Rock", order: "library" },
+          },
+          // Ongaku's rule without a condition: refused.
+          { name: "Tout", rule: { order: "library" } },
+        ],
         playlists: [
           {
             name: "Voiture",
@@ -343,13 +470,39 @@ export function createMockPlaylists(
       case "playlist_export": {
         seed();
         const id = (args as { id: number }).id;
-        const playlist = playlists.find((p) => p.id === id);
+        // A playlist by rule: the tracks it holds now.
+        const playlist = state().playlists.find((p) => p.id === id);
         if (!playlist) return refuse({ code: "playlist_not_found" });
         // The save dialog: saved.
         return { tracks: playlist.tracks.length };
       }
       case "playlist_import":
         return imported();
+      case "playlist_rule_preview": {
+        const rule = (args as { rule: Rule }).rule;
+        const refused = checked(rule);
+        return refused ? refuse(refused) : preview(rule, rows(), roots(), Date.now());
+      }
+      case "playlist_folder_get":
+        return { ...listFolder };
+      case "playlist_folder_pick": {
+        // The dialog: chosen, then closed, in turn. Kanade finds there a
+        // file of a playlist's name that it did not write.
+        picks += 1;
+        if (picks % 2 === 0) return null;
+        seed();
+        listFolder = {
+          folder: MOCK_LIST_FOLDER,
+          files: playlists.length - 1,
+          conflicts: ["Voiture"],
+          error: null,
+          updatedMs: Date.now(),
+        };
+        return { ...listFolder };
+      }
+      case "playlist_folder_clear":
+        listFolder = NO_FOLDER;
+        return { ...listFolder };
       default:
         return NOT_MINE;
     }

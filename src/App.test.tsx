@@ -351,7 +351,7 @@ describe("A backup of everything (KAN-42)", () => {
     const backup = settingsSection(app, "Sauvegarde des données");
     await app.user.click(backup.getByRole("button", { name: "Exporter…" }));
     expect((await backup.findByRole("status")).textContent).toMatch(
-      /^Sauvegarde enregistrée : 3 bibliothèques, 4 listes de lecture, .+ favoris, .+ notes et .+ écoutes, avec tes réglages\.$/,
+      /^Sauvegarde enregistrée : 3 bibliothèques, 6 listes de lecture, .+ favoris, .+ notes et .+ écoutes, avec tes réglages\.$/,
     );
   });
 

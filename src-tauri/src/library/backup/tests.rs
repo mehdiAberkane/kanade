@@ -7,6 +7,7 @@ use crate::audio::gain::Mode;
 use crate::library::index::{Changes, TrackStatus};
 use crate::library::naming;
 use crate::library::playlists::{FolderId, PlaylistEdit};
+use crate::library::rules::Rule;
 
 const NOW: i64 = 1_800_000_000_000;
 
@@ -292,6 +293,8 @@ fn a_backup_holds_what_the_user_made_and_reads_back_as_written() {
             folder: Some("Soirées".into()),
             changed_ms: NOW,
             tracks: vec![ids[2].0, ids[0].0],
+            rule: None,
+            rule_library: None,
         }]
     );
     let settings = &backup.settings;
@@ -976,6 +979,127 @@ fn a_favourite_is_added_a_rating_replaced_and_a_playlist_of_the_same_name_replac
     );
     assert_eq!(list.tracks, vec![here[2], here[0]]);
     assert_eq!(list.folder, Some(lists.folders[0].id));
+}
+
+#[test]
+fn a_playlist_by_rule_travels_with_its_rule_and_its_librarys_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut source, root, _) = source(dir.path());
+    let library = source.libraries().unwrap()[0].id.0;
+    let rule = Rule {
+        genre: "Jazz".into(),
+        library: Some(library),
+        ..Rule::default()
+    };
+    source
+        .edit_playlists(
+            PlaylistEdit::CreateRule {
+                name: "Par règle".into(),
+                folder: None,
+                rule: rule.clone(),
+            },
+            1,
+        )
+        .unwrap();
+    let mut backup = source.backup("1", NOW).unwrap();
+    let entry = backup
+        .playlists
+        .iter()
+        .find(|p| p.name == "Par règle")
+        .unwrap();
+    assert!(entry.tracks.is_empty());
+    assert_eq!(entry.rule_library.as_deref(), Some(root.as_str()));
+    // A rule this Kanade would refuse goes with its playlist.
+    backup.playlists.push(PlaylistEntry {
+        name: "Vide".into(),
+        rule: Some(Rule::default()),
+        ..PlaylistEntry::default()
+    });
+    // Read back as written.
+    let json = serde_json::to_string(&backup).unwrap();
+    let backup: Backup = serde_json::from_str(&json).unwrap();
+
+    // Here, another library comes first: the file's gets another id. A
+    // playlist by rule named as the file's playlist by hand.
+    let too_broad = TooBroad::default();
+    let mut index = Index::open_in_memory().unwrap();
+    let other = dir.path().join("Autre");
+    fs::create_dir(&other).unwrap();
+    index.add_library(&other, &too_broad, NOW).unwrap();
+    index
+        .edit_playlists(
+            PlaylistEdit::CreateRule {
+                name: "Jazz".into(),
+                folder: None,
+                rule: Rule {
+                    min_rating: 4,
+                    ..Rule::default()
+                },
+            },
+            1,
+        )
+        .unwrap();
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    assert_eq!(plan.preview.playlists.added, ["Par règle"]);
+    assert_eq!(plan.preview.playlists.replaced, ["Jazz"]);
+    index.apply_import(&plan, NOW).unwrap();
+
+    let music = index
+        .libraries()
+        .unwrap()
+        .into_iter()
+        .find(|l| l.name == "Musique")
+        .unwrap();
+    assert_ne!(music.id.0, library);
+    let lists = index.playlists().unwrap().playlists;
+    let by_rule = lists.iter().find(|p| p.name == "Par règle").unwrap();
+    assert_eq!(
+        by_rule.rule,
+        Some(Rule {
+            library: Some(music.id.0),
+            ..rule
+        })
+    );
+    // Replaced by the file's playlist by hand: no rule left.
+    let jazz = lists.iter().find(|p| p.name == "Jazz").unwrap();
+    assert_eq!(jazz.rule, None);
+    assert_eq!(jazz.tracks.len(), 2);
+}
+
+#[test]
+fn a_rule_naming_a_library_not_here_holds_any_librarys() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, _, _) = source(dir.path());
+    let mut backup = source.backup("1", NOW).unwrap();
+    backup.playlists = vec![PlaylistEntry {
+        name: "Ailleurs".into(),
+        rule: Some(Rule {
+            folder: "Rock".into(),
+            ..Rule::default()
+        }),
+        rule_library: Some(r"Z:\Nulle part".into()),
+        ..PlaylistEntry::default()
+    }];
+    let too_broad = TooBroad::default();
+    let mut index = Index::open_in_memory().unwrap();
+    let only_playlists = Sections {
+        playlists: true,
+        ..Sections::default()
+    };
+    let plan = index
+        .import_plan(&backup, only_playlists, &cx(&too_broad))
+        .unwrap();
+    index.apply_import(&plan, NOW).unwrap();
+    let lists = index.playlists().unwrap().playlists;
+    assert_eq!(
+        lists[0].rule,
+        Some(Rule {
+            folder: "Rock".into(),
+            ..Rule::default()
+        })
+    );
 }
 
 #[test]

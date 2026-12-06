@@ -194,7 +194,7 @@ fn plan(
         .filter(|t| t.track.disc_number.is_some_and(|d| d > 1))
         .map(tidy::album_key)
         .collect();
-    let all_lists = index.playlists()?.playlists;
+    let all_lists = index.playlists_at(crate::store::now_ms())?.playlists;
     let lists: Vec<(String, Vec<TrackId>)> = request
         .playlists
         .iter()

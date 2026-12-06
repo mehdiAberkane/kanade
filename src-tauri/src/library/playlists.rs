@@ -9,6 +9,11 @@
 //! The interface reads them all at once (`Playlists`) and changes them one
 //! `PlaylistEdit` at a time, all or nothing; each edit answers with them all
 //! again. Their files (M3U, Ongaku's backup) are in m3u.rs and ongaku.rs.
+//!
+//! A playlist by rule (KAN-57) keeps its rule instead of its tracks: they
+//! are worked out each time the playlists are read (`playlists_at`), with
+//! the automatic playlists (rules.rs). Frozen, it becomes a playlist by
+//! hand, with the tracks it held then.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -18,8 +23,9 @@ use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
 use super::m3u::{self, ExportTrack, M3uRead};
-use super::ongaku::{self, OngakuPlaylist};
+use super::ongaku::{self, OngakuLists};
 use super::paths;
+use super::rules::{self, AUTO_KINDS, AutoList, Rule, RuleProblem, RuleTrack};
 use super::scan::LibraryError;
 
 /// Characters kept of a name.
@@ -48,10 +54,13 @@ pub struct Playlist {
     pub id: PlaylistId,
     pub name: String,
     pub folder: Option<FolderId>,
-    /// In the playlist's order.
+    /// In the playlist's order; for a playlist by rule, those its rule
+    /// holds when read by `playlists_at`, none otherwise.
     pub tracks: Vec<TrackId>,
     /// When it last changed.
     pub changed_ms: i64,
+    /// What a playlist by rule holds; none for a playlist by hand.
+    pub rule: Option<Rule>,
 }
 
 /// Every folder and playlist, as the interface shows them.
@@ -59,6 +68,9 @@ pub struct Playlist {
 pub struct Playlists {
     pub folders: Vec<Folder>,
     pub playlists: Vec<Playlist>,
+    /// The automatic playlists, worked out by `playlists_at`; none from
+    /// `playlists`.
+    pub auto: Vec<AutoList>,
 }
 
 /// One change of the playlists, as the interface asks for it.
@@ -75,6 +87,28 @@ pub enum PlaylistEdit {
     Import {
         name: String,
         tracks: Vec<TrackId>,
+    },
+    /// A new playlist by rule (KAN-57).
+    CreateRule {
+        name: String,
+        folder: Option<FolderId>,
+        rule: Rule,
+    },
+    /// A playlist by rule read from Ongaku's backup: named after it, made
+    /// unique.
+    ImportRule {
+        name: String,
+        rule: Rule,
+    },
+    /// Another rule for a playlist by rule (« Remélanger » is another seed).
+    SetRule {
+        id: PlaylistId,
+        rule: Rule,
+    },
+    /// A playlist by rule made a playlist by hand, holding what its rule
+    /// holds now.
+    Freeze {
+        id: PlaylistId,
     },
     Rename {
         id: PlaylistId,
@@ -126,10 +160,10 @@ pub enum PlaylistEdit {
 #[serde(rename_all = "camelCase")]
 pub struct EditOutcome {
     pub playlists: Playlists,
-    /// The playlist or folder made, by `Create`, `Import`, `Duplicate` or
-    /// `CreateFolder`.
+    /// The playlist or folder made, by `Create`, `Import`, `CreateRule`,
+    /// `ImportRule`, `Duplicate` or `CreateFolder`.
     pub created: Option<i64>,
-    /// Tracks added, by `Create`, `Import` or `Add`.
+    /// Tracks added, by `Create`, `Import` or `Add`; held, by `Freeze`.
     pub added: usize,
     /// Tracks not added because the playlist holds them already, or they
     /// were given twice. One no longer in the index is left out unsaid.
@@ -241,7 +275,8 @@ pub enum Imported {
         read: M3uRead,
     },
     Ongaku {
-        playlists: Vec<OngakuPlaylist>,
+        #[serde(flatten)]
+        lists: OngakuLists,
     },
 }
 
@@ -251,7 +286,7 @@ pub fn read_import(path: &Path) -> Result<Imported, LibraryError> {
     let bytes = ongaku::read_exchange_file(path, &LibraryError::NotPlaylistFile)?;
     if bytes.trim_ascii_start().starts_with(b"{") {
         return Ok(Imported::Ongaku {
-            playlists: ongaku::playlists(&bytes)?,
+            lists: ongaku::playlists(&bytes)?,
         });
     }
     // Some other file, not text.
@@ -285,7 +320,7 @@ impl Index {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut playlists = self
             .conn
-            .prepare("SELECT id, name, folder_id, changed_ms FROM playlists ORDER BY id")?
+            .prepare("SELECT id, name, folder_id, changed_ms, rule FROM playlists ORDER BY id")?
             .query_map([], |r| {
                 Ok(Playlist {
                     id: PlaylistId(r.get(0)?),
@@ -293,6 +328,7 @@ impl Index {
                     folder: r.get::<_, Option<i64>>(2)?.map(FolderId),
                     tracks: Vec::new(),
                     changed_ms: r.get(3)?,
+                    rule: read_rule(r.get_ref(4)?.as_str_or_null()?),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -310,7 +346,26 @@ impl Index {
                 playlists[i].tracks.push(TrackId(r.get(1)?));
             }
         }
-        Ok(Playlists { folders, playlists })
+        Ok(Playlists {
+            folders,
+            playlists,
+            auto: Vec::new(),
+        })
+    }
+
+    /// The playlists as the interface shows them at `now_ms`: those by rule
+    /// with the tracks their rule holds, and the automatic playlists.
+    pub fn playlists_at(&self, now_ms: i64) -> rusqlite::Result<Playlists> {
+        let mut lists = self.playlists()?;
+        let tracks = rules::rule_tracks(&self.conn)?;
+        for list in &mut lists.playlists {
+            if let Some(rule) = &list.rule {
+                list.tracks = rules::select(rule, &tracks, now_ms);
+            }
+        }
+        let size = self.settings()?.auto_list_size;
+        lists.auto = automatic_lists(&tracks, size, now_ms);
+        Ok(lists)
     }
 
     /// Makes `edit`, all or nothing, at `now_ms`.
@@ -348,6 +403,38 @@ impl Index {
                 (outcome.added, outcome.already) = append(&tx, id, &tracks)?;
                 outcome.created = Some(id.0);
             }
+            PlaylistEdit::CreateRule { name, folder, rule } => {
+                let name = clean_name(&name)?;
+                ensure_free(&tx, "playlists", &name, None)?;
+                if let Some(folder) = folder {
+                    folder_exists(&tx, folder)?;
+                }
+                let rule = checked_rule(&tx, rule)?;
+                let id = insert_playlist(&tx, &name, folder, now_ms)?;
+                set_rule(&tx, id, Some(&rule))?;
+                outcome.created = Some(id.0);
+            }
+            PlaylistEdit::ImportRule { name, rule } => {
+                let base = clean_name(&name).unwrap_or_else(|_| "Liste importée".to_owned());
+                let rule = checked_rule(&tx, rule)?;
+                let name = free_name(&base, &|n| is_taken(&tx, "playlists", n))?;
+                let id = insert_playlist(&tx, &name, None, now_ms)?;
+                set_rule(&tx, id, Some(&rule))?;
+                outcome.created = Some(id.0);
+            }
+            PlaylistEdit::SetRule { id, rule } => {
+                by_rule(&tx, id)?;
+                let rule = checked_rule(&tx, rule)?;
+                set_rule(&tx, id, Some(&rule))?;
+                touch(&tx, id, now_ms)?;
+            }
+            PlaylistEdit::Freeze { id } => {
+                let rule = by_rule(&tx, id)?;
+                let held = rules::select(&rule, &rules::rule_tracks(&tx)?, now_ms);
+                set_rule(&tx, id, None)?;
+                (outcome.added, _) = append(&tx, id, &held)?;
+                touch(&tx, id, now_ms)?;
+            }
             PlaylistEdit::Rename { id, name } => {
                 let name = clean_name(&name)?;
                 playlist_exists(&tx, id)?;
@@ -358,17 +445,27 @@ impl Index {
                 )?;
             }
             PlaylistEdit::Duplicate { id } => {
-                let (name, folder) = tx
+                let (name, folder, rule) = tx
                     .query_row(
-                        "SELECT name, folder_id FROM playlists WHERE id = ?1",
+                        "SELECT name, folder_id, rule FROM playlists WHERE id = ?1",
                         [id.0],
-                        |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?)),
+                        |r| {
+                            Ok((
+                                r.get::<_, String>(0)?,
+                                r.get::<_, Option<i64>>(1)?,
+                                r.get::<_, Option<String>>(2)?,
+                            ))
+                        },
                     )
                     .optional()?
                     .ok_or(LibraryError::PlaylistNotFound)?;
                 let base = clean_name(&format!("{name} (copie)"))?;
                 let copy_name = free_name(&base, &|n| is_taken(&tx, "playlists", n))?;
                 let copy = insert_playlist(&tx, &copy_name, folder.map(FolderId), now_ms)?;
+                tx.execute(
+                    "UPDATE playlists SET rule = ?2 WHERE id = ?1",
+                    params![copy.0, rule],
+                )?;
                 tx.execute(
                     "INSERT INTO playlist_tracks (playlist_id, position, track_id) \
                      SELECT ?2, position, track_id FROM playlist_tracks WHERE playlist_id = ?1",
@@ -392,12 +489,12 @@ impl Index {
                 )?;
             }
             PlaylistEdit::Add { id, tracks } => {
-                playlist_exists(&tx, id)?;
+                by_hand(&tx, id)?;
                 (outcome.added, outcome.already) = append(&tx, id, &tracks)?;
                 touch(&tx, id, now_ms)?;
             }
             PlaylistEdit::Remove { id, tracks } => {
-                playlist_exists(&tx, id)?;
+                by_hand(&tx, id)?;
                 {
                     let mut remove = tx.prepare(
                         "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2",
@@ -409,7 +506,7 @@ impl Index {
                 touch(&tx, id, now_ms)?;
             }
             PlaylistEdit::Reorder { id, tracks, before } => {
-                playlist_exists(&tx, id)?;
+                by_hand(&tx, id)?;
                 let list = tracks_of(&tx, id)?;
                 let order = reordered(&list, &tracks, before);
                 if order != list {
@@ -453,7 +550,7 @@ impl Index {
             }
         }
         tx.commit()?;
-        outcome.playlists = self.playlists()?;
+        outcome.playlists = self.playlists_at(now_ms)?;
         Ok(outcome)
     }
 
@@ -466,33 +563,157 @@ impl Index {
             .ok_or(LibraryError::PlaylistNotFound)
     }
 
-    /// A playlist's tracks, in order, as its file writes them: the title
-    /// shown (the file's name without a tag), the artist or else the
-    /// album's.
-    pub fn playlist_export(&self, id: PlaylistId) -> Result<Vec<ExportTrack>, LibraryError> {
-        self.playlist_name(id)?;
-        let mut stmt = self.conn.prepare(
-            "SELECT t.path, t.title, COALESCE(t.artist, t.album_artist), t.duration_ms \
-             FROM playlist_tracks p JOIN tracks t ON t.id = p.track_id \
-             WHERE p.playlist_id = ?1 ORDER BY p.position",
+    /// What `rule` would hold at `now_ms`.
+    pub fn rule_preview(&self, rule: &Rule, now_ms: i64) -> rusqlite::Result<rules::RulePreview> {
+        Ok(rules::preview(
+            rule,
+            &rules::rule_tracks(&self.conn)?,
+            now_ms,
+        ))
+    }
+
+    /// A playlist's tracks at `now_ms`, in order: those it holds, or those
+    /// its rule holds.
+    pub fn playlist_tracks(
+        &self,
+        id: PlaylistId,
+        now_ms: i64,
+    ) -> Result<Vec<TrackId>, LibraryError> {
+        let rule: Option<String> = self
+            .conn
+            .query_row("SELECT rule FROM playlists WHERE id = ?1", [id.0], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or(LibraryError::PlaylistNotFound)?;
+        Ok(match read_rule(rule.as_deref()) {
+            Some(rule) => rules::select(&rule, &rules::rule_tracks(&self.conn)?, now_ms),
+            None => self
+                .conn
+                .prepare(
+                    "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 \
+                     ORDER BY position",
+                )?
+                .query_map([id.0], |r| Ok(TrackId(r.get(0)?)))?
+                .collect::<rusqlite::Result<_>>()?,
+        })
+    }
+
+    /// A playlist's tracks at `now_ms`, in order, as its file writes them:
+    /// the title shown (the file's name without a tag), the artist or else
+    /// the album's.
+    pub fn playlist_export(
+        &self,
+        id: PlaylistId,
+        now_ms: i64,
+    ) -> Result<Vec<ExportTrack>, LibraryError> {
+        let ids = self.playlist_tracks(id, now_ms)?;
+        Ok(self.export_tracks(&ids)?)
+    }
+
+    /// These tracks, in this order, as a playlist's file writes them; one
+    /// no longer in the index is left out.
+    pub(super) fn export_tracks(&self, ids: &[TrackId]) -> rusqlite::Result<Vec<ExportTrack>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT path, title, COALESCE(artist, album_artist), duration_ms FROM tracks \
+             WHERE id = ?1",
         )?;
-        let tracks = stmt
-            .query_map([id.0], |r| {
-                let path: String = r.get(0)?;
-                let title = r.get::<_, Option<String>>(1)?.unwrap_or_else(|| {
-                    std::path::Path::new(&path)
-                        .file_stem()
-                        .map_or_else(String::new, |s| s.to_string_lossy().into_owned())
-                });
-                Ok(ExportTrack {
-                    path,
-                    title,
-                    artist: r.get(2)?,
-                    duration_ms: r.get(3)?,
+        let mut tracks = Vec::with_capacity(ids.len());
+        for id in ids {
+            let track = stmt
+                .query_row([id.0], |r| {
+                    let path: String = r.get(0)?;
+                    let title = r.get::<_, Option<String>>(1)?.unwrap_or_else(|| {
+                        std::path::Path::new(&path)
+                            .file_stem()
+                            .map_or_else(String::new, |s| s.to_string_lossy().into_owned())
+                    });
+                    Ok(ExportTrack {
+                        path,
+                        title,
+                        artist: r.get(2)?,
+                        duration_ms: r.get(3)?,
+                    })
                 })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+                .optional()?;
+            tracks.extend(track);
+        }
         Ok(tracks)
+    }
+}
+
+/// The automatic playlists of `tracks`, `size` tracks each at most.
+fn automatic_lists(tracks: &[RuleTrack], size: u32, now_ms: i64) -> Vec<AutoList> {
+    let most = usize::try_from(size).unwrap_or(usize::MAX);
+    AUTO_KINDS
+        .into_iter()
+        .map(|kind| AutoList {
+            kind,
+            name: kind.name(size),
+            tracks: rules::automatic(kind, tracks, most, now_ms),
+        })
+        .collect()
+}
+
+/// A rule as `playlists` keeps it; one it cannot read (written by a newer
+/// Kanade, or damaged) holds nothing rather than every track.
+fn read_rule(json: Option<&str>) -> Option<Rule> {
+    json.map(|json| {
+        serde_json::from_str(json).unwrap_or_else(|_| Rule {
+            max_plays: Some(0),
+            min_plays: 1,
+            ..Rule::default()
+        })
+    })
+}
+
+/// `rule`, checked, with its library still there.
+fn checked_rule(tx: &Transaction<'_>, rule: Rule) -> Result<Rule, LibraryError> {
+    let rule = rule.checked()?;
+    if let Some(library) = rule.library
+        && !tx
+            .prepare("SELECT 1 FROM libraries WHERE id = ?1")?
+            .exists([library])?
+    {
+        return Err(LibraryError::InvalidRule {
+            problem: RuleProblem::Library,
+        });
+    }
+    Ok(rule)
+}
+
+fn set_rule(tx: &Transaction<'_>, id: PlaylistId, rule: Option<&Rule>) -> rusqlite::Result<()> {
+    let json = rule.map(|r| serde_json::to_string(r).unwrap_or_default());
+    tx.execute(
+        "UPDATE playlists SET rule = ?2 WHERE id = ?1",
+        params![id.0, json],
+    )?;
+    Ok(())
+}
+
+/// The rule of playlist `id`; refuses a playlist by hand.
+fn by_rule(tx: &Transaction<'_>, id: PlaylistId) -> Result<Rule, LibraryError> {
+    let rule: Option<String> = tx
+        .query_row("SELECT rule FROM playlists WHERE id = ?1", [id.0], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or(LibraryError::PlaylistNotFound)?;
+    read_rule(rule.as_deref()).ok_or(LibraryError::PlaylistByHand)
+}
+
+/// Refuses a playlist by rule: its tracks are its rule's.
+fn by_hand(tx: &Transaction<'_>, id: PlaylistId) -> Result<(), LibraryError> {
+    let rule: Option<String> = tx
+        .query_row("SELECT rule FROM playlists WHERE id = ?1", [id.0], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or(LibraryError::PlaylistNotFound)?;
+    if rule.is_some() {
+        Err(LibraryError::PlaylistByRule)
+    } else {
+        Ok(())
     }
 }
 

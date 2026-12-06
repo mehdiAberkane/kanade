@@ -2476,6 +2476,7 @@ dependencies = [
  "encoding_rs",
  "file_icon_provider",
  "fs4",
+ "icu_normalizer",
  "image",
  "lofty",
  "notify",

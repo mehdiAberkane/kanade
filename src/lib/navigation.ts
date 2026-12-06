@@ -3,6 +3,7 @@
 // them from any page, and « Précédent », « Suivant » go back and forth like
 // a browser's. Pure functions here, the context below.
 import { createContext, useContext } from "react";
+import type { AutoKind } from "./rules";
 import type { Filters } from "./search";
 
 export type Page =
@@ -16,8 +17,11 @@ export type Page =
   | "appearance"
   | "settings";
 
-/** A playlist or a folder of them, on the Listes page. */
-export type ChosenList = { kind: "playlist"; id: number } | { kind: "folder"; id: number };
+/** A playlist, a folder of them or an automatic playlist (KAN-57), on the Listes page. */
+export type ChosenList =
+  | { kind: "playlist"; id: number }
+  | { kind: "folder"; id: number }
+  | { kind: "auto"; id: AutoKind };
 
 export interface Place {
   page: Page;

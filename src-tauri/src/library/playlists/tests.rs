@@ -3,6 +3,7 @@ use std::path::Path;
 
 use super::*;
 use crate::library::index::{Changes, TrackStatus};
+use crate::library::rules::AutoKind;
 use crate::library::scan::{KEEP_GONE_MS, scan_folder_at};
 use crate::library::track::tests::tagged_copy;
 use crate::library::track::{FileStamp, Track};
@@ -492,7 +493,7 @@ fn exports_the_tracks_with_the_names_the_list_shows() {
         )
         .unwrap();
     let list = create(&mut index, "Export", &[ids[1], ids[0]]);
-    let tracks = index.playlist_export(list).unwrap();
+    let tracks = index.playlist_export(list, 7).unwrap();
     assert_eq!(
         tracks,
         [
@@ -512,7 +513,7 @@ fn exports_the_tracks_with_the_names_the_list_shows() {
     );
     assert_eq!(index.playlist_name(list).unwrap(), "Export");
     assert_eq!(
-        index.playlist_export(PlaylistId(99)),
+        index.playlist_export(PlaylistId(99), 7),
         Err(LibraryError::PlaylistNotFound)
     );
 }
@@ -552,8 +553,13 @@ fn reads_a_file_to_import_m3u_or_ongaku() {
     .unwrap();
     assert!(matches!(
         read_import(&backup).unwrap(),
-        Imported::Ongaku { playlists } if playlists[0].name == "Voiture"
+        Imported::Ongaku { lists } if lists.playlists[0].name == "Voiture"
     ));
+    // The interface reads Ongaku's playlists and rules side by side.
+    let json = serde_json::to_value(read_import(&backup).unwrap()).unwrap();
+    assert_eq!(json["kind"], "ongaku");
+    assert_eq!(json["playlists"][0]["name"], "Voiture");
+    assert_eq!(json["ruleLists"], serde_json::json!([]));
 
     let binary = dir.path().join("image.m3u");
     fs::write(&binary, [0xFF, 0xD8, 0, 1]).unwrap();
@@ -561,4 +567,406 @@ fn reads_a_file_to_import_m3u_or_ongaku() {
     let other_json = dir.path().join("autre.json");
     fs::write(&other_json, r#"{"format":"kanade-marks"}"#).unwrap();
     assert_eq!(read_import(&other_json), Err(LibraryError::NotPlaylistFile));
+}
+
+/// `index_of(n)`, its tracks under the library `D:\Musique`.
+fn library_of(n: usize) -> (Index, Vec<TrackId>) {
+    let (index, ids) = index_of(n);
+    index
+        .conn
+        .execute(
+            r"INSERT INTO libraries (name, root, root_key, added_ms)
+              VALUES ('Musique', 'D:\Musique', 'd:\musique', 1)",
+            [],
+        )
+        .unwrap();
+    (index, ids)
+}
+
+fn jazz() -> Rule {
+    Rule {
+        genre: "Jazz".into(),
+        ..Rule::default()
+    }
+}
+
+fn create_rule(index: &mut Index, name: &str, rule: Rule) -> PlaylistId {
+    let done = make(
+        index,
+        PlaylistEdit::CreateRule {
+            name: name.to_owned(),
+            folder: None,
+            rule,
+        },
+    );
+    PlaylistId(done.created.unwrap())
+}
+
+fn resolved(index: &Index, id: PlaylistId) -> Playlist {
+    index
+        .playlists_at(7)
+        .unwrap()
+        .playlists
+        .into_iter()
+        .find(|p| p.id == id)
+        .unwrap()
+}
+
+fn set_genre(index: &Index, id: TrackId, genre: &str) {
+    index
+        .conn
+        .execute(
+            "UPDATE tracks SET genre = ?2 WHERE id = ?1",
+            params![id.0, genre],
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_playlist_by_rule_follows_the_tracks_tagged_added_and_gone() {
+    let (mut index, ids) = library_of(4);
+    set_genre(&index, ids[1], "Jazz");
+    set_genre(&index, ids[3], "jazz; Blues");
+    let list = create_rule(&mut index, "Jazz", jazz());
+    // Kept as its rule, never its tracks.
+    let kept = playlist(&index, list);
+    assert_eq!(kept.rule, Some(jazz()));
+    assert!(kept.tracks.is_empty());
+    assert_eq!(resolved(&index, list).tracks, [ids[1], ids[3]]);
+    // Tagged anew, gone, excluded: the playlist follows.
+    set_genre(&index, ids[0], "Jazz");
+    index
+        .conn
+        .execute_batch(&format!(
+            "UPDATE tracks SET status = 'missing' WHERE id = {};
+             UPDATE tracks SET excluded_ms = 1 WHERE id = {};",
+            ids[1].0, ids[3].0
+        ))
+        .unwrap();
+    assert_eq!(resolved(&index, list).tracks, [ids[0]]);
+    // Its export writes what it holds now.
+    let written = index.playlist_export(list, 7).unwrap();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].title, "Titre 0");
+    assert_eq!(index.playlist_tracks(list, 7).unwrap(), [ids[0]]);
+}
+
+#[test]
+fn a_playlist_by_rule_changes_its_rule_and_freezes() {
+    let (mut index, ids) = library_of(3);
+    set_genre(&index, ids[0], "Jazz");
+    set_genre(&index, ids[2], "Rock");
+    let list = create_rule(&mut index, "Choix", jazz());
+    let rock = Rule {
+        genre: "rock".into(),
+        ..Rule::default()
+    };
+    let done = make(
+        &mut index,
+        PlaylistEdit::SetRule {
+            id: list,
+            rule: rock.clone(),
+        },
+    );
+    let shown = done
+        .playlists
+        .playlists
+        .iter()
+        .find(|p| p.id == list)
+        .unwrap();
+    assert_eq!(shown.tracks, [ids[2]]);
+    assert_eq!(shown.rule, Some(rock));
+    // Frozen: a playlist by hand, with what its rule held.
+    let done = make(&mut index, PlaylistEdit::Freeze { id: list });
+    assert_eq!(done.added, 1);
+    set_genre(&index, ids[0], "Rock");
+    let frozen = resolved(&index, list);
+    assert_eq!(frozen.rule, None);
+    assert_eq!(frozen.tracks, [ids[2]]);
+    // Now by hand: tracks go in and out, and it has no rule to change.
+    make(
+        &mut index,
+        PlaylistEdit::Add {
+            id: list,
+            tracks: vec![ids[1]],
+        },
+    );
+    assert_eq!(resolved(&index, list).tracks, [ids[2], ids[1]]);
+    for edit in [
+        PlaylistEdit::Freeze { id: list },
+        PlaylistEdit::SetRule {
+            id: list,
+            rule: jazz(),
+        },
+    ] {
+        assert_eq!(
+            index.edit_playlists(edit, 8),
+            Err(LibraryError::PlaylistByHand)
+        );
+    }
+    assert_eq!(
+        index.edit_playlists(PlaylistEdit::Freeze { id: PlaylistId(99) }, 8),
+        Err(LibraryError::PlaylistNotFound)
+    );
+}
+
+#[test]
+fn a_playlist_by_rule_takes_no_track_by_hand() {
+    let (mut index, ids) = library_of(2);
+    let list = create_rule(&mut index, "Jazz", jazz());
+    for edit in [
+        PlaylistEdit::Add {
+            id: list,
+            tracks: vec![ids[0]],
+        },
+        PlaylistEdit::Remove {
+            id: list,
+            tracks: vec![ids[0]],
+        },
+        PlaylistEdit::Reorder {
+            id: list,
+            tracks: vec![ids[0]],
+            before: None,
+        },
+    ] {
+        assert_eq!(
+            index.edit_playlists(edit, 8),
+            Err(LibraryError::PlaylistByRule)
+        );
+    }
+    // Renamed, moved, copied (with its rule) and deleted as any other.
+    make(
+        &mut index,
+        PlaylistEdit::Rename {
+            id: list,
+            name: "Jazz !".into(),
+        },
+    );
+    let copy = make(&mut index, PlaylistEdit::Duplicate { id: list }).created;
+    let copy = playlist(&index, PlaylistId(copy.unwrap()));
+    assert_eq!(copy.name, "Jazz ! (copie)");
+    assert_eq!(copy.rule, Some(jazz()));
+    make(&mut index, PlaylistEdit::Delete { id: list });
+    assert_eq!(index.playlists().unwrap().playlists.len(), 1);
+}
+
+#[test]
+fn a_rule_is_checked_before_it_is_kept() {
+    let (mut index, _) = library_of(1);
+    let refused = |index: &mut Index, rule: Rule| {
+        index.edit_playlists(
+            PlaylistEdit::CreateRule {
+                name: "Liste".into(),
+                folder: None,
+                rule,
+            },
+            8,
+        )
+    };
+    assert_eq!(
+        refused(&mut index, Rule::default()),
+        Err(LibraryError::InvalidRule {
+            problem: RuleProblem::Empty
+        })
+    );
+    let elsewhere = Rule {
+        library: Some(42),
+        ..Rule::default()
+    };
+    assert_eq!(
+        refused(&mut index, elsewhere),
+        Err(LibraryError::InvalidRule {
+            problem: RuleProblem::Library
+        })
+    );
+    let here = Rule {
+        library: Some(1),
+        ..Rule::default()
+    };
+    assert!(refused(&mut index, here).is_ok());
+    assert_eq!(
+        refused(&mut index, jazz()),
+        Err(LibraryError::PlaylistNameTaken {
+            name: "Liste".into()
+        })
+    );
+    let missing_folder = index.edit_playlists(
+        PlaylistEdit::CreateRule {
+            name: "Autre".into(),
+            folder: Some(FolderId(9)),
+            rule: jazz(),
+        },
+        8,
+    );
+    assert_eq!(missing_folder, Err(LibraryError::PlaylistNotFound));
+    assert_eq!(
+        index.edit_playlists(
+            PlaylistEdit::SetRule {
+                id: PlaylistId(99),
+                rule: jazz()
+            },
+            8
+        ),
+        Err(LibraryError::PlaylistNotFound)
+    );
+}
+
+#[test]
+fn a_playlist_by_rule_of_ongaku_takes_a_free_name() {
+    let (mut index, _) = library_of(1);
+    create(&mut index, "Rock 90", &[]);
+    let done = make(
+        &mut index,
+        PlaylistEdit::ImportRule {
+            name: "rock 90".into(),
+            rule: jazz(),
+        },
+    );
+    let imported = playlist(&index, PlaylistId(done.created.unwrap()));
+    assert_eq!(imported.name, "rock 90 (2)");
+    assert_eq!(imported.rule, Some(jazz()));
+    let unnamed = make(
+        &mut index,
+        PlaylistEdit::ImportRule {
+            name: " ".into(),
+            rule: jazz(),
+        },
+    );
+    assert_eq!(
+        playlist(&index, PlaylistId(unnamed.created.unwrap())).name,
+        "Liste importée"
+    );
+}
+
+#[test]
+fn a_rule_kanade_cannot_read_holds_nothing() {
+    let (mut index, ids) = library_of(2);
+    set_genre(&index, ids[0], "Jazz");
+    let list = create_rule(&mut index, "Jazz", jazz());
+    index
+        .conn
+        .execute("UPDATE playlists SET rule = '{\"genre\": 3}'", [])
+        .unwrap();
+    assert!(resolved(&index, list).tracks.is_empty());
+}
+
+#[test]
+fn the_automatic_playlists_come_with_the_playlists() {
+    let (mut index, ids) = library_of(3);
+    index
+        .conn
+        .execute_batch(&format!(
+            "UPDATE tracks SET plays = 4, played_ms = 5 WHERE id = {};
+             UPDATE tracks SET rating = 5 WHERE id = {};",
+            ids[2].0, ids[1].0
+        ))
+        .unwrap();
+    // None when the playlists are read as they are kept.
+    assert!(index.playlists().unwrap().auto.is_empty());
+    let auto = index.playlists_at(7).unwrap().auto;
+    let names: Vec<&str> = auto.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names[..2], ["Ajouts récents", "Top 50"]);
+    let of = |kind| &auto.iter().find(|a| a.kind == kind).unwrap().tracks;
+    assert_eq!(*of(AutoKind::Top), [ids[2]]);
+    assert_eq!(*of(AutoKind::BestRated), [ids[1]]);
+    assert_eq!(*of(AutoKind::NeverPlayed), [ids[0], ids[1]]);
+    // Their size is the user's.
+    let mut settings = index.settings().unwrap();
+    settings.auto_list_size = 25;
+    index.save_settings(&settings).unwrap();
+    assert_eq!(index.playlists_at(7).unwrap().auto[1].name, "Top 25");
+    // Each edit answers with them too.
+    let done = make(
+        &mut index,
+        PlaylistEdit::CreateFolder {
+            name: "Dossier".into(),
+        },
+    );
+    assert_eq!(done.playlists.auto.len(), AUTO_KINDS.len());
+}
+
+/// The cost of reading the playlists with five by rule and the automatic
+/// ones: 1,000 tracks in the tests, 50,000 to measure, in release:
+/// `$env:KANADE_PLAYLIST_ROWS=50000; cargo test --release --lib playlists_cost -- --nocapture`.
+#[test]
+fn playlists_cost() {
+    let count: usize = std::env::var("KANADE_PLAYLIST_ROWS").map_or(1_000, |n| n.parse().unwrap());
+    let (mut index, _) = library_of(count);
+    index
+        .conn
+        .execute_batch(
+            "UPDATE tracks SET
+               genre = CASE id % 4 WHEN 0 THEN 'Jazz' WHEN 1 THEN 'Rock; Pop' ELSE 'Électro' END,
+               year = 1960 + id % 60,
+               album = 'Album ' || (id / 12),
+               track_number = id % 12 + 1,
+               format = 'FLAC',
+               size = 30000000,
+               added_ms = id * 1000,
+               plays = id % 7,
+               played_ms = CASE WHEN id % 7 = 0 THEN NULL ELSE id * 500 END,
+               rating = id % 6,
+               favorite = id % 9 = 0;",
+        )
+        .unwrap();
+    let rules = [
+        Rule {
+            genre: "Jazz".into(),
+            order: rules::Order::Random,
+            seed: 3,
+            limit: Some(rules::Limit {
+                unit: rules::LimitUnit::Tracks,
+                value: 50,
+            }),
+            ..Rule::default()
+        },
+        Rule {
+            year_from: 1990,
+            year_to: 1999,
+            ..Rule::default()
+        },
+        Rule {
+            artist: "artiste".into(),
+            min_rating: 4,
+            order: rules::Order::Rating,
+            ..Rule::default()
+        },
+        Rule {
+            min_seconds: 60,
+            lossless: Some(true),
+            order: rules::Order::Added,
+            limit: Some(rules::Limit {
+                unit: rules::LimitUnit::Minutes,
+                value: 120,
+            }),
+            ..Rule::default()
+        },
+        Rule {
+            max_plays: Some(0),
+            limit: Some(rules::Limit {
+                unit: rules::LimitUnit::Megabytes,
+                value: 1024,
+            }),
+            ..Rule::default()
+        },
+    ];
+    for (i, rule) in rules.into_iter().enumerate() {
+        create_rule(&mut index, &format!("Règle {i}"), rule);
+    }
+    let started = std::time::Instant::now();
+    let lists = index.playlists_at(7).unwrap();
+    let elapsed = started.elapsed();
+    let json = serde_json::to_vec(&lists).unwrap();
+    println!(
+        "{count} tracks: playlists read in {elapsed:?}, {} bytes; rules hold {:?}",
+        json.len(),
+        lists
+            .playlists
+            .iter()
+            .map(|p| p.tracks.len())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(lists.playlists.len(), 5);
+    assert_eq!(lists.auto.len(), AUTO_KINDS.len());
+    assert_eq!(lists.playlists[0].tracks.len(), 50.min(count.div_ceil(4)));
 }

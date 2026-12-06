@@ -29,6 +29,7 @@ use super::passing::Passing;
 use super::paths;
 use super::playback::PlayerChoice;
 use super::playlists::{EditOutcome, PlaylistEdit, PlaylistId, Playlists};
+use super::rules::{Rule, RulePreview};
 use super::scan::{LibraryError, ScanError};
 use super::scanner::{ScanEvents, ScanState, Scanner};
 use super::watcher::{Timing, WatchState, Watcher};
@@ -580,9 +581,15 @@ impl LibraryService {
         Ok(count)
     }
 
-    /// Every playlist and folder of playlists (KAN-31).
+    /// Every playlist and folder of playlists (KAN-31), those by rule with
+    /// their tracks, and the automatic playlists (KAN-57).
     pub fn playlists(&self) -> Result<Playlists, LibraryError> {
-        Ok(self.index().playlists()?)
+        Ok(self.index().playlists_at(store::now_ms())?)
+    }
+
+    /// What a rule would hold now, for its editor (KAN-57).
+    pub fn rule_preview(&self, rule: &Rule) -> Result<RulePreview, LibraryError> {
+        Ok(self.index().rule_preview(rule, store::now_ms())?)
     }
 
     /// Changes the playlists, all or nothing.
@@ -602,7 +609,7 @@ impl LibraryService {
         to: &Path,
         options: ExportOptions,
     ) -> Result<usize, LibraryError> {
-        let tracks = self.index().playlist_export(id)?;
+        let tracks = self.index().playlist_export(id, store::now_ms())?;
         // As the index writes its paths (real case, long names): the
         // relative ones then go up no further than needed.
         let folder = to.parent().unwrap_or_else(|| Path::new(""));

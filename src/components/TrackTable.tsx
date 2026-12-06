@@ -138,12 +138,28 @@ interface Props {
   label: string;
   /** A playlist: in its own order, not sorted by a column. */
   ordered?: Ordered;
+  /**
+   * A playlist by rule or an automatic one (KAN-57): in its own order too,
+   * but its tracks neither move nor leave it by hand.
+   */
+  fixedOrder?: boolean;
 }
 
-export function TrackTable({ tracks, view, onView, context, offline, label, ordered }: Props) {
+export function TrackTable({
+  tracks,
+  view,
+  onView,
+  context,
+  offline,
+  label,
+  ordered,
+  fixedOrder = false,
+}: Props) {
+  /** In the playlist's order: no column sorts it. */
+  const inOrder = ordered !== undefined || fixedOrder;
   // The médiathèque's rows are airier, a playlist's have their covers (KAN-66).
   const libraryLayout = useLibraryLayout();
-  const covered = libraryLayout && ordered !== undefined;
+  const covered = libraryLayout && inOrder;
   const rowHeight = useRowHeight(covered ? "covered" : libraryLayout ? "airy" : "track");
   const mark = useMarks();
   const playback = usePlayback();
@@ -495,7 +511,7 @@ export function TrackTable({ tracks, view, onView, context, offline, label, orde
           >
             {columns.map((c) => {
               // A playlist keeps its own order.
-              const sorted = !ordered && view.sort?.column === c.id;
+              const sorted = !inOrder && view.sort?.column === c.id;
               return (
                 <div
                   key={c.id}
@@ -506,7 +522,7 @@ export function TrackTable({ tracks, view, onView, context, offline, label, orde
                   <button
                     type="button"
                     className="sort-btn"
-                    disabled={ordered !== undefined}
+                    disabled={inOrder}
                     onClick={() => {
                       sortBy(c.id);
                     }}

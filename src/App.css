@@ -3233,6 +3233,18 @@ fieldset.settings-section legend + * {
   font-weight: 600;
 }
 
+/* « Listes automatiques » (KAN-57): a heading, not a button. */
+.side-heading {
+  display: block;
+  margin-top: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .side-panel .side-sub {
   margin-left: 0.75rem;
   border-left: 1px solid var(--border);
@@ -3289,6 +3301,97 @@ fieldset.settings-section legend + * {
 .export-options input {
   accent-color: var(--accent);
   margin-right: 0.4rem;
+}
+
+/* A playlist's rule (KAN-57): the conditions in a grid of labelled
+   fields, then the order and the limit, then what it would hold. */
+.rule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.5rem 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+
+.rule-editor h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.rule-editor fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.rule-editor legend {
+  padding: 0 0.25rem;
+  color: var(--muted);
+}
+
+.rule-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.rule-editor label > span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.rule-editor input:not([type="checkbox"]),
+.rule-editor select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.3rem 0.45rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.rule-editor input[type="checkbox"] {
+  accent-color: var(--accent);
+  margin-right: 0.35rem;
+}
+
+.rule-name {
+  max-width: 28rem;
+}
+
+.rule-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.rule-range label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+}
+
+.rule-editor .rule-formats {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0.25rem 0.9rem;
+}
+
+.rule-formats label {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* A playlist by rule's rule, under its name. */
+.rule-summary {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
 }
 
 .notice.confirm .danger,

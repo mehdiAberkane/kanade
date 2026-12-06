@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 16;
+pub const LATEST_VERSION: i32 = 17;
 
 struct Migration {
     version: i32,
@@ -281,6 +281,13 @@ UPDATE tag_changes SET keys = (
     SELECT json_group_array(DISTINCT j.key) FROM tag_edits e, json_each(e.after) j
     WHERE e.change_id = tag_changes.id
 );",
+    },
+    // KAN-57: a playlist by rule holds no tracks but its rule (JSON, the
+    // `rules::Rule` of the interface), worked out each time it is read.
+    // The playlists of before are by hand: no rule.
+    Migration {
+        version: 17,
+        sql: "ALTER TABLE playlists ADD COLUMN rule TEXT;",
     },
 ];
 
@@ -724,6 +731,23 @@ mod tests {
         let mut keys: Vec<String> = serde_json::from_str(&keys).unwrap();
         keys.sort();
         assert_eq!(keys, ["genre", "title"]);
+    }
+
+    #[test]
+    fn step_17_keeps_the_playlists_of_before_by_hand() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 16).unwrap();
+        conn.execute_batch(
+            "INSERT INTO playlists (name, name_key, changed_ms) VALUES ('Jazz', 'jazz', 1);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let rule: Option<String> = conn
+            .query_row("SELECT rule FROM playlists", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rule, None);
+        conn.execute("UPDATE playlists SET rule = '{}'", [])
+            .unwrap();
     }
 
     #[test]

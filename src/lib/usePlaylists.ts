@@ -1,7 +1,9 @@
 // The playlists (KAN-31), read once and kept by the app (App.tsx), changed
 // one edit at a time: every page and menu reaches them through the context.
 // The export and the import open Windows' dialogs on the Rust side: the
-// interface never gives a path.
+// interface never gives a path. The playlists by rule and the automatic
+// ones (KAN-57) are worked out by the Rust side each time they are read:
+// read again when the tracks change (a scan, a listen, a heart).
 import {
   createContext,
   useCallback,
@@ -13,7 +15,9 @@ import {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { errorText, LIBRARY_EVENTS } from "./libraries";
+import { PLAYER_EVENTS } from "./audio";
+import { errorText, LIBRARY_EVENTS, messageOf } from "./libraries";
+import { TRACKS_MARKED } from "./marks";
 import {
   createdId,
   exportedText,
@@ -23,15 +27,19 @@ import {
   type ExportOptions,
   type Found,
   type Imported,
+  type ImportedRule,
   type ImportReport,
   type PlaylistEdit,
   type Playlists,
 } from "./playlists";
+import type { Rule } from "./rules";
 import type { Track } from "./tracks";
 import { useTauriEvents } from "./useLibraries";
 
 /** A message at the bottom of the window stays this long. */
 const NOTICE_MS = 4000;
+/** Changes of the tracks this close together read the playlists once. */
+const CALM_MS = 500;
 
 export interface PlaylistsApi {
   /** null until the first answer. */
@@ -42,6 +50,8 @@ export interface PlaylistsApi {
   /** A short message at the bottom of the window (« ajoutés à… »). */
   notice: string | null;
   say: (text: string) => void;
+  /** Reads them again: the size of the automatic playlists changed. */
+  refresh: () => Promise<void>;
 }
 
 export const PlaylistsContext = createContext<PlaylistsApi | null>(null);
@@ -57,6 +67,7 @@ export function usePlaylistsState(): PlaylistsApi {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
+  const calm = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -71,12 +82,28 @@ export function usePlaylistsState(): PlaylistsApi {
     void refresh();
     return () => {
       if (timer.current !== null) window.clearTimeout(timer.current);
+      if (calm.current !== null) window.clearTimeout(calm.current);
     };
   }, [refresh]);
 
-  // A library removed takes its tracks out of the playlists.
+  // A library removed takes its tracks out of the playlists; the tracks
+  // added, played or rated change those by rule and the automatic ones.
   useTauriEvents(
-    useCallback(() => [listen(LIBRARY_EVENTS.changed, () => void refresh())], [refresh]),
+    useCallback(() => {
+      const soon = () => {
+        if (calm.current !== null) window.clearTimeout(calm.current);
+        calm.current = window.setTimeout(() => {
+          calm.current = null;
+          void refresh();
+        }, CALM_MS);
+      };
+      return [
+        listen(LIBRARY_EVENTS.changed, () => void refresh()),
+        listen(LIBRARY_EVENTS.updated, soon),
+        listen(PLAYER_EVENTS.heard, soon),
+        listen(TRACKS_MARKED, soon),
+      ];
+    }, [refresh]),
   );
 
   const edit = useCallback(async (change: PlaylistEdit) => {
@@ -95,8 +122,8 @@ export function usePlaylistsState(): PlaylistsApi {
   }, []);
 
   return useMemo(
-    () => ({ playlists, error, edit, notice, say }),
-    [playlists, error, edit, notice, say],
+    () => ({ playlists, error, edit, notice, say, refresh }),
+    [playlists, error, edit, notice, say, refresh],
   );
 }
 
@@ -133,6 +160,7 @@ export async function importPlaylists(
         }));
   const report: ImportReport = {
     lists: [],
+    rules: [],
     leftOut: file.kind === "m3u" ? file.leftOut : [],
     moreLeftOut: file.kind === "m3u" ? file.moreLeftOut : 0,
     beyond: file.kind === "m3u" ? file.beyond : 0,
@@ -149,5 +177,29 @@ export async function importPlaylists(
       found: list.found,
     });
   }
+  if (file.kind === "ongaku") {
+    for (const list of file.ruleLists) report.rules.push(await importRule(list, edit));
+  }
   return report;
+}
+
+/** A playlist by rule of Ongaku's made again; one refused is told, the others go on. */
+async function importRule(
+  list: { name: string; rule: Rule },
+  edit: PlaylistsApi["edit"],
+): Promise<ImportedRule> {
+  const folder = list.rule.folder ?? null;
+  try {
+    const outcome = await edit({ kind: "importRule", name: list.name, rule: list.rule });
+    const id = createdId(outcome);
+    const made = outcome.playlists.playlists.find((p) => p.id === id);
+    return {
+      name: made?.name ?? list.name,
+      id,
+      tracks: made?.tracks.length ?? 0,
+      folder,
+    };
+  } catch (e) {
+    return { name: list.name, id: null, tracks: 0, folder, refused: messageOf(e) };
+  }
 }

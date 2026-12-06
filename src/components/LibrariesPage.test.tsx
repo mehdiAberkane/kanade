@@ -489,6 +489,7 @@ describe("Settings › Bibliothèques", () => {
           checkUpdates: true,
           groupFeaturing: true,
           onlineLookup: false,
+          autoListSize: 50,
         },
       },
     });
@@ -513,6 +514,7 @@ describe("Settings › Bibliothèques", () => {
           checkUpdates: true,
           groupFeaturing: true,
           onlineLookup: false,
+          autoListSize: 50,
         },
       },
     });

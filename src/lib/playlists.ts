@@ -5,6 +5,7 @@
 // artist (docs/listes.md).
 import { count, formatNumber } from "./libraries";
 import { matchKey, type Mark } from "./marks";
+import type { AutoList, Rule } from "./rules";
 import { collator, type Track } from "./tracks";
 
 /** A playlist holds this many tracks at most (playlists.rs). */
@@ -21,20 +22,28 @@ export interface Playlist {
   id: number;
   name: string;
   folder: number | null;
-  /** Track ids, in the playlist's order. */
+  /** Track ids, in the playlist's order; for one by rule, those its rule holds now. */
   tracks: number[];
   changedMs: number;
+  /** What a playlist by rule holds (KAN-57); null for one by hand. */
+  rule: Rule | null;
 }
 
 export interface Playlists {
   folders: PlaylistFolder[];
   playlists: Playlist[];
+  /** The automatic playlists, worked out by the Rust side (KAN-57). */
+  auto: AutoList[];
 }
 
 /** One change, as playlists_edit takes it. */
 export type PlaylistEdit =
   | { kind: "create"; name: string; folder: number | null; tracks: number[] }
   | { kind: "import"; name: string; tracks: number[] }
+  | { kind: "createRule"; name: string; folder: number | null; rule: Rule }
+  | { kind: "importRule"; name: string; rule: Rule }
+  | { kind: "setRule"; id: number; rule: Rule }
+  | { kind: "freeze"; id: number }
   | { kind: "rename"; id: number; name: string }
   | { kind: "duplicate"; id: number }
   | { kind: "delete"; id: number }
@@ -90,9 +99,9 @@ export function playlistTree(all: Playlists): PlaylistTree {
   };
 }
 
-/** Every playlist, by name: to choose one to add to. */
+/** Every playlist by hand, by name: to choose one to add to (one by rule takes none). */
 export function playlistsByName(all: Playlists): Playlist[] {
-  return [...all.playlists].sort(byName);
+  return all.playlists.filter((p) => p.rule === null).sort(byName);
 }
 
 /** Whether another playlist (or folder) than `own` has this name, without case. */
@@ -106,7 +115,7 @@ export function nameTaken(names: { id: number; name: string }[], name: string, o
  * does not hold (their library leaves them out) are counted apart.
  */
 export function playlistTracks(
-  playlist: Playlist,
+  playlist: { tracks: number[] },
   byId: Map<number, Track>,
 ): { tracks: Track[]; hidden: number[] } {
   const tracks: Track[] = [];
@@ -175,7 +184,12 @@ export type Imported =
       moreLeftOut: number;
       beyond: number;
     }
-  | { kind: "ongaku"; playlists: { name: string; tracks: Mark[] }[] };
+  | {
+      kind: "ongaku";
+      playlists: { name: string; tracks: Mark[] }[];
+      /** Its playlists by rule (`RuleList`), in Kanade's words. */
+      ruleLists: { name: string; rule: Rule }[];
+    };
 
 /** The tracks of a file found again, in its order, each once. */
 export interface Found {
@@ -309,8 +323,21 @@ export interface ImportedList {
   found: Found;
 }
 
+/** A playlist by rule of Ongaku's, made again, or refused. */
+export interface ImportedRule {
+  name: string;
+  /** null when refused, `refused` saying why. */
+  id: number | null;
+  /** The tracks it holds now. */
+  tracks: number;
+  /** Ongaku's folder is relative to its own: to check here. */
+  folder: string | null;
+  refused?: string;
+}
+
 export interface ImportReport {
   lists: ImportedList[];
+  rules: ImportedRule[];
   leftOut: LeftOut[];
   moreLeftOut: number;
   beyond: number;
@@ -339,6 +366,15 @@ export function importedText(list: ImportedList): string {
     );
   }
   return `${parts.join(" ; ")}.`;
+}
+
+/** « « Rock 90 » : liste par règle, 120 morceaux pour l'instant. » */
+export function importedRuleText(list: ImportedRule): string {
+  if (list.refused !== undefined) return `« ${list.name} » : non importée. ${list.refused}`;
+  const made = `« ${list.name} » : liste par règle, ${count(list.tracks, "morceau", "morceaux")} pour l'instant.`;
+  return list.folder === null
+    ? made
+    : `${made} Son dossier « ${list.folder} » se lit depuis la racine de chaque bibliothèque : vérifie qu'il y est.`;
 }
 
 /** What the import left out of the file: web addresses, lines not understood, lines past the limit. */

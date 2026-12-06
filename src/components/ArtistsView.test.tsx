@@ -196,6 +196,7 @@ describe("Artists", () => {
           checkUpdates: true,
           groupFeaturing: false,
           onlineLookup: false,
+          autoListSize: 50,
         }),
       },
     });
@@ -390,6 +391,7 @@ describe("Settings › Artistes", () => {
           checkUpdates: true,
           groupFeaturing: false,
           onlineLookup: false,
+          autoListSize: 50,
         },
       },
     });

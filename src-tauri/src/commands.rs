@@ -41,7 +41,9 @@ use crate::library::m3u::ExportOptions;
 use crate::library::marks;
 use crate::library::paths as library_paths;
 use crate::library::playback::PlayerChoice;
+use crate::library::playlist_folder::{FolderState, Keeper};
 use crate::library::playlists::{self as lists, EditOutcome, Imported, PlaylistEdit, PlaylistId};
+use crate::library::rules::{Rule, RulePreview};
 use crate::library::send::{SendPreview, SendReport, SendRequest};
 use crate::library::tag_changes::TagReport;
 use crate::library::tag_journal::{PastChange, PastFiles, TagChange};
@@ -1810,6 +1812,16 @@ pub fn playlists_get(libraries: State<'_, Libraries>) -> Result<lists::Playlists
     libraries.get()?.playlists()
 }
 
+/// What `rule` would hold now (KAN-57): the editor of a playlist by rule
+/// says it as the rule is written.
+#[tauri::command(async)]
+pub fn playlist_rule_preview(
+    rule: Rule,
+    libraries: State<'_, Libraries>,
+) -> Result<RulePreview, LibraryError> {
+    libraries.get()?.rule_preview(&rule)
+}
+
 /// Changes the playlists, all or nothing; answers with them all.
 #[tauri::command(async)]
 pub fn playlists_edit(
@@ -1817,6 +1829,64 @@ pub fn playlists_edit(
     libraries: State<'_, Libraries>,
 ) -> Result<EditOutcome, LibraryError> {
     libraries.get()?.edit_playlists(edit)
+}
+
+/// Told when the folder of playlists kept up to date changes (KAN-57):
+/// written again, a conflict, gone.
+pub const PLAYLIST_FOLDER: &str = "playlist-folder";
+
+/// The folder of playlists kept up to date (KAN-57); absent when the
+/// database did not open.
+pub struct PlaylistFolder(pub Option<Keeper>);
+
+impl PlaylistFolder {
+    fn get(&self) -> Result<&Keeper, LibraryError> {
+        self.0.as_ref().ok_or_else(|| LibraryError::Database {
+            message: "the database is not open".to_owned(),
+        })
+    }
+}
+
+/// Where the folder of playlists kept up to date stands.
+#[tauri::command(async)]
+pub fn playlist_folder_get(folder: State<'_, PlaylistFolder>) -> Result<FolderState, LibraryError> {
+    Ok(folder.get()?.state())
+}
+
+/// The folder to keep the playlists in, chosen in Windows' dialog; None
+/// when it is closed.
+fn choose_playlist_folder(
+    dialogs: &impl Dialogs,
+    folder: &PlaylistFolder,
+) -> Result<Option<FolderState>, LibraryError> {
+    let keeper = folder.get()?;
+    let Some(picked) = dialogs.pick_folder("Garder les listes de lecture dans…") else {
+        return Ok(None);
+    };
+    let picked = library_paths::normalize_root(&picked).unwrap_or(picked);
+    keeper.set_folder(Some(picked)).map(Some).map_err(io_error)
+}
+
+#[tauri::command(async)]
+pub fn playlist_folder_pick<R: Runtime>(
+    window: WebviewWindow<R>,
+    folder: State<'_, PlaylistFolder>,
+) -> Result<Option<FolderState>, LibraryError> {
+    choose_playlist_folder(&WindowDialogs(window), &folder)
+}
+
+/// No folder kept any more: its files stay as they are.
+#[tauri::command(async)]
+pub fn playlist_folder_clear(
+    folder: State<'_, PlaylistFolder>,
+) -> Result<FolderState, LibraryError> {
+    folder.get()?.set_folder(None).map_err(io_error)
+}
+
+fn io_error(e: std::io::Error) -> LibraryError {
+    LibraryError::Io {
+        message: e.to_string(),
+    }
 }
 
 /// Writes a playlist to a M3U file the user picks; None when the dialog is
@@ -2648,6 +2718,31 @@ pub(crate) mod tests {
         fn pick_audio(&self, _: &str) -> Vec<PathBuf> {
             self.0.clone().into_iter().collect()
         }
+    }
+
+    /// The folder of playlists is chosen in the dialog, kept, and let go
+    /// (KAN-57); a closed dialog changes nothing.
+    #[test]
+    fn the_folder_of_playlists_is_chosen_then_let_go() {
+        let data = tempfile::tempdir().unwrap();
+        let lists = tempfile::tempdir().unwrap();
+        assert!(choose_playlist_folder(&Answer(None), &PlaylistFolder(None)).is_err());
+        let folder = PlaylistFolder(Some(Keeper::start(data.path(), |_| {})));
+        assert_eq!(choose_playlist_folder(&Answer(None), &folder), Ok(None));
+        assert_eq!(folder.get().unwrap().state().folder, None);
+        let chosen = choose_playlist_folder(&Answer(Some(lists.path().to_path_buf())), &folder)
+            .unwrap()
+            .unwrap();
+        let normalized = library_paths::normalize_root(lists.path()).unwrap();
+        assert_eq!(chosen.folder, Some(normalized.display().to_string()));
+        let none = folder.get().unwrap().set_folder(None).unwrap();
+        assert_eq!(none.folder, None);
+        assert_eq!(
+            io_error(std::io::Error::other("refused")),
+            LibraryError::Io {
+                message: "refused".into()
+            }
+        );
     }
 
     /// The favourites and ratings go out to a file and come back from it
@@ -4415,6 +4510,7 @@ pub(crate) mod tests {
             .invoke_handler(tauri::generate_handler![
                 playlists_get,
                 playlists_edit,
+                playlist_rule_preview,
                 cover_pictures,
                 cover_picture,
                 cover_stage,
@@ -4460,6 +4556,40 @@ pub(crate) mod tests {
         assert_eq!(made["added"], 2);
         let all = invoke(&webview, "playlists_get", serde_json::json!({})).unwrap();
         assert_eq!(all["playlists"][0]["tracks"], serde_json::json!(ids));
+        assert_eq!(all["auto"][0]["name"], "Ajouts récents");
+        // A playlist by rule: what it would hold, then what it holds.
+        let rule = serde_json::json!({ "formats": ["FLAC"] });
+        let preview = invoke(
+            &webview,
+            "playlist_rule_preview",
+            serde_json::json!({ "rule": rule }),
+        )
+        .unwrap();
+        assert_eq!(preview["tracks"], 1);
+        assert!(preview["durationMs"].as_i64().unwrap() > 0);
+        assert!(preview["size"].as_i64().unwrap() > 0);
+        let made = invoke(
+            &webview,
+            "playlists_edit",
+            serde_json::json!({ "edit": { "kind": "createRule", "name": "Sans perte", "folder": null, "rule": rule } }),
+        )
+        .unwrap();
+        assert_eq!(
+            made["playlists"]["playlists"][1]["tracks"],
+            serde_json::json!([ids[1]])
+        );
+        assert_eq!(
+            made["playlists"]["playlists"][1]["rule"]["formats"],
+            serde_json::json!(["FLAC"])
+        );
+        let refused = invoke(
+            &webview,
+            "playlists_edit",
+            serde_json::json!({ "edit": { "kind": "setRule", "id": made["created"], "rule": {} } }),
+        )
+        .unwrap_err();
+        assert_eq!(refused["code"], "invalid_rule");
+        assert_eq!(refused["problem"], "empty");
 
         let found = invoke(
             &webview,
@@ -5033,7 +5163,8 @@ pub(crate) mod tests {
                 "ignoreArticles": true,
                 "checkUpdates": true,
                 "groupFeaturing": true,
-                "onlineLookup": false
+                "onlineLookup": false,
+                "autoListSize": 50
             })
         );
         invoke(
@@ -5049,7 +5180,8 @@ pub(crate) mod tests {
                 "ignoreArticles": true,
                 "checkUpdates": false,
                 "groupFeaturing": true,
-                "onlineLookup": false
+                "onlineLookup": false,
+                "autoListSize": 50
             })
         );
 
