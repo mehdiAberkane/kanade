@@ -24,6 +24,7 @@ import {
 } from "./mockAppearance";
 import { onlineScenario } from "./mockOnline";
 import { openedAtLaunch } from "./mockHanded";
+import { noListens } from "./mockListening";
 import { createMockMini, type MockMini } from "./mockMini";
 import type { TrackRow } from "../lib/tracks";
 
@@ -189,6 +190,7 @@ export function installMockBackend({
     noPlaylists: playlistsEmpty(window.location.search),
     online: onlineScenario(window.location.search),
     openedAtLaunch: openedAtLaunch(window.location.search),
+    noListens: noListens(window.location.search),
     // The waves behind the player's bar (KAN-79), 30 times a second.
     wavesMs: 33,
   });
