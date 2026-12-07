@@ -5,15 +5,13 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use image::ImageReader;
 use lofty::picture::PictureType;
 use serde::Serialize;
 
-use super::covers::{fnv1a_bytes, folder_image_path, read_bounded};
+use super::covers::{self, fnv1a_bytes, folder_image_path, read_bounded};
 use super::paths;
 use super::track::{read_cover, read_pictures};
 
@@ -97,11 +95,7 @@ fn key_of(data: &[u8]) -> String {
 /// The image's width and height, read from its header only.
 pub fn dimensions(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
     catch_unwind(AssertUnwindSafe(|| {
-        ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .ok()?
-            .into_dimensions()
-            .ok()
+        covers::reader(bytes)?.into_dimensions().ok()
     }))
     .ok()
     .flatten()

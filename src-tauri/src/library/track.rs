@@ -751,10 +751,7 @@ fn cover_info(file: &TaggedFile) -> Option<CoverInfo> {
         .copied()
         .or_else(|| file.tags().iter().flat_map(Tag::pictures).next())?;
     let data = picture.data();
-    let size = image::ImageReader::new(io::Cursor::new(data))
-        .with_guessed_format()
-        .ok()
-        .and_then(|reader| reader.into_dimensions().ok());
+    let size = super::covers::reader(data).and_then(|reader| reader.into_dimensions().ok());
     Some(CoverInfo {
         width: size.map(|s| s.0),
         height: size.map(|s| s.1),
