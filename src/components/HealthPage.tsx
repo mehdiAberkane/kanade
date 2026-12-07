@@ -2,6 +2,7 @@
 // from the gravest to the mildest; a click opens the list. It shows,
 // explains and proposes; a report's tags are fixed in the tag editor
 // (KAN-54), the value proposed already filled, written only once saved.
+// Covers too heavy are made lighter in the cover window (KAN-58).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -19,9 +20,14 @@ import { duplicateGroups, type Found } from "../lib/duplicates";
 import { fills, fixAll, fixOf, proposes, type Fix } from "../lib/healthFix";
 import { count, formatNumber } from "../lib/libraries";
 import type { Track } from "../lib/tracks";
+import { useCoverEditor } from "../lib/useCoverEditor";
 import { useHealth } from "../lib/useHealth";
 import { useTagEditor } from "../lib/useTagEditor";
+import { CoverWindow } from "./CoverWindow";
 import { TagEditor } from "./TagEditor";
+
+/** The checks whose reports the cover window makes lighter. */
+const LIGHTENS = new Set<CheckId>(["cover-heavy"]);
 
 const SEVERITY: Record<Severity, string> = {
   grave: "Grave",
@@ -35,10 +41,18 @@ const PAGE = 100;
 export function HealthPage(props: { onDuplicates?: () => void }) {
   const { tracks, health, pending, template, ignored, toggleIgnored, refresh, error } = useHealth();
   const [open, setOpen] = useState<CheckId | null>(null);
-  const tagEditor = useTagEditor(useCallback(() => void refresh(), [refresh]));
+  const reread = useCallback(() => void refresh(), [refresh]);
+  const tagEditor = useTagEditor(reread);
+  const covers = useCoverEditor();
   const byId = useMemo(() => new Map((tracks ?? []).map((t) => [t.id, t])), [tracks]);
   const fix = (chosen: Fix) => {
     tagEditor.editing.edit(chosen.tracks, chosen.fills);
+  };
+  /** The tracks of `issues` still there, made lighter in the cover window. */
+  const lighten = (issues: Issue[], title: string) => {
+    const ids = new Set(issues.flatMap((issue) => issue.trackIds));
+    const found = [...ids].map((id) => byId.get(id)).filter((track) => track !== undefined);
+    covers.editing.lighten(found, title);
   };
   const check = CHECKS.find((c) => c.id === open);
   /** A list, or back to the dashboard: from the top of the page. */
@@ -69,6 +83,7 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
           byId={byId}
           onToggle={toggleIgnored}
           onFix={fix}
+          onLighten={LIGHTENS.has(check.id) ? lighten : null}
           onBack={() => {
             show(null);
           }}
@@ -97,6 +112,15 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
           onUndo={tagEditor.undo}
           onCancel={tagEditor.cancel}
           onClose={tagEditor.close}
+        />
+      )}
+      {covers.target && (
+        <CoverWindow
+          tracks={covers.target.tracks}
+          title={covers.target.title}
+          view={covers.target.view}
+          onWritten={reread}
+          onClose={covers.close}
         />
       )}
     </section>
@@ -190,9 +214,11 @@ function CheckList(props: {
   byId: ReadonlyMap<number, Track>;
   onToggle: (issue: Issue) => Promise<void>;
   onFix: (fix: Fix) => void;
+  /** Makes the covers of reports lighter (KAN-58); null for other checks. */
+  onLighten: ((issues: Issue[], title: string) => void) | null;
   onBack: () => void;
 }) {
-  const { check, issues, ignored, byId } = props;
+  const { check, issues, ignored, byId, onLighten } = props;
   const [withIgnored, setWithIgnored] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const left = useMemo(() => shown(issues, ignored), [issues, ignored]);
@@ -229,6 +255,21 @@ function CheckList(props: {
           </span>
         </p>
       )}
+      {onLighten && left.length > 1 && (
+        <p className="settings-row">
+          <button
+            className="btn"
+            onClick={() => {
+              onLighten(left, count(left.length, "album", "albums"));
+            }}
+          >
+            Alléger les pochettes des {formatNumber(left.length)} albums…
+          </button>
+          <span className="hint">
+            Un aperçu dit d'abord la place gagnée ; rien n'est écrit avant « Alléger ».
+          </span>
+        </p>
+      )}
       {issues.length > left.length && (
         <label className="settings-row">
           <input
@@ -253,6 +294,12 @@ function CheckList(props: {
               fix={fixOf(issue, byId)}
               onToggle={props.onToggle}
               onFix={props.onFix}
+              onLighten={
+                onLighten &&
+                (() => {
+                  onLighten([issue], issue.title);
+                })
+              }
             />
           ))}
         </ul>
@@ -278,6 +325,7 @@ function IssueRow(props: {
   fix: Fix | null;
   onToggle: (issue: Issue) => Promise<void>;
   onFix: (fix: Fix) => void;
+  onLighten: (() => void) | null;
 }) {
   const { issue, fix } = props;
   return (
@@ -296,6 +344,11 @@ function IssueRow(props: {
             }}
           >
             {fills(fix) ? "Corriger…" : "Modifier les tags…"}
+          </button>
+        )}
+        {props.onLighten && (
+          <button className="btn" onClick={props.onLighten}>
+            Alléger…
           </button>
         )}
         <button

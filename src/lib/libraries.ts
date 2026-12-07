@@ -114,6 +114,7 @@ export type LibraryError =
   | { code: "no_staged_cover" }
   | { code: "covers_busy" }
   | { code: "no_cover_change" }
+  | { code: "invalid_lighten" }
   | { code: "trash_busy" }
   | { code: "no_trash_change" }
   | { code: "send_busy" }
@@ -364,6 +365,8 @@ export function errorText(error: unknown): string {
       return "Le volume de morceaux est en cours d'analyse : attends la fin, ou arrête-la.";
     case "no_cover_change":
       return "Aucune modification des pochettes à annuler.";
+    case "invalid_lighten":
+      return "Choisis une taille proposée, ou des images à retirer.";
     case "online_off":
       return "La recherche en ligne est désactivée : active-la dans Réglages › Recherche en ligne.";
     case "online":

@@ -10,6 +10,7 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
+import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
@@ -71,6 +72,7 @@ export function ArtistPage({
   const sending = useSending();
   const analysing = useAnalysing();
   const tagging = useTagEditing();
+  const covers = useCoverEditing();
   const tracks = useMemo(
     () => sortTracks(artist.tracks, view.sort, { ignoreArticles, context }),
     [artist.tracks, view.sort, ignoreArticles, context],
@@ -128,6 +130,17 @@ export function ArtistPage({
                 }}
               >
                 Analyser le volume…
+              </button>
+            )}
+            {covers && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  covers.lighten(tracks, artist.name);
+                }}
+              >
+                Alléger les pochettes…
               </button>
             )}
             {tagging && tracks.some((t) => t.rating > 0) && (

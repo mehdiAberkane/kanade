@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lofty::aac::AacFile;
 use lofty::ape::{ApeFile, ApeTag};
@@ -405,6 +405,16 @@ pub(super) trait Rewrite {
     ) -> Result<(), Refusal>;
     /// The copy is the file as planned, and nothing else changed.
     fn check(&self, before: &Tagged, after: &Tagged, plan: &Self::Plan) -> Result<(), Refusal>;
+    /// The copy's sound, decoded, against the original's, when the edit
+    /// moves it (an MP4 made smaller, KAN-58). Nothing to check by default.
+    fn check_sound(
+        &self,
+        _original: &Path,
+        _copy: &Path,
+        _file_type: FileType,
+    ) -> Result<(), Refusal> {
+        Ok(())
+    }
 }
 
 /// A file as lofty reads it, and its rating, which lofty's generic view
@@ -460,23 +470,13 @@ pub(super) fn rewrite<R: Rewrite>(
     stamp: FileStamp,
     rewrite: &R,
 ) -> Result<Option<(R::Plan, Track)>, Refusal> {
-    let io_path = paths::for_io(path);
-    let metadata = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
-    if FileStamp::of(&metadata) != stamp {
-        return Err(Refusal::Changed);
-    }
-    if metadata.permissions().readonly() {
-        return Err(Refusal::ReadOnly);
-    }
-    if paths::is_online_only(&metadata) {
-        return Err(Refusal::OnlineOnly);
-    }
-    if metadata.len() > MAX_FILE_SIZE {
-        return Err(Refusal::TooBig);
-    }
-    let file_type = FileType::from_path(path).ok_or(Refusal::Unsupported)?;
-    track::configure_lofty();
-    let (before, mode) = read_tagged(&io_path, file_type)?;
+    let Opened {
+        io_path,
+        metadata,
+        file_type,
+        before,
+        mode,
+    } = open(path, stamp)?;
     let Some(plan) = rewrite.plan(&before)? else {
         return Ok(None);
     };
@@ -510,6 +510,56 @@ pub(super) fn rewrite<R: Rewrite>(
     Ok(Some((plan, track)))
 }
 
+/// What `rewrite` would write into the file at `path`, without writing it
+/// (an estimate shown first, KAN-58): refused as the writing would be.
+/// `None` when there is nothing to write.
+pub(super) fn inspect<R: Rewrite>(
+    path: &Path,
+    stamp: FileStamp,
+    rewrite: &R,
+) -> Result<Option<R::Plan>, Refusal> {
+    rewrite.plan(&open(path, stamp)?.before)
+}
+
+/// A file about to be rewritten, read as it is.
+struct Opened {
+    io_path: PathBuf,
+    metadata: fs::Metadata,
+    file_type: FileType,
+    before: Tagged,
+    mode: ParsingMode,
+}
+
+/// The file at `path` read to be rewritten, unless it cannot be: changed
+/// since the index read it (`stamp`), read-only, only in the cloud, too
+/// big, of a format Kanade does not write, or damaged.
+fn open(path: &Path, stamp: FileStamp) -> Result<Opened, Refusal> {
+    let io_path = paths::for_io(path);
+    let metadata = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
+    if FileStamp::of(&metadata) != stamp {
+        return Err(Refusal::Changed);
+    }
+    if metadata.permissions().readonly() {
+        return Err(Refusal::ReadOnly);
+    }
+    if paths::is_online_only(&metadata) {
+        return Err(Refusal::OnlineOnly);
+    }
+    if metadata.len() > MAX_FILE_SIZE {
+        return Err(Refusal::TooBig);
+    }
+    let file_type = FileType::from_path(path).ok_or(Refusal::Unsupported)?;
+    track::configure_lofty();
+    let (before, mode) = read_tagged(&io_path, file_type)?;
+    Ok(Opened {
+        io_path,
+        metadata,
+        file_type,
+        before,
+        mode,
+    })
+}
+
 /// Copies the file to `temp`, edits the copy as planned and checks it.
 fn write_copy<R: Rewrite>(
     original: &Path,
@@ -533,7 +583,8 @@ fn write_copy<R: Rewrite>(
     let (after, _) = read_tagged(temp, file_type).map_err(|refusal| Refusal::Failed {
         message: format!("the copy written does not read back: {refusal:?}"),
     })?;
-    rewrite.check(before, &after, plan)
+    rewrite.check(before, &after, plan)?;
+    rewrite.check_sound(original, temp, file_type)
 }
 
 /// The tags written keep the file's creation date (Explorer shows it); its
@@ -840,12 +891,23 @@ fn apply(tag: &mut Tag, values: &Values) {
 }
 
 pub(super) fn save<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+    save_with(audio, file, write_options())
+}
+
+/// The same with no padding: what a tag gives back is taken off the file.
+pub(super) fn save_unpadded<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+    save_with(audio, file, write_options().preferred_padding(0))
+}
+
+fn save_with<F: AudioFile>(
+    audio: &F,
+    file: &mut fs::File,
+    options: WriteOptions,
+) -> Result<(), Refusal> {
     file.rewind().map_err(|e| failed(&e))?;
-    audio
-        .save_to(file, write_options())
-        .map_err(|e| Refusal::Failed {
-            message: track::classify(&e).error.message,
-        })
+    audio.save_to(file, options).map_err(|e| Refusal::Failed {
+        message: track::classify(&e).error.message,
+    })
 }
 
 /// The text items of the block Kanade reads (the first, else the first

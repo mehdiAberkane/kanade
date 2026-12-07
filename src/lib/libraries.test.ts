@@ -156,6 +156,7 @@ describe("errorText", () => {
       "Des pochettes sont déjà en cours d'écriture : attends la fin, ou arrête-la.",
     ],
     [{ code: "no_cover_change" }, "Aucune modification des pochettes à annuler."],
+    [{ code: "invalid_lighten" }, "Choisis une taille proposée, ou des images à retirer."],
     [
       { code: "online_off" },
       "La recherche en ligne est désactivée : active-la dans Réglages › Recherche en ligne.",

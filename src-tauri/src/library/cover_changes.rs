@@ -6,8 +6,12 @@
 //! folder outside the database (they weigh up to megabytes each): the last
 //! `KEEP_CHANGES` changes, `MAX_JOURNAL_BYTES` at most. Without that folder,
 //! nothing is lost but the undo.
+//!
+//! Covers made lighter (KAN-58, cover_lighten.rs) keep aside every picture
+//! the files held, block by block, each image once however many files hold
+//! it: an album's cover is kept once for its twelve tracks.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -16,15 +20,18 @@ use lofty::picture::{MimeType, Picture, PictureType};
 use serde::{Deserialize, Serialize};
 
 use super::album_covers::{self, AlbumPictures};
+use super::cover_lighten::{
+    self, Blocks, Lighten, LightenOptions, Lightening, PicturesChange, Restore,
+};
 use super::cover_write::{self, CoverWritten};
-use super::covers;
+use super::covers::{self, fnv1a_bytes};
 use super::file_job::Work;
 use super::index::{Index, IndexedTrack, Print, TrackId, TrackStatus, update_tracks};
 use super::paths;
 use super::scan::LibraryError;
 use super::service::LibraryService;
 use super::tag_changes::{TagProgress, TagReport};
-use super::tag_write::Refusal;
+use super::tag_write::{Refusal, inspect, rewrite};
 use super::track::{FileStamp, Track};
 use crate::store;
 
@@ -48,13 +55,35 @@ struct Stored {
     description: Option<String>,
 }
 
+/// A picture a file held before its covers were made lighter, and its block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Kept {
+    block: String,
+    #[serde(flatten)]
+    picture: Stored,
+}
+
 /// A file a change wrote, and how it was after.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Entry {
     track: i64,
     size: u64,
     modified_ms: i64,
+    /// The front cover it held, when a cover was written (KAN-33).
     before: Option<Stored>,
+    /// Every picture it held, when its covers were made lighter (KAN-58).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pictures: Option<Vec<Kept>>,
+}
+
+impl Entry {
+    /// The files of the images it keeps aside.
+    fn images(&self) -> impl Iterator<Item = &str> {
+        self.before
+            .iter()
+            .chain(self.pictures.iter().flatten().map(|kept| &kept.picture))
+            .map(|stored| stored.file.as_str())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +104,51 @@ struct Journal {
 pub struct CoverChange {
     pub done_ms: i64,
     pub files: usize,
+    /// Covers made lighter (KAN-58), not a cover written.
+    pub lightened: bool,
+}
+
+/// What making the covers lighter would do (KAN-58), before it is done.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LightenPreview {
+    /// The tracks asked about.
+    pub tracks: usize,
+    /// The files whose pictures would change.
+    pub files: usize,
+    /// Pictures made smaller, and taken out, in all these files.
+    pub shrunk: usize,
+    pub removed: usize,
+    /// What the pictures of these files weigh, then would weigh.
+    pub bytes_before: u64,
+    pub bytes_after: u64,
+    /// Files with nothing to make lighter.
+    pub unchanged: usize,
+    /// Files that would not be written: gone, damaged, read-only, only in
+    /// the cloud…
+    pub left: usize,
+}
+
+impl LightenPreview {
+    fn add(&mut self, change: &PicturesChange) {
+        let counted = change.counted();
+        self.files += 1;
+        self.shrunk += counted.shrunk;
+        self.removed += counted.removed;
+        self.bytes_before += counted.bytes_before;
+        self.bytes_after += counted.bytes_after;
+    }
+}
+
+/// What making the covers lighter did, and the size of the files written,
+/// before and after: the room won, measured.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LightenReport {
+    #[serde(flatten)]
+    pub report: TagReport,
+    pub size_before: u64,
+    pub size_after: u64,
 }
 
 /// What an extraction did, folder by folder (their names).
@@ -111,30 +185,82 @@ impl Journal {
     /// The oldest changes past `keep`, or past `max_bytes` of images (the
     /// last one always kept), forgotten with their images.
     fn trim(&mut self, dir: &Path, keep: usize, max_bytes: u64) {
-        let weight = |change: &Recorded| -> u64 {
-            change
-                .files
+        // Each image once: changes may share them (KAN-58).
+        let weight = |changes: &[Recorded]| -> u64 {
+            let images: HashSet<&str> = changes
                 .iter()
-                .filter_map(|e| e.before.as_ref())
-                .filter_map(|s| fs::metadata(dir.join(&s.file)).ok())
+                .flat_map(|c| &c.files)
+                .flat_map(Entry::images)
+                .collect();
+            images
+                .into_iter()
+                .filter_map(|image| fs::metadata(dir.join(image)).ok())
                 .map(|m| m.len())
                 .sum()
         };
-        let mut total: u64 = self.changes.iter().map(weight).sum();
-        while self.changes.len() > keep || (total > max_bytes && self.changes.len() > 1) {
+        while self.changes.len() > keep
+            || (self.changes.len() > 1 && weight(&self.changes) > max_bytes)
+        {
             let oldest = self.changes.remove(0);
-            total -= weight(&oldest);
-            forget(dir, &oldest);
+            forget(dir, &oldest, &self.changes);
         }
     }
 }
 
-/// The images of a change, deleted.
-fn forget(dir: &Path, change: &Recorded) {
-    for stored in change.files.iter().filter_map(|e| e.before.as_ref()) {
-        // Already gone: nothing to do.
-        let _ = fs::remove_file(dir.join(&stored.file));
+/// The images of a change deleted, but those the changes `kept` still use.
+fn forget(dir: &Path, change: &Recorded, kept: &[Recorded]) {
+    let used: HashSet<&str> = kept
+        .iter()
+        .flat_map(|c| &c.files)
+        .flat_map(Entry::images)
+        .collect();
+    for image in change.files.iter().flat_map(Entry::images) {
+        if !used.contains(image) {
+            // Already gone: nothing to do.
+            let _ = fs::remove_file(dir.join(image));
+        }
     }
+}
+
+/// A picture of a file whose covers are made lighter, kept aside under a
+/// name made of its print: the same image in several files is one file.
+fn keep_picture(
+    dir: &Path,
+    block: lofty::tag::TagType,
+    picture: &Picture,
+) -> Result<Kept, LibraryError> {
+    let data = picture.data();
+    let name = format!("{:016x}-{}.img", fnv1a_bytes(data), data.len());
+    let there = fs::metadata(dir.join(&name)).is_ok_and(|m| m.len() == data.len() as u64);
+    let picture = if there {
+        Stored {
+            file: name,
+            mime: picture.mime_type().map(|m| m.as_str().to_owned()),
+            kind: picture.pic_type().as_u8(),
+            description: picture.description().map(str::to_owned),
+        }
+    } else {
+        store_picture(dir, name, picture)?
+    };
+    Ok(Kept {
+        block: cover_lighten::block_name(block).to_owned(),
+        picture,
+    })
+}
+
+/// The pictures kept aside, block by block, in their order; `None` when
+/// one is gone from the journal's folder.
+fn restored(dir: &Path, kept: &[Kept]) -> Option<Blocks> {
+    let mut blocks: Blocks = Vec::new();
+    for one in kept {
+        let block = cover_lighten::block_of(&one.block)?;
+        let picture = stored_picture(dir, &one.picture)?;
+        match blocks.iter_mut().find(|(t, _)| *t == block) {
+            Some((_, pictures)) => pictures.push(picture),
+            None => blocks.push((block, vec![picture])),
+        }
+    }
+    Some(blocks)
 }
 
 fn store_picture(dir: &Path, name: String, picture: &Picture) -> Result<Stored, LibraryError> {
@@ -267,7 +393,7 @@ impl LibraryService {
                 let written = cover_write::write_cover(path, track.track.stamp, Some(&cover))?;
                 Ok(written)
             },
-            |index, track, written| {
+            |index, track, written: CoverWritten| {
                 let before = written
                     .before
                     .as_ref()
@@ -279,6 +405,7 @@ impl LibraryService {
                     size: written.track.stamp.size,
                     modified_ms: written.track.stamp.modified_ms,
                     before,
+                    pictures: None,
                 });
                 Ok(())
             },
@@ -303,11 +430,10 @@ impl LibraryService {
         let _running = self.files().start(Work::Covers)?;
         let mut kept = Journal::read(journal);
         let change = kept.changes.pop().ok_or(LibraryError::NoCoverChange)?;
-        let entries: std::collections::HashMap<i64, &Entry> =
-            change.files.iter().map(|e| (e.track, e)).collect();
+        let entries: HashMap<i64, &Entry> = change.files.iter().map(|e| (e.track, e)).collect();
         let ids: Vec<TrackId> = change.files.iter().map(|e| TrackId(e.track)).collect();
         let tracks = self.tracks_of(&ids)?;
-        let mut undone: HashSet<i64> = HashSet::new();
+        let mut undone: HashMap<i64, FileStamp> = HashMap::new();
         let report = self.each_cover(
             &tracks,
             &mut progress,
@@ -321,29 +447,46 @@ impl LibraryService {
                 if track.track.stamp != after {
                     return Err(Refusal::Changed);
                 }
-                let before = match &entry.before {
-                    Some(stored) => {
-                        Some(stored_picture(journal, stored).ok_or(Refusal::Failed {
-                            message: "the cover kept aside is gone".to_owned(),
-                        })?)
-                    }
-                    None => None,
+                let gone = || Refusal::Failed {
+                    message: "the cover kept aside is gone".to_owned(),
                 };
                 let path = file_of(track)?;
+                if let Some(kept) = &entry.pictures {
+                    let blocks = restored(journal, kept).ok_or_else(gone)?;
+                    let written = rewrite(path, track.track.stamp, &Restore(blocks))?;
+                    return Ok(written.map(|((), track)| track));
+                }
+                let before = match &entry.before {
+                    Some(stored) => Some(stored_picture(journal, stored).ok_or_else(gone)?),
+                    None => None,
+                };
                 let written = cover_write::write_cover(path, track.track.stamp, before.as_ref())?;
-                Ok(written)
+                Ok(written.map(|w| w.track))
             },
-            |index, track, written| {
-                undone.insert(track.id.0);
-                Ok(index.record_file(track.id, &written.track)?)
+            |index, track, written: Track| {
+                undone.insert(track.id.0, written.stamp);
+                Ok(index.record_file(track.id, &written)?)
             },
         )?;
+        // A file undone is as the change before left it: that change finds
+        // it as it wrote it, to be undone in turn.
+        for (track, stamp) in &undone {
+            let before = kept
+                .changes
+                .iter_mut()
+                .rev()
+                .find_map(|c| c.files.iter_mut().find(|e| e.track == *track));
+            if let Some(entry) = before {
+                entry.size = stamp.size;
+                entry.modified_ms = stamp.modified_ms;
+            }
+        }
         if report.cancelled {
             // The files not reached yet stay to undo.
             let left: Vec<Entry> = change
                 .files
                 .iter()
-                .filter(|e| !undone.contains(&e.track))
+                .filter(|e| !undone.contains_key(&e.track))
                 .cloned()
                 .collect();
             kept.changes.push(Recorded {
@@ -351,7 +494,7 @@ impl LibraryService {
                 files: left,
             });
         } else {
-            forget(journal, &change);
+            forget(journal, &change, &kept.changes);
         }
         kept.write(journal)?;
         Ok(report)
@@ -362,6 +505,7 @@ impl LibraryService {
         Journal::read(journal).changes.last().map(|c| CoverChange {
             done_ms: c.done_ms,
             files: c.files.len(),
+            lightened: c.files.iter().any(|f| f.pictures.is_some()),
         })
     }
 
@@ -370,14 +514,14 @@ impl LibraryService {
         self.files().cancel(Work::Covers);
     }
 
-    /// Writes each file's cover as `write` says; `record` keeps a file
+    /// Writes each file's covers as `write` says; `record` keeps a file
     /// written. The index is held only between two files.
-    fn each_cover(
+    fn each_cover<W>(
         &self,
         tracks: &[IndexedTrack],
         progress: &mut impl FnMut(TagProgress),
-        mut write: impl FnMut(&IndexedTrack) -> Result<Option<CoverWritten>, Refusal>,
-        mut record: impl FnMut(&mut Index, &IndexedTrack, &CoverWritten) -> Result<(), LibraryError>,
+        mut write: impl FnMut(&IndexedTrack) -> Result<Option<W>, Refusal>,
+        mut record: impl FnMut(&mut Index, &IndexedTrack, W) -> Result<(), LibraryError>,
     ) -> Result<TagReport, LibraryError> {
         let total = tracks.len();
         let mut report = TagReport::default();
@@ -392,7 +536,7 @@ impl LibraryService {
             match write(track) {
                 Ok(None) => report.unchanged += 1,
                 Ok(Some(written)) => {
-                    record(&mut self.index(), track, &written)?;
+                    record(&mut self.index(), track, written)?;
                     report.written += 1;
                 }
                 Err(refusal) => report.refuse(track, refusal),
@@ -405,6 +549,113 @@ impl LibraryService {
         }
         progress(TagProgress { done, total });
         Ok(report)
+    }
+
+    /// What making the covers of the tracks of `ids` lighter would do
+    /// (KAN-58), file after file as the writing would read them; `None`
+    /// once `stopped` (a newer estimate, the window closed).
+    pub fn lighten_preview(
+        &self,
+        ids: &[TrackId],
+        options: LightenOptions,
+        lightening: &Lightening,
+        mut stopped: impl FnMut() -> bool,
+        mut progress: impl FnMut(TagProgress),
+    ) -> Result<Option<LightenPreview>, LibraryError> {
+        let options = options.checked()?;
+        let lighten = Lighten {
+            options,
+            lightening,
+        };
+        let tracks = self.tracks_of(ids)?;
+        let total = tracks.len();
+        let mut preview = LightenPreview {
+            tracks: total,
+            ..LightenPreview::default()
+        };
+        let mut sent = Instant::now();
+        progress(TagProgress { done: 0, total });
+        for (done, track) in tracks.iter().enumerate() {
+            if stopped() {
+                return Ok(None);
+            }
+            match file_of(track).and_then(|path| inspect(path, track.track.stamp, &lighten)) {
+                Ok(Some(change)) => preview.add(&change),
+                Ok(None) => preview.unchanged += 1,
+                Err(_) => preview.left += 1,
+            }
+            if sent.elapsed() >= PROGRESS_EVERY {
+                progress(TagProgress {
+                    done: done + 1,
+                    total,
+                });
+                sent = Instant::now();
+            }
+        }
+        progress(TagProgress { done: total, total });
+        Ok(Some(preview))
+    }
+
+    /// Makes the covers of the files of `ids` lighter as `options` say, and
+    /// keeps in `journal` every picture they held, to undo it. `progress`
+    /// hears where it stands.
+    pub fn lighten_covers(
+        &self,
+        ids: &[TrackId],
+        options: LightenOptions,
+        lightening: &Lightening,
+        journal: &Path,
+        mut progress: impl FnMut(TagProgress),
+    ) -> Result<LightenReport, LibraryError> {
+        let options = options.checked()?;
+        let _running = self.files().start(Work::Covers)?;
+        let lighten = Lighten {
+            options,
+            lightening,
+        };
+        let tracks = self.tracks_of(ids)?;
+        let mut recorded = Recorded {
+            done_ms: store::now_ms(),
+            files: Vec::new(),
+        };
+        let (mut size_before, mut size_after) = (0, 0);
+        // Kept in the journal even when a file stops the batch: those
+        // written before it are undone.
+        let report = self.each_cover(
+            &tracks,
+            &mut progress,
+            |track| rewrite(file_of(track)?, track.track.stamp, &lighten),
+            |index, track, (change, written): (PicturesChange, Track)| {
+                let pictures = change
+                    .before
+                    .iter()
+                    .flat_map(|(block, list)| list.iter().map(move |p| (*block, p)))
+                    .map(|(block, picture)| keep_picture(journal, block, picture))
+                    .collect::<Result<Vec<_>, _>>()?;
+                index.record_file(track.id, &written)?;
+                size_before += track.track.stamp.size;
+                size_after += written.stamp.size;
+                recorded.files.push(Entry {
+                    track: track.id.0,
+                    size: written.stamp.size,
+                    modified_ms: written.stamp.modified_ms,
+                    before: None,
+                    pictures: Some(pictures),
+                });
+                Ok(())
+            },
+        );
+        if !recorded.files.is_empty() {
+            let mut kept = Journal::read(journal);
+            kept.changes.push(recorded);
+            kept.trim(journal, KEEP_CHANGES, MAX_JOURNAL_BYTES);
+            kept.write(journal)?;
+        }
+        Ok(LightenReport {
+            report: report?,
+            size_before,
+            size_after,
+        })
     }
 
     /// Writes the tracks' cover as `cover.jpg` into each of their folders

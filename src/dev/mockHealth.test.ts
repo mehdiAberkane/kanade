@@ -27,6 +27,18 @@ describe("the fake details of the health checks (KAN-47)", () => {
     expect(covered.every((d) => d[4]?.length === 16)).toBe(true);
   });
 
+  it("take the covers made lighter since (KAN-58)", () => {
+    const covered = rows.find((r) => r[2] === 0 && r[19]) as (typeof rows)[number];
+    const id = covered[0];
+    const lighter = mockHealthDetails(rows, null, [], (track) =>
+      track === id ? [800, 800, 70_000, "00000000000000ff"] : undefined,
+    );
+    const changed = lighter.tracks.find((d) => d[0] === id);
+    expect(changed?.slice(1, 5)).toEqual([800, 800, 70_000, "00000000000000ff"]);
+    const gone = mockHealthDetails(rows, null, [], (track) => (track === id ? null : undefined));
+    expect(gone.tracks.find((d) => d[0] === id)?.[3] ?? null).toBeNull();
+  });
+
   it("know an album without artist tags by its title", () => {
     const [one] = mockTracks(1, "D:\\Musique", 1, NOW);
     const nameless = [...one] as typeof one;

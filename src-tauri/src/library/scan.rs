@@ -253,6 +253,9 @@ pub enum LibraryError {
     CoversBusy,
     /// No change of covers is left to undo.
     NoCoverChange,
+    /// Covers made lighter with a size Kanade does not offer, or nothing
+    /// to do (KAN-58).
+    InvalidLighten,
     /// Files are already being sent to the recycle bin (KAN-9): one change
     /// of the files at a time.
     TrashBusy,
@@ -349,6 +352,7 @@ impl fmt::Display for LibraryError {
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),
             Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),
+            Self::InvalidLighten => f.write_str("nothing to make the covers lighter with"),
             Self::OnlineOff => f.write_str("the search of tags online is off"),
             Self::Online { error } => write!(f, "MusicBrainz: {error:?}"),
             Self::NothingToSearch => f.write_str("no album title to search"),

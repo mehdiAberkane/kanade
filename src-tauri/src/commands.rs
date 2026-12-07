@@ -28,7 +28,8 @@ use crate::handed;
 use crate::hotkeys::{GlobalKeys, Hotkey};
 use crate::library::album_covers::{self, AlbumPictures};
 use crate::library::backup::{self, Backup, Preview, Saved, Sections};
-use crate::library::cover_changes::{CoverChange, ExtractReport};
+use crate::library::cover_changes::{CoverChange, ExtractReport, LightenPreview, LightenReport};
+use crate::library::cover_lighten::{LightenOptions, Lightening};
 use crate::library::coverart::OnlineImage;
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
@@ -267,6 +268,8 @@ const TAGS_PROGRESS: &str = "tags-progress";
 const TIDY_PROGRESS: &str = "tidy-progress";
 /// Where a change of covers stands (KAN-33), a few times a second.
 const COVERS_PROGRESS: &str = "covers-progress";
+/// Where the estimate of lighter covers stands (KAN-58).
+const LIGHTEN_PROGRESS: &str = "cover-lighten-progress";
 /// Where a sending to a folder stands (KAN-34).
 const SEND_PROGRESS: &str = "send-progress";
 /// Where an analysis of the loudness stands (KAN-35), a few times a second.
@@ -2008,6 +2011,58 @@ pub fn cover_last(
 pub fn cover_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
     libraries.get()?.cancel_cover();
     Ok(())
+}
+
+/// What making the covers of the tracks of `ids` lighter would do
+/// (KAN-58): pictures made smaller or taken out, and the room won. A newer
+/// estimate stops this one, which then gives None; its progress comes as
+/// `cover-lighten-progress`.
+#[tauri::command(async)]
+pub fn cover_lighten_preview<R: Runtime>(
+    ids: Vec<TrackId>,
+    options: LightenOptions,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    lightening: State<'_, Lightening>,
+) -> Result<Option<LightenPreview>, LibraryError> {
+    let run = lightening.begin();
+    libraries.get()?.lighten_preview(
+        &ids,
+        options,
+        &lightening,
+        || !lightening.current(run),
+        |progress| {
+            if lightening.current(run) {
+                let _ = app.emit(LIGHTEN_PROGRESS, progress);
+            }
+        },
+    )
+}
+
+/// The estimate of lighter covers stopped: the window closed.
+#[tauri::command]
+pub fn cover_lighten_stop(lightening: State<'_, Lightening>) {
+    lightening.stop();
+}
+
+/// Makes the covers of the files of `ids` lighter, as the estimate said;
+/// undone by `cover_undo`. Its progress comes as `covers-progress`, and
+/// `cover_cancel` stops it after the file it is on.
+#[tauri::command(async)]
+pub fn cover_lighten<R: Runtime>(
+    ids: Vec<TrackId>,
+    options: LightenOptions,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    lightening: State<'_, Lightening>,
+    journal: State<'_, CoverJournal>,
+) -> Result<LightenReport, LibraryError> {
+    lightening.stop();
+    libraries
+        .get()?
+        .lighten_covers(&ids, options, &lightening, &journal.0, |progress| {
+            let _ = app.emit(COVERS_PROGRESS, progress);
+        })
 }
 
 /// « Chercher en ligne… » of the cover window (KAN-69): the editions of the
@@ -4519,11 +4574,14 @@ pub(crate) mod tests {
                 cover_undo,
                 cover_last,
                 cover_cancel,
+                cover_lighten_preview,
+                cover_lighten_stop,
+                cover_lighten,
             ])
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
         let (told, heard) = mpsc::channel();
-        for name in [COVERS_PROGRESS, COVER_DROPPED] {
+        for name in [COVERS_PROGRESS, COVER_DROPPED, LIGHTEN_PROGRESS] {
             let told = told.clone();
             app.listen_any(name, move |event| {
                 let _ = told.send((name, event.payload().to_owned()));
@@ -4540,6 +4598,7 @@ pub(crate) mod tests {
         app.manage(Libraries(Some(Arc::clone(&service))));
         app.manage(CoverJournal(dir.path().join("cover-undo")));
         app.manage(StagedCover::default());
+        app.manage(Lightening::default());
         service.add(&music).unwrap();
         service.wait_idle();
         let ids: Vec<i64> = service.tracks().unwrap().iter().map(|r| r.0).collect();
@@ -4652,6 +4711,51 @@ pub(crate) mod tests {
         assert_eq!(extracted["written"], serde_json::json!(["Musique"]));
         assert_eq!(
             invoke(&webview, "cover_cancel", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+
+        // Covers made lighter (KAN-58): estimated, written, undone.
+        while heard.try_recv().is_ok() {}
+        let all = serde_json::json!({ "shrink": null, "strip": "all" });
+        let preview = invoke(
+            &webview,
+            "cover_lighten_preview",
+            serde_json::json!({ "ids": ids, "options": all }),
+        )
+        .unwrap();
+        assert_eq!(
+            (&preview["files"], &preview["removed"]),
+            (&serde_json::json!(2), &serde_json::json!(2))
+        );
+        assert_eq!(
+            heard.recv_timeout(Duration::from_secs(10)).unwrap().0,
+            LIGHTEN_PROGRESS
+        );
+        let lightened = invoke(
+            &webview,
+            "cover_lighten",
+            serde_json::json!({ "ids": ids, "options": all }),
+        )
+        .unwrap();
+        assert_eq!(lightened["written"], 2);
+        assert!(lightened["sizeAfter"].as_u64() < lightened["sizeBefore"].as_u64());
+        assert_eq!(
+            invoke(&webview, "cover_last", serde_json::json!({})).unwrap()["lightened"],
+            true
+        );
+        let undone = invoke(&webview, "cover_undo", serde_json::json!({})).unwrap();
+        assert_eq!(undone["written"], 2);
+        assert_eq!(
+            invoke(
+                &webview,
+                "cover_lighten_preview",
+                serde_json::json!({ "ids": ids, "options": { "shrink": 900, "strip": "none" } }),
+            )
+            .unwrap_err(),
+            serde_json::json!({ "code": "invalid_lighten" })
+        );
+        assert_eq!(
+            invoke(&webview, "cover_lighten_stop", serde_json::json!({})).unwrap(),
             serde_json::Value::Null
         );
 
