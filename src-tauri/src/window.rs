@@ -307,7 +307,9 @@ mod tests {
 
     /// The window's place is read and written by the Rust side alone: no
     /// page may move the window through the plugin's commands. Nor take
-    /// keys from every program (KAN-75, hotkeys.rs).
+    /// keys from every program (KAN-75, hotkeys.rs), nor set the buttons of
+    /// a window's thumbnail, or the image of a file it names (KAN-70,
+    /// thumbs.rs).
     #[test]
     fn no_page_is_granted_the_window_state_commands() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
@@ -317,6 +319,7 @@ mod tests {
             let text = std::fs::read_to_string(&path).unwrap();
             assert!(!text.contains("window-state"), "{}", path.display());
             assert!(!text.contains("global-shortcut"), "{}", path.display());
+            assert!(!text.contains("thumbar"), "{}", path.display());
             read += 1;
         }
         assert!(read > 0);
