@@ -790,6 +790,35 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     changé depuis reste tel quel.
   - Extraire : `cover.jpg` dans le dossier de l'album, jamais par-dessus un fichier.
   - Tags, rangement et pochettes : un seul à la fois (`file_job.rs`).
+  - Alléger : KAN-58, ci-dessous.
+- Alléger les pochettes (KAN-58, `library/cover_lighten.rs`, `cover_changes.rs`,
+  `LightenCovers.tsx`) : « Alléger les pochettes… » de la fenêtre « Pochette… », du menu
+  d'un morceau, de la page d'un artiste, et de la Santé (« Pochettes trop lourdes » :
+  « Alléger… », ou tous les albums de la liste).
+  - Réduire : une image des tags plus grande qu'une taille proposée (`SIZES`, de 800 à
+    2 000 px, des deux côtés), ou de plus de 1 Mo (`HEAVY_BYTES`, la règle de la Santé),
+    devient un JPEG qualité 90 (`covers::reduce`), gardé seulement s'il pèse moins.
+    Retirer : les images autres que la pochette (la couverture avant, sinon la première,
+    celle que Kanade montre), ou toutes.
+  - Bloc par bloc (`Blocks`) : chaque bloc garde ses images dans leur ordre, avec leur
+    type et leur description ; rien d'autre ne change (`check_pictures`). Par le chemin
+    sûr de KAN-7 (`Rewrite`).
+  - Un MP4 qui rapetisse : lofty comble la place libérée par un atome `free`, sauf quand
+    le tag part. Kanade retire donc le tag, puis le réécrit sans remplissage
+    (`mp4_pictures`). lofty y déplace le son et corrige ses tables : la copie doit se
+    décoder comme l'original (`check_sound`, l'empreinte de KAN-41).
+  - Aperçu avant d'écrire (`cover_lighten_preview`, rien n'est écrit) : fichiers, images
+    réduites et retirées, poids des images avant et après (en base64 dans un Ogg :
+    `in_file`). Les JPEG faits servent ensuite à l'écriture (`Lightening`, 256 Mo au
+    plus). Un nouvel aperçu, ou la fenêtre fermée (`cover_lighten_stop`), arrête celui en
+    cours ; l'interface attend 300 ms de calme et ignore une réponse plus ancienne.
+  - Bilan : la taille des fichiers écrits, mesurée avant et après (`LightenReport`).
+  - Annuler : le journal des pochettes garde les images d'avant bloc par bloc (`Kept`),
+    chaque image une fois (`{fnv}-{taille}.img`), comptée une fois dans les 500 Mo. Une
+    annulation remet à jour l'état des fichiers dans les modifications plus anciennes :
+    plusieurs s'annulent de suite (KAN-33 compris).
+  - Faux backend : `mockCovers.ts` allège ses fausses images (1 600 px et 1,85 Mo pour
+    un album sur 29, `mockCover` de `mockHealth.ts`) ; la Santé suit (`coverOf`).
 - Apparence (KAN-44, page « Apparence ») :
   - les choix et leur effet sur `<html>` sont dans `src/lib/appearance.ts` : attributs
     `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`, et

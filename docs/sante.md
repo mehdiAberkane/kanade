@@ -106,6 +106,9 @@ dans le champ fautif de chaque morceau ; ceux qui l'ont déjà ne changent pas.
 | Pistes en double, Pistes manquantes, Sans titre, Sans artiste, Sans album, Sans numéro de piste, Sans année, Sans genre, Genres très rares | Rien : l'éditeur s'ouvre sur les morceaux, la valeur se tape. |
 
 Les autres contrôles (fichiers, pochettes, noms de fichiers) ne passent pas par les tags.
+Chez Kanade, « Pochettes trop lourdes » propose « Alléger… » (KAN-58) : la fenêtre
+« Alléger les pochettes » s'ouvre sur les morceaux du signalement, ou de toute la liste,
+et dit la place gagnée avant d'écrire.
 Quand une liste a plusieurs signalements, « Corriger les N signalements » les ouvre tous
 ensemble, chaque morceau avec sa valeur. Rien n'est écrit avant « Enregistrer », et la
 page relit la liste après l'écriture.

@@ -8,7 +8,9 @@ import {
   extractLines,
   FOLDER_KEY,
   kindText,
+  DEFAULT_LIGHTEN,
   pictureLine,
+  savedText,
   summaryText,
   tracksText,
   type AlbumPictures,
@@ -16,18 +18,24 @@ import {
   type CoverDropped,
   type CoverSource,
   type ExtractReport,
+  type LightenOptions,
+  type LightenReport,
 } from "../lib/coverEdit";
 import { toBlob } from "../lib/covers";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { refusalText, reportText, type TagProgress, type TagReport } from "../lib/tags";
 import type { Track } from "../lib/tracks";
+import type { CoverView } from "../lib/useCoverEditor";
 import { useTauriEvents } from "../lib/useLibraries";
+import { LightenCovers } from "./LightenCovers";
 import { OnlineCovers } from "./OnlineCovers";
 
 interface Props {
   tracks: Track[];
   /** What the tracks are: the album's title, or « 3 morceaux ». */
   title: string;
+  /** What it shows first: the pictures, or making them lighter (KAN-58). */
+  view?: CoverView;
   /** Files changed: the list reads them again. */
   onWritten: () => void;
   onClose: () => void;
@@ -39,6 +47,12 @@ type Run =
       kind: "write" | "undo";
       progress: TagProgress | null;
       report: TagReport | null;
+      error: string | null;
+    }
+  | {
+      kind: "lighten";
+      progress: TagProgress | null;
+      report: LightenReport | null;
       error: string | null;
     }
   | { kind: "extract"; report: ExtractReport | null; error: string | null };
@@ -87,12 +101,20 @@ function PictureImage({
  * « Pochette… » (KAN-33): the album's cover in large, every picture of its
  * tracks and its folder's image; a new cover from a file, the clipboard or
  * an image dropped on the window, from one of these pictures, or found
- * online (KAN-69, OnlineCovers); the cover written as cover.jpg; and the
- * last change undone.
+ * online (KAN-69, OnlineCovers); the cover written as cover.jpg; the covers
+ * made lighter (KAN-58, LightenCovers); and the last change undone.
  */
-export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
+export function CoverWindow({
+  tracks,
+  title,
+  view: start = "pictures",
+  onWritten,
+  onClose,
+}: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const ids = useMemo(() => tracks.map((t) => t.id), [tracks]);
+  const [view, setView] = useState<CoverView>(start);
+  const [lightening, setLightening] = useState<LightenOptions>(DEFAULT_LIGHTEN);
   const [found, setFound] = useState<AlbumPictures | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -107,11 +129,15 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
     setRun(null);
   };
 
+  // Read when shown: a selection of many albums opened on making them
+  // lighter does not read all their pictures for nothing.
+  const showsPictures = view === "pictures";
   useEffect(() => {
+    if (!showsPictures) return;
     invoke<AlbumPictures>("cover_pictures", { ids }).then(setFound, (e: unknown) => {
       setSaid(errorText(e));
     });
-  }, [ids, version]);
+  }, [ids, version, showsPictures]);
 
   const readLast = useCallback(() => {
     invoke<CoverChange | null>("cover_last").then(setLast, () => {
@@ -149,6 +175,19 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
     },
     [ids, onWritten, finish],
   );
+
+  async function lighten() {
+    setSaid(null);
+    setRun({ kind: "lighten", progress: null, report: null, error: null });
+    try {
+      const report = await invoke<LightenReport>("cover_lighten", { ids, options: lightening });
+      setRun({ kind: "lighten", progress: null, report, error: null });
+      if (report.written > 0) onWritten();
+    } catch (e) {
+      setRun({ kind: "lighten", progress: null, report: null, error: errorText(e) });
+    }
+    finish();
+  }
 
   async function extract() {
     setSaid(null);
@@ -222,7 +261,7 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
   // sees the content sees the focus too.
   useLayoutEffect(() => {
     dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-  }, [run, found]);
+  }, [run, found, view]);
 
   // Escape closes it, except while writing. Tab stays inside.
   // Captured: before the page's own Escape (an album's « back »), which
@@ -252,12 +291,16 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
     body = (
       <>
         <h2 id="cover-window-title">
-          {run.kind === "extract" ? "Extraction impossible" : "Pochette non écrite"}
+          {run.kind === "extract"
+            ? "Extraction impossible"
+            : run.kind === "lighten"
+              ? "Pochettes non allégées"
+              : "Pochette non écrite"}
         </h2>
         <p className="status status-error" role="alert">
           {run.error}
         </p>
-        <ReportButtons onBack={back} onClose={onClose} />
+        <ReportButtons view={view} onBack={back} onClose={onClose} />
       </>
     );
   } else if (run?.kind === "extract" && run.report) {
@@ -267,16 +310,17 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
         {extractLines(run.report).map((line) => (
           <p key={line}>{line}</p>
         ))}
-        <ReportButtons onBack={back} onClose={onClose} />
+        <ReportButtons view={view} onBack={back} onClose={onClose} />
       </>
     );
   } else if (run && run.kind !== "extract" && run.report) {
-    const { report } = run;
     const undo = run.kind === "undo";
+    const report: TagReport = run.report;
     body = (
       <>
-        <h2 id="cover-window-title">{coverReportTitle(report, undo)}</h2>
+        <h2 id="cover-window-title">{coverReportTitle(report, undo, run.kind === "lighten")}</h2>
         <p role="status">{reportText(report, undo)}</p>
+        {run.kind === "lighten" && run.report.written > 0 && <p>{savedText(run.report)}</p>}
         {report.refused.length > 0 && (
           <ul className="tag-refused" aria-label="Fichiers non écrits">
             {report.refused.map((r) => (
@@ -290,6 +334,7 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
           <p className="hint">Et {count(report.moreRefused, "autre", "autres")}.</p>
         )}
         <ReportButtons
+          view={view}
           onBack={back}
           onClose={onClose}
           onUndo={!undo && report.written > 0 ? () => void write(null) : null}
@@ -305,7 +350,9 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
             ? "Extraction de la pochette"
             : run.kind === "undo"
               ? "Annulation de la dernière modification"
-              : "Écriture de la pochette"}
+              : run.kind === "lighten"
+                ? "Allègement des pochettes"
+                : "Écriture de la pochette"}
         </h2>
         <progress
           className="tag-progress"
@@ -336,6 +383,20 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
         )}
       </>
     );
+  } else if (view === "lighten") {
+    body = (
+      <LightenCovers
+        ids={ids}
+        title={title}
+        options={lightening}
+        onOptions={setLightening}
+        onApply={() => void lighten()}
+        onBack={() => {
+          setView("pictures");
+        }}
+        onClose={onClose}
+      />
+    );
   } else if (online) {
     body = (
       <OnlineCovers
@@ -364,6 +425,10 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
           setOnline(true);
         }}
         onExtract={() => void extract()}
+        onLighten={() => {
+          setSaid(null);
+          setView("lighten");
+        }}
         onUndo={() => void write(null)}
         onClose={onClose}
       />
@@ -386,10 +451,13 @@ export function CoverWindow({ tracks, title, onWritten, onClose }: Props) {
 }
 
 function ReportButtons({
+  view,
   onBack,
   onClose,
   onUndo = null,
 }: {
+  /** Where « Retour » goes back to. */
+  view: CoverView;
   onBack: () => void;
   onClose: () => void;
   onUndo?: (() => void) | null;
@@ -402,7 +470,7 @@ function ReportButtons({
         </button>
       )}
       <button type="button" className="btn" onClick={onBack}>
-        Retour à la pochette
+        {view === "lighten" ? "Retour à l'allègement" : "Retour à la pochette"}
       </button>
       <button type="button" className="btn btn-primary" data-first onClick={onClose}>
         Fermer
@@ -423,6 +491,7 @@ interface PicturesProps {
   onPaste: () => void;
   onOnline: () => void;
   onExtract: () => void;
+  onLighten: () => void;
   onUndo: () => void;
   onClose: () => void;
 }
@@ -556,9 +625,19 @@ function Pictures(props: PicturesProps) {
             >
               Extraire en cover.jpg
             </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={found.pictures.length === 0}
+              onClick={props.onLighten}
+            >
+              Alléger les pochettes…
+            </button>
             {props.last && (
               <button type="button" className="btn" onClick={props.onUndo}>
-                Annuler la dernière modification
+                {props.last.lightened
+                  ? "Annuler le dernier allègement"
+                  : "Annuler la dernière modification"}
               </button>
             )}
             <button type="button" className="btn" onClick={props.onClose}>

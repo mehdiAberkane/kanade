@@ -11,7 +11,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockCovers, NOT_MINE } from "../dev/mockCovers";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { createMockOnline, NOT_MINE as NOT_ONLINE, type OnlineScenario } from "../dev/mockOnline";
-import { COVER_EVENTS } from "../lib/coverEdit";
+import { COVER_EVENTS, type LightenReport } from "../lib/coverEdit";
 import type { TagReport } from "../lib/tags";
 import { fromRow, type TrackRow } from "../lib/tracks";
 
@@ -87,7 +87,11 @@ function backend(rows: TrackRow[] = ALBUM, overrides: Partial<Record<string, Ove
   return { calls, covers };
 }
 
-async function renderWindow(rows: TrackRow[] = ALBUM, title = "Kind of Blue") {
+async function renderWindow(
+  rows: TrackRow[] = ALBUM,
+  title = "Kind of Blue",
+  view: "pictures" | "lighten" = "pictures",
+) {
   vi.resetModules();
   const rtl = await import("@testing-library/react");
   const { default: userEvent } = await import("@testing-library/user-event");
@@ -98,6 +102,7 @@ async function renderWindow(rows: TrackRow[] = ALBUM, title = "Kind of Blue") {
     <CoverWindow
       tracks={rows.map(fromRow)}
       title={title}
+      view={view}
       onWritten={onWritten}
       onClose={onClose}
     />,
@@ -194,9 +199,7 @@ describe("Cover window", () => {
     ]);
     // The album's cover in large, at first.
     expect(items[0].getAttribute("aria-pressed")).toBe("true");
-    expect(
-      app.dialog.getByText(/^Pochette · 1 200 × 1 200 px .* dans 3 pistes sur 4$/),
-    ).toBeTruthy();
+    expect(app.dialog.getByText(/^Pochette · 600 × 600 px .* dans 3 pistes sur 4$/)).toBeTruthy();
     await app.user.click(items[2]);
     expect(app.dialog.getByText(/^Dos · 600 × 600 px/)).toBeTruthy();
     await app.user.click(items[0]);
@@ -467,6 +470,246 @@ describe("Cover window", () => {
   });
 });
 
+/** « Birth of the Cool »: its fake covers are of 1 600 px and 1,85 Mo (mockHealth.ts). */
+const HEAVY = [
+  row(11, "Move", true, "Birth of the Cool"),
+  row(12, "Jeru", true, "Birth of the Cool"),
+  row(13, "Godchild", true, "Birth of the Cool"),
+];
+
+/** The estimate's lines, once read. */
+async function estimate(app: Window, first: RegExp) {
+  return app.dialog.findByText(first, undefined, { timeout: 3000 });
+}
+
+describe("Lighter covers (KAN-58)", () => {
+  it("estimates the room won, makes the covers lighter, says the room measured, and undoes it", async () => {
+    const { calls } = backend(HEAVY);
+    const app = await renderWindow(HEAVY, "Birth of the Cool", "lighten");
+    expect(app.dialog.getByRole("heading").textContent).toBe(
+      "Alléger les pochettes · Birth of the Cool",
+    );
+    const shrink = app.dialog.getByRole("checkbox", {
+      name: "Réduire les images plus grandes que",
+    });
+    expect(document.activeElement).toBe(shrink);
+    expect(app.dialog.getByRole("combobox", { name: "Plus grand côté" })).toHaveProperty(
+      "value",
+      "1200",
+    );
+    expect(app.dialog.getByText("Lecture des fichiers…")).toBeTruthy();
+    expect(await estimate(app, /^3 fichiers à modifier : 3 images réduites\.$/)).toBeTruthy();
+    expect(
+      app.dialog.getByText(/^Environ [\d,]+ Mo gagnés : leurs images passent de/),
+    ).toBeTruthy();
+    // Nothing read of the pictures: the window opened on making them lighter.
+    expect(calls.some((c) => c.cmd === "cover_pictures")).toBe(false);
+
+    await app.user.click(app.dialog.getByRole("button", { name: "Alléger 3 fichiers" }));
+    expect(await app.dialog.findByRole("heading", { name: "Pochettes allégées" })).toBeTruthy();
+    expect(app.dialog.getByRole("status").textContent).toBe("3 fichiers modifiés");
+    expect(
+      app.dialog.getByText(/^Place gagnée : [\d,]+ Mo \(de 85,8 Mo à [\d,]+ Mo\)\.$/),
+    ).toBeTruthy();
+    expect(app.onWritten).toHaveBeenCalled();
+    const sent = calls.find((c) => c.cmd === "cover_lighten")?.args;
+    expect(sent).toEqual({ ids: [11, 12, 13], options: { shrink: 1200, strip: "none" } });
+
+    // Back on the pictures: the covers are lighter, the undo says what it undoes.
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à l'allègement" }));
+    expect(
+      await estimate(app, /^Rien à alléger : les images sont déjà assez petites\.$/),
+    ).toBeTruthy();
+    expect(app.dialog.getByRole("button", { name: "Alléger" })).toHaveProperty("disabled", true);
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à la pochette" }));
+    await pictures(app);
+    expect(app.dialog.getByText(/^Pochette · 1 200 × 1 200 px · 154,7 Ko/)).toBeTruthy();
+    await app.user.click(app.dialog.getByRole("button", { name: "Annuler le dernier allègement" }));
+    expect(await app.dialog.findByRole("heading", { name: "Pochettes rétablies" })).toBeTruthy();
+    expect(app.dialog.getByRole("status").textContent).toBe("3 fichiers rétablis");
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à la pochette" }));
+    await pictures(app);
+    expect(app.dialog.getByText(/^Pochette · 1 600 × 1 600 px · 1,8 Mo/)).toBeTruthy();
+    // And from the pictures, back to making them lighter.
+    await app.user.click(app.dialog.getByRole("button", { name: "Alléger les pochettes…" }));
+    expect(await estimate(app, /^3 fichiers à modifier/)).toBeTruthy();
+    app.cleanup();
+    expect(calls[calls.length - 1].cmd).toBe("cover_lighten_stop");
+  });
+
+  it("takes out the other pictures, or all of them, and needs something to do", async () => {
+    const { calls } = backend();
+    const app = await renderWindow(ALBUM, "Kind of Blue", "lighten");
+    expect(
+      await estimate(app, /^Rien à alléger : les images sont déjà assez petites\.$/),
+    ).toBeTruthy();
+    await app.user.click(
+      app.dialog.getByRole("radio", { name: "Toutes sauf la pochette (dos, livret, disque…)" }),
+    );
+    expect(await estimate(app, /^1 fichier à modifier : 1 image retirée\.$/)).toBeTruthy();
+    expect(app.dialog.getByText("3 fichiers sont déjà légers.")).toBeTruthy();
+    await app.user.click(app.dialog.getByRole("radio", { name: "Toutes, la pochette aussi" }));
+    expect(
+      app.dialog.getByText("Les fichiers n'auront plus de pochette dans leurs tags."),
+    ).toBeTruthy();
+    expect(await estimate(app, /^4 fichiers à modifier : 5 images retirées\.$/)).toBeTruthy();
+    await app.user.selectOptions(
+      app.dialog.getByRole("combobox", { name: "Plus grand côté" }),
+      "800",
+    );
+    await estimate(app, /^4 fichiers à modifier/);
+    await app.waitFor(() => {
+      const asked = calls.filter((c) => c.cmd === "cover_lighten_preview");
+      expect(asked[asked.length - 1].args).toEqual({
+        ids: [1, 2, 3, 4],
+        options: { shrink: 800, strip: "all" },
+      });
+    });
+    // Nothing chosen: nothing asked.
+    const asked = calls.length;
+    await app.user.click(
+      app.dialog.getByRole("checkbox", { name: "Réduire les images plus grandes que" }),
+    );
+    expect(app.dialog.getByRole("combobox", { name: "Plus grand côté" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await app.user.click(app.dialog.getByRole("radio", { name: "Aucune" }));
+    expect(app.dialog.getByText("Choisis une taille, ou des images à retirer.")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(calls.slice(asked).some((c) => c.cmd === "cover_lighten_preview")).toBe(false);
+    await app.user.click(
+      app.dialog.getByRole("checkbox", { name: "Réduire les images plus grandes que" }),
+    );
+    expect(await estimate(app, /^Rien à alléger/)).toBeTruthy();
+    expect(app.dialog.getByRole("combobox", { name: "Plus grand côté" })).toHaveProperty(
+      "value",
+      "1200",
+    );
+    await app.user.click(app.dialog.getByRole("button", { name: "Fermer" }));
+    expect(app.onClose).toHaveBeenCalled();
+  });
+
+  it("shows where the estimate stands, and only its last answer", async () => {
+    const answers: ((preview: unknown) => void)[] = [];
+    const failures: ((error: unknown) => void)[] = [];
+    const preview = (files: number) => ({
+      tracks: 4,
+      files,
+      shrunk: files,
+      removed: 0,
+      bytesBefore: 4_000_000,
+      bytesAfter: 1_000_000,
+      unchanged: 4 - files,
+      left: 1,
+    });
+    backend(ALBUM, {
+      cover_lighten_preview: () =>
+        new Promise((resolve, reject) => {
+          answers.push(resolve);
+          failures.push(reject);
+        }),
+    });
+    const app = await renderWindow(ALBUM, "Kind of Blue", "lighten");
+    await app.waitFor(() => {
+      expect(answers.length).toBe(1);
+    });
+    await app.act(() => emit(COVER_EVENTS.lightenProgress, { done: 2, total: 4 }));
+    expect(app.dialog.getByText("Lecture des fichiers : 2 sur 4")).toBeTruthy();
+    expect(app.dialog.getByRole("progressbar", { name: "Fichiers lus" })).toHaveProperty(
+      "value",
+      2,
+    );
+    await app.user.click(app.dialog.getByRole("radio", { name: "Toutes, la pochette aussi" }));
+    await app.waitFor(() => {
+      expect(answers.length).toBe(2);
+    });
+    await app.user.click(
+      app.dialog.getByRole("radio", { name: "Toutes sauf la pochette (dos, livret, disque…)" }),
+    );
+    await app.waitFor(() => {
+      expect(answers.length).toBe(3);
+    });
+    // The first two answer late: neither shown, nor the failure.
+    app.act(() => {
+      answers[0](preview(1));
+      failures[1]({ code: "covers_busy" });
+    });
+    await app.act(() => emit(COVER_EVENTS.lightenProgress, { done: 1, total: 4 }));
+    expect(app.dialog.queryByText(/fichier à modifier/)).toBeNull();
+    expect(app.dialog.queryByRole("alert")).toBeNull();
+    app.act(() => {
+      answers[2](preview(2));
+    });
+    expect(await estimate(app, /^2 fichiers à modifier : 2 images réduites\.$/)).toBeTruthy();
+    expect(app.dialog.getByText("2 fichiers sont déjà légers.")).toBeTruthy();
+    expect(
+      app.dialog.getByText(
+        "1 fichier ne peut pas être modifié : introuvable, illisible, en lecture seule ou seulement sur OneDrive.",
+      ),
+    ).toBeTruthy();
+    // Progress heard once read is not shown.
+    await app.act(() => emit(COVER_EVENTS.lightenProgress, { done: 3, total: 4 }));
+    expect(app.dialog.queryByText("Lecture des fichiers : 3 sur 4")).toBeNull();
+    // A newer estimate refused: said.
+    // An estimate stopped answers none: still reading.
+    await app.user.click(app.dialog.getByRole("radio", { name: "Aucune" }));
+    await app.waitFor(() => {
+      expect(answers.length).toBe(4);
+    });
+    app.act(() => {
+      answers[3](null);
+    });
+    expect(await app.dialog.findByText("Lecture des fichiers…")).toBeTruthy();
+    // A newer estimate refused: said.
+    await app.user.click(app.dialog.getByRole("radio", { name: "Toutes, la pochette aussi" }));
+    await app.waitFor(() => {
+      expect(answers.length).toBe(5);
+    });
+    app.act(() => {
+      failures[4]({ code: "invalid_lighten" });
+    });
+    expect((await app.dialog.findByRole("alert")).textContent).toBe(
+      "Choisis une taille proposée, ou des images à retirer.",
+    );
+  });
+
+  it("says why the covers were not made lighter", async () => {
+    backend(HEAVY, {
+      cover_lighten: refuse({ code: "covers_busy" }),
+      cover_lighten_stop: refuse({ code: "covers_busy" }),
+    });
+    const app = await renderWindow(HEAVY, "Birth of the Cool", "lighten");
+    await estimate(app, /^3 fichiers à modifier/);
+    await app.user.click(app.dialog.getByRole("button", { name: "Alléger 3 fichiers" }));
+    expect(await app.dialog.findByRole("heading", { name: "Pochettes non allégées" })).toBeTruthy();
+    expect(app.dialog.getByRole("alert").textContent).toMatch(/déjà en cours d'écriture/);
+    expect(app.onWritten).not.toHaveBeenCalled();
+    await app.user.click(app.dialog.getByRole("button", { name: "Retour à l'allègement" }));
+    expect(await estimate(app, /^3 fichiers à modifier/)).toBeTruthy();
+    app.cleanup();
+  });
+
+  it("reads nothing again when stopped before the first file", async () => {
+    const stopped: LightenReport = {
+      written: 0,
+      unchanged: 0,
+      refused: [],
+      moreRefused: 0,
+      cancelled: true,
+      sizeBefore: 0,
+      sizeAfter: 0,
+    };
+    backend(HEAVY, { cover_lighten: () => Promise.resolve(stopped) });
+    const app = await renderWindow(HEAVY, "Birth of the Cool", "lighten");
+    await estimate(app, /^3 fichiers à modifier/);
+    await app.user.click(app.dialog.getByRole("button", { name: "Alléger 3 fichiers" }));
+    expect(await app.dialog.findByRole("heading", { name: "Arrêté" })).toBeTruthy();
+    expect(app.onWritten).not.toHaveBeenCalled();
+    app.cleanup();
+  });
+});
+
 describe("Opening the cover window", () => {
   let libraries: MockLibraries | undefined;
 
@@ -553,6 +796,44 @@ describe("Opening the cover window", () => {
     expect(heading.textContent).toBe(
       `Pochette · ${page.within(page.screen.getByRole("main")).getByRole("heading", { level: 2, name: /^(?!Pochette)/ }).textContent}`,
     );
+  });
+  it("opens on making the covers lighter from a track's menu and an artist's page (KAN-58)", async () => {
+    app();
+    const page = await renderApp();
+    const grid = await page.screen.findByRole("grid", { name: "Toute la musique" });
+    await page.waitFor(() => {
+      expect(page.within(grid).getAllByRole("row").length).toBeGreaterThan(3);
+    });
+    const rows = page.within(grid).getAllByRole("row").slice(1);
+    await page.user.click(rows[0]);
+    await page.user.keyboard("{Shift>}");
+    await page.user.click(rows[2]);
+    await page.user.keyboard("{/Shift}");
+    await page.user.pointer({ keys: "[MouseRight]", target: rows[2] });
+    await page.user.click(page.screen.getByRole("menuitem", { name: "Alléger les pochettes…" }));
+    expect(
+      (await page.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
+    ).toBe("Alléger les pochettes · 3 morceaux");
+    await page.user.keyboard("{Escape}");
+    // One track: its title.
+    await page.user.click(rows[3]);
+    await page.user.pointer({ keys: "[MouseRight]", target: rows[3] });
+    await page.user.click(page.screen.getByRole("menuitem", { name: "Alléger les pochettes…" }));
+    const title = rows[3].querySelector("[role=gridcell]")?.firstChild?.textContent ?? "";
+    expect(
+      (await page.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
+    ).toBe(`Alléger les pochettes · ${title}`);
+    await page.user.keyboard("{Escape}");
+
+    await page.user.click(page.screen.getByRole("tab", { name: "Artistes" }));
+    const artists = await page.screen.findByRole("listbox", { name: /^Artistes/ });
+    await page.user.click((await page.within(artists).findAllByRole("option"))[0]);
+    await page.screen.findByRole("button", { name: "‹ Artistes" });
+    const name = document.getElementById("artist-heading")?.textContent;
+    await page.user.click(page.screen.getByRole("button", { name: "Alléger les pochettes…" }));
+    expect(
+      (await page.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
+    ).toBe(`Alléger les pochettes · ${name}`);
   });
 });
 

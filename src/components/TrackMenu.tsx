@@ -362,6 +362,21 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               Pochette…
             </button>
           )}
+          {covers && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                covers.lighten(
+                  tracks,
+                  tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
+                );
+                onClose();
+              }}
+            >
+              Alléger les pochettes…
+            </button>
+          )}
           {lyrics && (
             <button
               type="button"

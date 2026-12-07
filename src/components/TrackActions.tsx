@@ -125,6 +125,7 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
         <CoverWindow
           tracks={covers.target.tracks}
           title={covers.target.title}
+          view={covers.target.view}
           onWritten={actions.reread}
           onClose={covers.close}
         />
