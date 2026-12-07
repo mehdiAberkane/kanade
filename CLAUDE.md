@@ -463,6 +463,27 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
   - Boutons de la vignette de la barre des tâches : KAN-70 (Tauri ne les fait pas).
   - Mini-lecteur : KAN-78, plus bas.
+- Ce qui joue, marqué (KAN-96, `audio/origin.rs`, `src/lib/playing.ts`, `PlayingMark.tsx`,
+  `PlayingFrom.tsx`) : le morceau du lecteur intégré et la liste d'où vient sa file.
+  - Origine de la file (`Origin`) : une bibliothèque (ou toute la musique), les favoris,
+    une liste, un dossier de listes, une liste automatique, un album (titre et artiste),
+    un artiste. Envoyée par `audio_add` (`origin`) avec « Lire » (`mode: play`) ;
+    gardée avec la file (`Memory`, `PlayerState`) ; « Lire ensuite » et « Ajouter à la file
+    d'attente » la gardent ; les fichiers de l'Explorateur (`Engine::play`) et « Vider »
+    l'effacent. Un nom d'album ou d'artiste est coupé comme un tag (1 024 caractères).
+  - Chaque page dit la liste qu'elle montre (`OriginContext`, par `TrackContexts`,
+    `AlbumPage`, `ArtistPage`) ; `usePlayback` l'ajoute à `play` et `playFrom`.
+  - `App` suit le lecteur une seule fois (`useFollowPlaying`, `PlayingContext`) : un
+    nouvel état seulement quand le morceau, la lecture ou l'origine changent.
+  - Marques : le haut-parleur (`PlayingMark`, « En lecture » ou « En pause » pour un
+    lecteur d'écran) sur la ligne du morceau, partout où il est listé (titre en couleur
+    d'accent, sauf ligne choisie), sur la pochette d'une liste illustrée, dans les
+    pistes d'un album ; et sur l'entrée de la liste d'où vient la file (médiathèque,
+    colonnes de la disposition classique, bouton « Favoris »). Dans le DOM après le
+    titre (les tests lisent le premier enfant de la cellule), dessiné avant (`order`).
+  - « Depuis la liste « Rock » » dans la colonne « En cours » et la file d'attente :
+    un clic y mène ; un album ou un artiste est seulement dit ; une liste supprimée
+    depuis, rien.
 - Ondes du son (KAN-79, `audio/scope.rs`, `src/lib/scope.ts`, `Waves.tsx`) : des lignes
   lumineuses cyan → violet → rose derrière la barre du lecteur, tirées du son que le
   lecteur intégré joue vraiment.
