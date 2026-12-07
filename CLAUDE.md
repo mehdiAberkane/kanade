@@ -315,6 +315,28 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     note seulement s'il existe (colonne `lrc`, KAN-37) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
     pour un fichier pas encore relu (`isLossless`).
+- WMA (KAN-100, `library/asf.rs`) : lofty ne lit pas l'ASF, Kanade lit l'en-tête
+  lui-même, en lecture seule (l'écriture des tags reste refusée, KAN-7).
+  - Reconnu par son contenu (le GUID de l'en-tête), dans `track::parse` : un WMA nommé
+    `.mp3` se lit, un MP3 nommé `.wma` aussi, tous deux marqués `extension_mismatch`.
+  - Durée (durée de lecture moins le preroll ; celle de VLC n'a pas le preroll, prise
+    telle quelle quand elle est plus courte), débit du flux audio, fréquence, canaux,
+    codec (« WMA Pro », « WMA Lossless », sans perte pour ce dernier seulement).
+  - Tags : Content Description (`Title`, `Author`, `Description`), Extended Content
+    Description et, dans le Header Extension, Metadata et Metadata Library (où le
+    Lecteur Windows Media met une pochette de plus de 64 Ko). Noms des champs dans
+    `asf::fill` (`WM/AlbumTitle`, `WM/TrackNumber`, `WM/PartOfSet`…), comparés sans la
+    casse. Bloc de tags : « ASF ». Note : `WM/SharedUserRating` (`docs/notes.md`).
+  - `read_cover`, `read_pictures` et `read_lyrics` (`WM/Lyrics`) lisent aussi l'ASF.
+  - Bornes : chaque taille vérifiée dans l'objet qui la tient, rien d'alloué avant
+    d'être lu, une valeur de plus de `ALLOCATION_LIMIT` sautée (une pochette sautée
+    compte quand même), 64 Mo et 4 096 champs gardés au plus. Un objet qui dépasse
+    l'en-tête : fichier abîmé ; un champ qui dépasse son objet : la fin de l'objet est
+    laissée. Paniques rattrapées comme celles de lofty. Fuzzing en mémoire
+    (`fuzzed_headers_are_errors_never_panics`, aussi chaque semaine dans `fuzz.yml`)
+    et dans celui des fichiers.
+  - Les tests écrivent leurs propres objets ASF (`asf/tests.rs`, `tagged_wma`) sur
+    `tests/fixtures/tone.wma` (VLC, WMA 2 mono).
 - Albums (`src/lib/albums.ts`, onglet « Albums » de la page Musique) : regroupés dans
   l'interface, à partir des mêmes lignes que la liste. Règles :
   - un album = titre + artiste de l'album, sans casse ni accents ;

@@ -23,6 +23,7 @@ Une note va de 1 à 5 étoiles ; aucune note vaut 0 dans l'index.
 | Vorbis | `FMPS_RATING` | 0.0 à 1.0 | Strawberry, Clementine, Amarok, Quod Libet |
 | MP4 (M4A) | atome `rate` | sur 100 | MusicBee, MediaMonkey |
 | APE (APE, WavPack, Musepack, parfois MP3) | `Rating` | 1 à 5 ou sur 100 | MusicBee, MediaMonkey, foobar2000 |
+| ASF (WMA) | `WM/SharedUserRating` | 1, 25, 50, 75, 99 | Windows (Lecteur Windows Media, Explorateur) |
 
 ID3v1, RIFF INFO et les chunks texte de l'AIFF n'ont pas de note.
 
@@ -34,7 +35,9 @@ ID3v1, RIFF INFO et les chunks texte de l'AIFF n'ont pas de note.
   `TXXX` `FMPS_Rating`, puis `TXXX` `RATING` ;
 - Vorbis : `RATING`, puis `RATING:adresse`, puis `FMPS_RATING` ;
 - MP4 : l'atome `rate`, en texte ou en entier ;
-- APE : l'élément `Rating`.
+- APE : l'élément `Rating` ;
+- ASF : `WM/SharedUserRating`, en nombre ou en texte (KAN-100). Kanade la lit
+  seulement : il n'écrit pas les tags d'un WMA.
 
 **Entre les blocs**, le bloc principal d'abord : MP3 (ID3v2 puis APE), FLAC (Vorbis puis
 ID3v2), APE et Musepack (APE puis ID3v2), WavPack (APE), WAV, AIFF et AAC (ID3v2), Ogg,
@@ -53,6 +56,9 @@ Opus et Speex (Vorbis), MP4 (`ilst`).
     étoiles (`4.5`) ; jusqu'à 100, sur 100 ;
   - 0, un nombre négatif, au-delà ou ce qui n'est pas un nombre : pas de note.
 - FMPS : une fraction de 0.0 à 1.0, multipliée par 5.
+- `WM/SharedUserRating`, de 0 à 99 : 0 n'est pas une note. Ensuite, autour des valeurs
+  du Lecteur Windows Media : 1–12 → 1 étoile, 13–37 → 2, 38–62 → 3, 63–86 → 4,
+  87–100 → 5 ; au-delà, pas de note.
 - Une demi-étoile s'arrondit au-dessus (4,5 → 5 ; 50 sur 100 → 3), une étoile au moins.
 
 ## La reprendre au scan

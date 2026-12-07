@@ -892,7 +892,7 @@ mod tests {
         fs::create_dir(&sub).unwrap();
         fs::copy(fixture("tone.flac"), sub.join("raw.flac")).unwrap();
         fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
-        fs::write(dir.path().join("old.wma"), b"wma").unwrap();
+        fs::copy(fixture("tone.wma"), dir.path().join("old.wma")).unwrap();
         fs::write(dir.path().join("cover.jpg"), b"jpeg").unwrap();
         dir
     }

@@ -80,9 +80,10 @@ pub struct TrackRow(
     pub Option<u32>,
     /// Bits per sample, for the formats that keep them (not MP3 nor AAC).
     pub Option<u8>,
-    /// The codec inside an MP4 (AAC, ALAC); null for the other formats.
+    /// The codec inside an MP4 (AAC, ALAC) or a WMA (WMA Pro, WMA
+    /// Lossless); null for the other formats.
     pub Option<String>,
-    /// Kept without loss; null when unknown (WMA, a file not read yet).
+    /// Kept without loss; null when unknown (a file not read yet).
     pub Option<bool>,
     /// The track's ReplayGain, in hundredths of a dB (-620 for -6.20 dB);
     /// null when its tags hold none (KAN-35).
