@@ -23,6 +23,7 @@ import { useMediaQuery } from "../lib/useMediaQuery";
 import { usePlaylists } from "../lib/usePlaylists";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
+import { PlayingFrom } from "./PlayingFrom";
 import { Waves } from "./Waves";
 
 /**
@@ -395,6 +396,7 @@ function QueuePanel({
           Fermer
         </button>
       </div>
+      <PlayingFrom origin={state.origin} onGo={onClose} />
       {saving && playlists && (
         <NameForm
           label="Nom de la nouvelle liste"

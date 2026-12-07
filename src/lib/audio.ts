@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { count, errorText } from "./libraries";
+import type { AutoKind } from "./rules";
 import { formatGain } from "./tracks";
 import { useTauriEvents } from "./useLibraries";
 
@@ -56,6 +57,21 @@ export type Notice =
   | { kind: "no_output"; message: string }
   | { kind: "output_gone" };
 
+/**
+ * Where the queue was played from (audio/origin.rs, KAN-96): what the
+ * window marks as playing. A playlist, a folder and an automatic playlist
+ * are named as the Listes page chooses them (`ChosenList`).
+ */
+export type PlayOrigin =
+  /** The music's page: a library, or all of them (null). */
+  | { kind: "library"; id: number | null }
+  | { kind: "favorites" }
+  | { kind: "playlist"; id: number }
+  | { kind: "folder"; id: number }
+  | { kind: "auto"; id: AutoKind }
+  | { kind: "album"; title: string; artist: string | null }
+  | { kind: "artist"; name: string };
+
 export interface PlayerState {
   current: Playable | null;
   playing: boolean;
@@ -76,6 +92,8 @@ export interface PlayerState {
   gain: AppliedGain | null;
   /** « Arrêt après ce morceau » (KAN-75): the next one waits at its start. */
   stopAfter: boolean;
+  /** Where the queue was played from: none for files opened from the Explorer. */
+  origin: PlayOrigin | null;
 }
 
 /** Which ReplayGain a track gets (audio/gain.rs: Mode). */

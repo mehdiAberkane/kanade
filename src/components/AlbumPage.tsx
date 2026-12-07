@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from "../lib/albums";
+import type { PlayOrigin } from "../lib/audio";
 import { errorText } from "../lib/libraries";
+import { OriginContext } from "../lib/player";
+import { usePlaying } from "../lib/playing";
 import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
@@ -9,6 +12,7 @@ import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
 import { PlayAll } from "./PlayAll";
+import { PlayingMark } from "./PlayingMark";
 import { AddToPlaylist } from "./PlaylistChooser";
 
 const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
@@ -43,6 +47,12 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   const missing = missingTracks(album);
   const discs = [...new Set(album.tracks.map((t) => t.disc))];
   const title = album.title || NO_ALBUM;
+  const playing = usePlaying();
+  // What is played from here comes from the album (KAN-96).
+  const origin = useMemo<PlayOrigin>(
+    () => ({ kind: "album", title, artist: album.artist }),
+    [title, album.artist],
+  );
   // Each track's artist, unless the album's says it all.
   const showArtists =
     album.artist === VARIOUS_ARTISTS ||
@@ -79,140 +89,147 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   ].filter(Boolean);
 
   return (
-    <article className="album-page" aria-labelledby="album-heading">
-      <button ref={back} type="button" className="btn album-back" onClick={onBack}>
-        ‹ {backLabel}
-      </button>
-      <header className="album-header">
-        <Cover album={album} size={220} large />
-        <div>
-          <p className="page-kind">Album</p>
-          <h2 id="album-heading">{title}</h2>
-          <p className="album-page-artist">{album.artist}</p>
-          <p>{albumLine(album)}</p>
-          <p className="hint">{facts.join(" · ")}</p>
-          {album.yearsVary && (
-            <p className="hint">L'année n'est pas la même sur toutes les pistes.</p>
-          )}
-          <p className="hint album-folders">
-            {album.folders.length > 1 ? "Dossiers" : "Dossier"} : {album.folders.join(" ; ")}
-          </p>
-          <div className="settings-row">
-            <PlayAll ids={album.tracks.map((t) => t.track.id)} />
-            <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
-            {covers && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  covers.open(
-                    album.tracks.map((t) => t.track),
-                    title,
-                  );
-                }}
-              >
-                Pochette…
+    <OriginContext.Provider value={origin}>
+      <article className="album-page" aria-labelledby="album-heading">
+        <button ref={back} type="button" className="btn album-back" onClick={onBack}>
+          ‹ {backLabel}
+        </button>
+        <header className="album-header">
+          <Cover album={album} size={220} large />
+          <div>
+            <p className="page-kind">Album</p>
+            <h2 id="album-heading">{title}</h2>
+            <p className="album-page-artist">{album.artist}</p>
+            <p>{albumLine(album)}</p>
+            <p className="hint">{facts.join(" · ")}</p>
+            {album.yearsVary && (
+              <p className="hint">L'année n'est pas la même sur toutes les pistes.</p>
+            )}
+            <p className="hint album-folders">
+              {album.folders.length > 1 ? "Dossiers" : "Dossier"} : {album.folders.join(" ; ")}
+            </p>
+            <div className="settings-row">
+              <PlayAll ids={album.tracks.map((t) => t.track.id)} />
+              <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
+              {covers && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    covers.open(
+                      album.tracks.map((t) => t.track),
+                      title,
+                    );
+                  }}
+                >
+                  Pochette…
+                </button>
+              )}
+              {sending && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    sending.open({
+                      tracks: album.tracks.map((t) => t.track),
+                      playlists: [],
+                      title,
+                    });
+                  }}
+                >
+                  Envoyer vers un dossier…
+                </button>
+              )}
+              {analysing && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    analysing.open({ tracks: album.tracks.map((t) => t.track), title });
+                  }}
+                >
+                  Analyser le volume…
+                </button>
+              )}
+              {tagging && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    // In the album's order: its tools number them so (KAN-53).
+                    tagging.edit(album.tracks.map((t) => t.track));
+                  }}
+                >
+                  Modifier les tags…
+                </button>
+              )}
+              {tagging && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    tagging.lookup(album.tracks.map((t) => t.track));
+                  }}
+                >
+                  Chercher les tags en ligne…
+                </button>
+              )}
+              {tagging && album.tracks.some((t) => t.track.rating > 0) && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    tagging.rate(album.tracks.map((t) => t.track));
+                  }}
+                >
+                  Écrire les notes dans les fichiers…
+                </button>
+              )}
+              <button type="button" className="btn" onClick={() => void reveal()}>
+                Afficher dans l'Explorateur
               </button>
-            )}
-            {sending && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  sending.open({
-                    tracks: album.tracks.map((t) => t.track),
-                    playlists: [],
-                    title,
-                  });
-                }}
-              >
-                Envoyer vers un dossier…
-              </button>
-            )}
-            {analysing && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  analysing.open({ tracks: album.tracks.map((t) => t.track), title });
-                }}
-              >
-                Analyser le volume…
-              </button>
-            )}
-            {tagging && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  // In the album's order: its tools number them so (KAN-53).
-                  tagging.edit(album.tracks.map((t) => t.track));
-                }}
-              >
-                Modifier les tags…
-              </button>
-            )}
-            {tagging && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  tagging.lookup(album.tracks.map((t) => t.track));
-                }}
-              >
-                Chercher les tags en ligne…
-              </button>
-            )}
-            {tagging && album.tracks.some((t) => t.track.rating > 0) && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  tagging.rate(album.tracks.map((t) => t.track));
-                }}
-              >
-                Écrire les notes dans les fichiers…
-              </button>
-            )}
-            <button type="button" className="btn" onClick={() => void reveal()}>
-              Afficher dans l'Explorateur
-            </button>
-            {status && (
-              <span className="status status-error" role="alert">
-                {status}
-              </span>
-            )}
+              {status && (
+                <span className="status status-error" role="alert">
+                  {status}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
-      </header>
-      {discs.map((disc) => {
-        const gaps = missing.get(disc);
-        return (
-          <section key={disc} className="album-disc" aria-label={`Disque ${disc}`}>
-            {discs.length > 1 && <h3>Disque {disc}</h3>}
-            {gaps && <p className="notice">{missingText(gaps)}</p>}
-            <ol className="album-tracks">
-              {album.tracks
-                .filter((t) => t.disc === disc)
-                .map(({ track }) => {
-                  const flag = FLAGS[track.status];
-                  const dim = flag !== null || offline.has(track.libraryId);
-                  return (
-                    <li key={track.id} className={dim ? "dim" : undefined}>
-                      <span className="num">{track.track ?? ""}</span>
-                      <span className="album-track-title">
-                        {track.title}
-                        {flag && <span className="track-flag">{flag}</span>}
-                      </span>
-                      {showArtists && <span className="hint">{track.artist ?? ""}</span>}
-                      <span className="num">{formatDuration(track.durationMs)}</span>
-                    </li>
-                  );
-                })}
-            </ol>
-          </section>
-        );
-      })}
-    </article>
+        </header>
+        {discs.map((disc) => {
+          const gaps = missing.get(disc);
+          return (
+            <section key={disc} className="album-disc" aria-label={`Disque ${disc}`}>
+              {discs.length > 1 && <h3>Disque {disc}</h3>}
+              {gaps && <p className="notice">{missingText(gaps)}</p>}
+              <ol className="album-tracks">
+                {album.tracks
+                  .filter((t) => t.disc === disc)
+                  .map(({ track }) => {
+                    const flag = FLAGS[track.status];
+                    const dim = flag !== null || offline.has(track.libraryId);
+                    // The track the player has, marked (KAN-96).
+                    const now = track.id === playing.id;
+                    const classes = [dim ? "dim" : "", now ? "current-track" : ""].join(" ").trim();
+                    return (
+                      <li key={track.id} className={classes || undefined}>
+                        <span className="num">{track.track ?? ""}</span>
+                        <span className="album-track-title">
+                          {track.title}
+                          {flag && <span className="track-flag">{flag}</span>}
+                          {/* Drawn before the title (App.css), said after it. */}
+                          {now && <PlayingMark playing={playing.playing} />}
+                        </span>
+                        {showArtists && <span className="hint">{track.artist ?? ""}</span>}
+                        <span className="num">{formatDuration(track.durationMs)}</span>
+                      </li>
+                    );
+                  })}
+              </ol>
+            </section>
+          );
+        })}
+      </article>
+    </OriginContext.Provider>
   );
 }

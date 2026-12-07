@@ -169,6 +169,7 @@ describe("Mini player (KAN-78)", () => {
       leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
       gain: null,
       stopAfter: false,
+      origin: null,
     });
     const { calls } = backend({ audio_state: () => state(-1, "") });
     const mini = await renderMini();

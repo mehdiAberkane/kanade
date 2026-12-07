@@ -1,6 +1,7 @@
-// The médiathèque's right column (KAN-66): the track playing, large, its
-// lyrics and what comes next. Hidden by its « × » or the player's button;
-// the lyrics panel opens there rather than over the page.
+// The médiathèque's right column (KAN-66): the track playing, large, the
+// list it is played from (KAN-96), its lyrics and what comes next. Hidden
+// by its « × » or the player's button; the lyrics panel opens there rather
+// than over the page.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useAudio, type Playable } from "../lib/audio";
@@ -8,6 +9,7 @@ import { useCover } from "../lib/covers";
 import { useLyrics } from "../lib/useLyrics";
 import { Icon } from "./Icon";
 import { LyricsPanel } from "./LyricsPanel";
+import { PlayingFrom } from "./PlayingFrom";
 
 /** The tracks shown after the one playing. */
 const NEXT = 3;
@@ -22,6 +24,7 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
   const { state } = useAudio();
   const lyrics = useLyrics();
   const current = state?.current ?? null;
+  const origin = state?.origin ?? null;
   const at = state?.at ?? null;
   const version = state?.queueVersion ?? 0;
   // Repeated, the queue's start follows its end.
@@ -73,6 +76,7 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
             {current.artist && <p className="now-column-artist">{current.artist}</p>}
             {current.album && <p className="hint">{current.album}</p>}
           </div>
+          <PlayingFrom origin={origin} />
         </>
       )}
       {lyrics?.target ? (

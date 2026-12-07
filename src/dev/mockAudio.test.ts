@@ -163,6 +163,21 @@ describe("the fake built-in player", () => {
     expect(state()).toMatchObject({ at: 2, playing: false, positionMs: 0 });
   });
 
+  it("keeps where its queue was played from, as the Rust side does (KAN-96)", async () => {
+    const { player, control, state } = await setup([row(1), row(2)]);
+    const list = { kind: "playlist", id: 4 };
+    player.handle("audio_add", { ids: [1], start: 0, mode: "play", origin: list });
+    expect(state().origin).toEqual(list);
+    // Added to it: still that list's queue.
+    player.handle("audio_add", { ids: [2], mode: "last", origin: { kind: "favorites" } });
+    expect(state().origin).toEqual(list);
+    // Played from no list (a file of the Explorer), then emptied.
+    player.handle("audio_add", { ids: [2], start: 0, mode: "play" });
+    expect(state().origin).toBeNull();
+    player.handle("audio_add", { ids: [1], start: 0, mode: "play", origin: list });
+    expect(control({ action: "clear" }).origin).toBeNull();
+  });
+
   it("answers each button", async () => {
     const rows = [row(1, { durationMs: 600_000 }), row(2), row(3), row(4, { status: 2 })];
     const { player, control } = await setup(rows);

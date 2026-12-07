@@ -390,6 +390,9 @@ export function errorText(error: unknown): string {
 const numbers = new Intl.NumberFormat("fr-FR");
 
 /** "12 480", with the French thousands separator. */
+/** The music's page with no library chosen, and its line in the columns. */
+export const ALL_MUSIC = "Toute la musique";
+
 export function formatNumber(n: number): string {
   return numbers.format(n);
 }

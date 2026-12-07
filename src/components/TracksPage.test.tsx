@@ -909,13 +909,15 @@ describe("« Lire » of the page (KAN-77)", () => {
     await grid(app);
     expect(titles(app)).toEqual(["Bravo", "Alpha", "Delta", "Echo", "Foxtrot", "Golf"]);
     await app.user.click(app.screen.getByRole("button", { name: "Lire « Toute la musique »" }));
-    // Neither the offline library's, nor a file gone, nor an unreadable one.
+    // Neither the offline library's, nor a file gone, nor an unreadable one;
+    // said to come from all the music (KAN-96).
     expect(sent(calls, "audio_add")).toEqual([
       {
         ids: ["Bravo", "Alpha", "Golf"].map((t) => idOf(tracks, t)),
         start: 0,
         mode: "play",
         allowOnline: false,
+        origin: { kind: "library", id: null },
       },
     ]);
 

@@ -16,9 +16,11 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { ColumnsMenu } from "./ColumnsMenu";
+import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { usePlayback } from "../lib/player";
+import { usePlaying } from "../lib/playing";
 import { dropBefore, stepBefore } from "../lib/playlists";
 import { useCover } from "../lib/covers";
 import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
@@ -163,6 +165,8 @@ export function TrackTable({
   const rowHeight = useRowHeight(covered ? "covered" : libraryLayout ? "airy" : "track");
   const mark = useMarks();
   const playback = usePlayback();
+  /** The track the player has, marked wherever it is listed (KAN-96). */
+  const playing = usePlaying();
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
@@ -572,6 +576,8 @@ export function TrackTable({
             const isSelected = selection.ids.has(track.id);
             const flag = FLAGS[track.status];
             const classes = ["track-row"];
+            const now = track.id === playing.id;
+            if (now) classes.push("current-track");
             if (isSelected) classes.push("selected");
             if (index === focusIndex) classes.push("focused");
             if (flag !== null || offline.has(track.libraryId)) classes.push("dim");
@@ -602,6 +608,8 @@ export function TrackTable({
                       c.text(track, context)
                     )}
                     {c.id === "title" && flag && <span className="track-flag">{flag}</span>}
+                    {/* Drawn before the title (App.css), said after it. */}
+                    {c.id === "title" && now && <PlayingMark playing={playing.playing} />}
                     {c.id === "title" && covered && <RowCover track={track} />}
                   </div>
                 ))}

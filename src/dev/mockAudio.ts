@@ -3,7 +3,8 @@
 // plays, its state and position sent as the Rust side sends them. The
 // tracks of library 2 (OneDrive) are kept online only. Its listens (KAN-48)
 // go on the fake rows, told as `track-heard`. In the preview, its sound's
-// bands (KAN-79) are made up as it plays, while the window looks.
+// bands (KAN-79) are made up as it plays, while the window looks. It keeps
+// where its queue was played from (KAN-96), as the Rust side does.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import {
@@ -18,6 +19,7 @@ import {
   type ListenCounts,
   type Playable,
   type PlayerState,
+  type PlayOrigin,
   type Repeat,
 } from "../lib/audio";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
@@ -121,6 +123,8 @@ export function createMockAudio(
   let counted = false;
   /** « Arrêt après ce morceau » (KAN-75). */
   let stopAfter = false;
+  /** Where the queue was played from (KAN-96). */
+  let origin: PlayOrigin | null = null;
   /** The clock of the bands while the window looks (KAN-79), and the flat frame told. */
   let waves: ReturnType<typeof setInterval> | null = null;
   let flatTold = false;
@@ -144,6 +148,7 @@ export function createMockAudio(
       // As on the Rust side: known once the track is loaded, as it plays.
       gain: row && playing ? mockGain(leveling, row, around) : null,
       stopAfter,
+      origin,
     };
   }
 
@@ -239,7 +244,13 @@ export function createMockAudio(
     fresh();
   }
 
-  function add(args: { ids?: number[]; start?: number; mode?: AddMode; allowOnline?: boolean }) {
+  function add(args: {
+    ids?: number[];
+    start?: number;
+    mode?: AddMode;
+    allowOnline?: boolean;
+    origin?: PlayOrigin | null;
+  }) {
     const rows = (args.ids ?? []).map(rowById).filter((row) => row !== undefined);
     const outcome: AudioOutcome = { online: 0, leftOut: 0, windows: null };
     // As on the Rust side: only the track that starts is asked about.
@@ -254,6 +265,7 @@ export function createMockAudio(
       queue.splice(at + 1, 0, ...ids);
     } else if (args.mode === "play") {
       queue = ids;
+      origin = args.origin ?? null;
       at = ids.length > 0 ? Math.min(args.start ?? 0, ids.length - 1) : null;
       fresh();
       run(true);
@@ -336,6 +348,7 @@ export function createMockAudio(
       }
       case "clear":
         queue = [];
+        origin = null;
         at = null;
         fresh();
         run(false);
