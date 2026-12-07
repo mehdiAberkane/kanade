@@ -6,7 +6,7 @@ use lofty::config::WriteOptions;
 use lofty::prelude::*;
 
 use super::*;
-use crate::library::track::tests::{FIXTURES, tagged_copy};
+use crate::library::track::tests::{FIXTURES, fixture, tagged_copy};
 
 const SYNCED: &str = "[ti:So What]\n[00:12.00]So what\n[00:15.50]So what, so what\n";
 
@@ -136,8 +136,8 @@ fn a_track_without_lyrics_has_none_anywhere() {
     fs::remove_dir(dir.path().join("song.lrc")).unwrap();
     fs::write(dir.path().join("song.lrc"), " \r\n\t\n").unwrap();
     assert_eq!(read(&song).lrc, Found::None);
-    // A WMA file is not read by lofty; a file gone has no tags to read.
-    fs::write(dir.path().join("old.wma"), b"wma").unwrap();
+    // A WMA without lyrics; a file gone has no tags to read.
+    fs::copy(fixture("tone.wma"), dir.path().join("old.wma")).unwrap();
     assert_eq!(read(&dir.path().join("old.wma")).tags, Found::None);
     assert_eq!(read(&dir.path().join("gone.mp3")).tags, Found::None);
 }

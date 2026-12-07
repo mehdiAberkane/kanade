@@ -5,6 +5,7 @@
 //! lofty is caught, each tag item is capped in memory, and an error says
 //! whether trying again later may help (`ReadErrorKind`).
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt;
 use std::fs;
@@ -28,17 +29,14 @@ use super::rating::Rated;
 /// What a reading of a file gives (KAN-26): a file indexed by a Kanade
 /// that read less is read again at the next scan, its print kept (the
 /// sound did not change). Reading more of the files = raising it: 2 reads
-/// the ratings (KAN-49).
-pub const READ_VERSION: i64 = 2;
+/// the ratings (KAN-49), 3 the WMA files (KAN-100).
+pub const READ_VERSION: i64 = 3;
 
 /// Extensions of the audio files Kanade lists, in lower case.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "m4a", "m4b", "mp4", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff", "wv",
     "ape", "mpc", "spx", "wma",
 ];
-
-/// Extensions listed without their tags: lofty cannot read them (WMA).
-const UNTAGGED_EXTENSIONS: &[&str] = &["wma"];
 
 /// The most memory lofty may take for one tag item (a cover, a text): a
 /// file announcing more is read without its covers.
@@ -72,8 +70,9 @@ pub struct Track {
     pub composer: Option<String>,
     pub sample_rate: Option<u32>,
     pub bit_depth: Option<u8>,
-    /// The codec inside an MP4 (AAC, ALAC), which its format alone does
-    /// not tell; None for the other formats.
+    /// The codec inside an MP4 (AAC, ALAC) or a WMA (WMA Pro, WMA
+    /// Lossless), which its format alone does not tell; None for the
+    /// other formats.
     pub codec: Option<String>,
     /// Whether the sound is kept without loss (FLAC, ALAC, WAV…); None
     /// when unknown (a file not read).
@@ -175,7 +174,7 @@ fn is_false(value: &bool) -> bool {
 
 impl Track {
     /// A track known only by its file: no tags, the format from the
-    /// extension (WMA files, and files that could not be read).
+    /// extension (files that could not be read).
     pub fn bare(path: String, stamp: FileStamp) -> Self {
         let format = extension(Path::new(&path))
             .unwrap_or_default()
@@ -317,9 +316,6 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
         .ok_or_else(|| ReadError::content(format!("path is not valid UTF-8: {}", path.display())))?
         .to_owned();
     let mut track = Track::bare(path_str, stamp);
-    if UNTAGGED_EXTENSIONS.contains(&track.format.to_ascii_lowercase().as_str()) {
-        return Ok(track);
-    }
     if stamp.size > MAX_FILE_SIZE {
         return Err(ReadError::content(format!(
             "file too large to be audio ({} bytes)",
@@ -336,6 +332,15 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
             parse(path, false).map_err(|f| f.error)?
         }
         other => other.map_err(|f| f.error)?,
+    };
+    let parsed = match parsed {
+        Opened::Lofty(parsed) => parsed,
+        Opened::Wma(asf, created_ms) => {
+            super::asf::fill(&mut track, &asf);
+            track.details.extension_mismatch = extension(path).as_deref() != Some(WMA);
+            track.details.created_ms = created_ms;
+            return Ok(track);
+        }
     };
     let tagged = &parsed.file;
     let file_type = tagged.file_type();
@@ -366,11 +371,7 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
         .map(|t| tag_type_name(t.tag_type(), parsed.id3v2_version))
         .collect();
     details.tags_disagree = tags_disagree(tagged.tags());
-    // The image crate reads the cover's header: a panic there is a cover
-    // without its size, not a file that does not read.
-    details.cover = catch_unwind(AssertUnwindSafe(|| cover_info(tagged)))
-        .ok()
-        .flatten();
+    details.cover = cover_info(tagged);
     details.extension_mismatch = extension_mismatch(path, file_type);
     details.created_ms = parsed.created_ms;
     details.rating = parsed.stars;
@@ -380,15 +381,14 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
 /// The lyrics in the file's tags (KAN-37), from the block the other fields
 /// come from (`details_from_tag`): `Lyrics`, or else `UnsyncLyrics`, which
 /// ID3v2 keeps them in (USLT). The whole text, unlike `clean`: the caller
-/// bounds it. None when the file has none.
+/// bounds it. None when the file has none. A WMA keeps them in
+/// `WM/Lyrics` (KAN-100).
 pub fn read_lyrics(path: &Path) -> Result<Option<String>, ReadError> {
-    if extension(path)
-        .is_some_and(|e| UNTAGGED_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-    {
-        return Ok(None);
-    }
     configure_lofty();
-    let tagged = parse(path, false).map_err(|f| f.error)?.file;
+    let tagged = match parse(path, false).map_err(|f| f.error)? {
+        Opened::Lofty(parsed) => parsed.file,
+        Opened::Wma(asf, _) => return Ok(asf.text("WM/Lyrics").map(Cow::into_owned)),
+    };
     Ok(tagged
         .primary_tag()
         .or_else(|| tagged.first_tag())
@@ -406,7 +406,10 @@ pub fn read_lyrics(path: &Path) -> Result<Option<String>, ReadError> {
 /// `ALLOCATION_LIMIT` (lofty refuses it).
 pub fn read_cover(path: &Path) -> Option<Vec<u8>> {
     configure_lofty();
-    let tagged = parse(path, true).ok()?.file;
+    let tagged = match parse(path, true).ok()? {
+        Opened::Lofty(parsed) => parsed.file,
+        Opened::Wma(asf, _) => return asf.into_cover(),
+    };
     let pictures = || tagged.tags().iter().flat_map(Tag::pictures);
     pictures()
         .find(|p| p.pic_type() == PictureType::CoverFront)
@@ -419,7 +422,10 @@ pub fn read_cover(path: &Path) -> Option<Vec<u8>> {
 /// not read (KAN-33).
 pub fn read_pictures(path: &Path) -> Option<Vec<(lofty::picture::Picture, bool)>> {
     configure_lofty();
-    let tagged = parse(path, true).ok()?.file;
+    let tagged = match parse(path, true).ok()? {
+        Opened::Lofty(parsed) => parsed.file,
+        Opened::Wma(asf, _) => return Some(super::asf::lofty_pictures(asf)),
+    };
     let fronts = super::cover_write::front_covers(&tagged);
     Some(
         tagged
@@ -437,6 +443,17 @@ pub(super) struct ParseFailure {
     pub(super) allocation: bool,
 }
 
+/// A file read by its content: by lofty, or as a WMA (KAN-100), which
+/// lofty does not read.
+enum Opened {
+    Lofty(Parsed),
+    /// Its header, and when the file was created.
+    Wma(super::asf::Asf, Option<i64>),
+}
+
+/// The extension of a WMA file, whose content is ASF.
+const WMA: &str = "wma";
+
 /// One lofty read, and what it tells beyond lofty's generic file.
 pub(super) struct Parsed {
     pub(super) file: TaggedFile,
@@ -449,10 +466,10 @@ pub(super) struct Parsed {
     created_ms: Option<i64>,
 }
 
-/// One lofty read, with its panics caught. The content says the format,
-/// the extension only when the content does not: a FLAC named `.mp3`
-/// reads, and `extension_mismatch` says it.
-fn parse(path: &Path, read_covers: bool) -> Result<Parsed, ParseFailure> {
+/// One read of a file, with its panics caught: by lofty, or as a WMA. The
+/// content says the format, the extension only when the content does not:
+/// a FLAC named `.mp3` reads, and `extension_mismatch` says it.
+fn parse(path: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
     // Opening is where a locked file or a lost share fails: an access
     // problem. Past it, what goes wrong is in the file. The \\?\ form
     // reaches long paths and names such as "NUL.mp3" or "song. ".
@@ -466,12 +483,16 @@ fn parse(path: &Path, read_covers: bool) -> Result<Parsed, ParseFailure> {
         .and_then(|m| m.created())
         .ok()
         .and_then(ms_since_epoch);
-    let mut head = [0_u8; 4];
-    let id3v2_version = match file.read_exact(&mut head) {
-        Ok(()) if head.starts_with(b"ID3") => Some(head[3]),
-        _ => None,
-    };
+    let mut head = Vec::with_capacity(16);
+    (&mut file)
+        .take(16)
+        .read_to_end(&mut head)
+        .map_err(access)?;
     file.rewind().map_err(access)?;
+    if super::asf::is_asf(&head) {
+        return read_wma(file, read_covers).map(|asf| Opened::Wma(asf, created_ms));
+    }
+    let id3v2_version = head.get(3).copied().filter(|_| head.starts_with(b"ID3"));
     let options = ParseOptions::new()
         .parsing_mode(ParsingMode::BestAttempt)
         .read_cover_art(read_covers);
@@ -490,21 +511,44 @@ fn parse(path: &Path, read_covers: bool) -> Result<Parsed, ParseFailure> {
         }
     }));
     match read {
-        Ok(Ok(typed)) => Ok(Parsed {
+        Ok(Ok(typed)) => Ok(Opened::Lofty(Parsed {
             file: typed.file,
             mp4_codec: typed.mp4_codec,
             stars: typed.stars,
             id3v2_version,
             created_ms,
-        }),
+        })),
         Ok(Err(e)) => Err(classify(&e)),
-        Err(payload) => Err(ParseFailure {
-            error: ReadError {
-                kind: ReadErrorKind::Panic,
-                message: format!("lofty panicked: {}", panic_message(payload.as_ref())),
-            },
-            allocation: false,
-        }),
+        Err(payload) => Err(panicked("lofty", payload.as_ref())),
+    }
+}
+
+/// A WMA's header, with its panics caught as lofty's are.
+fn read_wma(file: fs::File, pictures: bool) -> Result<super::asf::Asf, ParseFailure> {
+    use super::asf::Error;
+    let read = catch_unwind(AssertUnwindSafe(|| {
+        super::asf::read(io::BufReader::new(file), pictures)
+    }));
+    let error = match read {
+        Ok(Ok(asf)) => return Ok(asf),
+        Ok(Err(Error::Io(e))) if is_access(e.kind()) => ReadError::access(e.to_string()),
+        Ok(Err(e)) => ReadError::content(e.to_string()),
+        Err(payload) => return Err(panicked("the ASF reader", payload.as_ref())),
+    };
+    Err(ParseFailure {
+        error,
+        allocation: false,
+    })
+}
+
+/// A reader that panicked on the file: damaged content, worth reporting.
+fn panicked(reader: &str, payload: &(dyn std::any::Any + Send)) -> ParseFailure {
+    ParseFailure {
+        error: ReadError {
+            kind: ReadErrorKind::Panic,
+            message: format!("{reader} panicked: {}", panic_message(payload)),
+        },
+        allocation: false,
     }
 }
 
@@ -607,23 +651,13 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 /// Reads lofty's error chain: damaged content, unless the disk or the
 /// network failed while reading (a share that dropped, a drive unplugged).
 pub(super) fn classify(error: &dyn std::error::Error) -> ParseFailure {
-    use io::ErrorKind as Io;
     let mut kind = ReadErrorKind::Content;
     let mut allocation = false;
     let mut message = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {
         if let Some(io_error) = cause.downcast_ref::<io::Error>()
-            && matches!(
-                io_error.kind(),
-                Io::PermissionDenied
-                    | Io::TimedOut
-                    | Io::ConnectionReset
-                    | Io::ConnectionAborted
-                    | Io::NotConnected
-                    | Io::BrokenPipe
-                    | Io::Interrupted
-            )
+            && is_access(io_error.kind())
         {
             kind = ReadErrorKind::Access;
         }
@@ -636,6 +670,21 @@ pub(super) fn classify(error: &dyn std::error::Error) -> ParseFailure {
         error: ReadError { kind, message },
         allocation,
     }
+}
+
+/// An error of the disk or the network while reading, not of the file.
+fn is_access(kind: io::ErrorKind) -> bool {
+    use io::ErrorKind as Io;
+    matches!(
+        kind,
+        Io::PermissionDenied
+            | Io::TimedOut
+            | Io::ConnectionReset
+            | Io::ConnectionAborted
+            | Io::NotConnected
+            | Io::BrokenPipe
+            | Io::Interrupted
+    )
 }
 
 pub(super) fn fill_from_tag(track: &mut Track, tag: &Tag) {
@@ -750,20 +799,32 @@ fn cover_info(file: &TaggedFile) -> Option<CoverInfo> {
         .first()
         .copied()
         .or_else(|| file.tags().iter().flat_map(Tag::pictures).next())?;
-    let data = picture.data();
-    let size = super::covers::reader(data).and_then(|reader| reader.into_dimensions().ok());
-    Some(CoverInfo {
+    Some(cover_of(picture.data()))
+}
+
+/// A cover's size, weight and hash. The image crate reads its header: a
+/// panic there is a cover without its size, not a file that does not read.
+pub(super) fn cover_of(data: &[u8]) -> CoverInfo {
+    let size = catch_unwind(AssertUnwindSafe(|| {
+        super::covers::reader(data).and_then(|reader| reader.into_dimensions().ok())
+    }))
+    .ok()
+    .flatten();
+    CoverInfo {
         width: size.map(|s| s.0),
         height: size.map(|s| s.1),
         bytes: u64::try_from(data.len()).unwrap_or(u64::MAX),
         hash: super::fingerprint::fnv1a(data),
-    })
+    }
 }
 
 /// Whether the file's content is not what its extension says. The Ogg
 /// formats share their extensions: an Opus file named `.ogg` is no
-/// surprise.
+/// surprise. A file named `.wma` that lofty reads is not a WMA.
 fn extension_mismatch(path: &Path, read_as: FileType) -> bool {
+    if extension(path).as_deref() == Some(WMA) {
+        return true;
+    }
     let family = |t: FileType| match t {
         FileType::Opus | FileType::Speex => FileType::Vorbis,
         other => other,
@@ -809,7 +870,7 @@ fn ms_since_epoch(time: SystemTime) -> Option<i64> {
 
 /// Trims a tag value and keeps its first `MAX_TAG_CHARS` characters; an
 /// empty one counts as missing.
-fn clean(value: Option<&str>) -> Option<String> {
+pub(super) fn clean(value: Option<&str>) -> Option<String> {
     value
         .map(str::trim)
         .filter(|v| !v.is_empty())

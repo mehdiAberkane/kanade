@@ -82,9 +82,9 @@ export interface Track {
   sampleRate: number | null;
   /** Bits per sample: none in an MP3 or an AAC. */
   bitDepth: number | null;
-  /** The codec inside an MP4 (AAC, ALAC); null for the other formats. */
+  /** The codec inside an MP4 (AAC, ALAC) or a WMA (WMA Pro, WMA Lossless); null for the other formats. */
   codec: string | null;
-  /** Kept without loss; null when unknown (WMA, a file not read yet). */
+  /** Kept without loss; null when unknown (a file not read yet). */
   lossless: boolean | null;
   /** Its ReplayGain, in hundredths of a dB; null when its tags hold none (KAN-35). */
   trackGain: number | null;
