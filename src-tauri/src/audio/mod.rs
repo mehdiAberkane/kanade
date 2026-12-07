@@ -13,6 +13,7 @@
 //! - `fade`: a pause and a play that fade, instead of a jolt (KAN-76);
 //! - `scope`: the sound's bands, for the waves behind the player's bar
 //!   (KAN-79);
+//! - `origin`: where the queue was played from, for the window (KAN-96);
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
@@ -20,6 +21,7 @@ pub mod engine;
 mod fade;
 pub mod gain;
 pub mod listening;
+pub mod origin;
 pub mod queue;
 pub mod scope;
 
@@ -45,6 +47,7 @@ pub use engine::{
 };
 pub use gain::{Level, Leveling};
 pub use listening::Heard;
+pub use origin::Origin;
 pub use queue::Repeat;
 
 /// How often the engine moves on, and the position is sent while it plays.

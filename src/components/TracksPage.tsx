@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { cardState } from "../lib/libraries";
+import type { PlayOrigin } from "../lib/audio";
+import { ALL_MUSIC, cardState } from "../lib/libraries";
 import { useNavigation } from "../lib/navigation";
 import {
   filterCount,
@@ -17,7 +18,7 @@ import { AlbumsView } from "./AlbumsView";
 import { ArtistsView } from "./ArtistsView";
 import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
-import { ALL_MUSIC, LibraryNav } from "./SideLists";
+import { LibraryNav } from "./SideLists";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
@@ -93,6 +94,8 @@ export function TracksPage() {
     () => shown.filter((t) => t.status === "present" && !offline.has(t.libraryId)).map((t) => t.id),
     [shown, offline],
   );
+  // What is played from here is said to come from the library shown (KAN-96).
+  const origin = useMemo<PlayOrigin>(() => ({ kind: "library", id: libraryId }), [libraryId]);
   const state = library ? cardState(library) : null;
   const label = library?.name ?? (libraryId === null ? ALL_MUSIC : "");
 
@@ -217,7 +220,7 @@ export function TracksPage() {
             now={now}
           />
         )}
-        <TrackContexts actions={actions} mark={mark}>
+        <TrackContexts actions={actions} mark={mark} origin={origin}>
           <div className="view-bar">
             {inLibrary.length > 0 && (
               <PlayAll

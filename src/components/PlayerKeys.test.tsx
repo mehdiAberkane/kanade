@@ -288,6 +288,7 @@ describe("Winamp's keys", () => {
       leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
       gain: null,
       stopAfter: false,
+      origin: null,
     });
     const track = {
       id: 1,

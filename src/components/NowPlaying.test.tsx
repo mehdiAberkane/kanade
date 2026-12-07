@@ -183,6 +183,7 @@ describe("Built-in player", () => {
       leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
       gain: null,
       stopAfter: false,
+      origin: null,
     };
     const { calls } = backend({
       audio_state: () => state,
@@ -259,6 +260,7 @@ describe("Built-in player", () => {
       leveling: { mode: "off", preampDb: 0, fallbackDb: -6 },
       gain: null,
       stopAfter: false,
+      origin: null,
     });
     backend({
       // A file opened from the Explorer (KAN-74) plays as the window reads
@@ -302,6 +304,7 @@ describe("Built-in player", () => {
         leveling: { mode: "off", preampDb: 0, fallbackDb: -6 },
         gain: null,
         stopAfter: false,
+        origin: null,
       }),
       audio_queue: refuse({ code: "database", message: "fermée" }),
     });

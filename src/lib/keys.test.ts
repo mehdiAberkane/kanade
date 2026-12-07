@@ -38,6 +38,7 @@ const playing: PlayerState = {
   leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
   gain: null,
   stopAfter: false,
+  origin: null,
 };
 
 /** A key: a letter by its label, else by its name; `code` its place. */

@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, 
 
 use crate::audio::scope::Scope;
 use crate::audio::{
-    Engine, Leveling, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
+    Engine, Leveling, Origin, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
 };
 use crate::background;
 use crate::handed;
@@ -752,6 +752,7 @@ fn add_to_player(
     (ids, start): (&[TrackId], usize),
     mode: AddMode,
     allow_online: bool,
+    origin: Option<Origin>,
 ) -> Result<AudioOutcome, LibraryError> {
     let service = libraries.get()?;
     let player = audio.get()?;
@@ -796,7 +797,7 @@ fn add_to_player(
     }
     let ids: Vec<TrackId> = read.iter().map(|t| t.id).collect();
     player.with(|engine| match mode {
-        AddMode::Play => engine.play(ids, from),
+        AddMode::Play => engine.play_from(ids, from, origin.map(Origin::bounded)),
         AddMode::Next => engine.enqueue(&ids, true),
         AddMode::Last => engine.enqueue(&ids, false),
     });
@@ -1412,13 +1413,19 @@ pub fn track_open_with(
 /// Tracks to the built-in player (KAN-8): played from the one at `start`
 /// instead of the queue, or added after the track playing, or at its end.
 /// The ones in a format it does not read are left out; when none is read,
-/// Windows' own player plays them.
+/// Windows' own player plays them. Played instead of the queue, `origin` says
+/// which list they come from (KAN-96); tracks added keep the queue's.
 #[tauri::command(async)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri hands each state as an argument"
+)]
 pub fn audio_add(
     ids: Vec<TrackId>,
     start: usize,
     mode: AddMode,
     allow_online: bool,
+    origin: Option<Origin>,
     libraries: State<'_, Libraries>,
     audio: State<'_, Audio>,
     playlists: State<'_, Playlists>,
@@ -1430,6 +1437,7 @@ pub fn audio_add(
         (&ids, start),
         mode,
         allow_online,
+        origin,
     )
 }
 
@@ -3763,6 +3771,11 @@ pub(crate) mod tests {
         let start = ids.iter().position(|id| *id == opus).unwrap();
 
         // From the Opus: left out, the player starts with the track after it.
+        // The album they come from is kept, its name cut as a tag's (KAN-96).
+        let album = Origin::Album {
+            title: "é".repeat(2_000),
+            artist: None,
+        };
         let outcome = add_to_player(
             &libraries,
             &audio,
@@ -3770,6 +3783,7 @@ pub(crate) mod tests {
             (&ids, start),
             AddMode::Play,
             false,
+            Some(album),
         )
         .unwrap();
         assert_eq!(outcome.left_out, 1);
@@ -3778,7 +3792,13 @@ pub(crate) mod tests {
         assert_eq!(state.queue_length, ids.len() - 1);
         assert!(state.playing);
         assert!(!queue(&audio).contains(&opus));
+        let origin_title = |audio: &Audio| match audio.get().unwrap().state().origin {
+            Some(Origin::Album { title, .. }) => title.chars().count(),
+            _ => 0,
+        };
+        assert_eq!(origin_title(&audio), crate::library::track::MAX_TAG_CHARS);
 
+        // Added to the queue: it stays the album's.
         add_to_player(
             &libraries,
             &audio,
@@ -3786,8 +3806,10 @@ pub(crate) mod tests {
             (&ids[..1], 0),
             AddMode::Next,
             false,
+            Some(Origin::Favorites),
         )
         .unwrap();
+        assert_eq!(origin_title(&audio), crate::library::track::MAX_TAG_CHARS);
         add_to_player(
             &libraries,
             &audio,
@@ -3795,6 +3817,7 @@ pub(crate) mod tests {
             (&ids[..1], 0),
             AddMode::Last,
             false,
+            None,
         )
         .unwrap();
         let at = audio.get().unwrap().state().at.unwrap();
@@ -3804,8 +3827,16 @@ pub(crate) mod tests {
         assert_eq!(after.last(), Some(&ids[0]));
 
         // Only an Opus: Windows' own player.
-        let outcome =
-            add_to_player(&libraries, &audio, &env, (&[opus], 0), AddMode::Play, false).unwrap();
+        let outcome = add_to_player(
+            &libraries,
+            &audio,
+            &env,
+            (&[opus], 0),
+            AddMode::Play,
+            false,
+            None,
+        )
+        .unwrap();
         assert!(outcome.windows.unwrap().launched);
         assert_eq!(launcher.started.borrow().len(), 1);
         // Nothing known: nothing done.
@@ -3816,6 +3847,7 @@ pub(crate) mod tests {
             (&[TrackId(9999)], 0),
             AddMode::Play,
             false,
+            None,
         );
         assert_eq!(none, Ok(AudioOutcome::default()));
         assert_eq!(
@@ -3825,7 +3857,8 @@ pub(crate) mod tests {
                 &env,
                 (&ids, 0),
                 AddMode::Play,
-                false
+                false,
+                None
             )
             .unwrap_err(),
             LibraryError::Database {
@@ -3925,11 +3958,21 @@ pub(crate) mod tests {
             (&[*flac], 0),
             AddMode::Play,
             false,
+            None,
         )
         .unwrap();
         assert_eq!(asked.online, 1);
         assert_eq!(audio.get().unwrap().state().queue_length, 0);
-        add_to_player(&libraries, &audio, &env, (&[*flac], 0), AddMode::Play, true).unwrap();
+        add_to_player(
+            &libraries,
+            &audio,
+            &env,
+            (&[*flac], 0),
+            AddMode::Play,
+            true,
+            None,
+        )
+        .unwrap();
         assert_eq!(audio.get().unwrap().read(|e| e.queue().to_vec()), [*flac]);
     }
 

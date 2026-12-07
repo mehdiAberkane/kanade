@@ -476,14 +476,19 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     </>
   );
   // What is shown: a folder, an automatic playlist, or the playlist (the
-  // first when none is chosen).
-  const shown: ChosenList | null = folder
-    ? { kind: "folder", id: folder.id }
-    : auto
-      ? { kind: "auto", id: auto.kind }
-      : playlist
-        ? { kind: "playlist", id: playlist.id }
-        : null;
+  // first when none is chosen). What is played from here comes from it
+  // (KAN-96).
+  const shown = useMemo<ChosenList | null>(
+    () =>
+      folder
+        ? { kind: "folder", id: folder.id }
+        : auto
+          ? { kind: "auto", id: auto.kind }
+          : playlist
+            ? { kind: "playlist", id: playlist.id }
+            : null,
+    [folder, auto, playlist],
+  );
 
   return (
     <div className={`tracks-page playlists-page${libraryLayout ? " tracks-page-wide" : ""}`}>
@@ -548,7 +553,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             }}
           />
         )}
-        <TrackContexts actions={actions} mark={mark}>
+        <TrackContexts actions={actions} mark={mark} origin={shown}>
           {main}
         </TrackContexts>
         <TrackDialogs actions={actions} />

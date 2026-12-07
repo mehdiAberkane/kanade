@@ -4897,3 +4897,57 @@ fieldset.settings-section legend + * {
 .time-field input {
   width: 7rem;
 }
+
+/* --- What the built-in player plays (KAN-96) ---------------------------- */
+
+/* The speaker beside the track it has, and beside the list it plays from. */
+.playing-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  vertical-align: middle;
+}
+
+.playing-mark.paused {
+  opacity: 0.6;
+}
+
+.nav-btn .playing-mark {
+  margin-left: 0.3rem;
+}
+
+/* Before a track's title, though said after it. */
+.track-row [role="gridcell"] > .playing-mark,
+.album-track-title > .playing-mark {
+  order: -1;
+}
+
+/* The track it has: its title in the accent's colour, unless selected. */
+.track-body .track-row.current-track:not(.selected) [role="gridcell"]:has(> .playing-mark),
+.album-tracks li.current-track .album-track-title {
+  color: var(--accent);
+}
+
+/* In a playlist of the médiathèque, over the track's cover. */
+.track-table-covered .track-body .playing-mark {
+  grid-row: 1;
+  grid-column: 1;
+  z-index: 1;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+}
+
+.playing-from {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.queue-panel .playing-from {
+  margin-bottom: 0.5rem;
+}

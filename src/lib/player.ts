@@ -2,9 +2,11 @@
 // player installed on Windows (KAN-45): the Rust side finds the players
 // (player/registry.rs), keeps the one chosen and starts it with the tracks'
 // files, named here by their id only. The lists reach it through
-// PlayerContext, which the music's page gives.
-import { createContext, useContext } from "react";
+// PlayerContext, which the music's page gives, and say which list they
+// show through OriginContext (KAN-96).
+import { createContext, useContext, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { PlayOrigin } from "./audio";
 import { count } from "./libraries";
 
 /** A player as the Rust side lists it. */
@@ -120,10 +122,13 @@ export interface Playback {
   enqueue: boolean;
   /** Kanade's own plays: « Lire ensuite », and a list played from a row. */
   builtin: boolean;
-  /** Plays these tracks, in this order, or adds them to what it plays. */
-  play: (ids: number[], enqueue: boolean) => void;
+  /**
+   * Plays these tracks, in this order, or adds them to what it plays;
+   * `origin`, the list they come from, for Kanade's own (KAN-96).
+   */
+  play: (ids: number[], enqueue: boolean, origin?: PlayOrigin | null) => void;
   /** Kanade's own: these tracks from the one at `start`, instead of its queue. */
-  playFrom: (ids: number[], start: number) => void;
+  playFrom: (ids: number[], start: number, origin?: PlayOrigin | null) => void;
   /** Kanade's own: after the track playing. */
   playNext: (ids: number[]) => void;
   /** With Kanade's own: what Windows opens a file with, and plays these. */
@@ -136,8 +141,30 @@ export interface Playback {
 /** None outside the music's page: the lists then offer no play. */
 export const PlayerContext = createContext<Playback | null>(null);
 
+/**
+ * The list a page shows, said with what is played from it (KAN-96): a
+ * library, a playlist, an album… An album's page inside the music's says
+ * its own.
+ */
+export const OriginContext = createContext<PlayOrigin | null>(null);
+
+/** The player, its plays said to come from the list shown. */
 export function usePlayback(): Playback | null {
-  return useContext(PlayerContext);
+  const playback = useContext(PlayerContext);
+  const origin = useContext(OriginContext);
+  return useMemo(
+    () =>
+      playback && {
+        ...playback,
+        play: (ids, enqueue) => {
+          playback.play(ids, enqueue, origin);
+        },
+        playFrom: (ids, start) => {
+          playback.playFrom(ids, start, origin);
+        },
+      },
+    [playback, origin],
+  );
 }
 
 /** Each player's icon, once asked: a URL to show, or none. */

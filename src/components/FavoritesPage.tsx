@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { PlayOrigin } from "../lib/audio";
 import { cardState, count } from "../lib/libraries";
 import { useNavigation } from "../lib/navigation";
 import {
@@ -18,6 +19,9 @@ import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
+
+/** What is played from here comes from the favourites (KAN-96). */
+const FAVORITES: PlayOrigin = { kind: "favorites" };
 
 /** The tracks listed: the favourites, and those un-hearted since the page opened. */
 interface Kept {
@@ -126,7 +130,7 @@ export function FavoritesPage() {
   );
   return (
     <section className="tracks-main favorites-page" aria-label="Favoris">
-      <TrackContexts actions={actions} mark={mark}>
+      <TrackContexts actions={actions} mark={mark} origin={FAVORITES}>
         <header className="playlist-header">
           {/* In the médiathèque, a large heart and the title larger (KAN-66). */}
           {libraryLayout ? (
