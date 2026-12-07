@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::gain::{Applied, Level, Leveling, Tags};
 use super::listening::{Heard, Listening, TELL_EVERY};
+use super::origin::Origin;
 use super::queue::{Queue, Repeat, Shuffler};
 use crate::library::TrackId;
 
@@ -120,6 +121,8 @@ pub struct Memory {
     pub repeat: Repeat,
     /// The loudness evened out (KAN-63).
     pub leveling: Leveling,
+    /// Where the queue was played from (KAN-96).
+    pub origin: Option<Origin>,
 }
 
 /// Where the player finds the tracks, and keeps what it remembers.
@@ -179,6 +182,9 @@ pub struct PlayerState {
     pub gain: Option<Applied>,
     /// « Arrêt après ce morceau » (KAN-75): the next track waits at its start.
     pub stop_after: bool,
+    /// Where the queue was played from (KAN-96): none for files opened from
+    /// the Explorer, or a queue emptied.
+    pub origin: Option<Origin>,
 }
 
 /// A track in the sink, and the gain it plays with.
@@ -228,6 +234,8 @@ pub struct Engine<O: Output, L: Library> {
     fading_out: u8,
     /// « Arrêt après ce morceau » (KAN-75).
     stop_after: bool,
+    /// Where the queue was played from (KAN-96); tracks added to it keep it.
+    origin: Option<Origin>,
 }
 
 impl<O: Output, L: Library> Engine<O, L> {
@@ -260,6 +268,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             heard: Vec::new(),
             fading_out: 0,
             stop_after: false,
+            origin: memory.origin,
         };
         engine.current = engine
             .queue
@@ -284,6 +293,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             leveling: self.leveling,
             gain: self.loaded.first().map(|loaded| loaded.applied),
             stop_after: self.stop_after,
+            origin: self.origin.clone(),
         }
     }
 
@@ -319,11 +329,20 @@ impl<O: Output, L: Library> Engine<O, L> {
             muted: self.muted,
             repeat: self.repeat,
             leveling: self.leveling,
+            origin: self.origin.clone(),
         }
     }
 
-    /// Plays `ids`, from the one at `start`, instead of the queue.
+    /// Plays `ids`, from the one at `start`, instead of the queue: files
+    /// opened from the Explorer, from no list.
     pub fn play(&mut self, ids: Vec<TrackId>, start: usize) {
+        self.play_from(ids, start, None);
+    }
+
+    /// Plays `ids` of a list, from the one at `start`, instead of the queue;
+    /// `origin` says which list (KAN-96).
+    pub fn play_from(&mut self, ids: Vec<TrackId>, start: usize, origin: Option<Origin>) {
+        self.origin = origin;
         self.queue.replace(ids, start, &mut self.rng);
         self.queue_version += 1;
         self.failures = 0;
@@ -500,6 +519,7 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// Empties the queue and stops.
     pub fn clear(&mut self) {
         self.queue.clear();
+        self.origin = None;
         self.queue_version += 1;
         self.unload();
         self.end_listening();

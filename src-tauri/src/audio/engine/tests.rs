@@ -640,6 +640,37 @@ fn starts_again_where_it_was_left_paused() {
     assert_eq!(paused.position(), Duration::ZERO);
 }
 
+#[test]
+fn keeps_where_the_queue_was_played_from() {
+    use crate::library::playlists::PlaylistId;
+
+    let shelf = Shelf::default();
+    let (mut e, _) = engine(shelf.clone());
+    assert_eq!(e.state().origin, None);
+    let list = Origin::Playlist { id: PlaylistId(4) };
+    e.play_from(ids(&[1, 2, 3]), 0, Some(list.clone()));
+    assert_eq!(e.state().origin.as_ref(), Some(&list));
+    // Tracks added, moved or removed: still that list's queue.
+    e.enqueue(&ids(&[7]), true);
+    e.enqueue(&ids(&[8]), false);
+    e.move_track(1, 3);
+    e.remove(2);
+    e.next();
+    assert_eq!(e.state().origin.as_ref(), Some(&list));
+    // Kept for the next launch.
+    e.remember();
+    let (again, _) = engine(shelf);
+    assert_eq!(again.state().origin.as_ref(), Some(&list));
+
+    // Files opened from the Explorer: from no list.
+    e.play(ids(&[4]), 0);
+    assert_eq!(e.state().origin, None);
+    e.play_from(ids(&[5]), 0, Some(Origin::Favorites));
+    e.clear();
+    assert_eq!(e.state().origin, None);
+    assert_eq!(e.memory().origin, None);
+}
+
 /// Tracks 1 to 3 an album, 4 alone on another one, 5 without ReplayGain.
 fn album_shelf() -> Shelf {
     Shelf {
