@@ -1,5 +1,5 @@
 """Regenerates the audio test files: one second of a 440 Hz tone, without
-tags, in WAV, MP3, FLAC, Ogg Vorbis, Opus and M4A. Needs Python 3 and VLC 3
+tags, in WAV, MP3, FLAC, Ogg Vorbis, Opus, M4A and WMA. Needs Python 3 and VLC 3
 (no download).
 
     python tests/fixtures/make_fixtures.py [output folder]
@@ -21,6 +21,7 @@ TARGETS = [
     ("tone.ogg", "acodec=vorb,ab=64,channels=1,samplerate=44100", "ogg"),
     ("tone.opus", "acodec=opus,ab=32,channels=1,samplerate=48000", "ogg"),
     ("tone.m4a", "acodec=mp4a,ab=64,channels=1,samplerate=44100", "mp4"),
+    ("tone.wma", "acodec=wma2,ab=64,channels=1,samplerate=44100", "asf"),
 ]
 
 
