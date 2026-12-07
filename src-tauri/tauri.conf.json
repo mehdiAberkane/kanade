@@ -56,6 +56,9 @@
       "icons/icon.ico"
     ],
     "createUpdaterArtifacts": true,
+    "resources": {
+      "icons/thumbs/*.ico": "thumbs/"
+    },
     "windows": {
       "wix": {
         "fragmentPaths": ["windows/associations.wxs"],

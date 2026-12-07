@@ -19,6 +19,7 @@ mod pins;
 mod player;
 pub mod store;
 mod summary;
+mod thumbs;
 mod window;
 
 use std::path::{Path, PathBuf};
@@ -117,6 +118,8 @@ pub fn run() {
         // Winamp's keys anywhere in Windows (KAN-75), taken only once the
         // user turns them on.
         .plugin(hotkeys::plugin())
+        // The buttons of the window's thumbnail in the taskbar (KAN-70).
+        .plugin(tauri_plugin_thumbar::init())
         .setup(|app| {
             // The plugin put it back as the window was made, before this.
             if let Some(main) = app.get_webview_window("main") {

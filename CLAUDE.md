@@ -461,7 +461,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     suite après un seek. Une touche ou un bouton devient une commande du moteur
     (`press`) ; avance et retour rapides de 10 s. Windows derrière le trait `System` :
     faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
-  - Boutons de la vignette de la barre des tâches : KAN-70 (Tauri ne les fait pas).
+  - Boutons de la vignette de la barre des tâches : KAN-70, plus bas.
   - Mini-lecteur : KAN-78, plus bas.
 - Ce qui joue, marqué (KAN-96, `audio/origin.rs`, `src/lib/playing.ts`, `PlayingMark.tsx`,
   `PlayingFrom.tsx`) : le morceau du lecteur intégré et la liste d'où vient sa file.
@@ -801,7 +801,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`StagedCover`, évènement `cover-dropped`, la fenêtre ouverte la prend à la place de
     `DropZone`), une image collée arrive en octets bruts (`cover_stage`).
   - Toute image est décodée puis réencodée (`covers::prepare`) : JPEG qualité 90,
-    3 000 px au plus. Un GIF est refusé.
+    3 000 px au plus. Un GIF est refusé : Kanade ne lit que JPEG, PNG et WebP
+    (`covers::reader`), même si une crate fait décoder le GIF à image (KAN-70).
   - Écrite par le chemin sûr des tags (`tag_write::Rewrite`, comme KAN-7) : la pochette
     va dans le bloc où le format lit ses images, les pochettes d'avant sortent de tous
     les blocs, les autres images et les tags restent (`check_cover`). Un MP4 ne type pas
@@ -1195,6 +1196,30 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Limites du runtime de test de Tauri : `AppHandle::primary_monitor` y panique (le
     mini passe par l'écran de la fenêtre principale), et `destroy()` n'y dit pas
     `Destroyed` (les tests appellent `on_window_event` eux-mêmes).
+- Boutons de la vignette (KAN-70, `src-tauri/src/thumbs.rs`) : « Précédent »,
+  « Lecture » ou « Pause », « Suivant » au survol de Kanade dans la barre des tâches,
+  pour le lecteur intégré.
+  - Tauri ne les fait pas : crate `tauri-plugin-thumbar` (MIT), épinglée à `=0.3.0` et
+    relue avant d'être prise (07/12/2026), avec l'accord de l'utilisateur ; son code
+    `unsafe` (`ITaskbarList3`, la fenêtre sous-classée) reste dans la crate. La relire
+    avant de la monter.
+  - Aucune capacité ne donne ses commandes à la page (un test le vérifie) : son
+    `set_cover` lit un chemin. Tout se fait côté Rust.
+  - Icônes : `src-tauri/icons/thumbs/*.ico`, dessinées par `draw.py` (Pillow), blanches
+    cerclées de gris foncé, lisibles sur une barre sombre ou claire. Ce sont des
+    ressources de l'app (`bundle.resources`, dossier `thumbs/`), où le plugin les lit :
+    un chemin absolu ne marche pas, Tauri le range sous `_root_`.
+  - L'état arrive par `Thumbs` (un `PlayerEvents` de plus), qui ne dit que ce qui
+    change (`Bridge`). Sans morceau, les trois sont grisés. Windows derrière le trait
+    `Taskbar` : faux dans les tests.
+  - La fenêtre principale les reçoit au lancement, le mini-lecteur à son ouverture
+    (chacun a son bouton dans la barre) ; une fenêtre fermée les perd (`detach`). Une
+    fenêtre cachée puis remontrée les retrouve : le plugin les remet quand Windows
+    recrée son bouton.
+  - `initialize` passe par `run_on_main_thread` : seul le fil de la fenêtre peut
+    écouter ses clics. Un clic est la commande d'une touche multimédia (`media::press`),
+    sur un fil à lui : le plugin l'appelle depuis celui de la fenêtre.
+  - Le plugin fait décoder le GIF à `image` : un GIF reste refusé (`covers::reader`).
 - Épingle de la barre des tâches (KAN-68, `src-tauri/src/pins.rs`), comme Todoom
   (TOD-126) :
   - Le raccourci du menu Démarrer de l'installeur MSI de Tauri prend son icône dans

@@ -63,6 +63,7 @@ use crate::player::registry::{Finder, Registry, WindowsRegistry};
 use crate::player::{self, Environment, Outcome, Players, TrackFile};
 use crate::store;
 use crate::summary;
+use crate::thumbs::{self, Thumbs};
 
 /// The folder of the covers' thumbnails, apart from the database
 /// (`%LOCALAPPDATA%\fr.devsecopsforce.kanade\cache\covers`).
@@ -358,8 +359,9 @@ impl SoundScope {
 }
 
 /// The built-in player, as it was left (KAN-8), heard by the window, by
-/// Windows' media keys and flyout (KAN-55) and by the counts of listens
-/// (KAN-48); `cache` holds the covers and Kanade's icon.
+/// Windows' media keys and flyout (KAN-55), by the counts of listens
+/// (KAN-48) and by the buttons of the main window's thumbnail in the taskbar
+/// (KAN-70); `cache` holds the covers and Kanade's icon.
 pub fn start_player<R: Runtime>(
     app: &AppHandle<R>,
     service: &Arc<LibraryService>,
@@ -384,16 +386,24 @@ pub fn start_player<R: Runtime>(
             let _ = told.emit(TRACK_HEARD, counts);
         }
     });
-    let events = (TauriEvents(app.clone()), (media.clone(), listens));
+    let thumbs = Thumbs::new(thumbs::Windows(app.clone()));
+    let events = (
+        TauriEvents(app.clone()),
+        (media.clone(), (listens, thumbs.clone())),
+    );
     let playback = Playback::start(engine, events, crate::audio::TICK);
     // The track left paused is shown: a media key plays it.
-    media.state(&playback.state());
+    let state = playback.state();
+    media.state(&state);
+    thumbs.state(&state);
+    thumbs.attach(crate::window::MAIN);
+    app.manage(thumbs);
     playback
 }
 
-/// A media key pressed, or a button of Windows' flyout, once the player is
-/// there.
-fn pressed<R: Runtime>(app: &AppHandle<R>, event: &MediaControlEvent) {
+/// A media key pressed, a button of Windows' flyout or of the window's
+/// thumbnail (KAN-70), once the player is there.
+pub(crate) fn pressed<R: Runtime>(app: &AppHandle<R>, event: &MediaControlEvent) {
     if let Some(audio) = app.try_state::<Audio>() {
         audio.press(event);
     }
@@ -2716,6 +2726,7 @@ pub fn album_view_set(
 /// dropped on the mini player play (KAN-78). A window gone: `mini.rs`.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if matches!(event, WindowEvent::Destroyed) {
+        thumbs::detach(window.app_handle(), window.label());
         crate::mini::destroyed(window);
         return;
     }
@@ -3915,6 +3926,9 @@ pub(crate) mod tests {
         let cache = dir.path().join("cache");
         let playback = start_player(app.handle(), service, Speakers::silent(), &cache);
         assert_eq!(playback.state().queue_length, 0);
+        // The buttons of the window's thumbnail hear it too (KAN-70).
+        let thumbs = app.try_state::<Thumbs<thumbs::Windows<tauri::test::MockRuntime>>>();
+        assert!(thumbs.is_some());
         playback.with(|e| e.play(tracks.iter().map(|(id, _)| *id).collect(), 0));
         app.manage(Audio(Some(playback)));
         pressed(app.handle(), &MediaControlEvent::Pause);
