@@ -12,6 +12,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Appearance } from "../lib/appearance";
 import { PLAYER_EVENTS, type PlayerState } from "../lib/audio";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
+import { FLAT_EQUALIZER } from "../lib/equalizer";
 
 let libraries: MockLibraries | undefined;
 
@@ -184,6 +185,9 @@ describe("Built-in player", () => {
       gain: null,
       stopAfter: false,
       origin: null,
+      crossfade: { seconds: 2, albumsGapless: true },
+      equalizer: FLAT_EQUALIZER,
+      sleep: null,
     };
     const { calls } = backend({
       audio_state: () => state,
@@ -261,6 +265,9 @@ describe("Built-in player", () => {
       gain: null,
       stopAfter: false,
       origin: null,
+      crossfade: { seconds: 2, albumsGapless: true },
+      equalizer: FLAT_EQUALIZER,
+      sleep: null,
     });
     backend({
       // A file opened from the Explorer (KAN-74) plays as the window reads
@@ -305,6 +312,9 @@ describe("Built-in player", () => {
         gain: null,
         stopAfter: false,
         origin: null,
+        crossfade: { seconds: 2, albumsGapless: true },
+        equalizer: FLAT_EQUALIZER,
+        sleep: null,
       }),
       audio_queue: refuse({ code: "database", message: "fermée" }),
     });
@@ -351,6 +361,91 @@ describe("Built-in player", () => {
     });
     expect(bar(app).getByRole("button", { name: "Mini-lecteur" })).toBeTruthy();
     localStorage.clear();
+  });
+
+  it("stops on the sleep timer chosen, and says what is left (KAN-92)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    const on = bar(app);
+    const timer = on.getByRole("button", { name: "Minuterie de mise en veille" });
+    expect(timer.getAttribute("aria-haspopup")).toBe("menu");
+    expect(timer.querySelector(".icon-sleep")).toBeTruthy();
+
+    // Opened on its first choice; the arrows go round, Échap closes it.
+    await app.user.click(timer);
+    const menu = app.screen.getByRole("menu", { name: "Arrêter la lecture" });
+    const items = app.within(menu).getAllByRole("menuitemradio");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Dans 15 minutes",
+      "Dans 30 minutes",
+      "Dans 45 minutes",
+      "Dans 1 heure",
+      "Dans 1 h 30",
+      "À la fin du morceau",
+      "À la fin de l'album",
+      "À la fin de la file d'attente",
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    await app.user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(items[7]);
+    await app.user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(document.activeElement).toBe(items[1]);
+    // A letter is neither the menu's nor the player's while it is open.
+    await app.user.keyboard("x");
+    expect(document.activeElement).toBe(items[1]);
+    expect(on.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(timer);
+    // The player still plays: Échap was the menu's. Tab closes it too.
+    expect(on.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await app.user.click(timer);
+    await app.user.keyboard("{Tab}");
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(timer);
+
+    await app.user.click(timer);
+    await app.user.click(app.screen.getByRole("menuitemradio", { name: "Dans 15 minutes" }));
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    const left = await on.findByRole("button", { name: /^Arrêt dans 1[45]:\d\d/ });
+    expect(left.getAttribute("title")).toBe("Désactiver la minuterie");
+    expect(timer.className).toContain("now-on");
+    // Opened again: on the timer set, which can be turned off.
+    await app.user.click(timer);
+    const set = app.screen.getByRole("menuitemradio", { name: "Dans 15 minutes" });
+    expect(set.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(set);
+    await app.user.click(app.screen.getByRole("menuitemradio", { name: "À la fin du morceau" }));
+    expect((await on.findByRole("button", { name: /^Arrêt à la fin du morceau/ })).title).toBe(
+      "Désactiver la minuterie",
+    );
+    await app.user.click(timer);
+    await app.user.click(app.screen.getByRole("menuitem", { name: "Désactiver la minuterie" }));
+    await app.waitFor(() => {
+      expect(on.queryByRole("button", { name: /^Arrêt/ })).toBeNull();
+    });
+    // The chip turns it off too; a click elsewhere closes the menu.
+    await app.user.click(timer);
+    await app.user.click(app.screen.getByRole("menuitemradio", { name: /^À la fin de l'album/ }));
+    await app.user.click(await on.findByRole("button", { name: /^Arrêt à la fin de l'album/ }));
+    await app.waitFor(() => {
+      expect(on.queryByRole("button", { name: /^Arrêt/ })).toBeNull();
+    });
+    await app.user.click(timer);
+    await app.user.click(document.body);
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    const sleeps = calls
+      .filter((c) => c.cmd === "audio_control")
+      .map((c) => (c.args as { control: { action: string } }).control)
+      .filter((c) => c.action === "sleep");
+    expect(sleeps).toEqual([
+      { action: "sleep", sleep: { kind: "minutes", minutes: 15 } },
+      { action: "sleep", sleep: { kind: "track" } },
+      { action: "sleep", sleep: null },
+      { action: "sleep", sleep: { kind: "album" } },
+      { action: "sleep", sleep: null },
+    ]);
   });
 });
 

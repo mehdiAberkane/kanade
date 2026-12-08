@@ -4848,6 +4848,104 @@ fieldset.settings-section legend + * {
   outline-offset: 1px;
 }
 
+/* --- Crossfade, equalizer and sleep timer (KAN-92) ------------------------ */
+
+/* The sleep timer set: its button drawn as a pressed one. */
+.now-btn.now-on {
+  background: var(--bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.app-library .now-btn.now-on {
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+}
+
+.sleep-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Its choices, above the bar as the queue's panel. */
+.sleep-choices {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 15rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.25rem;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+}
+
+.sleep-choices button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border: none;
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sleep-choices button:hover,
+.sleep-choices button:focus-visible {
+  outline: none;
+  background: var(--bg);
+}
+
+.sleep-choices [aria-checked="true"]::after {
+  content: "✓";
+  color: var(--accent);
+}
+
+/* Settings › Lecture › Égaliseur: the bands side by side, each slider upright. */
+.eq-bands {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.eq-off {
+  opacity: 0.6;
+}
+
+.eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 3.25rem;
+  font-size: 0.75rem;
+}
+
+.eq-slider {
+  width: 1.5rem;
+  height: 8rem;
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+
+.eq-gain {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.eq-hz {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .shortcut-table {
   border-collapse: collapse;
   margin: 0.5rem 0;

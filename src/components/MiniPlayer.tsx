@@ -1,9 +1,18 @@
 import { useState } from "react";
-import { nextRepeat, noticeText, REPEAT_LABELS, useAudio, type Playable } from "../lib/audio";
+import {
+  nextRepeat,
+  noticeText,
+  REPEAT_LABELS,
+  sleepText,
+  useAudio,
+  type Playable,
+  type Sleeping,
+} from "../lib/audio";
 import { cachedAppearance } from "../lib/appearance";
 import { useCover } from "../lib/covers";
 import { closeMini, onTop, pin, useFavorite } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
+import { useNow } from "../lib/usePlayerSetting";
 import { Icon } from "./Icon";
 import { Progress } from "./NowPlaying";
 import { Waves } from "./Waves";
@@ -40,6 +49,7 @@ export function MiniPlayer() {
         <span className="mini-brand" data-tauri-drag-region>
           <span aria-hidden="true">♪</span> Kanade
         </span>
+        {state?.sleep && <MiniSleep sleep={state.sleep} />}
         <button
           type="button"
           className="mini-btn"
@@ -166,4 +176,14 @@ export function MiniPlayer() {
 function MiniCover({ track }: { track: Playable }) {
   const url = useCover(track.id, 0, "large");
   return url ? <img className="mini-cover" src={url} alt="" /> : null;
+}
+
+/** The sleep timer set (KAN-92), counted down: set and turned off from Kanade. */
+function MiniSleep({ sleep }: { sleep: Sleeping }) {
+  const now = useNow(sleep.kind === "minutes");
+  return (
+    <span className="mini-sleep" title="Minuterie de mise en veille" data-tauri-drag-region>
+      <Icon name="sleep" size={14} /> {sleepText(sleep, now)}
+    </span>
+  );
 }
