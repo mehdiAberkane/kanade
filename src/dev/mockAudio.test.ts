@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -10,6 +10,7 @@ import {
   type Playable,
   type PlayerState,
 } from "../lib/audio";
+import { FLAT_EQUALIZER, type Preset } from "../lib/equalizer";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
 import type { TrackRow } from "../lib/tracks";
 import { createMockAudio, NOT_MINE } from "./mockAudio";
@@ -347,6 +348,79 @@ describe("the fake built-in player", () => {
       leveling: { fallbackDb: -12 },
       gain: { source: "off", db: 0 },
     });
+  });
+
+  it("keeps its crossfade and equalizer, and stops on its sleep timer (KAN-92)", async () => {
+    const of = (r: TrackRow, album: string) => {
+      r[8] = album;
+      return r;
+    };
+    const short = { durationMs: 250 };
+    const rows = [
+      of(row(1, short), "A"),
+      of(row(2, short), "A"),
+      of(row(3, short), "B"),
+      of(row(4, short), "C"),
+      row(5, { durationMs: 600_000 }),
+    ];
+    const { player, control, state } = await setup(rows);
+    expect(state()).toMatchObject({
+      crossfade: { seconds: 2, albumsGapless: true },
+      equalizer: FLAT_EQUALIZER,
+      sleep: null,
+    });
+    // As the Rust side, within bounds.
+    const crossfade = { seconds: 20.04, albumsGapless: false };
+    expect(control({ action: "crossfade", crossfade }).crossfade).toEqual({
+      seconds: 12,
+      albumsGapless: false,
+    });
+    const equalizer = { on: true, preset: "loud" as Preset, gains: [40, -40, 3] };
+    expect(control({ action: "equalizer", equalizer }).equalizer).toEqual({
+      on: true,
+      preset: "custom",
+      gains: [12, -12, 3, 0, 0, 0, 0, 0, 0, 0],
+    });
+    const stopped = async () => {
+      for (let i = 0; i < 200 && state().playing; i++) await wait(5);
+      return state();
+    };
+
+    // The end of the album: its last track plays on to its end, the next waits.
+    player.handle("audio_add", { ids: [1, 2, 3, 4], start: 0, mode: "play" });
+    expect(control({ action: "sleep", sleep: { kind: "album" } }).sleep).toEqual({
+      kind: "album",
+      endsAtMs: null,
+    });
+    expect(await stopped()).toMatchObject({ at: 2, playing: false, positionMs: 0, sleep: null });
+    // The end of the queue, even repeated.
+    control({ action: "repeat", repeat: "all" });
+    control({ action: "sleep", sleep: { kind: "queue" } });
+    control({ action: "toggle" });
+    expect(await stopped()).toMatchObject({ at: 0, playing: false, sleep: null });
+    // The end of the track.
+    control({ action: "sleep", sleep: { kind: "track" } });
+    control({ action: "toggle" });
+    expect(await stopped()).toMatchObject({ at: 1, playing: false, sleep: null });
+
+    // Minutes: one to twelve hours, paused where it is once over.
+    expect(control({ action: "sleep", sleep: { kind: "minutes", minutes: 0 } }).sleep).toBeNull();
+    player.handle("audio_add", { ids: [5], start: 0, mode: "play" });
+    const set = control({ action: "sleep", sleep: { kind: "minutes", minutes: 15 } }).sleep;
+    expect(set).toMatchObject({ kind: "minutes", minutes: 15 });
+    const ends = set?.endsAtMs ?? 0;
+    expect(ends - Date.now()).toBeGreaterThan(899_000);
+    expect(control({ action: "sleep", sleep: null }).sleep).toBeNull();
+    control({ action: "sleep", sleep: { kind: "minutes", minutes: 1 } });
+    await wait(20);
+    const later = vi.spyOn(Date, "now").mockReturnValue(ends);
+    try {
+      const paused = await stopped();
+      expect(paused).toMatchObject({ at: 0, playing: false, sleep: null });
+      expect(paused.positionMs).toBeGreaterThan(0);
+    } finally {
+      later.mockRestore();
+    }
   });
 
   it("asks before a track to start that is only on OneDrive", async () => {

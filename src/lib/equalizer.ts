@@ -41,7 +41,7 @@ export const FLAT_EQUALIZER: Equalizer = {
 };
 
 /** Each preset's name and gains; « Personnalisé » keeps the bands set by hand. */
-export const PRESETS: Record<Exclude<Preset, "custom">, { label: string; gains: number[] }> = {
+const PRESETS: Record<Exclude<Preset, "custom">, { label: string; gains: number[] }> = {
   flat: { label: "Plat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
   bass: { label: "Basses renforcées", gains: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
   treble: { label: "Aigus renforcés", gains: [0, 0, 0, 0, 0, 0, 2, 4, 5, 6] },
@@ -74,7 +74,7 @@ export function withBand(equalizer: Equalizer, index: number, db: number): Equal
 }
 
 /** The preset these gains are, else « Personnalisé ». */
-export function presetOf(gains: number[]): Preset {
+function presetOf(gains: number[]): Preset {
   const found = (Object.keys(PRESETS) as Exclude<Preset, "custom">[]).find((preset) =>
     PRESETS[preset].gains.every((gain, i) => gain === gains[i]),
   );

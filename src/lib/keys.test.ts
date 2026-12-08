@@ -14,6 +14,7 @@ import {
   type Focus,
   type Press,
 } from "./keys";
+import { FLAT_EQUALIZER } from "./equalizer";
 
 const playing: PlayerState = {
   current: {
@@ -39,6 +40,9 @@ const playing: PlayerState = {
   gain: null,
   stopAfter: false,
   origin: null,
+  crossfade: { seconds: 2, albumsGapless: true },
+  equalizer: FLAT_EQUALIZER,
+  sleep: null,
 };
 
 /** A key: a letter by its label, else by its name; `code` its place. */

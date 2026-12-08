@@ -397,7 +397,7 @@ describe("A backup of everything (KAN-42)", () => {
     const readBefore = calls.filter((c) => c === "settings_get").length;
     await user.click(dialog.getByRole("button", { name: "Importer" }));
     expect((await backup.findByRole("status")).textContent).toBe(
-      "Sauvegarde importée : 3 réglages, 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes.",
+      "Sauvegarde importée : 4 réglages, 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes.",
     );
     expect(app.screen.queryByRole("dialog")).toBeNull();
     // The settings, the player and the appearance are read again.
@@ -695,6 +695,89 @@ describe("Lecture", () => {
     );
   });
 
+  it("blends the tracks for as long as chosen, an album's left gapless (KAN-92)", async () => {
+    const { calls } = backend();
+    const { screen, user, waitFor, fireEvent } = await openSettings();
+    const length = await screen.findByRole<HTMLInputElement>("slider", { name: /^Durée/ });
+    const gapless = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Enchaîner sans fondu les morceaux qui se suivent dans leur album",
+    });
+    // Two seconds by default, an album's tracks gapless.
+    await waitFor(() => {
+      expect(length.value).toBe("2");
+    });
+    expect(length.getAttribute("aria-valuetext")).toBe("2 s");
+    expect(gapless.checked).toBe(true);
+    const sent = () => calls.filter((c) => c === "audio_control").length;
+
+    fireEvent.change(length, { target: { value: "5.5" } });
+    expect(length.parentElement?.textContent).toContain("5,5 s");
+    await waitFor(() => {
+      expect(sent()).toBe(1);
+    });
+    await user.click(gapless);
+    await waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    expect(gapless.checked).toBe(false);
+    // None: nothing to leave gapless.
+    fireEvent.change(length, { target: { value: "0" } });
+    expect(length.parentElement?.textContent).toContain("Désactivé");
+    expect(gapless.disabled).toBe(true);
+    await waitFor(() => {
+      expect(sent()).toBe(3);
+    });
+  });
+
+  it("shapes the sound by a preset or band by band (KAN-92)", async () => {
+    const { calls } = backend();
+    const { screen, user, waitFor, within, fireEvent } = await openSettings();
+    const on = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Activer l'égaliseur",
+    });
+    const preset = screen.getByRole<HTMLSelectElement>("combobox", { name: /^Préréglage/ });
+    const bands = within(screen.getByRole("group", { name: "Bandes de l'égaliseur" }));
+    const band = (name: string) => bands.getByRole<HTMLInputElement>("slider", { name });
+    // Off, and flat, by default.
+    await waitFor(() => {
+      expect(on.disabled).toBe(false);
+    });
+    expect(on.checked).toBe(false);
+    expect(preset.value).toBe("flat");
+    expect(bands.getAllByRole("slider")).toHaveLength(10);
+    expect(band("31 Hz").getAttribute("aria-valuetext")).toBe("0 dB");
+    const sent = () => calls.filter((c) => c === "audio_control").length;
+
+    // A preset turns it on, its bands set.
+    await user.selectOptions(preset, "bass");
+    await waitFor(() => {
+      expect(sent()).toBe(1);
+    });
+    expect(on.checked).toBe(true);
+    expect(band("31 Hz").value).toBe("6");
+    expect(band("31 Hz").getAttribute("aria-valuetext")).toBe("+6 dB");
+    expect(within(preset).queryByRole("option", { name: "Personnalisé" })).toBeNull();
+    // A band moved by hand: « Personnalisé ».
+    fireEvent.change(band("16 kHz"), { target: { value: "-4.5" } });
+    expect(preset.value).toBe("custom");
+    expect(band("16 kHz").getAttribute("aria-valuetext")).toBe("−4,5 dB");
+    await waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    await user.click(on);
+    await waitFor(() => {
+      expect(sent()).toBe(3);
+    });
+    expect(on.checked).toBe(false);
+    // Left and come back: as the player keeps it.
+    await user.click(screen.getByRole("button", { name: "Musique" }));
+    await user.click(screen.getByRole("button", { name: "Réglages" }));
+    const again = await screen.findByRole<HTMLSelectElement>("combobox", { name: /^Préréglage/ });
+    await waitFor(() => {
+      expect(again.value).toBe("custom");
+    });
+  });
+
   it("says why the loudness setting was refused", async () => {
     backend("none", VERSION, "ready", {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
@@ -710,6 +793,16 @@ describe("Lecture", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Erreur de la base de Kanade : verrouillée",
     );
+    // The crossfade and the equalizer too (KAN-92), each in its own part.
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Enchaîner sans fondu les morceaux qui se suivent dans leur album",
+      }),
+    );
+    await user.click(screen.getByRole("checkbox", { name: "Activer l'égaliseur" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("alert")).toHaveLength(3);
+    });
   });
 });
 

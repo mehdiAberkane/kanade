@@ -10,6 +10,7 @@ import {
   type OriginNames,
 } from "./playing";
 import type { Playlists } from "./playlists";
+import { FLAT_EQUALIZER } from "./equalizer";
 
 const state = (over: Partial<PlayerState>): PlayerState => ({
   current: null,
@@ -27,6 +28,9 @@ const state = (over: Partial<PlayerState>): PlayerState => ({
   gain: null,
   stopAfter: false,
   origin: null,
+  crossfade: { seconds: 2, albumsGapless: true },
+  equalizer: FLAT_EQUALIZER,
+  sleep: null,
   ...over,
 });
 
