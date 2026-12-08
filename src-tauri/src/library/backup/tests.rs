@@ -3,6 +3,7 @@ use std::path::Path;
 
 use super::*;
 use crate::audio::Memory;
+use crate::audio::equalizer::Preset;
 use crate::audio::gain::Mode;
 use crate::library::index::{Changes, TrackStatus};
 use crate::library::naming;
@@ -169,6 +170,15 @@ fn source(dir: &Path) -> (Index, String, Vec<TrackId>) {
                 mode: Mode::Album,
                 ..Leveling::default()
             },
+            crossfade: Crossfade {
+                seconds: 6.0,
+                albums_gapless: false,
+            },
+            equalizer: Equalizer {
+                on: true,
+                preset: Preset::Bass,
+                ..Equalizer::default()
+            },
             ..Memory::default()
         })
         .unwrap();
@@ -240,6 +250,8 @@ fn by_path(mut backup: Backup) -> Backup {
     }
     backup.history = History::default();
     backup.settings.leveling = None;
+    backup.settings.crossfade = None;
+    backup.settings.equalizer = None;
     backup
 }
 
@@ -537,6 +549,8 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
                 SettingId::Appearance,
                 SettingId::Player,
                 SettingId::Leveling,
+                SettingId::Crossfade,
+                SettingId::Equalizer,
                 SettingId::TidyTemplate,
                 SettingId::SendTemplate,
             ],
@@ -546,6 +560,8 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
         }
     );
     assert_eq!(plan.leveling.map(|l| l.mode), Some(Mode::Album));
+    assert_eq!(plan.crossfade.map(|c| c.seconds), Some(6.0));
+    assert_eq!(plan.equalizer.map(|e| e.preset), Some(Preset::Bass));
     assert_eq!(
         preview.listens,
         ListensPreview {
@@ -601,7 +617,15 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
     );
     assert_eq!(preview.playlists.replaced, vec!["Jazz".to_owned()]);
     assert_eq!(preview.playlists.folders, 0);
-    assert_eq!(preview.settings.replaced, vec![SettingId::Leveling]);
+    // The player's own settings go to the player, not to the index.
+    assert_eq!(
+        preview.settings.replaced,
+        vec![
+            SettingId::Leveling,
+            SettingId::Crossfade,
+            SettingId::Equalizer
+        ]
+    );
     assert_eq!(preview.settings.ignored, 0);
     assert_eq!(
         preview.listens,
