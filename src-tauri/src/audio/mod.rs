@@ -14,16 +14,21 @@
 //! - `scope`: the sound's bands, for the waves behind the player's bar
 //!   (KAN-79);
 //! - `origin`: where the queue was played from, for the window (KAN-96);
+//! - `crossfade`, `sleep`, `equalizer`: two tracks blended, the sleep timer,
+//!   the sound's bands raised or lowered (KAN-92);
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
+pub mod crossfade;
 pub mod engine;
+pub mod equalizer;
 mod fade;
 pub mod gain;
 pub mod listening;
 pub mod origin;
 pub mod queue;
 pub mod scope;
+pub mod sleep;
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -39,6 +44,7 @@ use rodio::cpal::{
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
+use equalizer::{Equalizer, Shaper, Tone};
 use fade::{Fading, Switch};
 use scope::{Scope, Tap};
 
@@ -77,6 +83,8 @@ pub struct Speakers {
     silent: bool,
     /// What the window sees of the sound played (KAN-79).
     scope: Arc<Scope>,
+    /// The equalizer each sound goes through (KAN-92).
+    tone: Arc<Tone>,
 }
 
 /// The output opened, and what Windows said of it since.
@@ -173,7 +181,11 @@ impl Output for Speakers {
     fn sink(&mut self) -> Result<Speaker, AudioError> {
         if self.silent {
             // Seen as lost: a seek does not wait for an output that never plays.
-            let (speaker, _) = Speaker::new(Arc::new(AtomicBool::new(true)), self.scope());
+            let (speaker, _) = Speaker::new(
+                Arc::new(AtomicBool::new(true)),
+                self.scope(),
+                Arc::clone(&self.tone),
+            );
             return Ok(speaker);
         }
         if self
@@ -187,7 +199,11 @@ impl Output for Speakers {
             Some(opened) => opened,
             none => none.insert(open()?),
         };
-        let (speaker, held) = Speaker::new(Arc::clone(&opened.lost), Arc::clone(&self.scope));
+        let (speaker, held) = Speaker::new(
+            Arc::clone(&opened.lost),
+            Arc::clone(&self.scope),
+            Arc::clone(&self.tone),
+        );
         opened.sink.mixer().add(held);
         Ok(speaker)
     }
@@ -202,17 +218,24 @@ impl Output for Speakers {
         let there = opened.id.as_ref().is_some_and(still_there);
         change(there, opened.at.elapsed())
     }
+
+    fn equalize(&mut self, equalizer: &Equalizer) {
+        self.tone.set(equalizer);
+    }
 }
 
 /// A sink's sound on its way to the device, faded at each pause and each
-/// play (KAN-76). Once the output is lost, it gives silence and takes
-/// nothing more: no note reaches another device before the player follows
-/// it or pauses, and the position does not move. What goes out is heard for
-/// the waves behind the player's bar (KAN-79).
+/// play (KAN-76), and through the equalizer (KAN-92). Once the output is
+/// lost, it gives silence and takes nothing more: no note reaches another
+/// device before the player follows it or pauses, and the position does not
+/// move. What goes out is heard for the waves behind the player's bar
+/// (KAN-79), but for a sound fading out for good: the next track's is.
 struct Held {
     sound: Fading<rodio::queue::SourcesQueueOutput>,
     lost: Arc<AtomicBool>,
+    shaper: Shaper,
     tap: Tap,
+    switch: Arc<Switch>,
 }
 
 impl Iterator for Held {
@@ -224,9 +247,11 @@ impl Iterator for Held {
         }
         let sample = self.sound.next()?;
         let sound = &self.sound;
-        self.tap.hear(sample, || {
-            (sound.channels().get(), sound.sample_rate().get())
-        });
+        let format = || (sound.channels().get(), sound.sample_rate().get());
+        let sample = self.shaper.shape(sample, format);
+        if !self.switch.leaving() {
+            self.tap.hear(sample, format);
+        }
         Some(sample)
     }
 }
@@ -260,8 +285,8 @@ pub struct Speaker {
 
 impl Speaker {
     /// A queue of tracks, paused, and its sound for the output, `lost` with
-    /// it, heard by `scope`.
-    fn new(lost: Arc<AtomicBool>, scope: Arc<Scope>) -> (Self, Held) {
+    /// it, shaped by `tone`, heard by `scope`.
+    fn new(lost: Arc<AtomicBool>, scope: Arc<Scope>, tone: Arc<Tone>) -> (Self, Held) {
         let (player, queue) = Player::new();
         // Paused until it plays: its silence is taken, and with it a seek
         // asked before.
@@ -270,7 +295,9 @@ impl Speaker {
         let held = Held {
             sound: Fading::new(queue, Arc::clone(&switch)),
             lost: Arc::clone(&lost),
+            shaper: Shaper::new(tone),
             tap: Tap::new(scope),
+            switch: Arc::clone(&switch),
         };
         (
             Self {
@@ -285,7 +312,11 @@ impl Speaker {
     /// A queue not connected to any output: the tests pull its sound.
     #[cfg(test)]
     fn detached() -> (Self, Held) {
-        Self::new(Arc::new(AtomicBool::new(false)), Arc::default())
+        Self::new(
+            Arc::new(AtomicBool::new(false)),
+            Arc::default(),
+            Arc::default(),
+        )
     }
 }
 
@@ -331,6 +362,19 @@ impl Sink for Speaker {
     /// not paused, its sound is held on its way to the output.
     fn pause(&self) {
         self.switch.pause();
+    }
+
+    fn blend_in(&self, over: Duration) {
+        self.player.play();
+        self.switch.blend_in(over);
+    }
+
+    fn blend_out(&self, over: Duration) {
+        self.switch.blend_out(over);
+    }
+
+    fn let_out(&self) {
+        self.switch.let_out();
     }
 
     fn seek(&self, to: Duration) -> Result<(), AudioError> {

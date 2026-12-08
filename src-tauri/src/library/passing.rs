@@ -122,6 +122,8 @@ impl Passing {
             skip,
             gain,
             album_key,
+            disc: track.disc_number,
+            number: track.track_number,
         })
     }
 
