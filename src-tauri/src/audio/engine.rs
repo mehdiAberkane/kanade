@@ -3,16 +3,25 @@
 //! the end of the current one so that they follow without a gap. The
 //! output (Windows' sound, or a fake in the tests) and the library (where a
 //! track's file is, what to show of it) come from outside.
+//!
+//! Two tracks blend (KAN-92): the next one gets a sink of its own a few
+//! seconds ahead, paused, then fades in as the current one fades out
+//! (`Leaving`); a track left for another (« Suivant ») fades out instead
+//! of being cut. A sleep timer stops the player, its volume lowered over
+//! the last minute.
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use super::crossfade::Crossfade;
+use super::equalizer::Equalizer;
 use super::gain::{Applied, Level, Leveling, Tags};
 use super::listening::{Heard, Listening, TELL_EVERY};
 use super::origin::Origin;
 use super::queue::{Queue, Repeat, Shuffler};
+use super::sleep::{self, Sleep, Sleeping};
 use crate::library::TrackId;
 
 /// The next track is added this long before the end of the current one.
@@ -25,6 +34,9 @@ pub const MAX_FAILURES: usize = 3;
 /// « Arrêt en fondu » (KAN-75): ticks (`super::TICK`) between the pause and
 /// the stop, the fade of the pause (`super::fade::FADE`) over by then.
 pub const FADE_TICKS: u8 = 2;
+/// A sink faded out for good is kept this many ticks past its fade, at
+/// most: its track should have ended by then (KAN-92).
+const LEAVING_SPARE_TICKS: u32 = 4;
 
 /// Why a sound did not come out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -44,6 +56,8 @@ pub trait Output: Send {
     /// What became of the output the sinks play on since the last call
     /// (KAN-55); once it changed, the next sink opens Windows' output anew.
     fn changed(&mut self) -> Change;
+    /// The equalizer every sink's sound goes through from now on (KAN-92).
+    fn equalize(&mut self, equalizer: &Equalizer);
 }
 
 /// What became of the output while a track was loaded (KAN-55).
@@ -70,6 +84,13 @@ pub trait Sink: Send {
     fn play(&self);
     /// Fades out, then waits where the sound ended (KAN-76).
     fn pause(&self);
+    /// Plays, fading in from silence over `over`, as the track before it
+    /// fades out (KAN-92).
+    fn blend_in(&self, over: Duration);
+    /// Fades out for good over `over`, as the next track fades in.
+    fn blend_out(&self, over: Duration);
+    /// Fades out for good as a pause does: another track plays instead.
+    fn let_out(&self);
     /// Seeks in the track playing.
     fn seek(&self, to: Duration) -> Result<(), AudioError>;
     /// Where the track playing is.
@@ -101,6 +122,12 @@ pub struct Playable {
     /// around it are of its album.
     #[serde(skip)]
     pub album_key: Option<String>,
+    /// Its disc and track numbers: whether the next track follows it in its
+    /// album, gapless (KAN-92).
+    #[serde(skip)]
+    pub disc: Option<u32>,
+    #[serde(skip)]
+    pub number: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -123,6 +150,10 @@ pub struct Memory {
     pub leveling: Leveling,
     /// Where the queue was played from (KAN-96).
     pub origin: Option<Origin>,
+    /// Settings › Lecture › Fondu enchaîné (KAN-92).
+    pub crossfade: Crossfade,
+    /// Settings › Lecture › Égaliseur (KAN-92).
+    pub equalizer: Equalizer,
 }
 
 /// Where the player finds the tracks, and keeps what it remembers.
@@ -185,6 +216,10 @@ pub struct PlayerState {
     /// Where the queue was played from (KAN-96): none for files opened from
     /// the Explorer, or a queue emptied.
     pub origin: Option<Origin>,
+    pub crossfade: Crossfade,
+    pub equalizer: Equalizer,
+    /// The sleep timer set (KAN-92).
+    pub sleep: Option<Sleeping>,
 }
 
 /// A track in the sink, and the gain it plays with.
@@ -195,6 +230,21 @@ struct Loaded {
     in_album: bool,
     applied: Applied,
     level: Level,
+}
+
+/// The next track in a sink of its own, paused, ready to blend in (KAN-92).
+struct Upcoming<S> {
+    sink: S,
+    loaded: Loaded,
+    /// How long the two tracks play together.
+    length: Duration,
+}
+
+/// A sink fading out for good (KAN-92): dropped once its track ended, or
+/// after `ticks`.
+struct Leaving<S> {
+    sink: S,
+    ticks: u32,
 }
 
 pub struct Engine<O: Output, L: Library> {
@@ -236,6 +286,16 @@ pub struct Engine<O: Output, L: Library> {
     stop_after: bool,
     /// Where the queue was played from (KAN-96); tracks added to it keep it.
     origin: Option<Origin>,
+    crossfade: Crossfade,
+    equalizer: Equalizer,
+    /// The next track, ready to blend in.
+    upcoming: Option<Upcoming<O::Sink>>,
+    /// Sinks fading out for good.
+    leaving: Vec<Leaving<O::Sink>>,
+    sleep: Option<Sleeping>,
+    /// The volume as the sleep timer lowers it: 1 but in its last minute,
+    /// and 0 once it paused the player, until it plays again.
+    sleep_level: f32,
 }
 
 impl<O: Output, L: Library> Engine<O, L> {
@@ -245,6 +305,9 @@ impl<O: Output, L: Library> Engine<O, L> {
             volume: 1.0,
             ..Memory::default()
         });
+        let equalizer = memory.equalizer.checked();
+        let mut output = output;
+        output.equalize(&equalizer);
         let mut engine = Self {
             output,
             library,
@@ -269,6 +332,12 @@ impl<O: Output, L: Library> Engine<O, L> {
             fading_out: 0,
             stop_after: false,
             origin: memory.origin,
+            crossfade: memory.crossfade.checked(),
+            equalizer,
+            upcoming: None,
+            leaving: Vec::new(),
+            sleep: None,
+            sleep_level: 1.0,
         };
         engine.current = engine
             .queue
@@ -294,6 +363,9 @@ impl<O: Output, L: Library> Engine<O, L> {
             gain: self.loaded.first().map(|loaded| loaded.applied),
             stop_after: self.stop_after,
             origin: self.origin.clone(),
+            crossfade: self.crossfade,
+            equalizer: self.equalizer,
+            sleep: self.sleep.clone(),
         }
     }
 
@@ -330,6 +402,8 @@ impl<O: Output, L: Library> Engine<O, L> {
             repeat: self.repeat,
             leveling: self.leveling,
             origin: self.origin.clone(),
+            crossfade: self.crossfade,
+            equalizer: self.equalizer,
         }
     }
 
@@ -372,6 +446,11 @@ impl<O: Output, L: Library> Engine<O, L> {
         if let Some(sink) = &self.sink {
             sink.pause();
         }
+        // A track blending out goes with a pause's fade.
+        for leaving in &mut self.leaving {
+            leaving.sink.pause();
+            leaving.ticks = leaving.ticks.min(u32::from(FADE_TICKS));
+        }
         self.playing = false;
         self.tell_listened();
     }
@@ -381,6 +460,11 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.fading_out = 0;
         if self.notice == Some(Notice::OutputGone) {
             self.notice = None;
+        }
+        if self.sleep.is_none() && self.sleep_level < 1.0 {
+            // Paused by the sleep timer: at full volume again.
+            self.sleep_level = 1.0;
+            self.apply_volume();
         }
         if self.loaded.is_empty() {
             // The same playback, if the track was (an output lost, KAN-55).
@@ -459,6 +543,33 @@ impl<O: Output, L: Library> Engine<O, L> {
         if on {
             self.drop_preloaded();
         }
+    }
+
+    /// The sleep timer (KAN-92), or none. A timer at the end of a track
+    /// lets the next one wait: none is added ahead.
+    pub fn set_sleep(&mut self, sleep: Option<Sleep>) {
+        self.sleep = sleep
+            .and_then(Sleep::checked)
+            .map(|sleep| Sleeping::new(sleep, Instant::now(), SystemTime::now()));
+        if self.sleep.is_some() {
+            self.drop_preloaded();
+            self.follow_sleep();
+        } else if self.playing {
+            // Turned off in its last minute: at full volume again.
+            self.set_sleep_level(1.0);
+        }
+    }
+
+    /// Crossfade otherwise (KAN-92): from the next track on.
+    pub fn set_crossfade(&mut self, crossfade: Crossfade) {
+        self.crossfade = crossfade.checked();
+        self.drop_preloaded();
+    }
+
+    /// The equalizer otherwise (KAN-92): heard at once.
+    pub fn set_equalizer(&mut self, equalizer: Equalizer) {
+        self.equalizer = equalizer.checked();
+        self.output.equalize(&self.equalizer);
     }
 
     /// Moves `by` in the current track, back or `forward`, never past its
@@ -570,6 +681,13 @@ impl<O: Output, L: Library> Engine<O, L> {
                 return true;
             }
         }
+        self.leaving.retain_mut(|leaving| {
+            leaving.ticks = leaving.ticks.saturating_sub(1);
+            leaving.ticks > 0 && leaving.sink.len() > 0
+        });
+        if self.follow_sleep() {
+            return true;
+        }
         let Some(queued) = self.sink.as_ref().map(Sink::len) else {
             return false;
         };
@@ -582,11 +700,15 @@ impl<O: Output, L: Library> Engine<O, L> {
         }
         if ended > 0 {
             // The current track ended: the one added after it plays, or nothing.
+            let sleeps = self.sleep_stops_here();
             self.end_listening();
             self.loaded.drain(..ended);
             let next = self.queue.advance(self.repeat, false, &mut self.rng);
             self.failures = 0;
-            if std::mem::take(&mut self.stop_after) {
+            if std::mem::take(&mut self.stop_after) || sleeps {
+                if sleeps {
+                    self.sleep = None;
+                }
                 self.halt();
             } else if next.is_some() && next == self.loaded.first().map(|loaded| loaded.id) {
                 self.current = next.and_then(|id| self.library.playable(id));
@@ -596,8 +718,109 @@ impl<O: Output, L: Library> Engine<O, L> {
             }
             return true;
         }
+        if self.blend() {
+            return true;
+        }
         self.preload();
         false
+    }
+
+    /// The time left in the current track, if its length is known.
+    fn left(&self) -> Option<Duration> {
+        let whole = Duration::from_millis(self.current.as_ref()?.duration_ms?);
+        Some(whole.saturating_sub(self.position()))
+    }
+
+    /// The sleep timer followed (KAN-92): the volume lowered over its last
+    /// minute, and the player paused once a timer of minutes ended. True
+    /// when it paused it.
+    fn follow_sleep(&mut self) -> bool {
+        let Some(sleeping) = &self.sleep else {
+            return false;
+        };
+        let left = match sleeping.left(Instant::now()) {
+            Some(left) => Some(left),
+            None => self
+                .left()
+                .filter(|left| *left <= sleep::FADE && self.sleep_stops_here()),
+        };
+        let level = left.map_or(1.0, sleep::level);
+        if left.is_some_and(|left| left.is_zero()) && sleeping.ends.is_some() {
+            // Silent already: paused there, at full volume again once played.
+            self.sleep = None;
+            self.set_sleep_level(0.0);
+            if self.playing {
+                self.pause();
+            }
+            return true;
+        }
+        self.set_sleep_level(level);
+        false
+    }
+
+    fn set_sleep_level(&mut self, level: f32) {
+        if (level - self.sleep_level).abs() > f32::EPSILON {
+            self.sleep_level = level;
+            self.apply_volume();
+        }
+    }
+
+    /// Whether the sleep timer stops the player at the end of the current
+    /// track: at the end of the track, of its album, or of the queue.
+    fn sleep_stops_here(&self) -> bool {
+        let Some(sleeping) = &self.sleep else {
+            return false;
+        };
+        let next = self.queue.coming(1, Repeat::Off).first().copied();
+        match sleeping.sleep {
+            Sleep::Minutes { .. } => false,
+            Sleep::Track => true,
+            Sleep::Queue => next.is_none(),
+            Sleep::Album => {
+                let album = self.current.as_ref().and_then(|c| c.album_key.as_ref());
+                album.is_none()
+                    || next
+                        .and_then(|id| self.library.playable(id))
+                        .and_then(|t| t.album_key)
+                        .as_ref()
+                        != album
+            }
+        }
+    }
+
+    /// The next track ready, and the current one near its end: the two
+    /// blend (KAN-92), the next one current from now on. True when it did.
+    fn blend(&mut self) -> bool {
+        let starts = self
+            .upcoming
+            .as_ref()
+            .zip(self.left())
+            .is_some_and(|(upcoming, left)| self.playing && left <= upcoming.length);
+        if !starts {
+            return false;
+        }
+        let Some(upcoming) = self.upcoming.take() else {
+            return false;
+        };
+        if let Some(sink) = self.sink.take() {
+            sink.blend_out(upcoming.length);
+            let ticks = upcoming.length.as_millis() / super::TICK.as_millis().max(1);
+            self.leaving.push(Leaving {
+                sink,
+                ticks: u32::try_from(ticks).unwrap_or(u32::MAX) + LEAVING_SPARE_TICKS,
+            });
+        }
+        // The track ending was heard up to here: what it plays on as it
+        // fades is not counted again, the next one's time is.
+        self.listening = None;
+        upcoming.sink.blend_in(upcoming.length);
+        self.sink = Some(upcoming.sink);
+        self.loaded = vec![upcoming.loaded];
+        let next = self.queue.advance(self.repeat, false, &mut self.rng);
+        self.failures = 0;
+        self.current = next.and_then(|id| self.library.playable(id));
+        self.follow_listening(true);
+        true
     }
 
     /// What was heard since the last call (KAN-48): playbacks counted,
@@ -681,9 +904,13 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// if `play`. Never played then paused: the pause would fade out a sound
     /// that had just started (KAN-76).
     fn load_current(&mut self, at: Duration, play: bool) {
-        self.unload();
+        self.let_out();
         if play {
             self.fading_out = 0;
+            if self.sleep.is_none() {
+                // Paused by the sleep timer, then played: at full volume.
+                self.sleep_level = 1.0;
+            }
         }
         self.start_at = at;
         while let Some(id) = self.queue.current() {
@@ -742,6 +969,7 @@ impl<O: Output, L: Library> Engine<O, L> {
     fn halt(&mut self) {
         self.unload();
         self.end_listening();
+        self.sleep_level = 1.0;
         self.playing = false;
         self.fading_out = 0;
         self.start_at = Duration::ZERO;
@@ -820,40 +1048,72 @@ impl<O: Output, L: Library> Engine<O, L> {
         });
     }
 
-    /// Adds the next track to the sink, near the end of the current one.
+    /// Near the end of the current track, the next one: added to the sink
+    /// to follow it gapless, or ready in a sink of its own to blend in
+    /// (KAN-92).
     fn preload(&mut self) {
-        if !self.playing || self.loaded.len() != 1 || self.stop_after {
+        if !self.playing || self.loaded.len() != 1 || self.upcoming.is_some() || self.stop_after {
+            return;
+        }
+        let Some(left) = self.left() else {
+            return;
+        };
+        if left > PRELOAD + self.crossfade.longest() {
             return;
         }
         let Some(next) = self.queue.upcoming(self.repeat) else {
             return;
         };
-        let near_end = self
-            .current
-            .as_ref()
-            .and_then(|c| c.duration_ms)
-            .is_some_and(|ms| Duration::from_millis(ms).saturating_sub(self.position()) <= PRELOAD);
-        if !near_end {
+        if self.sleep_stops_here() {
             return;
         }
         let Some(track) = self.library.playable(next).filter(|t| t.skip.is_none()) else {
             return;
         };
+        let blend = self
+            .current
+            .as_ref()
+            .and_then(|current| self.crossfade.between(current, &track));
         let loaded = self.leveled(&track, true);
-        if let Some(sink) = &mut self.sink
-            && sink.append(&track.path, &loaded.level).is_ok()
-        {
-            self.loaded.push(loaded);
+        match blend {
+            Some(length) => {
+                // A sink of its own, paused: its track decoded ahead.
+                let Ok(mut sink) = self.output.sink() else {
+                    return;
+                };
+                sink.set_volume(self.volume_heard());
+                if sink.append(&track.path, &loaded.level).is_ok() {
+                    self.upcoming = Some(Upcoming {
+                        sink,
+                        loaded,
+                        length,
+                    });
+                }
+            }
+            None if left <= PRELOAD => {
+                if let Some(sink) = &mut self.sink
+                    && sink.append(&track.path, &loaded.level).is_ok()
+                {
+                    self.loaded.push(loaded);
+                }
+            }
+            None => {}
         }
     }
 
     /// The queue changed: a track added to follow the current one that no
     /// longer comes next is dropped (the current one reloaded where it is).
     fn follow_queue(&mut self) {
-        if self.loaded.len() > 1
-            && self.loaded.get(1).map(|loaded| loaded.id) != self.queue.upcoming(self.repeat)
-        {
+        let upcoming = self.queue.upcoming(self.repeat);
+        if self.loaded.len() > 1 && self.loaded.get(1).map(|loaded| loaded.id) != upcoming {
             self.drop_preloaded();
+        }
+        if self
+            .upcoming
+            .as_ref()
+            .is_some_and(|ready| Some(ready.loaded.id) != upcoming)
+        {
+            self.upcoming = None;
         }
         if self.queue.current().is_none() && self.current.is_some() {
             self.clear_current();
@@ -884,6 +1144,7 @@ impl<O: Output, L: Library> Engine<O, L> {
     }
 
     fn drop_preloaded(&mut self) {
+        self.upcoming = None;
         if self.loaded.len() < 2 {
             return;
         }
@@ -915,14 +1176,50 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.playing = false;
     }
 
+    /// Every sink goes, silent at once.
     fn unload(&mut self) {
         self.sink = None;
         self.loaded.clear();
+        self.upcoming = None;
+        self.leaving.clear();
+    }
+
+    /// The sink playing is let out, fading as a pause does (KAN-92), rather
+    /// than cut: another track plays instead. One not heard goes at once.
+    fn let_out(&mut self) {
+        self.upcoming = None;
+        if let Some(sink) = self.sink.take()
+            && self.playing
+            && !self.loaded.is_empty()
+        {
+            sink.let_out();
+            self.leaving.push(Leaving {
+                sink,
+                ticks: u32::from(FADE_TICKS),
+            });
+        }
+        self.loaded.clear();
+    }
+
+    /// The volume the sinks play at: the player's, muted, lowered by the
+    /// sleep timer.
+    fn volume_heard(&self) -> f32 {
+        if self.muted {
+            0.0
+        } else {
+            self.volume * self.sleep_level
+        }
     }
 
     fn apply_volume(&self) {
-        if let Some(sink) = &self.sink {
-            sink.set_volume(if self.muted { 0.0 } else { self.volume });
+        let volume = self.volume_heard();
+        let sinks = self
+            .sink
+            .iter()
+            .chain(self.upcoming.iter().map(|ready| &ready.sink))
+            .chain(self.leaving.iter().map(|leaving| &leaving.sink));
+        for sink in sinks {
+            sink.set_volume(volume);
         }
     }
 

@@ -24,6 +24,7 @@ import { usePlaylists } from "../lib/usePlaylists";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PlayingFrom } from "./PlayingFrom";
+import { SleepLeft, SleepMenu } from "./SleepMenu";
 import { Waves } from "./Waves";
 
 /**
@@ -136,6 +137,7 @@ export function NowPlaying({
               Arrêt après ce morceau <span aria-hidden="true">✕</span>
             </button>
           )}
+          {state.sleep && <SleepLeft sleep={state.sleep} control={control} />}
         </div>
         <Progress state={state} control={control} />
       </div>
@@ -164,6 +166,7 @@ export function NowPlaying({
             control({ action: "volume", volume: Number(event.target.value) / 100 });
           }}
         />
+        <SleepMenu sleep={state.sleep} control={control} glyph={glyph("sleep", "🌙")} />
         {lyrics && (
           <button
             type="button"

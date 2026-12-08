@@ -1156,6 +1156,36 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     cours et la suivante déjà ajoutée, sans recharger. Le gain est posé au chargement :
     la file qui change ne le touche pas.
   - Le gain du morceau en cours (`PlayerState::gain`) s'affiche au survol du volume.
+- Fondu enchaîné, minuterie et égaliseur (KAN-92, `audio/crossfade.rs`, `sleep.rs`,
+  `equalizer.rs`, `fade.rs`, `src/lib/equalizer.ts`, `CrossfadeSettings.tsx`,
+  `EqualizerSettings.tsx`, `SleepMenu.tsx`) : le fondu et l'égaliseur dans Réglages ›
+  Lecture, gardés dans `Memory` (`player_memory`) et dans la sauvegarde des données
+  (`crossfade`, `equalizer`, passés au lecteur par `tune`). Un réglage glissé part après
+  150 ms de calme (`usePlayerSetting`, aussi pour le volume égalisé).
+  - Fondu enchaîné : activé, 2 s par défaut (0 à 12 s), jamais plus du tiers d'un
+    morceau. Deux morceaux qui se suivent dans leur album (même `album_key`, la piste
+    suivante ou la première du disque suivant) restent sans blanc : case cochée par
+    défaut.
+  - La piste suivante est préparée en pause (`upcoming`) 5 s plus la durée du fondu avant
+    la fin, puis les deux jouent ensemble, chacune sur son `Speaker`, à puissance égale
+    (`Curve::Power`). Celle qui part (`leaving`) est jetée une fois finie.
+  - « Suivant », « Précédent », `jump` et un morceau choisi : la piste quittée s'éteint en
+    250 ms (`let_out`), sans coupure sèche, quel que soit le réglage.
+  - Écoutes : au début du fondu, l'écoute de la piste quittée s'arrête sans `end()` : ni
+    double compte, ni passage.
+  - Minuterie : dans N minutes (1 à 720), à la fin du morceau, de l'album (dans l'ordre
+    de lecture) ou de la file (même répétée). Le volume baisse sur la dernière minute
+    (au carré), puis pause là (minutes) ou arrêt au début du suivant, comme « Arrêt après
+    ce morceau ». Pas gardée : une relance l'oublie. Menu (lune) de la barre du lecteur,
+    ce qui reste à côté des boutons (un clic l'annule), et dans l'en-tête du
+    mini-lecteur.
+  - Égaliseur : 10 bandes en octaves (31 Hz à 16 kHz), ±12 dB, filtres en cloche RBJ
+    (Q = √2), après le volume égalisé et le fondu, avant les ondes. Préamplification
+    négative de la plus haute bosse de la courbe (240 points) : pas de saturation.
+  - Le fil de la carte son n'alloue rien et n'attend aucun verrou : réglage par atomiques
+    avec un numéro de version (`Tone`), filtres refaits au début d'une trame quand il
+    change (`Shaper`). Les préréglages existent des deux côtés (`PRESET_IDS`) : un test
+    Rust les compare.
 - Paroles (KAN-37, `library/lyrics.rs`, `src/lib/lyrics.ts`, `LyricsPanel.tsx`) : règles
   communes avec Ongaku (ONG-29) dans `docs/paroles.md`, à garder pareilles.
   - Le `.lrc` du même nom à côté du morceau (`scan::lyrics_path`), sinon les paroles du

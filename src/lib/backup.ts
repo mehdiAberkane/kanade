@@ -36,6 +36,8 @@ type SettingId =
   | "albumView"
   | "player"
   | "leveling"
+  | "crossfade"
+  | "equalizer"
   | "tidyTemplate"
   | "sendTemplate";
 
@@ -121,6 +123,8 @@ const SETTING_NAMES: Record<SettingId, string> = {
   albumView: "l'affichage des albums",
   player: "le lecteur",
   leveling: "le volume égalisé",
+  crossfade: "le fondu enchaîné",
+  equalizer: "l'égaliseur",
   tidyTemplate: "le modèle de rangement",
   sendTemplate: "le modèle d'envoi vers un dossier",
 };

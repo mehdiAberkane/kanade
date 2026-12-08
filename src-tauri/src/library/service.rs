@@ -318,6 +318,8 @@ impl LibraryService {
             skip,
             gain,
             album_key,
+            disc: track.disc_number,
+            number: track.track_number,
         }))
     }
 
@@ -337,6 +339,8 @@ impl LibraryService {
                     skip: Some(Skip::Gone),
                     gain: audio::gain::Tags::default(),
                     album_key: None,
+                    disc: None,
+                    number: None,
                 }))
             })
             .collect()

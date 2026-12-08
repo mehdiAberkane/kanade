@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Equalizer } from "./equalizer";
 import { count, errorText } from "./libraries";
 import type { AutoKind } from "./rules";
 import { formatGain } from "./tracks";
@@ -94,6 +95,69 @@ export interface PlayerState {
   stopAfter: boolean;
   /** Where the queue was played from: none for files opened from the Explorer. */
   origin: PlayOrigin | null;
+  /** Settings › Lecture › Fondu enchaîné (KAN-92). */
+  crossfade: Crossfade;
+  /** Settings › Lecture › Égaliseur (KAN-92). */
+  equalizer: Equalizer;
+  /** The sleep timer set (KAN-92), none when off. */
+  sleep: Sleeping | null;
+}
+
+/** Settings › Lecture › Fondu enchaîné (KAN-92; audio/crossfade.rs). */
+export interface Crossfade {
+  /** How long two tracks play together; 0 for none. */
+  seconds: number;
+  /** Two tracks of an album that follow each other in it stay gapless. */
+  albumsGapless: boolean;
+}
+
+/** The longest crossfade, in seconds. */
+export const MAX_CROSSFADE_SECONDS = 12;
+
+/** When the player stops (KAN-92; audio/sleep.rs: Sleep). */
+export type Sleep = { kind: "minutes"; minutes: number } | { kind: "track" | "album" | "queue" };
+
+/** A sleep timer set: a timer of minutes ends at `endsAtMs` (ms since 1970). */
+export type Sleeping =
+  | { kind: "minutes"; minutes: number; endsAtMs: number }
+  | { kind: "track" | "album" | "queue"; endsAtMs: null };
+
+/** « 2 s », « 2,5 s », or « Désactivé » for no crossfade. */
+export function crossfadeText(seconds: number): string {
+  if (seconds === 0) return "Désactivé";
+  return `${seconds.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`;
+}
+
+/** The sleep timers the player's menu offers. */
+export const SLEEP_CHOICES: { sleep: Sleep; label: string }[] = [
+  { sleep: { kind: "minutes", minutes: 15 }, label: "Dans 15 minutes" },
+  { sleep: { kind: "minutes", minutes: 30 }, label: "Dans 30 minutes" },
+  { sleep: { kind: "minutes", minutes: 45 }, label: "Dans 45 minutes" },
+  { sleep: { kind: "minutes", minutes: 60 }, label: "Dans 1 heure" },
+  { sleep: { kind: "minutes", minutes: 90 }, label: "Dans 1 h 30" },
+  { sleep: { kind: "track" }, label: "À la fin du morceau" },
+  { sleep: { kind: "album" }, label: "À la fin de l'album" },
+  { sleep: { kind: "queue" }, label: "À la fin de la file d'attente" },
+];
+
+/** Whether the timer set is this choice. */
+export function isSleep(set: Sleeping | null, choice: Sleep): boolean {
+  if (!set || set.kind !== choice.kind) return false;
+  return set.kind !== "minutes" || (choice.kind === "minutes" && set.minutes === choice.minutes);
+}
+
+/** What the player says of the timer set, at `nowMs`: « Arrêt dans 12:04 »… */
+export function sleepText(set: Sleeping, nowMs: number): string {
+  switch (set.kind) {
+    case "minutes":
+      return `Arrêt dans ${clock(Math.ceil((set.endsAtMs - nowMs) / 1000) * 1000)}`;
+    case "track":
+      return "Arrêt à la fin du morceau";
+    case "album":
+      return "Arrêt à la fin de l'album";
+    case "queue":
+      return "Arrêt à la fin de la file";
+  }
 }
 
 /** Which ReplayGain a track gets (audio/gain.rs: Mode). */
@@ -172,7 +236,11 @@ export type Control =
   | { action: "mute"; muted: boolean }
   | { action: "repeat"; repeat: Repeat }
   | { action: "shuffle"; shuffle: boolean }
-  | { action: "leveling"; leveling: Leveling };
+  | { action: "leveling"; leveling: Leveling }
+  | { action: "crossfade"; crossfade: Crossfade }
+  | { action: "equalizer"; equalizer: Equalizer }
+  /** The sleep timer, null to turn it off (KAN-92). */
+  | { action: "sleep"; sleep: Sleep | null };
 
 /** Where tracks go: instead of the queue, after the track playing, at its end. */
 export type AddMode = "play" | "next" | "last";

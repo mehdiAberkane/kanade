@@ -37,6 +37,8 @@ const PATHS = {
   mini: "M3 5h18v14H3ZM12 11h7v6h-7Z",
   /** Kept above the other windows. */
   pin: "M12 17v5M9 3h6l-1 6 4 4H6l4-4Z",
+  /** The sleep timer (KAN-92): a crescent moon. */
+  sleep: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z",
   /** Back to the main window. */
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
 } as const;

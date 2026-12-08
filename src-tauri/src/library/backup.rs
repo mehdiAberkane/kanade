@@ -46,6 +46,8 @@ use super::scanner::ScanHold;
 use super::service::LibraryService;
 use super::track::{FileStamp, Track};
 use super::{send, tidy_journal};
+use crate::audio::crossfade::Crossfade;
+use crate::audio::equalizer::Equalizer;
 use crate::audio::gain::Leveling;
 use crate::store;
 
@@ -136,6 +138,12 @@ pub struct SettingsEntry {
     /// The built-in player's loudness evened out (KAN-63).
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub leveling: Option<Leveling>,
+    /// Its crossfade and its equalizer (KAN-92): an older Kanade passes
+    /// them by.
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub crossfade: Option<Crossfade>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub equalizer: Option<Equalizer>,
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub tidy_template: Option<String>,
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
@@ -366,6 +374,8 @@ impl Backup {
                 || s.album_view.is_some()
                 || s.player.is_some()
                 || s.leveling.is_some()
+                || s.crossfade.is_some()
+                || s.equalizer.is_some()
                 || s.tidy_template.is_some()
                 || s.send_template.is_some()
                 || s.health_ignored.as_ref().is_some_and(|i| !i.is_empty()),
@@ -437,6 +447,8 @@ impl SettingsEntry {
                 other => other,
             }),
             leveling: self.leveling.map(Leveling::checked),
+            crossfade: self.crossfade.map(Crossfade::checked),
+            equalizer: self.equalizer.map(Equalizer::checked),
             tidy_template: template(self.tidy_template),
             send_template: template(self.send_template),
             health_ignored: self.health_ignored.map(health::sanitized),
@@ -573,6 +585,8 @@ pub enum SettingId {
     AlbumView,
     Player,
     Leveling,
+    Crossfade,
+    Equalizer,
     TidyTemplate,
     SendTemplate,
 }
@@ -693,8 +707,11 @@ enum Ignored {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Plan {
     pub preview: Preview,
-    /// The built-in player's leveling: the player keeps it itself.
+    /// The built-in player's leveling, crossfade and equalizer: the player
+    /// keeps them itself.
     pub leveling: Option<Leveling>,
+    pub crossfade: Option<Crossfade>,
+    pub equalizer: Option<Equalizer>,
     libraries: Vec<NewLibrary>,
     /// Rows of `settings` to write.
     settings: Vec<(&'static str, String)>,
@@ -924,6 +941,7 @@ impl Index {
             .collect();
         named.extend(health_ignored.iter().flat_map(|k| key_ids(k)));
         let listens = self.backup_listens()?;
+        let memory = self.player_memory()?;
         named.extend(listens.tracks.iter().filter_map(|t| t.id));
         let folders: HashMap<i64, String> = lists
             .folders
@@ -957,7 +975,9 @@ impl Index {
                 track_view: self.track_view()?,
                 album_view: self.album_view()?,
                 player: Some(self.player_choice()?),
-                leveling: self.player_memory()?.map(|m| m.leveling),
+                leveling: memory.as_ref().map(|m| m.leveling),
+                crossfade: memory.as_ref().map(|m| m.crossfade),
+                equalizer: memory.as_ref().map(|m| m.equalizer),
                 tidy_template: self.json(tidy_journal::TEMPLATE)?,
                 send_template: self.json(send::TEMPLATE)?,
                 health_ignored: Some(health_ignored),
@@ -1412,13 +1432,29 @@ impl Index {
                 plan.preview.settings.refused.push(SettingId::Player);
             }
         }
+        let memory = self.player_memory()?.unwrap_or_default();
         if let Some(leveling) = s.leveling {
-            let here = self.player_memory()?.map_or_default(|m| m.leveling);
-            if leveling == here {
+            if leveling == memory.leveling {
                 plan.preview.settings.same.push(SettingId::Leveling);
             } else {
                 plan.preview.settings.replaced.push(SettingId::Leveling);
                 plan.leveling = Some(leveling);
+            }
+        }
+        if let Some(crossfade) = s.crossfade {
+            if crossfade == memory.crossfade {
+                plan.preview.settings.same.push(SettingId::Crossfade);
+            } else {
+                plan.preview.settings.replaced.push(SettingId::Crossfade);
+                plan.crossfade = Some(crossfade);
+            }
+        }
+        if let Some(equalizer) = s.equalizer {
+            if equalizer == memory.equalizer {
+                plan.preview.settings.same.push(SettingId::Equalizer);
+            } else {
+                plan.preview.settings.replaced.push(SettingId::Equalizer);
+                plan.equalizer = Some(equalizer);
             }
         }
         for (id, key, template) in [
@@ -1852,7 +1888,7 @@ impl LibraryService {
 
     /// Brings in the `sections` of `backup`, all or nothing, then scans the
     /// libraries it added. The plan done: what the interface says, and the
-    /// leveling for the built-in player to take.
+    /// leveling, crossfade and equalizer for the built-in player to take.
     pub fn import_backup(
         &self,
         backup: &Backup,

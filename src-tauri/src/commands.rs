@@ -19,7 +19,10 @@ use serde::{Deserialize, Serialize};
 use souvlaki::MediaControlEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, WindowEvent};
 
+use crate::audio::crossfade::Crossfade;
+use crate::audio::equalizer::Equalizer;
 use crate::audio::scope::Scope;
+use crate::audio::sleep::Sleep;
 use crate::audio::{
     Engine, Leveling, Origin, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
 };
@@ -864,6 +867,18 @@ pub enum Control {
     Leveling {
         leveling: Leveling,
     },
+    /// Settings › Lecture › Fondu enchaîné (KAN-92).
+    Crossfade {
+        crossfade: Crossfade,
+    },
+    /// Settings › Lecture › Égaliseur (KAN-92).
+    Equalizer {
+        equalizer: Equalizer,
+    },
+    /// The sleep timer (KAN-92), none to turn it off.
+    Sleep {
+        sleep: Option<Sleep>,
+    },
 }
 
 fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control) {
@@ -888,6 +903,9 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::Repeat { repeat } => engine.set_repeat(repeat),
         Control::Shuffle { shuffle } => engine.set_shuffle(shuffle),
         Control::Leveling { leveling } => engine.set_leveling(leveling),
+        Control::Crossfade { crossfade } => engine.set_crossfade(crossfade),
+        Control::Equalizer { equalizer } => engine.set_equalizer(equalizer),
+        Control::Sleep { sleep } => engine.set_sleep(sleep),
     }
 }
 
@@ -1073,20 +1091,31 @@ fn preview_backup(
 }
 
 /// Brings in these parts of the backup read, all or nothing; the built-in
-/// player takes its leveling through `level`. What was done.
-fn import_backup(
+/// player takes its leveling, crossfade and equalizer through `tune`. What
+/// was done.
+fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
     libraries: &Libraries,
     env: &Environment<'_, impl Registry, impl Launcher>,
     staged: &StagedBackup,
     sections: Sections,
-    level: impl FnOnce(Leveling),
+    tune: impl FnOnce(&dyn Fn(&mut Engine<O, L>)),
 ) -> Result<Preview, LibraryError> {
     let service = libraries.get()?;
     let read = staged.slot().take().ok_or(LibraryError::NoBackupRead)?;
     match service.import_backup(&read, sections, &|p| player_found(env, p)) {
         Ok(plan) => {
-            if let Some(leveling) = plan.leveling {
-                level(leveling);
+            if plan.leveling.is_some() || plan.crossfade.is_some() || plan.equalizer.is_some() {
+                tune(&|engine| {
+                    if let Some(leveling) = plan.leveling {
+                        engine.set_leveling(leveling);
+                    }
+                    if let Some(crossfade) = plan.crossfade {
+                        engine.set_crossfade(crossfade);
+                    }
+                    if let Some(equalizer) = plan.equalizer {
+                        engine.set_equalizer(equalizer);
+                    }
+                });
             }
             Ok(plan.preview)
         }
@@ -1813,9 +1842,9 @@ pub fn backup_import(
         &windows_players(&playlists.0),
         &staged,
         sections,
-        |leveling| {
+        |tune| {
             if let Ok(playback) = audio.get() {
-                playback.with(|engine| engine.set_leveling(leveling));
+                playback.with(|engine| tune(engine));
             }
         },
     )
@@ -2757,6 +2786,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use super::*;
+    use crate::audio::engine::tests::{Fake, Shelf};
     use crate::library::TooBroad;
     use crate::library::scanner::Recorder;
     use crate::store;
@@ -2937,13 +2967,23 @@ pub(crate) mod tests {
         let preview = preview_backup(&second, &env, &staged, marks_only).unwrap();
         assert_eq!(preview.tracks.missing, 1);
 
-        let mut leveled = None;
-        let done =
-            import_backup(&second, &env, &staged, Sections::ALL, |l| leveled = Some(l)).unwrap();
+        let mut player = Engine::new(Fake::default(), Shelf::default(), 1);
+        let mut tuned = false;
+        let done = import_backup(&second, &env, &staged, Sections::ALL, |tune| {
+            tune(&mut player);
+            tuned = true;
+        })
+        .unwrap();
         assert_eq!(done.playlists.added, vec!["Jazz".to_owned()]);
-        assert_eq!(leveled, None, "the first Kanade never played");
+        assert!(!tuned, "the first Kanade never played");
         assert_eq!(
-            import_backup(&second, &env, &staged, Sections::ALL, |_| {}),
+            import_backup(
+                &second,
+                &env,
+                &staged,
+                Sections::ALL,
+                |_: &dyn Fn(&mut Engine<Fake, Shelf>)| {}
+            ),
             Err(LibraryError::NoBackupRead)
         );
 
@@ -2968,8 +3008,8 @@ pub(crate) mod tests {
 
     /// A track of the backup under a library already here, its file not
     /// there yet: it comes in missing while the scans of that library wait,
-    /// and its file put back is found under the same id. The leveling goes
-    /// to the built-in player.
+    /// and its file put back is found under the same id. The leveling, the
+    /// crossfade and the equalizer go to the built-in player.
     #[test]
     fn a_track_not_there_yet_comes_in_missing_under_a_library_already_here() {
         let dir = tempfile::tempdir().unwrap();
@@ -2987,10 +3027,21 @@ pub(crate) mod tests {
             mode: crate::audio::gain::Mode::Track,
             ..Leveling::default()
         };
+        let crossfade = Crossfade {
+            seconds: 6.0,
+            albums_gapless: false,
+        };
+        let equalizer = Equalizer {
+            on: true,
+            preset: crate::audio::equalizer::Preset::Rock,
+            gains: [4.0, 3.0, 2.0, 0.0, -1.0, -1.0, 0.0, 2.0, 3.0, 4.0],
+        };
         crate::audio::Library::remember(
             first.0.as_ref().unwrap(),
             &crate::audio::Memory {
                 leveling,
+                crossfade,
+                equalizer,
                 ..crate::audio::Memory::default()
             },
         );
@@ -3012,9 +3063,16 @@ pub(crate) mod tests {
             (preview.libraries.already.len(), preview.tracks.at_scan),
             (1, 1)
         );
-        let mut leveled = None;
-        import_backup(&second, &env, &staged, Sections::ALL, |l| leveled = Some(l)).unwrap();
-        assert_eq!(leveled, Some(leveling));
+        let mut player = Engine::new(Fake::default(), Shelf::default(), 1);
+        import_backup(&second, &env, &staged, Sections::ALL, |tune| {
+            tune(&mut player);
+        })
+        .unwrap();
+        let state = player.state();
+        assert_eq!(
+            (state.leveling, state.crossfade, state.equalizer),
+            (leveling, crossfade, equalizer)
+        );
         let rows = service.tracks().unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].2 != 0 && rows[0].21, "missing, a favourite");

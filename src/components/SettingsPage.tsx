@@ -2,6 +2,8 @@ import { statusLine } from "../lib/updater";
 import { useSettings } from "../lib/useSettings";
 import { useUpdater } from "../lib/useUpdater";
 import { BackupSettings } from "./BackupSettings";
+import { CrossfadeSettings } from "./CrossfadeSettings";
+import { EqualizerSettings } from "./EqualizerSettings";
 import { KeysSettings } from "./KeysSettings";
 import { LevelingSettings } from "./LevelingSettings";
 import { LibrarySettings } from "./LibrarySettings";
@@ -37,6 +39,10 @@ export function SettingsPage({ version, onInstall }: Props) {
       <PlayerSettings />
 
       <LevelingSettings />
+
+      <CrossfadeSettings />
+
+      <EqualizerSettings />
 
       <KeysSettings />
 

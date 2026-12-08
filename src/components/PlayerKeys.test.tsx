@@ -9,6 +9,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { PlayerState } from "../lib/audio";
+import { FLAT_EQUALIZER } from "../lib/equalizer";
 
 let libraries: MockLibraries | undefined;
 
@@ -289,6 +290,9 @@ describe("Winamp's keys", () => {
       gain: null,
       stopAfter: false,
       origin: null,
+      crossfade: { seconds: 2, albumsGapless: true },
+      equalizer: FLAT_EQUALIZER,
+      sleep: null,
     });
     const track = {
       id: 1,
