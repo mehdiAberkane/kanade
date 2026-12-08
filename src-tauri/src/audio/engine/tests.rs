@@ -104,16 +104,13 @@ impl Fake {
 
     /// The gain of each track queued, in dB.
     fn gains(&self) -> Vec<f32> {
-        self.sound()
-            .current()
-            .map(|current| {
-                current
-                    .levels
-                    .iter()
-                    .map(|level| (20.0 * level.get().log10() * 100.0).round() / 100.0)
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.sound().current().map_or_else(Vec::new, |current| {
+            current
+                .levels
+                .iter()
+                .map(|level| (20.0 * level.get().log10() * 100.0).round() / 100.0)
+                .collect()
+        })
     }
 
     fn at(&self, ms: u64) {
@@ -158,8 +155,7 @@ impl Fake {
     pub(crate) fn queued(&self) -> Vec<String> {
         self.sound()
             .current()
-            .map(|current| names(&current.queued))
-            .unwrap_or_default()
+            .map_or_else(Vec::new, |current| names(&current.queued))
     }
 
     /// The sinks after the current one, not fading out: the next track

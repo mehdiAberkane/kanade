@@ -173,9 +173,9 @@ fn a_setting_out_of_bounds_is_brought_back() {
     gains[0] = 40.0;
     gains[1] = -40.0;
     gains[2] = f32::NAN;
-    gains[3] = 3.14;
+    gains[3] = 2.66;
     let checked = equalizer(gains).checked();
-    assert_eq!(&checked.gains[..4], [MAX_DB, -MAX_DB, 0.0, 3.1]);
+    assert_eq!(&checked.gains[..4], [MAX_DB, -MAX_DB, 0.0, 2.7]);
 }
 
 #[test]

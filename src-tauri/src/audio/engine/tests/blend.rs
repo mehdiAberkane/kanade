@@ -133,8 +133,10 @@ fn tracks_of_an_album_in_its_order_stay_gapless() {
 
 #[test]
 fn a_track_of_unknown_length_or_the_end_of_the_queue_does_not_blend() {
-    let mut shelf = Shelf::default();
-    shelf.lengths = [(1, None)].into();
+    let shelf = Shelf {
+        lengths: [(1, None)].into(),
+        ..Shelf::default()
+    };
     let (mut e, out) = blending(shelf);
     e.play(ids(&[1, 2]), 0);
     play_to(&mut e, &out, 179_000);
@@ -336,8 +338,10 @@ fn a_timer_at_the_end_of_the_track_lets_the_next_one_wait() {
 
 #[test]
 fn a_timer_at_the_end_of_the_album_plays_it_to_its_end() {
-    let mut shelf = Shelf::default();
-    shelf.albums = [(1, "A"), (2, "A"), (3, "B")].into();
+    let shelf = Shelf {
+        albums: [(1, "A"), (2, "A"), (3, "B")].into(),
+        ..Shelf::default()
+    };
     let (mut e, out) = engine(shelf);
     e.play(ids(&[1, 2, 3]), 0);
     e.set_sleep(Some(Sleep::Album));

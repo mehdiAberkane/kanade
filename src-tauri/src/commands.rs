@@ -3065,7 +3065,7 @@ pub(crate) mod tests {
         );
         let mut player = Engine::new(Fake::default(), Shelf::default(), 1);
         import_backup(&second, &env, &staged, Sections::ALL, |tune| {
-            tune(&mut player)
+            tune(&mut player);
         })
         .unwrap();
         let state = player.state();
