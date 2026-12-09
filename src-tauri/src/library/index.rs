@@ -863,4 +863,80 @@ mod tests {
             );
         }
     }
+
+    /// The cost of what reads the tracks of a folder, on a database on
+    /// disk (KAN-85): a library read whole (a scan with nothing changed),
+    /// the counts of the libraries' list, one folder, a burst of 300 folders
+    /// (the watcher), and a library removed after a tidying of every track.
+    /// 2,000 tracks in the tests, 50,000 to measure, in release:
+    /// `$env:KANADE_INDEX_ROWS=50000; cargo test --release --lib index_cost -- --nocapture`.
+    #[test]
+    fn index_cost() {
+        use crate::library::libraries::TooBroad;
+        use std::time::Instant;
+        let count: usize = std::env::var("KANADE_INDEX_ROWS").map_or(2_000, |n| n.parse().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        let talks = dir.path().join("Podcasts");
+        std::fs::create_dir(&music).unwrap();
+        std::fs::create_dir(&talks).unwrap();
+        let mut index = crate::store::open(&dir.path().join("data"), 1)
+            .unwrap()
+            .index;
+        let music = index.add_library(&music, &TooBroad::default(), 1).unwrap();
+        let talks = index.add_library(&talks, &TooBroad::default(), 1).unwrap();
+        let in_folder = |root: &str, i: usize| {
+            sample(&format!(
+                r"{root}\Artiste {}\Album {}\{:02} - Titre {i}.flac",
+                i / 480,
+                i / 12,
+                i % 12 + 1
+            ))
+        };
+        let mut changes = Changes::default();
+        changes.insert = (0..count).map(|i| in_folder(&music.root, i)).collect();
+        changes
+            .insert
+            .extend((0..count / 10).map(|i| in_folder(&talks.root, i)));
+        index.apply(&changes).unwrap();
+        index
+            .conn
+            .execute_batch(
+                "INSERT INTO tidy_changes (id, done_ms) VALUES (1, 1);
+                 INSERT INTO tidy_moves (change_id, seq, track_id, from_path, to_path)
+                 SELECT 1, id, id, path, path FROM tracks;",
+            )
+            .unwrap();
+
+        let start = Instant::now();
+        let whole = index.known_under(Path::new(&music.root)).unwrap();
+        let read_whole = start.elapsed();
+        assert_eq!(whole.len(), count);
+        let start = Instant::now();
+        let counts = (
+            index.count_under(&music.root).unwrap(),
+            index.count_under(&talks.root).unwrap(),
+        );
+        let counted = start.elapsed();
+        assert_eq!(counts, (count, count / 10));
+        let album = |n: usize| format!(r"{}\Artiste {}\Album {n}", music.root, n / 40);
+        let start = Instant::now();
+        let one = index.known_under(Path::new(&album(7))).unwrap();
+        let read_one = start.elapsed();
+        assert_eq!(one.len(), 12);
+        let start = Instant::now();
+        let mut burst = 0;
+        for n in 0..300.min(count / 12) {
+            burst += index.known_under(Path::new(&album(n))).unwrap().len();
+        }
+        let read_burst = start.elapsed();
+        assert_eq!(burst, 12 * 300.min(count / 12));
+        let start = Instant::now();
+        assert_eq!(index.remove_library(talks.id).unwrap(), count / 10);
+        let removed = start.elapsed();
+        eprintln!(
+            "INDEX {count} tracks: library read {read_whole:?}, counts {counted:?}, a folder {read_one:?}, 300 folders {read_burst:?}, {} tracks removed {removed:?}",
+            count / 10
+        );
+    }
 }
