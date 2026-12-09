@@ -275,6 +275,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     même identifiant, favoris et notes. Pour retirer un dossier, l'interface renvoie le
     nom que Rust a listé, jamais un nouveau chemin. La liste des extensions existe des
     deux côtés : un test Rust vérifie qu'elles restent pareilles.
+  - Liens et jonctions (KAN-82) : la mise à jour de la surveillance ne les traverse pas
+    non plus. Elle descend de la racine dossier par dossier (`real_folder`,
+    `symlink_metadata`, qui lit un lien sans le suivre), puis vérifie le dossier tel que
+    Windows le résout juste avant de le relire (`still_under`). Un morceau sous aucune
+    bibliothèque sort de l'index à la fin de chaque scan complet (`forget_strays`).
   - Les scans tournent sur un fil à part (`library/scanner.rs`), un à la fois, avec
     progression (événements Tauri) et annulation. Retirer ou déplacer une bibliothèque
     passe par `Scanner::without_scan_of`, pour qu'aucun scan ne réécrive ses morceaux.
@@ -750,6 +755,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Rien n'est cru sur parole : tailles et textes bornés, une racine vérifiée comme une
     bibliothèque ajoutée à la main, chaque réglage par sa propre vérification, un lecteur
     seulement s'il est trouvé sur ce PC. Le volume égalisé passe par le lecteur intégré.
+  - Dossiers des bibliothèques (KAN-82) : l'aperçu ne regarde aucun disque, il les prend
+    tels que le fichier les écrit (`Roots::Written`). L'import les cherche, avant de
+    verrouiller l'index (`find_roots`), et dit ceux qu'il laisse. Un chemin réseau ou de
+    périphérique (`\…`) n'est jamais cherché : refusé sur son texte (`network_root`),
+    sauf s'il est déjà une bibliothèque ici.
   - Après l'import, `DATA_IMPORTED` (évènement de la fenêtre) fait relire l'apparence,
     les réglages et le lecteur ; `libraries-changed` relit le reste.
 - Listes de lecture (KAN-31, `library/playlists.rs`, `m3u.rs`, `ongaku.rs`,

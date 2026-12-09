@@ -77,6 +77,11 @@ describe("errorText", () => {
       { code: "contains_library", name: "M" },
       "Ce dossier contient la bibliothèque « M » : ses morceaux seraient comptés deux fois.",
     ],
+    [
+      { code: "network_root", root: String.raw`\\nas\musique` },
+      String.raw`Dossier réseau : \\nas\musique. Une sauvegarde n'ajoute pas de dossier réseau : ` +
+        "s'il est à toi, ajoute-le depuis la page Bibliothèques.",
+    ],
     [{ code: "not_found" }, "Cette bibliothèque n'existe plus."],
     [{ code: "empty_name" }, "Une bibliothèque a besoin d'un nom."],
     [

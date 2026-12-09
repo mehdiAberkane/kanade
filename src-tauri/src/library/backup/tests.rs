@@ -59,6 +59,15 @@ fn cx(too_broad: &TooBroad) -> Context<'_> {
     Context {
         too_broad,
         player_found: &anywhere,
+        roots: Roots::Written,
+    }
+}
+
+/// The context of the import, its libraries' folders `found`.
+fn found_cx<'a>(too_broad: &'a TooBroad, found: &'a [Result<String, LibraryError>]) -> Context<'a> {
+    Context {
+        roots: Roots::Found(found),
+        ..cx(too_broad)
     }
 }
 
@@ -810,8 +819,18 @@ fn on_another_pc_the_tracks_are_found_by_their_tags_and_duration() {
     );
     set_missing(&index, here[3]);
 
-    let plan = index
+    // The preview looks for no folder (KAN-82): the source's library is
+    // taken as the file writes it.
+    let preview = index
         .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap()
+        .preview;
+    assert_eq!(preview.libraries.added.len(), 1);
+    assert_eq!(preview.tracks.at_scan, 1);
+    // The import does: it is not on this PC.
+    let found = find_roots(&backup);
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &found_cx(&too_broad, &found))
         .unwrap();
     let preview = &plan.preview;
     assert!(matches!(
@@ -1157,6 +1176,7 @@ fn a_player_not_found_on_this_pc_is_not_chosen() {
     let nowhere = Context {
         too_broad: &too_broad,
         player_found: &|_| false,
+        roots: Roots::Written,
     };
     let plan = index.import_plan(&backup, Sections::ALL, &nowhere).unwrap();
     assert_eq!(plan.preview.settings.refused, vec![SettingId::Player]);
@@ -1168,6 +1188,7 @@ fn a_player_not_found_on_this_pc_is_not_chosen() {
     let found = Context {
         too_broad: &too_broad,
         player_found: &|path| path == vlc,
+        roots: Roots::Written,
     };
     let plan = index.import_plan(&backup, Sections::ALL, &found).unwrap();
     assert!(plan.preview.settings.replaced.contains(&SettingId::Player));
@@ -1181,12 +1202,14 @@ fn a_player_not_found_on_this_pc_is_not_chosen() {
 #[test]
 fn a_library_folder_is_checked_as_one_added_by_hand() {
     let dir = tempfile::tempdir().unwrap();
-    let music = dir.path().join("Musique");
-    let other = dir.path().join("Autre");
+    // As Kanade writes them: on GitHub, the temporary folder has a short name.
+    let base = paths::normalize_root(dir.path()).unwrap();
+    let music = base.join("Musique");
+    let other = base.join("Autre");
     for folder in [&music, &music.join("Rock"), &other] {
         fs::create_dir(folder).unwrap();
     }
-    fs::write(dir.path().join("note.txt"), "").unwrap();
+    fs::write(base.join("note.txt"), "").unwrap();
     let too_broad = TooBroad::default();
     let mut index = Index::open_in_memory().unwrap();
     index.add_library(&music, &too_broad, NOW).unwrap();
@@ -1203,15 +1226,31 @@ fn a_library_folder_is_checked_as_one_added_by_hand() {
             entry("Ma musique", &music),
             entry("Rock", &music.join("Rock")),
             entry("Relative", Path::new("Musique")),
-            entry("Absente", &dir.path().join("Absente")),
-            entry("Note", &dir.path().join("note.txt")),
+            entry("Absente", &base.join("Absente")),
+            entry("Note", &base.join("note.txt")),
             entry("Encore", &other),
         ],
         ..Backup::default()
     };
 
-    let plan = index
+    // The preview looks for no folder (KAN-82): the ones not here, or not
+    // folders, are told at the import.
+    let preview = index
         .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap()
+        .preview;
+    let added: Vec<&str> = preview
+        .libraries
+        .added
+        .iter()
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(added, vec!["Autre", "Absente", "Note"]);
+    assert_eq!(preview.libraries.refused.len(), 2);
+
+    let found = find_roots(&backup);
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &found_cx(&too_broad, &found))
         .unwrap();
     let libraries = &plan.preview.libraries;
     assert_eq!(libraries.added.len(), 1);
@@ -1359,5 +1398,74 @@ fn the_columns_of_the_list_and_the_albums_grid_come_with_the_settings() {
         .unwrap();
     for id in [SettingId::TrackView, SettingId::AlbumView] {
         assert!(again.preview.settings.same.contains(&id), "{id:?}");
+    }
+}
+
+#[test]
+fn a_network_folder_is_refused_from_its_text_never_looked_for() {
+    let too_broad = TooBroad::default();
+    let index = Index::open_in_memory().unwrap();
+    // A share that is a library here already, added by hand.
+    index
+        .conn
+        .execute(
+            "INSERT INTO libraries (name, root, root_key, added_ms) VALUES (?1, ?2, ?3, ?4)",
+            params!["NAS", r"\\nas\music", r"\\nas\music", NOW],
+        )
+        .unwrap();
+    let entry = |root: &str| LibraryEntry {
+        name: String::new(),
+        root: root.into(),
+        ..LibraryEntry::default()
+    };
+    // A host that does not exist: looking for it would take a while, and
+    // tell another error.
+    let backup = Backup {
+        format: FORMAT.into(),
+        version: VERSION,
+        libraries: vec![
+            entry(r"\\kanade-test.invalid\musique"),
+            entry(r"\\?\UNC\kanade-test.invalid\musique\Jazz"),
+            entry("//kanade-test.invalid/autre/"),
+            entry(r"\\.\pipe\musique"),
+            entry(r"\\NAS\Music\"),
+            entry(r"\\nas\music\Jazz"),
+            entry(r"\\?\GLOBALROOT\Device\Mup\kanade-test.invalid\musique"),
+            entry(r"C:Musique"),
+        ],
+        ..Backup::default()
+    };
+    // The import does not look for them either.
+    let found = find_roots(&backup);
+    assert_eq!(found[0], Ok(r"\\kanade-test.invalid\musique".to_owned()));
+    assert_eq!(
+        found[1],
+        Ok(r"\\kanade-test.invalid\musique\Jazz".to_owned())
+    );
+    for roots in [Roots::Written, Roots::Found(&found)] {
+        let cx = Context {
+            roots,
+            ..cx(&too_broad)
+        };
+        let plan = index.import_plan(&backup, Sections::ALL, &cx).unwrap();
+        let libraries = &plan.preview.libraries;
+        assert!(libraries.added.is_empty());
+        assert_eq!(libraries.already, vec!["NAS".to_owned()]);
+        let errors: Vec<&LibraryError> = libraries.refused.iter().map(|r| &r.error).collect();
+        let network = |root: &str| LibraryError::NetworkRoot { root: root.into() };
+        assert_eq!(
+            errors[..4],
+            [
+                &network(r"\\kanade-test.invalid\musique"),
+                &network(r"\\kanade-test.invalid\musique\Jazz"),
+                &network(r"\\kanade-test.invalid\autre"),
+                &network(r"\\.\pipe\musique"),
+            ]
+        );
+        assert!(matches!(errors[4], LibraryError::InsideLibrary { name } if name == "NAS"));
+        // Neither a drive nor a share: as a relative folder.
+        assert!(matches!(errors[5], LibraryError::NotAFolder { .. }));
+        assert!(matches!(errors[6], LibraryError::NotAFolder { .. }));
+        assert_eq!(errors.len(), 7);
     }
 }
