@@ -197,6 +197,28 @@ impl Index {
         Ok(())
     }
 
+    /// Whether a track may sound like `track` (`sounding_like`), without
+    /// reading them (KAN-85).
+    pub fn has_sounding_like(&self, track: &Track) -> rusqlite::Result<bool> {
+        let Some(duration) = track.duration_ms.and_then(|d| i64::try_from(d).ok()) else {
+            return Ok(false);
+        };
+        self.conn
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM tracks \
+                 WHERE format = ?1 AND print IS NOT NULL AND print != 0 \
+                 AND duration_ms BETWEEN ?2 AND ?3)",
+            )?
+            .query_row(
+                params![
+                    track.format,
+                    duration - SAME_DURATION_MS,
+                    duration + SAME_DURATION_MS
+                ],
+                |r| r.get(0),
+            )
+    }
+
     /// Tracks with a print, of the format of `track` and about its duration:
     /// the candidates for a file moved and retagged, with their print.
     pub fn sounding_like(&self, track: &Track) -> rusqlite::Result<Vec<(Candidate, Print)>> {

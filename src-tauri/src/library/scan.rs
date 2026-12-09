@@ -647,10 +647,12 @@ impl Scan {
                 self.report.updated += 1;
             }
             (Ok(track), None) => {
-                let moved = if !index.same_content(&track)?.is_empty() {
+                // Whether one exists only: the candidates are read after
+                // the walk (KAN-85).
+                let moved = if index.has_same_content(&track)? {
                     self.maybe_moved.push(track);
                     true
-                } else if !index.sounding_like(&track)?.is_empty() {
+                } else if index.has_sounding_like(&track)? {
                     self.maybe_retagged.push(track);
                     true
                 } else {

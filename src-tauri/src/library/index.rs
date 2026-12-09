@@ -215,6 +215,32 @@ impl Index {
 
     /// Indexed tracks with the same size, format, duration and tags as
     /// `track`, wherever their file is: the candidates for a moved file.
+    /// Whether a track has the same content as `track` (`same_content`),
+    /// without reading them (KAN-85).
+    pub fn has_same_content(&self, track: &Track) -> rusqlite::Result<bool> {
+        self.conn
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM tracks \
+                 WHERE size = ?1 AND format = ?2 AND duration_ms IS ?3 AND title IS ?4 \
+                 AND artist IS ?5 AND album_artist IS ?6 AND album IS ?7 \
+                 AND track_number IS ?8 AND disc_number IS ?9)",
+            )?
+            .query_row(
+                params![
+                    size_column(track.stamp.size),
+                    track.format,
+                    track.duration_ms.map(size_column),
+                    track.title,
+                    track.artist,
+                    track.album_artist,
+                    track.album,
+                    track.track_number,
+                    track.disc_number,
+                ],
+                |r| r.get(0),
+            )
+    }
+
     pub fn same_content(&self, track: &Track) -> rusqlite::Result<Vec<Candidate>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT id, path, status, status_since_ms, status_reason, status_kind FROM tracks \
