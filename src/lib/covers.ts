@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type CoverSize = "small" | "large";
 
-/** Covers kept at most; the oldest gives way (its URL is released). */
+/** Covers kept at most; the one unused the longest gives way (its URL is released). */
 const MAX_KEPT = 400;
 /** Covers asked at the same time. */
 const AT_ONCE = 6;
@@ -56,7 +56,13 @@ export function toBlob(bytes: ArrayBuffer | Uint8Array<ArrayBuffer> | number[]):
  */
 export function loadCover(id: number, version: number, size: CoverSize): Promise<string | null> {
   const key = `${id}:${version}:${size}`;
-  if (kept.has(key)) return Promise.resolve(kept.get(key) ?? null);
+  if (kept.has(key)) {
+    const url = kept.get(key) ?? null;
+    // Asked again, the last to give way (KAN-86): the player's cover stays.
+    kept.delete(key);
+    kept.set(key, url);
+    return Promise.resolve(url);
+  }
   const pending = asked.get(key);
   if (pending) return pending;
   const promise = (async () => {

@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from "../lib/albums";
+import {
+  albumLine,
+  missingTracks,
+  NO_ALBUM,
+  VARIOUS_ARTISTS,
+  type Album,
+  type AlbumTrack,
+} from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
-import { errorText } from "../lib/libraries";
+import { errorText, formatNumber } from "../lib/libraries";
 import { OriginContext } from "../lib/player";
 import { usePlaying } from "../lib/playing";
 import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
@@ -16,6 +23,12 @@ import { PlayingMark } from "./PlayingMark";
 import { AddToPlaylist } from "./PlaylistChooser";
 
 const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
+
+/**
+ * Tracks drawn at first, then as many more on demand (KAN-86): « Sans
+ * album » of an unknown artist may hold tens of thousands of them.
+ */
+const PAGE = 500;
 
 /** « la piste 3 », « les pistes 3 et 5 », « les pistes 2, 3 et 7 ». */
 function missingText(numbers: number[]): string {
@@ -44,8 +57,22 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   const sending = useSending();
   const analysing = useAnalysing();
   const tagging = useTagEditing();
-  const missing = missingTracks(album);
-  const discs = [...new Set(album.tracks.map((t) => t.disc))];
+  const missing = useMemo(() => missingTracks(album), [album]);
+  const discs = useMemo(() => new Set(album.tracks.map((t) => t.disc)).size, [album]);
+  // As many shown for another album as at first; kept when the list is read again.
+  const [drawn, setDrawn] = useState({ key: album.key, limit: PAGE });
+  const limit = drawn.key === album.key ? drawn.limit : PAGE;
+  // The tracks drawn, disc by disc in the album's order.
+  const byDisc = useMemo(() => {
+    const groups = new Map<number, AlbumTrack[]>();
+    for (const t of album.tracks.slice(0, limit)) {
+      const disc = groups.get(t.disc);
+      if (disc) disc.push(t);
+      else groups.set(t.disc, [t]);
+    }
+    return groups;
+  }, [album, limit]);
+  const more = Math.min(PAGE, album.tracks.length - limit);
   const title = album.title || NO_ALBUM;
   const playing = usePlaying();
   // What is played from here comes from the album (KAN-96).
@@ -196,39 +223,49 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
             </div>
           </div>
         </header>
-        {discs.map((disc) => {
+        {[...byDisc].map(([disc, tracks]) => {
           const gaps = missing.get(disc);
           return (
             <section key={disc} className="album-disc" aria-label={`Disque ${disc}`}>
-              {discs.length > 1 && <h3>Disque {disc}</h3>}
+              {discs > 1 && <h3>Disque {disc}</h3>}
               {gaps && <p className="notice">{missingText(gaps)}</p>}
               <ol className="album-tracks">
-                {album.tracks
-                  .filter((t) => t.disc === disc)
-                  .map(({ track }) => {
-                    const flag = FLAGS[track.status];
-                    const dim = flag !== null || offline.has(track.libraryId);
-                    // The track the player has, marked (KAN-96).
-                    const now = track.id === playing.id;
-                    const classes = [dim ? "dim" : "", now ? "current-track" : ""].join(" ").trim();
-                    return (
-                      <li key={track.id} className={classes || undefined}>
-                        <span className="num">{track.track ?? ""}</span>
-                        <span className="album-track-title">
-                          {track.title}
-                          {flag && <span className="track-flag">{flag}</span>}
-                          {/* Drawn before the title (App.css), said after it. */}
-                          {now && <PlayingMark playing={playing.playing} />}
-                        </span>
-                        {showArtists && <span className="hint">{track.artist ?? ""}</span>}
-                        <span className="num">{formatDuration(track.durationMs)}</span>
-                      </li>
-                    );
-                  })}
+                {tracks.map(({ track }) => {
+                  const flag = FLAGS[track.status];
+                  const dim = flag !== null || offline.has(track.libraryId);
+                  // The track the player has, marked (KAN-96).
+                  const now = track.id === playing.id;
+                  const classes = [dim ? "dim" : "", now ? "current-track" : ""].join(" ").trim();
+                  return (
+                    <li key={track.id} className={classes || undefined}>
+                      <span className="num">{track.track ?? ""}</span>
+                      <span className="album-track-title">
+                        {track.title}
+                        {flag && <span className="track-flag">{flag}</span>}
+                        {/* Drawn before the title (App.css), said after it. */}
+                        {now && <PlayingMark playing={playing.playing} />}
+                      </span>
+                      {showArtists && <span className="hint">{track.artist ?? ""}</span>}
+                      <span className="num">{formatDuration(track.durationMs)}</span>
+                    </li>
+                  );
+                })}
               </ol>
             </section>
           );
         })}
+        {more > 0 && (
+          <button
+            type="button"
+            className="btn album-more"
+            onClick={() => {
+              setDrawn({ key: album.key, limit: limit + PAGE });
+            }}
+          >
+            Afficher {formatNumber(more)} de plus ({formatNumber(album.tracks.length - limit)}{" "}
+            restants)
+          </button>
+        )}
       </article>
     </OriginContext.Provider>
   );

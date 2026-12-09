@@ -337,6 +337,25 @@ describe("Albums", () => {
     expect(document.activeElement).toBe(inPage.getByRole("button", { name: "‹ Albums" }));
   });
 
+  it("draws a long album's tracks five hundred at a time (KAN-86)", async () => {
+    backend({
+      tracks: () => {
+        nextId = 1;
+        return Array.from({ length: 520 }, (_, i) =>
+          row({ title: `Piste ${String(i + 1)}`, album: "Long", track: i + 1 }),
+        );
+      },
+    });
+    const app = await renderApp();
+    await albums(app);
+    await app.user.click(app.screen.getByText("Long"));
+    const page = app.within(app.screen.getByRole("article", { name: "Long" }));
+    expect(page.getAllByRole("listitem")).toHaveLength(500);
+    await app.user.click(page.getByRole("button", { name: "Afficher 20 de plus (20 restants)" }));
+    expect(page.getAllByRole("listitem")).toHaveLength(520);
+    expect(page.queryByRole("button", { name: /de plus/ })).toBeNull();
+  });
+
   it("goes back to the grid with « ‹ Albums » or Escape, on the album left", async () => {
     backend();
     const app = await renderApp();

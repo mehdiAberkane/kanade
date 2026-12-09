@@ -3,7 +3,7 @@
 // Its state comes as `player-state`, its position as `player-position` a
 // few times a second while it plays: only the progress bar listens to the
 // latter, so that nothing else is drawn again for it.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Equalizer } from "./equalizer";
@@ -370,14 +370,19 @@ export function useAudio() {
 /** Where the track playing is: the state's, then each `player-position`. */
 export function usePosition(state: PlayerState): number {
   const [heard, setHeard] = useState<{ ms: number; from: PlayerState } | null>(null);
+  // One listener for every state (KAN-86): not set again at each of them.
+  const current = useRef(state);
+  useEffect(() => {
+    current.current = state;
+  }, [state]);
   useTauriEvents(
     useCallback(
       () => [
         listen<number>(PLAYER_EVENTS.position, (event) => {
-          setHeard({ ms: event.payload, from: state });
+          setHeard({ ms: event.payload, from: current.current });
         }),
       ],
-      [state],
+      [],
     ),
   );
   // A new state (a seek, another track) says where it is itself.

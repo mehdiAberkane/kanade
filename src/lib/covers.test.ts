@@ -102,6 +102,18 @@ describe("loadCover", () => {
     expect(made).toHaveLength(8);
   });
 
+  it("gives way to the cover unused the longest (KAN-86)", async () => {
+    mockIPC(() => JPEG());
+    const { loadCover } = await fresh();
+    for (let id = 0; id < 400; id++) await loadCover(id, 0, "small");
+    // The first, asked again (the player's), is kept; the second goes.
+    await loadCover(0, 0, "small");
+    await loadCover(400, 0, "small");
+    expect(released).toEqual(["blob:2"]);
+    await loadCover(0, 0, "small");
+    expect(made).toHaveLength(401);
+  });
+
   it("keeps the last 400 covers and releases the older ones", async () => {
     mockIPC((_, args) => ((args as { id: number }).id === 1000 ? new Uint8Array(0) : JPEG()));
     const { loadCover } = await fresh();
