@@ -1179,6 +1179,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Rien n'est écrasé :
     - un fichier déjà là est sauté s'il est le même (même taille et même date à 2 s
       près, sinon mêmes octets) ;
+    - une date à une heure pile, à 2 s près, compte comme la même (`HOUR_MS`) : une
+      clé FAT garde l'heure locale, et Windows décale toutes ses dates d'une heure au
+      changement d'heure. Sans cela, l'envoi suivant relirait toute la clé ;
     - sinon il est signalé, comme deux morceaux vers un même nom.
   - L'index n'est tenu que pour lire ce que l'envoi demande (KAN-90, `wanted`) : ses
     morceaux par identifiant (`tracks_by_id`, 500 par requête), ses listes seulement

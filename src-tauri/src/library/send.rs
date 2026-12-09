@@ -43,6 +43,12 @@ pub(super) const TEMPLATE: &str = "send_template";
 /// Two dates this close are the same: FAT32 keeps them to 2 seconds.
 const SAME_DATE_MS: i64 = 2_000;
 
+/// FAT keeps local time: once summer time starts or ends, Windows shows
+/// every date of a FAT key an hour off. Two dates an hour apart (to
+/// `SAME_DATE_MS`) are the same too, or the next sending would read the
+/// whole key and its sources again to compare them.
+const HOUR_MS: i64 = 3_600_000;
+
 /// What to send: tracks, and playlists with their tracks.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SendRequest {
@@ -236,13 +242,14 @@ fn before_disk() {
 }
 
 /// Whether the file at `to` is the one of `from` (`from_meta`): the same
-/// size and date (a copy keeps the date), else the same bytes.
+/// size and date (a copy keeps the date; a FAT key may show it an hour
+/// off), else the same bytes.
 fn same_file(from: &Path, from_meta: &fs::Metadata, to: &Path, to_meta: &fs::Metadata) -> bool {
     if from_meta.len() != to_meta.len() {
         return false;
     }
     let apart = (FileStamp::of(from_meta).modified_ms - FileStamp::of(to_meta).modified_ms).abs();
-    let close = apart <= SAME_DATE_MS;
+    let close = apart <= SAME_DATE_MS || (apart - HOUR_MS).abs() <= SAME_DATE_MS;
     close || file_hash(from) == file_hash(to)
 }
 

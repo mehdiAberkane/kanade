@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
 
 use super::*;
 use crate::library::libraries::TooBroad;
@@ -480,6 +481,67 @@ fn the_index_is_free_while_the_disk_is_read_or_written() {
     // Each track looked at by the preview, then by the sending, each copied,
     // and the playlist written.
     assert_eq!(looks.load(Ordering::Relaxed), 3 * FIXTURES.len() + 1);
+}
+
+/// A FAT key shows its dates an hour off once summer time starts or ends:
+/// a file of the same size an hour apart is the same, not read again; a
+/// date apart otherwise is still compared byte for byte.
+#[test]
+fn a_key_an_hour_off_after_a_change_of_time_is_not_read_again() {
+    let s = setup();
+    let ids = s.ids();
+    let sent = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    s.service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    let original = |i: usize| -> SystemTime {
+        let path = s
+            .service
+            .index()
+            .track(sent.items[i].id)
+            .unwrap()
+            .unwrap()
+            .track
+            .path;
+        fs::metadata(path).unwrap().modified().unwrap()
+    };
+    let set = |i: usize, at: SystemTime, other_bytes: bool| {
+        let copy = s.key.join(&sent.items[i].to);
+        if other_bytes {
+            let mut bytes = fs::read(&copy).unwrap();
+            bytes[0] ^= 0xFF;
+            fs::write(&copy, &bytes).unwrap();
+        }
+        fs::File::options()
+            .write(true)
+            .open(&copy)
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    };
+    let hour = Duration::from_secs(3_600);
+    // An hour later, or earlier, to the FAT's 2 seconds: the bytes are not
+    // read, even other ones (the risk taken: a file changed with the same
+    // size an hour after its sending, to the 2 seconds, is not sent again).
+    set(0, original(0) + hour, true);
+    set(1, original(1) - hour + Duration::from_secs(1), true);
+    // Ten seconds past the hour: compared by bytes.
+    set(2, original(2) + hour + Duration::from_secs(10), true);
+    set(3, original(3) + hour + Duration::from_secs(10), false);
+    let again = s.service.send_preview(&s.request(ids), &s.key).unwrap();
+    let states: Vec<ItemState> = again.items[..4].iter().map(|i| i.state).collect();
+    assert_eq!(
+        states,
+        [
+            ItemState::There,
+            ItemState::There,
+            ItemState::Taken,
+            ItemState::There
+        ]
+    );
 }
 
 /// A playlist by rule goes with the tracks its rule holds now; an unknown
