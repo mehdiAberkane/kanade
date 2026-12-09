@@ -80,6 +80,8 @@ export type LibraryError =
   | { code: "already_added"; name: string }
   | { code: "inside_library"; name: string }
   | { code: "contains_library"; name: string }
+  // KAN-82: a backup's network folder, never looked for.
+  | { code: "network_root"; root: string }
   | { code: "not_found" }
   | { code: "empty_name" }
   | { code: "track_not_found" }
@@ -262,6 +264,11 @@ export function errorText(error: unknown): string {
       return `Ce dossier est déjà la bibliothèque « ${error.name} ».`;
     case "inside_library":
       return `Ce dossier est dans la bibliothèque « ${error.name} » : ses morceaux y sont déjà.`;
+    case "network_root":
+      return (
+        `Dossier réseau : ${error.root}. Une sauvegarde n'ajoute pas de dossier réseau : ` +
+        "s'il est à toi, ajoute-le depuis la page Bibliothèques."
+      );
     case "contains_library":
       return (
         `Ce dossier contient la bibliothèque « ${error.name} » : ses morceaux seraient ` +

@@ -32,7 +32,7 @@ describe("the fake backup (KAN-42)", () => {
     const { handle } = setup();
     const first = handle("backup_open") as BackupPreview;
     expect(first.holds).toEqual(ALL);
-    expect(first.libraries.added).toHaveLength(1);
+    expect(first.libraries.added).toHaveLength(2);
     await expect(handle("backup_open")).rejects.toEqual({ code: "backup_too_new", version: 2 });
     expect((handle("backup_open") as BackupPreview).app).toBe("0.9.0");
   });
@@ -58,6 +58,12 @@ describe("the fake backup (KAN-42)", () => {
 
     const done = handle("backup_import", { sections: ALL }) as BackupPreview;
     expect(done.playlists.added).toHaveLength(2);
+    // KAN-82: a folder the preview took as written is not on this PC.
+    expect(done.libraries.added.map((l) => l.name)).toEqual(["Vinyles numérisés"]);
+    expect(done.libraries.refused.map((r) => r.error.code)).toEqual([
+      "network_root",
+      "root_unavailable",
+    ]);
     expect(changes()).toBe(1);
     await expect(handle("backup_import", { sections: ALL })).rejects.toEqual({
       code: "no_backup_read",

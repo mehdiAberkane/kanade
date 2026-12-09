@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -537,6 +537,8 @@ fn scan(shared: &Shared, index: &mut Index, job: &Job, cancel: &AtomicBool) {
     // The database refused the summary: the interface keeps the previous
     // one, and the tracks the scan wrote are in.
     drop(recorded);
+    // A database that no longer reads keeps them until the next scan.
+    let _ = index.forget_strays();
 }
 
 /// Brings `folders` of `library` up to date, quietly: no progress, no
@@ -558,15 +560,18 @@ fn update(
         if cancel.load(Ordering::Relaxed) {
             break;
         }
+        // A folder that went away meanwhile: the next update or scan of the
+        // folder above it sees it.
+        let Some(real) = still_under(&folder, &library.root) else {
+            continue;
+        };
         let mut control = ScanControl {
             read_online_only: false,
             cancel,
             progress: &mut |_| {},
             excluded: &excluded,
         };
-        // A folder that went away meanwhile: the next update or scan of the
-        // folder above it sees it.
-        if let Ok(report) = scan_folder_with(index, &folder, store::now_ms(), &mut control) {
+        if let Ok(report) = scan_folder_with(index, &real, store::now_ms(), &mut control) {
             update.add(&report);
         }
     }
@@ -577,23 +582,16 @@ fn update(
     true
 }
 
-/// The folders to walk for changes seen at `changed`: each one, or the
-/// closest folder above it still on the disk, within `root`; none twice,
-/// none inside another.
+/// The folders to walk for changes seen at `changed`: for each, the
+/// deepest folder on the way from `root` down to it that is on the disk;
+/// none outside `root`, none twice, none inside another.
 fn folders_to_scan(root: &str, changed: &[PathBuf]) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = Vec::new();
     for path in changed {
-        let mut folder = path.as_path();
-        while !folder.is_dir() {
-            match folder.parent() {
-                Some(parent) => folder = parent,
-                None => break,
-            }
-        }
-        let text = folder.to_string_lossy();
-        if !paths::is_under(&text, root) {
+        let Some(folder) = real_folder(root, path) else {
             continue;
-        }
+        };
+        let text = folder.to_string_lossy();
         if folders
             .iter()
             .any(|kept| paths::is_under(&text, &kept.to_string_lossy()))
@@ -601,9 +599,43 @@ fn folders_to_scan(root: &str, changed: &[PathBuf]) -> Vec<PathBuf> {
             continue;
         }
         folders.retain(|kept| !paths::is_under(&kept.to_string_lossy(), &text));
-        folders.push(folder.to_path_buf());
+        folders.push(folder);
     }
     folders
+}
+
+/// `folder` as Windows resolves it, if it is still under `root` (KAN-82):
+/// none for a folder made a link since it was chosen, or gone.
+fn still_under(folder: &Path, root: &str) -> Option<PathBuf> {
+    let real = paths::normalize_root(folder).ok()?;
+    paths::is_under(&real.to_string_lossy(), root).then_some(real)
+}
+
+/// The deepest folder on the way from `root` down to `path` that is on the
+/// disk, through real folders only (KAN-82): a link or a junction is never
+/// gone through, as the scan of the whole library does not follow them,
+/// and the folder it leads to (a network share) is never touched;
+/// `symlink_metadata` reads a link without following it. None when `path`
+/// is not under `root`.
+fn real_folder(root: &str, path: &Path) -> Option<PathBuf> {
+    if !paths::is_under(&path.to_string_lossy(), root) {
+        return None;
+    }
+    let mut folder = PathBuf::from(root);
+    let depth = folder.components().count();
+    for part in path.components().skip(depth) {
+        // `..` would climb out while the text stays under the root.
+        if !matches!(part, Component::Normal(_)) {
+            break;
+        }
+        let next = folder.join(part);
+        match fs::symlink_metadata(paths::for_io(&next)) {
+            // False for a link or a junction to a folder.
+            Ok(metadata) if metadata.is_dir() => folder = next,
+            _ => break,
+        }
+    }
+    Some(folder)
 }
 
 /// Events kept for the tests to read.
@@ -640,6 +672,7 @@ mod tests {
 
     use super::*;
     use crate::library::libraries::{ScanOutcome, TooBroad};
+    use crate::library::scan::scan_folder_at;
     use crate::library::track::tests::{FIXTURES, tagged_copy};
 
     struct Setup {
@@ -1041,6 +1074,73 @@ mod tests {
             .into_values()
             .find(|k| k.path.ends_with(name))
             .map(|k| k.id)
+    }
+
+    /// A junction at `link` to `target`, as `mklink /J` makes it: no right
+    /// is needed, unlike a symbolic link.
+    fn junction(link: &Path, target: &Path) {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    #[test]
+    fn an_update_goes_through_no_junction_and_a_scan_forgets_the_tracks_of_no_library() {
+        let (mut s, library, album) = scanned();
+        let outside = s._dir.path().join("Ailleurs");
+        fs::create_dir(&outside).unwrap();
+        tagged_copy(FIXTURES[0].0, &outside.join("dehors.mp3"), "Dehors");
+        let link = album.join("Lien");
+        junction(&link, &outside);
+        let root = library.root.clone();
+        assert_eq!(
+            folders_to_scan(&root, &[link.clone(), link.join("dehors.mp3")]),
+            vec![album]
+        );
+        let outside_root = paths::normalize_root(&outside).unwrap();
+        let outside_tracks = |index: &Index| index.count_under(&outside_root.to_string_lossy());
+
+        // The watcher sees the junction made, or a file behind it.
+        s.scanner
+            .queue()
+            .enqueue_folders(library.id, vec![link.clone(), link.join("dehors.mp3")]);
+        s.scanner.wait_idle();
+        assert_eq!(outside_tracks(&s.index).unwrap(), 0);
+        // The album walked has nothing new: nothing told.
+        assert!(s.events.updates.lock().unwrap().is_empty());
+
+        // A track an update put there before KAN-82: gone at the next scan.
+        scan_folder_at(&mut s.index, &outside, store::now_ms()).unwrap();
+        assert_eq!(outside_tracks(&s.index).unwrap(), 1);
+        assert!(s.scanner.enqueue(library.id, false));
+        s.scanner.wait_idle();
+        assert_eq!(outside_tracks(&s.index).unwrap(), 0);
+        assert_eq!(s.index.count_under(&root).unwrap(), FIXTURES.len());
+    }
+
+    #[test]
+    fn a_folder_that_climbs_out_or_turned_into_a_link_is_not_walked() {
+        let (s, library, album) = scanned();
+        // `..` keeps the text under the root, not the folder: the walk
+        // stops before it.
+        assert_eq!(
+            folders_to_scan(&library.root, &[album.join("..").join("..").join("data")]),
+            vec![album.clone()]
+        );
+        // Resolved by Windows, just before the walk: a folder made a link
+        // after it was chosen is left, as one gone.
+        let outside = s._dir.path().join("Ailleurs");
+        fs::create_dir(&outside).unwrap();
+        assert_eq!(still_under(&album, &library.root), Some(album.clone()));
+        fs::remove_dir(&album).unwrap();
+        assert_eq!(still_under(&album, &library.root), None);
+        junction(&album, &outside);
+        assert_eq!(still_under(&album, &library.root), None);
     }
 
     #[test]

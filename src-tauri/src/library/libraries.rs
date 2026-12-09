@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row, TransactionBehavior, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 
 use super::exclusions::{self, Exclusions};
@@ -325,6 +325,54 @@ impl Index {
         Ok(tracks.len())
     }
 
+    /// Takes out of the index the tracks under no library (KAN-82): left by
+    /// an update that went where no library is, or by a library removed
+    /// while its scan wrote. Each goes as with its library: out of its
+    /// playlists, its listens kept without it. How many went.
+    pub fn forget_strays(&mut self) -> rusqlite::Result<usize> {
+        // One snapshot of the libraries and their tracks, and none added
+        // meanwhile by another connection (a backup, with its tracks).
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let roots: Vec<String> = tx
+            .prepare("SELECT root FROM libraries")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        // None at all: a scan of a library came first, so something is
+        // wrong; the tracks stay.
+        if roots.is_empty() {
+            return Ok(0);
+        }
+        // LIKE first: most tracks are found under a root there. It ignores
+        // the case of ASCII letters only: `is_under` decides for the rest.
+        let mut sql = String::from("SELECT id, path FROM tracks WHERE ");
+        for at in 1..=roots.len() {
+            if at > 1 {
+                sql.push_str(" AND ");
+            }
+            sql.push_str(&format!("path NOT LIKE ?{at} ESCAPE '!'"));
+        }
+        let patterns = roots.iter().map(|root| paths::like_under(root));
+        let strays: Vec<i64> = tx
+            .prepare(&sql)?
+            .query_map(params_from_iter(patterns), |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .filter_map(Result::ok)
+            .filter(|(_, path)| !roots.iter().any(|root| paths::is_under(path, root)))
+            .map(|(id, _)| id)
+            .collect();
+        {
+            let mut delete = tx.prepare("DELETE FROM tracks WHERE id = ?1")?;
+            for id in &strays {
+                delete.execute([id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(strays.len())
+    }
+
     /// Points the library at another folder, where its files now are (a
     /// drive that changed letter, a folder renamed): its tracks follow with
     /// their ids, and the next scan finds the same files unchanged. A file
@@ -451,13 +499,18 @@ impl Index {
 
 /// The reference form of `root`, once it is known to make a good library
 /// beside `others` (name, root): a reachable folder, not too broad,
-/// overlapping none of them. A backup's libraries go through it too
-/// (backup.rs), each one beside the ones before it.
+/// overlapping none of them.
 pub(super) fn checked_root(
     root: &Path,
     too_broad: &TooBroad,
     others: &[(String, String)],
 ) -> Result<String, LibraryError> {
+    placed_root(found_root(root)?, too_broad, others)
+}
+
+/// The reference form of `root`, looked for on the disk: a reachable
+/// folder. A backup's libraries go through it at the import only (KAN-82).
+pub(super) fn found_root(root: &Path) -> Result<String, LibraryError> {
     let given = root.display().to_string();
     let normalized = paths::normalize_root(root).map_err(|e| LibraryError::RootUnavailable {
         root: given.clone(),
@@ -466,7 +519,17 @@ pub(super) fn checked_root(
     if !normalized.is_dir() {
         return Err(LibraryError::NotAFolder { path: given });
     }
-    let root = normalized.to_string_lossy().into_owned();
+    Ok(normalized.to_string_lossy().into_owned())
+}
+
+/// `root` once it is known to make a good library beside `others` (name,
+/// root): not too broad, overlapping none of them. From its text only: a
+/// backup's libraries go through it, each one beside the ones before it.
+pub(super) fn placed_root(
+    root: String,
+    too_broad: &TooBroad,
+    others: &[(String, String)],
+) -> Result<String, LibraryError> {
     if too_broad.covers(&root) {
         return Err(LibraryError::TooBroad { root });
     }
@@ -666,6 +729,9 @@ mod tests {
             LibraryError::AlreadyAdded { name: "M".into() },
             LibraryError::InsideLibrary { name: "M".into() },
             LibraryError::ContainsLibrary { name: "M".into() },
+            LibraryError::NetworkRoot {
+                root: r"\nas\m".into(),
+            },
             LibraryError::NotFound,
             LibraryError::EmptyName,
             LibraryError::TrackNotFound,
@@ -783,6 +849,39 @@ mod tests {
             index.remove_library(library.id).unwrap_err(),
             LibraryError::NotFound
         );
+    }
+
+    #[test]
+    fn the_tracks_under_no_library_are_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = paths::normalize_root(dir.path()).unwrap();
+        let summer = music(&base.join("Été"));
+        let stray = music(&base.join("Ailleurs"));
+        let mut index = Index::open_in_memory().unwrap();
+        // An update that went where no library is, before KAN-82.
+        scan_folder_at(&mut index, &stray, NOW).unwrap();
+        // No library at all: something is wrong, the tracks stay.
+        assert_eq!(index.forget_strays().unwrap(), 0);
+        assert_eq!(index.tracks().unwrap().len(), FIXTURES.len());
+
+        // The root in another case than the disk's, beyond ASCII: LIKE does
+        // not see its tracks under it, `is_under` does.
+        let root = base.join("ÉTÉ").to_string_lossy().into_owned();
+        index
+            .conn
+            .execute(
+                "INSERT INTO libraries (name, root, root_key, added_ms) VALUES ('Été', ?1, ?2, ?3)",
+                params![root, paths::compare_key(&root), NOW],
+            )
+            .unwrap();
+        scan_folder_at(&mut index, &summer, NOW).unwrap();
+        assert_eq!(index.tracks().unwrap().len(), 2 * FIXTURES.len());
+
+        assert_eq!(index.forget_strays().unwrap(), FIXTURES.len());
+        let left = index.tracks().unwrap();
+        assert_eq!(left.len(), FIXTURES.len());
+        assert!(left.iter().all(|t| paths::is_under(&t.track.path, &root)));
+        assert_eq!(index.forget_strays().unwrap(), 0);
     }
 
     /// A drive that came back under another letter: the library follows,

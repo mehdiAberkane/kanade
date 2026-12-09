@@ -155,6 +155,11 @@ pub enum LibraryError {
     ContainsLibrary {
         name: String,
     },
+    /// A network or device path a backup names, not a library here: never
+    /// looked for (KAN-82), the user adds it by hand if it is theirs.
+    NetworkRoot {
+        root: String,
+    },
     /// No library has this id (removed meanwhile).
     NotFound,
     EmptyName,
@@ -306,6 +311,9 @@ impl fmt::Display for LibraryError {
             Self::AlreadyAdded { name } => write!(f, "this folder is already the library {name}"),
             Self::InsideLibrary { name } => write!(f, "this folder is inside the library {name}"),
             Self::ContainsLibrary { name } => write!(f, "this folder holds the library {name}"),
+            Self::NetworkRoot { root } => {
+                write!(f, "a backup does not add a network folder: {root}")
+            }
             Self::NotFound => f.write_str("no such library"),
             Self::EmptyName => f.write_str("a library needs a name"),
             Self::TrackNotFound => f.write_str("no such track"),

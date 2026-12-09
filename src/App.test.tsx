@@ -375,8 +375,12 @@ describe("A backup of everything (KAN-42)", () => {
         .map((li) => li.textContent),
     ).toEqual([
       "Ajoutée : Vinyles numérisés (E:\\Vinyles)",
+      "Ajoutée : Ancien disque (F:\\Ancien disque\\Musique)",
       "Déjà là : Musique",
-      "Laissée. Dossier introuvable ou injoignable : F:\\Ancien disque\\Musique",
+      "Laissée. Dossier réseau : \\\\NAS-SALON\\Musique. Une sauvegarde n'ajoute pas de dossier " +
+        "réseau : s'il est à toi, ajoute-le depuis la page Bibliothèques.",
+      // KAN-82: the preview looks at no disk.
+      "Les dossiers sont cherchés sur ce PC à l'import : un dossier absent sera laissé.",
     ]);
     expect(dialog.getByRole("list", { name: "Morceaux introuvables" }).textContent).toContain(
       "Blue in Green — Miles Davis",
