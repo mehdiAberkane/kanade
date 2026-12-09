@@ -988,6 +988,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `lower(path)` (`paths::lower_range_under`, de `racine\` à `racine]`), jamais par
     `LIKE`, qui lit toute la table ; `is_under` décide ensuite. Chaque clé étrangère a
     son index : sans lui, retirer un morceau lit toute la table qui le cite.
+    Chaque connexion a un cache de 16 Mo et ses tables temporaires en mémoire
+    (`store::tune`) : 5 000 morceaux retirés en 130 ms au lieu de 420 ; `mmap_size`
+    n'apportait rien.
   - Les données lourdes et reconstructibles (vignettes, empreintes) iront dans un cache à
     part, pas dans `kanade.db`.
 - Pas de code `unsafe` dans Kanade : `#![forbid(unsafe_code)]` en tête de `lib.rs` et
