@@ -146,6 +146,13 @@ impl LibraryService {
         self.index.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether no one holds the commands' connection: the tests check a
+    /// long work lets it go (KAN-90).
+    #[cfg(test)]
+    pub(super) fn index_is_free(&self) -> bool {
+        self.index.try_lock().is_ok()
+    }
+
     pub(super) fn files(&self) -> &FileJob {
         &self.files
     }

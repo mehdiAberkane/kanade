@@ -11,6 +11,11 @@
 //!
 //! A track's `.lrc` goes along (KAN-37), named like the track sent, by the
 //! same rules: Ongaku finds it there (ONG-29).
+//!
+//! What a sending needs from the index is read at once, then the index is
+//! let go before the disk is looked at (KAN-90): comparing the files of a
+//! key, or copying them, takes minutes, and every other command, the
+//! player's included, waits for the index.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -21,14 +26,14 @@ use serde::{Deserialize, Serialize};
 
 use super::file_job::Work;
 use super::fingerprint;
-use super::index::{Index, TrackId, TrackStatus};
+use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::m3u::{self, ExportOptions, ExportTrack};
 use super::naming::{self, Template, Values};
 use super::paths;
 use super::playlists::{self, PlaylistId};
 use super::scan::{LibraryError, lyrics_path};
 use super::service::LibraryService;
-use super::tidy;
+use super::tidy::{self, AlbumKey};
 use super::tidy_changes;
 use super::track::{FileStamp, extension};
 
@@ -37,6 +42,12 @@ pub(super) const TEMPLATE: &str = "send_template";
 
 /// Two dates this close are the same: FAT32 keeps them to 2 seconds.
 const SAME_DATE_MS: i64 = 2_000;
+
+/// FAT keeps local time: once summer time starts or ends, Windows shows
+/// every date of a FAT key an hour off. Two dates an hour apart (to
+/// `SAME_DATE_MS`) are the same too, or the next sending would read the
+/// whole key and its sources again to compare them.
+const HOUR_MS: i64 = 3_600_000;
 
 /// What to send: tracks, and playlists with their tracks.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -157,6 +168,9 @@ struct Planned {
     /// The `.lrc` beside `from`, to send beside `to` (KAN-37). Not one kept
     /// online only: reading it would download it.
     lyrics: Option<PathBuf>,
+    /// The track as a playlist's file writes it, at its place in the
+    /// folder: the playlists are written with the index let go.
+    listed: ExportTrack,
 }
 
 struct Plan {
@@ -165,46 +179,24 @@ struct Plan {
     lists: Vec<(String, Vec<TrackId>)>,
 }
 
-/// Whether the file at `to` is the one of `from` (`from_meta`): the same
-/// size and date (a copy keeps the date), else the same bytes.
-fn same_file(from: &Path, from_meta: &fs::Metadata, to: &Path, to_meta: &fs::Metadata) -> bool {
-    if from_meta.len() != to_meta.len() {
-        return false;
-    }
-    let close = (FileStamp::of(from_meta).modified_ms - FileStamp::of(to_meta).modified_ms).abs()
-        <= SAME_DATE_MS;
-    close || file_hash(from) == file_hash(to)
+/// What a sending needs from the index, read at once (KAN-90).
+struct Wanted {
+    /// The tracks asked, then those of the playlists asked, each once, in
+    /// that order; an id the index does not have is left out.
+    tracks: Vec<IndexedTrack>,
+    /// The albums of several discs: their numbers say the disc (`2-03`).
+    several_discs: HashSet<AlbumKey>,
+    /// Each playlist's file name, and its tracks in order.
+    lists: Vec<(String, Vec<TrackId>)>,
 }
 
-fn file_hash(path: &Path) -> Option<u64> {
-    fingerprint::fnv1a_of(fs::File::open(paths::for_io(path)).ok()?).ok()
-}
-
-/// The sending of `request` into `folder` with `template`, as things are.
-fn plan(
-    index: &Index,
-    request: &SendRequest,
-    template: &Template,
-    folder: &Path,
-) -> rusqlite::Result<Plan> {
-    let tracks = index.tracks()?;
-    let by_id: HashMap<TrackId, _> = tracks.iter().map(|t| (t.id, t)).collect();
-    let several_discs: HashSet<_> = tracks
-        .iter()
-        .filter(|t| t.track.disc_number.is_some_and(|d| d > 1))
-        .map(tidy::album_key)
-        .collect();
-    let all_lists = index.playlists_at(crate::store::now_ms())?.playlists;
-    let lists: Vec<(String, Vec<TrackId>)> = request
-        .playlists
-        .iter()
-        .filter_map(|id| all_lists.iter().find(|p| p.id == *id))
-        .map(|p| {
-            (
-                format!("{}.m3u8", playlists::file_name(&p.name)),
-                p.tracks.clone(),
-            )
-        })
+/// Reads in `index` what sending `request` needs: its tracks by id, not the
+/// whole table, and the rules of its playlists only.
+fn wanted(index: &Index, request: &SendRequest) -> rusqlite::Result<Wanted> {
+    let lists: Vec<(String, Vec<TrackId>)> = index
+        .playlists_of(&request.playlists, crate::store::now_ms())?
+        .into_iter()
+        .map(|p| (format!("{}.m3u8", playlists::file_name(&p.name)), p.tracks))
         .collect();
     let mut seen = HashSet::new();
     let ids: Vec<TrackId> = request
@@ -214,15 +206,69 @@ fn plan(
         .copied()
         .filter(|id| seen.insert(*id))
         .collect();
+    let mut by_id: HashMap<TrackId, IndexedTrack> = index
+        .tracks_by_id(&ids)?
+        .into_iter()
+        .map(|t| (t.id, t))
+        .collect();
+    Ok(Wanted {
+        tracks: ids.iter().filter_map(|id| by_id.remove(id)).collect(),
+        several_discs: index
+            .tracks_past_disc_one()?
+            .iter()
+            .map(tidy::album_key)
+            .collect(),
+        lists,
+    })
+}
 
+#[cfg(test)]
+thread_local! {
+    /// Run where a sending is about to read or write the disk: the tests
+    /// check the index is free then (KAN-90).
+    static BEFORE_DISK: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Where a sending is about to read or write the disk, which it never does
+/// with the index held (KAN-90).
+fn before_disk() {
+    #[cfg(test)]
+    BEFORE_DISK.with_borrow(|check| {
+        if let Some(check) = check {
+            check();
+        }
+    });
+}
+
+/// Whether the file at `to` is the one of `from` (`from_meta`): the same
+/// size and date (a copy keeps the date; a FAT key may show it an hour
+/// off), else the same bytes.
+fn same_file(from: &Path, from_meta: &fs::Metadata, to: &Path, to_meta: &fs::Metadata) -> bool {
+    if from_meta.len() != to_meta.len() {
+        return false;
+    }
+    let apart = (FileStamp::of(from_meta).modified_ms - FileStamp::of(to_meta).modified_ms).abs();
+    let close = apart <= SAME_DATE_MS || (apart - HOUR_MS).abs() <= SAME_DATE_MS;
+    close || file_hash(from) == file_hash(to)
+}
+
+fn file_hash(path: &Path) -> Option<u64> {
+    fingerprint::fnv1a_of(fs::File::open(paths::for_io(path)).ok()?).ok()
+}
+
+/// The sending of `wanted` into `folder` with `template`, as things are on
+/// the disk. It takes no index: the disk is read with the index let go.
+fn plan(wanted: Wanted, template: &Template, folder: &Path) -> Plan {
     let mut planned = Vec::new();
     let mut names = HashSet::new();
-    for id in ids {
-        let Some(t) = by_id.get(&id) else { continue };
+    for t in wanted.tracks {
+        before_disk();
+        let id = t.id;
         let from = PathBuf::from(&t.track.path);
         let values = Values {
             track: &t.track,
-            several_discs: several_discs.contains(&tidy::album_key(t)),
+            several_discs: wanted.several_discs.contains(&tidy::album_key(&t)),
         };
         let parts = naming::relative_path(template, &values, &extension(&from).unwrap_or_default());
         let to = folder.join(parts.join("\\"));
@@ -248,6 +294,12 @@ fn plan(
                 fs::metadata(paths::for_io(lrc))
                     .is_ok_and(|m| m.is_file() && !paths::is_online_only(&m))
             });
+        let listed = ExportTrack {
+            path: to.to_string_lossy().into_owned(),
+            title: t.track.display_title(),
+            duration_ms: t.track.duration_ms.and_then(|d| i64::try_from(d).ok()),
+            artist: t.track.artist,
+        };
         planned.push(Planned {
             item: SendItem {
                 id,
@@ -258,9 +310,13 @@ fn plan(
             from,
             to,
             lyrics,
+            listed,
         });
     }
-    Ok(Plan { planned, lists })
+    Plan {
+        planned,
+        lists: wanted.lists,
+    }
 }
 
 /// Copies `reader` into `writer`, and answers the FNV-1a of what passed.
@@ -406,7 +462,9 @@ impl LibraryService {
         folder: &Path,
     ) -> Result<SendPreview, LibraryError> {
         let template = tidy_changes::template(&request.template)?;
-        let plan = plan(&self.index(), request, &template, folder)?;
+        // The index let go at the end of this line, before the disk is read.
+        let wanted = wanted(&self.index(), request)?;
+        let plan = plan(wanted, &template, folder);
         let copying = plan
             .planned
             .iter()
@@ -437,8 +495,13 @@ impl LibraryService {
     ) -> Result<SendReport, LibraryError> {
         let template = tidy_changes::template(&request.template)?;
         let _running = self.files().start(Work::Send)?;
-        let plan = plan(&self.index(), request, &template, folder)?;
-        self.index().save_json(TEMPLATE, &request.template)?;
+        let wanted = {
+            let index = self.index();
+            let wanted = wanted(&index, request)?;
+            index.save_json(TEMPLATE, &request.template)?;
+            wanted
+        };
+        let plan = plan(wanted, &template, folder);
         let total = plan
             .planned
             .iter()
@@ -460,6 +523,7 @@ impl LibraryService {
                         report.cancelled = true;
                         break;
                     }
+                    before_disk();
                     let outcome = if folder.is_dir() {
                         copy_one(&p.from, &p.to).map_err(|e| classify(&e, folder))
                     } else {
@@ -511,21 +575,13 @@ impl LibraryService {
         if report.cancelled || report.stopped.is_some() {
             return Ok(report);
         }
-        let index = self.index();
         for (name, ids) in &plan.lists {
             let tracks: Vec<ExportTrack> = ids
                 .iter()
                 .filter_map(|id| placed.get(id))
-                .filter_map(|p| {
-                    let t = index.track(p.item.id).ok().flatten()?;
-                    Some(ExportTrack {
-                        path: p.to.to_string_lossy().into_owned(),
-                        title: t.track.display_title(),
-                        artist: t.track.artist,
-                        duration_ms: t.track.duration_ms.and_then(|d| i64::try_from(d).ok()),
-                    })
-                })
+                .map(|p| p.listed.clone())
                 .collect();
+            before_disk();
             let text = m3u::write(
                 &tracks,
                 folder,

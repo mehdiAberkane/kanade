@@ -1,7 +1,12 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
+
 use super::*;
 use crate::library::libraries::TooBroad;
 use crate::library::naming::DEFAULT_TEMPLATE;
 use crate::library::playlists::PlaylistEdit;
+use crate::library::rules::{Limit, LimitUnit, Rule};
 use crate::library::scanner::Recorder;
 use crate::library::track::tests::{FIXTURES, tagged_copy};
 use crate::store;
@@ -431,4 +436,167 @@ fn compares_the_bytes_when_the_dates_differ_and_leaves_a_file_held_elsewhere() {
         Some(SendFailure::Failed { .. })
     ));
     assert!(!s.key.join(&sent.items[2].to).exists());
+}
+
+/// Comparing or copying the files of a key takes minutes: the index is let
+/// go before the disk is touched, or every command and the player wait
+/// (KAN-90).
+#[test]
+fn the_index_is_free_while_the_disk_is_read_or_written() {
+    let s = setup();
+    let ids = s.ids();
+    let made = s
+        .service
+        .edit_playlists(PlaylistEdit::Create {
+            name: "Soir".to_owned(),
+            folder: None,
+            tracks: vec![ids[1], ids[0]],
+        })
+        .unwrap();
+    let request = SendRequest {
+        ids,
+        playlists: vec![made.playlists.playlists[0].id],
+        template: DEFAULT_TEMPLATE.to_owned(),
+    };
+    let Setup {
+        service, key, _dir, ..
+    } = s;
+    let service = Arc::new(service);
+    let looks = Arc::new(AtomicUsize::new(0));
+    {
+        let service = Arc::clone(&service);
+        let looks = Arc::clone(&looks);
+        BEFORE_DISK.set(Some(Box::new(move || {
+            assert!(service.index_is_free(), "the disk is read, the index held");
+            looks.fetch_add(1, Ordering::Relaxed);
+        })));
+    }
+    let preview = service.send_preview(&request, &key);
+    let report = service.send(&request, &key, |_| {});
+    BEFORE_DISK.set(None);
+    assert_eq!(preview.unwrap().copy_files, FIXTURES.len());
+    let report = report.unwrap();
+    assert_eq!(report.copied, FIXTURES.len());
+    assert_eq!(report.playlists, ["Soir.m3u8"]);
+    // Each track looked at by the preview, then by the sending, each copied,
+    // and the playlist written.
+    assert_eq!(looks.load(Ordering::Relaxed), 3 * FIXTURES.len() + 1);
+}
+
+/// A FAT key shows its dates an hour off once summer time starts or ends:
+/// a file of the same size an hour apart is the same, not read again; a
+/// date apart otherwise is still compared byte for byte.
+#[test]
+fn a_key_an_hour_off_after_a_change_of_time_is_not_read_again() {
+    let s = setup();
+    let ids = s.ids();
+    let sent = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    s.service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    let original = |i: usize| -> SystemTime {
+        let path = s
+            .service
+            .index()
+            .track(sent.items[i].id)
+            .unwrap()
+            .unwrap()
+            .track
+            .path;
+        fs::metadata(path).unwrap().modified().unwrap()
+    };
+    let set = |i: usize, at: SystemTime, other_bytes: bool| {
+        let copy = s.key.join(&sent.items[i].to);
+        if other_bytes {
+            let mut bytes = fs::read(&copy).unwrap();
+            bytes[0] ^= 0xFF;
+            fs::write(&copy, &bytes).unwrap();
+        }
+        fs::File::options()
+            .write(true)
+            .open(&copy)
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    };
+    let hour = Duration::from_secs(3_600);
+    // An hour later, or earlier, to the FAT's 2 seconds: the bytes are not
+    // read, even other ones (the risk taken: a file changed with the same
+    // size an hour after its sending, to the 2 seconds, is not sent again).
+    set(0, original(0) + hour, true);
+    set(1, original(1) - hour + Duration::from_secs(1), true);
+    // Ten seconds past the hour: compared by bytes.
+    set(2, original(2) + hour + Duration::from_secs(10), true);
+    set(3, original(3) + hour + Duration::from_secs(10), false);
+    let again = s.service.send_preview(&s.request(ids), &s.key).unwrap();
+    let states: Vec<ItemState> = again.items[..4].iter().map(|i| i.state).collect();
+    assert_eq!(
+        states,
+        [
+            ItemState::There,
+            ItemState::There,
+            ItemState::Taken,
+            ItemState::There
+        ]
+    );
+}
+
+/// A playlist by rule goes with the tracks its rule holds now; an unknown
+/// playlist is left out.
+#[test]
+fn sends_a_playlist_by_rule_with_the_tracks_its_rule_holds() {
+    let s = setup();
+    let made = s
+        .service
+        .edit_playlists(PlaylistEdit::CreateRule {
+            name: "Deux".to_owned(),
+            folder: None,
+            rule: Rule {
+                limit: Some(Limit {
+                    unit: LimitUnit::Tracks,
+                    value: 2,
+                }),
+                ..Rule::default()
+            },
+        })
+        .unwrap();
+    let request = SendRequest {
+        ids: Vec::new(),
+        playlists: vec![PlaylistId(made.created.unwrap()), PlaylistId(999)],
+        template: DEFAULT_TEMPLATE.to_owned(),
+    };
+    let preview = s.service.send_preview(&request, &s.key).unwrap();
+    assert_eq!(
+        (preview.playlists.as_slice(), preview.copy_files),
+        (["Deux.m3u8".to_owned()].as_slice(), 2)
+    );
+    let report = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!((report.copied, report.playlists.len()), (2, 1));
+    let text = fs::read_to_string(s.key.join("Deux.m3u8")).unwrap();
+    assert_eq!(m3u::read(&text, &s.key).entries.len(), 2);
+}
+
+/// The tracks of a sending are read by id, `IDS_AT_ONCE` at a time; an id
+/// the index does not have is left out.
+#[test]
+fn reads_the_tracks_by_id_however_many() {
+    let s = setup();
+    let mut ids = s.ids();
+    ids.sort();
+    // More than two queries' worth, most of them no track.
+    let asked: Vec<TrackId> = (1..=1_200).map(TrackId).collect();
+    let mut found: Vec<TrackId> = s
+        .service
+        .index()
+        .tracks_by_id(&asked)
+        .unwrap()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    found.sort();
+    assert_eq!(found, ids);
+    assert!(s.service.index().tracks_by_id(&[]).unwrap().is_empty());
 }
