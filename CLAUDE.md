@@ -343,7 +343,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     de création. Il sert aux cartes à venir (KAN-30, 35, 37, 47) ;
   - lire plus d'un fichier = monter `READ_VERSION`. Le scan suivant relit alors une fois
     les fichiers inchangés, sans toucher à leur empreinte du son, et son résumé le dit
-    (`reread`) ;
+    (`reread`). Ils partent par lots de 500 comme le reste (`Changes::len`, KAN-85) ;
   - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change. Le scan
     note seulement s'il existe (colonne `lrc`, KAN-37) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
@@ -989,6 +989,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Base abîmée : mise de côté (`kanade-broken-<date>.db`), dernière sauvegarde lisible
     restaurée, l'interface le dit. Base d'une version plus récente : refusée, intacte.
   - WAL : une lecture (`store::open_reader`) n'attend pas une écriture en cours.
+  - Index (KAN-85) : les morceaux sous un dossier se lisent par l'index sur
+    `lower(path)` (`paths::lower_range_under`, de `racine\` à `racine]`), jamais par
+    `LIKE`, qui lit toute la table ; `is_under` décide ensuite. Chaque clé étrangère a
+    son index : sans lui, retirer un morceau lit toute la table qui le cite.
+    Chaque connexion a un cache de 16 Mo et ses tables temporaires en mémoire
+    (`store::tune`) : 5 000 morceaux retirés en 130 ms au lieu de 420 ; `mmap_size`
+    n'apportait rien.
   - Les données lourdes et reconstructibles (vignettes, empreintes) iront dans un cache à
     part, pas dans `kanade.db`.
 - Pas de code `unsafe` dans Kanade : `#![forbid(unsafe_code)]` en tête de `lib.rs` et

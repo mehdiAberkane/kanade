@@ -128,6 +128,7 @@ impl Changes {
         self.insert.len()
             + self.insert_unreadable.len()
             + self.update.len()
+            + self.refresh.len()
             + self.mark.len()
             + self.restamp.len()
             + self.remove.len()
@@ -145,6 +146,7 @@ impl Changes {
         self.insert.clear();
         self.insert_unreadable.clear();
         self.update.clear();
+        self.refresh.clear();
         self.mark.clear();
         self.restamp.clear();
         self.remove.clear();
@@ -175,16 +177,18 @@ impl Index {
 
     /// Every indexed file under `root`, as Windows sees it (case ignored,
     /// `C:\Music` does not contain `C:\Music2`), keyed by
-    /// `paths::compare_key`. SQL keeps the likely rows, `is_under` decides.
+    /// `paths::compare_key`. SQL keeps the likely rows, read through the
+    /// index on `lower(path)` (KAN-85); `is_under` decides.
     pub fn known_under(&self, root: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         let root = root.to_string_lossy();
         let mut stmt = self.conn.prepare(
             "SELECT id, path, size, modified_ms, status, status_since_ms, status_reason, \
              status_kind, excluded_ms, \
              EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id), \
-             read_version, lrc FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
+             read_version, lrc FROM tracks WHERE lower(path) >= ?1 AND lower(path) < ?2",
         )?;
-        let rows = stmt.query_map([paths::like_under(&root)], |r| {
+        let (from, to) = paths::lower_range_under(&root);
+        let rows = stmt.query_map([from, to], |r| {
             Ok(Known {
                 id: TrackId(r.get(0)?),
                 path: r.get(1)?,
@@ -211,6 +215,32 @@ impl Index {
 
     /// Indexed tracks with the same size, format, duration and tags as
     /// `track`, wherever their file is: the candidates for a moved file.
+    /// Whether a track has the same content as `track` (`same_content`),
+    /// without reading them (KAN-85).
+    pub fn has_same_content(&self, track: &Track) -> rusqlite::Result<bool> {
+        self.conn
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM tracks \
+                 WHERE size = ?1 AND format = ?2 AND duration_ms IS ?3 AND title IS ?4 \
+                 AND artist IS ?5 AND album_artist IS ?6 AND album IS ?7 \
+                 AND track_number IS ?8 AND disc_number IS ?9)",
+            )?
+            .query_row(
+                params![
+                    size_column(track.stamp.size),
+                    track.format,
+                    track.duration_ms.map(size_column),
+                    track.title,
+                    track.artist,
+                    track.album_artist,
+                    track.album,
+                    track.track_number,
+                    track.disc_number,
+                ],
+                |r| r.get(0),
+            )
+    }
+
     pub fn same_content(&self, track: &Track) -> rusqlite::Result<Vec<Candidate>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT id, path, status, status_since_ms, status_reason, status_kind FROM tracks \
@@ -339,9 +369,11 @@ impl Index {
     /// the ones left out by their library (KAN-43).
     pub fn count_under(&self, root: &str) -> rusqlite::Result<usize> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT path FROM tracks WHERE path LIKE ?1 ESCAPE '!' AND excluded_ms IS NULL",
+            "SELECT path FROM tracks \
+             WHERE lower(path) >= ?1 AND lower(path) < ?2 AND excluded_ms IS NULL",
         )?;
-        let mut rows = stmt.query([paths::like_under(root)])?;
+        let (from, to) = paths::lower_range_under(root);
+        let mut rows = stmt.query([from, to])?;
         let mut count = 0;
         while let Some(row) = rows.next()? {
             if paths::is_under(&row.get::<_, String>(0)?, root) {
@@ -830,5 +862,83 @@ mod tests {
                 "{root}"
             );
         }
+    }
+
+    /// The cost of what reads the tracks of a folder, on a database on
+    /// disk (KAN-85): a library read whole (a scan with nothing changed),
+    /// the counts of the libraries' list, one folder, a burst of 300 folders
+    /// (the watcher), and a library removed after a tidying of every track.
+    /// 2,000 tracks in the tests, 50,000 to measure, in release:
+    /// `$env:KANADE_INDEX_ROWS=50000; cargo test --release --lib index_cost -- --nocapture`.
+    #[test]
+    fn index_cost() {
+        use crate::library::libraries::TooBroad;
+        use std::time::Instant;
+        let count: usize = std::env::var("KANADE_INDEX_ROWS").map_or(2_000, |n| n.parse().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        let talks = dir.path().join("Podcasts");
+        std::fs::create_dir(&music).unwrap();
+        std::fs::create_dir(&talks).unwrap();
+        let mut index = crate::store::open(&dir.path().join("data"), 1)
+            .unwrap()
+            .index;
+        let music = index.add_library(&music, &TooBroad::default(), 1).unwrap();
+        let talks = index.add_library(&talks, &TooBroad::default(), 1).unwrap();
+        let in_folder = |root: &str, i: usize| {
+            sample(&format!(
+                r"{root}\Artiste {}\Album {}\{:02} - Titre {i}.flac",
+                i / 480,
+                i / 12,
+                i % 12 + 1
+            ))
+        };
+        let changes = Changes {
+            insert: (0..count)
+                .map(|i| in_folder(&music.root, i))
+                .chain((0..count / 10).map(|i| in_folder(&talks.root, i)))
+                .collect(),
+            ..Changes::default()
+        };
+        index.apply(&changes).unwrap();
+        index
+            .conn
+            .execute_batch(
+                "INSERT INTO tidy_changes (id, done_ms) VALUES (1, 1);
+                 INSERT INTO tidy_moves (change_id, seq, track_id, from_path, to_path)
+                 SELECT 1, id, id, path, path FROM tracks;",
+            )
+            .unwrap();
+
+        let start = Instant::now();
+        let whole = index.known_under(Path::new(&music.root)).unwrap();
+        let read_whole = start.elapsed();
+        assert_eq!(whole.len(), count);
+        let start = Instant::now();
+        let counts = (
+            index.count_under(&music.root).unwrap(),
+            index.count_under(&talks.root).unwrap(),
+        );
+        let counted = start.elapsed();
+        assert_eq!(counts, (count, count / 10));
+        let album = |n: usize| format!(r"{}\Artiste {}\Album {n}", music.root, n / 40);
+        let start = Instant::now();
+        let one = index.known_under(Path::new(&album(7))).unwrap();
+        let read_one = start.elapsed();
+        assert_eq!(one.len(), 12);
+        let start = Instant::now();
+        let mut burst = 0;
+        for n in 0..300.min(count / 12) {
+            burst += index.known_under(Path::new(&album(n))).unwrap().len();
+        }
+        let read_burst = start.elapsed();
+        assert_eq!(burst, 12 * 300.min(count / 12));
+        let start = Instant::now();
+        assert_eq!(index.remove_library(talks.id).unwrap(), count / 10);
+        let removed = start.elapsed();
+        eprintln!(
+            "INDEX {count} tracks: library read {read_whole:?}, counts {counted:?}, a folder {read_one:?}, 300 folders {read_burst:?}, {} tracks removed {removed:?}",
+            count / 10
+        );
     }
 }
