@@ -18,6 +18,8 @@ pub const ONLY_ID3V1: u8 = 1;
 pub const TAGS_DISAGREE: u8 = 2;
 /// The content is not what the extension says.
 pub const EXTENSION_MISMATCH: u8 = 4;
+/// Its tags do not read, even leniently: the sound only (KAN-97).
+pub const TAGS_UNREADABLE: u8 = 8;
 
 /// What a check of KAN-47 needs of a present track, beyond the list's row,
 /// as a JSON array: id, the cover in its tags (width, height, bytes, and
@@ -116,6 +118,9 @@ impl Index {
                 if d.extension_mismatch {
                     flags |= EXTENSION_MISMATCH;
                 }
+                if d.tags_unreadable {
+                    flags |= TAGS_UNREADABLE;
+                }
                 (d.cover.is_some() || flags != 0 || d.track_total.is_some()).then(|| {
                     DetailRow(
                         t.id.0,
@@ -176,6 +181,7 @@ mod tests {
             if track.path.ends_with("tone.mp3") {
                 d.tag_types = vec!["ID3v1".to_owned()];
                 d.extension_mismatch = true;
+                d.tags_unreadable = true;
             } else if track.path.ends_with("tone.flac") {
                 d.tag_types = vec!["Vorbis".to_owned(), "ID3v2.4".to_owned()];
                 d.tags_disagree = true;
@@ -216,7 +222,12 @@ mod tests {
         // tagged_copy writes a cover of 1 × 1 px.
         assert_eq!(
             (row(mp3).1, row(mp3).2, row(mp3).5, row(mp3).6),
-            (Some(1), Some(1), ONLY_ID3V1 | EXTENSION_MISMATCH, None)
+            (
+                Some(1),
+                Some(1),
+                ONLY_ID3V1 | EXTENSION_MISMATCH | TAGS_UNREADABLE,
+                None
+            )
         );
         assert!(row(mp3).3.is_some_and(|bytes| bytes > 0));
         assert_eq!(row(mp3).4.as_ref().map(String::len), Some(16));

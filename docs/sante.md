@@ -15,7 +15,9 @@ deux apps disent la même chose de la même collection. Le code est dans
   que la liste n'a pas (la pochette des tags, les blocs de tags, l'extension, le total de
   pistes, les noms selon le modèle) vient aussi de l'index, par `health_details` (KAN-47).
 - **Morceaux pris en compte** : ceux présents. Un fichier disparu n'est jamais signalé ;
-  un illisible n'est signalé qu'en « Fichiers illisibles ».
+  un illisible n'est signalé qu'en « Fichiers illisibles ». Un fichier dont le son se lit
+  mais pas les tags, même en passant ce qui est abîmé, est présent : il est signalé en
+  « Tags illisibles » (KAN-97).
 - **Même nom** : deux textes sont le même nom quand ils sont égaux sans casse, sans
   accents, sans espaces ni signes (« AC/DC », « Ac-Dc » et « acdc »). Un nom fait
   seulement de signes (« !!! ») n'est comparé à rien.
@@ -45,6 +47,7 @@ deux apps disent la même chose de la même collection. Le code est dans
 | À corriger | Genres écrits de plusieurs façons | Le même genre écrit de plusieurs façons (les genres en chiffres à part). |
 | À corriger | Albums sans pochette | Aucune piste de l'album n'a d'image dans ses tags, et son dossier n'a pas de `cover`, `folder`, `front` ou `albumart` en `.jpg`, `.jpeg`, `.png` ou `.webp`. |
 | À corriger | Pochettes différentes dans un album | Les pistes de l'album qui ont une image dans leurs tags n'ont pas toutes la même (voir « Pochettes »). Fautives : celles dont l'image n'est pas la plus fréquente. |
+| À corriger | Tags illisibles | Le son se lit, mais pas les tags, même en laissant de côté ce qui est abîmé (une date mal écrite) : le fichier n'a que ses propriétés. |
 | À corriger | Extension trompeuse | Le contenu du fichier n'est pas le format que dit son extension (un FLAC nommé `.mp3`). |
 | À corriger | Tags ID3v1 seulement | Le seul bloc de tags du fichier est un ID3v1. |
 | À corriger | Blocs de tags qui se contredisent | Deux blocs de tags du fichier donnent un titre, un artiste, un album, une année ou un numéro différents, à la casse et aux espaces près ; un ID3v1, qui garde 30 caractères, s'accorde avec une valeur plus longue qu'il commence. |

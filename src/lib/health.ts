@@ -28,6 +28,8 @@ export type CheckId =
   | "no-cover"
   // KAN-47: the checks that need more than the list's rows.
   | "cover-mixed"
+  // KAN-97: a file whose tags do not read, the sound only.
+  | "tags-unreadable"
   | "extension-mismatch"
   | "only-id3v1"
   | "tags-disagree"
@@ -158,6 +160,13 @@ export const CHECKS: Check[] = [
     label: "Pochettes différentes dans un album",
     severity: "fix",
     explain: "Les pistes d'un même album n'ont pas la même image dans leurs tags.",
+  },
+  {
+    id: "tags-unreadable",
+    label: "Tags illisibles",
+    severity: "fix",
+    explain:
+      "Le son se lit, mais pas les tags, trop abîmés : Kanade montre le nom du fichier. Les réécrire avec un autre programme, puis relancer le scan.",
   },
   {
     id: "extension-mismatch",

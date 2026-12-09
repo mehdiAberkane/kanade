@@ -314,7 +314,15 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change. Le scan
     note seulement s'il existe (colonne `lrc`, KAN-37) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
-    pour un fichier pas encore relu (`isLossless`).
+    pour un fichier pas encore relu (`isLossless`) ;
+  - tags abîmés (KAN-97, `WAYS` de `track.rs`) : chaque lecture n'est tentée que si la
+    précédente a échoué sur le contenu du fichier. D'abord `BestAttempt` ; puis
+    `Relaxed`, qui laisse de côté une date mal écrite, dont l'année est reprise si elle
+    se lit simplement (`id3v2_year.rs` : quatre chiffres en tête ou en fin, lus dans le
+    cadre lui-même) ; puis le format de l'extension (des octets entre le tag et le son
+    font prendre un MP3 pour de l'AAC) ; enfin sans les tags (`tags_unreadable`, contrôle
+    « Tags illisibles » de la Santé). L'écriture des tags reste stricte : ces fichiers
+    sont refusés (`Damaged`).
 - WMA (KAN-100, `library/asf.rs`) : lofty ne lit pas l'ASF, Kanade lit l'en-tête
   lui-même, en lecture seule (l'écriture des tags reste refusée, KAN-7).
   - Reconnu par son contenu (le GUID de l'en-tête), dans `track::parse` : un WMA nommé
