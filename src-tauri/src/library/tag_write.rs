@@ -48,7 +48,7 @@ use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_TAG_CHARS, Track};
 
 /// The copy being written, in the file's folder: one at a time, and not an
 /// audio file, so neither a scan nor the watcher lists it.
-const TEMP_NAME: &str = ".kanade-tags.tmp";
+pub(super) const TEMP_NAME: &str = ".kanade-tags.tmp";
 
 /// The highest track or disc number the editor takes.
 pub const MAX_NUMBER: u32 = 9999;
@@ -470,6 +470,20 @@ pub(super) fn rewrite<R: Rewrite>(
     stamp: FileStamp,
     rewrite: &R,
 ) -> Result<Option<(R::Plan, Track)>, Refusal> {
+    Ok(rewrite_keeping(path, stamp, rewrite, |_| Ok(()))?.map(|(plan, (), track)| (plan, track)))
+}
+
+/// `rewrite`, with `keep` given the plan once the copy is checked, just
+/// before the rename: what it keeps aside to undo the change (the covers a
+/// file held) is kept before the file changes, and refused by it, the file
+/// is left as it was (KAN-83). Once renamed, nothing fails: the file as
+/// the index keeps it is read from the copy, before.
+pub(super) fn rewrite_keeping<R: Rewrite, K>(
+    path: &Path,
+    stamp: FileStamp,
+    rewrite: &R,
+    keep: impl FnOnce(&R::Plan) -> Result<K, Refusal>,
+) -> Result<Option<(R::Plan, K, Track)>, Refusal> {
     let Opened {
         io_path,
         metadata,
@@ -491,23 +505,29 @@ pub(super) fn rewrite<R: Rewrite>(
         &before,
     )
     .and_then(|()| {
+        // The copy's size and dates are the file's once renamed.
+        let copied = fs::metadata(&temp).map_err(|e| failed(&e))?;
+        let track = track::read_track_at(path, &temp, FileStamp::of(&copied))
+            .map_err(|e| Refusal::Failed { message: e.message })?;
+        let kept = keep(&plan)?;
         // Changed while the copy was made: the copy has the old content.
         let now = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
         if FileStamp::of(&now) != stamp {
             return Err(Refusal::Changed);
         }
-        fs::rename(&temp, &io_path).map_err(|e| not_replaced(&e))
+        fs::rename(&temp, &io_path).map_err(|e| not_replaced(&e))?;
+        Ok((kept, track))
     });
     if replaced.is_err() {
         // Nothing to do when it is not there.
         let _ = fs::remove_file(&temp);
     }
-    replaced?;
-
-    let written = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
-    let track = track::read_track(path, FileStamp::of(&written))
-        .map_err(|e| Refusal::Failed { message: e.message })?;
-    Ok(Some((plan, track)))
+    let (kept, mut track) = replaced?;
+    // Written: an antivirus or a share that answers late changes nothing.
+    if let Ok(written) = fs::metadata(&io_path) {
+        track.stamp = FileStamp::of(&written);
+    }
+    Ok(Some((plan, kept, track)))
 }
 
 /// What `rewrite` would write into the file at `path`, without writing it

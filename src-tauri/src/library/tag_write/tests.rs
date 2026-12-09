@@ -531,6 +531,19 @@ fn refuses_what_it_cannot_write_and_leaves_it_as_it_was() {
     assert!(!dir.path().join(TEMP_NAME).exists());
 }
 
+/// The file as the index keeps it is read from the copy checked, before
+/// it takes the file's place (KAN-83): once renamed, nothing can fail. It
+/// is the file as read again afterwards.
+#[test]
+fn the_track_given_back_is_the_file_written() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, _) in FIXTURES {
+        let path = copy_in(dir.path(), name);
+        let done = written(&path, &edit(&[(Title, "Blue in Green"), (Year, "1959")]));
+        assert_eq!(done.track, read(&path).unwrap(), "{name}");
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn says_when_another_program_holds_the_file() {

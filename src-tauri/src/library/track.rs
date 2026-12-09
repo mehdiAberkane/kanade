@@ -316,6 +316,18 @@ pub(super) fn configure_lofty() {
 /// Reads the tags and audio properties of one file. A damaged or hostile
 /// file gives an error, never a panic nor an unbounded allocation.
 pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
+    read_track_at(path, path, stamp)
+}
+
+/// The track of the file at `path`, read from the bytes at `from`: a copy
+/// written and checked, before it takes the file's place (tag_write.rs,
+/// KAN-83). Its name, and so its format when the content does not say it,
+/// is the one of `path`.
+pub(super) fn read_track_at(
+    path: &Path,
+    from: &Path,
+    stamp: FileStamp,
+) -> Result<Track, ReadError> {
     let path_str = path
         .to_str()
         .ok_or_else(|| ReadError::content(format!("path is not valid UTF-8: {}", path.display())))?
@@ -329,12 +341,12 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
     }
 
     configure_lofty();
-    let parsed = match parse(path, true) {
+    let parsed = match parse_at(path, from, true) {
         Err(failure) if failure.allocation => {
             // A cover (or a tag item) bigger than ALLOCATION_LIMIT: the
             // tags without the covers, and the file does have one.
             track.has_cover = true;
-            parse(path, false).map_err(|f| f.error)?
+            parse_at(path, from, false).map_err(|f| f.error)?
         }
         other => other.map_err(|f| f.error)?,
     };
@@ -372,7 +384,7 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
         // lofty left out a date it could not parse: its year, when it
         // reads simply.
         TagsRead::Lenient if track.year.is_none() => {
-            track.year = super::id3v2_year::year(path);
+            track.year = super::id3v2_year::year(from);
         }
         TagsRead::Unreadable => track.details.tags_unreadable = true,
         _ => {}
@@ -526,6 +538,11 @@ enum ByName {
 /// a FLAC named `.mp3` reads, and `extension_mismatch` says it. Damaged
 /// tags are read again in other ways (`WAYS`).
 fn parse(path: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
+    parse_at(path, path, read_covers)
+}
+
+/// `parse` of the bytes at `from`, as the file at `path`.
+fn parse_at(path: &Path, from: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
     // Opening is where a locked file or a lost share fails: an access
     // problem. Past it, what goes wrong is in the file. The \\?\ form
     // reaches long paths and names such as "NUL.mp3" or "song. ".
@@ -533,7 +550,7 @@ fn parse(path: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
         error: ReadError::access(e.to_string()),
         allocation: false,
     };
-    let mut file = fs::File::open(super::paths::for_io(path)).map_err(access)?;
+    let mut file = fs::File::open(super::paths::for_io(from)).map_err(access)?;
     let created_ms = file
         .metadata()
         .and_then(|m| m.created())
