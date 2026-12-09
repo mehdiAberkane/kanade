@@ -210,7 +210,7 @@ pub(crate) fn configure(conn: &Connection) -> rusqlite::Result<()> {
     let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", true)?;
-    tune(&conn)
+    tune(conn)
 }
 
 /// What every connection works faster with (KAN-85): a cache of 16 MB

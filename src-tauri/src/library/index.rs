@@ -893,11 +893,13 @@ mod tests {
                 i % 12 + 1
             ))
         };
-        let mut changes = Changes::default();
-        changes.insert = (0..count).map(|i| in_folder(&music.root, i)).collect();
-        changes
-            .insert
-            .extend((0..count / 10).map(|i| in_folder(&talks.root, i)));
+        let changes = Changes {
+            insert: (0..count)
+                .map(|i| in_folder(&music.root, i))
+                .chain((0..count / 10).map(|i| in_folder(&talks.root, i)))
+                .collect(),
+            ..Changes::default()
+        };
         index.apply(&changes).unwrap();
         index
             .conn
