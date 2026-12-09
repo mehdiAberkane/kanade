@@ -44,14 +44,11 @@ use serde::{Deserialize, Serialize};
 use super::paths;
 use super::rating::{self, Rated};
 use super::scan::LibraryError;
-use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_TAG_CHARS, Track};
+use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_NUMBER, MAX_TAG_CHARS, Track};
 
 /// The copy being written, in the file's folder: one at a time, and not an
 /// audio file, so neither a scan nor the watcher lists it.
 pub(super) const TEMP_NAME: &str = ".kanade-tags.tmp";
-
-/// The highest track or disc number the editor takes.
-pub const MAX_NUMBER: u32 = 9999;
 
 /// A field of the tag editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

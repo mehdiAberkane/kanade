@@ -21,7 +21,15 @@ async function start() {
   // theme while the database answers (AppearanceProvider).
   const appearance = cachedAppearance();
   const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  applyAppearance(document.documentElement, appearance, resolveTheme(appearance.theme, systemDark));
+  try {
+    applyAppearance(
+      document.documentElement,
+      appearance,
+      resolveTheme(appearance.theme, systemDark),
+    );
+  } catch {
+    // The window starts as it is: AppearanceProvider applies the database's.
+  }
 
   // In a plain browser (npm run dev) there is no Rust backend: a fake one
   // answers the commands. The branch is dropped from production builds.

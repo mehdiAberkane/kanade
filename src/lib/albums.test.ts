@@ -317,6 +317,20 @@ describe("album helpers", () => {
     );
   });
 
+  it("counts no further than 98 missing tracks (KAN-84)", () => {
+    const disc = (numbers: number[]) =>
+      groupAlbums(numbers.map((n) => track("A", { track: n, disc: 1 })))[0];
+    // Four billion, from a damaged tag: nothing to count, at once.
+    const started = performance.now();
+    expect(missingTracks(disc([1, 2, 4_000_000_000]))).toEqual(new Map());
+    expect(performance.now() - started).toBeLessThan(100);
+    // 98 missing are said, 99 are not; a track 0 is no gap.
+    const ninetyEight = missingTracks(disc([0, 1, 100]));
+    expect(ninetyEight.get(1)).toHaveLength(98);
+    expect(missingTracks(disc([0, 1, 101]))).toEqual(new Map());
+    expect(missingTracks(disc([0]))).toEqual(new Map());
+  });
+
   it("takes a path without folder as a folder of its own", () => {
     const [album] = groupAlbums([{ ...track("A"), path: "loose.flac" }]);
     expect(album.folders).toEqual([""]);

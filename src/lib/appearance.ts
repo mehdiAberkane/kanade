@@ -377,11 +377,69 @@ const CACHE = "kanade.appearance";
 export function cachedAppearance(): Appearance {
   try {
     const cached = localStorage.getItem(CACHE);
-    if (cached) return { ...DEFAULT_APPEARANCE, ...(JSON.parse(cached) as Partial<Appearance>) };
+    if (cached) return checkedAppearance(JSON.parse(cached));
   } catch {
     // Unreadable or unavailable: the default, until the database answers.
   }
   return DEFAULT_APPEARANCE;
+}
+
+/**
+ * An appearance from the browser's storage, each field checked as Rust
+ * checks its own (`Appearance::sanitized`): one changed by hand or left by
+ * another version gives way to the default, rather than a blank window or
+ * a row height of 0 (KAN-84).
+ */
+function checkedAppearance(value: unknown): Appearance {
+  const fallback = DEFAULT_APPEARANCE;
+  const given = record(value);
+  const neon = record(given.neon);
+  return {
+    theme: oneOf(given.theme, THEMES, fallback.theme),
+    accent: colour(given.accent) ?? fallback.accent,
+    font: oneOf(given.font, FONTS, fallback.font),
+    compact: flag(given.compact, fallback.compact),
+    highContrast: flag(given.highContrast, fallback.highContrast),
+    reduceMotion: flag(given.reduceMotion, fallback.reduceMotion),
+    backgroundDim: within(given.backgroundDim, 0, 90, fallback.backgroundDim),
+    neon: {
+      enabled: flag(neon.enabled, fallback.neon.enabled),
+      color: colour(neon.color) ?? "",
+      speed: oneOf(neon.speed, NEON_SPEEDS, fallback.neon.speed),
+    },
+    zoom: within(given.zoom, ZOOM_LEVELS[0], ZOOM_LEVELS[ZOOM_LEVELS.length - 1], fallback.zoom),
+    layout: oneOf(given.layout, LAYOUTS, fallback.layout),
+    textSize: TEXT_SIZES.some((t) => t.size === given.textSize)
+      ? (given.textSize as number)
+      : fallback.textSize,
+    mica: flag(given.mica, fallback.mica),
+    coverBackground: flag(given.coverBackground, fallback.coverBackground),
+    waves: flag(given.waves, fallback.waves),
+  };
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function oneOf<T extends string>(value: unknown, choices: { id: T }[], fallback: T): T {
+  return choices.find((c) => c.id === value)?.id ?? fallback;
+}
+
+function flag(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+/** A whole number between `min` and `max`, as Rust keeps it. */
+function within(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.round(value)))
+    : fallback;
+}
+
+/** `#rrggbb`, in lower case. */
+function colour(value: unknown): string | null {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
 }
 
 export function cacheAppearance(appearance: Appearance): void {

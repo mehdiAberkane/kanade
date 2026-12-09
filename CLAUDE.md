@@ -175,7 +175,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   pochettes, images et son passent par des commandes.
 - Un texte lu dans un fichier est une donnée :
   - React l'affiche comme texte, jamais par `dangerouslySetInnerHTML` ;
-  - il est coupé à la lecture (1 024 caractères par valeur de tag).
+  - il est coupé à la lecture (1 024 caractères par valeur de tag) ;
+  - un numéro de piste ou de disque, ou leur total, au-delà de 9 999 (`MAX_NUMBER`
+    de `track.rs`), et une année hors de 1 à 9 999 sont laissés de côté (KAN-84) :
+    l'interface compte jusqu'à eux (les pistes manquantes d'un album), et ne compte
+    pas au-delà de 98 trous.
 
   Une image est bornée avant décodage, puis réencodée.
 - Politique de contenu (`tauri.conf.json`) : `script-src 'self'`, aucun accès réseau.
@@ -922,7 +926,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     variables CSS lues par `App.css` ;
   - `AppearanceProvider` lit l'apparence au lancement, applique chaque changement tout de
     suite et l'enregistre 300 ms plus tard. La dernière apparence est aussi dans le
-    stockage du navigateur, appliquée avant le premier rendu (`main.tsx`) ;
+    stockage du navigateur, appliquée avant le premier rendu (`main.tsx`), chaque
+    champ vérifié comme Rust vérifie le sien (`checkedAppearance`, KAN-84) ;
   - côté Rust, un seul JSON dans `settings` (`library/appearance.rs`) ; une valeur
     inconnue redevient celle par défaut. Les listes (thèmes, polices, vitesses) existent
     des deux côtés : les garder pareilles ;

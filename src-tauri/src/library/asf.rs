@@ -29,7 +29,7 @@ use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
 
 use super::rating;
-use super::track::{ALLOCATION_LIMIT, Track, clean, cover_of};
+use super::track::{ALLOCATION_LIMIT, MAX_NUMBER, Track, YEARS, bounded_number, clean, cover_of};
 
 type Guid = [u8; 16];
 
@@ -685,7 +685,7 @@ fn with_total(asf: &Asf, name: &str) -> (Option<u32>, Option<u32>) {
     };
     let count = |part: Option<&str>| {
         part.and_then(|p| p.trim().parse::<u32>().ok())
-            .filter(|n| *n > 0)
+            .filter(|n| (1..=MAX_NUMBER).contains(n))
     };
     let mut parts = text.splitn(2, '/');
     (count(parts.next()), count(parts.next()))
@@ -698,7 +698,7 @@ fn year(date: &str) -> Option<u32> {
         .next()?
         .parse()
         .ok()
-        .filter(|year| (1..=9999).contains(year))
+        .filter(|year| YEARS.contains(year))
 }
 
 /// Kilobits per second, rounded, from bits per second; none for zero.
@@ -715,7 +715,7 @@ pub(super) fn fill(track: &mut Track, asf: &Asf) {
     let count = |name: &str| {
         asf.number(name)
             .and_then(|n| u32::try_from(n).ok())
-            .filter(|n| *n > 0)
+            .filter(|n| (1..=MAX_NUMBER).contains(n))
     };
     "WMA".clone_into(&mut track.format);
     track.title = text("Title");
@@ -727,8 +727,10 @@ pub(super) fn fill(track: &mut Track, asf: &Asf) {
     let (number, tracks) = with_total(asf, "WM/TrackNumber");
     // WM/Track, the older field, counts from 0.
     track.track_number = number.or_else(|| {
-        asf.number("WM/Track")
-            .and_then(|n| u32::try_from(n).ok()?.checked_add(1))
+        bounded_number(
+            asf.number("WM/Track")
+                .and_then(|n| u32::try_from(n).ok()?.checked_add(1)),
+        )
     });
     let (disc, discs) = with_total(asf, "WM/PartOfSet");
     track.disc_number = disc;

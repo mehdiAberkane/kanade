@@ -401,7 +401,14 @@ export function sortAlbums(albums: Album[], sort: AlbumSort, ignoreArticles: boo
     .map((i) => albums[i]);
 }
 
-/** Per disc, the track numbers missing between 1 and the highest one there. */
+/** From this many missing, the numbering means something else (a year, a code). */
+const TOO_MANY_GAPS = 99;
+
+/**
+ * Per disc, the track numbers missing between 1 and the highest one there.
+ * None for a disc with 99 or more missing, its numbering meaning something
+ * else: a damaged tag's four billion is never counted up to (KAN-84).
+ */
 export function missingTracks(album: Album): Map<number, number[]> {
   const numbers = new Map<number, Set<number>>();
   for (const { track, disc } of album.tracks) {
@@ -412,7 +419,11 @@ export function missingTracks(album: Album): Map<number, number[]> {
   }
   const missing = new Map<number, number[]>();
   for (const [disc, set] of numbers) {
-    const highest = Math.max(...set);
+    let highest = 0;
+    for (const n of set) if (n > highest) highest = n;
+    // The disc's numbers from 1 to below the highest: all but it, and a 0.
+    const below = set.size - 1 - (set.has(0) ? 1 : 0);
+    if (highest - 1 - below >= TOO_MANY_GAPS) continue;
     const gaps: number[] = [];
     for (let n = 1; n < highest; n++) if (!set.has(n)) gaps.push(n);
     if (gaps.length > 0) missing.set(disc, gaps);
