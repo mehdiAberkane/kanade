@@ -50,6 +50,25 @@ pub const MAX_FILE_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 /// Characters kept per tag value: a title of 10 MB has no place in the index.
 pub const MAX_TAG_CHARS: usize = 1024;
 
+/// The highest track or disc number, or total, kept from a file, and the
+/// highest the tag editor writes. Past it a tag is damaged or hostile: its
+/// number is left out, as a long text is cut (KAN-84), for the interface
+/// counts up to it (the tracks missing from an album).
+pub const MAX_NUMBER: u32 = 9999;
+
+/// The years kept from a file: four digits at most, as the editor writes.
+pub const YEARS: std::ops::RangeInclusive<u32> = 1..=9999;
+
+/// A track or disc number, or their total, within `MAX_NUMBER`.
+pub(super) fn bounded_number(number: Option<u32>) -> Option<u32> {
+    number.filter(|n| *n <= MAX_NUMBER)
+}
+
+/// A year within `YEARS`.
+pub(super) fn bounded_year(year: Option<u32>) -> Option<u32> {
+    year.filter(|year| YEARS.contains(year))
+}
+
 /// What the index keeps about one audio file. Missing tags are `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
@@ -372,7 +391,7 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
         // lofty left out a date it could not parse: its year, when it
         // reads simply.
         TagsRead::Lenient if track.year.is_none() => {
-            track.year = super::id3v2_year::year(path);
+            track.year = bounded_year(super::id3v2_year::year(path));
         }
         TagsRead::Unreadable => track.details.tags_unreadable = true,
         _ => {}
@@ -791,9 +810,9 @@ pub(super) fn fill_from_tag(track: &mut Track, tag: &Tag) {
     track.album = clean(tag.album().as_deref());
     track.album_artist = clean(tag.get_string(ItemKey::AlbumArtist));
     track.genre = clean(tag.genre().as_deref());
-    track.track_number = tag.track();
-    track.disc_number = tag.disk();
-    track.year = tag.date().map(|d| u32::from(d.year));
+    track.track_number = bounded_number(tag.track());
+    track.disc_number = bounded_number(tag.disk());
+    track.year = bounded_year(tag.date().map(|d| u32::from(d.year)));
     track.composer = clean(tag.get_string(ItemKey::Composer));
 }
 
@@ -804,8 +823,8 @@ fn details_from_tag(details: &mut TrackDetails, tag: &Tag) {
         .get_string(ItemKey::FlagCompilation)
         .map(str::trim)
         .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-    details.track_total = tag.track_total();
-    details.disc_total = tag.disk_total();
+    details.track_total = bounded_number(tag.track_total());
+    details.disc_total = bounded_number(tag.disk_total());
     details.sort_title = text(ItemKey::TrackTitleSortOrder);
     details.sort_artist = text(ItemKey::TrackArtistSortOrder);
     details.sort_album_artist = text(ItemKey::AlbumArtistSortOrder);

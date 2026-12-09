@@ -545,6 +545,23 @@ fn numbers_totals_and_years() {
     assert_eq!(year("2021"), Some(2021));
     assert_eq!(year(" 1959-08-17"), Some(1959));
     assert_eq!(year("0"), None);
+    // Past the editor's numbers, a damaged or hostile tag (KAN-84).
+    let huge = Asf {
+        fields: vec![
+            (
+                "WM/TrackNumber".to_owned(),
+                Value::Text("4000000000/10000".to_owned()),
+            ),
+            (
+                "WM/PartOfSet".to_owned(),
+                Value::Text("9999/9999".to_owned()),
+            ),
+        ],
+        ..Asf::default()
+    };
+    assert_eq!(with_total(&huge, "WM/TrackNumber"), (None, None));
+    assert_eq!(with_total(&huge, "WM/PartOfSet"), (Some(9999), Some(9999)));
+    assert_eq!(year("10000"), None);
     assert_eq!(year("autrefois"), None);
     assert_eq!(kbps(64_000), Some(64));
     assert_eq!(kbps(1), None);

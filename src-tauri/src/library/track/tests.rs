@@ -1153,3 +1153,39 @@ fn a_file_that_reads_in_no_way_is_said_as_the_first_read_said() {
         assert_eq!(error.kind, ReadErrorKind::Content, "{path:?}");
     }
 }
+
+/// A track number of four billion would have the interface count to it
+/// (KAN-84): past the editor's numbers, a tag's number is left out.
+#[test]
+fn a_giant_number_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, _) in FIXTURES {
+        let path = dir.path().join(name);
+        tagged_copy(name, &path, "So What");
+        let mut file = lofty::read_from_path(&path).unwrap();
+        let tag = file.primary_tag_mut().unwrap();
+        // An MP4 keeps its numbers on 16 bits.
+        let huge = if name.ends_with(".m4a") {
+            u32::from(u16::MAX)
+        } else {
+            u32::MAX
+        };
+        tag.set_track(huge);
+        tag.set_track_total(huge);
+        tag.set_disk(MAX_NUMBER + 1);
+        tag.set_disk_total(MAX_NUMBER);
+        file.save_to_path(&path, WriteOptions::default()).unwrap();
+        let raw = lofty::read_from_path(&path).unwrap();
+        assert_eq!(raw.primary_tag().unwrap().track(), Some(huge), "{name}");
+
+        let track = read(&path).unwrap();
+        assert_eq!(track.track_number, None, "{name}");
+        assert_eq!(track.disc_number, None, "{name}");
+        assert_eq!(track.details.track_total, None, "{name}");
+        assert_eq!(track.details.disc_total, Some(MAX_NUMBER), "{name}");
+        assert_eq!(track.title.as_deref(), Some("So What"), "{name}");
+    }
+    assert_eq!(bounded_year(Some(0)), None);
+    assert_eq!(bounded_year(Some(2021)), Some(2021));
+    assert_eq!(bounded_year(Some(10_000)), None);
+}

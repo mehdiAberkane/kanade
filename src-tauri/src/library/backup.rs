@@ -44,7 +44,7 @@ use super::rules::Rule;
 use super::scan::LibraryError;
 use super::scanner::ScanHold;
 use super::service::LibraryService;
-use super::track::{FileStamp, Track};
+use super::track::{FileStamp, Track, bounded_number, bounded_year};
 use super::{send, tidy_journal};
 use crate::audio::crossfade::Crossfade;
 use crate::audio::equalizer::Equalizer;
@@ -958,9 +958,10 @@ fn ghost(entry: &TrackEntry) -> Track {
     track.artist.clone_from(&entry.artist);
     track.album_artist.clone_from(&entry.album_artist);
     track.album.clone_from(&entry.album);
-    track.track_number = entry.track;
-    track.disc_number = entry.disc;
-    track.year = entry.year;
+    // Numbers bounded as a file's are (KAN-84).
+    track.track_number = bounded_number(entry.track);
+    track.disc_number = bounded_number(entry.disc);
+    track.year = bounded_year(entry.year);
     track.genre.clone_from(&entry.genre);
     track.duration_ms = entry.duration_ms;
     track
