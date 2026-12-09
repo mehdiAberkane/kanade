@@ -982,11 +982,7 @@ impl<O: Output, L: Library> Engine<O, L> {
                         self.playing = false;
                         return;
                     }
-                    if self
-                        .queue
-                        .advance(self.repeat, true, &mut self.rng)
-                        .is_none()
-                    {
+                    if self.advance_queue(true).is_none() {
                         break;
                     }
                 }
