@@ -4,6 +4,11 @@
 //! fingerprints), or one slow packet, and the sound stops for a moment.
 //! Here a thread of the track's own reads and decodes it up to `AHEAD`
 //! before it is heard, and the sound card only takes what is ready.
+//!
+//! A seek is done by that thread too, and the sound card waits for it a
+//! moment only (KAN-87): a disk asleep would hold the sound, the engine and
+//! every command until it woke. Past `PATIENCE`, the seek is taken, and
+//! silence plays until the decoder answers.
 
 use std::collections::VecDeque;
 use std::io;
@@ -12,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
@@ -21,9 +26,9 @@ use rodio::{ChannelCount, Sample, SampleRate, Source};
 /// less than this is not heard. Below the engine's `PRELOAD`, so that the
 /// next track is all in hand when it starts.
 const AHEAD: Duration = Duration::from_secs(3);
-/// How long the sound card waits for sound that is late, before it takes
-/// silence until the sound is back: it goes on, and a pause or the volume
-/// are still heard while a disk does not answer.
+/// How long the sound card waits for sound that is late, or for a seek to
+/// be done, before it takes silence until the sound is back: it goes on,
+/// and a pause or the volume are still heard while a disk does not answer.
 const PATIENCE: Duration = Duration::from_millis(500);
 /// How often a decoder far enough ahead looks again.
 const RESTING: Duration = Duration::from_millis(20);
@@ -52,6 +57,11 @@ pub struct Ahead {
     seeks: Sender<Duration>,
     /// Pieces that came during a seek that failed: still to be heard.
     kept: VecDeque<Piece>,
+    /// Seeks asked and not answered yet: late, silence plays meanwhile.
+    awaited: usize,
+    /// Pieces that came before the last seek's answer: dropped once it is
+    /// done, heard if it fails.
+    before: Vec<Piece>,
     chunk: Vec<Sample>,
     at: usize,
     channels: ChannelCount,
@@ -105,6 +115,8 @@ impl Ahead {
             pieces,
             seeks,
             kept: VecDeque::new(),
+            awaited: 0,
+            before: Vec::new(),
             chunk: Vec::new(),
             at: 0,
             channels,
@@ -116,13 +128,17 @@ impl Ahead {
             queued,
             late: 0,
         };
-        ahead.wait_for_sound();
+        ahead.wait_for_sound(Instant::now() + PATIENCE);
         Ok(ahead)
     }
 
-    /// Waits a moment for the next piece, at the start or after a seek.
-    fn wait_for_sound(&mut self) {
-        match self.pieces.recv_timeout(PATIENCE) {
+    /// Waits until `until` at most for the next piece, at the start or
+    /// after a seek.
+    fn wait_for_sound(&mut self, until: Instant) {
+        match self
+            .pieces
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+        {
             Ok(piece) => self.take(piece),
             Err(RecvTimeoutError::Timeout) => self.starving = true,
             Err(RecvTimeoutError::Disconnected) => self.ended = true,
@@ -145,8 +161,12 @@ impl Ahead {
     }
 
     /// The next piece: one kept from a failed seek, else the decoder's. When
-    /// it is late, the sound card waits for it a moment, then takes silence.
+    /// it is late, the sound card waits for it a moment, then takes silence;
+    /// while a seek is not answered, silence at once.
     fn next_piece(&mut self) -> Option<Piece> {
+        if self.awaited > 0 && !self.hear_answer() {
+            return None;
+        }
         if let Some(piece) = self.kept.pop_front() {
             return Some(piece);
         }
@@ -163,6 +183,74 @@ impl Ahead {
             Err(RecvTimeoutError::Timeout) => {
                 self.starving = true;
                 None
+            }
+        }
+    }
+
+    /// What came from the decoder while a seek was not answered, sorted:
+    /// true once it is.
+    fn hear_answer(&mut self) -> bool {
+        loop {
+            match self.pieces.try_recv() {
+                Ok(piece) => {
+                    if let Some(done) = self.sort(piece) {
+                        // Failed: the sound from before plays on.
+                        let _ = self.settle(done);
+                        return true;
+                    }
+                }
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => {
+                    self.awaited = 0;
+                    self.ended = true;
+                    return false;
+                }
+            }
+        }
+    }
+
+    /// A piece that came while a seek waits for its answer: put aside, or
+    /// the answer, once the last seek asked has its own.
+    fn sort(&mut self, piece: Piece) -> Option<Result<(), SeekError>> {
+        match piece {
+            Piece::Seeked(done) => {
+                self.awaited = self.awaited.saturating_sub(1);
+                if self.awaited == 0 {
+                    return Some(done);
+                }
+                // An older seek's answer: what came before it is from before.
+                if done.is_ok() {
+                    self.forget();
+                }
+                None
+            }
+            piece => {
+                self.before.push(piece);
+                None
+            }
+        }
+    }
+
+    /// The last seek's answer: done, the sound from before it is dropped;
+    /// failed, it is still to be heard.
+    fn settle(&mut self, done: Result<(), SeekError>) -> Result<(), SeekError> {
+        if let Err(error) = done {
+            self.kept.extend(self.before.drain(..));
+            return Err(error);
+        }
+        self.forget();
+        self.chunk.clear();
+        self.at = 0;
+        self.silence = 0;
+        self.ended = false;
+        Ok(())
+    }
+
+    /// The pieces put aside are dropped: they no longer count as ahead.
+    fn forget(&mut self) {
+        for piece in self.kept.drain(..).chain(self.before.drain(..)) {
+            if let Piece::Chunk(chunk) = piece {
+                self.queued.fetch_sub(chunk.samples.len(), Ordering::AcqRel);
             }
         }
     }
@@ -223,34 +311,55 @@ impl Source for Ahead {
     }
 
     /// Done by the decoder, on its thread: what it decoded before is dropped,
-    /// unless the seek fails.
+    /// unless the seek fails. Waited for `PATIENCE` at most (KAN-87): rodio
+    /// asks it on the sound card's thread, and the engine waits for rodio.
+    /// Past that, it is taken, and silence plays until the decoder answers.
     fn try_seek(&mut self, to: Duration) -> Result<(), SeekError> {
         if self.seeks.send(to).is_err() {
             return Err(stopped());
         }
-        let mut before = Vec::new();
-        let done = loop {
-            match self.pieces.recv() {
-                Ok(Piece::Seeked(done)) => break done,
-                Ok(piece) => before.push(piece),
-                Err(_) => break Err(stopped()),
+        self.awaited += 1;
+        let until = Instant::now() + PATIENCE;
+        loop {
+            match self
+                .pieces
+                .recv_timeout(until.saturating_duration_since(Instant::now()))
+            {
+                Ok(piece) => {
+                    if let Some(done) = self.sort(piece) {
+                        self.settle(done)?;
+                        self.wait_for_sound(until);
+                        return Ok(());
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    // Nothing of before the seek is heard meanwhile; the
+                    // rest of the piece heard is put aside with the others,
+                    // heard if the seek fails.
+                    let rest = self.chunk.split_off(self.at.min(self.chunk.len()));
+                    if !rest.is_empty() {
+                        self.queued.fetch_add(rest.len(), Ordering::AcqRel);
+                        self.kept.push_front(Piece::Chunk(Chunk {
+                            samples: rest,
+                            channels: self.channels,
+                            rate: self.rate,
+                        }));
+                    }
+                    self.chunk.clear();
+                    self.at = 0;
+                    self.silence = 0;
+                    self.ended = false;
+                    self.starving = true;
+                    return Ok(());
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    // What it decoded before is still heard.
+                    self.awaited = 0;
+                    self.kept.extend(self.before.drain(..));
+                    return Err(stopped());
+                }
             }
-        };
-        if let Err(error) = done {
-            self.kept.extend(before);
-            return Err(error);
         }
-        for piece in self.kept.drain(..).chain(before) {
-            if let Piece::Chunk(chunk) = piece {
-                self.queued.fetch_sub(chunk.samples.len(), Ordering::AcqRel);
-            }
-        }
-        self.chunk.clear();
-        self.at = 0;
-        self.silence = 0;
-        self.ended = false;
-        self.wait_for_sound();
-        Ok(())
     }
 }
 

@@ -16,6 +16,9 @@ struct Numbers {
     panic_at: Option<u16>,
     /// Seeks refused before one is done.
     refused_seeks: u8,
+    /// The next seek stops, says so, and is done once let through: a disk
+    /// asleep.
+    seek_stall: Option<(Sender<()>, Receiver<()>)>,
     /// After this sample: two channels, at twice the rate.
     widen_after: Option<u16>,
     /// How far the decoder read.
@@ -31,6 +34,7 @@ fn numbers(end: u16) -> Numbers {
         stall: None,
         panic_at: None,
         refused_seeks: 0,
+        seek_stall: None,
         widen_after: None,
         read: Arc::default(),
         alive: Arc::default(),
@@ -82,6 +86,10 @@ impl Source for Numbers {
     }
 
     fn try_seek(&mut self, to: Duration) -> Result<(), SeekError> {
+        if let Some((reached, go)) = self.seek_stall.take() {
+            reached.send(()).unwrap();
+            go.recv().unwrap();
+        }
         if self.refused_seeks > 0 {
             self.refused_seeks -= 1;
             return Err(SeekError::NotSupported {
@@ -192,6 +200,61 @@ fn a_seek_drops_what_was_decoded_before_it() {
     wait_until("decoded ahead", || ahead.queued() >= limit);
     thread::sleep(RESTING * 5);
     assert_eq!(ahead.queued() + PIECE, read.load(Ordering::SeqCst) - 8000);
+}
+
+/// A seek the decoder does not answer (a disk asleep) is waited for a
+/// moment only: rodio waits for it on the sound card's thread, and the
+/// engine, every command with it, waits for rodio (KAN-87). Silence plays
+/// until the decoder answers, then the sound from where it was asked.
+#[test]
+fn a_seek_the_decoder_does_not_answer_is_waited_for_a_moment_only() {
+    let (reached, stuck) = mpsc::channel();
+    let (go, gate) = mpsc::channel();
+    let source = Numbers {
+        seek_stall: Some((reached, gate)),
+        ..numbers(60_000)
+    };
+    let mut ahead = Ahead::new(source).unwrap();
+    assert_eq!(heard(&mut ahead, 10), counting(1, 10));
+    let start = Instant::now();
+    ahead.try_seek(Duration::from_secs(2)).unwrap();
+    let waited = start.elapsed();
+    assert!(waited >= PATIENCE && waited < 4 * PATIENCE, "{waited:?}");
+    stuck.recv().unwrap();
+    // Silence at once, nothing of before the seek.
+    let start = Instant::now();
+    assert_eq!(heard(&mut ahead, 500), [0.0; 500]);
+    assert!(start.elapsed() < PATIENCE, "{:?}", start.elapsed());
+    assert_eq!(ahead.late, 0);
+    // Asked again before the decoder answered: the last one is heard.
+    ahead.try_seek(Duration::from_secs(3)).unwrap();
+    go.send(()).unwrap();
+    let first = ahead.by_ref().find(|sample| *sample != 0.0);
+    assert_eq!(first, Some(24_001.0));
+    assert_eq!(heard(&mut ahead, 9), counting(24_002, 9));
+}
+
+/// Late, a seek that fails loses no sound either: the sound from before it
+/// plays on where it was, after the silence.
+#[test]
+fn a_late_seek_that_fails_plays_on_from_before_it() {
+    let (reached, stuck) = mpsc::channel();
+    let (go, gate) = mpsc::channel();
+    let source = Numbers {
+        seek_stall: Some((reached, gate)),
+        refused_seeks: 1,
+        ..numbers(30_000)
+    };
+    let read = Arc::clone(&source.read);
+    let mut ahead = Ahead::new(source).unwrap();
+    assert_eq!(heard(&mut ahead, 10), counting(1, 10));
+    wait_until("decoded ahead", || read.load(Ordering::SeqCst) >= 2 * PIECE);
+    ahead.try_seek(Duration::from_secs(2)).unwrap();
+    stuck.recv().unwrap();
+    assert_eq!(heard(&mut ahead, 10), [0.0; 10]);
+    go.send(()).unwrap();
+    let rest: Vec<Sample> = ahead.by_ref().filter(|sample| *sample != 0.0).collect();
+    assert_eq!(rest, counting(11, 30_000 - 10));
 }
 
 #[test]
