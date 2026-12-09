@@ -269,6 +269,48 @@ describe("on the page", () => {
     expect(cachedAppearance().theme).toBe("dark");
     localStorage.setItem("kanade.appearance", "{not json");
     expect(cachedAppearance()).toEqual(DEFAULT_APPEARANCE);
+    // Changed by hand, or left by another version (KAN-84).
+    for (const odd of ["null", "[]", '"dark"', "4"]) {
+      localStorage.setItem("kanade.appearance", odd);
+      expect(cachedAppearance()).toEqual(DEFAULT_APPEARANCE);
+    }
+    localStorage.setItem(
+      "kanade.appearance",
+      JSON.stringify({
+        theme: "pink",
+        accent: "red",
+        font: 3,
+        compact: "yes",
+        backgroundDim: 500,
+        neon: null,
+        zoom: Number.NaN,
+        layout: "grid",
+        textSize: 0,
+        waves: false,
+      }),
+    );
+    expect(cachedAppearance()).toEqual({ ...DEFAULT_APPEARANCE, backgroundDim: 90, waves: false });
+    localStorage.setItem(
+      "kanade.appearance",
+      JSON.stringify({
+        ...DEFAULT_APPEARANCE,
+        accent: "#2563EB",
+        neon: { enabled: true, color: "#22D3EE", speed: "warp" },
+        zoom: 1000,
+        textSize: 130,
+        backgroundDim: -3,
+      }),
+    );
+    expect(cachedAppearance()).toEqual({
+      ...DEFAULT_APPEARANCE,
+      accent: "#2563eb",
+      neon: { enabled: true, color: "#22d3ee", speed: "medium" },
+      zoom: 300,
+      textSize: 130,
+      backgroundDim: 0,
+    });
+    // What the window shows keeps a row height.
+    expect(rowHeight("track", cachedAppearance())).toBeGreaterThan(0);
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("full");
     });
