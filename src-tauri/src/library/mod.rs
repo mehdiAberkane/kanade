@@ -17,6 +17,7 @@ pub mod file_job;
 pub mod fingerprint;
 pub mod handed;
 pub mod health;
+mod id3v2_year;
 pub mod index;
 pub mod libraries;
 pub mod listens;

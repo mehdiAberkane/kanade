@@ -36,6 +36,7 @@ export interface HealthDetails {
 /** The checks `detailChecks` makes: unknown until the Rust side answers. */
 export const DETAIL_CHECKS: CheckId[] = [
   "cover-mixed",
+  "tags-unreadable",
   "extension-mismatch",
   "only-id3v1",
   "tags-disagree",
@@ -55,6 +56,8 @@ export const ONLY_ID3V1 = 1;
 export const TAGS_DISAGREE = 2;
 /** The content is not what the extension says. */
 export const EXTENSION_MISMATCH = 4;
+/** Its tags do not read, even leniently: the sound only (KAN-97). */
+export const TAGS_UNREADABLE = 8;
 
 /** Below, on its shorter side, a cover is blurred once shown large. */
 export const SMALL_COVER_PX = 300;
@@ -191,6 +194,7 @@ export function detailChecks(tracks: Track[], albums: Album[], details: HealthDe
 
   for (const t of present.values()) {
     const flags = byId.get(t.id)?.[5] ?? 0;
+    if (flags & TAGS_UNREADABLE) add(health, trackIssue("tags-unreadable", t, t.path));
     if (flags & EXTENSION_MISMATCH) {
       const ext = extensionOf(t.path);
       const named = ext ? `nommé .${ext}` : "sans extension";

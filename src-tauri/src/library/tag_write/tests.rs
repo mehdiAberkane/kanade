@@ -973,3 +973,30 @@ fn the_check_finds_a_rating_changed() {
         })
     );
 }
+
+#[test]
+fn a_file_whose_tags_read_only_leniently_is_not_written() {
+    // KAN-97: Kanade reads it leniently, its date left out (the year taken
+    // back); written again, what lofty left out would be lost.
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    use crate::library::track::tests::damaged_mp3;
+    let dir = tempfile::tempdir().unwrap();
+    let path = damaged_mp3(
+        dir.path(),
+        "date.mp3",
+        &tag(
+            3,
+            &[
+                (b"TIT2", latin1("So What")),
+                (b"TYER", latin1("12/22/2011")),
+            ],
+        ),
+    );
+    assert_eq!(read_track(&path, stamp_of(&path)).unwrap().year, Some(2011));
+    let bytes = fs::read(&path).unwrap();
+    assert_eq!(
+        write(&path, stamp_of(&path), &edit(&[(Title, "Blue in Green")])),
+        Err(Refusal::Damaged)
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
