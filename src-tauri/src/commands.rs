@@ -772,8 +772,8 @@ fn add_to_player(
     let mut read = Vec::new();
     let mut outcome = AudioOutcome::default();
     let mut from = 0;
-    for (i, id) in ids.iter().enumerate() {
-        match service.playable(*id)? {
+    for (i, found) in service.playables(ids)?.into_iter().enumerate() {
+        match found {
             Some(track) if track.skip == Some(Skip::Format) => outcome.left_out += 1,
             Some(track) => {
                 if i == start {
@@ -1512,6 +1512,14 @@ pub fn audio_queue(
         queue[from..from.saturating_add(count).min(queue.len())].to_vec()
     });
     libraries.get()?.queue_entries(&ids)
+}
+
+/// The ids of the built-in player's whole queue, in its order: « Enregistrer
+/// comme liste » needs nothing else, and 50,000 tracks are not read for it
+/// (KAN-87).
+#[tauri::command(async)]
+pub fn audio_queue_ids(audio: State<'_, Audio>) -> Result<Vec<TrackId>, LibraryError> {
+    Ok(audio.get()?.read(|engine| engine.queue().to_vec()))
 }
 
 /// The tracks that play after the current one, `count` at most, in the
@@ -3038,12 +3046,13 @@ pub(crate) mod tests {
         };
         crate::audio::Library::remember(
             first.0.as_ref().unwrap(),
-            &crate::audio::Memory {
+            &crate::audio::Moment {
                 leveling,
                 crossfade,
                 equalizer,
-                ..crate::audio::Memory::default()
+                ..crate::audio::Moment::default()
             },
+            None,
         );
         let saved = dir.path().join("sauvegarde.json");
         export_backup(&first, &Answer(Some(saved.clone())), store::now_ms()).unwrap();
@@ -4062,6 +4071,7 @@ pub(crate) mod tests {
                 audio_control,
                 audio_state,
                 audio_queue,
+                audio_queue_ids,
                 audio_coming,
                 tracks_play,
             ])
@@ -4204,6 +4214,10 @@ pub(crate) mod tests {
         )
         .unwrap();
         assert_eq!(queue.as_array().unwrap().len(), readable.len() - 1);
+        // KAN-87: the whole queue's ids, in its order, for a playlist.
+        let all = invoke(&webview, "audio_queue_ids", serde_json::json!({})).unwrap();
+        assert_eq!(all.as_array().unwrap().len(), readable.len());
+        assert_eq!(all[1], queue[0]["id"]);
         let past = invoke(
             &webview,
             "audio_queue",

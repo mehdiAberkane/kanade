@@ -10,7 +10,8 @@
 //! of being cut. A sleep timer stops the player, its volume lowered over
 //! the last minute.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -18,9 +19,10 @@ use serde::{Deserialize, Serialize};
 use super::crossfade::Crossfade;
 use super::equalizer::Equalizer;
 use super::gain::{Applied, Level, Leveling, Tags};
+use super::keeper::Keep;
 use super::listening::{Heard, Listening, TELL_EVERY};
 use super::origin::Origin;
-use super::queue::{Queue, Repeat, Shuffler};
+use super::queue::{Place, Queue, Repeat, Shuffler};
 use super::sleep::{self, Sleep, Sleeping};
 use crate::library::TrackId;
 
@@ -48,11 +50,22 @@ pub enum AudioError {
     Unreadable { message: String },
 }
 
+/// A track's sound being opened on a thread of its own (KAN-87).
+pub type Opening<S> = Receiver<Result<S, AudioError>>;
+
 /// Where the sound goes: Windows' default output, or a fake.
 pub trait Output: Send {
-    type Sink: Sink;
+    type Sink: Sink<Sound = Self::Sound>;
+    /// A track's file, opened and decoded ahead, ready to be queued.
+    type Sound: Send + 'static;
     /// A new sink on the output.
     fn sink(&mut self) -> Result<Self::Sink, AudioError>;
+    /// Opens the file at `path` and starts decoding it. It reads the disk,
+    /// which may take long: a disk asleep, a NAS.
+    fn open(&self, path: &Path) -> Result<Self::Sound, AudioError>;
+    /// As `open`, on a thread of its own: the next track is opened while
+    /// the engine, and every command, goes on (KAN-87).
+    fn open_apart(&self, path: PathBuf) -> Opening<Self::Sound>;
     /// What became of the output the sinks play on since the last call
     /// (KAN-55); once it changed, the next sink opens Windows' output anew.
     fn changed(&mut self) -> Change;
@@ -76,9 +89,11 @@ pub enum Change {
 /// A queue of decoded tracks that plays on the output; dropped, it stops at
 /// once (emptying it in place would wait for the output).
 pub trait Sink: Send {
-    /// Decodes `path` and queues it after the tracks already queued, its
-    /// samples multiplied by `level` (its ReplayGain, KAN-63) as it plays.
-    fn append(&mut self, path: &std::path::Path, level: &Level) -> Result<(), AudioError>;
+    /// What `Output::open` gives.
+    type Sound;
+    /// Queues `sound` after the tracks already queued, its samples
+    /// multiplied by `level` (its ReplayGain, KAN-63) as it plays.
+    fn queue(&mut self, sound: Self::Sound, level: &Level);
     /// Plays: a track from its start at once, a sound that had stopped
     /// faded in (KAN-76).
     fn play(&self);
@@ -137,11 +152,35 @@ pub enum Skip {
     Format,
 }
 
-/// What the player keeps between two launches, in the settings.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+/// What the player keeps between two launches: its queue, and the rest.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Memory {
     pub queue: Queue,
+    pub moment: Moment,
+}
+
+impl Memory {
+    /// The queue as last kept, the track playing where `moment` says: the
+    /// place is kept with it, more often than the queue (KAN-87).
+    pub fn of(queue: Queue, moment: Moment) -> Self {
+        let queue = match moment.place {
+            Some(place) => queue.at_place(place),
+            None => queue,
+        };
+        Self { queue, moment }
+    }
+}
+
+/// What the player keeps of itself but its queue: where it is in the
+/// track, its volume and its settings. A few hundred bytes, kept often,
+/// where the queue (100,000 tracks played from a list) is kept only when it
+/// changes (KAN-87).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Moment {
+    /// Where the track playing is in the queue: none from a Kanade before
+    /// KAN-87, whose queue kept it.
+    pub place: Option<Place>,
     pub position_ms: u64,
     pub volume: f32,
     pub muted: bool,
@@ -160,7 +199,10 @@ pub struct Memory {
 pub trait Library: Send {
     /// The track `id`; None when it left the index.
     fn playable(&self, id: TrackId) -> Option<Playable>;
-    fn remember(&self, memory: &Memory);
+    /// Keeps `moment`, and `queue` when it changed since it was last kept:
+    /// otherwise the queue kept stands. Called by the player's keeper, on
+    /// its own thread, never with the engine held (KAN-87).
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>);
     fn recall(&self) -> Option<Memory>;
 }
 
@@ -240,6 +282,48 @@ struct Upcoming<S> {
     length: Duration,
 }
 
+/// The next track's file, opened on a thread of its own while the current
+/// one plays (KAN-87): the engine looks at each tick whether it is ready.
+struct Preparing<S> {
+    track: Playable,
+    sound: Prepared<S>,
+}
+
+enum Prepared<S> {
+    Opening(Opening<S>),
+    Ready(S),
+    Failed(AudioError),
+}
+
+impl<S> Prepared<S> {
+    /// Ready, or failed, once the thread opening it answered.
+    fn look(&mut self) {
+        if let Self::Opening(opening) = self {
+            *self = match opening.try_recv() {
+                Ok(Ok(sound)) => Self::Ready(sound),
+                Ok(Err(error)) => Self::Failed(error),
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => Self::Failed(not_opened()),
+            };
+        }
+    }
+
+    /// The sound, waited for if it is still opening: the track plays now.
+    fn wait(self) -> Result<S, AudioError> {
+        match self {
+            Self::Opening(opening) => opening.recv().unwrap_or_else(|_| Err(not_opened())),
+            Self::Ready(sound) => Ok(sound),
+            Self::Failed(error) => Err(error),
+        }
+    }
+}
+
+fn not_opened() -> AudioError {
+    AudioError::Unreadable {
+        message: "the file was not opened".to_owned(),
+    }
+}
+
 /// A sink fading out for good (KAN-92): dropped once its track ended, or
 /// after `ticks`.
 struct Leaving<S> {
@@ -259,6 +343,9 @@ pub struct Engine<O: Output, L: Library> {
     queue: Queue,
     /// Moved on at each change of the queue (not of the track playing).
     queue_version: u64,
+    /// The `queue_version` last handed to be kept: none at the start, so
+    /// that the queue is written once, in its own key (KAN-87).
+    kept_queue: Option<u64>,
     rng: Shuffler,
     playing: bool,
     volume: f32,
@@ -290,6 +377,8 @@ pub struct Engine<O: Output, L: Library> {
     equalizer: Equalizer,
     /// The next track, ready to blend in.
     upcoming: Option<Upcoming<O::Sink>>,
+    /// The next track's file, opened apart before it is queued (KAN-87).
+    preparing: Option<Preparing<O::Sound>>,
     /// Sinks fading out for good.
     leaving: Vec<Leaving<O::Sink>>,
     sleep: Option<Sleeping>,
@@ -301,11 +390,14 @@ pub struct Engine<O: Output, L: Library> {
 impl<O: Output, L: Library> Engine<O, L> {
     /// The player as it was left, paused; `seed` shuffles.
     pub fn new(output: O, library: L, seed: u64) -> Self {
-        let memory = library.recall().unwrap_or(Memory {
-            volume: 1.0,
-            ..Memory::default()
+        let Memory { queue, moment } = library.recall().unwrap_or(Memory {
+            queue: Queue::default(),
+            moment: Moment {
+                volume: 1.0,
+                ..Moment::default()
+            },
         });
-        let equalizer = memory.equalizer.checked();
+        let equalizer = moment.equalizer.checked();
         let mut output = output;
         output.equalize(&equalizer);
         let mut engine = Self {
@@ -314,27 +406,29 @@ impl<O: Output, L: Library> Engine<O, L> {
             sink: None,
             loaded: Vec::new(),
             current: None,
-            queue: memory.queue.checked(),
+            queue: queue.checked(),
             queue_version: 0,
+            kept_queue: None,
             rng: Shuffler::new(seed),
             playing: false,
-            volume: memory.volume.clamp(0.0, 1.0),
-            muted: memory.muted,
-            repeat: memory.repeat,
-            start_at: Duration::from_millis(memory.position_ms),
+            volume: moment.volume.clamp(0.0, 1.0),
+            muted: moment.muted,
+            repeat: moment.repeat,
+            start_at: Duration::from_millis(moment.position_ms),
             failures: 0,
             notice: None,
-            leveling: memory.leveling.checked(),
+            leveling: moment.leveling.checked(),
             kept_album: None,
             listening: None,
             listened: Duration::ZERO,
             heard: Vec::new(),
             fading_out: 0,
             stop_after: false,
-            origin: memory.origin,
-            crossfade: memory.crossfade.checked(),
+            origin: moment.origin,
+            crossfade: moment.crossfade.checked(),
             equalizer,
             upcoming: None,
+            preparing: None,
             leaving: Vec::new(),
             sleep: None,
             sleep_level: 1.0,
@@ -392,10 +486,15 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.playing
     }
 
-    /// What is kept for the next launch.
-    pub fn memory(&self) -> Memory {
-        Memory {
-            queue: self.queue.clone(),
+    /// The library the tracks come from: the player's keeper writes there.
+    pub fn library(&self) -> &L {
+        &self.library
+    }
+
+    /// What is kept for the next launch, but the queue.
+    pub fn moment(&self) -> Moment {
+        Moment {
+            place: Some(self.queue.place()),
             position_ms: duration_ms(self.position()),
             volume: self.volume,
             muted: self.muted,
@@ -484,7 +583,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         {
             self.heard.push(Heard::Skipped(listening.id));
         }
-        let next = self.queue.advance(self.repeat, true, &mut self.rng);
+        let next = self.advance_queue(true);
         self.failures = 0;
         self.go_to(next);
     }
@@ -703,7 +802,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             let sleeps = self.sleep_stops_here();
             self.end_listening();
             self.loaded.drain(..ended);
-            let next = self.queue.advance(self.repeat, false, &mut self.rng);
+            let next = self.advance_queue(false);
             self.failures = 0;
             if std::mem::take(&mut self.stop_after) || sleeps {
                 if sleeps {
@@ -816,7 +915,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         upcoming.sink.blend_in(upcoming.length);
         self.sink = Some(upcoming.sink);
         self.loaded = vec![upcoming.loaded];
-        let next = self.queue.advance(self.repeat, false, &mut self.rng);
+        let next = self.advance_queue(false);
         self.failures = 0;
         self.current = next.and_then(|id| self.library.playable(id));
         self.follow_listening(true);
@@ -841,13 +940,16 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// playback counted once heard long enough.
     fn listen(&mut self) {
         if !self.playing {
+            if let Some(listening) = &mut self.listening {
+                listening.rest();
+            }
             return;
         }
         let position = self.position();
         let Some(listening) = &mut self.listening else {
             return;
         };
-        let (played, counted) = listening.hear(position);
+        let (played, counted) = listening.hear(position, Instant::now());
         let id = listening.id;
         self.note(played, counted.then_some(id));
     }
@@ -869,7 +971,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         if let Some(mut listening) = self.listening.take() {
             let ended = self.loaded.len() > self.sink.as_ref().map_or(0, Sink::len);
             if ended && self.loaded.first().is_some_and(|l| l.id == listening.id) {
-                let (played, counted) = listening.end();
+                let (played, counted) = listening.end(Instant::now());
                 self.note(played, counted.then_some(listening.id));
             }
         }
@@ -942,11 +1044,7 @@ impl<O: Output, L: Library> Engine<O, L> {
                         self.playing = false;
                         return;
                     }
-                    if self
-                        .queue
-                        .advance(self.repeat, true, &mut self.rng)
-                        .is_none()
-                    {
+                    if self.advance_queue(true).is_none() {
                         break;
                     }
                 }
@@ -1001,11 +1099,16 @@ impl<O: Output, L: Library> Engine<O, L> {
         }
         self.apply_volume();
         let loaded = self.leveled(&track, false);
-        let sink = self.sink.as_mut().ok_or(None)?;
-        if sink.append(&track.path, &loaded.level).is_err() {
+        // Opened already, or opening, as the next track: not opened twice.
+        let sound = match self.preparing.take() {
+            Some(preparing) if preparing.track.id == id => preparing.sound.wait(),
+            _ => self.output.open(&track.path),
+        };
+        let Ok(sound) = sound else {
             self.skipped(&track, SkipReason::Unreadable);
             return Err(None);
-        }
+        };
+        self.sink.as_mut().ok_or(None)?.queue(sound, &loaded.level);
         self.loaded = vec![loaded];
         Ok(())
     }
@@ -1050,7 +1153,10 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     /// Near the end of the current track, the next one: added to the sink
     /// to follow it gapless, or ready in a sink of its own to blend in
-    /// (KAN-92).
+    /// (KAN-92). Its file is opened on a thread of its own, and queued at a
+    /// later tick once it is (KAN-87): a disk asleep holds no command. One
+    /// that fails is left to the end of the current track, where it is
+    /// skipped.
     fn preload(&mut self) {
         if !self.playing || self.loaded.len() != 1 || self.upcoming.is_some() || self.stop_after {
             return;
@@ -1067,13 +1173,36 @@ impl<O: Output, L: Library> Engine<O, L> {
         if self.sleep_stops_here() {
             return;
         }
-        let Some(track) = self.library.playable(next).filter(|t| t.skip.is_none()) else {
+        if self.preparing.as_ref().is_none_or(|p| p.track.id != next) {
+            self.preparing = self
+                .library
+                .playable(next)
+                .filter(|track| track.skip.is_none())
+                .map(|track| Preparing {
+                    sound: Prepared::Opening(self.output.open_apart(track.path.clone())),
+                    track,
+                });
+        }
+        let Some(preparing) = &mut self.preparing else {
             return;
         };
+        preparing.sound.look();
         let blend = self
             .current
             .as_ref()
-            .and_then(|current| self.crossfade.between(current, &track));
+            .and_then(|current| self.crossfade.between(current, &preparing.track));
+        if blend.is_none() && left > PRELOAD {
+            return;
+        }
+        let Some(Preparing {
+            track,
+            sound: Prepared::Ready(sound),
+        }) = self
+            .preparing
+            .take_if(|p| matches!(p.sound, Prepared::Ready(_)))
+        else {
+            return;
+        };
         let loaded = self.leveled(&track, true);
         match blend {
             Some(length) => {
@@ -1082,22 +1211,19 @@ impl<O: Output, L: Library> Engine<O, L> {
                     return;
                 };
                 sink.set_volume(self.volume_heard());
-                if sink.append(&track.path, &loaded.level).is_ok() {
-                    self.upcoming = Some(Upcoming {
-                        sink,
-                        loaded,
-                        length,
-                    });
-                }
+                sink.queue(sound, &loaded.level);
+                self.upcoming = Some(Upcoming {
+                    sink,
+                    loaded,
+                    length,
+                });
             }
-            None if left <= PRELOAD => {
-                if let Some(sink) = &mut self.sink
-                    && sink.append(&track.path, &loaded.level).is_ok()
-                {
+            None => {
+                if let Some(sink) = &mut self.sink {
+                    sink.queue(sound, &loaded.level);
                     self.loaded.push(loaded);
                 }
             }
-            None => {}
         }
     }
 
@@ -1105,6 +1231,13 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// longer comes next is dropped (the current one reloaded where it is).
     fn follow_queue(&mut self) {
         let upcoming = self.queue.upcoming(self.repeat);
+        if self
+            .preparing
+            .as_ref()
+            .is_some_and(|p| Some(p.track.id) != upcoming)
+        {
+            self.preparing = None;
+        }
         if self.loaded.len() > 1 && self.loaded.get(1).map(|loaded| loaded.id) != upcoming {
             self.drop_preloaded();
         }
@@ -1181,6 +1314,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.sink = None;
         self.loaded.clear();
         self.upcoming = None;
+        self.preparing = None;
         self.leaving.clear();
     }
 
@@ -1223,9 +1357,27 @@ impl<O: Output, L: Library> Engine<O, L> {
         }
     }
 
-    /// Keeps what the player has now for the next launch.
-    pub fn remember(&self) {
-        self.library.remember(&self.memory());
+    /// The queue goes on to its next track (`Queue::advance`). Shuffled and
+    /// repeated, it is shuffled anew at the end of a round: another order,
+    /// a queue to keep again (KAN-87).
+    fn advance_queue(&mut self, by_user: bool) -> Option<TrackId> {
+        let round = self.queue.shuffled() && self.repeat == Repeat::All && self.queue.at_last();
+        let next = self.queue.advance(self.repeat, by_user, &mut self.rng);
+        if round {
+            self.queue_version += 1;
+        }
+        next
+    }
+
+    /// What the player has now, to be kept for the next launch: the queue
+    /// only when it changed since it was last handed (KAN-87).
+    pub fn keep(&mut self) -> Keep {
+        let changed = self.kept_queue != Some(self.queue_version);
+        self.kept_queue = Some(self.queue_version);
+        Keep {
+            moment: self.moment(),
+            queue: changed.then(|| self.queue.clone()),
+        }
     }
 }
 

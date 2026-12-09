@@ -45,6 +45,14 @@ impl Shuffler {
     }
 }
 
+/// Where the track playing is in a queue's play order (KAN-87): kept as
+/// often as the position in the track, where the queue itself is kept only
+/// when it changes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    pub at: Option<usize>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Queue {
@@ -74,6 +82,26 @@ impl Queue {
     /// Where the track playing is in `tracks()`.
     pub fn position(&self) -> Option<usize> {
         self.at.map(|at| self.order[at])
+    }
+
+    /// Where the track playing is in the play order.
+    pub fn place(&self) -> Place {
+        Place { at: self.at }
+    }
+
+    /// The queue with the track at `place` playing, if it has one there.
+    #[must_use]
+    pub fn at_place(mut self, place: Place) -> Self {
+        if place.at.is_none_or(|at| at < self.order.len()) {
+            self.at = place.at;
+        }
+        self
+    }
+
+    /// Whether the track playing is the last of the play order: once it
+    /// ends, a queue shuffled and repeated is shuffled anew.
+    pub fn at_last(&self) -> bool {
+        self.at.is_some_and(|at| at + 1 == self.order.len())
     }
 
     /// A queue read back from the settings that does not hold together

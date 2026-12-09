@@ -233,8 +233,9 @@ fn play(
         ..Played::default()
     };
     let mut ids = Vec::new();
-    for (_, id) in found.tracks {
-        match service.playable(id)? {
+    let handed: Vec<TrackId> = found.tracks.iter().map(|(_, id)| *id).collect();
+    for (id, track) in handed.iter().copied().zip(service.playables(&handed)?) {
+        match track {
             Some(track) if track.skip == Some(Skip::Format) => {
                 played.unread += 1;
                 played.first_unread.get_or_insert(track.title);
@@ -288,11 +289,10 @@ fn open_unread(
 ) -> Result<Outcome, LibraryError> {
     let service = libraries.get()?;
     let mut files = Vec::new();
-    for (path, id) in service.find_handed(paths, true).tracks {
-        if service
-            .playable(id)?
-            .is_some_and(|track| track.skip == Some(Skip::Format))
-        {
+    let found = service.find_handed(paths, true).tracks;
+    let ids: Vec<TrackId> = found.iter().map(|(_, id)| *id).collect();
+    for ((path, _), track) in found.iter().zip(service.playables(&ids)?) {
+        if track.is_some_and(|track| track.skip == Some(Skip::Format)) {
             files.push(TrackFile::of(path.to_string_lossy().into_owned()));
         }
     }

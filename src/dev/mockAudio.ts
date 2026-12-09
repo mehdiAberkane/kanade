@@ -466,6 +466,8 @@ export function createMockAudio(
           // Only tracks found are queued (add): each one is there.
           return queue.slice(from, from + count).map((id) => playable(rowById(id) as TrackRow));
         }
+        case "audio_queue_ids":
+          return [...queue];
         case "audio_scope":
           look((args as { on: boolean }).on);
           return null;

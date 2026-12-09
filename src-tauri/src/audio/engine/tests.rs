@@ -33,6 +33,12 @@ impl Queued {
     }
 }
 
+/// A file opened apart while the disk sleeps: where to answer, and what.
+type Held = (
+    std::sync::mpsc::Sender<Result<PathBuf, AudioError>>,
+    Result<PathBuf, AudioError>,
+);
+
 /// What the fake output holds. Its sinks alive, oldest first: the current
 /// one is the first not fading out for good (one opened after it is the
 /// next track, ready to blend in).
@@ -53,6 +59,12 @@ struct Sound {
     change: Option<Change>,
     /// The equalizer last set.
     equalizer: Option<Equalizer>,
+    /// A disk asleep: the files opened apart wait until `wake` (KAN-87).
+    asleep: bool,
+    /// The files opened apart while the disk was asleep, not answered yet.
+    held: Vec<Held>,
+    /// Files opened, apart or not.
+    opened: Vec<PathBuf>,
 }
 
 impl Sound {
@@ -90,6 +102,25 @@ impl Drop for FakeSink {
 impl Fake {
     fn sound(&self) -> std::sync::MutexGuard<'_, Sound> {
         self.0.lock().unwrap()
+    }
+
+    /// The disk falls asleep: a file opened apart waits until `wake`.
+    fn sleep(&self) {
+        self.sound().asleep = true;
+    }
+
+    /// The disk wakes up: the files opened apart are answered.
+    fn wake(&self) {
+        let mut sound = self.sound();
+        sound.asleep = false;
+        for (sent, opened) in sound.held.drain(..) {
+            let _ = sent.send(opened);
+        }
+    }
+
+    /// The names of the files opened, in order.
+    fn opened(&self) -> Vec<String> {
+        names(&self.sound().opened)
     }
 
     /// The track playing ends.
@@ -209,6 +240,28 @@ fn names(paths: &[PathBuf]) -> Vec<String> {
 
 impl Output for Fake {
     type Sink = FakeSink;
+    type Sound = PathBuf;
+    fn open(&self, path: &Path) -> Result<PathBuf, AudioError> {
+        let mut sound = self.sound();
+        sound.opened.push(path.to_path_buf());
+        if sound.broken.iter().any(|b| b == path) {
+            return Err(AudioError::Unreadable {
+                message: "bad data".into(),
+            });
+        }
+        Ok(path.to_path_buf())
+    }
+    fn open_apart(&self, path: PathBuf) -> Opening<PathBuf> {
+        let (sent, opening) = std::sync::mpsc::channel();
+        let opened = self.open(&path);
+        let mut sound = self.sound();
+        if sound.asleep {
+            sound.held.push((sent, opened));
+        } else {
+            let _ = sent.send(opened);
+        }
+        opening
+    }
     fn sink(&mut self) -> Result<FakeSink, AudioError> {
         let mut sound = self.sound();
         if sound.no_output {
@@ -244,17 +297,12 @@ impl FakeSink {
 }
 
 impl Sink for FakeSink {
-    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
-        let mut sound = self.0.sound();
-        if sound.broken.iter().any(|b| b == path) {
-            return Err(AudioError::Unreadable {
-                message: "bad data".into(),
-            });
-        }
-        let queued = sound.of(self.1);
-        queued.queued.push(path.to_path_buf());
+    type Sound = PathBuf;
+    fn queue(&mut self, sound: PathBuf, level: &Level) {
+        let mut fake = self.0.sound();
+        let queued = fake.of(self.1);
+        queued.queued.push(sound);
         queued.levels.push(level.clone());
-        Ok(())
     }
     fn play(&self) {
         self.as_current(|sound| {
@@ -303,6 +351,8 @@ pub(crate) struct Shelf {
     /// Lengths other than three minutes, in ms; None for unknown.
     lengths: HashMap<i64, Option<u64>>,
     kept: Arc<Mutex<Option<Memory>>>,
+    /// Times a queue was written (KAN-87).
+    pub(crate) queues_kept: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Library for Shelf {
@@ -324,16 +374,30 @@ impl Library for Shelf {
             number: self.numbers.get(&id.0).and_then(|n| n.1),
         })
     }
-    fn remember(&self, memory: &Memory) {
-        *self.kept.lock().unwrap() = Some(memory.clone());
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>) {
+        let mut kept = self.kept.lock().unwrap();
+        let memory = kept.get_or_insert_with(Memory::default);
+        memory.moment = moment.clone();
+        if let Some(queue) = queue {
+            memory.queue = queue.clone();
+            self.queues_kept
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
     fn recall(&self) -> Option<Memory> {
-        self.kept.lock().unwrap().clone()
+        let memory = self.kept.lock().unwrap().clone()?;
+        Some(Memory::of(memory.queue, memory.moment))
     }
 }
 
 fn ids(list: &[i64]) -> Vec<TrackId> {
     list.iter().copied().map(TrackId).collect()
+}
+
+/// What `e` has kept in its library, as its keeper would.
+fn remember(e: &mut Engine<Fake, Shelf>) {
+    let keep = e.keep();
+    e.library().remember(&keep.moment, keep.queue.as_ref());
 }
 
 /// An engine whose tracks follow each other gapless, as before the
@@ -394,6 +458,73 @@ fn plays_a_track_then_the_next_without_a_gap() {
     e.toggle();
     assert!(e.playing());
     assert_eq!(out.queued(), ["3.flac"]);
+}
+
+/// The next track's file is opened on a thread of its own (KAN-87): a disk
+/// asleep holds neither the tick nor a command. The track is queued once
+/// its file is open, and not opened again when it plays.
+#[test]
+fn the_next_track_is_opened_apart_and_waits_for_no_one() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2, 3]), 0);
+    out.sleep();
+    out.at(176_000);
+    assert!(!e.tick());
+    assert_eq!(out.queued(), ["1.flac"], "not queued while the disk sleeps");
+    // Meanwhile the commands answer, and the file is not asked twice.
+    e.set_volume(0.5);
+    assert_eq!(out.volume(), 0.5);
+    out.at(177_000);
+    e.tick();
+    assert_eq!(out.opened(), ["1.flac", "2.flac"]);
+    out.wake();
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac", "2.flac"]);
+    out.finish();
+    assert!(e.tick());
+    assert_eq!(current(&e), Some(2));
+    assert_eq!(out.opened(), ["1.flac", "2.flac"]);
+
+    // The track ends before its next one's file is open: that one is
+    // waited for then, still not opened twice.
+    out.sleep();
+    out.at(176_000);
+    e.tick();
+    out.finish();
+    let waking = out.clone();
+    let woken = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        waking.wake();
+    });
+    assert!(e.tick());
+    woken.join().unwrap();
+    assert_eq!(current(&e), Some(3));
+    assert_eq!(out.queued(), ["3.flac"]);
+    assert_eq!(out.opened(), ["1.flac", "2.flac", "3.flac"]);
+}
+
+/// A next track whose file does not open is skipped when its turn comes,
+/// as a track that does not decode.
+#[test]
+fn a_next_track_that_does_not_open_is_skipped_at_its_turn() {
+    let (mut e, out) = engine(Shelf::default());
+    out.sound().broken.push(PathBuf::from("2.flac"));
+    e.play(ids(&[1, 2, 3]), 0);
+    out.at(176_000);
+    e.tick();
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert_eq!(out.opened(), ["1.flac", "2.flac"], "tried once");
+    out.finish();
+    assert!(e.tick());
+    assert_eq!(current(&e), Some(3));
+    assert!(matches!(
+        e.state().notice,
+        Some(Notice::Skipped {
+            reason: SkipReason::Unreadable,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -787,7 +918,7 @@ fn starts_again_where_it_was_left_paused() {
     e.set_repeat(Repeat::All);
     e.play(ids(&[4, 5, 6]), 1);
     out.at(42_000);
-    e.remember();
+    remember(&mut e);
 
     let (mut again, out) = engine(shelf);
     let state = again.state();
@@ -811,6 +942,61 @@ fn starts_again_where_it_was_left_paused() {
     assert_eq!(paused.position(), Duration::ZERO);
 }
 
+/// The queue (100,000 tracks played from a list) is handed to be kept only
+/// when it changed: a new queue, a track added, the order shuffled anew at
+/// the end of a round. Not for the volume, nor for the next track, whose
+/// place is kept with the rest (KAN-87).
+#[test]
+fn hands_the_queue_to_keep_only_when_it_changed() {
+    let (mut e, _) = engine(Shelf::default());
+    assert!(e.keep().queue.is_some(), "once at the start");
+    assert!(e.keep().queue.is_none());
+    e.play(ids(&[1, 2, 3]), 0);
+    assert!(e.keep().queue.is_some());
+    e.set_volume(0.5);
+    e.next();
+    let keep = e.keep();
+    assert!(keep.queue.is_none());
+    assert_eq!(keep.moment.place, Some(Place { at: Some(1) }));
+    assert_eq!(keep.moment.volume, 0.5);
+    e.enqueue(&ids(&[4]), false);
+    assert!(e.keep().queue.is_some());
+    // Shuffled and repeated: another order once a round is over.
+    e.set_repeat(Repeat::All);
+    e.set_shuffle(true);
+    assert!(e.keep().queue.is_some());
+    for _ in 0..3 {
+        e.next();
+        assert!(e.keep().queue.is_none());
+    }
+    e.next();
+    assert!(e.keep().queue.is_some(), "shuffled anew");
+}
+
+/// The last tracks of a shuffled round that cannot play move the queue on
+/// to a new round, shuffled anew: another order, so a queue to keep again
+/// (KAN-87).
+#[test]
+fn a_round_shuffled_anew_past_tracks_that_cannot_play_is_kept() {
+    let (mut e, out) = engine(Shelf::default());
+    e.set_repeat(Repeat::All);
+    e.set_shuffle(true);
+    e.play(ids(&[1, 2, 3, 4]), 0);
+    let round = e.coming(3);
+    let last = round[2];
+    out.sound()
+        .broken
+        .push(PathBuf::from(format!("{}.flac", last.0)));
+    e.next();
+    e.next();
+    assert_eq!(current(&e), Some(round[1].0));
+    let _ = e.keep();
+    e.next();
+    assert_ne!(current(&e), Some(last.0));
+    assert!(e.playing());
+    assert!(e.keep().queue.is_some(), "shuffled anew");
+}
+
 #[test]
 fn keeps_where_the_queue_was_played_from() {
     use crate::library::playlists::PlaylistId;
@@ -829,7 +1015,7 @@ fn keeps_where_the_queue_was_played_from() {
     e.next();
     assert_eq!(e.state().origin.as_ref(), Some(&list));
     // Kept for the next launch.
-    e.remember();
+    remember(&mut e);
     let (again, _) = engine(shelf);
     assert_eq!(again.state().origin.as_ref(), Some(&list));
 
@@ -839,7 +1025,7 @@ fn keeps_where_the_queue_was_played_from() {
     e.play_from(ids(&[5]), 0, Some(Origin::Favorites));
     e.clear();
     assert_eq!(e.state().origin, None);
-    assert_eq!(e.memory().origin, None);
+    assert_eq!(e.moment().origin, None);
 }
 
 /// Tracks 1 to 3 an album, 4 alone on another one, 5 without ReplayGain.
@@ -906,7 +1092,7 @@ fn each_track_plays_at_its_gain_even_the_one_added_to_follow() {
         preamp_db: 99.0,
         fallback_db: -6.0,
     });
-    assert_eq!(e.memory().leveling.preamp_db, 12.0);
+    assert_eq!(e.moment().leveling.preamp_db, 12.0);
     assert_eq!(e.state().leveling.mode, Mode::Album);
 }
 
@@ -1129,7 +1315,7 @@ fn the_track_left_at_the_last_launch_is_a_playback_once_played() {
     e.play(ids(&[1, 2]), 0);
     play_on(&mut e, &out, 20_000);
     e.pause();
-    e.remember();
+    remember(&mut e);
     let out = Fake::default();
     let mut e = Engine::new(out.clone(), shelf, 1);
     e.resume();

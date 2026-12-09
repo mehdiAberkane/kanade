@@ -242,14 +242,17 @@ fn the_crossfade_and_the_equalizer_are_kept() {
     assert_eq!(equalizer.gains[0], 12.0);
     assert_eq!(e.state().equalizer, equalizer);
     assert_eq!(e.state().crossfade.seconds, 12.0);
-    let memory = e.memory();
+    let moment = e.moment();
     assert_eq!(
-        (memory.equalizer, memory.crossfade),
+        (moment.equalizer, moment.crossfade),
         (equalizer, e.state().crossfade)
     );
     // Found again at the next launch.
     let shelf = Shelf::default();
-    *shelf.kept.lock().unwrap() = Some(memory);
+    *shelf.kept.lock().unwrap() = Some(Memory {
+        queue: Queue::default(),
+        moment,
+    });
     let (again, out) = blending(shelf);
     assert_eq!(again.state().crossfade.seconds, 12.0);
     assert_eq!(out.equalizer(), Some(equalizer));
