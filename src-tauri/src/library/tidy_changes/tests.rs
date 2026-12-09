@@ -790,6 +790,81 @@ fn an_undo_leaves_a_file_moved_since_or_whose_name_is_taken() {
     assert!(album.join("01 - So What.lrc").is_file());
 }
 
+/// KAN-83: the library removed, its files are no longer Kanade's to move;
+/// the tidying waits, and is undone if the library comes back.
+#[test]
+fn an_undo_moves_nothing_out_of_the_libraries() {
+    let s = library(rip);
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.remove(library).unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved + undone.neighbours, 0);
+    assert_eq!(undone.left.len(), RIPPED.len());
+    assert!(undone.left.iter().all(|l| l.left == Left::Outside));
+    for name in TIDIED {
+        assert!(s.root.join(ALBUM).join(name).is_file(), "{name}");
+    }
+    assert!(s.service.index().last_tidy_change().unwrap().is_some());
+
+    s.service.add(&s.root).unwrap();
+    s.service.wait_idle();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved + undone.neighbours, RIPPED.len());
+    for name in RIPPED {
+        assert!(s.root.join(name).is_file(), "{name}");
+    }
+    assert_eq!(s.service.index().last_tidy_change().unwrap(), None);
+}
+
+/// KAN-83: the library's folder moved, and Kanade told: the tidying is
+/// undone where the files now are.
+#[test]
+fn an_undo_follows_its_library_moved() {
+    let s = library(rip);
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let library = s.service.list().unwrap()[0].library.id;
+    let moved = s.root.with_file_name("Musique ailleurs");
+    fs::rename(&s.root, &moved).unwrap();
+    s.service.relocate(library, &moved).unwrap();
+    s.service.wait_idle();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved, 2);
+    assert!(undone.left.is_empty(), "{:?}", undone.left);
+    for name in RIPPED {
+        assert!(moved.join(name).is_file(), "{name}");
+    }
+    assert_eq!(s.service.index().last_tidy_change().unwrap(), None);
+}
+
+/// KAN-83: nothing came back while the files may come back (open
+/// elsewhere): the tidying waits for the next undo. Deleted from a library
+/// that is there, they never will: it is done.
+#[cfg(windows)]
+#[test]
+fn an_undo_that_brings_nothing_back_waits_unless_nothing_can_come() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let s = library(|root| {
+        song(root, "track01.flac", SO_WHAT);
+    });
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let tidied = s.root.join(ALBUM).join("01 - So What.flac");
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&tidied)
+        .unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.left[0].left, Left::InUse);
+    assert!(s.service.index().last_tidy_change().unwrap().is_some());
+    drop(held);
+
+    fs::remove_file(&tidied).unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.left[0].left, Left::Gone);
+    assert_eq!(s.service.index().last_tidy_change().unwrap(), None);
+}
+
 #[test]
 fn one_change_of_the_files_at_a_time_and_a_template_that_works() {
     let s = library(rip);

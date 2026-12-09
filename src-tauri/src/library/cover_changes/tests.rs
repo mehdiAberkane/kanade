@@ -216,6 +216,112 @@ fn stops_when_asked_and_undoes_the_rest_later() {
     assert_eq!(rest.written, FIXTURES.len());
 }
 
+/// The index refuses the second file (KAN-83): the batch stops there,
+/// that file written, and both files written are undone.
+#[test]
+fn an_error_in_a_batch_keeps_the_undo_of_every_file_written() {
+    let s = setup();
+    let ids = s.ids();
+    let refuse = format!(
+        "CREATE TRIGGER refuse BEFORE UPDATE ON tracks WHEN OLD.id = {}          BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        ids[1].0
+    );
+    s.service.index().conn.execute_batch(&refuse).unwrap();
+    let cover = covers::prepare(&jpeg(14, 14)).unwrap();
+    assert!(
+        s.service
+            .write_cover(&ids, cover.clone(), &s.journal, |_| {})
+            .is_err()
+    );
+    let written = s.covers();
+    assert_eq!(written[0].as_deref(), Some(cover.as_slice()));
+    assert_eq!(written[1].as_deref(), Some(cover.as_slice()));
+    assert_eq!(written[2].as_deref(), Some(PNG_1X1));
+    assert_eq!(
+        s.service.last_cover_change(&s.journal).map(|c| c.files),
+        Some(2)
+    );
+
+    // The scan reads the second file again; the undo puts both back.
+    s.service
+        .index()
+        .conn
+        .execute_batch("DROP TRIGGER refuse")
+        .unwrap();
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.scan(library, false).unwrap();
+    s.service.wait_idle();
+    let undone = s.service.undo_cover(&s.journal, |_| {}).unwrap();
+    assert_eq!(undone.written, 2);
+    assert!(s.covers().iter().all(|c| c.as_deref() == Some(PNG_1X1)));
+}
+
+/// The cover a file held cannot be kept aside (KAN-83): the file is left
+/// as it was, its cover never lost.
+#[test]
+fn a_file_whose_cover_cannot_be_kept_aside_is_left() {
+    let s = setup();
+    let ids = s.ids();
+    // A file where the journal's folder goes: nothing is kept aside.
+    fs::create_dir_all(s.journal.parent().unwrap()).unwrap();
+    fs::write(&s.journal, b"").unwrap();
+    let cover = covers::prepare(&jpeg(15, 15)).unwrap();
+    let report = s
+        .service
+        .write_cover(&ids, cover, &s.journal, |_| {})
+        .unwrap();
+    assert_eq!(report.written, 0);
+    assert_eq!(report.refused.len(), FIXTURES.len());
+    assert!(matches!(
+        &report.refused[0].refusal,
+        Refusal::Failed { message } if message.starts_with("the pictures it holds could not be kept aside")
+    ));
+    assert!(s.covers().iter().all(|c| c.as_deref() == Some(PNG_1X1)));
+    assert!(!s.root.join(crate::library::tag_write::TEMP_NAME).exists());
+}
+
+/// A file another program holds is undone later (KAN-83); an image no
+/// change uses any more is deleted.
+#[cfg(windows)]
+#[test]
+fn a_file_held_open_stays_to_undo() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let s = setup();
+    let ids = s.ids();
+    let cover = covers::prepare(&jpeg(13, 13)).unwrap();
+    s.service
+        .write_cover(&ids, cover, &s.journal, |_| {})
+        .unwrap();
+    let stray = s.journal.join("1-1.img");
+    fs::write(&stray, b"left by a crash").unwrap();
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(s.root.join(FIXTURES[0].0))
+        .unwrap();
+    let undone = s.service.undo_cover(&s.journal, |_| {}).unwrap();
+    assert_eq!(undone.written, FIXTURES.len() - 1);
+    assert_eq!(undone.refused[0].refusal, Refusal::InUse);
+    assert_eq!(
+        s.service.last_cover_change(&s.journal).map(|c| c.files),
+        Some(1)
+    );
+    assert!(!stray.exists());
+    drop(held);
+    let rest = s.service.undo_cover(&s.journal, |_| {}).unwrap();
+    assert_eq!(rest.written, 1);
+    assert_eq!(s.service.last_cover_change(&s.journal), None);
+    assert!(s.covers().iter().all(|c| c.as_deref() == Some(PNG_1X1)));
+    // Every image kept aside is gone with its change.
+    let images = fs::read_dir(&s.journal)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".img"))
+        .count();
+    assert_eq!(images, 0);
+}
+
 #[test]
 fn lists_the_pictures_and_makes_a_cover_from_one() {
     let s = setup();

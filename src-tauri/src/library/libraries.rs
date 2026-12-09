@@ -407,6 +407,27 @@ impl Index {
                     moved.execute(params![known.id.0, path])?;
                 }
             }
+            // The tidyings follow, to be undone where the files now are
+            // (KAN-83).
+            let tidied: Vec<(i64, i64, String, String)> = tx
+                .prepare("SELECT change_id, seq, from_path, to_path FROM tidy_moves")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect::<Result<_, _>>()?;
+            let mut retidied = tx.prepare(
+                "UPDATE tidy_moves SET from_path = ?3, to_path = ?4 WHERE change_id = ?1 AND seq = ?2",
+            )?;
+            for (change, seq, from, to) in tidied {
+                let new_from = rebase(&from, &library.root, &root);
+                let new_to = rebase(&to, &library.root, &root);
+                if new_from.is_some() || new_to.is_some() {
+                    retidied.execute(params![
+                        change,
+                        seq,
+                        new_from.unwrap_or(from),
+                        new_to.unwrap_or(to)
+                    ])?;
+                }
+            }
         }
         tx.execute(
             "UPDATE libraries SET root = ?2, root_key = ?3 WHERE id = ?1",
