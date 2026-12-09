@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 17;
+pub const LATEST_VERSION: i32 = 18;
 
 struct Migration {
     version: i32,
@@ -288,6 +288,12 @@ UPDATE tag_changes SET keys = (
     Migration {
         version: 17,
         sql: "ALTER TABLE playlists ADD COLUMN rule TEXT;",
+    },
+    // KAN-98: an MP4 whose index comes after its sound was opened without
+    // seeking, and got no print (0). Printed again in the background.
+    Migration {
+        version: 18,
+        sql: "UPDATE tracks SET print = NULL WHERE print = 0 AND format = 'MP4';",
     },
 ];
 
@@ -748,6 +754,29 @@ mod tests {
         assert_eq!(rule, None);
         conn.execute("UPDATE playlists SET rule = '{}'", [])
             .unwrap();
+    }
+
+    #[test]
+    fn step_18_prints_again_the_mp4_files_left_without_a_print() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 17).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, print) VALUES
+                 ('D:\Musique\a.m4a', 1, 1, 'MP4', 0, 0),
+                 ('D:\Musique\b.m4a', 1, 1, 'MP4', 0, 77),
+                 ('D:\Musique\c.opus', 1, 1, 'Opus', 0, 0),
+                 ('D:\Musique\d.m4a', 1, 1, 'MP4', 0, NULL);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let prints: Vec<Option<i64>> = conn
+            .prepare("SELECT print FROM tracks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(prints, [None, Some(77), Some(0), None]);
     }
 
     #[test]

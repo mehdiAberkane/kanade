@@ -31,6 +31,21 @@ pub(crate) fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Whether the MP4 at `path` has its index (`moov`) after its sound
+/// (`mdat`), as ffmpeg lays it out by default (KAN-98).
+pub(crate) fn index_last(path: &Path) -> bool {
+    let bytes = fs::read(path).unwrap();
+    let mut at = 0;
+    let mut kinds = Vec::new();
+    while at + 8 <= bytes.len() {
+        let size = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        kinds.push(bytes[at + 4..at + 8].to_vec());
+        at += usize::try_from(size).unwrap().max(8);
+    }
+    let place = |kind: &[u8]| kinds.iter().position(|k| k == kind).unwrap();
+    place(b"moov") > place(b"mdat")
+}
+
 pub(crate) fn stamp_of(path: &Path) -> FileStamp {
     FileStamp::of(&fs::metadata(path).unwrap())
 }

@@ -255,6 +255,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (index partiel `tracks_sound`) ; deux candidats égaux ne sont pas devinés.
   - Les tests attendent aussi la fin des empreintes (`wait_idle`) : Windows ne renomme
     pas le dossier d'un fichier ouvert.
+  - Le fichier s'ouvre sans retour en arrière, puis avec si Symphonia n'a pas pu
+    (`fingerprint::decoder`, KAN-98, aussi pour l'analyse du volume). Un MP4 dont
+    l'index (`moov`) suit le son, la disposition de ffmpeg par défaut, ne s'ouvre
+    qu'ainsi (`tests/fixtures/tone-moov-last.m4a`). Ouvert avec retour en arrière, un
+    MP3 ou un Ogg aurait une autre durée, donc une autre empreinte :
+    `the_prints_made_before_stay_the_same` fige celles des fichiers d'exemple.
 - Bibliothèques (`library/libraries.rs`) : un morceau appartient à la bibliothèque dont la
   racine contient son chemin ; deux racines ne se chevauchent jamais (même dossier, l'un
   dans l'autre), et le disque système ou le profil entier sont refusés.
@@ -850,7 +856,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un MP4 qui rapetisse : lofty comble la place libérée par un atome `free`, sauf quand
     le tag part. Kanade retire donc le tag, puis le réécrit sans remplissage
     (`mp4_pictures`). lofty y déplace le son et corrige ses tables : la copie doit se
-    décoder comme l'original (`check_sound`, l'empreinte de KAN-41).
+    décoder comme l'original (`check_sound`, l'empreinte de KAN-41). Un original sans
+    empreinte (son non décodé) est refusé : la copie ne serait pas vérifiée (KAN-98).
   - Aperçu avant d'écrire (`cover_lighten_preview`, rien n'est écrit) : fichiers, images
     réduites et retirées, poids des images avant et après (en base64 dans un Ogg :
     `in_file`). Les JPEG faits servent ensuite à l'écriture (`Lightening`, 256 Mo au

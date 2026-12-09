@@ -1,6 +1,6 @@
 """Regenerates the audio test files: one second of a 440 Hz tone, without
-tags, in WAV, MP3, FLAC, Ogg Vorbis, Opus, M4A and WMA. Needs Python 3 and VLC 3
-(no download).
+tags, in WAV, MP3, FLAC, Ogg Vorbis, Opus, M4A (also with its index last) and
+WMA. Needs Python 3 and VLC 3 (no download).
 
     python tests/fixtures/make_fixtures.py [output folder]
 """
@@ -64,6 +64,42 @@ def patch_flac_total_samples(path: Path, total: int) -> None:
     path.write_bytes(bytes(data))
 
 
+def moov_last(src: Path, dst: Path) -> None:
+    """The M4A with its index (`moov`) after its sound (`mdat`), as ffmpeg
+    lays it out by default: the chunk offsets of `stco`/`co64` follow the
+    sound to its new place (KAN-98)."""
+    data = src.read_bytes()
+    atoms = []
+    pos = 0
+    while pos < len(data):
+        size, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        atoms.append((kind, data[pos:pos + size]))
+        pos += size
+    old_mdat = sum(len(a) for k, a in atoms[:[k for k, _ in atoms].index(b"mdat")])
+    rest = [a for k, a in atoms if k != b"moov"]
+    new_mdat = sum(len(a) for a in rest[:[k for k, _ in atoms if k != b"moov"].index(b"mdat")])
+    moov = bytearray(next(a for k, a in atoms if k == b"moov"))
+    shift_offsets(moov, 8, len(moov), new_mdat - old_mdat)
+    dst.write_bytes(b"".join(rest) + bytes(moov))
+
+
+def shift_offsets(atom: bytearray, start: int, end: int, shift: int) -> None:
+    """Moves every chunk offset of the atoms between `start` and `end`."""
+    pos = start
+    while pos < end:
+        size, kind = struct.unpack(">I4s", atom[pos:pos + 8])
+        if kind in (b"trak", b"mdia", b"minf", b"stbl"):
+            shift_offsets(atom, pos + 8, pos + size, shift)
+        elif kind in (b"stco", b"co64"):
+            width = 4 if kind == b"stco" else 8
+            count = struct.unpack(">I", atom[pos + 12:pos + 16])[0]
+            for i in range(count):
+                at = pos + 16 + width * i
+                value = int.from_bytes(atom[at:at + width], "big") + shift
+                atom[at:at + width] = value.to_bytes(width, "big")
+        pos += size
+
+
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent
     out.mkdir(parents=True, exist_ok=True)
@@ -72,7 +108,8 @@ def main() -> None:
     for name, options, mux in TARGETS:
         transcode(wav, out / name, options, mux)
     patch_flac_total_samples(out / "tone.flac", RATE)
-    print("written:", ", ".join(["tone.wav"] + [t[0] for t in TARGETS]))
+    moov_last(out / "tone.m4a", out / "tone-moov-last.m4a")
+    print("written:", ", ".join(["tone.wav"] + [t[0] for t in TARGETS] + ["tone-moov-last.m4a"]))
 
 
 if __name__ == "__main__":

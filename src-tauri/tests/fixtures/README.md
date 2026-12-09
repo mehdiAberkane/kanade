@@ -5,6 +5,10 @@ One second of a 440 Hz tone (mono, 44.1 kHz), **without tags**, in seven formats
 (AAC in MP4) and `tone.wma` (WMA 2 in ASF). Made here, nothing downloaded: no
 third-party content.
 
+`tone-moov-last.m4a` is `tone.m4a` with its index (`moov`) after its sound
+(`mdat`), as ffmpeg lays an MP4 out by default: the script moves the atom and
+shifts the chunk offsets (KAN-98).
+
 The Rust tests copy them to a temporary folder and write the tags they need with
 lofty, so each format is tested with and without tags. lofty does not write ASF: the
 WMA's tags are written by the tests' own helpers (`src/library/asf/tests.rs`).
