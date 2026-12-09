@@ -427,10 +427,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Ce ne sont pas des doublons » va avec les signalements ignorés (`doublons|12,40`).
   - Corbeille de Windows par la crate `trash`, derrière le trait `Bin` : les tests
     utilisent un dossier, jamais la corbeille du PC.
-  - Un fichier ne part que s'il est sous une bibliothèque et tel que l'index l'a lu.
-    Favori, note et listes passent au morceau gardé, le morceau envoyé devient manquant.
+  - Un fichier ne part que s'il est sous une bibliothèque et tel que l'index l'a lu,
+    et que le morceau gardé est sur le disque (KAN-83). Favori, note et listes passent
+    au morceau gardé, le morceau envoyé devient manquant.
   - « Annuler » remet les fichiers de la dernière mise à la corbeille (`trash_journal`
-    dans `settings`) et relit leurs dossiers : mêmes identifiants.
+    dans `settings`) et relit leurs dossiers : mêmes identifiants. Le journal est
+    écrit pendant l'envoi (toutes les 2 s au plus, `SAVE_EVERY`) et quelle que soit
+    sa fin, une erreur comprise (KAN-83).
   - Mesuré sur 50 000 morceaux : les probables en 160 à 220 ms dans l'interface.
 - Lire avec un lecteur installé (KAN-45, `src-tauri/src/player/`, `src/lib/player.ts`) :
   - les lecteurs sont lus dans le registre (`player/registry.rs`, crate
@@ -874,6 +877,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Annuler : les pochettes d'avant sont gardées dans `cache\cover-undo` (`journal.json`
     et les images), pour les 10 dernières modifications et 500 Mo au plus. Un fichier
     changé depuis reste tel quel.
+  - Journal sûr (KAN-83) : l'image d'avant est mise de côté avant le renommage
+    (`rewrite_keeping`) ; impossible à garder, le fichier est laissé tel quel. Le
+    journal est écrit au fil des fichiers (toutes les 2 s au plus, `SAVE_EVERY`) et
+    quelle que soit la fin du lot ; les images qu'aucune modification n'utilise sont
+    effacées à la fin (`sweep`). À l'annulation, un fichier refusé pour un temps
+    (ouvert ailleurs, disque débranché) reste à annuler ; changé depuis, ou son image
+    perdue, il sort du journal.
   - Extraire : `cover.jpg` dans le dossier de l'album, jamais par-dessus un fichier.
   - Tags, rangement et pochettes : un seul à la fois (`file_job.rs`).
   - Alléger : KAN-58, ci-dessous.
@@ -1019,6 +1029,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     surveillance, qui voit le fichier changer, n'a rien à relire.
   - « Annuler la dernière modification » remet les valeurs d'avant, sauf sur un champ
     changé ailleurs depuis. Le journal garde les 100 dernières modifications.
+  - Le fichier tel que l'index le garde est lu sur la copie vérifiée, avant le
+    renommage (`track::read_track_at`) : une fois renommé, rien n'échoue, et un fichier
+    écrit a toujours son entrée dans le journal (KAN-83).
   - lofty garde ses options par fil : `configure_lofty` les pose sur chaque fil qui lit.
   - Pochette : KAN-33.
 - Historique des tags et corrections depuis la Santé (KAN-54, `tag_journal.rs`,
@@ -1138,6 +1151,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Annuler le dernier rangement » remet tout, même après une relance, sauf un
     fichier déplacé depuis ou dont l'ancien nom est pris. Tags et rangement : un seul
     à la fois (`file_job.rs`).
+  - Rien n'est remis hors d'une bibliothèque suivie (`Left::Outside`) ; une
+    bibliothèque déplacée emmène ses rangements (`relocate_library` récrit
+    `tidy_moves`). Le rangement est marqué annulé quand un fichier est revenu, ou
+    qu'aucun ne le peut plus (disparu d'une bibliothèque présente) ; sinon la
+    prochaine annulation réessaie (KAN-83).
   - Copier en rangeant vers un autre dossier ou un appareil : KAN-34, ci-dessous.
 - Envoyer vers un dossier (KAN-34, `library/send.rs`, `src/lib/send.ts`, `SendDialog.tsx`) :
   « Envoyer vers un dossier… » d'un morceau ou d'une sélection, d'un album, d'un artiste,

@@ -294,6 +294,11 @@ impl LibraryService {
     /// Puts back the files of the last tidying not undone, the last moved
     /// first, unless one was moved since or its old name is taken. Stopped,
     /// the rest is put back by the next undo.
+    ///
+    /// Only within a library there now: one removed since is no longer
+    /// Kanade's to change. The tidying is undone once a file came back, or
+    /// when none ever can (KAN-83); a library moved away, offline or
+    /// removed, and the next undo tries again.
     pub fn undo_tidy(
         &self,
         progress: impl FnMut(TidyProgress),
@@ -320,14 +325,26 @@ impl LibraryService {
         let mut report = TidyReport::default();
         let mut made = Vec::new();
         let mut left_folders = Vec::new();
+        // Files back, and files left that may come back later.
+        let (mut back, mut waiting) = (0, 0);
         for m in moves.iter().rev() {
             if self.files().cancelled() {
                 report.cancelled = true;
                 break;
             }
             let (from, to) = (Path::new(&m.from), Path::new(&m.to));
+            let Some(library) = libraries
+                .iter()
+                .find(|l| paths::is_under(&m.from, &l.root) && paths::is_under(&m.to, &l.root))
+            else {
+                report.leave(m.track, to, Left::Outside);
+                waiting += 1;
+                progress.one_more();
+                continue;
+            };
             // Put back already, by an undo stopped before.
             if !taken(to) && taken(from) {
+                back += 1;
                 progress.one_more();
                 continue;
             }
@@ -339,15 +356,24 @@ impl LibraryService {
                     } else {
                         report.neighbours += 1;
                     }
+                    back += 1;
                     left_folders.extend(to.parent().map(Path::to_path_buf));
                 }
-                Err(left) => report.leave(m.track, to, left),
+                Err(left) => {
+                    // Gone from a library that is there: deleted, for good.
+                    let lost =
+                        left == Left::Gone && paths::for_io(Path::new(&library.root)).is_dir();
+                    if !lost {
+                        waiting += 1;
+                    }
+                    report.leave(m.track, to, left);
+                }
             }
             progress.one_more();
         }
         progress.end();
         report.folders_removed = remove_emptied(left_folders.into_iter().chain(made), &roots);
-        if !report.cancelled {
+        if !report.cancelled && (back > 0 || waiting == 0) {
             self.index()
                 .mark_tidy_change_undone(change.id, store::now_ms())?;
         }

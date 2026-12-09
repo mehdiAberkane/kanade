@@ -311,6 +311,64 @@ fn lets_go_of_nothing_that_changed_left_or_is_not_its_to_take() {
     assert_eq!(s.service.last_trash().unwrap(), None);
 }
 
+/// KAN-83: the index refuses the second group; the files sent to the bin
+/// before it, its own too, are put back by the undo.
+#[test]
+fn an_error_in_a_sending_keeps_its_undo() {
+    let s = setup();
+    let ys = [s.id("y.ogg"), s.id("y2.ogg")];
+    let xs = [s.id("x.mp3"), s.id("x (1).mp3")];
+    let refuse = format!(
+        "CREATE TRIGGER refuse BEFORE UPDATE ON tracks WHEN OLD.id = {}          BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        xs[0].0
+    );
+    s.service.index().conn.execute_batch(&refuse).unwrap();
+    let groups = [
+        LetGo {
+            keep: ys[0],
+            trash: vec![ys[1]],
+        },
+        LetGo {
+            keep: xs[0],
+            trash: vec![xs[1]],
+        },
+    ];
+    assert!(s.service.trash_duplicates(&groups, &s.bin).is_err());
+    assert!(!s.root.join("y2.ogg").exists());
+    assert!(!s.root.join("x (1).mp3").exists());
+    assert_eq!(s.service.last_trash().unwrap().map(|c| c.files), Some(2));
+
+    s.service
+        .index()
+        .conn
+        .execute_batch("DROP TRIGGER refuse")
+        .unwrap();
+    let back = s.service.undo_trash(&s.bin).unwrap();
+    assert_eq!(back.restored, 2);
+    assert!(s.root.join("y2.ogg").is_file() && s.root.join("x (1).mp3").is_file());
+}
+
+/// KAN-83: the file kept, deleted since the last scan, keeps its twin.
+#[test]
+fn keeps_the_twin_of_a_file_deleted_since_the_scan() {
+    let s = setup();
+    let xs = [s.id("x.mp3"), s.id("x (1).mp3")];
+    fs::remove_file(s.root.join("x.mp3")).unwrap();
+    let report = s
+        .service
+        .trash_duplicates(
+            &[LetGo {
+                keep: xs[0],
+                trash: vec![xs[1]],
+            }],
+            &s.bin,
+        )
+        .unwrap();
+    assert_eq!(report.trashed, 0);
+    assert_eq!(report.refused[0].refusal, TrashRefusal::KeptGone);
+    assert!(s.root.join("x (1).mp3").is_file());
+}
+
 #[test]
 fn an_undo_says_the_files_the_bin_no_longer_has() {
     let s = setup();
