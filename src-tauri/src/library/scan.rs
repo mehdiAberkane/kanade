@@ -2021,6 +2021,59 @@ mod tests {
         assert_eq!(snapshot(&index), snapshot(&full));
     }
 
+    /// Files read again for a newer Kanade (KAN-26) go in the batches as
+    /// the others do (KAN-85): a scan that stops dead halfway has saved
+    /// those it read, and the next batch does not write them again.
+    #[test]
+    fn the_files_read_again_are_saved_batch_by_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let count = BATCH_SIZE * 2 + 3;
+        for i in 0..count {
+            fs::copy(
+                fixture("tone.flac"),
+                dir.path().join(format!("{i:04}.flac")),
+            )
+            .unwrap();
+        }
+        let mut index = Index::open_in_memory().unwrap();
+        assert_eq!(scan(&mut index, dir.path()).added, count);
+        index
+            .conn
+            .execute("UPDATE tracks SET read_version = 0", [])
+            .unwrap();
+        let never = AtomicBool::new(false);
+        let mut stop_dead = |p: &ScanProgress| {
+            assert!(p.seen <= BATCH_SIZE + 1, "Kanade stopped dead");
+        };
+        let mut control = ScanControl {
+            read_online_only: false,
+            cancel: &never,
+            progress: &mut stop_dead,
+            excluded: &Excluded::default(),
+        };
+        let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            scan_folder_with(&mut index, dir.path(), NOW, &mut control)
+        }));
+        assert!(crashed.is_err());
+        let read_again = |index: &Index| -> usize {
+            index
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM tracks WHERE read_version = ?1",
+                    [READ_VERSION],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap()
+                .try_into()
+                .unwrap()
+        };
+        assert_eq!(read_again(&index), BATCH_SIZE);
+
+        let report = scan(&mut index, dir.path());
+        assert_eq!(report.reread, count - BATCH_SIZE);
+        assert_eq!(read_again(&index), count);
+    }
+
     /// A scan stopped before it walked every folder takes no file for gone.
     #[test]
     fn a_cancelled_scan_marks_nothing_missing() {

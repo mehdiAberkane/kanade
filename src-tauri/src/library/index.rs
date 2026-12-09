@@ -128,6 +128,7 @@ impl Changes {
         self.insert.len()
             + self.insert_unreadable.len()
             + self.update.len()
+            + self.refresh.len()
             + self.mark.len()
             + self.restamp.len()
             + self.remove.len()
@@ -145,6 +146,7 @@ impl Changes {
         self.insert.clear();
         self.insert_unreadable.clear();
         self.update.clear();
+        self.refresh.clear();
         self.mark.clear();
         self.restamp.clear();
         self.remove.clear();

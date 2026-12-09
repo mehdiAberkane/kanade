@@ -339,7 +339,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     de création. Il sert aux cartes à venir (KAN-30, 35, 37, 47) ;
   - lire plus d'un fichier = monter `READ_VERSION`. Le scan suivant relit alors une fois
     les fichiers inchangés, sans toucher à leur empreinte du son, et son résumé le dit
-    (`reread`) ;
+    (`reread`). Ils partent par lots de 500 comme le reste (`Changes::len`, KAN-85) ;
   - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change. Le scan
     note seulement s'il existe (colonne `lrc`, KAN-37) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
