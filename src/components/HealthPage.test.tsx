@@ -316,7 +316,13 @@ describe("the Santé page", () => {
     const rtl = await import("@testing-library/react");
     const { default: userEvent } = await import("@testing-library/user-event");
     const { HealthPage } = await import("./HealthPage");
-    rtl.render(<HealthPage />);
+    // The tracks come from the window's store (KAN-86).
+    const { TracksProvider } = await import("./TracksProvider");
+    rtl.render(
+      <TracksProvider>
+        <HealthPage />
+      </TracksProvider>,
+    );
     await userEvent.setup().click(await rtl.screen.findByRole("button", { name: /Sans artiste/ }));
     expect(rtl.screen.getByRole("heading", { name: "Sans artiste" })).toBeTruthy();
   });

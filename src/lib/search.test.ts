@@ -10,6 +10,7 @@ import {
   isLossy,
   matcher,
   NO_FILTERS,
+  readsMarks,
   searchText,
   searchWords,
   warmSearch,
@@ -386,5 +387,15 @@ describe("warmSearch", () => {
     expect(list.filter(matcher("titre", NO_FILTERS, NOW))).toHaveLength(2_500);
     const done = warmSearch([]);
     done();
+  });
+});
+
+describe("readsMarks (KAN-86)", () => {
+  it("says the filters a heart, a rating or a listen changes", () => {
+    expect(readsMarks(NO_FILTERS)).toBe(false);
+    expect(readsMarks({ ...NO_FILTERS, genres: ["Rock"], noCover: true })).toBe(false);
+    expect(readsMarks({ ...NO_FILTERS, favorite: true })).toBe(true);
+    expect(readsMarks({ ...NO_FILTERS, neverPlayed: true })).toBe(true);
+    expect(readsMarks({ ...NO_FILTERS, minRating: 3 })).toBe(true);
   });
 });

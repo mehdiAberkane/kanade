@@ -261,6 +261,14 @@ export function matcher(
     matchesWords(track, words) && groups.every((g) => passes(track, g, filters, now));
 }
 
+/**
+ * Whether these filters read the marks (favourite, listens, rating), so
+ * filter again when they change in place (KAN-86).
+ */
+export function readsMarks(filters: Filters): boolean {
+  return filters.favorite || filters.neverPlayed || filters.minRating !== null;
+}
+
 export function isActive(filters: Filters, group: FilterGroup): boolean {
   const value = filters[group];
   if (Array.isArray(value)) return value.length > 0;

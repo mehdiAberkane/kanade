@@ -16,6 +16,7 @@ import {
   moveTo,
   NO_SELECTION,
   selectAll,
+  sortReadsMarks,
   sortTracks,
   statusLine,
   totals,
@@ -512,5 +513,16 @@ describe("byCode", () => {
     expect(byCode("strauss", "strauß")).toBe(-1);
     expect(byCode("strauß", "strauss")).toBe(1);
     expect(byCode("a", "a")).toBe(0);
+  });
+});
+
+describe("sortReadsMarks (KAN-86)", () => {
+  it("says the columns a heart, a rating or a listen changes", () => {
+    expect(sortReadsMarks(null)).toBe(false);
+    expect(sortReadsMarks({ column: "title", descending: false })).toBe(false);
+    expect(sortReadsMarks({ column: "added", descending: true })).toBe(false);
+    for (const column of ["favorite", "rating", "plays", "played", "skips"]) {
+      expect(sortReadsMarks({ column, descending: true })).toBe(true);
+    }
   });
 });
