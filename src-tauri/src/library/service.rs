@@ -6,6 +6,7 @@
 //! while the commands' connection is held: `Scanner::without_scan_of` holds
 //! the first while it takes the second.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ use super::covers::{self, CoverSize};
 use super::exclusions::{self, Exclusions};
 use super::file_job::FileJob;
 use super::health::HealthDetails;
-use super::index::{Index, TrackId, TrackStatus};
+use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId, Settings, TooBroad};
 use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
 use super::lyrics::{self, TrackLyrics};
@@ -272,17 +273,16 @@ impl LibraryService {
     }
 
     /// The files of these tracks, in this order (KAN-45); an id no longer
-    /// in the index is refused.
+    /// in the index is refused. Read by batches (KAN-87).
     pub fn track_paths(&self, ids: &[TrackId]) -> Result<Vec<String>, LibraryError> {
-        let index = self.index();
+        let found: HashMap<TrackId, String> = self
+            .index()
+            .tracks_by_id(ids)?
+            .into_iter()
+            .map(|found| (found.id, found.track.path))
+            .collect();
         ids.iter()
-            .map(|id| {
-                Ok(index
-                    .track(*id)?
-                    .ok_or(LibraryError::TrackNotFound)?
-                    .track
-                    .path)
-            })
+            .map(|id| found.get(id).cloned().ok_or(LibraryError::TrackNotFound))
             .collect()
     }
 
@@ -292,50 +292,45 @@ impl LibraryService {
         if Passing::is_passing(id) {
             return Ok(self.passing.playable(id));
         }
-        let Some(found) = self.index().track(id)? else {
-            return Ok(None);
-        };
-        let track = found.track;
-        let skip = if matches!(found.status, TrackStatus::Missing { .. }) {
-            Some(Skip::Gone)
-        } else if audio::reads(&track.format) {
-            None
-        } else {
-            Some(Skip::Format)
-        };
-        let details = &track.details;
-        let gain = audio::gain::Tags::read(
-            details.replay_gain_track.as_deref(),
-            details.replay_gain_track_peak.as_deref(),
-            details.replay_gain_album.as_deref(),
-            details.replay_gain_album_peak.as_deref(),
-        );
-        let album_key = audio::gain::album_key(
-            track.album.as_deref(),
-            track.album_artist.as_deref().or(track.artist.as_deref()),
-        );
-        Ok(Some(Playable {
-            title: track.display_title(),
-            path: PathBuf::from(track.path),
-            id,
-            artist: track.artist,
-            album: track.album,
-            duration_ms: track.duration_ms,
-            has_cover: track.has_cover,
-            skip,
-            gain,
-            album_key,
-            disc: track.disc_number,
-            number: track.track_number,
-        }))
+        Ok(self.index().track(id)?.map(playable_of))
+    }
+
+    /// Tracks `ids` as the built-in player needs them, in this order, none
+    /// for one that left the index: the index locked once, and read by
+    /// batches, to make a queue of 50,000 (KAN-87).
+    pub fn playables(&self, ids: &[TrackId]) -> Result<Vec<Option<Playable>>, LibraryError> {
+        let indexed: Vec<TrackId> = ids
+            .iter()
+            .copied()
+            .filter(|id| !Passing::is_passing(*id))
+            .collect();
+        let found: HashMap<TrackId, Playable> = self
+            .index()
+            .tracks_by_id(&indexed)?
+            .into_iter()
+            .map(|found| (found.id, playable_of(found)))
+            .collect();
+        Ok(ids
+            .iter()
+            .map(|id| {
+                if Passing::is_passing(*id) {
+                    self.passing.playable(*id)
+                } else {
+                    found.get(id).cloned()
+                }
+            })
+            .collect())
     }
 
     /// The tracks of the built-in player's queue, in its order; one gone
     /// from the index has no title.
     pub fn queue_entries(&self, ids: &[TrackId]) -> Result<Vec<Playable>, LibraryError> {
-        ids.iter()
-            .map(|id| {
-                Ok(self.playable(*id)?.unwrap_or_else(|| Playable {
+        Ok(self
+            .playables(ids)?
+            .into_iter()
+            .zip(ids)
+            .map(|(found, id)| {
+                found.unwrap_or_else(|| Playable {
                     path: PathBuf::new(),
                     id: *id,
                     title: String::new(),
@@ -348,9 +343,9 @@ impl LibraryService {
                     album_key: None,
                     disc: None,
                     number: None,
-                }))
+                })
             })
-            .collect()
+            .collect())
     }
 
     pub fn player_choice(&self) -> Result<PlayerChoice, LibraryError> {
@@ -767,6 +762,43 @@ impl LibraryService {
     #[cfg(test)]
     pub(crate) fn wait_idle(&self) {
         self.scanner.wait_idle();
+    }
+}
+
+/// An indexed track as the built-in player needs it (KAN-8).
+fn playable_of(found: IndexedTrack) -> Playable {
+    let track = found.track;
+    let skip = if matches!(found.status, TrackStatus::Missing { .. }) {
+        Some(Skip::Gone)
+    } else if audio::reads(&track.format) {
+        None
+    } else {
+        Some(Skip::Format)
+    };
+    let details = &track.details;
+    let gain = audio::gain::Tags::read(
+        details.replay_gain_track.as_deref(),
+        details.replay_gain_track_peak.as_deref(),
+        details.replay_gain_album.as_deref(),
+        details.replay_gain_album_peak.as_deref(),
+    );
+    let album_key = audio::gain::album_key(
+        track.album.as_deref(),
+        track.album_artist.as_deref().or(track.artist.as_deref()),
+    );
+    Playable {
+        title: track.display_title(),
+        path: PathBuf::from(track.path),
+        id: found.id,
+        artist: track.artist,
+        album: track.album,
+        duration_ms: track.duration_ms,
+        has_cover: track.has_cover,
+        skip,
+        gain,
+        album_key,
+        disc: track.disc_number,
+        number: track.track_number,
     }
 }
 
@@ -1400,6 +1432,31 @@ mod tests {
         let entries = s.service.queue_entries(&[passing, TrackId(-1)]).unwrap();
         assert_eq!(entries[0].title, "De passage");
         assert_eq!(entries[1].skip, Some(Skip::Gone));
+        // KAN-87: read by batches, in the order asked, a track as often as
+        // it is asked, as each one alone.
+        let all: Vec<TrackId> = s
+            .service
+            .tracks()
+            .unwrap()
+            .iter()
+            .rev()
+            .map(|row| TrackId(row.0))
+            .collect();
+        let asked = [&all[..], &[passing, TrackId(999_999), all[0]]].concat();
+        let read = s.service.playables(&asked).unwrap();
+        for (id, found) in asked.iter().zip(&read) {
+            assert_eq!(*found, s.service.playable(*id).unwrap(), "{id:?}");
+        }
+        assert_eq!(read[all.len() + 1], None);
+        assert_eq!(read.last().unwrap().as_ref().unwrap().id, all[0]);
+        assert_eq!(
+            s.service.track_paths(&[all[1], all[0]]).unwrap(),
+            [&all[1], &all[0]].map(|id| s.service.index().track(*id).unwrap().unwrap().track.path)
+        );
+        assert_eq!(
+            s.service.track_paths(&[all[0], TrackId(999_999)]),
+            Err(LibraryError::TrackNotFound)
+        );
         let cache = s.dir.path().join("covers");
         let jpeg = s.service.cover(passing, CoverSize::Small, &cache).unwrap();
         assert_eq!(&jpeg[..2], [0xFF, 0xD8]);

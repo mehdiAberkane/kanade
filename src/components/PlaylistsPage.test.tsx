@@ -866,7 +866,7 @@ describe("Ajouter à une liste", () => {
   });
 
   it("saves the queue as a playlist", async () => {
-    const { edits } = backend({ stepMs: 400, trackScale: 0.0002 });
+    const { edits, calls } = backend({ stepMs: 400, trackScale: 0.0002 });
     const app = await renderApp();
     const rows = await musicRows(app);
     await app.user.dblClick(rows[0]);
@@ -887,6 +887,9 @@ describe("Ajouter à une liste", () => {
     });
     const made = edits().slice(-1)[0] as { tracks: number[] };
     expect(made.tracks).toHaveLength(rows.length);
+    // Its ids only, not each track read again (KAN-87).
+    expect(calls.filter((c) => c.cmd === "audio_queue_ids")).toHaveLength(1);
+    expect(calls.some((c) => c.cmd === "audio_queue" && c.args?.count === rows.length)).toBe(false);
     expect(panel.queryByRole("textbox")).toBeNull();
   });
 

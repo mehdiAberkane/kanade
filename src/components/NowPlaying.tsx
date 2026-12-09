@@ -406,12 +406,8 @@ function QueuePanel({
           submitLabel="Enregistrer"
           taken={(name) => nameTaken(playlists.playlists?.playlists ?? [], name)}
           onSubmit={async (name) => {
-            // The whole queue, not only the part shown.
-            const queue = await invoke<Playable[]>("audio_queue", {
-              from: 0,
-              count: state.queueLength,
-            });
-            const tracks = queue.map((t) => t.id);
+            // The whole queue, not only the part shown: its ids only.
+            const tracks = await invoke<number[]>("audio_queue_ids");
             const outcome = await playlists.edit({ kind: "create", name, folder: null, tracks });
             playlists.say(addedText(name, outcome));
             setSaving(false);

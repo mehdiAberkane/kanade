@@ -189,6 +189,7 @@ describe("the fake built-in player", () => {
     player.handle("audio_add", { ids: [4], mode: "last" });
     const queue = () => (player.handle("audio_queue", { from: 0 }) as Playable[]).map((p) => p.id);
     expect(queue()).toEqual([1, 3, 2, 4]);
+    expect(player.handle("audio_queue_ids")).toEqual([1, 3, 2, 4]);
     expect((player.handle("audio_queue", { from: 3, count: 1 }) as Playable[])[0].skip).toBe(
       "gone",
     );
@@ -439,6 +440,7 @@ describe("the fake built-in player", () => {
     player.handle("audio_add", { mode: "play" });
     expect(state()).toMatchObject({ queueLength: 0, at: null });
     expect(player.handle("audio_queue")).toEqual([]);
+    expect(player.handle("audio_queue_ids")).toEqual([]);
     expect(player.handle("audio_coming")).toEqual([]);
   });
 });

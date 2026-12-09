@@ -347,15 +347,13 @@ impl Index {
         condition: &str,
         value: impl rusqlite::ToSql,
     ) -> rusqlite::Result<Option<IndexedTrack>> {
+        // Prepared once per connection: the player reads a track at a time.
         self.conn
-            .query_row(
-                &format!(
-                    "SELECT id, status, status_since_ms, status_reason, status_kind, \
-                     {FILE_COLUMNS} FROM tracks WHERE {condition}"
-                ),
-                [value],
-                indexed_from_row,
-            )
+            .prepare_cached(&format!(
+                "SELECT id, status, status_since_ms, status_reason, status_kind, \
+                 {FILE_COLUMNS} FROM tracks WHERE {condition}"
+            ))?
+            .query_row([value], indexed_from_row)
             .optional()
     }
 

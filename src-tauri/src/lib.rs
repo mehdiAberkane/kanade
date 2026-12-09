@@ -222,6 +222,7 @@ pub fn run() {
             commands::audio_control,
             commands::audio_state,
             commands::audio_queue,
+            commands::audio_queue_ids,
             commands::audio_coming,
             commands::audio_scope,
             commands::files_open,
