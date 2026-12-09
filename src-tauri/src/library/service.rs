@@ -33,7 +33,7 @@ use super::rules::{Rule, RulePreview};
 use super::scan::{LibraryError, ScanError};
 use super::scanner::{ScanEvents, ScanState, Scanner};
 use super::watcher::{Timing, WatchState, Watcher};
-use crate::audio::{self, Memory, Playable, Skip};
+use crate::audio::{self, Memory, Moment, Playable, Queue, Skip};
 use crate::store;
 
 /// A library as the interface shows it.
@@ -778,8 +778,8 @@ impl audio::Library for std::sync::Arc<LibraryService> {
         LibraryService::playable(self, id).ok().flatten()
     }
 
-    fn remember(&self, memory: &Memory) {
-        let _ = self.index().save_player_memory(memory);
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>) {
+        let _ = self.index().save_player(moment, queue);
     }
 
     /// The files played in passing (KAN-74) are not kept from a launch to
@@ -787,7 +787,7 @@ impl audio::Library for std::sync::Arc<LibraryService> {
     fn recall(&self) -> Option<Memory> {
         let mut memory = self.index().player_memory().ok().flatten()?;
         if memory.queue.retain(|id| !Passing::is_passing(id)) {
-            memory.position_ms = 0;
+            memory.moment.position_ms = 0;
         }
         Some(memory)
     }
@@ -1427,14 +1427,16 @@ mod tests {
         for (start, position_ms) in [(1, 0), (0, 4_000)] {
             let mut queue = Queue::default();
             queue.replace(vec![indexed, passing], start, &mut Shuffler::new(1));
-            service.remember(&Memory {
-                queue,
-                position_ms: 4_000,
-                ..Memory::default()
-            });
+            service.remember(
+                &Moment {
+                    position_ms: 4_000,
+                    ..Moment::default()
+                },
+                Some(&queue),
+            );
             let recalled = service.recall().unwrap();
             assert_eq!(recalled.queue.tracks(), [indexed]);
-            assert_eq!(recalled.position_ms, position_ms);
+            assert_eq!(recalled.moment.position_ms, position_ms);
         }
     }
 }

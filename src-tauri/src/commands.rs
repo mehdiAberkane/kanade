@@ -3038,12 +3038,13 @@ pub(crate) mod tests {
         };
         crate::audio::Library::remember(
             first.0.as_ref().unwrap(),
-            &crate::audio::Memory {
+            &crate::audio::Moment {
                 leveling,
                 crossfade,
                 equalizer,
-                ..crate::audio::Memory::default()
+                ..crate::audio::Moment::default()
             },
+            None,
         );
         let saved = dir.path().join("sauvegarde.json");
         export_backup(&first, &Answer(Some(saved.clone())), store::now_ms()).unwrap();

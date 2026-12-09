@@ -998,7 +998,8 @@ impl Index {
             .collect();
         named.extend(health_ignored.iter().flat_map(|k| key_ids(k)));
         let listens = self.backup_listens()?;
-        let memory = self.player_memory()?;
+        // The player's settings, without its queue (KAN-87).
+        let memory = self.player_moment()?;
         named.extend(listens.tracks.iter().filter_map(|t| t.id));
         let folders: HashMap<i64, String> = lists
             .folders
@@ -1489,7 +1490,7 @@ impl Index {
                 plan.preview.settings.refused.push(SettingId::Player);
             }
         }
-        let memory = self.player_memory()?.unwrap_or_default();
+        let memory = self.player_moment()?.unwrap_or_default();
         if let Some(leveling) = s.leveling {
             if leveling == memory.leveling {
                 plan.preview.settings.same.push(SettingId::Leveling);

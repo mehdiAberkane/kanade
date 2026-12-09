@@ -18,9 +18,10 @@ use serde::{Deserialize, Serialize};
 use super::crossfade::Crossfade;
 use super::equalizer::Equalizer;
 use super::gain::{Applied, Level, Leveling, Tags};
+use super::keeper::Keep;
 use super::listening::{Heard, Listening, TELL_EVERY};
 use super::origin::Origin;
-use super::queue::{Queue, Repeat, Shuffler};
+use super::queue::{Place, Queue, Repeat, Shuffler};
 use super::sleep::{self, Sleep, Sleeping};
 use crate::library::TrackId;
 
@@ -137,11 +138,35 @@ pub enum Skip {
     Format,
 }
 
-/// What the player keeps between two launches, in the settings.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+/// What the player keeps between two launches: its queue, and the rest.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Memory {
     pub queue: Queue,
+    pub moment: Moment,
+}
+
+impl Memory {
+    /// The queue as last kept, the track playing where `moment` says: the
+    /// place is kept with it, more often than the queue (KAN-87).
+    pub fn of(queue: Queue, moment: Moment) -> Self {
+        let queue = match moment.place {
+            Some(place) => queue.at_place(place),
+            None => queue,
+        };
+        Self { queue, moment }
+    }
+}
+
+/// What the player keeps of itself but its queue: where it is in the
+/// track, its volume and its settings. A few hundred bytes, kept often,
+/// where the queue (100,000 tracks played from a list) is kept only when it
+/// changes (KAN-87).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Moment {
+    /// Where the track playing is in the queue: none from a Kanade before
+    /// KAN-87, whose queue kept it.
+    pub place: Option<Place>,
     pub position_ms: u64,
     pub volume: f32,
     pub muted: bool,
@@ -160,7 +185,10 @@ pub struct Memory {
 pub trait Library: Send {
     /// The track `id`; None when it left the index.
     fn playable(&self, id: TrackId) -> Option<Playable>;
-    fn remember(&self, memory: &Memory);
+    /// Keeps `moment`, and `queue` when it changed since it was last kept:
+    /// otherwise the queue kept stands. Called by the player's keeper, on
+    /// its own thread, never with the engine held (KAN-87).
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>);
     fn recall(&self) -> Option<Memory>;
 }
 
@@ -259,6 +287,9 @@ pub struct Engine<O: Output, L: Library> {
     queue: Queue,
     /// Moved on at each change of the queue (not of the track playing).
     queue_version: u64,
+    /// The `queue_version` last handed to be kept: none at the start, so
+    /// that the queue is written once, in its own key (KAN-87).
+    kept_queue: Option<u64>,
     rng: Shuffler,
     playing: bool,
     volume: f32,
@@ -301,11 +332,14 @@ pub struct Engine<O: Output, L: Library> {
 impl<O: Output, L: Library> Engine<O, L> {
     /// The player as it was left, paused; `seed` shuffles.
     pub fn new(output: O, library: L, seed: u64) -> Self {
-        let memory = library.recall().unwrap_or(Memory {
-            volume: 1.0,
-            ..Memory::default()
+        let Memory { queue, moment } = library.recall().unwrap_or(Memory {
+            queue: Queue::default(),
+            moment: Moment {
+                volume: 1.0,
+                ..Moment::default()
+            },
         });
-        let equalizer = memory.equalizer.checked();
+        let equalizer = moment.equalizer.checked();
         let mut output = output;
         output.equalize(&equalizer);
         let mut engine = Self {
@@ -314,25 +348,26 @@ impl<O: Output, L: Library> Engine<O, L> {
             sink: None,
             loaded: Vec::new(),
             current: None,
-            queue: memory.queue.checked(),
+            queue: queue.checked(),
             queue_version: 0,
+            kept_queue: None,
             rng: Shuffler::new(seed),
             playing: false,
-            volume: memory.volume.clamp(0.0, 1.0),
-            muted: memory.muted,
-            repeat: memory.repeat,
-            start_at: Duration::from_millis(memory.position_ms),
+            volume: moment.volume.clamp(0.0, 1.0),
+            muted: moment.muted,
+            repeat: moment.repeat,
+            start_at: Duration::from_millis(moment.position_ms),
             failures: 0,
             notice: None,
-            leveling: memory.leveling.checked(),
+            leveling: moment.leveling.checked(),
             kept_album: None,
             listening: None,
             listened: Duration::ZERO,
             heard: Vec::new(),
             fading_out: 0,
             stop_after: false,
-            origin: memory.origin,
-            crossfade: memory.crossfade.checked(),
+            origin: moment.origin,
+            crossfade: moment.crossfade.checked(),
             equalizer,
             upcoming: None,
             leaving: Vec::new(),
@@ -392,10 +427,15 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.playing
     }
 
-    /// What is kept for the next launch.
-    pub fn memory(&self) -> Memory {
-        Memory {
-            queue: self.queue.clone(),
+    /// The library the tracks come from: the player's keeper writes there.
+    pub fn library(&self) -> &L {
+        &self.library
+    }
+
+    /// What is kept for the next launch, but the queue.
+    pub fn moment(&self) -> Moment {
+        Moment {
+            place: Some(self.queue.place()),
             position_ms: duration_ms(self.position()),
             volume: self.volume,
             muted: self.muted,
@@ -484,7 +524,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         {
             self.heard.push(Heard::Skipped(listening.id));
         }
-        let next = self.queue.advance(self.repeat, true, &mut self.rng);
+        let next = self.advance_queue(true);
         self.failures = 0;
         self.go_to(next);
     }
@@ -703,7 +743,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             let sleeps = self.sleep_stops_here();
             self.end_listening();
             self.loaded.drain(..ended);
-            let next = self.queue.advance(self.repeat, false, &mut self.rng);
+            let next = self.advance_queue(false);
             self.failures = 0;
             if std::mem::take(&mut self.stop_after) || sleeps {
                 if sleeps {
@@ -816,7 +856,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         upcoming.sink.blend_in(upcoming.length);
         self.sink = Some(upcoming.sink);
         self.loaded = vec![upcoming.loaded];
-        let next = self.queue.advance(self.repeat, false, &mut self.rng);
+        let next = self.advance_queue(false);
         self.failures = 0;
         self.current = next.and_then(|id| self.library.playable(id));
         self.follow_listening(true);
@@ -1223,9 +1263,27 @@ impl<O: Output, L: Library> Engine<O, L> {
         }
     }
 
-    /// Keeps what the player has now for the next launch.
-    pub fn remember(&self) {
-        self.library.remember(&self.memory());
+    /// The queue goes on to its next track (`Queue::advance`). Shuffled and
+    /// repeated, it is shuffled anew at the end of a round: another order,
+    /// a queue to keep again (KAN-87).
+    fn advance_queue(&mut self, by_user: bool) -> Option<TrackId> {
+        let round = self.queue.shuffled() && self.repeat == Repeat::All && self.queue.at_last();
+        let next = self.queue.advance(self.repeat, by_user, &mut self.rng);
+        if round {
+            self.queue_version += 1;
+        }
+        next
+    }
+
+    /// What the player has now, to be kept for the next launch: the queue
+    /// only when it changed since it was last handed (KAN-87).
+    pub fn keep(&mut self) -> Keep {
+        let changed = self.kept_queue != Some(self.queue_version);
+        self.kept_queue = Some(self.queue_version);
+        Keep {
+            moment: self.moment(),
+            queue: changed.then(|| self.queue.clone()),
+        }
     }
 }
 

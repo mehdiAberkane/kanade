@@ -504,8 +504,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     fois `files-opened` écouté.
   - Double clic : la liste depuis la ligne ; seule la piste de départ, si elle n'est que
     sur OneDrive, fait poser la question. Un autre lecteur lancé met Kanade en pause.
-  - File, position, volume, répétition et volume égalisé gardés dans `settings`
-    (`player_memory`), retrouvés en pause au lancement.
+  - File, position, volume, répétition et volume égalisé gardés dans `settings`,
+    retrouvés en pause au lancement (`Memory`). Depuis KAN-87, en deux clés :
+    - la file seule dans `player_queue`, écrite seulement quand elle change
+      (`queue_version`, ou un nouveau tour remélangé) ; 100 000 morceaux font
+      1,2 Mo ;
+    - le reste dans `player_memory` (`Moment` : position, volume, réglages, et la
+      place dans la file, `Place`), quelques centaines d'octets. Une
+      `player_memory` d'avant KAN-87 tient aussi la file, relue là (`Former`) ;
+    - écrites par un fil à lui (`audio/keeper.rs`, `Keeper`), jamais verrou du
+      moteur tenu, une fois par seconde au plus (`EVERY`), et à la fermeture
+      (`flush`). Le moteur remet son état (`Engine::keep`) verrou tenu : un état
+      remis plus tard est toujours plus récent, et seul le dernier est écrit ;
+    - la sauvegarde des données ne lit que `Moment` (`player_moment`).
   - Sortie changée (KAN-55, `Output::changed`, `Speakers` dans `audio/mod.rs`) : cpal
     signale que la sortie de Windows a changé ou que son appareil est parti (toute
     erreur sauf `Xrun` et `RealtimeDenied`). Le son est retenu aussitôt (`Held` : du
@@ -1230,9 +1241,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `Queue::around`). Préamplification et gain des morceaux sans ReplayGain (−6 dB par
     défaut) entre ±12 dB ; jamais au-delà du pic, ni de +15 dB.
   - Les tags viennent de `details` (`Playable::gain`, lus par `Tags::read`), l'album de
-    `album_key`. Le réglage est dans `Memory` (`player_memory`), envoyé par
+    `album_key`. Le réglage est dans `Moment` (`player_memory`), envoyé par
     `audio_control` (`leveling`) ; l'interface attend 150 ms de calme avant de
-    l'envoyer, car `remember` écrit toute la file.
+    l'envoyer.
   - Chaque piste ajoutée à rodio porte son `Level` (un f32 partagé), relu toutes les
     20 ms par `periodic_access` : un réglage changé s'entend aussitôt, sur la piste en
     cours et la suivante déjà ajoutée, sans recharger. Le gain est posé au chargement :
@@ -1241,7 +1252,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Fondu enchaîné, minuterie et égaliseur (KAN-92, `audio/crossfade.rs`, `sleep.rs`,
   `equalizer.rs`, `fade.rs`, `src/lib/equalizer.ts`, `CrossfadeSettings.tsx`,
   `EqualizerSettings.tsx`, `SleepMenu.tsx`) : le fondu et l'égaliseur dans Réglages ›
-  Lecture, gardés dans `Memory` (`player_memory`) et dans la sauvegarde des données
+  Lecture, gardés dans `Moment` (`player_memory`) et dans la sauvegarde des données
   (`crossfade`, `equalizer`, passés au lecteur par `tune`). Un réglage glissé part après
   150 ms de calme (`usePlayerSetting`, aussi pour le volume égalisé).
   - Fondu enchaîné : activé, 2 s par défaut (0 à 12 s), jamais plus du tiers d'un

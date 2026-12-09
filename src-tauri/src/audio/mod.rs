@@ -16,6 +16,8 @@
 //! - `origin`: where the queue was played from, for the window (KAN-96);
 //! - `crossfade`, `sleep`, `equalizer`: two tracks blended, the sleep timer,
 //!   the sound's bands raised or lowered (KAN-92);
+//! - `keeper`: what the player keeps between two launches, written by a
+//!   thread of its own (KAN-87);
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
@@ -24,6 +26,7 @@ pub mod engine;
 pub mod equalizer;
 mod fade;
 pub mod gain;
+pub mod keeper;
 pub mod listening;
 pub mod origin;
 pub mod queue;
@@ -46,22 +49,23 @@ use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 use ahead::Ahead;
 use equalizer::{Equalizer, Shaper, Tone};
 use fade::{Fading, Switch};
+use keeper::Keeper;
 use scope::{Scope, Tap};
 
 pub use engine::{
-    AudioError, Change, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip,
+    AudioError, Change, Engine, Library, Memory, Moment, Output, Playable, PlayerState, Sink, Skip,
 };
 pub use gain::{Level, Leveling};
 pub use listening::Heard;
 pub use origin::Origin;
-pub use queue::Repeat;
+pub use queue::{Queue, Repeat};
 
 /// How often the engine moves on, and the position is sent while it plays.
 pub const TICK: Duration = Duration::from_millis(250);
 /// How often a track's gain is read again while it plays: a setting changed
 /// is heard this soon.
 const LEVEL_EVERY: Duration = Duration::from_millis(20);
-/// How often what the player has is kept while it plays (and at each change).
+/// How often where the track is is kept while it plays (and at each change).
 const REMEMBER_EVERY: Duration = Duration::from_secs(10);
 
 /// Formats the player reads, as the index names them (track.rs).
@@ -445,6 +449,8 @@ pub struct Playback<O: Output + 'static, L: Library + 'static> {
     engine: Arc<Mutex<Engine<O, L>>>,
     events: Arc<dyn PlayerEvents>,
     stop: Arc<AtomicBool>,
+    /// What the engine hands to be kept, written off its lock (KAN-87).
+    keeper: Arc<Keeper>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -452,17 +458,33 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
-    /// Starts the thread that moves `engine` on every `tick`.
+impl<O: Output + 'static, L: Library + Clone + 'static> Playback<O, L> {
+    /// Starts the thread that moves `engine` on every `tick`, and the one
+    /// that writes what it keeps in its library.
     pub fn start(engine: Engine<O, L>, events: impl PlayerEvents, tick: Duration) -> Self {
+        Self::keeping(engine, events, tick, keeper::EVERY)
+    }
+
+    /// As `start`, what is kept written `every` at most.
+    fn keeping(
+        engine: Engine<O, L>,
+        events: impl PlayerEvents,
+        tick: Duration,
+        every: Duration,
+    ) -> Self {
+        let library = engine.library().clone();
         let playback = Self {
             engine: Arc::new(Mutex::new(engine)),
             events: Arc::new(events),
             stop: Arc::new(AtomicBool::new(false)),
+            keeper: Arc::new(Keeper::start(every, move |keep| {
+                library.remember(&keep.moment, keep.queue.as_ref());
+            })),
         };
         let engine = Arc::clone(&playback.engine);
         let events = Arc::clone(&playback.events);
         let stop = Arc::clone(&playback.stop);
+        let keeper = Arc::clone(&playback.keeper);
         std::thread::spawn(move || {
             let mut kept = Instant::now();
             while !stop.load(Ordering::SeqCst) {
@@ -470,12 +492,12 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
                 let mut engine = lock(&engine);
                 if engine.tick() {
                     events.state(&engine.state());
-                    engine.remember();
+                    keeper.keep(engine.keep());
                 }
                 if engine.playing() {
                     events.position(engine.state().position_ms);
                     if kept.elapsed() >= REMEMBER_EVERY {
-                        engine.remember();
+                        keeper.keep(engine.keep());
                         kept = Instant::now();
                     }
                 }
@@ -486,14 +508,15 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
     }
 
     /// Runs `command` on the engine, then tells the window and keeps the
-    /// state.
+    /// state. It is handed to the keeper with the engine held, so that a
+    /// state handed later is always newer; the keeper writes it later.
     pub fn with(&self, command: impl FnOnce(&mut Engine<O, L>)) -> PlayerState {
         let mut engine = lock(&self.engine);
         command(&mut engine);
         let state = engine.state();
         self.events.state(&state);
         tell(&*self.events, &mut engine);
-        engine.remember();
+        self.keeper.keep(engine.keep());
         state
     }
 
@@ -508,12 +531,16 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
 }
 
 impl<O: Output + 'static, L: Library + 'static> Drop for Playback<O, L> {
+    /// Kanade closes: what the player has is written before it goes.
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        let mut engine = lock(&self.engine);
-        engine.remember();
-        engine.tell_listened();
-        tell(&*self.events, &mut engine);
+        {
+            let mut engine = lock(&self.engine);
+            self.keeper.keep(engine.keep());
+            engine.tell_listened();
+            tell(&*self.events, &mut engine);
+        }
+        self.keeper.flush();
     }
 }
 

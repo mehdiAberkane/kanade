@@ -339,6 +339,34 @@ fn the_player_moves_on_by_itself_and_tells_the_window() {
     assert_eq!(kept.queue.current(), Some(TrackId(2)));
 }
 
+/// A slider dragged, ↑ held: dozens of states a second, of a queue of
+/// 100,000 tracks played from a list. The queue is written once, the rest
+/// once a second at most, and what was last is what is kept (KAN-87).
+#[test]
+fn a_queue_is_written_once_however_often_the_volume_changes() {
+    let shelf = Shelf::default();
+    let engine = Engine::new(Fake::default(), shelf.clone(), 1);
+    // No tick in the test's time; what is kept, once a minute at most.
+    let playback = Playback::keeping(
+        engine,
+        Arc::new(Heard::default()),
+        Duration::from_secs(3_600),
+        Duration::from_secs(60),
+    );
+    let ids: Vec<TrackId> = (1..=100_000).map(TrackId).collect();
+    playback.with(|e| e.play(ids, 0));
+    for step in 1..=50u8 {
+        playback.with(|e| e.set_volume(f32::from(step) / 50.0));
+    }
+    // Kanade closes: what was last is written then.
+    drop(playback);
+    assert_eq!(shelf.queues_kept.load(Ordering::SeqCst), 1);
+    let kept = shelf.recall().unwrap();
+    assert_eq!(kept.queue.tracks().len(), 100_000);
+    assert_eq!(kept.queue.current(), Some(TrackId(1)));
+    assert_eq!(kept.moment.volume, 1.0);
+}
+
 #[test]
 fn the_window_and_windows_both_hear_the_player() {
     let (window, windows) = (Arc::new(Heard::default()), Arc::new(Heard::default()));

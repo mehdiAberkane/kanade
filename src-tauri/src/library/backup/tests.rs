@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::path::Path;
 
 use super::*;
-use crate::audio::Memory;
+use crate::audio::Moment;
 use crate::audio::equalizer::Preset;
 use crate::audio::gain::Mode;
 use crate::library::index::{Changes, TrackStatus};
@@ -174,22 +174,25 @@ fn source(dir: &Path) -> (Index, String, Vec<TrackId>) {
         .unwrap();
     index.save_player_choice(&PlayerChoice::Default).unwrap();
     index
-        .save_player_memory(&Memory {
-            leveling: Leveling {
-                mode: Mode::Album,
-                ..Leveling::default()
+        .save_player(
+            &Moment {
+                leveling: Leveling {
+                    mode: Mode::Album,
+                    ..Leveling::default()
+                },
+                crossfade: Crossfade {
+                    seconds: 6.0,
+                    albums_gapless: false,
+                },
+                equalizer: Equalizer {
+                    on: true,
+                    preset: Preset::Bass,
+                    ..Equalizer::default()
+                },
+                ..Moment::default()
             },
-            crossfade: Crossfade {
-                seconds: 6.0,
-                albums_gapless: false,
-            },
-            equalizer: Equalizer {
-                on: true,
-                preset: Preset::Bass,
-                ..Equalizer::default()
-            },
-            ..Memory::default()
-        })
+            None,
+        )
         .unwrap();
     index.save_tidy_template(naming::TEMPLATES[1]).unwrap();
     index
@@ -1157,10 +1160,13 @@ fn a_player_not_found_on_this_pc_is_not_chosen() {
         ..Leveling::default()
     };
     source
-        .save_player_memory(&Memory {
-            leveling,
-            ..Memory::default()
-        })
+        .save_player(
+            &Moment {
+                leveling,
+                ..Moment::default()
+            },
+            None,
+        )
         .unwrap();
     // Read back from its file, as an import does.
     let backup = from_bytes(to_json(&source.backup("1", NOW).unwrap()).as_bytes()).unwrap();
@@ -1168,10 +1174,13 @@ fn a_player_not_found_on_this_pc_is_not_chosen() {
 
     let mut index = Index::open_in_memory().unwrap();
     index
-        .save_player_memory(&Memory {
-            leveling,
-            ..Memory::default()
-        })
+        .save_player(
+            &Moment {
+                leveling,
+                ..Moment::default()
+            },
+            None,
+        )
         .unwrap();
     let nowhere = Context {
         too_broad: &too_broad,

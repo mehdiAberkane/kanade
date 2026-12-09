@@ -303,6 +303,8 @@ pub(crate) struct Shelf {
     /// Lengths other than three minutes, in ms; None for unknown.
     lengths: HashMap<i64, Option<u64>>,
     kept: Arc<Mutex<Option<Memory>>>,
+    /// Times a queue was written (KAN-87).
+    pub(crate) queues_kept: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Library for Shelf {
@@ -324,16 +326,30 @@ impl Library for Shelf {
             number: self.numbers.get(&id.0).and_then(|n| n.1),
         })
     }
-    fn remember(&self, memory: &Memory) {
-        *self.kept.lock().unwrap() = Some(memory.clone());
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>) {
+        let mut kept = self.kept.lock().unwrap();
+        let memory = kept.get_or_insert_with(Memory::default);
+        memory.moment = moment.clone();
+        if let Some(queue) = queue {
+            memory.queue = queue.clone();
+            self.queues_kept
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
     fn recall(&self) -> Option<Memory> {
-        self.kept.lock().unwrap().clone()
+        let memory = self.kept.lock().unwrap().clone()?;
+        Some(Memory::of(memory.queue, memory.moment))
     }
 }
 
 fn ids(list: &[i64]) -> Vec<TrackId> {
     list.iter().copied().map(TrackId).collect()
+}
+
+/// What `e` has kept in its library, as its keeper would.
+fn remember(e: &mut Engine<Fake, Shelf>) {
+    let keep = e.keep();
+    e.library().remember(&keep.moment, keep.queue.as_ref());
 }
 
 /// An engine whose tracks follow each other gapless, as before the
@@ -787,7 +803,7 @@ fn starts_again_where_it_was_left_paused() {
     e.set_repeat(Repeat::All);
     e.play(ids(&[4, 5, 6]), 1);
     out.at(42_000);
-    e.remember();
+    remember(&mut e);
 
     let (mut again, out) = engine(shelf);
     let state = again.state();
@@ -811,6 +827,37 @@ fn starts_again_where_it_was_left_paused() {
     assert_eq!(paused.position(), Duration::ZERO);
 }
 
+/// The queue (100,000 tracks played from a list) is handed to be kept only
+/// when it changed: a new queue, a track added, the order shuffled anew at
+/// the end of a round. Not for the volume, nor for the next track, whose
+/// place is kept with the rest (KAN-87).
+#[test]
+fn hands_the_queue_to_keep_only_when_it_changed() {
+    let (mut e, _) = engine(Shelf::default());
+    assert!(e.keep().queue.is_some(), "once at the start");
+    assert!(e.keep().queue.is_none());
+    e.play(ids(&[1, 2, 3]), 0);
+    assert!(e.keep().queue.is_some());
+    e.set_volume(0.5);
+    e.next();
+    let keep = e.keep();
+    assert!(keep.queue.is_none());
+    assert_eq!(keep.moment.place, Some(Place { at: Some(1) }));
+    assert_eq!(keep.moment.volume, 0.5);
+    e.enqueue(&ids(&[4]), false);
+    assert!(e.keep().queue.is_some());
+    // Shuffled and repeated: another order once a round is over.
+    e.set_repeat(Repeat::All);
+    e.set_shuffle(true);
+    assert!(e.keep().queue.is_some());
+    for _ in 0..3 {
+        e.next();
+        assert!(e.keep().queue.is_none());
+    }
+    e.next();
+    assert!(e.keep().queue.is_some(), "shuffled anew");
+}
+
 #[test]
 fn keeps_where_the_queue_was_played_from() {
     use crate::library::playlists::PlaylistId;
@@ -829,7 +876,7 @@ fn keeps_where_the_queue_was_played_from() {
     e.next();
     assert_eq!(e.state().origin.as_ref(), Some(&list));
     // Kept for the next launch.
-    e.remember();
+    remember(&mut e);
     let (again, _) = engine(shelf);
     assert_eq!(again.state().origin.as_ref(), Some(&list));
 
@@ -839,7 +886,7 @@ fn keeps_where_the_queue_was_played_from() {
     e.play_from(ids(&[5]), 0, Some(Origin::Favorites));
     e.clear();
     assert_eq!(e.state().origin, None);
-    assert_eq!(e.memory().origin, None);
+    assert_eq!(e.moment().origin, None);
 }
 
 /// Tracks 1 to 3 an album, 4 alone on another one, 5 without ReplayGain.
@@ -906,7 +953,7 @@ fn each_track_plays_at_its_gain_even_the_one_added_to_follow() {
         preamp_db: 99.0,
         fallback_db: -6.0,
     });
-    assert_eq!(e.memory().leveling.preamp_db, 12.0);
+    assert_eq!(e.moment().leveling.preamp_db, 12.0);
     assert_eq!(e.state().leveling.mode, Mode::Album);
 }
 
@@ -1129,7 +1176,7 @@ fn the_track_left_at_the_last_launch_is_a_playback_once_played() {
     e.play(ids(&[1, 2]), 0);
     play_on(&mut e, &out, 20_000);
     e.pause();
-    e.remember();
+    remember(&mut e);
     let out = Fake::default();
     let mut e = Engine::new(out.clone(), shelf, 1);
     e.resume();
