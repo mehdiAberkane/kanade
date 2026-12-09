@@ -368,6 +368,26 @@ impl Index {
         Ok(lists)
     }
 
+    /// The playlists `ids`, in that order, as `playlists_at` shows them at
+    /// `now_ms`; an unknown id is left out. Only the rules of those asked
+    /// are computed, and no automatic playlist (KAN-90).
+    pub fn playlists_of(&self, ids: &[PlaylistId], now_ms: i64) -> rusqlite::Result<Vec<Playlist>> {
+        let all = self.playlists()?.playlists;
+        let mut asked: Vec<Playlist> = ids
+            .iter()
+            .filter_map(|id| all.iter().find(|p| p.id == *id).cloned())
+            .collect();
+        if asked.iter().any(|p| p.rule.is_some()) {
+            let tracks = rules::rule_tracks(&self.conn)?;
+            for list in &mut asked {
+                if let Some(rule) = &list.rule {
+                    list.tracks = rules::select(rule, &tracks, now_ms);
+                }
+            }
+        }
+        Ok(asked)
+    }
+
     /// Makes `edit`, all or nothing, at `now_ms`.
     pub fn edit_playlists(
         &mut self,

@@ -1180,6 +1180,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - un fichier déjà là est sauté s'il est le même (même taille et même date à 2 s
       près, sinon mêmes octets) ;
     - sinon il est signalé, comme deux morceaux vers un même nom.
+  - L'index n'est tenu que pour lire ce que l'envoi demande (KAN-90, `wanted`) : ses
+    morceaux par identifiant (`tracks_by_id`, 500 par requête), ses listes seulement
+    (`playlists_of`), les albums de plusieurs disques (`tracks_past_disc_one`). Le
+    disque se lit et s'écrit index relâché (`plan` ne reçoit pas l'index) : comparer ou
+    copier prend des minutes, et toutes les commandes, le lecteur compris, attendaient.
+    Les tests le vérifient avant chaque accès au disque (`BEFORE_DISK`).
   - Chaque copie s'écrit à côté de son nom (`.kanade-send`), est relue et comparée
     (FNV-1a), puis prend son nom, tenu entre-temps par un fichier vide de Kanade.
   - Arrêt, reprise (ce qui est là est sauté), clé débranchée, disque plein ou protégé :

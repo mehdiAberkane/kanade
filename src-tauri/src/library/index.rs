@@ -26,6 +26,9 @@ const FILE_COLUMNS: &str = "path, size, modified_ms, format, title, artist, albu
 /// How many `FILE_COLUMNS` there are.
 const FILE_COLUMN_COUNT: usize = 22;
 
+/// How many tracks `tracks_by_id` reads in one query.
+const IDS_AT_ONCE: usize = 500;
+
 /// A track's identity in the index: the same after its file is renamed or
 /// moved, and never given to another track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -361,6 +364,38 @@ impl Index {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
              FROM tracks ORDER BY path"
+        ))?;
+        stmt.query_map([], indexed_from_row)?.collect()
+    }
+
+    /// The tracks `ids` the index has, in no given order, read
+    /// `IDS_AT_ONCE` at a time: a sending reads its own, not the whole table
+    /// (KAN-90).
+    pub fn tracks_by_id(&self, ids: &[TrackId]) -> rusqlite::Result<Vec<IndexedTrack>> {
+        let mut found = Vec::with_capacity(ids.len());
+        for some in ids.chunks(IDS_AT_ONCE) {
+            let mut stmt = self.conn.prepare_cached(&format!(
+                "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
+                 FROM tracks WHERE id IN ({})",
+                vec!["?"; some.len()].join(",")
+            ))?;
+            let rows = stmt.query_map(
+                rusqlite::params_from_iter(some.iter().map(|id| id.0)),
+                indexed_from_row,
+            )?;
+            for row in rows {
+                found.push(row?);
+            }
+        }
+        Ok(found)
+    }
+
+    /// The tracks of a disc past the first: their albums have several
+    /// discs, whose numbers say the disc (`2-03`).
+    pub fn tracks_past_disc_one(&self) -> rusqlite::Result<Vec<IndexedTrack>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
+             FROM tracks WHERE disc_number > 1"
         ))?;
         stmt.query_map([], indexed_from_row)?.collect()
     }
