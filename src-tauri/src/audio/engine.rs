@@ -10,7 +10,8 @@
 //! of being cut. A sleep timer stops the player, its volume lowered over
 //! the last minute.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -49,11 +50,22 @@ pub enum AudioError {
     Unreadable { message: String },
 }
 
+/// A track's sound being opened on a thread of its own (KAN-87).
+pub type Opening<S> = Receiver<Result<S, AudioError>>;
+
 /// Where the sound goes: Windows' default output, or a fake.
 pub trait Output: Send {
-    type Sink: Sink;
+    type Sink: Sink<Sound = Self::Sound>;
+    /// A track's file, opened and decoded ahead, ready to be queued.
+    type Sound: Send + 'static;
     /// A new sink on the output.
     fn sink(&mut self) -> Result<Self::Sink, AudioError>;
+    /// Opens the file at `path` and starts decoding it. It reads the disk,
+    /// which may take long: a disk asleep, a NAS.
+    fn open(&self, path: &Path) -> Result<Self::Sound, AudioError>;
+    /// As `open`, on a thread of its own: the next track is opened while
+    /// the engine, and every command, goes on (KAN-87).
+    fn open_apart(&self, path: PathBuf) -> Opening<Self::Sound>;
     /// What became of the output the sinks play on since the last call
     /// (KAN-55); once it changed, the next sink opens Windows' output anew.
     fn changed(&mut self) -> Change;
@@ -77,9 +89,11 @@ pub enum Change {
 /// A queue of decoded tracks that plays on the output; dropped, it stops at
 /// once (emptying it in place would wait for the output).
 pub trait Sink: Send {
-    /// Decodes `path` and queues it after the tracks already queued, its
-    /// samples multiplied by `level` (its ReplayGain, KAN-63) as it plays.
-    fn append(&mut self, path: &std::path::Path, level: &Level) -> Result<(), AudioError>;
+    /// What `Output::open` gives.
+    type Sound;
+    /// Queues `sound` after the tracks already queued, its samples
+    /// multiplied by `level` (its ReplayGain, KAN-63) as it plays.
+    fn queue(&mut self, sound: Self::Sound, level: &Level);
     /// Plays: a track from its start at once, a sound that had stopped
     /// faded in (KAN-76).
     fn play(&self);
@@ -268,6 +282,48 @@ struct Upcoming<S> {
     length: Duration,
 }
 
+/// The next track's file, opened on a thread of its own while the current
+/// one plays (KAN-87): the engine looks at each tick whether it is ready.
+struct Preparing<S> {
+    track: Playable,
+    sound: Prepared<S>,
+}
+
+enum Prepared<S> {
+    Opening(Opening<S>),
+    Ready(S),
+    Failed(AudioError),
+}
+
+impl<S> Prepared<S> {
+    /// Ready, or failed, once the thread opening it answered.
+    fn look(&mut self) {
+        if let Self::Opening(opening) = self {
+            *self = match opening.try_recv() {
+                Ok(Ok(sound)) => Self::Ready(sound),
+                Ok(Err(error)) => Self::Failed(error),
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => Self::Failed(not_opened()),
+            };
+        }
+    }
+
+    /// The sound, waited for if it is still opening: the track plays now.
+    fn wait(self) -> Result<S, AudioError> {
+        match self {
+            Self::Opening(opening) => opening.recv().unwrap_or_else(|_| Err(not_opened())),
+            Self::Ready(sound) => Ok(sound),
+            Self::Failed(error) => Err(error),
+        }
+    }
+}
+
+fn not_opened() -> AudioError {
+    AudioError::Unreadable {
+        message: "the file was not opened".to_owned(),
+    }
+}
+
 /// A sink fading out for good (KAN-92): dropped once its track ended, or
 /// after `ticks`.
 struct Leaving<S> {
@@ -321,6 +377,8 @@ pub struct Engine<O: Output, L: Library> {
     equalizer: Equalizer,
     /// The next track, ready to blend in.
     upcoming: Option<Upcoming<O::Sink>>,
+    /// The next track's file, opened apart before it is queued (KAN-87).
+    preparing: Option<Preparing<O::Sound>>,
     /// Sinks fading out for good.
     leaving: Vec<Leaving<O::Sink>>,
     sleep: Option<Sleeping>,
@@ -370,6 +428,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             crossfade: moment.crossfade.checked(),
             equalizer,
             upcoming: None,
+            preparing: None,
             leaving: Vec::new(),
             sleep: None,
             sleep_level: 1.0,
@@ -1037,11 +1096,16 @@ impl<O: Output, L: Library> Engine<O, L> {
         }
         self.apply_volume();
         let loaded = self.leveled(&track, false);
-        let sink = self.sink.as_mut().ok_or(None)?;
-        if sink.append(&track.path, &loaded.level).is_err() {
+        // Opened already, or opening, as the next track: not opened twice.
+        let sound = match self.preparing.take() {
+            Some(preparing) if preparing.track.id == id => preparing.sound.wait(),
+            _ => self.output.open(&track.path),
+        };
+        let Ok(sound) = sound else {
             self.skipped(&track, SkipReason::Unreadable);
             return Err(None);
-        }
+        };
+        self.sink.as_mut().ok_or(None)?.queue(sound, &loaded.level);
         self.loaded = vec![loaded];
         Ok(())
     }
@@ -1086,7 +1150,10 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     /// Near the end of the current track, the next one: added to the sink
     /// to follow it gapless, or ready in a sink of its own to blend in
-    /// (KAN-92).
+    /// (KAN-92). Its file is opened on a thread of its own, and queued at a
+    /// later tick once it is (KAN-87): a disk asleep holds no command. One
+    /// that fails is left to the end of the current track, where it is
+    /// skipped.
     fn preload(&mut self) {
         if !self.playing || self.loaded.len() != 1 || self.upcoming.is_some() || self.stop_after {
             return;
@@ -1103,13 +1170,36 @@ impl<O: Output, L: Library> Engine<O, L> {
         if self.sleep_stops_here() {
             return;
         }
-        let Some(track) = self.library.playable(next).filter(|t| t.skip.is_none()) else {
+        if self.preparing.as_ref().is_none_or(|p| p.track.id != next) {
+            self.preparing = self
+                .library
+                .playable(next)
+                .filter(|track| track.skip.is_none())
+                .map(|track| Preparing {
+                    sound: Prepared::Opening(self.output.open_apart(track.path.clone())),
+                    track,
+                });
+        }
+        let Some(preparing) = &mut self.preparing else {
             return;
         };
+        preparing.sound.look();
         let blend = self
             .current
             .as_ref()
-            .and_then(|current| self.crossfade.between(current, &track));
+            .and_then(|current| self.crossfade.between(current, &preparing.track));
+        if blend.is_none() && left > PRELOAD {
+            return;
+        }
+        let Some(Preparing {
+            track,
+            sound: Prepared::Ready(sound),
+        }) = self
+            .preparing
+            .take_if(|p| matches!(p.sound, Prepared::Ready(_)))
+        else {
+            return;
+        };
         let loaded = self.leveled(&track, true);
         match blend {
             Some(length) => {
@@ -1118,22 +1208,19 @@ impl<O: Output, L: Library> Engine<O, L> {
                     return;
                 };
                 sink.set_volume(self.volume_heard());
-                if sink.append(&track.path, &loaded.level).is_ok() {
-                    self.upcoming = Some(Upcoming {
-                        sink,
-                        loaded,
-                        length,
-                    });
-                }
+                sink.queue(sound, &loaded.level);
+                self.upcoming = Some(Upcoming {
+                    sink,
+                    loaded,
+                    length,
+                });
             }
-            None if left <= PRELOAD => {
-                if let Some(sink) = &mut self.sink
-                    && sink.append(&track.path, &loaded.level).is_ok()
-                {
+            None => {
+                if let Some(sink) = &mut self.sink {
+                    sink.queue(sound, &loaded.level);
                     self.loaded.push(loaded);
                 }
             }
-            None => {}
         }
     }
 
@@ -1141,6 +1228,13 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// longer comes next is dropped (the current one reloaded where it is).
     fn follow_queue(&mut self) {
         let upcoming = self.queue.upcoming(self.repeat);
+        if self
+            .preparing
+            .as_ref()
+            .is_some_and(|p| Some(p.track.id) != upcoming)
+        {
+            self.preparing = None;
+        }
         if self.loaded.len() > 1 && self.loaded.get(1).map(|loaded| loaded.id) != upcoming {
             self.drop_preloaded();
         }
@@ -1217,6 +1311,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.sink = None;
         self.loaded.clear();
         self.upcoming = None;
+        self.preparing = None;
         self.leaving.clear();
     }
 

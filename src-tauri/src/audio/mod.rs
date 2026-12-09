@@ -35,7 +35,7 @@ pub mod sleep;
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -53,7 +53,8 @@ use keeper::Keeper;
 use scope::{Scope, Tap};
 
 pub use engine::{
-    AudioError, Change, Engine, Library, Memory, Moment, Output, Playable, PlayerState, Sink, Skip,
+    AudioError, Change, Engine, Library, Memory, Moment, Opening, Output, Playable, PlayerState,
+    Sink, Skip,
 };
 pub use gain::{Level, Leveling};
 pub use listening::Heard;
@@ -181,6 +182,22 @@ fn still_there(id: &cpal::DeviceId) -> bool {
 
 impl Output for Speakers {
     type Sink = Speaker;
+    type Sound = Ahead;
+
+    fn open(&self, path: &Path) -> Result<Ahead, AudioError> {
+        open_sound(path)
+    }
+
+    fn open_apart(&self, path: PathBuf) -> Opening<Ahead> {
+        let (sent, opening) = std::sync::mpsc::channel();
+        // A thread that does not start drops its sender: not opened.
+        let _ = std::thread::Builder::new()
+            .name("kanade-open".into())
+            .spawn(move || {
+                let _ = sent.send(open_sound(&path));
+            });
+        opening
+    }
 
     fn sink(&mut self) -> Result<Speaker, AudioError> {
         if self.silent {
@@ -313,6 +330,13 @@ impl Speaker {
         )
     }
 
+    /// Opens `path` and queues it, as the engine does with a track it plays.
+    #[cfg(test)]
+    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
+        self.queue(open_sound(path)?, level);
+        Ok(())
+    }
+
     /// A queue not connected to any output: the tests pull its sound.
     #[cfg(test)]
     fn detached() -> (Self, Held) {
@@ -337,23 +361,29 @@ fn unreadable(error: impl std::fmt::Display) -> AudioError {
     }
 }
 
+/// Opens the file at `path`, and decodes it ahead on a thread of its own,
+/// its first sound waited for a moment (`Ahead::new`).
+fn open_sound(path: &Path) -> Result<Ahead, AudioError> {
+    let file = fs::File::open(crate::library::paths::for_io(path)).map_err(unreadable)?;
+    // A hostile file must not take Kanade down: a panic is a file not read.
+    let decoder = catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
+        .map_err(|_| unreadable("the decoder panicked"))?
+        .map_err(unreadable)?;
+    Ahead::new(decoder).map_err(unreadable)
+}
+
 impl Sink for Speaker {
-    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
-        let file = fs::File::open(crate::library::paths::for_io(path)).map_err(unreadable)?;
-        // A hostile file must not take Kanade down: a panic is a file not read.
-        let decoder = catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
-            .map_err(|_| unreadable("the decoder panicked"))?
-            .map_err(unreadable)?;
-        let ahead = Ahead::new(decoder).map_err(unreadable)?;
+    type Sound = Ahead;
+
+    fn queue(&mut self, sound: Ahead, level: &Level) {
         // The track's own gain, before the volume of the whole player.
         let level = level.clone();
-        let leveled = ahead
+        let leveled = sound
             .amplify(level.get())
             .periodic_access(LEVEL_EVERY, move |source| {
                 source.set_factor(level.get());
             });
         self.player.append(leveled);
-        Ok(())
     }
 
     /// The sound plays, faded in when it had stopped (KAN-76).

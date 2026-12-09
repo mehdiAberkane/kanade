@@ -33,6 +33,12 @@ impl Queued {
     }
 }
 
+/// A file opened apart while the disk sleeps: where to answer, and what.
+type Held = (
+    std::sync::mpsc::Sender<Result<PathBuf, AudioError>>,
+    Result<PathBuf, AudioError>,
+);
+
 /// What the fake output holds. Its sinks alive, oldest first: the current
 /// one is the first not fading out for good (one opened after it is the
 /// next track, ready to blend in).
@@ -53,6 +59,12 @@ struct Sound {
     change: Option<Change>,
     /// The equalizer last set.
     equalizer: Option<Equalizer>,
+    /// A disk asleep: the files opened apart wait until `wake` (KAN-87).
+    asleep: bool,
+    /// The files opened apart while the disk was asleep, not answered yet.
+    held: Vec<Held>,
+    /// Files opened, apart or not.
+    opened: Vec<PathBuf>,
 }
 
 impl Sound {
@@ -90,6 +102,25 @@ impl Drop for FakeSink {
 impl Fake {
     fn sound(&self) -> std::sync::MutexGuard<'_, Sound> {
         self.0.lock().unwrap()
+    }
+
+    /// The disk falls asleep: a file opened apart waits until `wake`.
+    fn sleep(&self) {
+        self.sound().asleep = true;
+    }
+
+    /// The disk wakes up: the files opened apart are answered.
+    fn wake(&self) {
+        let mut sound = self.sound();
+        sound.asleep = false;
+        for (sent, opened) in sound.held.drain(..) {
+            let _ = sent.send(opened);
+        }
+    }
+
+    /// The names of the files opened, in order.
+    fn opened(&self) -> Vec<String> {
+        names(&self.sound().opened)
     }
 
     /// The track playing ends.
@@ -209,6 +240,28 @@ fn names(paths: &[PathBuf]) -> Vec<String> {
 
 impl Output for Fake {
     type Sink = FakeSink;
+    type Sound = PathBuf;
+    fn open(&self, path: &Path) -> Result<PathBuf, AudioError> {
+        let mut sound = self.sound();
+        sound.opened.push(path.to_path_buf());
+        if sound.broken.iter().any(|b| b == path) {
+            return Err(AudioError::Unreadable {
+                message: "bad data".into(),
+            });
+        }
+        Ok(path.to_path_buf())
+    }
+    fn open_apart(&self, path: PathBuf) -> Opening<PathBuf> {
+        let (sent, opening) = std::sync::mpsc::channel();
+        let opened = self.open(&path);
+        let mut sound = self.sound();
+        if sound.asleep {
+            sound.held.push((sent, opened));
+        } else {
+            let _ = sent.send(opened);
+        }
+        opening
+    }
     fn sink(&mut self) -> Result<FakeSink, AudioError> {
         let mut sound = self.sound();
         if sound.no_output {
@@ -244,17 +297,12 @@ impl FakeSink {
 }
 
 impl Sink for FakeSink {
-    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
-        let mut sound = self.0.sound();
-        if sound.broken.iter().any(|b| b == path) {
-            return Err(AudioError::Unreadable {
-                message: "bad data".into(),
-            });
-        }
-        let queued = sound.of(self.1);
-        queued.queued.push(path.to_path_buf());
+    type Sound = PathBuf;
+    fn queue(&mut self, sound: PathBuf, level: &Level) {
+        let mut fake = self.0.sound();
+        let queued = fake.of(self.1);
+        queued.queued.push(sound);
         queued.levels.push(level.clone());
-        Ok(())
     }
     fn play(&self) {
         self.as_current(|sound| {
@@ -410,6 +458,73 @@ fn plays_a_track_then_the_next_without_a_gap() {
     e.toggle();
     assert!(e.playing());
     assert_eq!(out.queued(), ["3.flac"]);
+}
+
+/// The next track's file is opened on a thread of its own (KAN-87): a disk
+/// asleep holds neither the tick nor a command. The track is queued once
+/// its file is open, and not opened again when it plays.
+#[test]
+fn the_next_track_is_opened_apart_and_waits_for_no_one() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2, 3]), 0);
+    out.sleep();
+    out.at(176_000);
+    assert!(!e.tick());
+    assert_eq!(out.queued(), ["1.flac"], "not queued while the disk sleeps");
+    // Meanwhile the commands answer, and the file is not asked twice.
+    e.set_volume(0.5);
+    assert_eq!(out.volume(), 0.5);
+    out.at(177_000);
+    e.tick();
+    assert_eq!(out.opened(), ["1.flac", "2.flac"]);
+    out.wake();
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac", "2.flac"]);
+    out.finish();
+    assert!(e.tick());
+    assert_eq!(current(&e), Some(2));
+    assert_eq!(out.opened(), ["1.flac", "2.flac"]);
+
+    // The track ends before its next one's file is open: that one is
+    // waited for then, still not opened twice.
+    out.sleep();
+    out.at(176_000);
+    e.tick();
+    out.finish();
+    let waking = out.clone();
+    let woken = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        waking.wake();
+    });
+    assert!(e.tick());
+    woken.join().unwrap();
+    assert_eq!(current(&e), Some(3));
+    assert_eq!(out.queued(), ["3.flac"]);
+    assert_eq!(out.opened(), ["1.flac", "2.flac", "3.flac"]);
+}
+
+/// A next track whose file does not open is skipped when its turn comes,
+/// as a track that does not decode.
+#[test]
+fn a_next_track_that_does_not_open_is_skipped_at_its_turn() {
+    let (mut e, out) = engine(Shelf::default());
+    out.sound().broken.push(PathBuf::from("2.flac"));
+    e.play(ids(&[1, 2, 3]), 0);
+    out.at(176_000);
+    e.tick();
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert_eq!(out.opened(), ["1.flac", "2.flac"], "tried once");
+    out.finish();
+    assert!(e.tick());
+    assert_eq!(current(&e), Some(3));
+    assert!(matches!(
+        e.state().notice,
+        Some(Notice::Skipped {
+            reason: SkipReason::Unreadable,
+            ..
+        })
+    ));
 }
 
 #[test]
