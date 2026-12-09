@@ -940,13 +940,16 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// playback counted once heard long enough.
     fn listen(&mut self) {
         if !self.playing {
+            if let Some(listening) = &mut self.listening {
+                listening.rest();
+            }
             return;
         }
         let position = self.position();
         let Some(listening) = &mut self.listening else {
             return;
         };
-        let (played, counted) = listening.hear(position);
+        let (played, counted) = listening.hear(position, Instant::now());
         let id = listening.id;
         self.note(played, counted.then_some(id));
     }
@@ -968,7 +971,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         if let Some(mut listening) = self.listening.take() {
             let ended = self.loaded.len() > self.sink.as_ref().map_or(0, Sink::len);
             if ended && self.loaded.first().is_some_and(|l| l.id == listening.id) {
-                let (played, counted) = listening.end();
+                let (played, counted) = listening.end(Instant::now());
                 self.note(played, counted.then_some(listening.id));
             }
         }
