@@ -819,10 +819,7 @@ mod tests {
         let moves = plan("SELECT seq FROM tidy_moves WHERE track_id = 1");
         assert!(moves.contains("INDEX tidy_moves_track"), "{moves}");
         let playlists = plan("SELECT id FROM playlists WHERE folder_id = 1");
-        assert!(
-            playlists.contains("INDEX playlists_folder"),
-            "{playlists}"
-        );
+        assert!(playlists.contains("INDEX playlists_folder"), "{playlists}");
         // A track removed leaves its move without it, as before.
         conn.execute("PRAGMA foreign_keys = ON", []).unwrap();
         conn.execute("DELETE FROM tracks WHERE id = 1", []).unwrap();
