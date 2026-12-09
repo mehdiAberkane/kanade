@@ -104,11 +104,28 @@ export function probableGroups(tracks: Track[], taken: Set<number>): Track[][] {
 const ORDER: Record<DuplicateKind, number> = { identical: 0, sound: 1, probable: 2 };
 
 /**
+ * The groups last made from each list, and from what the Rust side found:
+ * the Santé and Doublons pages share them (KAN-86). Measured on 50,000
+ * tracks: 155 ms, 840 ms on 200,000.
+ */
+const made = new WeakMap<Track[], { from: string; groups: DuplicateGroup[] }>();
+
+/**
  * Every group of duplicates: the Rust side's, with the tracks the list has
  * (a group left with one track goes), then the probable ones among the
- * other tracks. The surest first.
+ * other tracks. The surest first. Made once per list and answer of the
+ * Rust side, which must not change but for the marks, which no group reads.
  */
 export function duplicateGroups(found: Found, tracks: Track[]): DuplicateGroup[] {
+  const from = found.groups.map((g) => `${g.kind}:${g.ids.join(",")}`).join("|");
+  const kept = made.get(tracks);
+  if (kept?.from === from) return kept.groups;
+  const groups = makeGroups(found, tracks);
+  made.set(tracks, { from, groups });
+  return groups;
+}
+
+function makeGroups(found: Found, tracks: Track[]): DuplicateGroup[] {
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const groups: DuplicateGroup[] = [];
   const taken = new Set<number>();

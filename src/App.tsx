@@ -20,6 +20,7 @@ import { PlayingMark } from "./components/PlayingMark";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { StatsPage } from "./components/StatsPage";
+import { TracksProvider } from "./components/TracksProvider";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
 import {
@@ -71,7 +72,9 @@ function storedNowColumn(): boolean {
 function App() {
   return (
     <AppearanceProvider>
-      <Frame />
+      <TracksProvider>
+        <Frame />
+      </TracksProvider>
     </AppearanceProvider>
   );
 }

@@ -476,7 +476,8 @@ export function TrackTable({
     window.addEventListener("pointerup", stop);
   }
 
-  const list = totals(tracks);
+  // Not again at each scroll (KAN-86).
+  const list = useMemo(() => totals(tracks), [tracks]);
   const rows = tracks.slice(first, last);
 
   return (

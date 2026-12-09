@@ -1,9 +1,17 @@
-// The tracks as the Rust side lists them (tracks_list), read again when the
-// libraries change and, while a scan runs, every few seconds at most; the
-// favourites and ratings changed on them at once (KAN-32), and the listens
-// as the built-in player tells them (KAN-48), and the marks set from the
-// mini player (KAN-78); and the list's columns, kept on the Rust side.
-import { useCallback, useEffect, useRef, useState } from "react";
+// The tracks as the Rust side lists them (tracks_list), held once for the
+// window (KAN-86): every page reads the same list, kept up to date by the
+// events, and the favourites, ratings and listens change on it in place;
+// and the list's columns, kept on the Rust side.
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DependencyList,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { completeAlbumView, defaultAlbumView, type AlbumView } from "./albums";
@@ -33,95 +41,167 @@ const REFRESH_WHILE_SCANNING_MS = 3000;
 /** A change of columns is saved once the user stops for this long. */
 const SAVE_VIEW_AFTER_MS = 400;
 
-export function useTracks() {
+/** The window's tracks, as App holds them for every page (KAN-86). */
+export interface TrackStore {
   /** null until the first answer. */
+  tracks: Track[] | null;
+  /**
+   * Counts the changes of favourites, ratings and listens, made on the
+   * tracks themselves: `tracks` keeps its identity (see useMarksMemo).
+   */
+  marks: number;
+  error: string | null;
+  mark: Marker;
+  /** Why the last favourite or rating was not kept, if it was not. */
+  markError: string | null;
+  refresh: () => Promise<void>;
+  /** A page shows the tracks until the returned function is called. */
+  show: () => () => void;
+}
+
+export const TracksContext = createContext<TrackStore | null>(null);
+
+/** Each list's tracks by id, made once per list. */
+const indexes = new WeakMap<Track[], Map<number, Track>>();
+
+export function trackIndex(tracks: Track[]): Map<number, Track> {
+  let index = indexes.get(tracks);
+  if (!index) {
+    index = new Map(tracks.map((t) => [t.id, t]));
+    indexes.set(tracks, index);
+  }
+  return index;
+}
+
+/**
+ * Sets a favourite or a rating (null: as it is) on these tracks, in place;
+ * whether any changed.
+ */
+export function markTracks(
+  index: Map<number, Track>,
+  ids: number[],
+  favorite: boolean | null,
+  rating: number | null,
+): boolean {
+  let changed = false;
+  for (const id of ids) {
+    const t = index.get(id);
+    if (!t) continue;
+    if (favorite !== null && t.favorite !== favorite) {
+      t.favorite = favorite;
+      changed = true;
+    }
+    if (rating !== null && t.rating !== rating) {
+      t.rating = rating;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** Sets a track's listens as the player counted them, in place; whether they changed. */
+export function countListens(index: Map<number, Track>, counts: ListenCounts): boolean {
+  const t = index.get(counts.id);
+  if (!t) return false;
+  if (t.plays === counts.plays && t.playedMs === counts.playedMs && t.skips === counts.skips) {
+    return false;
+  }
+  t.plays = counts.plays;
+  t.playedMs = counts.playedMs;
+  t.skips = counts.skips;
+  return true;
+}
+
+/**
+ * The store App holds (TracksProvider): the tracks as the Rust side lists
+ * them (tracks_list), read when a page first shows them. When the libraries
+ * change they are read again at once while a page shows them, else when
+ * the next one does; while a scan runs, every few seconds at most. The
+ * favourites and ratings change on the tracks at once (KAN-32), and so do
+ * the listens as the built-in player tells them (KAN-48) and the marks set
+ * from the mini player (KAN-78): in place, `marks` says it.
+ */
+export function useTrackStore(): TrackStore {
   const [tracks, setTracks] = useState<Track[] | null>(null);
+  const [marks, setMarks] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [markError, setMarkError] = useState<string | null>(null);
+  /** The tracks held, for what is heard between two renders. */
+  const held = useRef<Track[] | null>(null);
+  /** How many pages show the tracks now. */
+  const shown = useRef(0);
+  /** To read again when a page shows them: never read, or changed since. */
+  const stale = useRef(true);
+  /** The last read asked: the answer to an older one is left. */
+  const asked = useRef(0);
   const pending = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
+    stale.current = false;
+    asked.current += 1;
+    const ask = asked.current;
     try {
       const rows = await invoke<TrackRow[]>("tracks_list");
-      setTracks(rows.map(fromRow));
+      if (ask !== asked.current) return;
+      const next = rows.map(fromRow);
+      held.current = next;
+      setTracks(next);
       setError(null);
     } catch (e) {
+      if (ask !== asked.current) return;
+      stale.current = true;
       setError(errorText(e));
     }
+  }, []);
+
+  /** The libraries changed: read again now if a page shows them, else later. */
+  const changed = useCallback(() => {
+    if (shown.current > 0) void refresh();
+    else stale.current = true;
+  }, [refresh]);
+
+  /** Changes the tracks held in place; what reads their marks works again. */
+  const touch = useCallback((change: (index: Map<number, Track>) => boolean) => {
+    const list = held.current;
+    if (list && change(trackIndex(list))) setMarks((n) => n + 1);
   }, []);
 
   useTauriEvents(
     useCallback(
       () => [
-        listen(LIBRARY_EVENTS.changed, () => void refresh()),
+        listen(LIBRARY_EVENTS.changed, changed),
         // A scan writes as it goes: the list fills without waiting for its end.
         listen(LIBRARY_EVENTS.progress, () => {
           if (pending.current !== null) return;
           pending.current = window.setTimeout(() => {
             pending.current = null;
-            void refresh();
+            changed();
           }, REFRESH_WHILE_SCANNING_MS);
         }),
-        // A track played or passed: only its row changes.
+        // A track played or passed: only its counts change.
         listen<ListenCounts>(PLAYER_EVENTS.heard, ({ payload }) => {
-          setTracks(
-            (current) =>
-              current &&
-              current.map((t) =>
-                t.id === payload.id
-                  ? { ...t, plays: payload.plays, playedMs: payload.playedMs, skips: payload.skips }
-                  : t,
-              ),
-          );
+          touch((index) => countListens(index, payload));
         }),
-        // Marked by either window (KAN-78): the same once more for this one.
+        // Marked by either window (KAN-78): already done for a mark of this one.
         listen<Marked>(TRACKS_MARKED, ({ payload }) => {
-          const chosen = new Set(payload.ids);
-          setTracks(
-            (current) =>
-              current &&
-              current.map((t) =>
-                chosen.has(t.id)
-                  ? {
-                      ...t,
-                      favorite: payload.favorite ?? t.favorite,
-                      rating: payload.rating ?? t.rating,
-                    }
-                  : t,
-              ),
-          );
+          touch((index) => markTracks(index, payload.ids, payload.favorite, payload.rating));
         }),
       ],
-      [refresh],
+      [changed, touch],
     ),
   );
 
-  useEffect(() => {
-    void refresh();
-    return () => {
+  useEffect(
+    () => () => {
       if (pending.current !== null) window.clearTimeout(pending.current);
-    };
-  }, [refresh]);
-
-  /** Why the last favourite or rating was not kept, if it was not. */
-  const [markError, setMarkError] = useState<string | null>(null);
+    },
+    [],
+  );
 
   // Shown at once; the list read again if the Rust side refuses.
   const mark = useCallback<Marker>(
     (ids, change) => {
-      const chosen = new Set(ids);
-      setTracks(
-        (current) =>
-          current &&
-          current.map((t) =>
-            chosen.has(t.id)
-              ? {
-                  ...t,
-                  favorite: change.favorite ?? t.favorite,
-                  rating: change.rating ?? t.rating,
-                }
-              : t,
-          ),
-      );
+      touch((index) => markTracks(index, ids, change.favorite ?? null, change.rating ?? null));
       invoke("tracks_mark", markArgs(ids, change)).then(
         () => {
           setMarkError(null);
@@ -133,10 +213,42 @@ export function useTracks() {
         },
       );
     },
-    [refresh],
+    [refresh, touch],
   );
 
-  return { tracks, error, mark, markError, refresh };
+  const show = useCallback(() => {
+    shown.current += 1;
+    if (stale.current) void refresh();
+    return () => {
+      shown.current -= 1;
+    };
+  }, [refresh]);
+
+  return useMemo(
+    () => ({ tracks, marks, error, mark, markError, refresh, show }),
+    [tracks, marks, error, mark, markError, refresh, show],
+  );
+}
+
+/** The window's tracks (TracksContext), read while the calling page shows them. */
+export function useTracks(): TrackStore {
+  const store = useContext(TracksContext);
+  if (store === null) throw new Error("useTracks needs a TracksProvider above it");
+  const { show } = store;
+  useEffect(show, [show]);
+  return store;
+}
+
+/**
+ * useMemo for what reads the tracks' favourites, ratings or listens
+ * (`reads`): worked out again when they change in place (`marks`), which
+ * leaves `tracks` as it was. The rest keeps its value: a heart does not
+ * sort the list by title again, nor group the albums.
+ */
+export function useMarksMemo<T>(work: () => T, deps: DependencyList, reads = true): T {
+  const marks = useContext(TracksContext)?.marks ?? 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the caller's deps, checked where it calls (additionalHooks, eslint.config.js), then the marks when `work` reads them
+  return useMemo(work, [...deps, reads ? marks : -1]);
 }
 
 /**

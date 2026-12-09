@@ -6,14 +6,15 @@ import {
   filterCount,
   matcher,
   NO_FILTERS,
+  readsMarks,
   searchWords,
   warmSearch,
   type Filters,
 } from "../lib/search";
-import { sortTracks } from "../lib/tracks";
+import { sortReadsMarks, sortTracks } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useAddLibrary, useLibraries, useLibraryContext, useWatchNews } from "../lib/useLibraries";
-import { useListSettings, useTracks, useTrackView } from "../lib/useTracks";
+import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/useTracks";
 import { AlbumsView } from "./AlbumsView";
 import { ArtistsView } from "./ArtistsView";
 import { PlayAll } from "./PlayAll";
@@ -70,14 +71,17 @@ export function TracksPage() {
   const now = useMemo(() => Date.now(), [tracks]);
   const searching = searchWords(query).length > 0 || filterCount(filters) > 0;
   // What the search and the filters leave: the three tabs show it.
-  const found = useMemo(
+  // A heart filters again only with a filter that reads it (KAN-86).
+  const found = useMarksMemo(
     () => (searching ? inLibrary.filter(matcher(query, filters, now)) : inLibrary),
     [searching, inLibrary, query, filters, now],
+    searching && readsMarks(filters),
   );
   // The albums and artists group them in their own order; the list sorts them.
-  const shown = useMemo(
+  const shown = useMarksMemo(
     () => sortTracks(found, view.sort, { ignoreArticles, context }),
     [found, view.sort, ignoreArticles, context],
+    sortReadsMarks(view.sort),
   );
   const counts = useMemo(() => {
     const byLibrary = new Map<number, number>();

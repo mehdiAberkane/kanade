@@ -304,6 +304,24 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le tri passe par `Intl.Collator` (accents, casse, nombres) sur des rangs calculés une
   fois par valeur distincte ; ajouter un champ = l'ajouter à `TrackRow` des deux côtés,
   dans le même ordre.
+  - Une seule liste pour la fenêtre (KAN-86, `useTrackStore` de `useTracks.ts`,
+    `TracksProvider` dans `App`), que chaque page lit par `useTracks()` :
+    - lue quand une page la montre pour la première fois ; changer de page ne la relit
+      pas. À `libraries-changed`, relue tout de suite si une page la montre, sinon
+      quand la suivante la montre ;
+    - favoris, notes et écoutes changent sur les morceaux eux-mêmes (`markTracks`,
+      `countListens`), et `marks` compte ces changements : le tableau garde son
+      identité, donc albums, Santé, doublons et statistiques ne sont pas refaits pour un
+      cœur ;
+    - un calcul qui lit ces champs passe par `useMarksMemo` (avec `readsMarks` pour les
+      filtres, `sortReadsMarks` pour le tri, `markCounts` pour les statistiques). Sans
+      lui, il ne suit pas un cœur. Le lint vérifie ses dépendances (`additionalHooks`) ;
+    - `groupAlbums`, `groupArtists` et `duplicateGroups` gardent leur résultat par liste :
+      une liste ne change jamais en place, sauf ces champs ;
+    - mesuré sur 50 000 morceaux, un cœur avant : 316 ms de statistiques, 360 ms de
+      contrôles de Santé (avec `health_details` redemandé), 155 ms de doublons ; après :
+      1 ms. Sur 200 000 : 1,1 s, 1,4 s et 840 ms, contre 5 ms ;
+    - la page d'un album montre ses morceaux 500 par 500.
   - « Lire » de la page Musique (KAN-77, `PlayAll` à gauche des onglets) : ce que la
     page montre (bibliothèque, recherche, filtres), dans l'ordre de la liste, sans les
     morceaux introuvables, illisibles ou d'une bibliothèque hors ligne : trois de suite

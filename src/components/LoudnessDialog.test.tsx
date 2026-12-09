@@ -7,6 +7,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { LIBRARY_EVENTS } from "../lib/libraries";
 import { LOUDNESS_EVENTS, type LoudnessReport } from "../lib/loudness";
 
 let libraries: MockLibraries | undefined;
@@ -200,7 +201,9 @@ describe("Analyser le volume", () => {
     await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click((await app.within(albums).findAllByRole("option"))[1]);
+    // The window's list (KAN-86), read again and refused.
     failing = true;
+    await app.act(() => emit(LIBRARY_EVENTS.changed));
     await app.user.click(await app.screen.findByRole("button", { name: "Analyser le volume…" }));
     const analyse = await dialog(app);
     expect(await analyse.findByRole("alert")).toBeTruthy();

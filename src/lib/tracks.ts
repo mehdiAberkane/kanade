@@ -485,12 +485,12 @@ export function withoutArticle(text: string): string {
 }
 
 /**
- * A rank per track for one text value: equal texts share it, empty ones
+ * A rank per item for one text value: equal texts share it, empty ones
  * get -1. Sorting the distinct values once is far cheaper than comparing
- * texts at each step of a sort.
+ * texts at each step of a sort (tracks, albums, artists).
  */
-function textRanks(tracks: Track[], value: (t: Track) => string | null): Int32Array {
-  const texts = tracks.map(value);
+export function textRanks<T>(items: T[], value: (item: T) => string | null): Int32Array {
+  const texts = items.map(value);
   const distinct = [...new Set(texts.filter((t): t is string => !!t))].sort(collator.compare);
   const rankOf = new Map<string, number>();
   let rank = -1;
@@ -506,11 +506,25 @@ function textRanks(tracks: Track[], value: (t: Track) => string | null): Int32Ar
 }
 
 /** Empty values (rank -1, or null) last, whatever the direction. */
-function compareRanks(a: number, b: number, direction: number): number {
+export function compareRanks(a: number, b: number, direction: number): number {
   if (a === b) return 0;
   if (a < 0) return 1;
   if (b < 0) return -1;
   return (a - b) * direction;
+}
+
+/** The columns that read what changes in place (KAN-86): favourite, rating, listens. */
+const MARK_COLUMNS: ReadonlySet<string> = new Set([
+  "favorite",
+  "rating",
+  "plays",
+  "played",
+  "skips",
+]);
+
+/** Whether this sort reads the marks, so sorts again when they change. */
+export function sortReadsMarks(sort: SortPref | null): boolean {
+  return sort !== null && MARK_COLUMNS.has(sort.column);
 }
 
 export interface SortOptions {

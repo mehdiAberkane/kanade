@@ -12,7 +12,7 @@ import {
   type Album,
   type AlbumSort,
 } from "./albums";
-import { fromRow, type Track } from "./tracks";
+import { byCode, collator, fromRow, withoutArticle, type Track } from "./tracks";
 
 let nextId = 1;
 /** A track in `folder` (under D:\Musique). */
@@ -339,5 +339,74 @@ describe("album helpers", () => {
     expect(albumLine(two)).toBe("1959 · 2 disques · 3 pistes");
     const [none] = groupAlbums([track("C", { album: null })]);
     expect(albumLine(none)).toBe("1 piste");
+  });
+});
+
+describe("albums made once per list (KAN-86)", () => {
+  const list = mockTracks(1, "D:\\Musique", 5_000, Date.UTC(2026, 10, 24)).map(fromRow);
+
+  it("groups a list once for every page that shows it", () => {
+    const albums = groupAlbums(list);
+    expect(groupAlbums(list)).toBe(albums);
+    // Another list, the same tracks: grouped again, alike.
+    const again = groupAlbums([...list]);
+    expect(again).not.toBe(albums);
+    expect(again).toEqual(albums);
+  });
+
+  it("sorts in the order the texts compared at each step gave", () => {
+    // The sort before its texts were ranked, as it compared them.
+    const before = (albums: Album[], sort: AlbumSort, ignoreArticles: boolean) => {
+      const artistOf = (a: Album) => (ignoreArticles ? withoutArticle(a.artist) : a.artist);
+      const text = (x: string, y: string) =>
+        x === y ? 0 : !x ? 1 : !y ? -1 : collator.compare(x, y);
+      const number = (x: number | null, y: number | null, d: number) =>
+        x === y ? 0 : x === null ? 1 : y === null ? -1 : (x - y) * d;
+      const d = sort.descending ? -1 : 1;
+      const primary = (a: Album, b: Album) => {
+        switch (sort.column) {
+          case "title": {
+            const c = text(a.title, b.title);
+            return a.title && b.title ? c * d : c;
+          }
+          case "artist":
+            return text(artistOf(a), artistOf(b)) * d;
+          case "year":
+            return number(a.year, b.year, d);
+          case "added":
+            return number(a.addedMs, b.addedMs, d);
+        }
+      };
+      return [...albums].sort(
+        (a, b) =>
+          primary(a, b) ||
+          text(artistOf(a), artistOf(b)) ||
+          number(a.year, b.year, 1) ||
+          text(a.title, b.title) ||
+          byCode(a.key, b.key),
+      );
+    };
+    // Two albums of one artist and year, one without title: empty last.
+    const zed = list.slice(0, 2).map((t, i) => ({
+      ...t,
+      id: 900_000 + i,
+      path: `D:/Zed/${String(i)}.flac`,
+      artist: "Zed",
+      albumArtist: "Zed",
+      album: i === 0 ? null : "Alpha",
+      year: null,
+    }));
+    const albums = groupAlbums([...list, ...zed]);
+    expect(albums.filter((a) => a.artist === "Zed").map((a) => a.title)).toHaveLength(2);
+    for (const column of ["artist", "title", "year", "added"] as const) {
+      for (const descending of [false, true]) {
+        for (const ignoreArticles of [false, true]) {
+          const sort = { column, descending };
+          expect(sortAlbums(albums, sort, ignoreArticles).map((a) => a.key)).toEqual(
+            before(albums, sort, ignoreArticles).map((a) => a.key),
+          );
+        }
+      }
+    }
   });
 });

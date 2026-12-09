@@ -1734,6 +1734,11 @@ main {
   padding: 0;
 }
 
+/* The next tracks of a long album (KAN-86). */
+.album-more {
+  margin-top: 0.75rem;
+}
+
 .album-tracks li {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr) auto;

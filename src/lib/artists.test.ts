@@ -11,7 +11,7 @@ import {
   type Artist,
 } from "./artists";
 import { splitFeaturing } from "./featuring";
-import { fromRow, type Track } from "./tracks";
+import { byCode, collator, fromRow, withoutArticle, type Track } from "./tracks";
 
 let nextId = 1;
 /** A track of `album` by `artist`, in the album's folder. */
@@ -254,5 +254,34 @@ describe("sortArtists, ties", () => {
     );
     const once = sortArtists(list, true).map((a) => a.key);
     expect(sortArtists([...list].reverse(), true).map((a) => a.key)).toEqual(once);
+  });
+});
+
+describe("artists made once per list (KAN-86)", () => {
+  const albums = groupAlbums(
+    mockTracks(1, "D:\\Musique", 5_000, Date.UTC(2026, 10, 24)).map(fromRow),
+  );
+
+  it("groups a list of albums once, with « feat. » split or not", () => {
+    const split = groupArtists(albums, true);
+    expect(groupArtists(albums, true)).toBe(split);
+    const whole = groupArtists(albums, false);
+    expect(whole).not.toBe(split);
+    expect(groupArtists(albums, false)).toBe(whole);
+  });
+
+  it("sorts in the order the names compared at each step gave", () => {
+    const artists = groupArtists(albums, true);
+    for (const ignoreArticles of [false, true]) {
+      const rank = (a: Artist) => (a.various ? 2 : a.unknown ? 1 : 0);
+      const nameOf = (a: Artist) => (ignoreArticles ? withoutArticle(a.name) : a.name);
+      const before = [...artists].sort(
+        (a, b) =>
+          rank(a) - rank(b) || collator.compare(nameOf(a), nameOf(b)) || byCode(a.key, b.key),
+      );
+      expect(sortArtists(artists, ignoreArticles).map((a) => a.key)).toEqual(
+        before.map((a) => a.key),
+      );
+    }
   });
 });

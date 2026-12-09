@@ -4,11 +4,13 @@ import {
   durationText,
   folderSizes,
   libraryStats,
+  markCounts,
   monthLabel,
   monthOf,
   monthShort,
   percent,
   summaryText,
+  top,
 } from "./stats";
 import { fromRow, type Track } from "./tracks";
 
@@ -230,5 +232,31 @@ describe("folderSizes", () => {
     expect(sizes).toHaveLength(16);
     expect(sizes[0].name).toBe("F19");
     expect(sizes[15]).toEqual({ path: "", name: "5 autres dossiers", tracks: 5, size: 15 * MB });
+  });
+});
+
+describe("what a heart counts again (KAN-86)", () => {
+  it("counts the favourites and ratings of the files found", () => {
+    const tracks = [
+      track({ favorite: true, rating: 5 }),
+      track({ rating: 2 }),
+      track({ favorite: true, rating: 4, status: "missing" }),
+      track(),
+    ];
+    expect(markCounts(tracks)).toEqual({ favorites: 1, ratings: [1, 0, 1, 0, 0, 1] });
+    const stats = libraryStats(tracks, true, NOW);
+    expect({ favorites: stats.favorites, ratings: stats.ratings }).toEqual(markCounts(tracks));
+  });
+
+  it("keeps the ten largest, the first ones first among equals, none at zero", () => {
+    const items = Array.from({ length: 40 }, (_, i) => ({ name: `n${String(i)}`, value: i % 7 }));
+    const sorted = items
+      .map((item) => ({ item, value: item.value }))
+      .filter((r) => r.value > 0)
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10);
+    expect(top(items, (i) => i.value)).toEqual(sorted);
+    expect(top(items.slice(0, 4), (i) => i.value).map((r) => r.value)).toEqual([3, 2, 1]);
+    expect(top([], () => 1)).toEqual([]);
   });
 });
