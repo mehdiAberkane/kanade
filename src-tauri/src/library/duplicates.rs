@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,9 @@ use crate::store;
 
 /// The last sending to the recycle bin, in `settings`.
 const JOURNAL: &str = "trash_journal";
+/// How often the journal is written while files go to the bin: past a
+/// crash, at most this much of the sending cannot be undone.
+const SAVE_EVERY: Duration = Duration::from_secs(2);
 
 /// Windows' recycle bin; a folder in the tests, which never touch the
 /// user's.
@@ -122,6 +126,13 @@ pub struct RestoreReport {
 struct Journal {
     done_ms: i64,
     paths: Vec<PathBuf>,
+}
+
+/// The journal as it is written: the files sent so far.
+#[derive(Serialize)]
+struct Sent<'a> {
+    done_ms: i64,
+    paths: &'a [PathBuf],
 }
 
 /// An indexed file that may have a twin.
@@ -321,8 +332,28 @@ impl LibraryService {
             .collect();
         let mut report = TrashReport::default();
         let mut sent = Vec::new();
+        let trashed = self.trash_groups(groups, &roots, bin, now_ms, &mut report, &mut sent);
+        // However it ended, the files sent to the bin can be put back
+        // (KAN-83).
+        let kept = self.keep_trash(now_ms, &sent);
+        trashed?;
+        kept?;
+        Ok(report)
+    }
+
+    /// The groups' files to the bin, the journal written after each group
+    /// that sent some, every `SAVE_EVERY` at most.
+    fn trash_groups(
+        &self,
+        groups: &[LetGo],
+        roots: &[String],
+        bin: &impl Bin,
+        now_ms: i64,
+        report: &mut TrashReport,
+        sent: &mut Vec<PathBuf>,
+    ) -> Result<(), LibraryError> {
+        let mut saved = Instant::now();
         for group in groups {
-            let kept = self.index().track(group.keep)?;
             let mut seen = HashSet::from([group.keep]);
             let trash: Vec<TrackId> = group
                 .trash
@@ -330,7 +361,14 @@ impl LibraryService {
                 .copied()
                 .filter(|id| seen.insert(*id))
                 .collect();
-            if !kept.is_some_and(|k| k.status == TrackStatus::Present) {
+            // The one kept is there, on the disk too: a file deleted since
+            // the last scan keeps its twins.
+            let kept = self.index().track(group.keep)?.is_some_and(|k| {
+                k.status == TrackStatus::Present
+                    && fs::symlink_metadata(paths::for_io(Path::new(&k.track.path)))
+                        .is_ok_and(|m| m.is_file())
+            });
+            if !kept {
                 report.refused.extend(trash.iter().map(|id| Refused {
                     id: *id,
                     refusal: TrashRefusal::KeptGone,
@@ -339,7 +377,7 @@ impl LibraryService {
             }
             let mut gone = Vec::new();
             for id in trash {
-                match self.send_to_bin(id, &roots, bin) {
+                match self.send_to_bin(id, roots, bin) {
                     Ok((path, size)) => {
                         gone.push(id);
                         sent.push(path);
@@ -349,18 +387,27 @@ impl LibraryService {
                     Err(refusal) => report.refused.push(Refused { id, refusal }),
                 }
             }
+            if !gone.is_empty() && saved.elapsed() >= SAVE_EVERY {
+                self.keep_trash(now_ms, sent)?;
+                saved = Instant::now();
+            }
             self.index().let_go(group.keep, &gone, now_ms)?;
         }
+        Ok(())
+    }
+
+    /// The files sent to the bin, as the last sending to undo.
+    fn keep_trash(&self, now_ms: i64, sent: &[PathBuf]) -> Result<(), LibraryError> {
         if !sent.is_empty() {
             self.index().save_json(
                 JOURNAL,
-                &Journal {
+                &Sent {
                     done_ms: now_ms,
                     paths: sent,
                 },
             )?;
         }
-        Ok(report)
+        Ok(())
     }
 
     /// The file of track `id` to the bin, when it is still the one read.
