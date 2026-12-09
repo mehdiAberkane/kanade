@@ -433,8 +433,8 @@ function numberingChecks(albums: Album[], health: Health) {
         faulty: doubles.flatMap(([, ids]) => ids),
       });
     }
-    // Past 99 missing, the numbering means something else (a year, a code).
-    const gaps = [...missingTracks(album)].filter(([, missing]) => missing.length < 99);
+    // None past 98 missing: the numbering means something else (a year, a code).
+    const gaps = [...missingTracks(album)];
     if (gaps.length > 0) {
       add(health, {
         check: "track-gaps",

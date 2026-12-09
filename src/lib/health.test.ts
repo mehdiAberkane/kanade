@@ -234,7 +234,11 @@ describe("albums", () => {
     const codes = [1, 2001].map((n) =>
       track({ album: "Codes", track: n, path: `D:\\C\\${String(n)}.flac` }),
     );
-    const health = check([...sparse, ...codes]);
+    // A damaged tag's four billion is never counted up to (KAN-84).
+    const giant = [1, 4_000_000_000].map((n) =>
+      track({ album: "Abîmé", track: n, path: `D:\\G\\${String(n)}.flac` }),
+    );
+    const health = check([...sparse, ...codes, ...giant]);
     expect(issues(health, "track-gaps").map((g) => g.detail)).toEqual([
       "pistes 2, 3, 4 manquantes",
     ]);
