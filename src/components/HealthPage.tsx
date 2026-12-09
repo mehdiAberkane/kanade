@@ -143,6 +143,10 @@ function Dashboard(props: {
   onDuplicates?: () => void;
 }) {
   const { health, ignored } = props;
+  const percent = useMemo(
+    () => score(props.tracks, health, ignored),
+    [props.tracks, health, ignored],
+  );
   return (
     <>
       <p className="hint">
@@ -150,8 +154,7 @@ function Dashboard(props: {
         tes fichiers : il montre, explique et propose.
       </p>
       <p className="health-score">
-        <strong>{score(props.tracks, health, ignored)} %</strong> des morceaux sans problème à
-        corriger
+        <strong>{percent} %</strong> des morceaux sans problème à corriger
       </p>
       <ul className="health-checks">
         {CHECKS.map((c) => {
@@ -193,8 +196,13 @@ function DuplicatesLink(props: { tracks: Track[]; ignored: Set<string>; onOpen: 
       setFound(null);
     });
   }, [props.tracks]);
-  if (!found) return null;
-  const groups = duplicateGroups(found, props.tracks).filter((g) => !props.ignored.has(g.key));
+  // The same groups as the Doublons page (duplicateGroups keeps them).
+  const groups = useMemo(
+    () =>
+      found ? duplicateGroups(found, props.tracks).filter((g) => !props.ignored.has(g.key)) : null,
+    [found, props.tracks, props.ignored],
+  );
+  if (!groups) return null;
   return (
     <p className="health-duplicates">
       <button className="btn" onClick={props.onOpen}>

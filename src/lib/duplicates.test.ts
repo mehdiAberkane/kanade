@@ -212,3 +212,19 @@ describe("the texts", () => {
     );
   });
 });
+
+describe("duplicate groups made once (KAN-86)", () => {
+  it("are the same for the same list and the same answer of the Rust side", () => {
+    const tracks = [track(), track(), track({ title: "Blue in Green" })];
+    const found = {
+      groups: [{ kind: "identical" as const, ids: [tracks[0].id, tracks[1].id] }],
+      unprinted: 0,
+    };
+    const groups = duplicateGroups(found, tracks);
+    // Asked again by another page: an answer alike, the groups kept.
+    expect(duplicateGroups({ groups: [...found.groups], unprinted: 0 }, tracks)).toBe(groups);
+    // Another answer, or another list: made again.
+    expect(duplicateGroups({ groups: [], unprinted: 0 }, tracks)).not.toBe(groups);
+    expect(duplicateGroups(found, [...tracks])).toEqual(groups);
+  });
+});
