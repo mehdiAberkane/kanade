@@ -92,6 +92,17 @@ pub fn like_under(root: &str) -> String {
     pattern
 }
 
+/// The range of `lower(path)` that holds the paths under `root`, as a
+/// first filter in SQL read through the index on `lower(path)` (KAN-85),
+/// where LIKE read the whole table. SQLite's `lower` changes ASCII letters
+/// only, as LIKE ignored their case only: `is_under` decides. From `root\`
+/// to `root]`, the character after `\`.
+pub fn lower_range_under(root: &str) -> (String, String) {
+    let root = strip_verbatim(root).replace('/', "\\");
+    let root = root.trim_end_matches('\\').to_ascii_lowercase();
+    (format!("{root}\\"), format!("{root}]"))
+}
+
 /// The path to open a file with: on Windows, the `\\?\` form, which also
 /// reaches names the usual form cannot (a trailing dot or space, a
 /// reserved name such as `NUL.mp3`) and paths past 260 characters.
@@ -176,6 +187,16 @@ mod tests {
         assert_eq!(like_under("D:/Musique/"), r"D:\Musique\%");
         assert_eq!(like_under(r"\\?\D:\Musique\"), r"D:\Musique\%");
         assert_eq!(like_under(r"D:\50% off_now!"), r"D:\50!% off!_now!!\%");
+        let range = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+        assert_eq!(
+            lower_range_under(r"C:\Music"),
+            range(r"c:\music\", r"c:\music]")
+        );
+        assert_eq!(lower_range_under(r"C:\"), range(r"c:\", "c:]"));
+        assert_eq!(
+            lower_range_under(r"\\?\D:\Été/Live\"),
+            range(r"d:\Été\live\", r"d:\Été\live]")
+        );
     }
 
     #[cfg(windows)]

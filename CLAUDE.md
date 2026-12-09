@@ -984,6 +984,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Base abîmée : mise de côté (`kanade-broken-<date>.db`), dernière sauvegarde lisible
     restaurée, l'interface le dit. Base d'une version plus récente : refusée, intacte.
   - WAL : une lecture (`store::open_reader`) n'attend pas une écriture en cours.
+  - Index (KAN-85) : les morceaux sous un dossier se lisent par l'index sur
+    `lower(path)` (`paths::lower_range_under`, de `racine\` à `racine]`), jamais par
+    `LIKE`, qui lit toute la table ; `is_under` décide ensuite. Chaque clé étrangère a
+    son index : sans lui, retirer un morceau lit toute la table qui le cite.
   - Les données lourdes et reconstructibles (vignettes, empreintes) iront dans un cache à
     part, pas dans `kanade.db`.
 - Pas de code `unsafe` dans Kanade : `#![forbid(unsafe_code)]` en tête de `lib.rs` et

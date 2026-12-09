@@ -177,16 +177,18 @@ impl Index {
 
     /// Every indexed file under `root`, as Windows sees it (case ignored,
     /// `C:\Music` does not contain `C:\Music2`), keyed by
-    /// `paths::compare_key`. SQL keeps the likely rows, `is_under` decides.
+    /// `paths::compare_key`. SQL keeps the likely rows, read through the
+    /// index on `lower(path)` (KAN-85); `is_under` decides.
     pub fn known_under(&self, root: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         let root = root.to_string_lossy();
         let mut stmt = self.conn.prepare(
             "SELECT id, path, size, modified_ms, status, status_since_ms, status_reason, \
              status_kind, excluded_ms, \
              EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id), \
-             read_version, lrc FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
+             read_version, lrc FROM tracks WHERE lower(path) >= ?1 AND lower(path) < ?2",
         )?;
-        let rows = stmt.query_map([paths::like_under(&root)], |r| {
+        let (from, to) = paths::lower_range_under(&root);
+        let rows = stmt.query_map([from, to], |r| {
             Ok(Known {
                 id: TrackId(r.get(0)?),
                 path: r.get(1)?,
@@ -341,9 +343,11 @@ impl Index {
     /// the ones left out by their library (KAN-43).
     pub fn count_under(&self, root: &str) -> rusqlite::Result<usize> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT path FROM tracks WHERE path LIKE ?1 ESCAPE '!' AND excluded_ms IS NULL",
+            "SELECT path FROM tracks \
+             WHERE lower(path) >= ?1 AND lower(path) < ?2 AND excluded_ms IS NULL",
         )?;
-        let mut rows = stmt.query([paths::like_under(root)])?;
+        let (from, to) = paths::lower_range_under(root);
+        let mut rows = stmt.query([from, to])?;
         let mut count = 0;
         while let Some(row) = rows.next()? {
             if paths::is_under(&row.get::<_, String>(0)?, root) {
