@@ -973,6 +973,30 @@ fn hands_the_queue_to_keep_only_when_it_changed() {
     assert!(e.keep().queue.is_some(), "shuffled anew");
 }
 
+/// The last tracks of a shuffled round that cannot play move the queue on
+/// to a new round, shuffled anew: another order, so a queue to keep again
+/// (KAN-87).
+#[test]
+fn a_round_shuffled_anew_past_tracks_that_cannot_play_is_kept() {
+    let (mut e, out) = engine(Shelf::default());
+    e.set_repeat(Repeat::All);
+    e.set_shuffle(true);
+    e.play(ids(&[1, 2, 3, 4]), 0);
+    let round = e.coming(3);
+    let last = round[2];
+    out.sound()
+        .broken
+        .push(PathBuf::from(format!("{}.flac", last.0)));
+    e.next();
+    e.next();
+    assert_eq!(current(&e), Some(round[1].0));
+    let _ = e.keep();
+    e.next();
+    assert_ne!(current(&e), Some(last.0));
+    assert!(e.playing());
+    assert!(e.keep().queue.is_some(), "shuffled anew");
+}
+
 #[test]
 fn keeps_where_the_queue_was_played_from() {
     use crate::library::playlists::PlaylistId;
