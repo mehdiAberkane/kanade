@@ -9,7 +9,7 @@ use lofty::tag::ItemKey;
 
 use super::*;
 use crate::library::tag_write::{inspect, rewrite};
-use crate::library::track::tests::{FIXTURES, fixture, stamp_of, tagged_copy};
+use crate::library::track::tests::{FIXTURES, fixture, index_last, stamp_of, tagged_copy};
 use crate::library::track::{read_cover, read_track};
 
 /// An image of `width` × `height` that compresses badly: a photo's weight.
@@ -481,6 +481,49 @@ fn the_check_refuses_a_copy_that_differs() {
     // Other audio.
     let flac = copy_with(dir.path(), "tone.flac", &[cover]);
     assert!(refused(&tagged(&flac), &blocks).contains("audio"));
+}
+
+#[test]
+fn checks_the_sound_of_an_mp4_whose_index_comes_last() {
+    // ffmpeg's default layout (KAN-98): its sound is decoded, so the copy
+    // is checked for real, and lofty moves the sound the right way.
+    let dir = tempfile::tempdir().unwrap();
+    let big = jpeg(&noise(1_300, 1_100));
+    let path = copy_with(
+        dir.path(),
+        "tone-moov-last.m4a",
+        &[picture(PictureType::CoverFront, big, MimeType::Jpeg)],
+    );
+    assert!(index_last(&path));
+    let sound = fingerprint::print(&path).expect("printed");
+    let change = lighten(&path, &Lightening::default(), Some(800), Strip::None).expect("written");
+    assert_eq!(change.counted().shrunk, 1);
+    assert_eq!(fingerprint::print(&path), Some(sound));
+    assert!(restore(&path, change.before));
+    assert_eq!(fingerprint::print(&path), Some(sound));
+}
+
+#[test]
+fn refuses_a_copy_whose_sound_cannot_be_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_with(dir.path(), "tone.m4a", &[]);
+    assert_eq!(same_sound(&path, &path, FileType::Mp4), Ok(()));
+    let refused = |original: &Path, copy: &Path| match same_sound(original, copy, FileType::Mp4) {
+        Err(Refusal::Failed { message }) => message,
+        other => panic!("{other:?}"),
+    };
+    // Another sound.
+    assert!(refused(&path, &fixture("tone.flac")).contains("differs"));
+    // An original whose sound does not decode: two missing prints are not
+    // the same sound (KAN-98).
+    let undecodable = dir.path().join("undecodable.m4a");
+    fs::write(&undecodable, &fs::read(&path).unwrap()[..64]).unwrap();
+    assert!(refused(&undecodable, &undecodable).contains("could not be decoded"));
+    // Only an MP4 has its sound moved: the others are not decoded.
+    assert_eq!(
+        same_sound(&undecodable, &undecodable, FileType::Mpeg),
+        Ok(())
+    );
 }
 
 #[test]

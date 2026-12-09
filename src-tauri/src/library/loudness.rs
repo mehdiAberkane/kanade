@@ -19,7 +19,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::BufReader;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -28,11 +27,12 @@ use std::time::{Duration, Instant};
 
 use ebur128::{EbuR128, Mode};
 use lofty::tag::Tag;
-use rodio::{Decoder, Source};
+use rodio::Source;
 use rusqlite::params_from_iter;
 use serde::{Deserialize, Serialize};
 
 use super::file_job::Work;
+use super::fingerprint;
 use super::index::{Index, TrackId};
 use super::paths;
 use super::scan::LibraryError;
@@ -523,21 +523,11 @@ pub(super) fn measure(
     let Ok(file) = fs::File::open(&io) else {
         return Some(Err(Unmeasured::Gone));
     };
-    let hint = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase());
     // A panic of the decoder is a file left, not Kanade down.
     catch_unwind(AssertUnwindSafe(|| {
-        let mut builder = Decoder::builder()
-            .with_data(BufReader::new(file))
-            .with_byte_len(metadata.len())
-            .with_seekable(false);
-        if let Some(hint) = &hint {
-            builder = builder.with_hint(hint);
-        }
-        match builder.build() {
-            Ok(decoder) => loudness_of(decoder, stop),
-            Err(_) => Some(Err(Unmeasured::Undecodable)),
+        match fingerprint::decoder(path, file, metadata.len()) {
+            Some(decoder) => loudness_of(decoder, stop),
+            None => Some(Err(Unmeasured::Undecodable)),
         }
     }))
     .unwrap_or(Some(Err(Unmeasured::Undecodable)))

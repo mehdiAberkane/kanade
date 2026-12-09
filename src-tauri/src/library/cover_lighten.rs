@@ -360,7 +360,17 @@ impl Rewrite for Restore {
 /// An MP4 made smaller has its sound moved, and the table of where it is
 /// rewritten by lofty: the copy must decode as the original does.
 fn same_sound(original: &Path, copy: &Path, file_type: FileType) -> Result<(), Refusal> {
-    if file_type != FileType::Mp4 || fingerprint::print(original) == fingerprint::print(copy) {
+    if file_type != FileType::Mp4 {
+        return Ok(());
+    }
+    // A copy that cannot be checked is not taken: without the original's
+    // print, two missing prints would look the same (KAN-98).
+    let Some(print) = fingerprint::print(original) else {
+        return Err(Refusal::Failed {
+            message: "the sound of the file could not be decoded to check the copy".to_owned(),
+        });
+    };
+    if fingerprint::print(copy) == Some(print) {
         return Ok(());
     }
     Err(Refusal::Failed {
