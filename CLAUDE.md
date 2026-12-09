@@ -471,10 +471,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     500 ms au plus, puis prend du silence jusqu'au retour du son : rien n'est perdu,
     et la pause ou le volume répondent pendant qu'un disque ne répond pas. Un seek est
     fait par ce fil ; une panique du décodeur y termine le morceau.
+  - Un seek est attendu 500 ms au plus (KAN-87) : rodio le demande sur le fil de la
+    carte son, et le moteur attend rodio, verrou tenu. Passé ce délai, il est pris et
+    du silence joue jusqu'à la réponse du décodeur ; le son d'avant est mis de côté,
+    entendu seulement si le seek échoue (`awaited`, `before`).
   - `queue.rs` : la file par identifiant, aléatoire sans répétition avant d'avoir fait
     le tour, répéter (non, tout, un). `engine.rs` : la piste suivante est ajoutée à rodio
     5 s avant la fin de la courante, d'où l'enchaînement sans blanc ; un morceau
     introuvable, illisible ou d'un format non lu est passé, trois de suite arrêtent.
+  - Le fichier du suivant est ouvert sur un fil à lui (`Output::open_apart`, KAN-87),
+    hors du verrou du moteur, puis mis en file (`Sink::queue`) à un tic suivant : un
+    disque endormi ne retient aucune commande. Un morceau qui arrive avant que son
+    fichier soit ouvert l'attend alors, sans l'ouvrir deux fois (`Preparing`).
+  - Une file se lit par paquets (`LibraryService::playables`, 500 par requête, l'index
+    verrouillé une fois, KAN-87) : « Lire » sur 50 000 morceaux, les fichiers de
+    l'Explorateur. Un seul morceau : `one_track`, requête préparée une fois.
   - `clear` et `try_seek` de rodio attendent la sortie : la file de rodio est jetée au
     lieu d'être vidée, et une sortie perdue n'attend plus de seek.
   - Pause et reprise en fondu (KAN-76, `audio/fade.rs`) : 250 ms (`FADE_MS`), au carré
@@ -493,7 +504,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests, `Speakers::silent()` pour les commandes. Aucun test ne sort de son du PC.
   - Commandes : `audio_add` (lire, ensuite, à la fin), `audio_control` (les boutons),
     `audio_state`, `audio_queue` (une fenêtre de la file, dans son ordre : 50 000
-    morceaux joués depuis une liste), `audio_coming` (les prochains dans l'ordre de
+    morceaux joués depuis une liste), `audio_queue_ids` (les seuls identifiants de
+    toute la file, pour « Enregistrer comme liste », KAN-87), `audio_coming` (les
+    prochains dans l'ordre de
     lecture : aléatoire compris, et le début de la file après sa fin quand elle se
     répète, KAN-71). Évènements : `player-state`, et `player-position` quatre fois par
     seconde, écouté par la seule barre de progression.
@@ -711,8 +724,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   intégré. Règles communes avec Ongaku (`CrossfadeRules`) dans `docs/ecoutes.md`, à
   garder pareilles.
   - Une écoute compte après 30 s entendues, ou la moitié d'un morceau plus court
-    (`listening::counts`), une fois par lecture. Entendu = la position qui avance de
-    2 s au plus entre deux tics : un seek ne compte pas. Répéter « un » = une nouvelle
+    (`listening::counts`), une fois par lecture. Entendu = la position qui avance au
+    plus du temps écoulé depuis le tic précédent, plus 2 s : un seek ne compte pas, un
+    tic en retard ne perd rien (KAN-87). Répéter « un » = une nouvelle
     lecture ; pause, sortie changée et reprise au lancement gardent la même.
   - Passage : `next` avant que la lecture ait compté. Ni « Précédent », ni `jump`, ni
     `play`, ni `clear`.
