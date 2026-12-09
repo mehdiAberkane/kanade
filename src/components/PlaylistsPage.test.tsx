@@ -889,7 +889,9 @@ describe("Ajouter à une liste", () => {
     expect(made.tracks).toHaveLength(rows.length);
     // Its ids only, not each track read again (KAN-87).
     expect(calls.filter((c) => c.cmd === "audio_queue_ids")).toHaveLength(1);
-    expect(calls.some((c) => c.cmd === "audio_queue" && c.args?.count === rows.length)).toBe(false);
+    expect(calls.filter((c) => c.cmd === "audio_queue").map((c) => c.args)).not.toContainEqual(
+      expect.objectContaining({ count: rows.length }),
+    );
     expect(panel.queryByRole("textbox")).toBeNull();
   });
 
