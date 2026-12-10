@@ -72,6 +72,34 @@ fn writes_the_paths_relative_or_absolute_with_either_slash() {
     );
 }
 
+/// A folder in `#` under the playlist's would read as a comment, for every
+/// player: written after `.\`, it reads back (KAN-88).
+#[test]
+fn a_path_in_hash_is_written_after_a_dot_and_reads_back() {
+    let folder = Path::new(r"D:\Listes");
+    let tracks = vec![
+        track(r"D:\Listes\#1 Dads\Hit.mp3", "Hit", None, None),
+        track(r"D:\#2\a.mp3", "A", None, None),
+    ];
+    for (slash, written) in [(false, r".\#1 Dads\Hit.mp3"), (true, "./#1 Dads/Hit.mp3")] {
+        let text = write(
+            &tracks,
+            folder,
+            ExportOptions {
+                relative: true,
+                slash,
+            },
+        );
+        assert!(text.contains(&format!("\r\n{written}\r\n")), "{text}");
+        let paths: Vec<String> = read(&text, folder)
+            .entries
+            .into_iter()
+            .map(|e| e.path)
+            .collect();
+        assert_eq!(paths, [r"D:\Listes\#1 Dads\Hit.mp3", r"D:\#2\a.mp3"]);
+    }
+}
+
 #[test]
 fn what_is_written_reads_back_the_same() {
     let folder = Path::new(r"D:\Listes");

@@ -833,7 +833,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - export M3U8 et import (M3U, M3U8, sauvegarde d'Ongaku en ZIP ou en JSON) : les
     dialogues s'ouvrent côté Rust (`playlist_export`, `playlist_import`). Rust lit le
     fichier et le borne, l'interface retrouve les morceaux. Les règles sont communes
-    avec Ongaku (`docs/listes.md`) : les garder pareilles ;
+    avec Ongaku (`docs/listes.md`) : les garder pareilles. Un chemin relatif en `#`
+    (un dossier `#1 Dads`) est écrit après `.\`, sinon tout lecteur le prendrait
+    pour un commentaire (KAN-88) ;
   - la crate `zip`, déjà là par le module de mise à jour, lit la sauvegarde d'Ongaku
     (option `deflate-flate2` seulement) ; ses favoris aussi (KAN-32) ;
   - listes par règle, listes automatiques, dossier de listes tenu à jour : KAN-57,
@@ -1270,10 +1272,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     copier prend des minutes, et toutes les commandes, le lecteur compris, attendaient.
     Les tests le vérifient avant chaque accès au disque (`BEFORE_DISK`).
   - Chaque copie s'écrit à côté de son nom (`.kanade-send`), est relue et comparée
-    (FNV-1a), puis prend son nom, tenu entre-temps par un fichier vide de Kanade.
+    (FNV-1a), puis prend son nom, tenu entre-temps par un fichier vide de Kanade
+    (`put_new`).
+  - Reste d'un envoi coupé (KAN-88, `left_by_kanade`) : un fichier vide au nom visé,
+    ou un fichier à côté de son `.kanade-send`, est à Kanade. L'envoi suivant le
+    reprend ; sans cela il serait « nom pris » pour toujours.
   - Arrêt, reprise (ce qui est là est sauté), clé débranchée, disque plein ou protégé :
     arrêt propre et bilan. Fichier de plus de 4 Go sur FAT32 : laissé.
-  - Listes en M3U8 à la racine, chemins relatifs, jamais par-dessus une autre liste.
+  - Un fichier source refusé ou ouvert ailleurs est laissé (`unreadable`), et l'envoi
+    continue : seule une erreur du dossier d'arrivée peut l'arrêter (`CopyError`).
+  - Listes en M3U8 à la racine, chemins relatifs, jamais par-dessus une autre liste ;
+    écrites à côté puis renommées, comme une copie.
   - Place libre lue par la crate `fs4`.
   - Le `.lrc` d'un morceau envoyé le suit, sous son nouveau nom, par les mêmes règles
     (KAN-37).
