@@ -6,7 +6,7 @@
   --border: #dcdcdc;
   --accent: #7c3aed;
   --accent-text: #ffffff;
-  --ok: #1d7a3a;
+  --ok: #166534;
   --error: #b3261e;
   --warning-bg: #fff4d6;
   --error-bg: #fde7e5;
@@ -2131,13 +2131,26 @@ main {
 }
 
 /* Over a background, the page lets it through: panels a little transparent
-   and blurred behind, so the text stays on a calm surface. Opaque enough
-   that grey text keeps 4.5:1 in the worst case: a white image under the
-   default veil, or the neon at its brightest (appearance.test.ts). */
+   and blurred behind, so the text stays on a calm surface. Légère (KAN-116):
+   the panel at 84 %, opaque enough that grey text keeps 4.5:1 in the worst
+   case, a white image under the default veil, or the neon at its brightest
+   (appearance.test.ts). Verre and Forte set --glass and --glass-tint on
+   <html> (appearance.ts, glassOf): black or white, just enough of it. */
 :root[data-backdrop] {
   --glass: 84%;
+  --glass-filter: blur(14px);
 
   background: transparent;
+}
+
+/* Verre and Forte: the image keeps its colours as the tint darkens it
+   (GLASS_SATURATE); Forte blurs it less. */
+:root[data-backdrop][data-glass] {
+  --glass-filter: blur(14px) saturate(1.4);
+}
+
+:root[data-backdrop][data-glass="high"] {
+  --glass-filter: blur(10px) saturate(1.4);
 }
 
 :root[data-backdrop] .app {
@@ -2152,13 +2165,13 @@ main {
 :root[data-backdrop] .empty,
 :root[data-backdrop] .search-field,
 :root[data-backdrop] .filter-panel {
-  background: color-mix(in srgb, var(--panel) var(--glass), transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+  backdrop-filter: var(--glass-filter);
 }
 
 /* The header of the list stays nearly solid: rows scroll under it. */
 :root[data-backdrop] .track-head {
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) 94%, transparent);
 }
 
 /* Text right on the background (titles, tabs, hints): a halo of the
@@ -4574,8 +4587,8 @@ fieldset.settings-section legend + * {
 :root[data-backdrop] .app-library > :is(.library-side, .center-column, .now-column),
 :root[data-backdrop] .app-library .search-pill,
 :root[data-backdrop] .app-library .home-btn {
-  background: color-mix(in srgb, var(--panel) var(--glass), transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+  backdrop-filter: var(--glass-filter);
 }
 
 :root[data-backdrop] .app-library .topbar,
@@ -4593,6 +4606,40 @@ fieldset.settings-section legend + * {
     0 0 2px var(--bg),
     0 0 6px var(--bg),
     0 0 12px var(--bg);
+}
+
+/* Forte (KAN-116): the text in the panels gets a halo of the tint too, for
+   what the glass lets through. Not on what has a solid surface of its own. */
+:root[data-backdrop][data-glass="high"]
+  .app-library
+  > :is(.library-side, .center-column, .now-column),
+:root[data-backdrop][data-glass="high"] .app-library main,
+:root[data-backdrop][data-glass="high"]
+  :is(
+    .settings-section,
+    .library-card,
+    .track-scroll,
+    .side-panel,
+    .empty,
+    .search-field,
+    .filter-panel
+  ) {
+  text-shadow:
+    0 0 2px var(--glass-tint),
+    0 0 5px var(--glass-tint);
+}
+
+/* A button takes no shadow from the text around it (the browser's own
+   style): those on the glass do, the pages' and lists' entries. */
+:root[data-backdrop][data-glass="high"]
+  :is(.library-side, .center-column, .now-column, .side-panel, .track-scroll)
+  button {
+  text-shadow: inherit;
+}
+
+:root[data-backdrop][data-glass="high"]
+  :is(.btn, .dialog, .track-menu, .columns-panel, .track-head, .track-row.selected) {
+  text-shadow: none;
 }
 
 /* What a page shows, said above its title: « Album », « Liste de lecture ». */

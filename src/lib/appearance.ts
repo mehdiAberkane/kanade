@@ -2,7 +2,7 @@
 // page changes, the choices it offers, and how they apply to <html> (data-*
 // attributes and CSS variables that App.css reads). Kept by the Rust side
 // (`library/appearance.rs`), which knows the same lists.
-import { mix, readableOn } from "./color";
+import { contrast, mix, readableOn, toHex } from "./color";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
@@ -10,6 +10,8 @@ export type FontChoice = "segoe" | "georgia" | "atkinson" | "nunito";
 export type NeonSpeed = "slow" | "medium" | "fast";
 /** The médiathèque, columns around the page (KAN-66), or the pages in a bar. */
 export type Layout = "library" | "classic";
+/** How much of a background the panels let through (KAN-116). */
+export type Transparency = "low" | "glass" | "high";
 
 export interface Neon {
   enabled: boolean;
@@ -40,6 +42,8 @@ export interface Appearance {
   coverBackground: boolean;
   /** The sound's waves behind the player's bar (KAN-79). */
   waves: boolean;
+  /** The panels over a background (KAN-116): one of TRANSPARENCIES. */
+  transparency: Transparency;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -57,6 +61,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   mica: false,
   coverBackground: false,
   waves: true,
+  transparency: "glass",
 };
 
 /** The layouts of the window (KAN-66), the Rust side knows the same ids. */
@@ -71,6 +76,31 @@ export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
     id: "classic",
     label: "Classique",
     detail: "Les pages dans une barre en haut, chaque page avec sa propre colonne.",
+  },
+];
+
+/**
+ * How see-through the panels are over a background image, the neon or Mica
+ * (KAN-116); the Rust side knows the same ids. Verre and Forte are worked
+ * out from what is behind (glassOf).
+ */
+export const TRANSPARENCIES: { id: Transparency; label: string; detail: string }[] = [
+  {
+    id: "low",
+    label: "Légère",
+    detail: "Des panneaux presque opaques : l'image se devine derrière.",
+  },
+  {
+    id: "glass",
+    label: "Verre",
+    detail:
+      "Autant d'image que possible, tout le texte restant lisible, même sur une image blanche.",
+  },
+  {
+    id: "high",
+    label: "Forte",
+    detail:
+      "Encore plus d'image. Les titres restent lisibles ; le reste du texte tient par un halo, moins sûr sur une zone très claire.",
   },
 ];
 
@@ -313,18 +343,118 @@ export function textRatio(highContrast: boolean): number {
 export function accentColors(
   appearance: Pick<Appearance, "accent" | "highContrast">,
   theme: Theme,
+  glass: Glass | null = null,
 ): { accent: string; accentText: string } {
   const offered = ACCENTS.find((a) => a.light === appearance.accent);
   const base = offered ? offered[theme] : appearance.accent;
   const surface = SURFACES[theme][appearance.highContrast ? "high" : "normal"];
   const ratio = textRatio(appearance.highContrast);
+  const onPanel = readableOn(base, surface.panel, ratio);
+  // On Verre, it reads on the worst the glass can look too (KAN-116): a touch
+  // lighter on the dark theme, darker on the light one, only if it must.
+  const accent = glass?.level === "glass" ? readableOn(onPanel, glass.worst, ratio) : onPanel;
   // On the dark theme, the text on the accent is darker than the page.
-  return { accent: readableOn(base, surface.panel, ratio), accentText: surface.onAccent };
+  return { accent, accentText: surface.onAccent };
 }
 
 /** The colour of a selected row: a little of the accent on the panel (App.css). */
 export function selectedRow(accent: string, theme: Theme, highContrast: boolean): string {
   return mix(accent, SURFACES[theme][highContrast ? "high" : "normal"].panel, 0.22);
+}
+
+/**
+ * The text of App.css on the panels, per theme: the text, the grey text,
+ * errors and successes. Verre keeps each readable on the glass, the text
+ * alone Forte (glassOf).
+ */
+export const PANEL_TEXT: Record<Theme, { text: string; muted: string; error: string; ok: string }> =
+  {
+    light: { text: "#1f1f1f", muted: "#5f5f5f", error: "#b3261e", ok: "#166534" },
+    dark: { text: "#f0f0f0", muted: "#a8a8a8", error: "#f28b82", ok: "#6fcf8a" },
+  };
+
+/** What shows behind the panels (AppearanceProvider); the neon is the appearance's. */
+export interface Behind {
+  /** The background image, or the cover in its place. */
+  image: boolean;
+  /** Windows 11's Mica, shown only without an image. */
+  mica: boolean;
+}
+
+/** The panels over a background, on Verre or Forte (KAN-116). */
+export interface Glass {
+  level: "glass" | "high";
+  /** Black on the dark theme, white on the light one. */
+  tint: string;
+  /** How much of the tint, from 0 to 1, in hundredths. */
+  opacity: number;
+  /**
+   * The worst the glass can look, the grey the text is sure to read on: a
+   * white image under the panel on the dark theme, a black one on the light.
+   */
+  worst: string;
+}
+
+/** The image under the glass, saturated (App.css): the tint darkens it, its colours stay. */
+export const GLASS_SATURATE = 1.4;
+
+/** The least tint of each level: under a strong veil, the panels still show. */
+const LEAST_TINT = { glass: 0.3, high: 0.15 };
+
+/**
+ * The glass of the panels over what is behind them, or null for the panel
+ * at 84 % (App.css): Légère, and high contrast whatever is chosen. The tint
+ * is the least that keeps the text readable on the worst image under it,
+ * whatever the veil: lowering the veil shows more of the image between the
+ * panels, never less readable text in them.
+ */
+export function glassOf(
+  appearance: Pick<Appearance, "transparency" | "highContrast" | "backgroundDim" | "neon">,
+  theme: Theme,
+  behind: Behind,
+): Glass | null {
+  const level = appearance.transparency;
+  if (level === "low" || appearance.highContrast) return null;
+  const dark = theme === "dark";
+  const colours = PANEL_TEXT[theme];
+  const readable =
+    level === "glass" ? [colours.text, colours.muted, colours.error, colours.ok] : [colours.text];
+  const limit = greyLimit(readable, dark);
+  // The worst under the panel, as a grey: a white image under the dark
+  // veil, a black one under the light veil. The neon and Mica may be any
+  // colour, as bright or as dark as can be. Saturated, an image never gets
+  // past them (appearance.test.ts).
+  const anything = appearance.neon.enabled || behind.mica;
+  const dim = appearance.backgroundDim / 100;
+  // In whole levels, as the page lays the veil on the image.
+  const under = anything ? (dark ? 255 : 0) : Math.round(255 * (dark ? 1 - dim : dim));
+  const tint = dark ? 0 : 255;
+  // Never the tint itself under the panel: the veil stops at 90 %.
+  const needed = Math.max(0, (under - limit) / (under - tint));
+  const opacity = Math.max(LEAST_TINT[level], Math.ceil(needed * 100 - 1e-9) / 100);
+  const worst = tint * opacity + under * (1 - opacity);
+  return {
+    level,
+    tint: toHex([tint, tint, tint]),
+    opacity,
+    worst: toHex([worst, worst, worst]),
+  };
+}
+
+/**
+ * The brightest grey every colour reads on (AA), or on the light theme the
+ * darkest one.
+ */
+function greyLimit(colours: string[], dark: boolean): number {
+  const reads = (grey: number) =>
+    colours.every((c) => contrast(c, toHex([grey, grey, grey])) >= 4.5);
+  let limit = dark ? 0 : 255;
+  for (let grey = 0; grey <= 255; grey++) {
+    if (!reads(grey)) continue;
+    if (dark) limit = grey;
+    else if (grey < limit) limit = grey;
+  }
+  return limit;
 }
 
 /** What veils the background image: dark on the dark theme, light on the light one. */
@@ -341,9 +471,17 @@ export function neonSeconds(speed: NeonSpeed): number {
   return (NEON_SPEEDS.find((s) => s.id === speed) ?? NEON_SPEEDS[1]).seconds;
 }
 
-/** What the page shows for an appearance: attributes and CSS variables of <html>. */
-export function applyAppearance(root: HTMLElement, appearance: Appearance, theme: Theme): void {
-  const { accent, accentText } = accentColors(appearance, theme);
+/**
+ * What the page shows for an appearance: attributes and CSS variables of
+ * <html>. The glass of the panels, when a background shows (glassOf).
+ */
+export function applyAppearance(
+  root: HTMLElement,
+  appearance: Appearance,
+  theme: Theme,
+  glass: Glass | null = null,
+): void {
+  const { accent, accentText } = accentColors(appearance, theme, glass);
   const set = (name: string, value: string) => {
     root.style.setProperty(name, value);
   };
@@ -361,6 +499,15 @@ export function applyAppearance(root: HTMLElement, appearance: Appearance, theme
   set("--text-scale", String(appearance.textSize / 100));
   set("--track-row-height", `${String(rowHeight("track", appearance))}px`);
   set("--artist-row-height", `${String(rowHeight("artist", appearance))}px`);
+  toggle(root, "glass", glass?.level ?? null);
+  if (glass) {
+    set("--glass", `${String(Math.round(glass.opacity * 100))}%`);
+    set("--glass-tint", glass.tint);
+  } else {
+    // Légère: the panel at 84 %, as App.css has it.
+    root.style.removeProperty("--glass");
+    root.style.removeProperty("--glass-tint");
+  }
 }
 
 function toggle(root: HTMLElement, name: string, value: string | null) {
@@ -415,6 +562,7 @@ function checkedAppearance(value: unknown): Appearance {
     mica: flag(given.mica, fallback.mica),
     coverBackground: flag(given.coverBackground, fallback.coverBackground),
     waves: flag(given.waves, fallback.waves),
+    transparency: oneOf(given.transparency, TRANSPARENCIES, fallback.transparency),
   };
 }
 
