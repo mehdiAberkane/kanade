@@ -317,7 +317,11 @@ fn lets_go_of_no_file_whose_folder_windows_would_trim() {
     let s = setup();
     let keep = s.id("x.mp3");
     let twin = s.id("x (1).mp3");
-    let dotted = s.root.join(r"Album.\x (1).mp3");
+    // As the index writes it: on GitHub, the temporary folder has a short
+    // name (RUNNER~1) that no library holds.
+    let dotted = paths::normalize_root(&s.root)
+        .unwrap()
+        .join(r"Album.\x (1).mp3");
     fs::create_dir(paths::for_io(&s.root.join("Album."))).unwrap();
     fs::rename(
         paths::for_io(&s.root.join("x (1).mp3")),
