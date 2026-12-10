@@ -395,6 +395,25 @@ fn extracts_the_cover_without_writing_over_a_file() {
     assert_eq!(fs::read(s.root.join("cover.jpg")).unwrap(), b"mine");
 }
 
+/// KAN-109: an extraction cut short leaves no cover.jpg, half written or
+/// empty; an empty one, as one cut short before could leave, holds no
+/// cover: written over.
+#[test]
+fn a_cover_extracted_is_written_whole() {
+    let s = setup();
+    let ids = s.ids();
+    let cover = s.root.join("cover.jpg");
+    assert!(matches!(
+        crate::library::whole_file::cut_short(|| s.service.extract_cover(&ids)),
+        Err(LibraryError::Io { .. })
+    ));
+    assert!(!cover.exists());
+    fs::write(&cover, b"").unwrap();
+    let report = s.service.extract_cover(&ids).unwrap();
+    assert_eq!(report.written, ["Musique"]);
+    assert_eq!(&fs::read(&cover).unwrap()[..2], [0xFF, 0xD8]);
+}
+
 #[test]
 fn keeps_the_last_changes_within_their_weight() {
     let dir = tempfile::tempdir().unwrap();

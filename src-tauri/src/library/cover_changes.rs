@@ -37,6 +37,7 @@ use super::service::LibraryService;
 use super::tag_changes::{TagProgress, TagReport};
 use super::tag_write::{Refusal, inspect, rewrite, rewrite_keeping};
 use super::track::{FileStamp, Track};
+use super::whole_file::{self, Over};
 use crate::store;
 
 /// Changes of covers kept to undo, at most.
@@ -191,10 +192,9 @@ impl Journal {
             message: e.to_string(),
         };
         fs::create_dir_all(dir).map_err(io)?;
-        let temporary = dir.join(format!("{JOURNAL_NAME}.tmp"));
         // Plain numbers and strings: nothing that fails to serialise.
-        fs::write(&temporary, serde_json::to_vec(self).unwrap_or_default()).map_err(io)?;
-        fs::rename(&temporary, dir.join(JOURNAL_NAME)).map_err(io)
+        let json = serde_json::to_vec(self).unwrap_or_default();
+        whole_file::write(&dir.join(JOURNAL_NAME), &json, Over::Replace).map_err(io)
     }
 
     /// The journal, with a change begun at its end: its files are added as
@@ -392,8 +392,9 @@ fn put_back(
 }
 
 fn store_picture(dir: &Path, name: String, picture: &Picture) -> Result<Stored, LibraryError> {
+    // Whole: an undo never puts back half a picture (KAN-109).
     fs::create_dir_all(dir)
-        .and_then(|()| fs::write(dir.join(&name), picture.data()))
+        .and_then(|()| whole_file::write(&dir.join(&name), picture.data(), Over::Replace))
         .map_err(|e| LibraryError::Io {
             message: e.to_string(),
         })?;
@@ -796,8 +797,9 @@ impl LibraryService {
                 || folder.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             );
-            let target = paths::for_io(&folder.join(EXTRACTED));
-            if target.exists() {
+            let target = folder.join(EXTRACTED);
+            // An empty one is what a write cut short leaves (KAN-109).
+            if whole_file::taken(&target) {
                 report.kept.push(name);
                 continue;
             }
@@ -809,12 +811,8 @@ impl LibraryService {
                 report.without.push(name);
                 continue;
             };
-            // Created new: a file that came meanwhile is never written over.
-            let written = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&target)
-                .and_then(|mut file| std::io::Write::write_all(&mut file, &jpeg));
+            // Written whole, never over a file that came meanwhile.
+            let written = whole_file::write(&target, &jpeg, Over::Never);
             match written {
                 Ok(()) => report.written.push(name),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => report.kept.push(name),

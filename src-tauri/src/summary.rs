@@ -2,10 +2,10 @@
 //! or as the PNG picture the interface drew. Only these come in: a text of
 //! a reasonable size, bytes that start as a PNG does. Nothing is read back.
 
-use std::fs;
 use std::path::Path;
 
 use crate::library::LibraryError;
+use crate::library::whole_file::{self, Over};
 
 /// Far above a summary's few kilobytes.
 pub const MAX_TEXT_BYTES: usize = 1024 * 1024;
@@ -32,13 +32,17 @@ pub fn check_image(png: &[u8]) -> Result<(), LibraryError> {
 
 /// Writes the summary to the file the user chose.
 pub fn write(to: &Path, bytes: &[u8]) -> Result<(), LibraryError> {
-    fs::write(to, bytes).map_err(|e| LibraryError::Io {
+    // Written whole (KAN-109): the file chosen over in the dialog stays as
+    // it was if the write is cut short.
+    whole_file::write(to, bytes, Over::Replace).map_err(|e| LibraryError::Io {
         message: e.to_string(),
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

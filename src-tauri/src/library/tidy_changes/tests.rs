@@ -816,6 +816,19 @@ fn an_undo_moves_nothing_out_of_the_libraries() {
     assert_eq!(s.service.index().last_tidy_change().unwrap(), None);
 }
 
+/// Windows refuses to rename a folder while a file under it is held, if
+/// only for a moment (an antivirus reading the files just moved): tried
+/// again for a few seconds.
+fn rename_soon(from: &Path, to: &Path) {
+    for _ in 0..50 {
+        if fs::rename(from, to).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    fs::rename(from, to).unwrap();
+}
+
 /// KAN-83: the library's folder moved, and Kanade told: the tidying is
 /// undone where the files now are.
 #[test]
@@ -826,7 +839,7 @@ fn an_undo_follows_its_library_moved() {
     // The prints done: Windows renames no folder of a file open.
     s.service.wait_idle();
     let moved = s.root.with_file_name("Musique ailleurs");
-    fs::rename(&s.root, &moved).unwrap();
+    rename_soon(&s.root, &moved);
     s.service.relocate(library, &moved).unwrap();
     s.service.wait_idle();
     let undone = s.service.undo_tidy(|_| {}).unwrap();
