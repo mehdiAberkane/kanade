@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { albumLine, NO_ALBUM, type Album } from "../lib/albums";
+import type { Album } from "../lib/albums";
 import { artistLine, type Artist } from "../lib/artists";
 import type { PlayOrigin } from "../lib/audio";
 import { OriginContext } from "../lib/player";
@@ -12,12 +12,7 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
-import { useCoverEditing } from "../lib/useCoverEditor";
-import { useAnalysing } from "../lib/useLoudness";
-import { useSending } from "../lib/useSend";
-import { useTagEditing } from "../lib/useTagEditor";
-import { PlayAll } from "./PlayAll";
-import { AddToPlaylist } from "./PlaylistChooser";
+import { AlbumTiles, GroupActions } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
 
 interface Props {
@@ -30,29 +25,6 @@ interface Props {
   offline: Set<number>;
   onBack: () => void;
   onOpenAlbum: (album: Album) => void;
-}
-
-/** A row of album tiles that open the album. */
-function Albums({ albums, onOpen }: { albums: Album[]; onOpen: (album: Album) => void }) {
-  return (
-    <ul className="album-tiles">
-      {albums.map((album) => (
-        <li key={album.key}>
-          <button
-            type="button"
-            className="album-tile-button"
-            onClick={() => {
-              onOpen(album);
-            }}
-          >
-            <Cover album={album} size={140} />
-            <span className="album-title">{album.title || NO_ALBUM}</span>
-            <span className="album-line">{albumLine(album)}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /**
@@ -71,10 +43,6 @@ export function ArtistPage({
   onOpenAlbum,
 }: Props) {
   const back = useRef<HTMLButtonElement>(null);
-  const sending = useSending();
-  const analysing = useAnalysing();
-  const tagging = useTagEditing();
-  const covers = useCoverEditing();
   const tracks = useMemo(
     () => sortTracks(artist.tracks, view.sort, { ignoreArticles, context }),
     [artist.tracks, view.sort, ignoreArticles, context],
@@ -112,66 +80,19 @@ export function ArtistPage({
             <p className="hint">
               {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
             </p>
-            <div className="settings-row">
-              <PlayAll ids={tracks.map((t) => t.id)} />
-              <AddToPlaylist tracks={tracks.map((t) => t.id)} />
-              {sending && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    sending.open({ tracks, playlists: [], title: artist.name });
-                  }}
-                >
-                  Envoyer vers un dossier…
-                </button>
-              )}
-              {analysing && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    analysing.open({ tracks, title: artist.name });
-                  }}
-                >
-                  Analyser le volume…
-                </button>
-              )}
-              {covers && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    covers.lighten(tracks, artist.name);
-                  }}
-                >
-                  Alléger les pochettes…
-                </button>
-              )}
-              {tagging && tracks.some((t) => t.rating > 0) && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    tagging.rate(tracks);
-                  }}
-                >
-                  Écrire les notes dans les fichiers…
-                </button>
-              )}
-            </div>
+            <GroupActions tracks={tracks} title={artist.name} />
           </div>
         </header>
         {artist.albums.length > 0 && (
           <section aria-labelledby="artist-albums">
             <h3 id="artist-albums">Albums</h3>
-            <Albums albums={artist.albums} onOpen={onOpenAlbum} />
+            <AlbumTiles albums={artist.albums} onOpen={onOpenAlbum} />
           </section>
         )}
         {artist.appearances.length > 0 && (
           <section aria-labelledby="artist-appearances">
             <h3 id="artist-appearances">Apparaît aussi sur</h3>
-            <Albums albums={artist.appearances} onOpen={onOpenAlbum} />
+            <AlbumTiles albums={artist.appearances} onOpen={onOpenAlbum} />
           </section>
         )}
         <section className="artist-tracks" aria-labelledby="artist-tracks">

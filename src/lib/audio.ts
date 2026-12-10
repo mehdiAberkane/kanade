@@ -71,7 +71,9 @@ export type PlayOrigin =
   | { kind: "folder"; id: number }
   | { kind: "auto"; id: AutoKind }
   | { kind: "album"; title: string; artist: string | null }
-  | { kind: "artist"; name: string };
+  | { kind: "artist"; name: string }
+  /** A genre's page (KAN-111). */
+  | { kind: "genre"; name: string };
 
 export interface PlayerState {
   current: Playable | null;

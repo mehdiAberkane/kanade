@@ -71,6 +71,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(originKey({ kind: "library", id: null })).toBe("library:null");
     expect(originKey({ kind: "auto", id: "top" })).toBe("auto:top");
     expect(originKey({ kind: "artist", name: "Nina" })).toBe("artist:Nina");
+    expect(originKey({ kind: "genre", name: "Jazz" })).toBe("genre:Jazz");
     // An album by its title and artist: one without artist is another one.
     const album = (artist: string | null): PlayOrigin => ({ kind: "album", title: "Blue", artist });
     expect(originKey(album("Joni"))).toBe(originKey(album("Joni")));
@@ -96,6 +97,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(said({ kind: "auto", id: "neverPlayed" })).toBe("la liste « Jamais écoutés »");
     expect(said({ kind: "album", title: "Blue", artist: null }, UNREAD)).toBe("l'album « Blue »");
     expect(said({ kind: "artist", name: "Nina" }, UNREAD)).toBe("l'artiste « Nina »");
+    expect(said({ kind: "genre", name: "Jazz" }, UNREAD)).toBe("le genre « Jazz »");
     // Removed since, or not read yet: nothing to say.
     for (const gone of [
       { kind: "library", id: 9 },
@@ -108,7 +110,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     }
   });
 
-  it("goes to the list's page; an album or an artist has none", () => {
+  it("goes to the list's page; an album, an artist or a genre has none", () => {
     expect(originPlace({ kind: "library", id: 2 })).toEqual({ page: "tracks", library: 2 });
     expect(originPlace({ kind: "favorites" })).toEqual({ page: "favorites" });
     expect(originPlace(LIST)).toEqual({ page: "playlists", list: LIST });
@@ -122,5 +124,6 @@ describe("what the lists mark of the player (KAN-96)", () => {
     });
     expect(originPlace({ kind: "album", title: "Blue", artist: null })).toBeNull();
     expect(originPlace({ kind: "artist", name: "Nina" })).toBeNull();
+    expect(originPlace({ kind: "genre", name: "Jazz" })).toBeNull();
   });
 });

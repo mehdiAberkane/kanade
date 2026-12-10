@@ -178,9 +178,12 @@ export const NO_FILTERS: Filters = {
 
 export type FilterGroup = keyof Filters;
 
-/** A genre's key, normalized once per spelling: there are few of them. */
+/**
+ * A genre's key, normalized once per spelling: there are few of them. The
+ * filter and the « Genres » tab (KAN-111) both recognize a genre by it.
+ */
 const genreKeys = new Map<string, string>();
-function genreKey(track: Track): string {
+export function genreKey(track: Track): string {
   if (!track.genre) return "";
   let key = genreKeys.get(track.genre);
   if (key === undefined) {

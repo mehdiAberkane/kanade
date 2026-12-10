@@ -18,17 +18,19 @@ import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/u
 import { AlbumsView } from "./AlbumsView";
 import { ArtistsView } from "./ArtistsView";
 import { PlayAll } from "./PlayAll";
+import { GenresView } from "./GenresView";
 import { SearchBar } from "./SearchBar";
 import { LibraryNav } from "./SideLists";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
-type Tab = "tracks" | "albums" | "artists";
-const TABS: Tab[] = ["tracks", "albums", "artists"];
+type Tab = "tracks" | "albums" | "artists" | "genres";
+const TABS: Tab[] = ["tracks", "albums", "artists", "genres"];
 const TAB_LABELS: Record<Tab, string> = {
   tracks: "Morceaux",
   albums: "Albums",
   artists: "Artistes",
+  genres: "Genres",
 };
 /** The tab a track is brought forward on (KAN-93). */
 const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
@@ -188,6 +190,19 @@ export function TracksPage() {
         offline={offline}
         label={`Albums : ${label}`}
         reveal={revealOn("albums")}
+      />
+    );
+  } else if (tab === "genres") {
+    main = (
+      <GenresView
+        key={libraryId ?? "all"}
+        tracks={found}
+        ignoreArticles={ignoreArticles}
+        offline={offline}
+        label={`Genres : ${label}`}
+        view={view}
+        onView={update}
+        context={context}
       />
     );
   } else if (tab === "artists") {
