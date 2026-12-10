@@ -49,6 +49,7 @@ pub mod tidy_changes;
 pub mod tidy_journal;
 pub mod track;
 pub mod watcher;
+pub mod whole_file;
 
 pub use appearance::{Appearance, Neon};
 pub use covers::{CoverSize, CoverSource};

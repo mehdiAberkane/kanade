@@ -52,10 +52,13 @@ const VARIOUS: &[&str] = &[
     "compilations",
 ];
 
-/// Names Windows keeps for devices, with or without an extension.
+/// Names Windows keeps for devices, with or without an extension: the
+/// ports from 0 to 9 and with a superscript ¹, ² or ³ too (KAN-109), and
+/// the console's.
 const RESERVED: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "COM0", "COM1", "COM2", "COM3", "COM4",
+    "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³", "LPT0", "LPT1", "LPT2", "LPT3",
+    "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -551,6 +554,15 @@ mod tests {
         assert_eq!(clean_name("nul.txt", 50), "_nul.txt");
         assert_eq!(clean_name("Com1 ", 50), "_Com1");
         assert_eq!(clean_name("Console", 50), "Console");
+        // KAN-109: the ports 0, and ¹, ² and ³, and the console's.
+        assert_eq!(clean_name("COM0", 50), "_COM0");
+        assert_eq!(clean_name("lpt0.mp3", 50), "_lpt0.mp3");
+        assert_eq!(clean_name("COM¹", 50), "_COM¹");
+        assert_eq!(clean_name("lpt³.flac", 50), "_lpt³.flac");
+        assert_eq!(clean_name("CONIN$", 50), "_CONIN$");
+        assert_eq!(clean_name("conout$.txt", 50), "_conout$.txt");
+        assert_eq!(clean_name("COM10", 50), "COM10");
+        assert_eq!(clean_name("COM⁴", 50), "COM⁴");
         assert_eq!(clean_name("Été 🎷 東京", 50), "Été 🎷 東京");
         // Bounded by characters, never cutting one in two.
         assert_eq!(clean_name(&"é".repeat(300), 120).chars().count(), 120);

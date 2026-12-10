@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
 use super::m3u::{self, ExportTrack, M3uRead};
+use super::naming;
 use super::ongaku::{self, OngakuLists};
 use super::paths;
 use super::rules::{self, AUTO_KINDS, AutoList, Rule, RuleProblem, RuleTrack};
@@ -243,24 +244,14 @@ pub fn reordered(list: &[TrackId], moved: &[TrackId], before: Option<TrackId>) -
     rest
 }
 
-/// A playlist's name, as a file's: without what Windows refuses there.
+/// A playlist's name, as a file's, before its `.m3u8`: cleaned as the
+/// tidying cleans a name (KAN-109), a name Windows keeps for a device
+/// (« Aux ») prefixed, room left for the extension.
 pub fn file_name(name: &str) -> String {
-    let safe: String = name
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let safe = safe.trim_end_matches(['.', ' ']);
-    if safe.is_empty() {
-        "Liste".to_owned()
-    } else {
-        safe.to_owned()
+    if name.trim_matches(['.', ' ']).is_empty() {
+        return "Liste".to_owned();
     }
+    naming::clean_name(name, naming::MAX_NAME_UNITS - ".m3u8".len())
 }
 
 /// A file read to import playlists from: a M3U playlist, or Ongaku's

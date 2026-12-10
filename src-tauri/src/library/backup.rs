@@ -22,7 +22,7 @@
 //! own sanitising, and a program to play with must be one found on this PC.
 
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path};
 
@@ -45,6 +45,7 @@ use super::scan::LibraryError;
 use super::scanner::ScanHold;
 use super::service::LibraryService;
 use super::track::{FileStamp, Track, bounded_number, bounded_year};
+use super::whole_file::{self, Over};
 use super::{send, tidy_journal};
 use crate::audio::crossfade::Crossfade;
 use crate::audio::equalizer::Equalizer;
@@ -1929,8 +1930,12 @@ impl LibraryService {
     /// Writes everything the user made to the file `to`; what went in.
     pub fn export_backup(&self, to: &Path, app: &str) -> Result<Saved, LibraryError> {
         let backup = self.index().backup(app, store::now_ms())?;
-        fs::write(to, to_json(&backup)).map_err(|e| LibraryError::Io {
-            message: e.to_string(),
+        // Written whole (KAN-109): the backup chosen over stays as it was
+        // if the write is cut short.
+        whole_file::write(to, to_json(&backup).as_bytes(), Over::Replace).map_err(|e| {
+            LibraryError::Io {
+                message: e.to_string(),
+            }
         })?;
         Ok(backup.saved())
     }
