@@ -10,7 +10,6 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -37,6 +36,7 @@ use super::rules::{Rule, RulePreview};
 use super::scan::{LibraryError, ScanError};
 use super::scanner::{ScanEvents, ScanState, Scanner};
 use super::watcher::{Timing, WatchState, Watcher};
+use super::whole_file::{self, Over};
 use crate::audio::{self, Memory, Moment, Playable, Queue, Skip};
 use crate::store::{self, Connections};
 
@@ -596,7 +596,7 @@ impl LibraryService {
 
     pub fn export_errors(&self, id: LibraryId, to: &Path) -> Result<(), LibraryError> {
         let text = self.errors_text(id)?;
-        fs::write(to, text).map_err(|e| LibraryError::Io {
+        whole_file::write(to, text.as_bytes(), Over::Replace).map_err(|e| LibraryError::Io {
             message: e.to_string(),
         })
     }
@@ -623,8 +623,10 @@ impl LibraryService {
     pub fn export_marks(&self, to: &Path) -> Result<usize, LibraryError> {
         let marked = self.index().marked_tracks()?;
         let count = marked.len();
-        fs::write(to, marks::to_file(marked)).map_err(|e| LibraryError::Io {
-            message: e.to_string(),
+        whole_file::write(to, marks::to_file(marked).as_bytes(), Over::Replace).map_err(|e| {
+            LibraryError::Io {
+                message: e.to_string(),
+            }
         })?;
         Ok(count)
     }
@@ -662,7 +664,8 @@ impl LibraryService {
         // relative ones then go up no further than needed.
         let folder = to.parent().unwrap_or_else(|| Path::new(""));
         let folder = paths::normalize_root(folder).unwrap_or_else(|_| folder.to_path_buf());
-        fs::write(to, m3u::write(&tracks, &folder, options)).map_err(|e| LibraryError::Io {
+        let text = m3u::write(&tracks, &folder, options);
+        whole_file::write(to, text.as_bytes(), Over::Replace).map_err(|e| LibraryError::Io {
             message: e.to_string(),
         })?;
         Ok(tracks.len())
@@ -872,6 +875,8 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
+    use std::fs;
+
     use super::*;
     use crate::library::libraries::ScanOutcome;
     use crate::library::scanner::Recorder;
@@ -1077,6 +1082,81 @@ mod tests {
         let none = DropReport::refused(&[file], &LibraryError::NotFound);
         assert_eq!(none.refused.len(), 1);
         assert!(none.added.is_empty());
+    }
+
+    /// KAN-109: an export cut short (a full disk, a key pulled out) leaves
+    /// the file chosen over as it was, and nothing beside it.
+    #[test]
+    fn an_export_cut_short_leaves_the_file_before() {
+        use crate::library::m3u::ExportOptions;
+        use crate::library::playlists::PlaylistEdit;
+        use crate::library::whole_file;
+
+        let s = setup();
+        let library = s.service.add(&music(&s, "Musique")).unwrap();
+        s.service.wait_idle();
+        let tracks: Vec<TrackId> = s
+            .service
+            .tracks()
+            .unwrap()
+            .iter()
+            .map(|t| TrackId(t.0))
+            .collect();
+        let count = tracks.len();
+        s.service
+            .edit_playlists(PlaylistEdit::Create {
+                name: "Matin".to_owned(),
+                folder: None,
+                tracks,
+            })
+            .unwrap();
+        let list = s.service.playlists().unwrap().playlists[0].id;
+        let out = s.dir.path().join("exports");
+        fs::create_dir(&out).unwrap();
+        let before = |name: &str| {
+            let path = out.join(name);
+            fs::write(&path, "before").unwrap();
+            path
+        };
+        let files = [
+            before("Kanade.json"),
+            before("notes.json"),
+            before("erreurs.txt"),
+            before("Matin.m3u8"),
+            before("résumé.txt"),
+        ];
+        let options = ExportOptions {
+            relative: true,
+            slash: false,
+        };
+        let refused = |done: Result<(), LibraryError>| {
+            assert!(matches!(done, Err(LibraryError::Io { .. })), "{done:?}");
+        };
+        whole_file::cut_short(|| {
+            refused(s.service.export_backup(&files[0], "test").map(|_| ()));
+            refused(s.service.export_marks(&files[1]).map(|_| ()));
+            refused(s.service.export_errors(library.id, &files[2]));
+            refused(
+                s.service
+                    .export_playlist(list, &files[3], options)
+                    .map(|_| ()),
+            );
+            refused(crate::summary::write(&files[4], b"stats"));
+        });
+        for file in &files {
+            assert_eq!(fs::read_to_string(file).unwrap(), "before", "{file:?}");
+        }
+        assert_eq!(fs::read_dir(&out).unwrap().count(), files.len());
+        // Whole once the disk takes it.
+        assert_eq!(
+            s.service.export_playlist(list, &files[3], options),
+            Ok(count)
+        );
+        assert!(
+            fs::read_to_string(&files[3])
+                .unwrap()
+                .starts_with("#EXTM3U")
+        );
     }
 
     #[test]

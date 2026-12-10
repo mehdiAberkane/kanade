@@ -901,7 +901,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     changement de la base (`PRAGMA data_version`), au moins tous les quarts d'heure, et
     dit `playlist-folder` (`FolderState`). Jamais par-dessus un fichier qu'il n'a pas
     écrit ou modifié depuis (nom et FNV-1a gardés) : `conflicts`, montrés dans
-    Réglages.
+    Réglages. Un fichier vide, ce que laisse une écriture coupée, n'est pas un
+    conflit. Le même dossier rechoisi garde ce que Kanade y a écrit (KAN-109).
+  - Nom de fichier d'une liste (`playlists::file_name`) : nettoyé comme un nom du
+    rangement (`naming::clean_name`, noms réservés compris : « Aux » donne
+    `_Aux.m3u8`), place laissée pour `.m3u8`.
 - Pochettes (`library/covers.rs`, `src/lib/covers.ts`) :
   - `track_cover` reçoit un identifiant de morceau et renvoie un JPEG de 400 ou 900 px,
     jamais l'image d'origine ni un chemin ;
@@ -1097,6 +1101,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     n'apportait rien.
   - Les données lourdes et reconstructibles (vignettes, empreintes) iront dans un cache à
     part, pas dans `kanade.db`.
+- Fichiers écrits en entier (KAN-109, `library/whole_file.rs`) : un fichier voisin
+  (`.kanade-<pid>-<n>.tmp`), `sync_all`, puis un renommage. Une écriture coupée
+  (disque plein, clé retirée, Kanade fermé) laisse le fichier d'avant, jamais une
+  moitié.
+  - `Over::Replace` : l'état de Kanade (`playlist-folder.json`, journal des
+    pochettes et ses images) et les exports, que le dialogue a déjà demandé de
+    remplacer (sauvegarde des données, favoris et notes, erreurs d'un scan, liste
+    M3U8, résumé des statistiques).
+  - `Over::Never` : jamais par-dessus un fichier, même arrivé pendant l'écriture ; le
+    nom est d'abord pris par un fichier vide. Un fichier vide déjà là ne compte pas
+    (`whole_file::taken`). Pour le `cover.jpg` extrait et les listes que crée le
+    dossier tenu à jour.
+  - Une nouvelle écriture d'un fichier entier passe par `whole_file::write`. Les
+    tests coupent une écriture en deux par `whole_file::cut_short`.
 - Pas de code `unsafe` dans Kanade : `#![forbid(unsafe_code)]` en tête de `lib.rs` et
   `main.rs`. Il ne se contourne pas avec un `allow`.
 - Chemins Windows (`library/paths.rs`) : jamais de `Path::starts_with` ni de `==` entre
@@ -1245,7 +1263,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     dernier utilisé est gardé dans `settings`. La liste des champs existe des deux
     côtés : un test Rust vérifie qu'elles restent pareilles.
   - Noms nettoyés pour Windows (caractères interdits, point ou espace final, noms
-    réservés), 120 par nom, 200 sous la bibliothèque, comptés comme Windows : en unités
+    réservés : `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0` à `COM9` et
+    `LPT0` à `LPT9`, avec ¹, ² et ³ aussi), 120 par nom, 200 sous la bibliothèque, comptés comme Windows : en unités
     UTF-16, où un émoji en vaut deux. Un tag `..\..` donne un nom, jamais une sortie :
     le chemin final est vérifié sous la racine.
   - Le plan est refait côté Rust depuis les identifiants et le modèle, à l'aperçu puis
