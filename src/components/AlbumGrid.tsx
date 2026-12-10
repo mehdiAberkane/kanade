@@ -185,7 +185,12 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
         className="album-scroll"
         role="listbox"
         aria-label={label}
-        aria-activedescendant={`album-${current}`}
+        aria-activedescendant={
+          // Only a tile drawn: a reader looks the element up (KAN-89).
+          current >= firstRow * columns && current < lastRow * columns
+            ? `album-${current}`
+            : undefined
+        }
         tabIndex={0}
         onScroll={(event) => {
           setScrollTop(event.currentTarget.scrollTop);

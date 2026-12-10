@@ -411,7 +411,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   de cache). Seule la présence d'une image de pochette dans un dossier est demandée au
   Rust (`tracks_without_folder_cover`, par identifiant). Les règles sont dans
   `docs/sante.md`, à garder pareilles qu'Ongaku (ONG-59). Les signalements ignorés vont
-  dans `settings` (`health_ignored`). Mesuré sur 50 000 morceaux : albums en 95 ms, puis
+  dans `settings` (`health_ignored`), par `useIgnored`, commun avec les Doublons : chaque
+  changement se voit tout de suite, les écritures se suivent, une écriture refusée
+  n'annule que le sien (KAN-89). Mesuré sur 50 000 morceaux : albums en 95 ms, puis
   contrôles en 100 ms, lancés juste après l'affichage de la page.
   - KAN-47 : ce que la liste n'a pas (pochette des tags, blocs de tags, extension,
     total de pistes, et les fichiers que le dernier modèle de rangement déplacerait)
@@ -513,6 +515,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     lecture : aléatoire compris, et le début de la file après sa fin quand elle se
     répète, KAN-71). Évènements : `player-state`, et `player-position` quatre fois par
     seconde, écouté par la seule barre de progression.
+  - Une ligne de la file nomme aussi son morceau (`id` de `jump`, `remove`, `move`) :
+    Rust n'agit que s'il y est encore. Un second clic avant la nouvelle fenêtre de la
+    file n'agit plus sur le morceau venu à sa place (KAN-89).
   - S'abonner, puis lire : la fenêtre écoute `player-state` avant de demander
     `audio_state` (`followPlayer`), et laisse une lecture qui répond après un
     évènement. Sinon un morceau lancé pendant l'ouverture de la fenêtre (un fichier
@@ -830,7 +835,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     d'un morceau, album, artiste, file d'attente). Ce qui est ajouté se dit en bas de la
     fenêtre ;
   - le tableau d'une liste (`ordered` de `TrackTable`) : pas de tri, Suppr retire,
-    Alt+↑/↓ et le glisser déplacent. Le glisser passe par les évènements de pointeur :
+    Alt+↑/↓ et le glisser déplacent ; seul un déplacement ramène la ligne choisie à
+    l'écran, pas une relecture des listes ou des morceaux (KAN-89). Le glisser passe
+    par les évènements de pointeur :
     le glisser-déposer HTML ne marche pas dans la fenêtre, que Tauri réserve aux
     dossiers déposés (`DropZone`) ;
   - export M3U8 et import (M3U, M3U8, sauvegarde d'Ongaku en ZIP ou en JSON) : les
@@ -890,6 +897,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     disparus ou modifiés purgés au lancement ;
   - une image est bornée avant décodage (32 Mo, 8 000 px) et une panique est rattrapée ;
   - l'interface demande 6 pochettes à la fois et en garde 400 ;
+  - une pochette demandée sans version (lecteur, colonne « En cours », listes, fond)
+    est redemandée après une écriture de pochette et à `libraries-changed`
+    (`forgetCovers`, KAN-89) ; les autres suivent la date du fichier ;
   - le faux backend les dessine en SVG.
 - Changer la pochette d'un album (KAN-33, `library/cover_write.rs`, `cover_changes.rs`,
   `album_covers.rs`, `src/lib/coverEdit.ts`, `CoverWindow.tsx`) : « Pochette… » d'un
@@ -1435,6 +1445,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `handed::play_dropped`), sans évènement : `listen` de chaque fenêtre reçoit tous
     les évènements, la fenêtre principale cachée les aurait aussi.
   - Le déplacer : tout ce qui n'est pas un bouton (`data-tauri-drag-region`).
+  - Clavier : les touches du lecteur qui passent par `audio_control` (`keyAction`),
+    rien d'autre (ni recherche, ni fichiers à ouvrir) : pas de septième commande
+    (KAN-89).
   - Limites du runtime de test de Tauri : `AppHandle::primary_monitor` y panique (le
     mini passe par l'écran de la fenêtre principale), et `destroy()` n'y dit pas
     `Destroyed` (les tests appellent `on_window_event` eux-mêmes).

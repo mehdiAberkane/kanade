@@ -149,4 +149,112 @@ describe("useCover", () => {
     hook.rerender({ id: 3 });
     hook.unmount();
   });
+
+  it("asks a cover without a version again once covers are written (KAN-89)", async () => {
+    let answer: (() => void) | null = null;
+    let slow = false;
+    mockIPC(() =>
+      slow
+        ? new Promise((resolve) => {
+            answer = () => {
+              resolve(JPEG());
+            };
+          })
+        : JPEG(),
+    );
+    const covers = await fresh();
+    const { act, renderHook, waitFor } = await import("@testing-library/react");
+    // The player's cover, and an album's tile with the file's date.
+    const player = renderHook(() => covers.useCover(1, 0, "small"));
+    const tile = renderHook(() => covers.useCover(1, 5, "small"));
+    await waitFor(() => {
+      expect(player.result.current).toBe("blob:1");
+      expect(tile.result.current).toBe("blob:2");
+    });
+
+    // A new cover written: the old one stays shown until the new one comes.
+    slow = true;
+    act(() => {
+      covers.forgetCovers();
+    });
+    expect(released).toEqual(["blob:1"]);
+    expect(player.result.current).toBe("blob:1");
+    await vi.waitFor(() => {
+      expect(answer).not.toBeNull();
+    });
+    act(() => {
+      answer?.();
+    });
+    await waitFor(() => {
+      expect(player.result.current).toBe("blob:3");
+    });
+    // The tile follows its file's date instead: not asked again.
+    expect(tile.result.current).toBe("blob:2");
+    expect(made).toHaveLength(3);
+    // Written again, the new cover asked elsewhere first: shown at once.
+    slow = false;
+    await act(async () => {
+      covers.forgetCovers();
+      await covers.loadCover(1, 0, "small");
+    });
+    expect(player.result.current).toBe("blob:4");
+    player.unmount();
+    tile.unmount();
+  });
+
+  it("keeps no cover that answers after covers were written", async () => {
+    const answers: (() => void)[] = [];
+    mockIPC(
+      () =>
+        new Promise((resolve) => {
+          answers.push(() => {
+            resolve(JPEG());
+          });
+        }),
+    );
+    const covers = await fresh();
+    const before = covers.loadCover(1, 0, "large");
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(1);
+    });
+    covers.forgetCovers();
+    // Asked again: a new read, not the one under way.
+    const after = covers.loadCover(1, 0, "large");
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    answers[0]();
+    expect(await before).toBe("blob:1");
+    answers[1]();
+    expect(await after).toBe("blob:2");
+    // The old one was not kept: the new one is.
+    expect(await covers.loadCover(1, 0, "large")).toBe("blob:2");
+    expect(made).toHaveLength(2);
+  });
+
+  it("forgets a track without cover too, with nothing to release", async () => {
+    mockIPC(() => new Uint8Array(0));
+    const covers = await fresh();
+    expect(await covers.loadCover(9, 0, "small")).toBeNull();
+    covers.forgetCovers();
+    expect(released).toEqual([]);
+  });
+
+  it("forgets the covers without a version when the libraries change", async () => {
+    mockIPC(() => JPEG(), { shouldMockEvents: true });
+    const covers = await fresh();
+    const { renderHook } = await import("@testing-library/react");
+    const { emit } = await import("@tauri-apps/api/event");
+    const { LIBRARY_EVENTS } = await import("./libraries");
+    await covers.loadCover(1, 0, "small");
+    const hook = renderHook(() => {
+      covers.useCoversFollowLibraries();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await emit(LIBRARY_EVENTS.changed);
+    await vi.waitFor(() => {
+      expect(released).toEqual(["blob:1"]);
+    });
+    hook.unmount();
+  });
 });

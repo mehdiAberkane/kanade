@@ -15,6 +15,7 @@ import {
 import { useCover } from "../lib/covers";
 import { useAppearance, useLibraryLayout } from "../lib/useAppearance";
 import { count, errorText, formatNumber } from "../lib/libraries";
+import { whileLive } from "../lib/live";
 import { addedText, nameTaken } from "../lib/playlists";
 import { switchTimeShown, useTimeShown } from "../lib/timeShown";
 import { useLyrics } from "../lib/useLyrics";
@@ -339,14 +340,18 @@ function QueuePanel({
   const from = Math.max(0, (state.at ?? 0) - BEFORE);
   const version = state.queueVersion;
 
-  useEffect(() => {
-    invoke<Playable[]>("audio_queue", { from, count: BEFORE + AFTER }).then(
-      setEntries,
-      (e: unknown) => {
-        setError(errorText(e));
-      },
-    );
-  }, [from, version]);
+  // An answer for an older queue, come after a newer one, is left (KAN-89).
+  useEffect(
+    () =>
+      whileLive(
+        invoke<Playable[]>("audio_queue", { from, count: BEFORE + AFTER }),
+        setEntries,
+        (e) => {
+          setError(errorText(e));
+        },
+      ),
+    [from, version],
+  );
 
   useEffect(() => {
     panel.current?.focus();
@@ -438,7 +443,7 @@ function QueuePanel({
                 type="button"
                 className="queue-play"
                 onClick={() => {
-                  control({ action: "jump", position: i });
+                  control({ action: "jump", position: i, id: track.id });
                 }}
               >
                 <span className="queue-title">{titleOf(track)}</span>
@@ -453,7 +458,7 @@ function QueuePanel({
                 aria-label={`Monter « ${titleOf(track)} »`}
                 disabled={i === 0}
                 onClick={() => {
-                  control({ action: "move", from: i, to: i - 1 });
+                  control({ action: "move", from: i, to: i - 1, id: track.id });
                 }}
               >
                 ↑
@@ -464,7 +469,7 @@ function QueuePanel({
                 aria-label={`Descendre « ${titleOf(track)} »`}
                 disabled={i === last}
                 onClick={() => {
-                  control({ action: "move", from: i, to: i + 1 });
+                  control({ action: "move", from: i, to: i + 1, id: track.id });
                 }}
               >
                 ↓
@@ -474,7 +479,7 @@ function QueuePanel({
                 className="now-btn"
                 aria-label={`Retirer « ${titleOf(track)} » de la file`}
                 onClick={() => {
-                  control({ action: "remove", position: i });
+                  control({ action: "remove", position: i, id: track.id });
                 }}
               >
                 ✕
