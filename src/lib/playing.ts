@@ -37,6 +37,8 @@ export function originKey(origin: PlayOrigin | null): string {
       return `artist:${origin.name}`;
     case "genre":
       return `genre:${origin.name}`;
+    case "directory":
+      return `directory:${origin.name}`;
     default:
       return `${origin.kind}:${String(origin.id)}`;
   }
@@ -103,7 +105,10 @@ export function originText(origin: PlayOrigin, names: OriginNames): string | nul
     case "playlist":
       return named("la liste", playlists?.playlists.find((p) => p.id === origin.id)?.name);
     case "folder":
-      return named("le dossier", playlists?.folders.find((f) => f.id === origin.id)?.name);
+      return named(
+        "le dossier de listes",
+        playlists?.folders.find((f) => f.id === origin.id)?.name,
+      );
     case "auto":
       return named("la liste", playlists?.auto.find((a) => a.kind === origin.id)?.name);
     case "album":
@@ -112,10 +117,12 @@ export function originText(origin: PlayOrigin, names: OriginNames): string | nul
       return named("l'artiste", origin.name);
     case "genre":
       return named("le genre", origin.name);
+    case "directory":
+      return named("le dossier", origin.name);
   }
 }
 
-/** Where a click on the origin goes: its page; none for an album, an artist or a genre. */
+/** Where a click on the origin goes: its page; none for an album, an artist, a genre or a folder. */
 export function originPlace(origin: PlayOrigin): Destination | null {
   switch (origin.kind) {
     case "library":
@@ -129,6 +136,7 @@ export function originPlace(origin: PlayOrigin): Destination | null {
     case "album":
     case "artist":
     case "genre":
+    case "directory":
       return null;
   }
 }
