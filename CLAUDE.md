@@ -254,6 +254,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Faite en fond par le fil des scans quand aucun scan n'attend, 50 à la fois
     (`print_some`) ; un fichier seulement sur OneDrive n'est pas lu. Le scan reste
     aussi rapide : au premier scan, rien n'a d'empreinte.
+  - La ronde (`Round`, KAN-106) reprend où elle en était après un scan ou une mise à
+    jour de la surveillance, puis refait un tour depuis le début pour les morceaux
+    relus avant elle. Un fichier seulement sur OneDrive est retenu pour le lancement,
+    avec sa taille et sa date : revu seulement quand il change. Index partiel
+    `tracks_unprinted` (étape 21). Une empreinte que la base refuse arrête la ronde,
+    dite sur la sortie d'erreur (Kanade n'a pas de journal).
   - Le scan ne la calcule que pour un nouveau fichier que ses tags ne relient à rien,
     s'il existe un morceau disparu empreint, de même format et de durée voisine
     (index partiel `tracks_sound`) ; deux candidats égaux ne sont pas devinés.

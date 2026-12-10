@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 20;
+pub const LATEST_VERSION: i32 = 21;
 
 struct Migration {
     version: i32,
@@ -315,6 +315,13 @@ CREATE INDEX playlists_folder ON playlists (folder_id);",
 ALTER TABLE tracks ADD COLUMN whole_hash INTEGER;
 ALTER TABLE tracks ADD COLUMN whole_size INTEGER;
 ALTER TABLE tracks ADD COLUMN whole_ms INTEGER;",
+    },
+    // KAN-106: the prints' round reads the tracks without a print
+    // (fingerprint::to_print) through an index of their own, where it
+    // went through the whole table.
+    Migration {
+        version: 21,
+        sql: "CREATE INDEX tracks_unprinted ON tracks (id) WHERE print IS NULL;",
     },
 ];
 
@@ -798,6 +805,41 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(prints, [None, Some(77), Some(0), None]);
+    }
+
+    #[test]
+    fn step_21_reads_the_tracks_without_a_print_through_an_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 20).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, print) VALUES
+                 ('D:\Musique\a.flac', 1, 1, 'FLAC', 0, NULL),
+                 ('D:\Musique\b.flac', 1, 1, 'FLAC', 0, 5);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let sql = "SELECT id, path, size, modified_ms FROM tracks \
+             WHERE print IS NULL AND status = 'present' AND excluded_ms IS NULL AND id > 0 \
+             ORDER BY id LIMIT 50";
+        let plan: Vec<String> = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            plan.join(" ; ").contains("INDEX tracks_unprinted"),
+            "{plan:?}"
+        );
+        let ids: Vec<i64> = conn
+            .prepare(sql)
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(ids, [1]);
     }
 
     #[test]
