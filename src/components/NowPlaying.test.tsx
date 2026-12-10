@@ -197,6 +197,132 @@ describe("Built-in player", () => {
     expect(removes.map((c) => (c.args as { control: { id?: number } }).control.id)).toHaveLength(2);
   });
 
+  it("moves a track dragged between two rows of the queue (KAN-114)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[0]);
+    const on = bar(app);
+    await app.user.click(await on.findByRole("button", { name: "File d'attente" }));
+    const panel = app.within(app.screen.getByRole("dialog", { name: "File d'attente" }));
+    await panel.findAllByRole("listitem");
+    const queue = panel.getByRole("list");
+    const items = () => panel.getAllByRole("listitem");
+    const names = () => items().map((li) => li.querySelector(".queue-title")?.textContent);
+    const before = names();
+    const n = before.length;
+    const moves = () =>
+      calls
+        .filter((c) => c.cmd === "audio_control")
+        .map((c) => (c.args as { control: { action: string } }).control)
+        .filter((c) => c.action === "move");
+    // jsdom lays nothing out: each row ROW high, one under the other.
+    const ROW = 40;
+    let listBox = new DOMRect(0, 0, 0, 0);
+    const boxes = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === queue) return listBox;
+        if (this.parentElement !== queue) return new DOMRect(0, 0, 0, 0);
+        return new DOMRect(0, [...queue.children].indexOf(this) * ROW, 300, ROW);
+      });
+    const { fireEvent } = app;
+    const play = (i: number) => items()[i].querySelector(".queue-play") as HTMLElement;
+    const press = (i: number, init: object = {}) => {
+      fireEvent.pointerDown(play(i), { button: 0, clientY: i * ROW + 10, ...init });
+    };
+
+    // The track playing, dropped between the third and the fourth.
+    press(0);
+    fireEvent.pointerMove(window, { clientY: 12 });
+    expect(queue.querySelector("[data-drop]")).toBeNull();
+    fireEvent.pointerMove(window, { clientY: 3 * ROW - 5 });
+    expect(items()[3].dataset.drop).toBe("before");
+    expect(items()[0].classList.contains("dragged")).toBe(true);
+    expect(queue.classList.contains("dragging")).toBe(true);
+    fireEvent.pointerUp(window, { clientY: 3 * ROW - 5 });
+    // The click the drop makes plays nothing.
+    fireEvent.click(play(0));
+    expect(queue.querySelector("[data-drop]")).toBeNull();
+    await app.waitFor(() => {
+      expect(names()).toEqual([before[1], before[2], before[0], ...before.slice(3)]);
+    });
+    expect(items()[2].getAttribute("aria-current")).toBe("true");
+    expect(moves()).toEqual([{ action: "move", from: 0, to: 2, id: expect.any(Number) as number }]);
+    expect(
+      calls.some(
+        (c) => (c.args as { control?: { action: string } } | undefined)?.control?.action === "jump",
+      ),
+    ).toBe(false);
+
+    // The second, dropped under the last.
+    press(1);
+    fireEvent.pointerMove(window, { clientY: n * ROW + 30 });
+    expect(items()[n - 1].dataset.drop).toBe("after");
+    fireEvent.pointerUp(window, { clientY: n * ROW + 30 });
+    await app.waitFor(() => {
+      expect(names()[n - 1]).toBe(before[2]);
+    });
+    // The fourth, dropped up, between the first and the second.
+    const fourth = names()[3];
+    press(3);
+    fireEvent.pointerMove(window, { clientY: ROW - 5 });
+    expect(items()[1].dataset.drop).toBe("before");
+    fireEvent.pointerUp(window, { clientY: ROW - 5 });
+    await app.waitFor(() => {
+      expect(names()[1]).toBe(fourth);
+    });
+
+    // Dropped where it already is: nothing moves.
+    const moved = moves().length;
+    press(1);
+    fireEvent.pointerMove(window, { clientY: ROW + 16 });
+    fireEvent.pointerMove(window, { clientY: ROW + 35 });
+    fireEvent.pointerUp(window, { clientY: ROW + 35 });
+    // Pressed without moving, on ↑ ↓ ✕, with a key or another button, or
+    // under the rows: not dragged.
+    press(3);
+    fireEvent.pointerMove(window, { clientY: 3 * ROW + 12 });
+    fireEvent.pointerUp(window, { clientY: 3 * ROW + 12 });
+    for (const init of [
+      { ctrlKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { metaKey: true },
+      { button: 2 },
+    ]) {
+      press(3, init);
+    }
+    fireEvent.pointerDown(items()[3].querySelector(".now-btn") as HTMLElement, { button: 0 });
+    fireEvent.pointerDown(queue, { button: 0 });
+    fireEvent.pointerMove(window, { clientY: 0 });
+    fireEvent.pointerUp(window, { clientY: 0 });
+    // Cancelled by Windows: nothing moves.
+    press(3);
+    fireEvent.pointerMove(window, { clientY: 0 });
+    fireEvent.pointerCancel(window);
+    expect(queue.querySelector("[data-drop]")).toBeNull();
+    fireEvent.pointerUp(window, { clientY: 0 });
+
+    // Dragged near the top or the bottom of the queue, it scrolls.
+    listBox = new DOMRect(0, 0, 300, 200);
+    Object.defineProperty(queue, "scrollTop", { value: 100, writable: true });
+    press(2);
+    fireEvent.pointerMove(window, { clientY: 10 });
+    expect(queue.scrollTop).toBe(76);
+    fireEvent.pointerMove(window, { clientY: 195 });
+    expect(queue.scrollTop).toBe(100);
+    fireEvent.pointerMove(window, { clientY: 100 });
+    expect(queue.scrollTop).toBe(100);
+    // The panel closed under it: dropped, nothing moves.
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    fireEvent.pointerUp(window, { clientY: 100 });
+    boxes.mockRestore();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(moves()).toHaveLength(moved);
+  });
+
   it("shows only a window of a long queue", async () => {
     const ids = Array.from({ length: 400 }, (_, i) => i + 1);
     const state: PlayerState = {
