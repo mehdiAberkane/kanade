@@ -162,6 +162,7 @@ describe("errorText", () => {
     ],
     [{ code: "no_cover_change" }, "Aucune modification des pochettes à annuler."],
     [{ code: "invalid_lighten" }, "Choisis une taille proposée, ou des images à retirer."],
+    [{ code: "duplicates_outdated" }, "Une recherche plus récente des doublons a pris sa place."],
     [
       { code: "online_off" },
       "La recherche en ligne est désactivée : active-la dans Réglages › Recherche en ligne.",

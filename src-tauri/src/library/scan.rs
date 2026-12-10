@@ -266,6 +266,9 @@ pub enum LibraryError {
     TrashBusy,
     /// No sending to the recycle bin is left to undo.
     NoTrashChange,
+    /// A newer search of the duplicates started: this one stopped
+    /// (KAN-105).
+    DuplicatesOutdated,
     /// Music is already being sent to a folder (KAN-34).
     SendBusy,
     /// The loudness of tracks is already being analysed (KAN-35).
@@ -355,6 +358,7 @@ impl fmt::Display for LibraryError {
             Self::CoversBusy => f.write_str("covers are already being written"),
             Self::TrashBusy => f.write_str("files are already being sent to the recycle bin"),
             Self::NoTrashChange => f.write_str("no sending to the recycle bin to undo"),
+            Self::DuplicatesOutdated => f.write_str("a newer search of the duplicates started"),
             Self::SendBusy => f.write_str("music is already being sent to a folder"),
             Self::LoudnessBusy => f.write_str("the loudness of tracks is already being analysed"),
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),

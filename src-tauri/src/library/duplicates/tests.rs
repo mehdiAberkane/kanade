@@ -103,6 +103,96 @@ impl Setup {
     }
 }
 
+/// Counts the files the searches of this thread read, from now on.
+fn counting_reads() -> std::rc::Rc<std::cell::Cell<usize>> {
+    let reads = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = std::rc::Rc::clone(&reads);
+    BEFORE_READ.set(Some(Box::new(move || counted.set(counted.get() + 1))));
+    reads
+}
+
+/// KAN-105: a second search reads no file unchanged since the first; one
+/// changed, same size, is read again, and is no longer the same bytes.
+#[test]
+fn a_second_search_reads_no_file_unchanged() {
+    let s = setup();
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.set_watch(library, false).unwrap();
+    s.print_all();
+    let reads = counting_reads();
+    let first = s.service.find_duplicates().unwrap();
+    // Kept by the scan thread.
+    s.service.wait_idle();
+    // x.mp3 and its copy, z.opus and its copy, and y.ogg and y2.ogg: the
+    // same sound and the same size, compared byte for byte.
+    assert_eq!(reads.get(), 6);
+    let again = s.service.find_duplicates().unwrap();
+    assert_eq!(reads.get(), 6);
+    assert_eq!(again, first);
+
+    let copy = s.root.join("x (1).mp3");
+    let mut bytes = fs::read(&copy).unwrap();
+    *bytes.last_mut().unwrap() ^= 0xff;
+    std::thread::sleep(Duration::from_millis(20));
+    fs::write(&copy, bytes).unwrap();
+    let changed = s.service.find_duplicates().unwrap();
+    assert_eq!(reads.get(), 7);
+    BEFORE_READ.set(None);
+    // Its print, not read again without a scan, still says the same sound:
+    // the bytes apart, the group is no longer identical.
+    let kind = |found: &Duplicates| {
+        found
+            .groups
+            .iter()
+            .find(|g| g.ids.contains(&s.id("x (1).mp3")))
+            .map(|g| g.kind)
+    };
+    assert_eq!(kind(&first), Some(DuplicateKind::Identical));
+    assert_eq!(kind(&changed), Some(DuplicateKind::Sound));
+}
+
+/// KAN-105: a search outrun by a newer one stops reading, and what it
+/// hashed is kept for the next.
+#[test]
+fn a_search_outrun_stops_and_keeps_what_it_read() {
+    let Setup { service, _dir, .. } = setup();
+    let service = std::sync::Arc::new(service);
+    let library = service.list().unwrap()[0].library.id;
+    service.set_watch(library, false).unwrap();
+    let reads = std::rc::Rc::new(std::cell::Cell::new(0));
+    {
+        let (service, reads) = (std::sync::Arc::clone(&service), std::rc::Rc::clone(&reads));
+        BEFORE_READ.set(Some(Box::new(move || {
+            reads.set(reads.get() + 1);
+            // Another search starts as this one reads its first file.
+            if reads.get() == 1 {
+                service.duplicate_searches.fetch_add(1, Ordering::SeqCst);
+            }
+        })));
+    }
+    assert_eq!(
+        service.find_duplicates(),
+        Err(LibraryError::DuplicatesOutdated)
+    );
+    assert_eq!(reads.get(), 1);
+    service.wait_idle();
+    let kept: i64 = service
+        .index()
+        .conn
+        .query_row(
+            "SELECT count(*) FROM tracks WHERE whole_hash IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, 1);
+    // The next reads only the ones not hashed yet.
+    let reads = counting_reads();
+    service.find_duplicates().unwrap();
+    BEFORE_READ.set(None);
+    assert_eq!(reads.get(), 5);
+}
+
 #[test]
 fn finds_the_same_file_and_the_same_sound() {
     let s = setup();
@@ -424,7 +514,10 @@ fn duplicates_cost() {
         .execute_batch("UPDATE tracks SET print = CASE WHEN id % 100 = 0 THEN id - 1 ELSE id END")
         .unwrap();
     let start = std::time::Instant::now();
-    let groups = groups_of(&index.duplicate_candidates().unwrap());
+    let groups = groups_of(
+        &index.duplicate_candidates().unwrap(),
+        &mut Hashes::new(&|| true),
+    );
     eprintln!(
         "DUPLICATES {count} rows: {:?}, {} groups",
         start.elapsed(),

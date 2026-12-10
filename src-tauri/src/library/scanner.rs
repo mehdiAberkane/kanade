@@ -21,6 +21,7 @@ use super::index::{Index, TrackId};
 use super::libraries::{LastScan, LibraryId};
 use super::paths;
 use super::scan::{ScanControl, ScanProgress, ScanReport, scan_folder_with};
+use super::track::FileStamp;
 use crate::store;
 
 /// How often a running scan tells where it stands, at most.
@@ -106,6 +107,11 @@ struct State {
     /// Libraries whose files Kanade is moving (KAN-29): their scans wait,
     /// and no print is made meanwhile. Once per hold.
     held: Vec<LibraryId>,
+    /// Hashes of whole files a search of the duplicates made (KAN-105),
+    /// to keep: written here, so that the search waits for no command.
+    hashes: Vec<(TrackId, u64, FileStamp)>,
+    /// Those hashes being written.
+    keeping: bool,
 }
 
 /// What the scan thread does next.
@@ -113,6 +119,8 @@ enum Task {
     Scan(Job, Arc<AtomicBool>),
     /// No scan waits: a few prints.
     Prints,
+    /// Hashes of whole files to keep (KAN-105).
+    Hashes(Vec<(TrackId, u64, FileStamp)>),
     Stop,
 }
 
@@ -197,6 +205,18 @@ impl Scanner {
         self.queue.enqueue_folders(library, folders);
     }
 
+    /// Keeps the hashes of whole files a search of the duplicates made
+    /// (KAN-105), on this thread's connection: the search waits for no
+    /// command writing, and no command for it.
+    pub fn keep_hashes(&self, hashes: Vec<(TrackId, u64, FileStamp)>) {
+        if hashes.is_empty() {
+            return;
+        }
+        let shared = &self.queue.shared;
+        shared.lock().hashes.extend(hashes);
+        shared.wake.notify_all();
+    }
+
     /// Stops the scan of `library`: out of the queue, or told to stop (it
     /// keeps what it read, see `ScanReport::cancelled`).
     pub fn cancel(&self, library: LibraryId) {
@@ -230,7 +250,12 @@ impl Scanner {
     pub(crate) fn wait_idle(&self) {
         let shared = &self.queue.shared;
         let mut state = shared.lock();
-        while state.running.is_some() || !state.queue.is_empty() || state.prints_due {
+        while state.running.is_some()
+            || !state.queue.is_empty()
+            || state.prints_due
+            || !state.hashes.is_empty()
+            || state.keeping
+        {
             state = shared.wait(state);
         }
     }
@@ -408,6 +433,15 @@ fn work(shared: &Shared, mut index: Index) {
     loop {
         match next_task(shared) {
             Task::Stop => return,
+            Task::Hashes(hashes) => {
+                // A database that no longer writes: the next search hashes
+                // these files again.
+                if let Err(error) = index.keep_hashes(&hashes) {
+                    eprintln!("Kanade: hashes of whole files not kept: {error}");
+                }
+                shared.lock().keeping = false;
+                shared.wake.notify_all();
+            }
             Task::Prints => {
                 let more = print_some(shared, &mut index, &mut after);
                 if !more {
@@ -447,6 +481,10 @@ fn next_task(shared: &Shared) -> Task {
     loop {
         if state.stopping {
             return Task::Stop;
+        }
+        if !state.hashes.is_empty() {
+            state.keeping = true;
+            return Task::Hashes(std::mem::take(&mut state.hashes));
         }
         let free = state
             .queue

@@ -19,6 +19,7 @@ import {
 import { duplicateGroups, type Found } from "../lib/duplicates";
 import { fills, fixAll, fixOf, proposes, type Fix } from "../lib/healthFix";
 import { count, formatNumber } from "../lib/libraries";
+import { whileLive } from "../lib/live";
 import type { Track } from "../lib/tracks";
 import { useCoverEditor } from "../lib/useCoverEditor";
 import { useHealth } from "../lib/useHealth";
@@ -191,11 +192,15 @@ function Dashboard(props: {
 /** How many groups of duplicates there are (KAN-9), and the way to them. */
 function DuplicatesLink(props: { tracks: Track[]; ignored: Set<string>; onOpen: () => void }) {
   const [found, setFound] = useState<Found | null>(null);
-  useEffect(() => {
-    invoke<Found>("duplicates_find").then(setFound, () => {
-      setFound(null);
-    });
-  }, [props.tracks]);
+  // Asked again with each list; an answer for an older one is left: the
+  // search it started gives way to the newer (KAN-105).
+  useEffect(
+    () =>
+      whileLive(invoke<Found>("duplicates_find"), setFound, () => {
+        setFound(null);
+      }),
+    [props.tracks],
+  );
   // The same groups as the Doublons page (duplicateGroups keeps them).
   const groups = useMemo(
     () =>
