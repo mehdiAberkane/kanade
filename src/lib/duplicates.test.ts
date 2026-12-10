@@ -187,6 +187,7 @@ describe("the texts", () => {
             { id: 2, refusal: { code: "failed", message: "accès refusé" } },
             { id: 3, refusal: { code: "gone" } },
             { id: 1, refusal: { code: "outside" } },
+            { id: 2, refusal: { code: "trimmed" } },
             { id: 1, refusal: { code: "kept_gone" } },
           ],
         },
@@ -198,6 +199,7 @@ describe("the texts", () => {
       "« Blue in Green » laissé : refusé par Windows (accès refusé).",
       "« n° 3 » laissé : introuvable.",
       "« So What » laissé : hors de tes bibliothèques.",
+      "« Blue in Green » laissé : un dossier ou son nom finit par un point ou une espace, que la corbeille de Windows ne suit pas : à supprimer à la main.",
       "« So What » laissé : le morceau gardé n'est plus là.",
     ]);
     expect(trashLines({ trashed: 1, freed: 10, refused: [] }, titles)).toEqual([

@@ -86,6 +86,10 @@ pub enum TrashRefusal {
     Changed,
     /// The file is not under a library (KAN-23): never touched.
     Outside,
+    /// A folder or the name of the file ends with a dot or a space: the
+    /// bin, which goes through Windows' shell, would reach another file
+    /// (KAN-108).
+    Trimmed,
     /// The track kept is no longer there: nothing is let go for it.
     KeptGone,
     /// Windows refused.
@@ -430,6 +434,9 @@ impl LibraryService {
             .any(|root| paths::is_under(&indexed.track.path, root))
         {
             return Err(TrashRefusal::Outside);
+        }
+        if paths::trimmed_by_windows(&path) {
+            return Err(TrashRefusal::Trimmed);
         }
         let metadata =
             fs::symlink_metadata(paths::for_io(&path)).map_err(|_| TrashRefusal::Gone)?;
