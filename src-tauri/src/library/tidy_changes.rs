@@ -157,7 +157,7 @@ impl LibraryService {
         template_text: &str,
     ) -> Result<TidyPreview, LibraryError> {
         let template = template(template_text)?;
-        let plan = tidy::plan(&self.index(), ids, &template)?;
+        let plan = tidy::plan(|| self.reads(), ids, &template)?;
         Ok(plan.preview())
     }
 
@@ -173,9 +173,9 @@ impl LibraryService {
         let template = template(template_text)?;
         let _running = self.files().start(Work::Tidy)?;
         // Its own statement: the index is not held while the scans are.
-        let libraries = tidy::libraries_of(&self.index(), ids)?;
+        let libraries = tidy::libraries_of(&self.reads(), ids)?;
         let _holds: Vec<_> = libraries.iter().map(|l| self.scanner().hold(*l)).collect();
-        let plan = tidy::plan(&self.index(), ids, &template)?;
+        let plan = tidy::plan(|| self.reads(), ids, &template)?;
         self.index().save_tidy_template(template_text)?;
         let change = self.index().start_tidy_change(store::now_ms())?;
         let mut report = TidyReport {

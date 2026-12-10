@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::file_job::Work;
+use super::file_job::{Work, before_disk};
 use super::fingerprint;
 use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::m3u::{self, ExportOptions, ExportTrack};
@@ -220,25 +220,6 @@ fn wanted(index: &Index, request: &SendRequest) -> rusqlite::Result<Wanted> {
             .collect(),
         lists,
     })
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Run where a sending is about to read or write the disk: the tests
-    /// check the index is free then (KAN-90).
-    static BEFORE_DISK: std::cell::RefCell<Option<Box<dyn Fn()>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Where a sending is about to read or write the disk, which it never does
-/// with the index held (KAN-90).
-fn before_disk() {
-    #[cfg(test)]
-    BEFORE_DISK.with_borrow(|check| {
-        if let Some(check) = check {
-            check();
-        }
-    });
 }
 
 /// Whether the file at `to` is the one of `from` (`from_meta`): the same

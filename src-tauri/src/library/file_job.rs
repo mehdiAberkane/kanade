@@ -7,6 +7,25 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use super::scan::LibraryError;
 
+#[cfg(test)]
+thread_local! {
+    /// Run where a work on the files is about to read or write the disk:
+    /// the tests check the index is free then (KAN-90, KAN-104).
+    pub(super) static BEFORE_DISK: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Where a sending or a tidying is about to read or write the disk, which
+/// it never does with the index held (KAN-90, KAN-104).
+pub(super) fn before_disk() {
+    #[cfg(test)]
+    BEFORE_DISK.with_borrow(|check| {
+        if let Some(check) = check {
+            check();
+        }
+    });
+}
+
 /// What changes the files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 use super::*;
+use crate::library::file_job::BEFORE_DISK;
 use crate::library::libraries::TooBroad;
 use crate::library::naming::DEFAULT_TEMPLATE;
 use crate::library::playlists::PlaylistEdit;
