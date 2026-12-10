@@ -38,12 +38,6 @@ const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
   album: "albums",
   artist: "artists",
 };
-/** The tab a track is brought forward on (KAN-93). */
-const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
-  track: "tracks",
-  album: "albums",
-  artist: "artists",
-};
 
 /**
  * The music: « Toute la musique » and each library on the left (in the
