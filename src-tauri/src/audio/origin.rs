@@ -40,6 +40,10 @@ pub enum Origin {
     Artist {
         name: String,
     },
+    /// A genre's page (KAN-111): its name as the tags spell it.
+    Genre {
+        name: String,
+    },
 }
 
 impl Origin {
@@ -53,6 +57,7 @@ impl Origin {
                 artist: artist.map(cut),
             },
             Self::Artist { name } => Self::Artist { name: cut(name) },
+            Self::Genre { name } => Self::Genre { name: cut(name) },
             other => other,
         }
     }
@@ -105,6 +110,12 @@ mod tests {
                 artist: None
             }
         );
+        assert_eq!(
+            read(r#"{"kind":"genre","name":"Jazz"}"#),
+            Origin::Genre {
+                name: "Jazz".to_owned()
+            }
+        );
         // Told back as it was said.
         let artist = Origin::Artist {
             name: "Miles Davis".to_owned(),
@@ -139,6 +150,13 @@ mod tests {
         assert_eq!(artist.map(|a| a.chars().count()), Some(MAX_TAG_CHARS));
         let Origin::Artist { name } = (Origin::Artist { name: long }).bounded() else {
             panic!("not an artist");
+        };
+        assert_eq!(name.chars().count(), MAX_TAG_CHARS);
+        let Origin::Genre { name } = (Origin::Genre {
+            name: "é".repeat(MAX_TAG_CHARS + 1),
+        })
+        .bounded() else {
+            panic!("not a genre");
         };
         assert_eq!(name.chars().count(), MAX_TAG_CHARS);
         let short = Origin::Artist {

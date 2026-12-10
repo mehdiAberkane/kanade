@@ -397,7 +397,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     en fin de liste, après « Artiste inconnu ».
   - Le dernier départage d'un tri compare les clés code par code (`byCode`) : le
     collator prend « Strauß » et « Strauss » pour égaux.
-- Recherche et filtres (`src/lib/search.ts`, barre au-dessus des trois onglets) : en
+- Genres (KAN-111, `src/lib/genres.ts`, onglet « Genres », `GenresView.tsx`,
+  `GenrePage.tsx`) :
+  - un genre se reconnaît comme dans le filtre (`genreKey` de `search.ts`) : la valeur
+    du tag, sans casse, accents ni espaces autour. « Rock; Pop » reste un genre, comme
+    dans le filtre : les couper, ce serait aux deux endroits. Le nom est l'écriture la
+    plus fréquente ; les morceaux sans genre font « Sans genre », en fin de liste ;
+  - tirés des albums (`groupGenres`, gardé par liste comme `groupAlbums`) : un album va
+    sous chaque genre de ses morceaux, et la pochette d'un genre est celle de l'album
+    qui en a le plus. Mesuré sur 50 000 morceaux : 5 à 16 ms ;
+  - la page d'un genre : ses albums par artiste, 60 à la fois (« Afficher … de plus »),
+    puis ses morceaux. Ce qui y est lu vient du genre (`Origin::Genre`) ;
+  - la liste (`CoverList.tsx`) et les boutons de la page (`TrackGroup.tsx`) sont ceux
+    des artistes.
+- Recherche et filtres (`src/lib/search.ts`, barre au-dessus des onglets) : en
   mémoire, comme le tri.
   - Chaque morceau a un texte normalisé (`searchText`), fait une fois et préparé en
     arrière-plan à l'arrivée de la liste (`warmSearch`).
@@ -573,10 +586,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `PlayingFrom.tsx`) : le morceau du lecteur intégré et la liste d'où vient sa file.
   - Origine de la file (`Origin`) : une bibliothèque (ou toute la musique), les favoris,
     une liste, un dossier de listes, une liste automatique, un album (titre et artiste),
-    un artiste. Envoyée par `audio_add` (`origin`) avec « Lire » (`mode: play`) ;
+    un artiste, un genre (KAN-111). Envoyée par `audio_add` (`origin`) avec « Lire »
+    (`mode: play`) ;
     gardée avec la file (`Memory`, `PlayerState`) ; « Lire ensuite » et « Ajouter à la file
     d'attente » la gardent ; les fichiers de l'Explorateur (`Engine::play`) et « Vider »
-    l'effacent. Un nom d'album ou d'artiste est coupé comme un tag (1 024 caractères).
+    l'effacent. Un nom d'album, d'artiste ou de genre est coupé comme un tag (1 024
+    caractères).
   - Chaque page dit la liste qu'elle montre (`OriginContext`, par `TrackContexts`,
     `AlbumPage`, `ArtistPage`) ; `usePlayback` l'ajoute à `play` et `playFrom`.
   - `App` suit le lecteur une seule fois (`useFollowPlaying`, `PlayingContext`) : un

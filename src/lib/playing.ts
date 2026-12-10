@@ -35,6 +35,8 @@ export function originKey(origin: PlayOrigin | null): string {
       return `album:${JSON.stringify([origin.title, origin.artist])}`;
     case "artist":
       return `artist:${origin.name}`;
+    case "genre":
+      return `genre:${origin.name}`;
     default:
       return `${origin.kind}:${String(origin.id)}`;
   }
@@ -108,10 +110,12 @@ export function originText(origin: PlayOrigin, names: OriginNames): string | nul
       return named("l'album", origin.title);
     case "artist":
       return named("l'artiste", origin.name);
+    case "genre":
+      return named("le genre", origin.name);
   }
 }
 
-/** Where a click on the origin goes: its page; none for an album or an artist. */
+/** Where a click on the origin goes: its page; none for an album, an artist or a genre. */
 export function originPlace(origin: PlayOrigin): Destination | null {
   switch (origin.kind) {
     case "library":
@@ -124,6 +128,7 @@ export function originPlace(origin: PlayOrigin): Destination | null {
       return { page: "playlists", list: origin };
     case "album":
     case "artist":
+    case "genre":
       return null;
   }
 }
