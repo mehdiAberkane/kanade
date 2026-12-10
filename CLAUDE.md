@@ -483,8 +483,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     hors du verrou du moteur, puis mis en file (`Sink::queue`) à un tic suivant : un
     disque endormi ne retient aucune commande. Un morceau qui arrive avant que son
     fichier soit ouvert l'attend alors, sans l'ouvrir deux fois (`Preparing`).
-  - Une file se lit par paquets (`LibraryService::playables`, 500 par requête, l'index
-    verrouillé une fois, KAN-87) : « Lire » sur 50 000 morceaux, les fichiers de
+  - Une file se lit par paquets (`LibraryService::playables`, 500 par requête, la
+    connexion des longues lectures verrouillée une fois, KAN-87 et KAN-103) : « Lire » sur 50 000 morceaux, les fichiers de
     l'Explorateur. Un seul morceau : `one_track`, requête préparée une fois.
   - `clear` et `try_seek` de rodio attendent la sortie : la file de rodio est jetée au
     lieu d'être vidée, et une sortie perdue n'attend plus de seek.
@@ -1040,6 +1040,24 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Base abîmée : mise de côté (`kanade-broken-<date>.db`), dernière sauvegarde lisible
     restaurée, l'interface le dit. Base d'une version plus récente : refusée, intacte.
   - WAL : une lecture (`store::open_reader`) n'attend pas une écriture en cours.
+  - Quatre connexions (KAN-103, `store::Connections`, ouvertes par `store::connect`),
+    chacune derrière son propre verrou ; aucune n'est prise pendant qu'une autre est
+    tenue :
+    - les commandes (`LibraryService::index`), et tout ce qu'elles écrivent ;
+    - le fil des scans, qui écrit seul ;
+    - les longues lectures, en lecture seule (`reads`) : la liste des morceaux,
+      `health_details`, les listes (`playlists_at`, l'aperçu d'une règle),
+      l'historique d'écoute, les candidats aux doublons, une file à lire
+      (`playables`). Une commande ne les attend plus, ni elles une commande ;
+    - le lecteur intégré, en lecture seule (`player`) : le morceau suivant, la
+      minuterie en mode album, la mémoire au lancement. Ce qu'il garde (`remember`)
+      s'écrit par les commandes, sur le fil du `Keeper`.
+    - Une lecture voit ce qui était validé à son début, quelle que soit la connexion
+      qui l'a écrit. Une lecture faite au milieu d'une transaction d'une commande
+      reste sur la connexion des commandes (`edit_playlists` renvoie ses listes).
+    - Mesuré en release sur 50 000 morceaux (`player_wait_cost`) : pendant une Santé
+      de 265 ms, le lecteur attendait jusqu'à 267 ms un morceau ; après, 0,5 ms au
+      plus. Les deux connexions de plus ont chacune leur cache de 16 Mo au plus.
   - Index (KAN-85) : les morceaux sous un dossier se lisent par l'index sur
     `lower(path)` (`paths::lower_range_under`, de `racine\` à `racine]`), jamais par
     `LIKE`, qui lit toute la table ; `is_under` décide ensuite. Chaque clé étrangère a
