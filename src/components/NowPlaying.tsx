@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   appliedText,
@@ -28,6 +28,7 @@ import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PlayingFrom } from "./PlayingFrom";
 import { SleepLeft, SleepMenu } from "./SleepMenu";
+import { DRAG_EDGE, DRAG_START } from "./TrackTable";
 import { Waves } from "./Waves";
 
 /**
@@ -338,6 +339,39 @@ export function Progress({
 /** The queue shown before the track playing, and after it. */
 const BEFORE = 20;
 const AFTER = 200;
+/** How far the queue scrolls at each move of a row dragged near its edge. */
+const DRAG_SCROLL = 24;
+
+/** A row of the queue dragged (KAN-114): its place, and the place it would go before. */
+interface Dragged {
+  at: number;
+  before: number;
+}
+
+/**
+ * The place in the queue a row dropped at `clientY` goes before: the first
+ * row shown whose middle is under it, else after the last one shown.
+ */
+function placeAt(list: HTMLElement, clientY: number): number {
+  const rows = [...list.querySelectorAll("li")];
+  const index = rows.findIndex((row) => {
+    const box = row.getBoundingClientRect();
+    return clientY < box.top + box.height / 2;
+  });
+  return Number(list.dataset.from) + (index < 0 ? rows.length : index);
+}
+
+/** The click a drop makes is not a click on the row: it would play it. */
+function swallowClick() {
+  const swallow = (event: MouseEvent) => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
+  window.addEventListener("click", swallow, true);
+  setTimeout(() => {
+    window.removeEventListener("click", swallow, true);
+  }, 0);
+}
 
 /**
  * The queue around the track playing (a list of 50,000 is shown a part at a
@@ -360,6 +394,65 @@ function QueuePanel({
   const panel = useRef<HTMLDivElement>(null);
   const from = Math.max(0, (state.at ?? 0) - BEFORE);
   const version = state.queueVersion;
+  const [dragged, setDragged] = useState<Dragged | null>(null);
+  /** Ends a drag going on: the panel closed under it moves nothing. */
+  const endDrag = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      endDrag.current?.();
+    },
+    [],
+  );
+
+  /**
+   * A row pressed then moved is dragged, and dropped between two rows
+   * (KAN-114). Pointer events, not HTML drag and drop: Tauri takes the
+   * drops of the window for files (DropZone). ↑, ↓ and ✕ are pressed, and
+   * stay for the keyboard.
+   */
+  function onPointerDown(event: PointerEvent<HTMLOListElement>) {
+    if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) {
+      return;
+    }
+    const target = event.target as HTMLElement;
+    if (target.closest(".now-btn")) return;
+    const row = target.closest<HTMLElement>("li[data-at]");
+    if (!row) return;
+    const at = Number(row.dataset.at);
+    const id = Number(row.dataset.id);
+    const list = event.currentTarget;
+    const startY = event.clientY;
+    let moving = false;
+    const move = (e: globalThis.PointerEvent) => {
+      if (!moving && Math.abs(e.clientY - startY) < DRAG_START) return;
+      moving = true;
+      setDragged({ at, before: placeAt(list, e.clientY) });
+      const box = list.getBoundingClientRect();
+      if (box.height === 0) return;
+      if (e.clientY < box.top + DRAG_EDGE) list.scrollTop -= DRAG_SCROLL;
+      else if (e.clientY > box.bottom - DRAG_EDGE) list.scrollTop += DRAG_SCROLL;
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", end);
+      endDrag.current = null;
+      setDragged(null);
+    };
+    const up = (e: globalThis.PointerEvent) => {
+      end();
+      if (!moving) return;
+      swallowClick();
+      // Rust takes it out, then puts it back where it goes.
+      const before = placeAt(list, e.clientY);
+      const to = before > at ? before - 1 : before;
+      if (to !== at) control({ action: "move", from: at, to, id });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", end);
+    endDrag.current = end;
+  }
 
   // An answer for an older queue, come after a newer one, is left (KAN-89).
   useEffect(
@@ -390,7 +483,8 @@ function QueuePanel({
   }, [onClose]);
 
   const last = state.queueLength - 1;
-  const after = state.queueLength - from - (entries?.length ?? 0);
+  const shown = entries?.length ?? 0;
+  const after = state.queueLength - from - shown;
   return (
     <div
       ref={panel}
@@ -451,18 +545,34 @@ function QueuePanel({
       {from > 0 && (
         <p className="hint">{count(from, "morceau joué avant", "morceaux joués avant")}</p>
       )}
-      <ol className="queue-list" start={from + 1}>
+      <ol
+        className={dragged ? "queue-list dragging" : "queue-list"}
+        start={from + 1}
+        data-from={from}
+        onPointerDown={onPointerDown}
+      >
         {entries?.map((track, n) => {
           const i = from + n;
+          const mark =
+            dragged?.before === i
+              ? "before"
+              : dragged?.before === i + 1 && n === shown - 1
+                ? "after"
+                : undefined;
+          const classes = [track.skip && "dim", dragged?.at === i && "dragged"].filter(Boolean);
           return (
             <li
               key={`${String(i)}:${String(track.id)}`}
-              className={track.skip ? "dim" : undefined}
+              className={classes.length > 0 ? classes.join(" ") : undefined}
               aria-current={i === state.at ? "true" : undefined}
+              data-at={i}
+              data-id={track.id}
+              data-drop={mark}
             >
               <button
                 type="button"
                 className="queue-play"
+                title="Glisser pour le déplacer dans la file"
                 onClick={() => {
                   control({ action: "jump", position: i, id: track.id });
                 }}

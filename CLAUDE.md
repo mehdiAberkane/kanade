@@ -569,6 +569,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Une ligne de la file nomme aussi son morceau (`id` de `jump`, `remove`, `move`) :
     Rust n'agit que s'il y est encore. Un second clic avant la nouvelle fenêtre de la
     file n'agit plus sur le morceau venu à sa place (KAN-89).
+  - Une ligne de la file se glisse (KAN-114, `QueuePanel` de `NowPlaying.tsx`) : par
+    les évènements de pointeur, comme le tableau d'une liste (mêmes seuils,
+    `DRAG_START` et `DRAG_EDGE` de `TrackTable`). Lâchée, elle part en `move` avec
+    son identifiant ; le clic que fait le dépôt est avalé (il la jouerait). ↑, ↓ et ✕
+    restent pour le clavier.
   - S'abonner, puis lire : la fenêtre écoute `player-state` avant de demander
     `audio_state` (`followPlayer`), et laisse une lecture qui répond après un
     évènement. Sinon un morceau lancé pendant l'ouverture de la fenêtre (un fichier
