@@ -430,6 +430,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - le Rust trouve les fichiers identiques (empreinte du fichier entier, seulement entre
       fichiers de même taille et de même format) et le même son (`print` de KAN-41) ;
     - l'interface trouve les « probables » d'après les tags, et propose celui à garder.
+  - Empreinte du fichier entier gardée (KAN-105) : colonnes `whole_hash`, `whole_size`
+    et `whole_ms` de `tracks` (étape 20), la taille et la date du fichier haché. Une
+    recherche ne relit que les fichiers changés depuis. Ce qu'elle hache, même
+    arrêtée, est écrit par le fil des scans (`Scanner::keep_hashes`) : la recherche
+    n'attend aucune commande (KAN-103).
+  - Une recherche plus récente arrête la précédente (`duplicate_searches`, un
+    compteur) : elle ne lit plus de fichier et répond `duplicates_outdated`, que
+    l'interface ignore (`whileLive`, page Doublons et lien de la Santé).
   - « Ce ne sont pas des doublons » va avec les signalements ignorés (`doublons|12,40`).
   - Corbeille de Windows par la crate `trash`, derrière le trait `Bin` : les tests
     utilisent un dossier, jamais la corbeille du PC.

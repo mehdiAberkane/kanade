@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 19;
+pub const LATEST_VERSION: i32 = 20;
 
 struct Migration {
     version: i32,
@@ -305,6 +305,16 @@ UPDATE tag_changes SET keys = (
 CREATE INDEX tracks_path_lower ON tracks (lower(path));
 CREATE INDEX tidy_moves_track ON tidy_moves (track_id);
 CREATE INDEX playlists_folder ON playlists (folder_id);",
+    },
+    // KAN-105: the FNV-1a of the whole file the duplicates compare, with
+    // the size and date of the file hashed: read again only once they
+    // change. NULL: not hashed yet.
+    Migration {
+        version: 20,
+        sql: "
+ALTER TABLE tracks ADD COLUMN whole_hash INTEGER;
+ALTER TABLE tracks ADD COLUMN whole_size INTEGER;
+ALTER TABLE tracks ADD COLUMN whole_ms INTEGER;",
     },
 ];
 
@@ -788,6 +798,31 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(prints, [None, Some(77), Some(0), None]);
+    }
+
+    #[test]
+    fn step_20_has_the_tracks_of_before_not_hashed() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 19).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover)
+                 VALUES ('D:\Musique\a.flac', 1, 1, 'FLAC', 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let whole: (Option<i64>, Option<i64>, Option<i64>) = conn
+            .query_row(
+                "SELECT whole_hash, whole_size, whole_ms FROM tracks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(whole, (None, None, None));
+        conn.execute(
+            "UPDATE tracks SET whole_hash = -5, whole_size = 1, whole_ms = 1",
+            [],
+        )
+        .unwrap();
     }
 
     #[test]

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -104,6 +105,9 @@ pub struct LibraryService {
     too_broad: TooBroad,
     /// Files played without entering the index (KAN-74).
     passing: Passing,
+    /// The searches of duplicates started (KAN-105): one outrun by a
+    /// newer stops.
+    pub(super) duplicate_searches: AtomicU64,
 }
 
 impl LibraryService {
@@ -136,6 +140,7 @@ impl LibraryService {
             scanner,
             too_broad,
             passing: Passing::new(store::now_ms()),
+            duplicate_searches: AtomicU64::new(0),
         };
         service.rewatch();
         service

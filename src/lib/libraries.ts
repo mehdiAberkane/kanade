@@ -119,6 +119,7 @@ export type LibraryError =
   | { code: "invalid_lighten" }
   | { code: "trash_busy" }
   | { code: "no_trash_change" }
+  | { code: "duplicates_outdated" }
   | { code: "send_busy" }
   | { code: "no_send_folder" }
   | { code: "send_into_library"; name: string }
@@ -362,6 +363,8 @@ export function errorText(error: unknown): string {
       return "Des fichiers partent déjà à la corbeille : attends la fin.";
     case "no_trash_change":
       return "Aucune mise à la corbeille à annuler.";
+    case "duplicates_outdated":
+      return "Une recherche plus récente des doublons a pris sa place.";
     case "send_busy":
       return "De la musique est déjà en cours d'envoi : attends la fin, ou arrête-la.";
     case "no_send_folder":
