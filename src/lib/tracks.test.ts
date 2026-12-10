@@ -14,6 +14,7 @@ import {
   formatTotalDuration,
   fromRow,
   moveTo,
+  nextSort,
   NO_SELECTION,
   selectAll,
   sortReadsMarks,
@@ -377,6 +378,27 @@ describe("sort", () => {
     expect(titles(sorted(list, "nope"))).toEqual(titles(sorted(list, "format")));
   });
 
+  it("orders the tracks the first column finds equal by the second one (KAN-113)", () => {
+    const list = [
+      track({ title: "a", artist: "Abba", year: 1976 }),
+      track({ title: "b", artist: "Abba", year: 1980 }),
+      track({ title: "c", artist: "Air", year: 1998 }),
+      track({ title: "d", artist: "Abba", year: null }),
+    ];
+    const by = (then: { column: string; descending: boolean }) =>
+      titles(
+        sortTracks(
+          list,
+          { column: "artist", descending: false, then },
+          { ignoreArticles: true, context },
+        ),
+      );
+    expect(by({ column: "year", descending: true })).toEqual(["b", "a", "d", "c"]);
+    expect(by({ column: "year", descending: false })).toEqual(["a", "b", "d", "c"]);
+    // An unknown second column: the base order.
+    expect(by({ column: "nope", descending: false })).toEqual(titles(sorted(list, "artist")));
+  });
+
   it("sorts by library name", () => {
     const names: Context = {
       libraryNames: new Map([
@@ -457,6 +479,44 @@ describe("columns", () => {
       descending: true,
     });
   });
+
+  it("keeps a second column it knows, other than the first (KAN-113)", () => {
+    const year = { column: "year", descending: true };
+    const kept = (then: { column: string; descending: boolean }) =>
+      completeView({ columns: [], sort: { column: "artist", descending: false, then } }).sort;
+    expect(kept(year)).toEqual({ column: "artist", descending: false, then: year });
+    expect(kept({ column: "nope", descending: false })).toEqual({
+      column: "artist",
+      descending: false,
+    });
+    expect(kept({ column: "artist", descending: true })).toEqual({
+      column: "artist",
+      descending: false,
+    });
+  });
+});
+
+describe("nextSort (KAN-113)", () => {
+  it("turns the first column, sorts by another alone, or with Maj adds, turns and takes away the second", () => {
+    const artist = { column: "artist", descending: false };
+    expect(nextSort(null, "artist", false)).toEqual(artist);
+    // Maj with nothing sorted yet: the first column.
+    expect(nextSort(null, "artist", true)).toEqual(artist);
+    const then = nextSort(artist, "year", true);
+    expect(then).toEqual({ ...artist, then: { column: "year", descending: false } });
+    const down = nextSort(then, "year", true);
+    expect(down).toEqual({ ...artist, then: { column: "year", descending: true } });
+    expect(nextSort(down, "year", true)).toEqual(artist);
+    // The first column turned, the second kept; with Maj too.
+    expect(nextSort(down, "artist", false)).toEqual({ ...down, descending: true });
+    expect(nextSort(down, "artist", true)).toEqual({ ...down, descending: true });
+    // Another second column takes its place; a plain click sorts by one.
+    expect(nextSort(down, "title", true)).toEqual({
+      ...artist,
+      then: { column: "title", descending: false },
+    });
+    expect(nextSort(down, "title", false)).toEqual({ column: "title", descending: false });
+  });
 });
 
 describe("selection", () => {
@@ -523,6 +583,17 @@ describe("sortReadsMarks (KAN-86)", () => {
     expect(sortReadsMarks({ column: "added", descending: true })).toBe(false);
     for (const column of ["favorite", "rating", "plays", "played", "skips"]) {
       expect(sortReadsMarks({ column, descending: true })).toBe(true);
+      // As the second column too (KAN-113).
+      expect(
+        sortReadsMarks({ column: "artist", descending: false, then: { column, descending: true } }),
+      ).toBe(true);
     }
+    expect(
+      sortReadsMarks({
+        column: "artist",
+        descending: false,
+        then: { column: "year", descending: true },
+      }),
+    ).toBe(false);
   });
 });

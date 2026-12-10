@@ -1362,7 +1362,7 @@ fn names_compare_trimmed_without_case_and_durations_within_two_seconds() {
 
 #[test]
 fn the_columns_of_the_list_and_the_albums_grid_come_with_the_settings() {
-    use crate::library::listing::{ColumnPref, SortPref};
+    use crate::library::listing::{ColumnPref, SortPref, SortThen};
     let mut source = Index::open_in_memory().unwrap();
     let track_view = TrackView {
         columns: vec![ColumnPref {
@@ -1373,12 +1373,18 @@ fn the_columns_of_the_list_and_the_albums_grid_come_with_the_settings() {
         sort: Some(SortPref {
             column: "artist".into(),
             descending: true,
+            // The second column goes with the layout (KAN-113).
+            then: Some(SortThen {
+                column: "year".into(),
+                descending: false,
+            }),
         }),
     };
     let album_view = AlbumView {
         sort: SortPref {
             column: "year".into(),
             descending: false,
+            then: None,
         },
         size: 200,
     };

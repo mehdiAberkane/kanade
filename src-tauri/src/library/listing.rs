@@ -144,6 +144,18 @@ pub struct ColumnPref {
 pub struct SortPref {
     pub column: String,
     pub descending: bool,
+    /// The column that orders the tracks the first one finds equal
+    /// (KAN-113, Maj+clic on a header). None in a layout kept before it,
+    /// and for the albums' grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<SortThen>,
+}
+
+/// The second column of a sort (KAN-113).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SortThen {
+    pub column: String,
+    pub descending: bool,
 }
 
 /// Widths a column may take, in pixels.
@@ -168,7 +180,12 @@ impl TrackView {
                 .width
                 .clamp(*COLUMN_WIDTHS.start(), *COLUMN_WIDTHS.end());
         }
-        self.sort = self.sort.filter(|s| valid_id(&s.column));
+        self.sort = self.sort.filter(|s| valid_id(&s.column)).map(|mut s| {
+            s.then = s
+                .then
+                .filter(|t| valid_id(&t.column) && t.column != s.column);
+            s
+        });
         self
     }
 }
@@ -195,6 +212,8 @@ impl AlbumView {
         if !ALBUM_SORTS.contains(&self.sort.column.as_str()) {
             "artist".clone_into(&mut self.sort.column);
         }
+        // The grid sorts by one column.
+        self.sort.then = None;
         self.size = self.size.clamp(*ALBUM_SIZES.start(), *ALBUM_SIZES.end());
         self
     }
@@ -818,6 +837,10 @@ mod tests {
             sort: Some(SortPref {
                 column: "album".into(),
                 descending: true,
+                then: Some(SortThen {
+                    column: "year".into(),
+                    descending: true,
+                }),
             }),
         };
         let saved = index.save_track_view(view).unwrap();
@@ -832,10 +855,33 @@ mod tests {
                 sort: Some(SortPref {
                     column: String::new(),
                     descending: false,
+                    then: None,
                 }),
             })
             .unwrap();
         assert_eq!(unsorted.sort, None);
+        // A second column that does not read, or the first one again: none.
+        for then in ["../x", "artist"] {
+            let one = index
+                .save_track_view(TrackView {
+                    columns: vec![],
+                    sort: Some(SortPref {
+                        column: "artist".into(),
+                        descending: false,
+                        then: Some(SortThen {
+                            column: then.into(),
+                            descending: false,
+                        }),
+                    }),
+                })
+                .unwrap();
+            assert_eq!(one.sort.and_then(|s| s.then), None, "{then}");
+        }
+        // A layout kept before KAN-113 reads, without a second column.
+        let before: TrackView =
+            serde_json::from_str(r#"{"columns":[],"sort":{"column":"year","descending":false}}"#)
+                .unwrap();
+        assert_eq!(before.sort.unwrap().then, None);
 
         // A layout that no longer reads: the default one.
         index
@@ -848,6 +894,7 @@ mod tests {
         assert_eq!(index.track_view().unwrap(), None);
         let json = serde_json::to_value(&saved).unwrap();
         assert_eq!(json["sort"]["column"], "album");
+        assert_eq!(json["sort"]["then"]["column"], "year");
         assert_eq!(json["columns"][1]["id"], "albumArtist");
     }
 
@@ -859,6 +906,7 @@ mod tests {
             sort: SortPref {
                 column: "year".to_owned(),
                 descending: true,
+                then: None,
             },
             size: 200,
         };
@@ -871,11 +919,16 @@ mod tests {
                 sort: SortPref {
                     column: "path".to_owned(),
                     descending: false,
+                    then: Some(SortThen {
+                        column: "title".to_owned(),
+                        descending: false,
+                    }),
                 },
                 size: 9_000,
             })
             .unwrap();
         assert_eq!((odd.sort.column.as_str(), odd.size), ("artist", 320));
+        assert_eq!(odd.sort.then, None);
         let tiny = AlbumView { size: 1, ..odd }.sanitized();
         assert_eq!(tiny.size, 120);
 
