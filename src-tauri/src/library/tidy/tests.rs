@@ -75,8 +75,7 @@ pub(crate) fn library(fill: impl FnOnce(&Path)) -> Setup {
     let data = dir.path().join("data");
     let opened = store::open(&data, store::now_ms()).unwrap();
     let service = LibraryService::new(
-        opened.index,
-        store::open_writer(&data).unwrap(),
+        store::connect(opened.index, &data).unwrap(),
         Recorder::default(),
         TooBroad::default(),
     );

@@ -228,7 +228,7 @@ impl Index {
 impl LibraryService {
     /// The history of the listens, for the listening statistics (KAN-50).
     pub fn listening_history(&self) -> Result<History, LibraryError> {
-        Ok(self.index().listening_history()?)
+        Ok(self.reads().listening_history()?)
     }
 
     /// Listens of an exchange file, merged (`Index::merge_counts`).
@@ -589,8 +589,7 @@ mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             crate::library::scanner::Recorder::default(),
             crate::library::TooBroad::default(),
         );

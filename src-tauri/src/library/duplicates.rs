@@ -303,10 +303,10 @@ fn groups_of(candidates: &[Candidate]) -> Vec<DuplicateGroup> {
 }
 
 impl LibraryService {
-    /// The duplicates the index knows (KAN-9). The files are read off the
-    /// database's lock.
+    /// The duplicates the index knows (KAN-9), read on the long reads'
+    /// connection (KAN-103). The files are read off the database's lock.
     pub fn find_duplicates(&self) -> Result<Duplicates, LibraryError> {
-        let candidates = self.index().duplicate_candidates()?;
+        let candidates = self.reads().duplicate_candidates()?;
         let unprinted = candidates.iter().filter(|c| c.print.is_none()).count();
         Ok(Duplicates {
             groups: groups_of(&candidates),

@@ -709,8 +709,7 @@ fn the_undo_survives_a_restart() {
     let data = dir.path().join("data");
     let opened = store::open(&data, store::now_ms()).unwrap();
     let service = LibraryService::new(
-        opened.index,
-        store::open_writer(&data).unwrap(),
+        store::connect(opened.index, &data).unwrap(),
         Recorder::default(),
         TooBroad::default(),
     );
