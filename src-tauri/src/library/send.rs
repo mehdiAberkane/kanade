@@ -7,7 +7,9 @@
 //! same file, reported when it is another. A copy is written under a
 //! temporary name, read back and compared (FNV-1a of its bytes), then takes
 //! its name, which an empty file of Kanade's own held meanwhile. Sending
-//! again goes on where it stopped: what is there is skipped.
+//! again goes on where it stopped: what is there is skipped, and what a
+//! sending cut short left (that empty file, a copy half written) is taken
+//! back (KAN-88). A playlist is written the same way.
 //!
 //! A track's `.lrc` goes along (KAN-37), named like the track sent, by the
 //! same rules: Ongaku finds it there (ONG-29).
@@ -123,6 +125,11 @@ pub enum SendFailure {
     Online,
     /// Bigger than the disk takes (FAT32: 4 GB a file).
     TooBig,
+    /// Its own file could not be read: refused, held by another program.
+    /// The sending goes on (KAN-88).
+    Unreadable {
+        message: String,
+    },
     Failed {
         message: String,
     },
@@ -262,6 +269,7 @@ fn plan(wanted: Wanted, template: &Template, folder: &Path) -> Plan {
                 } else {
                     match fs::metadata(paths::for_io(&to)) {
                         Ok(there) if same_file(&from, meta, &to, &there) => ItemState::There,
+                        Ok(_) if left_by_kanade(&to) => ItemState::Copy,
                         Ok(_) => ItemState::Taken,
                         Err(_) => ItemState::Copy,
                     }
@@ -300,58 +308,114 @@ fn plan(wanted: Wanted, template: &Template, folder: &Path) -> Plan {
     }
 }
 
+/// Where a copy failed.
+#[derive(Debug)]
+enum CopyError {
+    /// Reading the file sent: it is left, the sending goes on (KAN-88).
+    Source(io::Error),
+    /// Writing into the folder sent to.
+    Folder(io::Error),
+}
+
+/// The name a file is written under, beside the one it takes once read
+/// back.
+fn temp_of(to: &Path) -> PathBuf {
+    let mut temp = to.as_os_str().to_owned();
+    temp.push(".kanade-send");
+    PathBuf::from(temp)
+}
+
+/// Whether the file at `to` is what a sending cut short left (KAN-88): the
+/// empty file that held its name, or one beside its `.kanade-send`. The
+/// next sending takes it back, where it would be « taken » for ever.
+fn left_by_kanade(to: &Path) -> bool {
+    fs::symlink_metadata(paths::for_io(to)).is_ok_and(|there| {
+        there.is_file()
+            && (there.len() == 0 || fs::symlink_metadata(paths::for_io(&temp_of(to))).is_ok())
+    })
+}
+
 /// Copies `reader` into `writer`, and answers the FNV-1a of what passed.
-fn copy_hashing(reader: &mut impl Read, writer: &mut impl Write) -> io::Result<u64> {
+fn copy_hashing(reader: &mut impl Read, writer: &mut impl Write) -> Result<u64, CopyError> {
     let mut fnv = fingerprint::Fnv::new();
     let mut block = vec![0_u8; 256 * 1024];
     loop {
-        let n = reader.read(&mut block)?;
+        let n = reader.read(&mut block).map_err(CopyError::Source)?;
         if n == 0 {
             return Ok(fnv.finish());
         }
-        writer.write_all(&block[..n])?;
+        writer.write_all(&block[..n]).map_err(CopyError::Folder)?;
         fnv.eat(&block[..n]);
     }
 }
 
-/// Copies `from` to `to`, never over a file: the name taken first by an
-/// empty file, the copy written beside it, read back, then renamed over
-/// it. On a failure, nothing of Kanade's is left there.
-fn copy_one(from: &Path, to: &Path) -> io::Result<()> {
+/// Puts a new file at `to`, never over another one: the name taken first
+/// by an empty file (or what a sending cut short left there), the file
+/// written beside it by `write`, then renamed over it. On a failure,
+/// nothing of Kanade's is left there.
+fn put_new(to: &Path, write: impl FnOnce(&Path) -> Result<(), CopyError>) -> Result<(), CopyError> {
     if let Some(parent) = to.parent() {
-        fs::create_dir_all(paths::for_io(parent))?;
+        fs::create_dir_all(paths::for_io(parent)).map_err(CopyError::Folder)?;
     }
-    fs::OpenOptions::new()
+    match fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(paths::for_io(to))?;
-    let mut temp = to.as_os_str().to_owned();
-    temp.push(".kanade-send");
-    let temp = PathBuf::from(temp);
-    let copied = (|| {
-        let mut source = fs::File::open(paths::for_io(from))?;
-        let modified = source.metadata()?.modified()?;
-        let mut out = fs::File::create(paths::for_io(&temp))?;
-        let hash = copy_hashing(&mut source, &mut out)?;
-        out.set_modified(modified)?;
-        out.sync_all()?;
-        drop(out);
-        let back = fingerprint::fnv1a_of(fs::File::open(paths::for_io(&temp))?)?;
-        if back != hash {
-            return Err(io::Error::other("the copy read back differs"));
-        }
-        fs::rename(paths::for_io(&temp), paths::for_io(to))
-    })();
-    if copied.is_err() {
+        .open(paths::for_io(to))
+    {
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && left_by_kanade(to) => {}
+        Err(e) => return Err(CopyError::Folder(e)),
+    }
+    let temp = temp_of(to);
+    let put = write(&temp).and_then(|()| {
+        fs::rename(paths::for_io(&temp), paths::for_io(to)).map_err(CopyError::Folder)
+    });
+    if put.is_err() {
         let _ = fs::remove_file(paths::for_io(&temp));
         let _ = fs::remove_file(paths::for_io(to));
     }
-    copied
+    put
+}
+
+/// Copies `from` to `to` by `put_new`: the copy read back and compared
+/// before it takes its name.
+fn copy_one(from: &Path, to: &Path) -> Result<(), CopyError> {
+    put_new(to, |temp| {
+        let mut source = fs::File::open(paths::for_io(from)).map_err(CopyError::Source)?;
+        let modified = source
+            .metadata()
+            .and_then(|m| m.modified())
+            .map_err(CopyError::Source)?;
+        let mut out = fs::File::create(paths::for_io(temp)).map_err(CopyError::Folder)?;
+        let hash = copy_hashing(&mut source, &mut out)?;
+        out.set_modified(modified).map_err(CopyError::Folder)?;
+        out.sync_all().map_err(CopyError::Folder)?;
+        drop(out);
+        let back = fs::File::open(paths::for_io(temp))
+            .and_then(fingerprint::fnv1a_of)
+            .map_err(CopyError::Folder)?;
+        if back != hash {
+            return Err(CopyError::Folder(io::Error::other(
+                "the copy read back differs",
+            )));
+        }
+        Ok(())
+    })
 }
 
 /// What an error of a copy means: the whole sending stops, or this file
 /// only is left.
-fn classify(error: &io::Error, folder: &Path) -> Result<SendFailure, SendStop> {
+fn classify(error: &CopyError, folder: &Path) -> Result<SendFailure, SendStop> {
+    let error = match error {
+        // Refused or held elsewhere: whatever it is, the folder is not
+        // the matter.
+        CopyError::Source(e) => {
+            return Ok(SendFailure::Unreadable {
+                message: e.to_string(),
+            });
+        }
+        CopyError::Folder(e) => e,
+    };
     if !folder.is_dir() {
         return Err(SendStop::Unplugged);
     }
@@ -387,6 +451,7 @@ fn send_lyrics(from: &Path, to: &Path, folder: &Path) -> Result<LyricsSent, Send
     };
     match fs::metadata(paths::for_io(to)) {
         Ok(there) if same_file(from, &from_meta, to, &there) => return Ok(LyricsSent::There),
+        Ok(_) if left_by_kanade(to) => {}
         Ok(_) => return Ok(LyricsSent::Left),
         Err(_) => {}
     }
@@ -406,19 +471,29 @@ fn failure_of(state: ItemState) -> SendFailure {
 }
 
 /// Writes `text` as the file `to`, unless a file is there: the same text is
-/// left as it is (true), another is never written over (false).
+/// left as it is (true), another is never written over (false). Written
+/// beside, then renamed, by `put_new`: a playlist cut short is taken back
+/// by the next sending (KAN-88).
 fn write_new(to: &Path, text: &str) -> io::Result<bool> {
     match fs::read(paths::for_io(to)) {
-        Ok(there) => return Ok(there == text.as_bytes()),
+        Ok(there) if there == text.as_bytes() => return Ok(true),
+        Ok(_) if !left_by_kanade(to) => return Ok(false),
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-        Err(_) => {}
+        Ok(_) | Err(_) => {}
     }
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(paths::for_io(to))?;
-    file.write_all(text.as_bytes())?;
-    Ok(true)
+    let put = put_new(to, |temp| {
+        fs::File::create(paths::for_io(temp))
+            .and_then(|mut file| {
+                file.write_all(text.as_bytes())?;
+                file.sync_all()
+            })
+            .map_err(CopyError::Folder)
+    });
+    match put {
+        Ok(()) => Ok(true),
+        Err(CopyError::Folder(e)) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(CopyError::Source(e) | CopyError::Folder(e)) => Err(e),
+    }
 }
 
 impl Index {
