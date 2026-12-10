@@ -840,15 +840,25 @@ pub enum Control {
     SeekBy {
         ms: i64,
     },
+    /// The queue's rows name their track too (KAN-89): a second click on a
+    /// row of a window of the queue that changed meanwhile acts on nothing,
+    /// where it acted on the track moved there. The keys that jump by ten
+    /// (KAN-75) name none.
     Jump {
         position: usize,
+        #[serde(default)]
+        id: Option<TrackId>,
     },
     Remove {
         position: usize,
+        #[serde(default)]
+        id: Option<TrackId>,
     },
     Move {
         from: usize,
         to: usize,
+        #[serde(default)]
+        id: Option<TrackId>,
     },
     Clear,
     Volume {
@@ -881,6 +891,15 @@ pub enum Control {
     },
 }
 
+/// Whether the queue has `id` at `position`, when the row named it.
+fn holds(
+    engine: &Engine<Speakers, Arc<LibraryService>>,
+    position: usize,
+    id: Option<TrackId>,
+) -> bool {
+    id.is_none_or(|id| engine.queue().get(position) == Some(&id))
+}
+
 fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control) {
     match control {
         Control::Toggle => engine.toggle(),
@@ -894,9 +913,10 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::SeekBy { ms } => {
             engine.seek_by(ms > 0, std::time::Duration::from_millis(ms.unsigned_abs()));
         }
-        Control::Jump { position } => engine.jump(position),
-        Control::Remove { position } => engine.remove(position),
-        Control::Move { from, to } => engine.move_track(from, to),
+        Control::Jump { position, id } if holds(engine, position, id) => engine.jump(position),
+        Control::Remove { position, id } if holds(engine, position, id) => engine.remove(position),
+        Control::Move { from, to, id } if holds(engine, from, id) => engine.move_track(from, to),
+        Control::Jump { .. } | Control::Remove { .. } | Control::Move { .. } => {}
         Control::Clear => engine.clear(),
         Control::Volume { volume } => engine.set_volume(volume),
         Control::Mute { muted } => engine.set_muted(muted),
@@ -4300,8 +4320,27 @@ pub(crate) mod tests {
         assert_eq!(one.as_array().unwrap().len(), 1);
         assert_eq!(one[0]["id"], coming[1]);
         assert!(one[0].get("path").is_none(), "no path goes to the window");
+        // A row whose track moved since names another: nothing done (KAN-89).
+        let state = control(serde_json::json!({ "action": "toggle" }));
+        let first = invoke(
+            &webview,
+            "audio_queue",
+            serde_json::json!({ "from": 0, "count": 2 }),
+        )
+        .unwrap();
+        let (first, second) = (first[0]["id"].clone(), first[1]["id"].clone());
+        for stale in [
+            serde_json::json!({ "action": "remove", "position": 0, "id": second }),
+            serde_json::json!({ "action": "jump", "position": 0, "id": second }),
+            serde_json::json!({ "action": "move", "from": 0, "to": 1, "id": second }),
+        ] {
+            let after = control(stale);
+            assert_eq!(after["queueLength"], state["queueLength"]);
+            assert_eq!(after["at"], state["at"]);
+            assert_eq!(after["queueVersion"], state["queueVersion"]);
+        }
         assert_eq!(
-            control(serde_json::json!({ "action": "remove", "position": 0 }))["queueLength"],
+            control(serde_json::json!({ "action": "remove", "position": 0, "id": first }))["queueLength"],
             readable.len() - 1
         );
         let cleared = control(serde_json::json!({ "action": "clear" }));

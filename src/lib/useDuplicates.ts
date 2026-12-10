@@ -14,6 +14,8 @@ import {
   type TrashReport,
 } from "./duplicates";
 import { errorText } from "./libraries";
+import { whileLive } from "./live";
+import { useIgnored } from "./useIgnored";
 import { useTracks } from "./useTracks";
 
 export function useDuplicates() {
@@ -24,7 +26,8 @@ export function useDuplicates() {
   // Asked again whenever the list changes: a scan, a sending to the bin.
   useEffect(() => {
     if (!tracks) return;
-    invoke<Found>("duplicates_find").then(setFound, (e: unknown) => {
+    // An answer for an older list, come after a newer one, is left (KAN-89).
+    return whileLive(invoke<Found>("duplicates_find"), setFound, (e) => {
       setFailure(errorText(e));
     });
   }, [tracks]);
@@ -34,35 +37,8 @@ export function useDuplicates() {
     [found, tracks],
   );
 
-  const [ignored, setIgnored] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    invoke<string[]>("health_ignored_get").then(
-      (kept) => {
-        setIgnored(new Set(kept));
-      },
-      (e: unknown) => {
-        setFailure(errorText(e));
-      },
-    );
-  }, []);
-
   /** « Ce ne sont pas des doublons », or shown again; kept in the database. */
-  const toggleIgnored = useCallback(
-    async (key: string) => {
-      const next = new Set(ignored);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      setIgnored(next);
-      setFailure(null);
-      try {
-        await invoke("health_ignored_set", { ignored: [...next] });
-      } catch (e) {
-        setIgnored(ignored);
-        setFailure(errorText(e));
-      }
-    },
-    [ignored],
-  );
+  const { ignored, toggle: toggleIgnored } = useIgnored(setFailure);
 
   const [last, setLast] = useState<TrashChange | null>(null);
   const readLast = useCallback(() => {

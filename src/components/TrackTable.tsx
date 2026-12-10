@@ -211,11 +211,19 @@ export function TrackTable({
   // The list changes under the user (a scan adds tracks): the first row on
   // screen stays where it is.
   const anchor = useRef<{ id: number; index: number } | null>(null);
+  /**
+   * The tracks of a playlist moved by the user (Alt+↑/↓, a drag): the next
+   * list brings them on screen. Any other new list (a scan, a heart, the
+   * playlists read again) leaves the view where it is (KAN-89).
+   */
+  const moved = useRef(false);
   useLayoutEffect(() => {
-    // A playlist reordered: the row moved stays on screen, the others too.
-    if (ordered) {
-      if (focusIndex >= 0) reveal(focusIndex);
-      return;
+    if (moved.current) {
+      moved.current = false;
+      if (focusIndex >= 0) {
+        reveal(focusIndex);
+        return;
+      }
     }
     const kept = anchor.current;
     const index = kept ? tracks.findIndex((t) => t.id === kept.id) : -1;
@@ -234,7 +242,8 @@ export function TrackTable({
   function scrollTo(value: number) {
     const next = Math.max(0, value);
     setScrollTop(next);
-    if (scroller.current) scroller.current.scrollTop = next;
+    // The grid is always drawn: its element is there once mounted.
+    (scroller.current as HTMLDivElement).scrollTop = next;
   }
 
   /** The row at `index` on screen, scrolling as little as needed. */
@@ -339,8 +348,13 @@ export function TrackTable({
       new Set(ids),
       step as -1 | 1,
     );
-    if (before !== undefined) list.onMove(ids, before);
+    if (before !== undefined) moveTracks(list, ids, before);
     return true;
+  }
+
+  function moveTracks(list: Ordered, ids: number[], before: number | null) {
+    moved.current = true;
+    list.onMove(ids, before);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -446,7 +460,7 @@ export function TrackTable({
       if (!moving) return;
       dragged.current = true;
       const order = tracks.map((t) => t.id);
-      list.onMove(ids, dropBefore(order, new Set(ids), dropIndex(e.clientY, body)));
+      moveTracks(list, ids, dropBefore(order, new Set(ids), dropIndex(e.clientY, body)));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -497,7 +511,10 @@ export function TrackTable({
         aria-rowcount={tracks.length + 1}
         aria-colcount={columns.length}
         aria-multiselectable="true"
-        aria-activedescendant={focusIndex >= 0 ? `track-${tracks[focusIndex].id}` : undefined}
+        aria-activedescendant={
+          // Only a row drawn: a reader looks the element up (KAN-89).
+          focusIndex >= first && focusIndex < last ? `track-${tracks[focusIndex].id}` : undefined
+        }
         tabIndex={0}
         onScroll={(event) => {
           setScrollTop(event.currentTarget.scrollTop);

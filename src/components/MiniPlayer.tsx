@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   nextRepeat,
   noticeText,
@@ -10,6 +10,7 @@ import {
 } from "../lib/audio";
 import { cachedAppearance } from "../lib/appearance";
 import { useCover } from "../lib/covers";
+import { focusOf, keyAction } from "../lib/keys";
 import { closeMini, onTop, pin, useFavorite } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useNow } from "../lib/usePlayerSetting";
@@ -40,6 +41,23 @@ export function MiniPlayer() {
   // What the player says (a track passed, the output gone), in place of
   // the artist: the window has no room for more.
   const notice = error ?? (state?.notice ? noticeText(state.notice) : null);
+
+  // The player's keys (KAN-75), those that drive it through audio_control:
+  // the mini has no other command (KAN-89), so no search, no files to
+  // open, no time to type.
+  useEffect(() => {
+    if (!state) return;
+    const onKey = (event: KeyboardEvent) => {
+      const action = keyAction(event, focusOf(event.target), state, true);
+      if (action?.kind !== "control") return;
+      event.preventDefault();
+      control(action.control);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [state, control]);
 
   return (
     <main className="mini" aria-label="Mini-lecteur Kanade" data-tauri-drag-region>

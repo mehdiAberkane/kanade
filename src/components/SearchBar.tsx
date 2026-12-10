@@ -183,7 +183,7 @@ export function SearchBar({
     <div className="filter-chips">
       <ul aria-label="Filtres actifs">
         {tags.map((tag) => (
-          <li key={tag.label}>
+          <li key={tag.key}>
             <button
               type="button"
               className="chip"

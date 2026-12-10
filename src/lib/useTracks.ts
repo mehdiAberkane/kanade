@@ -135,6 +135,14 @@ export function useTrackStore(): TrackStore {
   /** The last read asked: the answer to an older one is left. */
   const asked = useRef(0);
   const pending = useRef<number | null>(null);
+  /**
+   * The marks set since the last read was asked, by this window or the mini
+   * player (KAN-89): a read already under way when one was kept lists the
+   * track as it was. They are set again on its answer, until a read asked
+   * after they were kept comes. `keptAt` is the read asked when it was kept,
+   * null while tracks_mark has not answered.
+   */
+  const unsettled = useRef<(Marked & { keptAt: number | null })[]>([]);
 
   const refresh = useCallback(async () => {
     stale.current = false;
@@ -144,6 +152,10 @@ export function useTrackStore(): TrackStore {
       const rows = await invoke<TrackRow[]>("tracks_list");
       if (ask !== asked.current) return;
       const next = rows.map(fromRow);
+      const index = trackIndex(next);
+      for (const m of unsettled.current) markTracks(index, m.ids, m.favorite, m.rating);
+      // Kept before this read was asked: it lists them as they are now.
+      unsettled.current = unsettled.current.filter((m) => m.keptAt === null || m.keptAt >= ask);
       held.current = next;
       setTracks(next);
       setError(null);
@@ -184,6 +196,7 @@ export function useTrackStore(): TrackStore {
         }),
         // Marked by either window (KAN-78): already done for a mark of this one.
         listen<Marked>(TRACKS_MARKED, ({ payload }) => {
+          unsettled.current.push({ ...payload, keptAt: asked.current });
           touch((index) => markTracks(index, payload.ids, payload.favorite, payload.rating));
         }),
       ],
@@ -201,13 +214,23 @@ export function useTrackStore(): TrackStore {
   // Shown at once; the list read again if the Rust side refuses.
   const mark = useCallback<Marker>(
     (ids, change) => {
-      touch((index) => markTracks(index, ids, change.favorite ?? null, change.rating ?? null));
+      const marked = {
+        ids,
+        favorite: change.favorite ?? null,
+        rating: change.rating ?? null,
+        keptAt: null as number | null,
+      };
+      unsettled.current.push(marked);
+      touch((index) => markTracks(index, ids, marked.favorite, marked.rating));
       invoke("tracks_mark", markArgs(ids, change)).then(
         () => {
+          marked.keptAt = asked.current;
           setMarkError(null);
           announceMarks();
         },
         (e: unknown) => {
+          // Not kept: the list read again shows it as it is.
+          unsettled.current = unsettled.current.filter((m) => m !== marked);
           setMarkError(errorText(e));
           void refresh();
         },

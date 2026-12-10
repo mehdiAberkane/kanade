@@ -530,6 +530,8 @@ describe("Albums, at scale", () => {
     const drawn = app.within(grid).getAllByRole("option");
     expect(drawn.length).toBeLessThan(20);
     expect(drawn[0].getAttribute("aria-label")).toMatch(/^Album 3/);
+    // The first album, focused, is not drawn: no reader is pointed at it (KAN-89).
+    expect(grid.hasAttribute("aria-activedescendant")).toBe(false);
 
     // A size of nothing (a hidden window): the small screen's.
     app.fireEvent.scroll(grid, { target: { scrollTop: 0 } });
