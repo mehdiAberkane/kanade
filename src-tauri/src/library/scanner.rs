@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -689,7 +689,7 @@ fn update(
 fn folders_to_scan(root: &str, changed: &[PathBuf]) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = Vec::new();
     for path in changed {
-        let Some(folder) = real_folder(root, path) else {
+        let Some(folder) = paths::real_folder(root, path) else {
             continue;
         };
         let text = folder.to_string_lossy();
@@ -710,33 +710,6 @@ fn folders_to_scan(root: &str, changed: &[PathBuf]) -> Vec<PathBuf> {
 fn still_under(folder: &Path, root: &str) -> Option<PathBuf> {
     let real = paths::normalize_root(folder).ok()?;
     paths::is_under(&real.to_string_lossy(), root).then_some(real)
-}
-
-/// The deepest folder on the way from `root` down to `path` that is on the
-/// disk, through real folders only (KAN-82): a link or a junction is never
-/// gone through, as the scan of the whole library does not follow them,
-/// and the folder it leads to (a network share) is never touched;
-/// `symlink_metadata` reads a link without following it. None when `path`
-/// is not under `root`.
-fn real_folder(root: &str, path: &Path) -> Option<PathBuf> {
-    if !paths::is_under(&path.to_string_lossy(), root) {
-        return None;
-    }
-    let mut folder = PathBuf::from(root);
-    let depth = folder.components().count();
-    for part in path.components().skip(depth) {
-        // `..` would climb out while the text stays under the root.
-        if !matches!(part, Component::Normal(_)) {
-            break;
-        }
-        let next = folder.join(part);
-        match fs::symlink_metadata(paths::for_io(&next)) {
-            // False for a link or a junction to a folder.
-            Ok(metadata) if metadata.is_dir() => folder = next,
-            _ => break,
-        }
-    }
-    Some(folder)
 }
 
 /// Events kept for the tests to read.
@@ -1317,19 +1290,6 @@ mod tests {
             .map(|k| k.id)
     }
 
-    /// A junction at `link` to `target`, as `mklink /J` makes it: no right
-    /// is needed, unlike a symbolic link.
-    fn junction(link: &Path, target: &Path) {
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
-    }
-
     #[test]
     fn an_update_goes_through_no_junction_and_a_scan_forgets_the_tracks_of_no_library() {
         let (mut s, library, album) = scanned();
@@ -1337,7 +1297,7 @@ mod tests {
         fs::create_dir(&outside).unwrap();
         tagged_copy(FIXTURES[0].0, &outside.join("dehors.mp3"), "Dehors");
         let link = album.join("Lien");
-        junction(&link, &outside);
+        paths::junction(&link, &outside);
         let root = library.root.clone();
         assert_eq!(
             folders_to_scan(&root, &[link.clone(), link.join("dehors.mp3")]),
@@ -1380,7 +1340,7 @@ mod tests {
         assert_eq!(still_under(&album, &library.root), Some(album.clone()));
         fs::remove_dir(&album).unwrap();
         assert_eq!(still_under(&album, &library.root), None);
-        junction(&album, &outside);
+        paths::junction(&album, &outside);
         assert_eq!(still_under(&album, &library.root), None);
     }
 

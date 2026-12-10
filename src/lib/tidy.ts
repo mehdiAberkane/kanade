@@ -36,6 +36,7 @@ export type Left =
         | "changed"
         | "in_use"
         | "outside"
+        | "link"
         | "album_left";
     }
   | { reason: "failed"; message: string };
@@ -122,6 +123,8 @@ export function leftText(left: Left, undo = false): string {
       return undo
         ? "hors des bibliothèques suivies : ajoute de nouveau son dossier, puis réessaie"
         : "il sortirait du dossier de sa bibliothèque";
+    case "link":
+      return "un dossier du chemin est un lien ou une jonction, qui mènerait hors de sa bibliothèque";
     case "album_left":
       return "reste avec les morceaux de son album qui n'ont pas bougé";
     case "failed":

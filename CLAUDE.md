@@ -286,7 +286,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     nom que Rust a listé, jamais un nouveau chemin. La liste des extensions existe des
     deux côtés : un test Rust vérifie qu'elles restent pareilles.
   - Liens et jonctions (KAN-82) : la mise à jour de la surveillance ne les traverse pas
-    non plus. Elle descend de la racine dossier par dossier (`real_folder`,
+    non plus. Elle descend de la racine dossier par dossier (`paths::real_folder`,
     `symlink_metadata`, qui lit un lien sans le suivre), puis vérifie le dossier tel que
     Windows le résout juste avant de le relire (`still_under`). Un morceau sous aucune
     bibliothèque sort de l'index à la fin de chaque scan complet (`forget_strays`).
@@ -450,6 +450,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un fichier ne part que s'il est sous une bibliothèque et tel que l'index l'a lu,
     et que le morceau gardé est sur le disque (KAN-83). Favori, note et listes passent
     au morceau gardé, le morceau envoyé devient manquant.
+  - Un chemin dont un dossier ou le nom finit par un point ou une espace est refusé
+    (`trimmed`, `paths::trimmed_by_windows`, KAN-108) : la crate `trash` passe par le
+    shell sans `\\?\`, qui les retire, et `Album.\x` deviendrait `Album\x`.
   - « Annuler » remet les fichiers de la dernière mise à la corbeille (`trash_journal`
     dans `settings`) et relit leurs dossiers : mêmes identifiants. Le journal est
     écrit pendant l'envoi (toutes les 2 s au plus, `SAVE_EVERY`) et quelle que soit
@@ -1104,6 +1107,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un fichier s'ouvre par `for_io` (forme `\\?\`, qui atteint les chemins longs et les
     noms comme `NUL.mp3`).
   - Les fichiers « en ligne uniquement » (OneDrive…) ne sont pas lus : `is_online_only`.
+  - Un renommage qui remplace (casse seule) compare les noms comme NTFS (`same_name`,
+    KAN-108) : caractère par caractère, en majuscules simples. `compare_key` met tout
+    en minuscules, et prend le signe kelvin pour « k ».
+  - Un fichier écrit sous une bibliothèque n'y passe par aucun lien ni jonction
+    (`through_link`, KAN-108) : un dossier OneDrive, autre point d'analyse, reste un
+    dossier. Test : `paths::junction` (`mklink /J`).
   - Dans les tests, comparer un chemin à l'index via la forme normalisée : sur GitHub, le
     dossier temporaire a un nom court (`RUNNER~1`).
 - Fichiers audio abîmés ou hostiles (`library/track.rs`) : la lecture d'un fichier ne fait
@@ -1259,9 +1268,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     dossier de l'album (ou du dossier au-dessus de « CD1 », « CD2 ») suivent quand tous
     ses morceaux vont dans un même dossier, avec ses sous-dossiers sans musique. Un
     `.cue` garde son contenu : les noms de fichiers qu'il cite ne sont pas réécrits.
+    La copie d'une écriture de tags coupée (`.kanade-tags.tmp`) n'est pas un voisin
+    (KAN-108) : elle reste, et le scan ne l'efface pas (une écriture ne suspend pas
+    les scans).
   - Un renommage, jamais une copie. Le nouveau nom est d'abord pris par un fichier vide
     de Kanade, que le renommage remplace : un fichier arrivé entre-temps n'est jamais
     écrasé. Une chaîne (a → b, b → c) se fait dans l'ordre ; un échange (a ↔ b) reste.
+  - Rangement coupé (KAN-108) : un fichier vide au nom visé est une place libre, et son
+    morceau illisible sort de l'index dans la transaction du déplacement
+    (`Move::replaces`). Pas pour l'annulation : elle ne remplace rien.
+  - Jonctions (KAN-108) : un rangement dont un dossier du chemin, sous la racine, est un
+    lien ou une jonction reste en place (`Left::Link`), au plan puis au déplacement. Un
+    dossier vidé n'est retiré que s'il est un vrai dossier : `remove_dir` retirerait une
+    jonction quoi qu'elle contienne.
   - Les scans de la bibliothèque attendent (`Scanner::hold`, un scan arrêté est relancé
     après). Chaque fichier déplacé va dans l'index et le journal (`tidy_changes`,
     `tidy_moves`) d'une même transaction : l'identifiant du morceau ne change pas, la

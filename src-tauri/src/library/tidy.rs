@@ -7,7 +7,7 @@
 //! The plan is made on this side from the tracks' ids and the template, at
 //! the preview and again at the tidying: the interface never gives a path.
 //! A file is never moved onto another, nor out of its library's folder,
-//! whatever its tags hold.
+//! whatever its tags hold, nor through a link or a junction (KAN-108).
 //!
 //! The index is held only to read what the plan needs: the tracks asked,
 //! not the whole table, then the names they would take and the tracks of
@@ -27,6 +27,7 @@ use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId};
 use super::naming::{self, Template, Values};
 use super::paths;
+use super::tag_write::TEMP_NAME;
 use super::track::{FileStamp, extension, is_audio_file};
 
 /// Why a file stays where it is.
@@ -47,6 +48,9 @@ pub enum Left {
     InUse,
     /// Its new path would leave its library's folder.
     Outside,
+    /// A folder on its way is a link or a junction: the file would leave
+    /// its library's folder, whatever its path says (KAN-108).
+    Link,
     /// A neighbour whose album's tracks did not all move: it stays with
     /// the ones left.
     AlbumLeft,
@@ -69,6 +73,9 @@ pub struct Move {
     pub with: Vec<usize>,
     /// Why it stays, when known from the plan already.
     pub left: Option<Left>,
+    /// The track of an empty file at `to`, left by a tidying cut short
+    /// (KAN-108): it leaves the index as the file takes its place.
+    pub replaces: Option<TrackId>,
 }
 
 /// What a tidying does.
@@ -136,6 +143,27 @@ pub(super) fn taken(path: &Path) -> bool {
         Ok(_) => true,
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
+}
+
+/// Whether `path` is an empty file: the name a tidying cut short took
+/// before its file came (KAN-108). Nothing is lost in its place.
+pub(super) fn left_empty(path: &Path) -> bool {
+    fs::symlink_metadata(paths::for_io(path)).is_ok_and(|m| m.is_file() && m.len() == 0)
+}
+
+/// What is at a target, as the disk says.
+#[derive(Clone, Copy)]
+enum There {
+    Nothing,
+    Empty,
+    File,
+}
+
+/// The copy of a file whose tags are written (tag_write.rs), left there by
+/// a Kanade stopped meanwhile: it is no neighbour of the album.
+fn tags_copy(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(TEMP_NAME))
 }
 
 /// The libraries the tracks `ids` are in.
@@ -259,6 +287,11 @@ pub fn plan<G: Deref<Target = Index>>(
             || names.iter().any(|n| n == "." || n == "..")
         {
             Some(Left::Outside)
+        } else if to.parent().is_none_or(|folder| {
+            before_disk();
+            paths::through_link(&library.root, folder)
+        }) {
+            Some(Left::Link)
         } else {
             match t.status {
                 TrackStatus::Present => None,
@@ -274,6 +307,7 @@ pub fn plan<G: Deref<Target = Index>>(
             stamp: Some(t.track.stamp),
             with: Vec::new(),
             left,
+            replaces: None,
         });
     }
     let track_count = plan.moves.len();
@@ -311,7 +345,9 @@ fn leave_collisions(moves: &mut [Move], first: usize) {
 
 /// Moves whose target is taken, by a file on the disk or a track Kanade
 /// knows, that the tidying does not move away first: they stay. Again
-/// until none is left, as a file staying keeps its name taken.
+/// until none is left, as a file staying keeps its name taken. An empty
+/// file, the name a tidying cut short kept (KAN-108), is no file: its
+/// track, unreadable, is replaced.
 fn leave_taken<G: Deref<Target = Index>>(
     moves: &mut [Move],
     index: impl Fn() -> G,
@@ -321,9 +357,20 @@ fn leave_taken<G: Deref<Target = Index>>(
         .filter(|m| m.left.is_none())
         .map(|m| m.to.to_string_lossy().into_owned())
         .collect();
-    let indexed = index().tracks_at(&targets)?;
+    let (indexed, unreadable) = {
+        let index = index();
+        let indexed = index.tracks_at(&targets)?;
+        let ids: Vec<TrackId> = indexed.values().copied().collect();
+        let unreadable: HashSet<TrackId> = index
+            .tracks_by_id(&ids)?
+            .into_iter()
+            .filter(|t| matches!(t.status, TrackStatus::Unreadable { .. }))
+            .map(|t| t.id)
+            .collect();
+        (indexed, unreadable)
+    };
     // Whether something is at each target, the disk looked at once.
-    let mut there: HashMap<usize, bool> = HashMap::new();
+    let mut there: HashMap<usize, There> = HashMap::new();
     loop {
         let leaving: HashSet<String> = moves
             .iter()
@@ -336,19 +383,32 @@ fn leave_taken<G: Deref<Target = Index>>(
                 continue;
             }
             let to = key(&m.to);
-            // The same file under another case: renamed, not taken.
-            if to == key(&m.from) || leaving.contains(&to) {
+            // The same file under another case: renamed, not taken. A name
+            // that only `compare_key` takes for its own is another name.
+            let own = to == key(&m.from);
+            if paths::same_name(&m.to.to_string_lossy(), &m.from.to_string_lossy())
+                || (!own && leaving.contains(&to))
+            {
                 continue;
             }
-            let known = indexed.get(&to).is_some_and(|id| Some(*id) != m.track);
-            if known
-                || *there.entry(i).or_insert_with(|| {
-                    before_disk();
-                    taken(&m.to)
-                })
-            {
-                m.left = Some(Left::Exists);
-                changed = true;
+            let known = indexed.get(&to).filter(|id| Some(**id) != m.track);
+            let at = *there.entry(i).or_insert_with(|| {
+                before_disk();
+                if left_empty(&m.to) {
+                    There::Empty
+                } else if taken(&m.to) {
+                    There::File
+                } else {
+                    There::Nothing
+                }
+            });
+            match (known, at) {
+                (Some(id), There::Empty) if unreadable.contains(id) => m.replaces = Some(*id),
+                (None, There::Empty | There::Nothing) => {}
+                _ => {
+                    m.left = Some(Left::Exists);
+                    changed = true;
+                }
             }
         }
         if !changed {
@@ -390,6 +450,7 @@ fn add_neighbours<G: Deref<Target = Index>>(
                 stamp: None,
                 with: vec![i],
                 left: None,
+                replaces: None,
             });
         }
     }
@@ -486,6 +547,7 @@ fn add_neighbours<G: Deref<Target = Index>>(
                 stamp: None,
                 with: with.clone(),
                 left: None,
+                replaces: None,
             });
         }
     }
@@ -496,7 +558,8 @@ fn add_neighbours<G: Deref<Target = Index>>(
 /// The files of `folder` that follow its album: the ones that are not
 /// music, and those of its sub-folders without music. None when a music
 /// file in it is not part of the tidying: the folder stays, and they with
-/// it. Links are not followed.
+/// it. Links are not followed, and the copy a writing of tags left behind
+/// stays (KAN-108).
 fn folder_neighbours(folder: &Path, planned: &HashSet<String>) -> Option<Vec<PathBuf>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(paths::for_io(folder)).ok()?.flatten() {
@@ -504,7 +567,7 @@ fn folder_neighbours(folder: &Path, planned: &HashSet<String>) -> Option<Vec<Pat
             continue;
         };
         let path = folder.join(entry.file_name());
-        if kind.is_symlink() {
+        if kind.is_symlink() || tags_copy(&path) {
             continue;
         }
         if kind.is_file() {
@@ -520,7 +583,7 @@ fn folder_neighbours(folder: &Path, planned: &HashSet<String>) -> Option<Vec<Pat
                 .follow_links(false)
                 .into_iter()
                 .filter_map(Result::ok)
-                .filter(|e| e.file_type().is_file())
+                .filter(|e| e.file_type().is_file() && !tags_copy(e.path()))
                 .collect();
             if inside.iter().any(|e| is_audio_file(e.path())) {
                 continue;
