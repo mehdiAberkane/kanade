@@ -278,6 +278,55 @@ describe("the Appearance page", () => {
     expect(document.querySelector(".backdrop")).toBeNull();
   });
 
+  it("lets the image through the panels as chosen, Verre by default (KAN-116)", async () => {
+    backend();
+    appearance.handle("background_set", JPEG);
+    const { screen, user, waitFor, fireEvent } = await openAppearance();
+    await waitFor(() => {
+      expect(root().dataset.glass).toBe("glass");
+    });
+    expect(screen.getByRole("radio", { name: /^Verre/ })).toHaveProperty("checked", true);
+    // Black, just enough of it for a white image under the default veil.
+    expect(variable("--glass")).toBe("61%");
+    expect(variable("--glass-tint")).toBe("#000000");
+    // The violet reads on the worst the glass can look: a touch lighter.
+    expect(variable("--accent")).not.toBe("#a78bfa");
+
+    // A darker veil needs less tint, down to what keeps the panels in view.
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
+    expect(variable("--glass")).toBe("30%");
+    await user.click(screen.getByRole("radio", { name: /^Forte/ }));
+    expect(root().dataset.glass).toBe("high");
+    expect(variable("--glass")).toBe("15%");
+    expect(variable("--accent")).toBe("#a78bfa");
+
+    await user.click(screen.getByRole("radio", { name: /^Légère/ }));
+    expect(root().dataset.glass).toBeUndefined();
+    expect(variable("--glass")).toBe("");
+    expect(variable("--glass-tint")).toBe("");
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ transparency: "low" });
+    });
+
+    // In high contrast, the panel at 84 %, whatever is chosen.
+    await user.click(screen.getByRole("radio", { name: /^Verre/ }));
+    expect(root().dataset.glass).toBe("glass");
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(root().dataset.glass).toBeUndefined();
+    expect(
+      screen.getByText(/En contraste élevé, les panneaux restent presque opaques/),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(root().dataset.glass).toBe("glass");
+
+    // Nothing behind, no glass.
+    await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
+    await waitFor(() => {
+      expect(root().dataset.backdrop).toBeUndefined();
+    });
+    expect(root().dataset.glass).toBeUndefined();
+  });
+
   it("shows the image kept at the last launch", async () => {
     backend();
     appearance.handle("background_set", JPEG);

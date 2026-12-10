@@ -12,6 +12,7 @@ import {
   PRESETS,
   TEXT_SIZES,
   THEMES,
+  TRANSPARENCIES,
   ZOOM_LEVELS,
   type Theme,
 } from "../lib/appearance";
@@ -306,6 +307,27 @@ export function AppearancePage() {
         <p className="hint">
           Un voile {theme === "dark" ? "sombre" : "clair"} sur l'image, pour que le texte reste
           lisible. L'image est réduite à 2 560 pixels et gardée à part de ta base.
+        </p>
+        <h3 id="transparency-title">Transparence des panneaux</h3>
+        <div className="font-list" role="radiogroup" aria-labelledby="transparency-title">
+          {TRANSPARENCIES.map((t) => (
+            <label key={t.id} className="choice font-choice">
+              <input
+                type="radio"
+                name="transparency"
+                checked={appearance.transparency === t.id}
+                onChange={() => {
+                  update({ transparency: t.id });
+                }}
+              />
+              <span>{t.label}</span>
+              <span className="hint">{t.detail}</span>
+            </label>
+          ))}
+        </div>
+        <p className="hint">
+          Vaut pour l'image, la pochette en fond, l'effet néon et Mica.
+          {appearance.highContrast && " En contraste élevé, les panneaux restent presque opaques."}
         </p>
         <Check
           checked={appearance.coverBackground}

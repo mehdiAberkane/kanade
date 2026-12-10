@@ -19,6 +19,7 @@ import {
   cacheAppearance,
   cachedAppearance,
   DEFAULT_APPEARANCE,
+  glassOf,
   resolveTheme,
   stepZoom,
   type Appearance,
@@ -153,18 +154,24 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   // The page lets Mica through only once the Rust side has put it: else the
   // window, transparent, would show the desktop as it is.
   const mica = micaShown && image === null;
-  // Something behind the page: its panels let it through (App.css).
+  // Something behind the page: its panels let it through (App.css), as
+  // much as the transparency chosen keeps the text readable (KAN-116).
   const backdrop = image !== null || appearance.neon.enabled || mica;
+  const hasImage = image !== null;
+  const glass = useMemo(
+    () => (backdrop ? glassOf(appearance, theme, { image: hasImage, mica }) : null),
+    [backdrop, appearance, theme, hasImage, mica],
+  );
 
   useLayoutEffect(() => {
     const root = document.documentElement;
-    applyAppearance(root, appearance, theme);
+    applyAppearance(root, appearance, theme, glass);
     if (backdrop) root.dataset.backdrop = "";
     else delete root.dataset.backdrop;
     if (mica) root.dataset.mica = "";
     else delete root.dataset.mica;
     cacheAppearance(appearance);
-  }, [appearance, theme, backdrop, mica]);
+  }, [appearance, theme, backdrop, mica, glass]);
 
   useEffect(() => {
     setWindowTheme(appearance.theme === "system" ? null : theme);
