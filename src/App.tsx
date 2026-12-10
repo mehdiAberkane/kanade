@@ -34,6 +34,7 @@ import {
   type Navigation,
   type Page,
 } from "./lib/navigation";
+import { useCoversFollowLibraries } from "./lib/covers";
 import { formatNumber } from "./lib/libraries";
 import { statusLine } from "./lib/updater";
 import { useLibraryLayout } from "./lib/useAppearance";
@@ -105,6 +106,9 @@ function Frame() {
   const favorites = useFavoriteCount();
   /** The track the player has and where its queue comes from, marked in the lists (KAN-96). */
   const playing = useFollowPlaying();
+  // The player's cover, the « En cours » column's and the background follow
+  // the libraries (KAN-89).
+  useCoversFollowLibraries();
 
   const navigation = useMemo<Navigation>(
     () => ({

@@ -429,6 +429,8 @@ export function genreLabels(tracks: Track[]): Map<string, string> {
 // --- The tags of the filters chosen -------------------------------------
 
 export interface Chip {
+  /** Unique among the tags: a genre « MP3 » and the format MP3 read the same (KAN-89). */
+  key: string;
   label: string;
   /** The filters without this one. */
   without: Filters;
@@ -436,7 +438,7 @@ export interface Chip {
 
 /** One tag per choice, each removable on its own. */
 export function chips(filters: Filters, genreLabels: Map<string, string>): Chip[] {
-  const list: Chip[] = [];
+  const list: Omit<Chip, "key">[] = [];
   const drop = <K extends FilterGroup>(group: K, next: Filters[K]) => ({
     ...filters,
     [group]: next,
@@ -516,5 +518,11 @@ export function chips(filters: Filters, genreLabels: Map<string, string>): Chip[
   if (filters.minRating !== null) {
     list.push({ label: minRatingText(filters.minRating), without: drop("minRating", null) });
   }
-  return list;
+  // The same label again gets its rank: the tags keep their order.
+  const seen = new Map<string, number>();
+  return list.map((chip) => {
+    const rank = seen.get(chip.label) ?? 0;
+    seen.set(chip.label, rank + 1);
+    return { ...chip, key: `${chip.label}#${String(rank)}` };
+  });
 }

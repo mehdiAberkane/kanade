@@ -129,6 +129,27 @@ describe("Mini player (KAN-78)", () => {
     expect(once.querySelector(".icon-repeatOne")).toBeTruthy();
   });
 
+  it("answers the player's keys, and only those it can (KAN-89)", async () => {
+    const { calls, tracks } = backend();
+    const mini = await renderMini();
+    await shown(mini, tracks[0]);
+    const sent = () =>
+      calls
+        .filter((c) => c.cmd === "audio_control")
+        .map((c) => (c.args as { control: { action: string } }).control.action);
+    await mini.user.keyboard("b");
+    await shown(mini, tracks[1]);
+    await mini.user.keyboard("z");
+    await shown(mini, tracks[0]);
+    await mini.user.keyboard("c");
+    await mini.user.keyboard("{ArrowUp}");
+    expect(sent()).toEqual(["next", "previous", "toggle", "volume"]);
+    // L opens files, J the search, Ctrl+J a time: the mini does none.
+    await mini.user.keyboard("lj{Control>}j{/Control}{F1}");
+    expect(calls.filter((c) => c.cmd === "files_open")).toEqual([]);
+    expect(sent()).toHaveLength(4);
+  });
+
   it("says when nothing plays", async () => {
     const { calls } = backend({}, false);
     const mini = await renderMini();

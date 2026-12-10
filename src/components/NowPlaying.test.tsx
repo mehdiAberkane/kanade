@@ -167,6 +167,36 @@ describe("Built-in player", () => {
     });
   });
 
+  it("acts on the track a row shows, even clicked again before the queue comes back (KAN-89)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[0]);
+    const on = bar(app);
+    await app.user.click(await on.findByRole("button", { name: "File d'attente" }));
+    const panel = app.within(app.screen.getByRole("dialog", { name: "File d'attente" }));
+    await panel.findAllByRole("listitem");
+    const remove = panel.getByRole("button", {
+      name: `Retirer « ${titleOf(list[1])} » de la file`,
+    });
+    // Twice, before the new window of the queue comes: the second names a
+    // track no longer there, and nothing else is taken out.
+    app.fireEvent.click(remove);
+    app.fireEvent.click(remove);
+    await app.waitFor(() => {
+      expect(panel.getAllByRole("listitem")).toHaveLength(list.length - 1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(panel.getAllByRole("listitem")).toHaveLength(list.length - 1);
+    expect(panel.queryByRole("button", { name: new RegExp(`^${titleOf(list[2])}`) })).toBeTruthy();
+    const removes = calls.filter(
+      (c) =>
+        c.cmd === "audio_control" &&
+        (c.args as { control: { action: string } }).control.action === "remove",
+    );
+    expect(removes.map((c) => (c.args as { control: { id?: number } }).control.id)).toHaveLength(2);
+  });
+
   it("shows only a window of a long queue", async () => {
     const ids = Array.from({ length: 400 }, (_, i) => i + 1);
     const state: PlayerState = {

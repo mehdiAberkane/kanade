@@ -345,6 +345,13 @@ describe("chips", () => {
     expect(list[17].without.minRating).toBeNull();
     expect(chips({ ...NO_FILTERS, genres: ["blues"] }, new Map())[0].label).toBe("blues");
     expect(chips(NO_FILTERS, new Map())).toEqual([]);
+    // A genre « MP3 » and the format MP3: two tags, two keys (KAN-89).
+    const twice = chips(
+      { ...NO_FILTERS, genres: ["mp3"], formats: ["MP3"] },
+      new Map([["mp3", "MP3"]]),
+    );
+    expect(twice.map((c) => c.label)).toEqual(["MP3", "MP3"]);
+    expect(new Set(twice.map((c) => c.key)).size).toBe(2);
   });
 });
 

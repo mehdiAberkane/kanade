@@ -230,8 +230,10 @@ export type Control =
   | { action: "seek"; ms: number }
   /** Back (below zero) or forward in the track (KAN-75). */
   | { action: "seekBy"; ms: number }
-  | { action: "jump" | "remove"; position: number }
-  | { action: "move"; from: number; to: number }
+  /** A row of the queue names its track: Rust acts only if it is still
+   * there (KAN-89). The keys that jump by ten name none. */
+  | { action: "jump" | "remove"; position: number; id?: number }
+  | { action: "move"; from: number; to: number; id?: number }
   | { action: "volume"; volume: number }
   | { action: "mute"; muted: boolean }
   | { action: "repeat"; repeat: Repeat }

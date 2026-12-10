@@ -130,7 +130,10 @@ export function ArtistList({ artists, showAll, onShowAll, label, start, onOpen }
         className="artist-scroll"
         role="listbox"
         aria-label={label}
-        aria-activedescendant={`artist-${current}`}
+        aria-activedescendant={
+          // Only a row drawn: a reader looks the element up (KAN-89).
+          current >= first && current < last ? `artist-${current}` : undefined
+        }
         tabIndex={0}
         onScroll={(event) => {
           setScrollTop(event.currentTarget.scrollTop);

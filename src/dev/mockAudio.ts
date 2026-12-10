@@ -317,6 +317,11 @@ export function createMockAudio(
   }
 
   function control(sent: Control): PlayerState {
+    // A row whose track moved since acts on nothing, as in Rust (KAN-89).
+    if (sent.action === "jump" || sent.action === "remove" || sent.action === "move") {
+      const position = sent.action === "move" ? sent.from : sent.position;
+      if (sent.id !== undefined && queue[position] !== sent.id) return state();
+    }
     if (["remove", "move", "clear", "shuffle"].includes(sent.action)) version += 1;
     switch (sent.action) {
       case "toggle":

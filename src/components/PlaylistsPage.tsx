@@ -114,6 +114,12 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const playlist =
     (chosen?.kind === "playlist" ? all?.playlists.find((p) => p.id === chosen.id) : undefined) ??
     (folder || auto ? undefined : first);
+  // One list while neither the playlist nor the tracks change: the page is
+  // drawn again four times a second during a scan (KAN-89).
+  const playlistShown = useMemo(
+    () => (playlist ? playlistTracks(playlist, byId) : { tracks: [], hidden: [] }),
+    [playlist, byId],
+  );
   const known = libraries ?? [];
   const libraryName = (id: number) => known.find((l) => l.id === id)?.name;
 
@@ -233,7 +239,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       />
     );
   } else if (playlist) {
-    const { tracks: shown, hidden } = playlistTracks(playlist, byId);
+    const { tracks: shown, hidden } = playlistShown;
     main = (
       <>
         <PlaylistHeader
@@ -890,8 +896,9 @@ function ImportReportPanel({ report, onClose }: { report: ImportReport; onClose:
           {report.lists.map((l) => (
             <p key={l.id}>{importedText(l)}</p>
           ))}
-          {report.rules.map((r) => (
-            <p key={r.name}>{importedRuleText(r)}</p>
+          {report.rules.map((r, i) => (
+            // Two lists by rule of a backup may have the same name (KAN-89).
+            <p key={`${r.name}#${String(i)}`}>{importedRuleText(r)}</p>
           ))}
         </>
       )}
