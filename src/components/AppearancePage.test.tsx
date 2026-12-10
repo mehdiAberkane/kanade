@@ -282,12 +282,13 @@ describe("the Appearance page", () => {
     backend();
     appearance.handle("background_set", JPEG);
     const { screen, user, waitFor, fireEvent } = await openAppearance();
+    // Black, just enough of it for a white image under the default veil,
+    // once the appearance is read (a loaded machine answers late).
     await waitFor(() => {
       expect(root().dataset.glass).toBe("glass");
+      expect(variable("--glass")).toBe("61%");
     });
     expect(screen.getByRole("radio", { name: /^Verre/ })).toHaveProperty("checked", true);
-    // Black, just enough of it for a white image under the default veil.
-    expect(variable("--glass")).toBe("61%");
     expect(variable("--glass-tint")).toBe("#000000");
     // The violet reads on the worst the glass can look: a touch lighter.
     expect(variable("--accent")).not.toBe("#a78bfa");

@@ -2962,8 +2962,43 @@ fieldset.settings-section legend + * {
 }
 
 .now-artist {
+  display: flex;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+/* Its artist, then its album: each shortened on its own. */
+.now-artist > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-artist > .now-dot {
+  flex: none;
+  white-space: pre;
+}
+
+/* A track's title, artist or album that opens its page (KAN-93). */
+.go-link {
+  max-width: 100%;
+  border: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.go-link:hover {
+  text-decoration: underline;
+}
+
+.now-locate {
+  flex: none;
 }
 
 .now-center {

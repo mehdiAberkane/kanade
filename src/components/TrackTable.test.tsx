@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { Reveal } from "../lib/navigation";
 import { defaultView, type Context, type Track, type TrackView } from "../lib/tracks";
 import { ColumnsMenu } from "./ColumnsMenu";
 import { TrackTable } from "./TrackTable";
@@ -50,7 +51,7 @@ function track(id: number, title: string): Track {
   };
 }
 
-function table(tracks: Track[], view: TrackView = defaultView()) {
+function table(tracks: Track[], view: TrackView = defaultView(), show: Reveal | null = null) {
   return (
     <TrackTable
       tracks={tracks}
@@ -59,9 +60,13 @@ function table(tracks: Track[], view: TrackView = defaultView()) {
       context={context}
       offline={new Set()}
       label="Musique"
+      show={show}
     />
   );
 }
+
+const many = (count: number) =>
+  Array.from({ length: count }, (_, i) => track(i + 1, `Titre ${String(i + 1)}`));
 
 afterEach(() => {
   cleanup();
@@ -107,6 +112,34 @@ describe("TrackTable", () => {
     grid.focus();
     await userEvent.keyboard("{Enter}");
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("brings a track forward once it is listed, in the middle of the list (KAN-93)", () => {
+    const show: Reveal = { kind: "track", track: 150 };
+    const { rerender } = render(table(many(100), defaultView(), show));
+    const grid = screen.getByRole("grid", { name: "Musique" });
+    // Not listed yet: nothing chosen, nothing moved.
+    expect(screen.queryAllByRole("row", { selected: true })).toHaveLength(0);
+    expect(grid.scrollTop).toBe(0);
+    // Listed now, the list 400 pixels high: in the middle of it, chosen,
+    // the grid focused.
+    Object.defineProperty(grid, "clientHeight", { value: 400, configurable: true });
+    rerender(table(many(200), defaultView(), show));
+    const height = Number.parseFloat(
+      (grid.closest(".track-table") as HTMLElement).style.getPropertyValue("--track-row-height"),
+    );
+    expect(grid.scrollTop).toBe(149 * height - Math.floor((400 - 2 * height) / 2));
+    expect(screen.getAllByRole("row", { selected: true }).map((r) => r.id)).toEqual(["track-150"]);
+    expect(document.activeElement).toBe(grid);
+    // Once: a new list leaves the user's scrolling alone.
+    grid.scrollTop = 0;
+    rerender(table(many(201), defaultView(), show));
+    expect(grid.scrollTop).toBe(0);
+    // Another, the list's height not measured: the screenful jsdom is given.
+    Object.defineProperty(grid, "clientHeight", { value: 0, configurable: true });
+    rerender(table(many(201), defaultView(), { kind: "track", track: 120 }));
+    expect(grid.scrollTop).toBe(119 * height - Math.floor((600 - 2 * height) / 2));
+    expect(screen.getAllByRole("row", { selected: true }).map((r) => r.id)).toEqual(["track-120"]);
   });
 
   it("opens the menu on the focused track even once unselected", async () => {

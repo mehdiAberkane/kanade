@@ -16,6 +16,8 @@ const PATHS = {
   forward: "M9 5l7 7-7 7",
   home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM21 21l-5-5",
+  locate:
+    "M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM12 2v3M12 19v3M2 12h3M19 12h3M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
   plus: "M12 5v14M5 12h14",
   close: "M6 6l12 12M18 6L6 18",
   panel: "M4 4h16v16H4ZM15 4v16",

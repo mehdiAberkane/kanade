@@ -77,6 +77,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const { place, go } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const chosen = place.list;
+  // The track playing brought forward in its list (KAN-93).
+  const show = place.reveal?.kind === "track" ? place.reveal : null;
   const [naming, setNaming] = useState<Naming | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
@@ -204,6 +206,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             offline={offline}
             label={`Liste ${auto.name}`}
             fixedOrder
+            show={show}
           />
         )}
       />
@@ -379,6 +382,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             offline={offline}
             label={`Liste ${playlist.name}`}
             fixedOrder
+            show={show}
           />
         ) : (
           <TrackTable
@@ -389,6 +393,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             context={context}
             offline={offline}
             label={`Liste ${playlist.name}`}
+            show={show}
             ordered={{
               onRemove: (ids) => void run({ kind: "remove", id: playlist.id, tracks: ids }),
               onMove: (ids, before) =>
