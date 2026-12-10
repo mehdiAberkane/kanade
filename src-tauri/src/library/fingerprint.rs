@@ -154,7 +154,8 @@ pub struct ToPrint {
 
 impl Index {
     /// Up to `limit` tracks after `after` (by id) whose print is not made
-    /// yet, their file present and not left out.
+    /// yet, their file present and not left out; through the index of the
+    /// tracks without a print (`tracks_unprinted`, KAN-106).
     pub fn to_print(&self, after: TrackId, limit: usize) -> rusqlite::Result<Vec<ToPrint>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT id, path, size, modified_ms FROM tracks \
