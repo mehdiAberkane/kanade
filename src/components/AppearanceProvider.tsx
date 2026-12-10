@@ -47,6 +47,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [failure, setFailure] = useState<string | null>(null);
   const theme = resolveTheme(appearance.theme, useMediaQuery("(prefers-color-scheme: dark)"));
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The appearance waiting for its save, if any. */
+  const waiting = useRef<Appearance | null>(null);
   const [shownZoom, setShownZoom] = useState<number | null>(null);
   const hidingZoom = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -82,7 +84,9 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       const next = { ...current.current, ...change };
       show(next);
       clearTimeout(saving.current);
+      waiting.current = next;
       saving.current = setTimeout(() => {
+        waiting.current = null;
         invoke("appearance_set", { appearance: next }).then(
           () => {
             setFailure(null);
@@ -94,6 +98,18 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       }, SAVE_DELAY_MS);
     },
     [show],
+  );
+
+  // Gone (a test's end: the window's page never unmounts) with a save still
+  // waiting: made now, never later into what comes next.
+  useEffect(
+    () => () => {
+      clearTimeout(saving.current);
+      const left = waiting.current;
+      waiting.current = null;
+      if (left) void invoke("appearance_set", { appearance: left }).catch(() => undefined);
+    },
+    [],
   );
 
   const zoomTo = useCallback(

@@ -416,6 +416,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     puis ses morceaux. Ce qui y est lu vient du genre (`Origin::Genre`) ;
   - la liste (`CoverList.tsx`) et les boutons de la page (`TrackGroup.tsx`) sont ceux
     des artistes.
+- Dossiers (KAN-112, `src/lib/folders.ts`, onglet « Dossiers », `FoldersView.tsx`) :
+  - l'arbre se fait dans l'interface, avec les chemins que la liste a déjà
+    (`folderTree`, gardé par liste et par bibliothèques) : sous la racine de la
+    bibliothèque du morceau, un dossier par chemin sans la casse. Un chemin est
+    montré, jamais renvoyé à Rust (KAN-23) : ce qu'on fait d'un dossier part avec les
+    identifiants de ses morceaux. Seuls les dossiers qui tiennent un morceau existent ;
+  - toute la musique commence aux racines des bibliothèques, une bibliothèque à sa
+    racine, sans en-tête (le titre et « Lire » de la page suffisent) ;
+  - un dossier : son chemin, ses boutons (ceux d'un artiste, sur tous ses morceaux),
+    ses dossiers 100 à la fois, puis ses propres morceaux. Le chemin au-dessus et Échap
+    remontent, le clavier sur le dossier quitté. Un dossier parti (scan, recherche) :
+    le plus proche au-dessus (`nearest`) ;
+  - « Lire » : ses morceaux comme l'Explorateur les range (`folderTracks` : les siens
+    par nom de fichier, puis chaque dossier), depuis le dossier (`Origin::Directory`),
+    ou depuis la bibliothèque pour sa racine ;
+  - mesuré sur 50 000 morceaux (5 251 dossiers) : l'arbre en 24 à 39 ms, les 45 945
+    morceaux d'une racine rangés en 43 à 62 ms à son ouverture.
 - Recherche et filtres (`src/lib/search.ts`, barre au-dessus des onglets) : en
   mémoire, comme le tri.
   - Chaque morceau a un texte normalisé (`searchText`), fait une fois et préparé en
@@ -592,12 +609,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `PlayingFrom.tsx`) : le morceau du lecteur intégré et la liste d'où vient sa file.
   - Origine de la file (`Origin`) : une bibliothèque (ou toute la musique), les favoris,
     une liste, un dossier de listes, une liste automatique, un album (titre et artiste),
-    un artiste, un genre (KAN-111). Envoyée par `audio_add` (`origin`) avec « Lire »
+    un artiste, un genre (KAN-111), un dossier du disque (KAN-112, son nom seulement,
+    jamais son chemin). Envoyée par `audio_add` (`origin`) avec « Lire »
     (`mode: play`) ;
     gardée avec la file (`Memory`, `PlayerState`) ; « Lire ensuite » et « Ajouter à la file
     d'attente » la gardent ; les fichiers de l'Explorateur (`Engine::play`) et « Vider »
-    l'effacent. Un nom d'album, d'artiste ou de genre est coupé comme un tag (1 024
-    caractères).
+    l'effacent. Un nom d'album, d'artiste, de genre ou de dossier est coupé comme un
+    tag (1 024 caractères). Un dossier de listes se dit « le dossier de listes ».
   - Chaque page dit la liste qu'elle montre (`OriginContext`, par `TrackContexts`,
     `AlbumPage`, `ArtistPage`) ; `usePlayback` l'ajoute à `play` et `playFrom`.
   - `App` suit le lecteur une seule fois (`useFollowPlaying`, `PlayingContext`) : un

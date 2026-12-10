@@ -1,5 +1,6 @@
-// What the page of an artist and of a genre (KAN-111) share: their albums
-// as tiles, and what can be done with all their tracks.
+// What the page of an artist, a genre (KAN-111) and a folder (KAN-112)
+// share: their albums as tiles, a long list shown a part at a time, and what
+// can be done with all their tracks.
 import { useState } from "react";
 import { albumLine, NO_ALBUM, type Album } from "../lib/albums";
 import { formatNumber } from "../lib/libraries";
@@ -46,22 +47,53 @@ export function AlbumTiles({
           </li>
         ))}
       </ul>
-      {more > 0 && step !== undefined && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
+      {step !== undefined && (
+        <ShowMore
+          more={more}
+          step={step}
+          words={ALBUMS}
+          onMore={() => {
             setShown(shown + step);
           }}
-        >
-          {more > step
-            ? `Afficher ${formatNumber(step)} albums de plus (${formatNumber(more)} restants)`
-            : more > 1
-              ? `Afficher les ${formatNumber(more)} derniers albums`
-              : "Afficher le dernier album"}
-        </button>
+        />
       )}
     </>
+  );
+}
+
+/** How « Afficher … de plus » names what it shows. */
+export interface MoreWords {
+  /** « albums ». */
+  many: string;
+  /** « derniers albums ». */
+  last: string;
+  /** « le dernier album ». */
+  one: string;
+}
+
+const ALBUMS: MoreWords = { many: "albums", last: "derniers albums", one: "le dernier album" };
+
+/** « Afficher 60 albums de plus (70 restants) »; nothing when none is left. */
+export function ShowMore({
+  more,
+  step,
+  words,
+  onMore,
+}: {
+  more: number;
+  step: number;
+  words: MoreWords;
+  onMore: () => void;
+}) {
+  if (more <= 0) return null;
+  return (
+    <button type="button" className="btn" onClick={onMore}>
+      {more > step
+        ? `Afficher ${formatNumber(step)} ${words.many} de plus (${formatNumber(more)} restants)`
+        : more > 1
+          ? `Afficher les ${formatNumber(more)} ${words.last}`
+          : `Afficher ${words.one}`}
+    </button>
   );
 }
 

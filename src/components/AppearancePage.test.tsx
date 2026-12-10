@@ -278,6 +278,16 @@ describe("the Appearance page", () => {
     expect(document.querySelector(".backdrop")).toBeNull();
   });
 
+  it("saves a change still waiting when the page goes away, never later", async () => {
+    backend();
+    const { screen, user, view } = await openAppearance();
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    // Gone before its save: made now, so that it never reaches what comes next.
+    view.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(appearance.handle("appearance_get")).toMatchObject({ theme: "light" });
+  });
+
   it("lets the image through the panels as chosen, Verre by default (KAN-116)", async () => {
     backend();
     appearance.handle("background_set", JPEG);
@@ -692,6 +702,18 @@ describe("the Appearance page", () => {
     );
     expect(calls).toContain("appearance_set");
     expect(root().dataset.theme).toBe("light");
+  });
+
+  it("lets a save refused as the page goes away pass quietly", async () => {
+    const { calls } = backend({
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      appearance_set: () => Promise.reject({ code: "database", message: "disque plein" }),
+    });
+    const { screen, user, view } = await openAppearance();
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    view.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toContain("appearance_set");
   });
 });
 

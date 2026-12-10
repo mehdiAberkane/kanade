@@ -1,6 +1,6 @@
 // « Depuis la liste « Rock » » (KAN-96): where the built-in player's queue
 // was played from, in the « En cours » column and the queue's panel. A
-// click opens the list; an album, an artist or a genre is only said.
+// click opens the list; an album, an artist, a genre or a folder is only said.
 import type { PlayOrigin } from "../lib/audio";
 import { useNavigation } from "../lib/navigation";
 import { originPlace, originText } from "../lib/playing";

@@ -17,20 +17,22 @@ import { useAddLibrary, useLibraries, useLibraryContext, useWatchNews } from "..
 import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/useTracks";
 import { AlbumsView } from "./AlbumsView";
 import { ArtistsView } from "./ArtistsView";
-import { PlayAll } from "./PlayAll";
+import { FoldersView } from "./FoldersView";
 import { GenresView } from "./GenresView";
+import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
 import { LibraryNav } from "./SideLists";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
-type Tab = "tracks" | "albums" | "artists" | "genres";
-const TABS: Tab[] = ["tracks", "albums", "artists", "genres"];
+type Tab = "tracks" | "albums" | "artists" | "genres" | "folders";
+const TABS: Tab[] = ["tracks", "albums", "artists", "genres", "folders"];
 const TAB_LABELS: Record<Tab, string> = {
   tracks: "Morceaux",
   albums: "Albums",
   artists: "Artistes",
   genres: "Genres",
+  folders: "Dossiers",
 };
 /** The tab a track is brought forward on (KAN-93). */
 const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
@@ -190,6 +192,21 @@ export function TracksPage() {
         offline={offline}
         label={`Albums : ${label}`}
         reveal={revealOn("albums")}
+      />
+    );
+  } else if (tab === "folders") {
+    main = (
+      <FoldersView
+        key={libraryId ?? "all"}
+        tracks={found}
+        libraries={libraries}
+        single={libraryId !== null}
+        label={label}
+        ignoreArticles={ignoreArticles}
+        offline={offline}
+        view={view}
+        onView={update}
+        context={context}
       />
     );
   } else if (tab === "genres") {
