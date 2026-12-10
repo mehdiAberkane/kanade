@@ -32,6 +32,10 @@ describe("the places gone to (KAN-66)", () => {
     // Opened from a figure of the statistics: its filters, each time.
     const filtered = placeOf({ page: "tracks", library: 2, filters: NO_FILTERS });
     expect(goTo(history, filtered).places).toHaveLength(3);
+    // A track brought forward (KAN-93): each time too.
+    const shown = placeOf({ page: "tracks", library: 2, reveal: { kind: "track", track: 7 } });
+    expect(goTo(history, shown).places).toHaveLength(3);
+    expect(samePlace(library(2), shown)).toBe(false);
   });
 
   it("keeps a bounded number of places behind", () => {

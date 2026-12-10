@@ -5,6 +5,7 @@ import { folderName, folderUnder } from "../lib/exclusions";
 import { count, errorText } from "../lib/libraries";
 import { MAX_RATING, ratingText, useMarks } from "../lib/marks";
 import { usePlayback } from "../lib/player";
+import { useGoTo } from "../lib/reveal";
 import type { Track } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
@@ -63,6 +64,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
   const sending = useSending();
   const analysing = useAnalysing();
   const lyrics = useLyrics();
+  const goTo = useGoTo();
   const ids = tracks.map((t) => t.id);
   const allFavorite = tracks.every((t) => t.favorite);
   const several = tracks.length > 1 ? `les ${tracks.length} morceaux ` : "";
@@ -237,6 +239,27 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               Ajouter à une liste…
             </button>
           )}
+          {/* The track the menu opened on (KAN-93). */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              goTo.open("album", focus.id);
+              onClose();
+            }}
+          >
+            Aller à l'album
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              goTo.open("artist", focus.id);
+              onClose();
+            }}
+          >
+            Aller à l'artiste
+          </button>
           {onRemove && (
             <button
               type="button"

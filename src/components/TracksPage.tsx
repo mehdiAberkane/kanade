@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PlayOrigin } from "../lib/audio";
 import { ALL_MUSIC, cardState } from "../lib/libraries";
-import { useNavigation } from "../lib/navigation";
+import { useNavigation, type Reveal } from "../lib/navigation";
 import {
   filterCount,
   matcher,
@@ -30,6 +30,12 @@ const TAB_LABELS: Record<Tab, string> = {
   albums: "Albums",
   artists: "Artistes",
 };
+/** The tab a track is brought forward on (KAN-93). */
+const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
+  track: "tracks",
+  album: "albums",
+  artist: "artists",
+};
 
 /**
  * The music: « Toute la musique » and each library on the left (in the
@@ -40,7 +46,7 @@ const TAB_LABELS: Record<Tab, string> = {
 export function TracksPage() {
   const { place, go, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
-  const [tab, setTab] = useState<Tab>("tracks");
+  const [tab, setTab] = useState<Tab>(place.reveal ? REVEAL_TABS[place.reveal.kind] : "tracks");
   const { libraries } = useLibraries();
   const { tracks, error, mark, markError, refresh } = useTracks();
   const actions = useTrackActions(refresh);
@@ -55,6 +61,37 @@ export function TracksPage() {
   const [query, setQuery] = useState("");
   // Opened from a figure of the statistics: its filters (KAN-36).
   const [filters, setFilters] = useState<Filters>(place.filters ?? NO_FILTERS);
+  /**
+   * A track's album, artist or row brought forward (KAN-93), on its tab,
+   * the search cleared so that it is there; until another tab is chosen.
+   */
+  const [reveal, setReveal] = useState(place.reveal ?? null);
+  const [seen, setSeen] = useState(place.reveal);
+  /** The tab before, for « Précédent »: brought forward here, not from another page. */
+  const [before, setBefore] = useState<Tab | null>(null);
+  if (place.reveal !== seen) {
+    setSeen(place.reveal);
+    setReveal(place.reveal ?? null);
+    if (place.reveal) {
+      setBefore(before ?? tab);
+      setTab(REVEAL_TABS[place.reveal.kind]);
+      setQuery("");
+      setFilters(NO_FILTERS);
+    } else if (reveal !== null && before !== null) {
+      // Back from it: the tab it was on.
+      setTab(before);
+      setBefore(null);
+    }
+  }
+  /** Another tab chosen: what was brought forward is let go. */
+  const choose = (next: Tab) => {
+    if (next === tab) return;
+    setTab(next);
+    setReveal(null);
+    setBefore(null);
+  };
+  /** What `tab` brings forward. */
+  const revealOn = (on: Tab) => (reveal && REVEAL_TABS[reveal.kind] === on ? reveal : null);
 
   const context = useLibraryContext(libraries);
   // A library removed while shown: back to all of them, once they are read.
@@ -150,6 +187,7 @@ export function TracksPage() {
         ignoreArticles={ignoreArticles}
         offline={offline}
         label={`Albums : ${label}`}
+        reveal={revealOn("albums")}
       />
     );
   } else if (tab === "artists") {
@@ -166,6 +204,7 @@ export function TracksPage() {
         view={view}
         onView={update}
         context={context}
+        reveal={revealOn("artists")}
       />
     );
   } else {
@@ -178,6 +217,7 @@ export function TracksPage() {
         context={context}
         offline={offline}
         label={label}
+        show={revealOn("tracks")}
       />
     );
   }
@@ -243,7 +283,7 @@ export function TracksPage() {
                   aria-controls="view-panel"
                   tabIndex={tab === t ? 0 : -1}
                   onClick={() => {
-                    setTab(t);
+                    choose(t);
                   }}
                   onKeyDown={(event) => {
                     // Left and right go from one tab to the other.
@@ -251,7 +291,7 @@ export function TracksPage() {
                     if (step === undefined) return;
                     event.preventDefault();
                     const next = TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length];
-                    setTab(next);
+                    choose(next);
                     document.getElementById(`tab-${next}`)?.focus();
                   }}
                 >

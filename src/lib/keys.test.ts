@@ -118,6 +118,18 @@ describe("keyAction", () => {
     expect(act(press("v", { ctrlKey: true }), "other", null)).toBeNull();
   });
 
+  it("shows the track playing with Maj+J, one of the libraries' (KAN-93)", () => {
+    expect(act(press("J", { shiftKey: true }))).toEqual({ kind: "reveal" });
+    // Held, without a track, or played in passing: none.
+    expect(act(press("J", { shiftKey: true, repeat: true }))).toBeNull();
+    expect(act(press("J", { shiftKey: true }), "other", { ...playing, current: null })).toBeNull();
+    const passing = { ...playing, current: { ...playing.current, id: -2 } } as PlayerState;
+    expect(act(press("J", { shiftKey: true }), "other", passing)).toBeNull();
+    // Another player chosen: the built-in one has no track to show.
+    expect(keyAction(press("J", { shiftKey: true }), "other", playing, false)).toBeNull();
+    expect(SHORTCUTS.some((s) => s.keys === "Maj+J")).toBe(true);
+  });
+
   it("moves in the track and sets the volume, held or not", () => {
     expect(sent(press("ArrowLeft"))).toEqual({ action: "seekBy", ms: -5000 });
     expect(sent(press("ArrowRight", { repeat: true }))).toEqual({ action: "seekBy", ms: 5000 });

@@ -590,6 +590,30 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Depuis la liste « Rock » » dans la colonne « En cours » et la file d'attente :
     un clic y mène ; un album ou un artiste est seulement dit ; une liste supprimée
     depuis, rien.
+- Aller à l'album, à l'artiste, au morceau en cours (KAN-93, `src/lib/reveal.ts`,
+  `GoToLink.tsx`) :
+  - Une place peut montrer un morceau (`reveal` de `Place`, `navigation.ts`) : son
+    album (onglet Albums, sa page), son artiste (onglet Artistes, celui sous lequel la
+    liste le range : `trackArtistKey`, « A feat. B » sous A) ou le morceau lui-même,
+    choisi et au milieu de la liste, la liste prise au clavier (`show` de `TrackTable`).
+    Chaque morceau montré l'est une fois : la liste qui change ensuite ne bouge plus.
+  - Deux places qui montrent un morceau ne sont jamais la même (`samePlace`) : chaque
+    clic entre dans l'historique. « Précédent » rend l'onglet, l'album ou l'artiste
+    ouverts avant (`before` de `TracksPage`, `AlbumsView`, `ArtistsView`).
+  - La recherche et les filtres de la page sont vidés : ils pourraient cacher le
+    morceau. La bibliothèque montrée reste si le morceau y est, sinon toute la musique
+    (`revealPlace`).
+  - Où : « Aller à l'album » et « Aller à l'artiste » du menu d'un morceau ; le titre
+    (son album), l'artiste et l'album de la barre du lecteur et de la colonne « En
+    cours » (`GoToLink`, des boutons).
+  - « Montrer le morceau en cours » (bouton de la barre du lecteur, Maj+J) : dans la
+    liste d'où vient la file (`playingPlace` : bibliothèque, favoris, liste, liste
+    automatique ; pour un dossier de listes, la première des siennes qui le tient),
+    sinon dans la musique (un album, un artiste, les fichiers de l'Explorateur).
+  - Un morceau lu de passage (identifiant négatif) n'est nulle part : texte simple, ni
+    bouton ni Maj+J (`listed`).
+  - `useGoTo` regarde la liste des morceaux déjà lue (`TracksContext`), sans la faire
+    lire, pour la bibliothèque du morceau : la page où il mène la lit en s'ouvrant.
 - Ondes du son (KAN-79, `audio/scope.rs`, `src/lib/scope.ts`, `Waves.tsx`) : des lignes
   lumineuses cyan → violet → rose derrière la barre du lecteur, tirées du son que le
   lecteur intégré joue vraiment.
@@ -635,6 +659,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la touche Stop du clavier : pause en fondu, puis stop), `stop_after` (Ctrl+V : le
     suivant attend à son début, une fois ; dit sur la barre du lecteur, que ✕ annule),
     `seek_by` (±5 s, ←/→).
+  - Maj+J : montrer le morceau en cours dans sa liste (KAN-93, plus bas).
   - Ctrl+J : aller à un temps (`parseTime` : « 83 », « 1:23 », « 1:02:03 »). Ctrl+T ou
     un clic sur le temps : temps restant ou durée, gardé dans le stockage du navigateur
     (`kanade.timeShown`, `timeShown.ts`).
@@ -1034,9 +1059,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.
   - Où en est la fenêtre : `src/lib/navigation.ts` (la page, la bibliothèque ou la liste
-    choisie), tenu par `App` avec l'historique : « Précédent », « Suivant », Alt+←/→,
-    boutons latéraux de la souris, 50 places. Les pages Musique et Listes y lisent leur
-    choix, dans les deux dispositions.
+    choisie, un morceau à montrer, KAN-93), tenu par `App` avec l'historique :
+    « Précédent », « Suivant », Alt+←/→, boutons latéraux de la souris, 50 places. Les
+    pages Musique et Listes y lisent leur choix, dans les deux dispositions.
   - Colonne de gauche : les pages, puis la médiathèque (`Mediatheque.tsx`), qui liste avec
     `LibraryNav` et `PlaylistNav` (`SideLists.tsx`), les mêmes que les colonnes des pages
     en classique. Le nombre de morceaux d'une bibliothèque y vient de `libraries_list` :

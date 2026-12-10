@@ -22,6 +22,8 @@ import { useLyrics } from "../lib/useLyrics";
 import { openMini } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { usePlaylists } from "../lib/usePlaylists";
+import { useGoTo } from "../lib/reveal";
+import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PlayingFrom } from "./PlayingFrom";
@@ -49,6 +51,8 @@ export function NowPlaying({
   const { appearance } = useAppearance();
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
   const waves = appearance.waves && !appearance.reduceMotion && !fewer;
+  // « Montrer le morceau en cours » (KAN-93), Maj+J too.
+  const { showPlaying } = useGoTo();
   if (!state || (state.current === null && state.queueLength === 0)) return null;
   const { current } = state;
 
@@ -59,11 +63,28 @@ export function NowPlaying({
       <div className="now-track">
         {current && <NowCover track={current} />}
         <div className="now-titles">
-          <span className="now-title">{current ? titleOf(current) : "Rien en cours"}</span>
+          {current ? (
+            <GoToLink track={current} kind="album" text={titleOf(current)} className="now-title" />
+          ) : (
+            <span className="now-title">Rien en cours</span>
+          )}
           <span className="now-artist">
-            {[current?.artist, current?.album].filter(Boolean).join(" · ")}
+            {current?.artist && <GoToLink track={current} kind="artist" text={current.artist} />}
+            {current?.artist && current.album && <span className="now-dot"> · </span>}
+            {current?.album && <GoToLink track={current} kind="album" text={current.album} />}
           </span>
         </div>
+        {showPlaying && (
+          <button
+            type="button"
+            className="now-btn now-locate"
+            aria-label="Montrer le morceau en cours"
+            title="Montrer le morceau en cours, dans la liste d'où il est lu (Maj+J)"
+            onClick={showPlaying}
+          >
+            {glyph("locate", "◎")}
+          </button>
+        )}
       </div>
       <div className="now-center">
         <div className="now-buttons">

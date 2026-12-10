@@ -86,6 +86,28 @@ const VARIOUS_KEY = "\u0001various";
 /** The key of « Artiste inconnu ». */
 const UNKNOWN_KEY = searchable(UNKNOWN_ARTIST);
 
+/** The artist a name is filed under: one key, case and accents aside. */
+const artistKey = (name: string) => (isVarious(name) ? VARIOUS_KEY : searchable(name));
+
+/** The names credited: with `featuring`, « A feat. B » is A, then B. */
+function credited(name: string, featuring: boolean): string[] {
+  if (!featuring) return [name.trim()];
+  const { main, guest } = splitFeaturing(name);
+  return guest ? [main, guest] : [main];
+}
+
+/** The name a track is credited to: its own artist, else its album's. */
+const creditOf = (track: Track, album: Album) =>
+  track.artist?.trim() ? track.artist : album.artist;
+
+/**
+ * The key of the artist `track` of `album` is filed under (KAN-93): the
+ * first credited, « A feat. B » under A as groupArtists says.
+ */
+export function trackArtistKey(album: Album, track: Track, featuring: boolean): string {
+  return artistKey(credited(creditOf(track, album), featuring)[0]);
+}
+
 /** Each list of albums' artists, « feat. » split or not: made once (KAN-86). */
 const withFeaturing = new WeakMap<Album[], Artist[]>();
 const withoutFeaturing = new WeakMap<Album[], Artist[]>();
@@ -96,7 +118,7 @@ function group(albums: Album[], featuring: boolean): Artist[] {
   const keyOf = (name: string) => {
     let key = keys.get(name);
     if (key === undefined) {
-      key = isVarious(name) ? VARIOUS_KEY : searchable(name);
+      key = artistKey(name);
       keys.set(name, key);
     }
     return key;
@@ -113,19 +135,14 @@ function group(albums: Album[], featuring: boolean): Artist[] {
     artist.spellings.set(shown, (artist.spellings.get(shown) ?? 0) + 1);
     return artist;
   };
-  const split = (name: string) => {
-    if (!featuring) return [name.trim()];
-    const { main, guest } = splitFeaturing(name);
-    return guest ? [main, guest] : [main];
-  };
 
   for (const album of albums) {
-    const owner = entry(split(album.artist)[0]);
+    const owner = entry(credited(album.artist, featuring)[0]);
     owner.albums.push(album);
     for (const { track } of album.tracks) {
       owner.tracks.set(track.id, track);
       // A track without artist is the album artist's.
-      for (const name of split(track.artist?.trim() ? track.artist : album.artist)) {
+      for (const name of credited(creditOf(track, album), featuring)) {
         const artist = entry(name);
         if (artist === owner) continue;
         artist.appearances.add(album);

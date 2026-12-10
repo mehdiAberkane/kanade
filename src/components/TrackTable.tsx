@@ -20,6 +20,7 @@ import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { usePlayback } from "../lib/player";
+import type { Reveal } from "../lib/navigation";
 import { usePlaying } from "../lib/playing";
 import { dropBefore, stepBefore } from "../lib/playlists";
 import { useCover } from "../lib/covers";
@@ -145,6 +146,11 @@ interface Props {
    * but its tracks neither move nor leave it by hand.
    */
   fixedOrder?: boolean;
+  /**
+   * A track to bring forward (KAN-93): selected, in the middle of the
+   * screen, the list taking the keyboard. Once for each one given.
+   */
+  show?: Reveal | null;
 }
 
 export function TrackTable({
@@ -156,6 +162,7 @@ export function TrackTable({
   label,
   ordered,
   fixedOrder = false,
+  show = null,
 }: Props) {
   /** In the playlist's order: no column sorts it. */
   const inOrder = ordered !== undefined || fixedOrder;
@@ -261,6 +268,24 @@ export function TrackTable({
     () => tracks.filter((t) => selection.ids.has(t.id)),
     [tracks, selection.ids],
   );
+
+  /** The last track brought forward: each one once. */
+  const shown = useRef<Reveal | null>(null);
+  useLayoutEffect(() => {
+    if (show === null || shown.current === show) return;
+    const index = indexOf.get(show.track);
+    // Not listed (yet): looked for again in the next list.
+    if (index === undefined) return;
+    shown.current = show;
+    setSelection({ ids: new Set([show.track]), anchor: show.track, focus: show.track });
+    // A list just drawn has not had its height measured yet: read it.
+    const element = scroller.current as HTMLDivElement;
+    const seen = element.clientHeight || height;
+    scrollTo(index * rowHeight - Math.floor((seen - 2 * rowHeight) / 2));
+    element.focus({ preventScroll: true });
+    // Once per track given: the list's height changing later moves nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
+  }, [show, indexOf]);
 
   /** A new selection, its row `index` brought on screen. */
   function select(next: Selection, index: number) {

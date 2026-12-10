@@ -46,7 +46,7 @@ interface Kept {
  * click.
  */
 export function FavoritesPage() {
-  const { searchSlot } = useNavigation();
+  const { place, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const { libraries } = useLibraries();
   const { tracks, marks, error, mark, markError, refresh } = useTracks();
@@ -56,6 +56,17 @@ export function FavoritesPage() {
   const context = useLibraryContext(libraries);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // The track playing brought forward (KAN-93): the search cleared, so
+  // that its row is there.
+  const show = place.reveal?.kind === "track" ? place.reveal : null;
+  const [seen, setSeen] = useState(show);
+  if (show !== seen) {
+    setSeen(show);
+    if (show) {
+      setQuery("");
+      setFilters(NO_FILTERS);
+    }
+  }
 
   // Each new list, and each heart set, adds its favourites to those listed;
   // none leaves while the page lives (but with its track, gone from the index).
@@ -136,6 +147,7 @@ export function FavoritesPage() {
         context={context}
         offline={offline}
         label="Favoris"
+        show={show}
       />
     );
   }

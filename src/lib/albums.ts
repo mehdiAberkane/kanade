@@ -58,6 +58,15 @@ export interface Album {
   folders: string[];
 }
 
+/** A track, and the album it is on, among these (KAN-93). */
+export function albumWith(albums: Album[], id: number): { album: Album; track: Track } | undefined {
+  for (const album of albums) {
+    const on = album.tracks.find((t) => t.track.id === id);
+    if (on) return { album, track: on.track };
+  }
+  return undefined;
+}
+
 /** « CD1 », « Disc 2 », « Disque 3 », « CD 04 », « disk_5 » at the end of a folder name. */
 const DISC_FOLDER = /(?:^|[\s_.-])(?:cd|dis[ck]|disque)[\s_.-]*0*(\d{1,2})$/i;
 
