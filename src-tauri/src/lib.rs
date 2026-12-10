@@ -56,14 +56,16 @@ fn open_database(
 ) -> (DatabaseStatus, Libraries) {
     let opened = dir
         .map_err(|message| StoreError::Io { message })
-        .and_then(|dir| Ok((store::open(dir, store::now_ms())?, store::open_writer(dir)?)));
+        .and_then(|dir| {
+            let opened = store::open(dir, store::now_ms())?;
+            Ok((opened.status, store::connect(opened.index, dir)?))
+        });
     match opened {
-        Ok((opened, scan_index)) => {
-            let service =
-                LibraryService::new(opened.index, scan_index, events, TooBroad::from_env());
+        Ok((status, connections)) => {
+            let service = LibraryService::new(connections, events, TooBroad::from_env());
             // Settings that cannot be read: no scan at launch, the rest works.
             let _ = service.scan_on_startup();
-            (opened.status, Libraries(Some(Arc::new(service))))
+            (status, Libraries(Some(Arc::new(service))))
         }
         Err(error) => (DatabaseStatus::Failed { error }, Libraries(None)),
     }

@@ -3284,8 +3284,7 @@ pub(crate) mod tests {
         let data = dir.join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         Libraries(Some(Arc::new(LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             Recorder::default(),
             TooBroad::default(),
         ))))
@@ -4057,6 +4056,56 @@ pub(crate) mod tests {
         assert_eq!(audio.get().unwrap().read(|e| e.queue().to_vec()), [*flac]);
     }
 
+    /// KAN-103: a button of the built-in player answers while the Health
+    /// reads the whole library and a command writes: the track it goes to
+    /// is read on the player's own connection.
+    #[test]
+    fn the_player_answers_while_the_health_reads() {
+        use std::sync::mpsc;
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![audio_add, audio_control])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (libraries, audio, tracks) = with_player(dir.path(), Quiet);
+        let service = Arc::clone(libraries.0.as_ref().unwrap());
+        app.manage(libraries);
+        app.manage(audio);
+        app.manage(Playlists(dir.path().join("playlists")));
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let readable: Vec<i64> = tracks
+            .iter()
+            .filter(|(_, f)| crate::audio::reads(f))
+            .map(|(id, _)| id.0)
+            .collect();
+        invoke(
+            &webview,
+            "audio_add",
+            serde_json::json!({ "ids": readable, "start": 0, "mode": "play", "allowOnline": false }),
+        )
+        .unwrap();
+
+        let busy = service.busy();
+        let (told, heard) = mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let _ = told.send(invoke(
+                    &webview,
+                    "audio_control",
+                    serde_json::json!({ "control": { "action": "next" } }),
+                ));
+            });
+            let answer = heard.recv_timeout(std::time::Duration::from_secs(5));
+            // Whatever the answer, the thread that waits ends.
+            drop(busy);
+            let state = answer.expect("the player waited for the database").unwrap();
+            assert_eq!(state["current"]["id"], readable[1]);
+        });
+    }
+
     /// KAN-8: the built-in player's commands through Tauri, and its state
     /// heard by the window.
     #[test]
@@ -4363,8 +4412,7 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             Recorder::default(),
             TooBroad::default(),
         );
@@ -4580,8 +4628,7 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             Recorder::default(),
             TooBroad::default(),
         );
@@ -4719,8 +4766,7 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = Arc::new(LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             TauriEvents(app.handle().clone()),
             TooBroad::default(),
         ));
@@ -5296,8 +5342,7 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         app.manage(Libraries(Some(Arc::new(LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             TauriEvents(app.handle().clone()),
             TooBroad::default(),
         )))));
