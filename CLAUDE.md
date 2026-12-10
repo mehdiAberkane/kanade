@@ -959,8 +959,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - couleur principale : chaque couleur proposée a sa variante claire et sombre, une
     couleur libre est foncée ou éclaircie juste assez. Les tests vérifient le contraste
     AA (AAA en contraste élevé) des boutons, liens et lignes sélectionnées ;
-  - sur une image ou le néon, les panneaux sont à 84 % (`--glass`) et le texte posé sur
-    le fond a un halo. Changer ces nombres = refaire le calcul de `appearance.test.ts` ;
+  - sur une image ou le néon, le texte posé sur le fond a un halo ; les panneaux suivent
+    la transparence choisie (KAN-116, plus bas). Changer ces nombres = refaire le calcul
+    de `appearance.test.ts` ;
   - image de fond : un fichier `background.jpg` à côté de `kanade.db`, jamais dedans
     (`background.rs`). L'interface la réduit (2 560 px, JPEG) et envoie ses octets ; Rust
     refuse ce qui n'est pas un tel JPEG ;
@@ -981,6 +982,31 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - pochette en fond (`coverBackground`) : celle du morceau chargé dans le lecteur, en
     lecture ou en pause (`audio_state`, puis `player-state`), floutée sous le voile, à
     la place de l'image ; sans morceau ou sans pochette, l'image revient.
+- Transparence des panneaux (KAN-116, réglage `transparency` d'Apparence › Fond
+  d'écran, `glassOf` de `appearance.ts`) : sur une image, la pochette en fond, le néon
+  ou Mica.
+  - « Légère » (`low`) : le panneau à 84 % (`--glass` d'`App.css`), comme avant. Aussi
+    en contraste élevé, quel que soit le choix.
+  - « Verre » (`glass`, par défaut, même pour une apparence gardée avant) : du noir (du
+    blanc en thème clair) juste assez pour que le texte, le texte gris, les erreurs et
+    les succès (`PANEL_TEXT`) gardent 4,5:1 sur la pire image : blanche sous le voile
+    sombre, noire sous le voile clair, n'importe quoi avec le néon ou Mica. Calculé à
+    chaque assombrissement : baisser le voile montre plus d'image entre les panneaux,
+    jamais moins de lisibilité dedans. La couleur principale y est rendue lisible aussi
+    (`accentColors` avec le verre), un peu éclaircie s'il le faut. Sous le voile par
+    défaut : 61 % de noir en sombre, 76 % de blanc en clair.
+  - « Forte » (`high`) : seulement le texte à 4,5:1 (29 % de noir sous le voile par
+    défaut) ; le reste tient par un halo de la teinte (`text-shadow`, que les boutons
+    n'héritent pas d'eux-mêmes).
+  - 30 % (Verre) et 15 % (Forte) de teinte au moins : les panneaux restent visibles
+    sous un voile fort.
+  - Posé sur `<html>` : `data-glass`, `--glass`, `--glass-tint`. L'image sous le verre
+    est saturée (`saturate(1.4)`, `GLASS_SATURATE`) : un test vérifie qu'elle ne
+    dépasse jamais une image blanche (ni une noire). Les couleurs de `PANEL_TEXT` et la
+    saturation sont comparées à `App.css` par un test Rust
+    (`the_glass_checks_the_colours_the_page_shows`) : vitest rend la CSS vide.
+  - Le vert des succès du thème clair est passé à `#166534` : `#1d7a3a` demandait un
+    verre presque opaque.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.
