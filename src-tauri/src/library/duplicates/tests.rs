@@ -310,6 +310,50 @@ fn lets_go_of_nothing_that_changed_left_or_is_not_its_to_take() {
     assert_eq!(s.service.last_trash().unwrap(), None);
 }
 
+/// KAN-108: a file under a folder ending with a dot stays: the bin would
+/// reach the twin without the dot, the file kept.
+#[test]
+fn lets_go_of_no_file_whose_folder_windows_would_trim() {
+    let s = setup();
+    let keep = s.id("x.mp3");
+    let twin = s.id("x (1).mp3");
+    let dotted = s.root.join(r"Album.\x (1).mp3");
+    fs::create_dir(paths::for_io(&s.root.join("Album."))).unwrap();
+    fs::rename(
+        paths::for_io(&s.root.join("x (1).mp3")),
+        paths::for_io(&dotted),
+    )
+    .unwrap();
+    s.service
+        .index()
+        .conn
+        .execute(
+            "UPDATE tracks SET path = ?2 WHERE id = ?1",
+            params![twin.0, dotted.to_str().unwrap()],
+        )
+        .unwrap();
+    let report = s
+        .service
+        .trash_duplicates(
+            &[LetGo {
+                keep,
+                trash: vec![twin],
+            }],
+            &s.bin,
+        )
+        .unwrap();
+    assert_eq!(report.trashed, 0);
+    assert_eq!(
+        report.refused,
+        [Refused {
+            id: twin,
+            refusal: TrashRefusal::Trimmed
+        }]
+    );
+    assert!(fs::metadata(paths::for_io(&dotted)).is_ok());
+    assert!(s.root.join("x.mp3").is_file());
+}
+
 /// KAN-83: the index refuses the second group; the files sent to the bin
 /// before it, its own too, are put back by the undo.
 #[test]

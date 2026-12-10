@@ -18,12 +18,12 @@ use serde::Serialize;
 
 use super::file_job::Work;
 use super::index::TrackId;
-use super::libraries::LibraryId;
+use super::libraries::{Library, LibraryId};
 use super::naming::{self, Template};
 use super::paths;
 use super::scan::LibraryError;
 use super::service::LibraryService;
-use super::tidy::{self, Left, Move, TidyPreview, taken};
+use super::tidy::{self, Left, Move, TidyPreview, left_empty, taken};
 use super::tidy_journal::{Moved, TidyChange};
 use super::track::FileStamp;
 use crate::store;
@@ -183,7 +183,7 @@ impl LibraryService {
             ..TidyReport::default()
         };
         let mut made = Vec::new();
-        let moved = self.move_all(&plan.moves, change, &mut report, &mut made, progress);
+        let moved = self.move_all(&plan, change, &mut report, &mut made, progress);
         self.index().end_tidy_change(change)?;
         let moved = moved?;
         let roots: Vec<&str> = plan.libraries.iter().map(|l| l.root.as_str()).collect();
@@ -199,12 +199,19 @@ impl LibraryService {
     /// left. The moves made, in the order made.
     fn move_all<'a>(
         &self,
-        moves: &'a [Move],
+        plan: &'a tidy::Plan,
         change: i64,
         report: &mut TidyReport,
         made: &mut Vec<PathBuf>,
         progress: impl FnMut(TidyProgress),
     ) -> Result<Vec<&'a Move>, LibraryError> {
+        let moves = &plan.moves;
+        let root_of = |m: &Move| {
+            plan.libraries
+                .iter()
+                .find(|l| l.id == m.library)
+                .map_or("", |l: &Library| l.root.as_str())
+        };
         let mut progress = Progress::new(progress, moves.len());
         // For each move: moved (true), left (false), or still to do.
         let mut outcome: Vec<Option<bool>> = vec![None; moves.len()];
@@ -237,14 +244,16 @@ impl LibraryService {
                     waiting.push(i);
                     continue;
                 }
-                match move_file(&m.from, &m.to, m.stamp, made) {
+                match move_file(&m.from, &m.to, m.stamp, root_of(m), true, made) {
                     Ok(()) => {
                         let moved = Moved {
                             track: m.track,
                             from: m.from.to_string_lossy().into_owned(),
                             to: m.to.to_string_lossy().into_owned(),
                         };
-                        let recorded = self.index().record_tidy_move(change, done.len(), &moved);
+                        let recorded =
+                            self.index()
+                                .record_tidy_move(change, done.len(), &moved, m.replaces);
                         if let Err(e) = recorded {
                             // Not in the journal: put back, so that nothing
                             // moved that an undo would not know of.
@@ -348,7 +357,7 @@ impl LibraryService {
                 progress.one_more();
                 continue;
             }
-            match move_file(to, from, None, &mut made) {
+            match move_file(to, from, None, &library.root, false, &mut made) {
                 Ok(()) => {
                     self.index().record_tidy_back(m)?;
                     if m.track.is_some() {
@@ -405,12 +414,17 @@ fn in_use_or_failed(error: &io::Error) -> Left {
 }
 
 /// Moves the file `from` to `to`, never onto another file: `Exists` when
-/// that name is taken. A track's file is checked against its `stamp`
-/// first. The folders made for it go into `made`.
+/// that name is taken, unless by an empty file and `replace_empty` (the
+/// name a tidying cut short kept, KAN-108). A track's file is checked
+/// against its `stamp` first; the way to `to` from its library's `root`
+/// goes through no link or junction. The folders made for it go into
+/// `made`.
 fn move_file(
     from: &Path,
     to: &Path,
     stamp: Option<FileStamp>,
+    root: &str,
+    replace_empty: bool,
     made: &mut Vec<PathBuf>,
 ) -> Result<(), Left> {
     let (from_io, to_io) = (paths::for_io(from), paths::for_io(to));
@@ -421,17 +435,23 @@ fn move_file(
     if stamp.is_some_and(|s| FileStamp::of(&metadata) != s) {
         return Err(Left::Changed);
     }
-    if paths::same_path(&from.to_string_lossy(), &to.to_string_lossy()) {
+    let folder = to.parent().ok_or(Left::Link)?;
+    if paths::through_link(root, folder) {
+        return Err(Left::Link);
+    }
+    if paths::same_name(&from.to_string_lossy(), &to.to_string_lossy()) {
         // The same name under another case: Windows renames it in place.
         return fs::rename(&from_io, &to_io).map_err(|e| in_use_or_failed(&e));
     }
-    if let Some(folder) = to.parent() {
-        make_folders(folder, made).map_err(|e| failed(&e))?;
-    }
+    make_folders(folder, made).map_err(|e| failed(&e))?;
     // The name taken first: no file that came meanwhile is replaced.
     match File::create_new(&to_io) {
         Ok(_) => {}
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(Left::Exists),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            if !(replace_empty && left_empty(to)) {
+                return Err(Left::Exists);
+            }
+        }
         Err(e) => return Err(failed(&e)),
     }
     fs::rename(&from_io, &to_io).map_err(|e| {
@@ -462,7 +482,8 @@ fn make_folders(folder: &Path, made: &mut Vec<PathBuf>) -> io::Result<()> {
 
 /// Removes the folders of `folders` left empty, and the ones above them
 /// emptied in turn, never a library's own folder: how many went. A folder
-/// holding anything, hidden files included, stays.
+/// holding anything, hidden files included, stays; so does a link or a
+/// junction, which Windows would remove whatever it leads to (KAN-108).
 fn remove_emptied(folders: impl Iterator<Item = PathBuf>, roots: &[&str]) -> usize {
     let mut seen = HashSet::new();
     let mut folders: Vec<PathBuf> = folders
@@ -478,7 +499,8 @@ fn remove_emptied(folders: impl Iterator<Item = PathBuf>, roots: &[&str]) -> usi
             let inside = roots
                 .iter()
                 .any(|r| paths::is_under(&text, r) && !paths::same_path(&text, r));
-            if !inside || fs::remove_dir(paths::for_io(f)).is_err() {
+            let folder = fs::symlink_metadata(paths::for_io(f)).is_ok_and(|m| m.is_dir());
+            if !inside || !folder || fs::remove_dir(paths::for_io(f)).is_err() {
                 break;
             }
             removed += 1;

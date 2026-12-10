@@ -31,7 +31,8 @@ export interface LetGo {
 }
 
 type Refusal =
-  { code: "gone" | "changed" | "outside" | "kept_gone" } | { code: "failed"; message: string };
+  | { code: "gone" | "changed" | "outside" | "trimmed" | "kept_gone" }
+  | { code: "failed"; message: string };
 
 export interface TrashReport {
   trashed: number;
@@ -235,6 +236,8 @@ const REFUSALS: Record<Refusal["code"], string> = {
   gone: "introuvable",
   changed: "modifié depuis sa lecture : relance l'analyse",
   outside: "hors de tes bibliothèques",
+  trimmed:
+    "un dossier ou son nom finit par un point ou une espace, que la corbeille de Windows ne suit pas : à supprimer à la main",
   kept_gone: "le morceau gardé n'est plus là",
   failed: "refusé par Windows",
 };

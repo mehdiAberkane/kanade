@@ -8,7 +8,7 @@
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// The reference form of a folder: the full path the disk resolves it to
 /// (real case, long names, links followed, a mapped network drive as its
@@ -39,17 +39,41 @@ pub fn strip_verbatim(path: &str) -> String {
     }
 }
 
-/// The form two paths are compared in: no `\\?\`, `\` separators, no
-/// trailing `\` (but on a drive root), and, on Windows, no case.
+/// A path without `\\?\`, with `\` separators and no trailing `\` (but
+/// on a drive root).
+fn plain(path: &str) -> String {
+    let mut plain = strip_verbatim(path).replace('/', "\\");
+    while plain.ends_with('\\') && !plain.ends_with(":\\") && plain.len() > 1 {
+        plain.pop();
+    }
+    plain
+}
+
+/// The form two paths are compared in: `plain`, and, on Windows, no case.
 pub fn compare_key(path: &str) -> String {
-    let mut key = strip_verbatim(path).replace('/', "\\");
-    while key.ends_with('\\') && !key.ends_with(":\\") && key.len() > 1 {
-        key.pop();
-    }
+    let key = plain(path);
     if cfg!(windows) {
-        key = key.to_lowercase();
+        key.to_lowercase()
+    } else {
+        key
     }
-    key
+}
+
+/// Whether two paths name one same file as NTFS tells names apart
+/// (KAN-108): each character in its simple upper case, one for one.
+/// `compare_key` lowers whole strings, which takes the Kelvin sign for a
+/// « k »; NTFS keeps them two names. For a rename that replaces.
+pub fn same_name(a: &str, b: &str) -> bool {
+    let upper = |c: char| {
+        let mut upper = c.to_uppercase();
+        match (upper.next(), upper.next()) {
+            (Some(one), None) if cfg!(windows) => one,
+            _ => c,
+        }
+    };
+    let (a, b) = (plain(a), plain(b));
+    a.chars().count() == b.chars().count()
+        && a.chars().zip(b.chars()).all(|(x, y)| upper(x) == upper(y))
 }
 
 /// Whether two paths name the same file, as Windows sees it.
@@ -146,6 +170,68 @@ pub fn for_io(path: &Path) -> PathBuf {
     }
 }
 
+/// The deepest folder on the way from `root` down to `path` that is on the
+/// disk, through real folders only (KAN-82): a link or a junction is never
+/// gone through, as the scan of the whole library does not follow them,
+/// and the folder it leads to (a network share) is never touched;
+/// `symlink_metadata` reads a link without following it. None when `path`
+/// is not under `root`.
+pub fn real_folder(root: &str, path: &Path) -> Option<PathBuf> {
+    if !is_under(&path.to_string_lossy(), root) {
+        return None;
+    }
+    let mut folder = PathBuf::from(root);
+    let depth = folder.components().count();
+    for part in path.components().skip(depth) {
+        // `..` would climb out while the text stays under the root.
+        if !matches!(part, Component::Normal(_)) {
+            break;
+        }
+        let next = folder.join(part);
+        match fs::symlink_metadata(for_io(&next)) {
+            // False for a link or a junction to a folder.
+            Ok(metadata) if metadata.is_dir() => folder = next,
+            _ => break,
+        }
+    }
+    Some(folder)
+}
+
+/// Whether the way from `root` down to `folder`, itself included, goes
+/// through a link or a junction on the disk (KAN-108): a file put there
+/// would leave the library, wherever its path says it is. A folder not
+/// made yet does not; neither does a file in the way, which Windows
+/// refuses to make a folder of. A reparse point that is no link (a
+/// OneDrive folder) is a folder.
+pub fn through_link(root: &str, folder: &Path) -> bool {
+    let Some(real) = real_folder(root, folder) else {
+        return true;
+    };
+    let Some(next) = folder.components().nth(real.components().count()) else {
+        return false;
+    };
+    if !matches!(next, Component::Normal(_)) {
+        return true;
+    }
+    match fs::symlink_metadata(for_io(&real.join(next))) {
+        Ok(metadata) => metadata.file_type().is_symlink(),
+        Err(e) => e.kind() != io::ErrorKind::NotFound,
+    }
+}
+
+/// Whether a folder or the name of `path` ends with a dot or a space
+/// (KAN-108). Windows drops them from a path without `\\?\`, as its shell
+/// does: `Album.\x.mp3` would be `Album\x.mp3` there, another file.
+pub fn trimmed_by_windows(path: &Path) -> bool {
+    path.components().any(|part| match part {
+        Component::Normal(name) => {
+            let name = name.to_string_lossy();
+            name.ends_with('.') || name.ends_with(' ')
+        }
+        _ => false,
+    })
+}
+
 /// Whether a file is only in the cloud (OneDrive, Google Drive...):
 /// reading it would download it. Told by its attributes, without opening it.
 #[cfg(windows)]
@@ -162,9 +248,80 @@ pub fn is_online_only(_metadata: &fs::Metadata) -> bool {
     false
 }
 
+/// A junction at `link` to `target`, as `mklink /J` makes it: no right is
+/// needed, unlike a symbolic link.
+#[cfg(test)]
+pub(crate) fn junction(link: &Path, target: &Path) {
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// KAN-108: the Kelvin sign is not « k » to NTFS, whatever lowering
+    /// says; the case of the same letters is.
+    #[test]
+    fn a_name_is_the_same_as_ntfs_tells_names_apart() {
+        assert!(same_name(
+            r"C:\Jazz\so what.flac",
+            r"\\?\C:\JAZZ\So What.flac"
+        ));
+        assert!(same_name(r"C:\Été\", r"c:/été"));
+        assert!(!same_name(r"C:\kelvin.flac", "C:\\\u{212a}elvin.flac"));
+        assert_eq!(
+            compare_key(r"C:\kelvin.flac"),
+            compare_key("C:\\\u{212a}elvin.flac")
+        );
+        assert!(!same_name(r"C:\a.flac", r"C:\ab.flac"));
+        // Upper case of more than one character (ß is SS): kept as it is.
+        assert!(same_name("C:\\straße", "C:\\STRAßE"));
+        assert!(!same_name("C:\\straße", "C:\\STRASSE"));
+    }
+
+    #[test]
+    fn a_folder_or_a_name_ending_in_a_dot_or_a_space_is_trimmed_by_windows() {
+        assert!(trimmed_by_windows(Path::new(r"C:\Musique\Album.\x.mp3")));
+        assert!(trimmed_by_windows(Path::new(r"C:\Musique\Album \x.mp3")));
+        assert!(trimmed_by_windows(Path::new(r"\\?\C:\Musique\x.mp3.")));
+        assert!(!trimmed_by_windows(Path::new(r"C:\Musique\A.B\.x.mp3")));
+        assert!(!trimmed_by_windows(Path::new(r"\\?\C:\")));
+    }
+
+    /// KAN-108: a junction on the way leads out of the library, a folder
+    /// to make does not, and neither does a file in the way.
+    #[cfg(windows)]
+    #[test]
+    fn a_way_through_a_junction_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Musique");
+        let outside = dir.path().join("Ailleurs");
+        fs::create_dir_all(root.join(r"Jazz\Miles")).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::write(root.join("file"), b"x").unwrap();
+        junction(&root.join("Lien"), &outside);
+        let root_text = root.to_string_lossy();
+        let through = |at: &str| through_link(&root_text, &root.join(at));
+        assert!(!through(r"Jazz\Miles"));
+        assert!(!through(r"Jazz\Miles\New\Deeper"));
+        assert!(!through(r"Rock\New"));
+        assert!(!through(r"file\New"));
+        assert!(through("Lien"));
+        assert!(through(r"Lien\New"));
+        assert!(through(r"Jazz\..\..\Ailleurs"));
+        assert!(through_link(&root_text, &outside));
+        assert_eq!(
+            real_folder(&root_text, &root.join(r"Lien\New")),
+            Some(root.clone())
+        );
+    }
 
     #[test]
     fn the_verbatim_prefix_goes() {

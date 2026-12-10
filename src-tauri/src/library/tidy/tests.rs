@@ -481,9 +481,10 @@ fn the_index_is_free_while_the_disk_is_read() {
     assert_eq!(preview.unwrap().moves.len(), 3);
     let report = report.unwrap();
     assert_eq!((report.moved, report.neighbours), (1, 2));
-    // By the preview, then again by the tidying: the track's new name, its
-    // lyrics, its album's folder, then the three new names.
-    assert_eq!(looks.load(Ordering::Relaxed), 2 * 6);
+    // By the preview, then again by the tidying: the way to the track's
+    // new folder (KAN-108), its new name, its lyrics, its album's folder,
+    // then the three new names.
+    assert_eq!(looks.load(Ordering::Relaxed), 2 * 7);
 }
 
 /// The cost of the preview of one album of 12 tracks, the index holding
@@ -582,6 +583,108 @@ fn neighbours_follow_their_album() {
     assert_eq!(got, expected);
     assert!(preview.moves.iter().all(|m| m.left.is_none()));
     assert_eq!(preview.moves.iter().filter(|m| m.id.is_none()).count(), 4);
+}
+
+/// KAN-108: a junction where the template puts an album leads out of the
+/// library, whatever the path says: its tracks stay, and say why.
+#[test]
+fn a_junction_on_the_way_keeps_the_tracks_where_they_are() {
+    let s = library(|root| {
+        song(root, r"Rip\track01.flac", SO_WHAT);
+    });
+    let outside = s.root.parent().unwrap().join("Ailleurs");
+    fs::create_dir(&outside).unwrap();
+    paths::junction(&s.root.join("Miles Davis"), &outside);
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    assert_eq!(
+        moves(&preview),
+        [(
+            r"Rip\track01.flac",
+            r"Miles Davis\1959 - Kind of Blue\01 - So What.flac",
+            Some(Left::Link)
+        )]
+    );
+}
+
+/// KAN-108: a name that only lowering takes for the track's own (the
+/// Kelvin sign for « k ») is another name to NTFS: taken by another file.
+#[test]
+fn a_name_lowering_alone_takes_for_its_own_is_taken() {
+    let s = library(|root| {
+        song(
+            root,
+            "kelvin.flac",
+            Song {
+                title: "\u{212a}elvin",
+                ..SO_WHAT
+            },
+        );
+    });
+    let other = s.root.join("\u{212a}elvin.flac");
+    fs::write(&other, b"another file").unwrap();
+    let preview = s.preview(&s.all(), "{titre}");
+    assert_eq!(
+        moves(&preview),
+        [("kelvin.flac", "\u{212a}elvin.flac", Some(Left::Exists))]
+    );
+}
+
+/// KAN-108: the empty file a tidying cut short left at a name keeps it no
+/// more, read by the scan since or not; a file with something in it does.
+#[test]
+fn an_empty_file_left_at_a_name_does_not_take_it() {
+    let s = library(|root| {
+        song(root, "a.flac", SO_WHAT);
+        fs::write(root.join("So What.flac"), b"").unwrap();
+        song(
+            root,
+            "b.flac",
+            Song {
+                title: "Freddie",
+                ..SO_WHAT
+            },
+        );
+    });
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.set_watch(library, false).unwrap();
+    // Left after the scan: not in the index.
+    fs::write(s.root.join("Freddie.flac"), b"").unwrap();
+    let (a, b) = (s.id("a.flac"), s.id("b.flac"));
+    let template = Template::parse("{titre}").unwrap();
+    let plan = plan(|| s.service.reads(), &[a, b], &template).unwrap();
+    let empty = s.id("So What.flac");
+    let got: Vec<_> = plan
+        .moves
+        .iter()
+        .map(|m| (m.track, m.left.clone(), m.replaces))
+        .collect();
+    assert_eq!(got, [(Some(a), None, Some(empty)), (Some(b), None, None)]);
+    // Something in it: taken.
+    fs::write(s.root.join("Freddie.flac"), b"x").unwrap();
+    assert_eq!(
+        moves(&s.preview(&[b], "{titre}")),
+        [("b.flac", "Freddie.flac", Some(Left::Exists))]
+    );
+}
+
+/// KAN-108: the copy a writing of tags left behind, Kanade stopped, is no
+/// neighbour of its album: it stays where the writing will look for it.
+#[test]
+fn the_copy_of_a_writing_of_tags_stays() {
+    let s = library(|root| {
+        song(root, r"Rip\track01.flac", SO_WHAT);
+        fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+        fs::write(root.join(r"Rip\.kanade-tags.tmp"), b"copy").unwrap();
+        fs::create_dir(root.join(r"Rip\Scans")).unwrap();
+        fs::write(root.join(r"Rip\Scans\.KANADE-TAGS.TMP"), b"copy").unwrap();
+        fs::write(root.join(r"Rip\Scans\back.png"), b"png").unwrap();
+    });
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    let from: Vec<&str> = preview.moves.iter().map(|m| m.from.as_str()).collect();
+    assert_eq!(
+        from,
+        [r"Rip\track01.flac", r"Rip\cover.jpg", r"Rip\Scans\back.png"]
+    );
 }
 
 #[test]
