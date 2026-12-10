@@ -39,7 +39,7 @@ export interface FolderTree {
 }
 
 interface Made {
-  libraries: readonly FolderRoot[];
+  libraries: readonly FolderRoot[] | null;
   tree: FolderTree;
 }
 
@@ -48,9 +48,13 @@ const made = new WeakMap<readonly Track[], Made>();
 
 /**
  * The folders of `tracks`, under the root of their library. Only the
- * folders that hold a track, at some depth: Kanade knows no other.
+ * folders that hold a track, at some depth: Kanade knows no other. The
+ * libraries not read yet (`null`): each track under its drive.
  */
-export function folderTree(tracks: readonly Track[], libraries: readonly FolderRoot[]): FolderTree {
+export function folderTree(
+  tracks: readonly Track[],
+  libraries: readonly FolderRoot[] | null,
+): FolderTree {
   const kept = made.get(tracks);
   if (kept?.libraries === libraries) return kept.tree;
   const tree = build(tracks, libraries);
@@ -58,8 +62,8 @@ export function folderTree(tracks: readonly Track[], libraries: readonly FolderR
   return tree;
 }
 
-function build(tracks: readonly Track[], libraries: readonly FolderRoot[]): FolderTree {
-  const byId = new Map(libraries.map((l) => [l.id, l]));
+function build(tracks: readonly Track[], libraries: readonly FolderRoot[] | null): FolderTree {
+  const byId = new Map((libraries ?? []).map((l) => [l.id, l]));
   const byKey = new Map<string, Folder>();
   const roots: Folder[] = [];
   const folder = (path: string, name: string, parent: Folder | null, libraryId: number | null) => {
@@ -97,8 +101,8 @@ function build(tracks: readonly Track[], libraries: readonly FolderRoot[]): Fold
     return at;
   };
   for (const track of tracks) {
-    const cut = track.path.lastIndexOf("\\");
-    const dir = cut < 0 ? track.path : track.path.slice(0, cut);
+    // Rust's paths are whole: a « \\ » before the file's name, always.
+    const dir = track.path.slice(0, track.path.lastIndexOf("\\"));
     let at = byPath.get(dir);
     if (!at) {
       at = place(dir, track.libraryId);

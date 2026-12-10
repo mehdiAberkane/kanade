@@ -32,7 +32,8 @@ const FOLDERS: MoreWords = {
 
 interface Props {
   tracks: Track[];
-  libraries: readonly FolderRoot[];
+  /** Null until they are read: each track under its drive meanwhile. */
+  libraries: readonly FolderRoot[] | null;
   /** One library shown: its root is where the tab starts. */
   single: boolean;
   /** « Toute la musique », or the library's name. */
@@ -87,9 +88,9 @@ export function FoldersView({ tracks, libraries, single, label, ...rest }: Props
 
   const go = useCallback(
     (to: Folder) => {
-      // The folder of the trail just under it: the one the keyboard comes back to.
-      const index = trail.indexOf(to);
-      setFrom(index >= 0 && index + 1 < trail.length ? trail[index + 1].key : null);
+      // The folder of the trail just under it (`to` is never the last one):
+      // the one the keyboard comes back to.
+      setFrom(trail[trail.indexOf(to) + 1].key);
       setOpenKey(to === top ? null : to.key);
     },
     [trail, top],

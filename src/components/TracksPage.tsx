@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PlayOrigin } from "../lib/audio";
-import { ALL_MUSIC, cardState, type LibraryView } from "../lib/libraries";
+import { ALL_MUSIC, cardState } from "../lib/libraries";
 import { useNavigation, type Reveal } from "../lib/navigation";
 import {
   filterCount,
@@ -34,8 +34,6 @@ const TAB_LABELS: Record<Tab, string> = {
   genres: "Genres",
   folders: "Dossiers",
 };
-/** The folders' roots before the libraries are read: none. */
-const NO_LIBRARIES: readonly LibraryView[] = [];
 /** The tab a track is brought forward on (KAN-93). */
 const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
   track: "tracks",
@@ -201,7 +199,7 @@ export function TracksPage() {
       <FoldersView
         key={libraryId ?? "all"}
         tracks={found}
-        libraries={libraries ?? NO_LIBRARIES}
+        libraries={libraries}
         single={libraryId !== null}
         label={label}
         ignoreArticles={ignoreArticles}

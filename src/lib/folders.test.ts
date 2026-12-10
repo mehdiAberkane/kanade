@@ -87,16 +87,24 @@ describe("folderTree", () => {
       [
         track(String.raw`F:\Ailleurs\Nina.flac`, { libraryId: 1 }),
         track(String.raw`D:\Musiques\Nina.flac`, { libraryId: 1 }),
+        track(String.raw`D:\Nina.flac`, { libraryId: 1 }),
         track(String.raw`G:\Seul.flac`, { libraryId: 9 }),
       ],
       LIBRARIES,
     );
     expect(tree.roots.map((r) => [r.name, r.libraryId, r.count])).toEqual([
-      ["D:", null, 1],
+      ["D:", null, 2],
       ["F:", null, 1],
       ["G:", null, 1],
     ]);
     expect(tree.roots[0].folders[0].path).toBe(String.raw`D:\Musiques`);
+  });
+
+  it("puts each track under its drive until the libraries are read", () => {
+    const tracks = [track(String.raw`D:\Musique\Air\Kelly.flac`, { libraryId: 1 })];
+    const tree = folderTree(tracks, null);
+    expect(tree.roots.map((r) => r.path)).toEqual(["D:"]);
+    expect(folderTree(tracks, null)).toBe(tree);
   });
 });
 
@@ -105,6 +113,9 @@ describe("folderTracks", () => {
     const tree = folderTree(
       [
         track(String.raw`D:\Musique\B\x.flac`, { libraryId: 1 }),
+        // Two folders the collator takes as equal: their paths decide.
+        track(String.raw`D:\Musique\Straße\a.flac`, { libraryId: 1 }),
+        track(String.raw`D:\Musique\Strasse\a.flac`, { libraryId: 1 }),
         track(String.raw`D:\Musique\10 - Fin.flac`, { libraryId: 1 }),
         track(String.raw`D:\Musique\A\y.flac`, { libraryId: 1 }),
         track(String.raw`D:\Musique\2 - Début.flac`, { libraryId: 1 }),
@@ -122,9 +133,11 @@ describe("folderTracks", () => {
       "Straße.flac",
       String.raw`A\y.flac`,
       String.raw`B\x.flac`,
+      String.raw`Strasse\a.flac`,
+      String.raw`Straße\a.flac`,
     ]);
     expect(folderTracks(root)).toBe(folderTracks(root));
-    expect(folderLine(root)).toBe("2 dossiers · 6 morceaux");
+    expect(folderLine(root)).toBe("4 dossiers · 8 morceaux");
     expect(folderLine(root.folders[0])).toBe("1 morceau");
     expect(folderLine({ folders: [{}], count: 2 })).toBe("1 dossier · 2 morceaux");
   });

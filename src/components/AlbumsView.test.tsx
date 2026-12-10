@@ -483,14 +483,16 @@ describe("Albums", () => {
     const artistsTab = app.screen.getByRole("tab", { name: "Artistes" });
     expect(document.activeElement).toBe(artistsTab);
     await app.user.keyboard("{ArrowRight}");
-    const genresTab = app.screen.getByRole("tab", { name: "Genres" });
-    expect(document.activeElement).toBe(genresTab);
+    expect(document.activeElement).toBe(app.screen.getByRole("tab", { name: "Genres" }));
+    await app.user.keyboard("{ArrowRight}");
+    const foldersTab = app.screen.getByRole("tab", { name: "Dossiers" });
+    expect(document.activeElement).toBe(foldersTab);
     // Past the last tab, back to the first, and the other way.
     await app.user.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(tracksTab);
     await app.user.keyboard("{ArrowLeft}");
-    expect(document.activeElement).toBe(genresTab);
-    await app.user.keyboard("{ArrowLeft}{ArrowLeft}{Enter}");
+    expect(document.activeElement).toBe(foldersTab);
+    await app.user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{Enter}");
     expect(albumsTab.getAttribute("aria-selected")).toBe("true");
   });
 });
