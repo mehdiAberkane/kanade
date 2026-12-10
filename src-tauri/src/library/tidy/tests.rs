@@ -1,11 +1,16 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use lofty::config::WriteOptions;
 use lofty::prelude::*;
 use lofty::tag::Tag;
 
 use super::*;
+use crate::library::file_job::BEFORE_DISK;
+use crate::library::index::Changes;
 use crate::library::libraries::TooBroad;
 use crate::library::naming::DEFAULT_TEMPLATE;
 use crate::library::scanner::Recorder;
@@ -115,7 +120,7 @@ impl Setup {
 
     fn preview(&self, ids: &[TrackId], template: &str) -> TidyPreview {
         let template = Template::parse(template).unwrap();
-        plan(&self.service.index(), ids, &template)
+        plan(|| self.service.reads(), ids, &template)
             .unwrap()
             .preview()
     }
@@ -255,7 +260,7 @@ fn a_hostile_tag_never_leads_out_of_the_library() {
     assert_eq!(to, r".._\1959 -\01 - .._.._Windows_System32_evil.flac");
     let template = Template::parse(DEFAULT_TEMPLATE).unwrap();
     let ids = s.all();
-    let plan = plan(&s.service.index(), &ids, &template).unwrap();
+    let plan = plan(|| s.service.reads(), &ids, &template).unwrap();
     assert!(paths::is_under(
         &plan.moves[0].to.to_string_lossy(),
         &s.root.to_string_lossy()
@@ -381,6 +386,160 @@ fn a_track_gone_or_unreadable_stays() {
             ("gone.flac", "So What.flac", Some(Left::Gone)),
         ]
     );
+}
+
+/// A name that a track gone keeps in the index is taken, even written in
+/// another case, accents included: the index on `lower(path)` finds it,
+/// where the whole table was read (KAN-104).
+#[test]
+fn a_name_a_track_gone_keeps_is_taken_whatever_its_case() {
+    let s = library(|root| {
+        song(
+            root,
+            r"Rip\a.flac",
+            Song {
+                title: "Été",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            r"Rip\b.flac",
+            Song {
+                track: Some(2),
+                ..SO_WHAT
+            },
+        );
+        for gone in ["ÉTÉ.flac", "SO WHAT.flac"] {
+            song(
+                root,
+                gone,
+                Song {
+                    title: "Gone",
+                    ..SO_WHAT
+                },
+            );
+        }
+    });
+    for gone in ["ÉTÉ.flac", "SO WHAT.flac"] {
+        fs::remove_file(s.root.join(gone)).unwrap();
+    }
+    s.service
+        .scan(s.service.list().unwrap()[0].library.id, false)
+        .unwrap();
+    s.service.wait_idle();
+    let ids = [s.id(r"Rip\a.flac"), s.id(r"Rip\b.flac")];
+    assert_eq!(
+        moves(&s.preview(&ids, "{titre}")),
+        [
+            (r"Rip\a.flac", "Été.flac", Some(Left::Exists)),
+            (r"Rip\b.flac", "So What.flac", Some(Left::Exists)),
+        ]
+    );
+    // Other names are free.
+    let sub = "{album}\\{titre}";
+    assert!(
+        moves(&s.preview(&ids, sub))
+            .iter()
+            .all(|(_, _, left)| left.is_none())
+    );
+}
+
+/// The preview is made again at each key typed in the template: the disk
+/// is read with the index let go, or every command and the player wait
+/// on a large library (KAN-104).
+#[test]
+fn the_index_is_free_while_the_disk_is_read() {
+    let Setup { service, _dir, .. } = library(|root| {
+        song(root, r"Rip\track01.flac", SO_WHAT);
+        fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+        fs::write(root.join(r"Rip\track01.lrc"), b"[00:01]So").unwrap();
+    });
+    let service = Arc::new(service);
+    let looks = Arc::new(AtomicUsize::new(0));
+    {
+        let service = Arc::clone(&service);
+        let looks = Arc::clone(&looks);
+        BEFORE_DISK.set(Some(Box::new(move || {
+            assert!(
+                service.index_is_free() && service.reads_is_free(),
+                "the disk is read, the index held"
+            );
+            looks.fetch_add(1, Ordering::Relaxed);
+        })));
+    }
+    let ids: Vec<TrackId> = service
+        .reads()
+        .tracks()
+        .unwrap()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    let preview = service.tidy_preview(&ids, DEFAULT_TEMPLATE);
+    let report = service.tidy(&ids, DEFAULT_TEMPLATE, |_| {});
+    BEFORE_DISK.set(None);
+    assert_eq!(preview.unwrap().moves.len(), 3);
+    let report = report.unwrap();
+    assert_eq!((report.moved, report.neighbours), (1, 2));
+    // By the preview, then again by the tidying: the track's new name, its
+    // lyrics, its album's folder, then the three new names.
+    assert_eq!(looks.load(Ordering::Relaxed), 2 * 6);
+}
+
+/// The cost of the preview of one album of 12 tracks, the index holding
+/// others, none on the disk: 1,000 tracks in the tests, 50,000 to measure,
+/// in release:
+/// `$env:KANADE_TIDY_ROWS=50000; cargo test --release --lib tidy_cost -- --nocapture`.
+#[test]
+fn tidy_cost() {
+    let count: usize = std::env::var("KANADE_TIDY_ROWS").map_or(1_000, |n| n.parse().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Musique");
+    fs::create_dir(&root).unwrap();
+    let mut index = Index::open_in_memory().unwrap();
+    index.add_library(&root, &TooBroad::default(), 0).unwrap();
+    let root = paths::normalize_root(&root).unwrap();
+    let tracks = (0..count)
+        .map(|i| {
+            let path = root.join(format!(r"Rip {}\{i}.flac", i / 12));
+            let mut t = crate::library::Track::bare(
+                path.to_string_lossy().into_owned(),
+                FileStamp {
+                    size: 30_000_000,
+                    modified_ms: 0,
+                },
+            );
+            t.title = Some(format!("Titre {i}"));
+            t.artist = Some(format!("Artiste {}", i / 500));
+            t.album = Some(format!("Album {}", i / 12));
+            t.track_number = u32::try_from(i % 12 + 1).ok();
+            // One album in 20 of two discs.
+            t.disc_number = Some(if (i / 12) % 20 == 1 { 2 } else { 1 });
+            t
+        })
+        .collect();
+    index
+        .apply(&Changes {
+            insert: tracks,
+            ..Changes::default()
+        })
+        .unwrap();
+    let ids: Vec<TrackId> = (0..12)
+        .map(|i| {
+            let path = root.join(format!(r"Rip 0\{i}.flac"));
+            index
+                .track_by_path(&path.to_string_lossy())
+                .unwrap()
+                .unwrap()
+                .id
+        })
+        .collect();
+    let template = Template::parse(DEFAULT_TEMPLATE).unwrap();
+    let start = Instant::now();
+    let plan = plan(|| &index, &ids, &template).unwrap();
+    eprintln!("TIDY one album among {count} tracks: {:?}", start.elapsed());
+    assert_eq!(plan.moves.len(), 12);
+    assert!(plan.moves.iter().all(|m| m.left.is_none()));
 }
 
 #[test]

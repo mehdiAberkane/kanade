@@ -103,6 +103,30 @@ pub fn lower_range_under(root: &str) -> (String, String) {
     (format!("{root}\\"), format!("{root}]"))
 }
 
+/// What `lower(path)` starts with for the paths that `compare_key` takes
+/// for `path` (KAN-104): `path` with its ASCII letters lowered, as SQLite's
+/// `lower` does, up to its first other character, which such a path may
+/// hold in another case (`É` for `é`). True when there is none: then
+/// `lower(path)` is all of it.
+pub fn lower_start(path: &str) -> (String, bool) {
+    let path = strip_verbatim(path).replace('/', "\\");
+    match path.find(|c: char| !c.is_ascii()) {
+        Some(at) => (path[..at].to_ascii_lowercase(), false),
+        None => (path.to_ascii_lowercase(), true),
+    }
+}
+
+/// The range of `lower(path)` that holds the paths starting with `start`
+/// (`lower_start`): from it to it with its last character the next one.
+pub fn lower_range_from(start: &str) -> (String, String) {
+    let mut to = start.to_owned();
+    let next = to.pop().map_or(char::MAX, |last| {
+        char::from_u32(u32::from(last) + 1).unwrap_or(char::MAX)
+    });
+    to.push(next);
+    (start.to_owned(), to)
+}
+
 /// The path to open a file with: on Windows, the `\\?\` form, which also
 /// reaches names the usual form cannot (a trailing dot or space, a
 /// reserved name such as `NUL.mp3`) and paths past 260 characters.
@@ -197,6 +221,35 @@ mod tests {
             lower_range_under(r"\\?\D:\Été/Live\"),
             range(r"d:\Été\live\", r"d:\Été\live]")
         );
+    }
+
+    #[test]
+    fn a_path_is_looked_up_by_its_start_in_ascii() {
+        let start = lower_start;
+        assert_eq!(
+            start(r"C:\Music\So What.flac"),
+            (r"c:\music\so what.flac".to_owned(), true)
+        );
+        assert_eq!(
+            start(r"\\?\D:/Musique/A.mp3"),
+            (r"d:\musique\a.mp3".to_owned(), true)
+        );
+        // From its first letter that SQLite's lower does not change.
+        assert_eq!(
+            start(r"D:\Musique\Été\a.mp3"),
+            (r"d:\musique\".to_owned(), false)
+        );
+        assert_eq!(start(r"D:\Beyoncé"), (r"d:\beyonc".to_owned(), false));
+        let range = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+        assert_eq!(
+            lower_range_from(r"d:\musique\"),
+            range(r"d:\musique\", r"d:\musique]")
+        );
+        assert_eq!(
+            lower_range_from(r"d:\beyonc"),
+            range(r"d:\beyonc", r"d:\beyond")
+        );
+        assert_eq!(lower_range_from(""), range("", "\u{10FFFF}"));
     }
 
     #[cfg(windows)]

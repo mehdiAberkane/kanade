@@ -176,6 +176,13 @@ impl LibraryService {
         self.index.try_lock().is_ok()
     }
 
+    /// Whether no one holds the long reads' connection: a tidying reads the
+    /// disk with it let go too (KAN-104).
+    #[cfg(test)]
+    pub(super) fn reads_is_free(&self) -> bool {
+        self.reads.try_lock().is_ok()
+    }
+
     /// The commands' and the long reads' connections held, as a long write
     /// and the Health would: the tests check the player waits for neither
     /// (KAN-103).

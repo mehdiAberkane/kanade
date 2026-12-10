@@ -1048,7 +1048,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - les longues lectures, en lecture seule (`reads`) : la liste des morceaux,
       `health_details`, les listes (`playlists_at`, l'aperçu d'une règle),
       l'historique d'écoute, les candidats aux doublons, une file à lire
-      (`playables`). Une commande ne les attend plus, ni elles une commande ;
+      (`playables`), le plan du rangement (KAN-104). Une commande ne les attend
+      plus, ni elles une commande ;
     - le lecteur intégré, en lecture seule (`player`) : le morceau suivant, la
       minuterie en mode album, la mémoire au lancement. Ce qu'il garde (`remember`)
       s'écrit par les commandes, sur le fil du `Keeper`.
@@ -1218,6 +1219,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     un fichier introuvable, illisible, modifié depuis sa lecture ou ouvert ailleurs, un
     dossier où Windows refuse d'écrire. Un fichier en lecture seule se range (seul son
     nom change, comme dans l'Explorateur) et garde son attribut.
+  - Le plan ne lit que ce qu'il lui faut (KAN-104, `tidy::plan`) : les morceaux
+    demandés (`tracks_by_id`), les albums de plusieurs disques, les noms pris dans
+    l'index (`tracks_at`) et les morceaux des dossiers quittés (`tracks_under`), par
+    l'index sur `lower(path)` : un chemin tout en ASCII tel quel, un autre par le début
+    qui précède son premier accent (`paths::lower_start`), `compare_key` décide. Il
+    prend la connexion des longues lectures le temps de chaque lecture, et la lâche
+    avant de regarder le disque (`file_job::before_disk`, vérifié par les tests) :
+    l'aperçu est refait à chaque touche tapée dans le modèle. Mesuré en release
+    (`tidy_cost`) : l'aperçu d'un album parmi 50 000 morceaux en 14 ms, contre 240 à
+    260 ms, index tenu, quand il lisait toute la table.
   - Voisins : un `.lrc` du même nom suit son morceau, renommé ; les autres fichiers du
     dossier de l'album (ou du dossier au-dessus de « CD1 », « CD2 ») suivent quand tous
     ses morceaux vont dans un même dossier, avec ses sous-dossiers sans musique. Un
