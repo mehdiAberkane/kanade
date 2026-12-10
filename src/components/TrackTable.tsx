@@ -6,6 +6,7 @@ import {
   COLUMN_MAX,
   COLUMN_MIN,
   moveTo,
+  nextSort,
   NO_SELECTION,
   selectAll,
   statusLine,
@@ -491,9 +492,9 @@ export function TrackTable({
     window.addEventListener("pointerup", up);
   }
 
-  function sortBy(id: string) {
-    const descending = view.sort?.column === id ? !view.sort.descending : false;
-    onView({ ...view, sort: { column: id, descending } });
+  /** A click on a header; with Maj, its column sorts second (KAN-113). */
+  function sortBy(id: string, also: boolean) {
+    onView({ ...view, sort: nextSort(view.sort, id, also) });
   }
 
   function resize(id: string, to: number) {
@@ -559,6 +560,7 @@ export function TrackTable({
             {columns.map((c) => {
               // A playlist keeps its own order.
               const sorted = !inOrder && view.sort?.column === c.id;
+              const then = inOrder || view.sort?.then?.column !== c.id ? null : view.sort.then;
               return (
                 <div
                   key={c.id}
@@ -570,13 +572,26 @@ export function TrackTable({
                     type="button"
                     className="sort-btn"
                     disabled={inOrder}
-                    onClick={() => {
-                      sortBy(c.id);
+                    // aria-sort tells the first column; the second is said here.
+                    aria-label={
+                      then
+                        ? `${c.label}, tri secondaire ${then.descending ? "décroissant" : "croissant"}`
+                        : undefined
+                    }
+                    title="Maj+clic : trier ensuite par cette colonne"
+                    onClick={(event) => {
+                      sortBy(c.id, event.shiftKey);
                     }}
                   >
                     {c.label}
                     {sorted && (
                       <span aria-hidden="true">{view.sort?.descending ? " ▼" : " ▲"}</span>
+                    )}
+                    {then && (
+                      <span className="sort-then" aria-hidden="true">
+                        {then.descending ? " ▼" : " ▲"}
+                        <sup>2</sup>
+                      </span>
                     )}
                   </button>
                   <button

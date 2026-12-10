@@ -809,6 +809,16 @@ main {
   cursor: pointer;
 }
 
+/* The second column of the sort (KAN-113): its arrow, smaller, and « 2 ». */
+.sort-then {
+  font-size: 0.85em;
+}
+
+.sort-then sup {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
 .col-resize {
   position: absolute;
   top: 0;

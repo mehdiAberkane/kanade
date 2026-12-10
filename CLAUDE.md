@@ -314,6 +314,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le tri passe par `Intl.Collator` (accents, casse, nombres) sur des rangs calculés une
   fois par valeur distincte ; ajouter un champ = l'ajouter à `TrackRow` des deux côtés,
   dans le même ordre.
+  - Tri secondaire (KAN-113) : Maj+clic sur un en-tête trie ensuite par sa colonne
+    (`then` de `SortPref`, des deux côtés, absent d'une vue gardée avant). `nextSort`
+    dit ce que fait un clic : sur la première colonne, l'autre sens, la seconde
+    gardée ; sur une autre, elle seule ; avec Maj, la seconde ajoutée, retournée, puis
+    retirée. `aria-sort` sur la première seulement, la seconde dite dans le nom de son
+    bouton (« Titre, tri secondaire croissant »). `sortReadsMarks` regarde les deux.
+    Mesuré sur 50 000 morceaux : 50 à 64 ms, autant qu'un tri simple.
   - Une seule liste pour la fenêtre (KAN-86, `useTrackStore` de `useTracks.ts`,
     `TracksProvider` dans `App`), que chaque page lit par `useTracks()` :
     - lue quand une page la montre pour la première fois ; changer de page ne la relit

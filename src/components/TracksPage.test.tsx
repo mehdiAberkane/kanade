@@ -377,6 +377,55 @@ describe("Sort and columns", () => {
     expect(saved.view.sort).toEqual({ column: "title", descending: true });
   });
 
+  it("sorts the equal ones by a second column with Maj+clic, and says it (KAN-113)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await grid(app);
+    const sortButton = (name: RegExp) =>
+      app.within(header(app, name.source.slice(1)) as HTMLElement).getByRole("button", { name });
+    await app.user.click(sortButton(/^Artiste/));
+    expect(titles(app)).toEqual([
+      "Piste 2",
+      "Piste 10",
+      "Cloud song",
+      "Yesterday",
+      "Été indien",
+      "Andy",
+      "Gone",
+      "Broken",
+    ]);
+    await app.user.keyboard("{Shift>}");
+    await app.user.click(sortButton(/^Titre/));
+    // Each artist's tracks by title.
+    expect(titles(app).slice(-2)).toEqual(["Broken", "Gone"]);
+    expect(header(app, "Titre")?.getAttribute("aria-sort")).toBe("none");
+    expect(
+      app.screen.getByRole("button", { name: "Titre, tri secondaire croissant" }),
+    ).toBeTruthy();
+    await app.user.click(sortButton(/^Titre/));
+    await app.user.keyboard("{/Shift}");
+    expect(titles(app).slice(0, 2)).toEqual(["Piste 10", "Piste 2"]);
+    expect(
+      app.screen.getByRole("button", { name: "Titre, tri secondaire décroissant" }),
+    ).toBeTruthy();
+    // The first column turned: the second kept.
+    await app.user.click(sortButton(/^Artiste/));
+    expect(header(app, "Artiste")?.getAttribute("aria-sort")).toBe("descending");
+    expect(titles(app).slice(0, 2)).toEqual(["Gone", "Broken"]);
+    await app.waitFor(() => {
+      const saved = calls.filter((c) => c.cmd === "track_view_set").reverse()[0]?.args as
+        { view: TrackView } | undefined;
+      expect(saved?.view.sort).toEqual({
+        column: "artist",
+        descending: true,
+        then: { column: "title", descending: true },
+      });
+    });
+    // A plain click on another column: by it alone.
+    await app.user.click(sortButton(/^Année/));
+    expect(app.screen.queryByRole("button", { name: /tri secondaire/ })).toBeNull();
+  });
+
   it("goes on when the columns cannot be saved", async () => {
     const { calls } = backend({ overrides: { track_view_set: refuse("read-only") } });
     const app = await renderApp();
