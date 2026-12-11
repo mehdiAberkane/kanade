@@ -8,7 +8,7 @@ import {
   type Playable,
   type Sleeping,
 } from "../lib/audio";
-import { cachedAppearance } from "../lib/appearance";
+import { alwaysDark, cachedAppearance, wavesOf } from "../lib/appearance";
 import { useCover } from "../lib/covers";
 import { focusOf, keyAction } from "../lib/keys";
 import { closeMini, onTop, pin, useFavorite } from "../lib/mini";
@@ -35,7 +35,7 @@ export function MiniPlayer() {
   const { favorite, toggle } = useFavorite(current?.id ?? null);
   const [pinned, setPinned] = useState(onTop);
   // The waves behind it (KAN-79), as the main window chose them; read once.
-  const [appearance] = useState(cachedAppearance);
+  const [appearance] = useState(() => alwaysDark(cachedAppearance()));
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
   const waves = appearance.waves && !appearance.reduceMotion && !fewer;
   // What the player says (a track passed, the output gone), in place of
@@ -62,7 +62,7 @@ export function MiniPlayer() {
   return (
     <main className="mini" aria-label="Mini-lecteur Kanade" data-tauri-drag-region>
       {current?.hasCover && <MiniCover track={current} />}
-      {waves && <Waves />}
+      {waves && <Waves colours={wavesOf(appearance)} />}
       <div className="mini-head" data-tauri-drag-region>
         <span className="mini-brand" data-tauri-drag-region>
           <span aria-hidden="true">♪</span> Kanade

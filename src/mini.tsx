@@ -15,14 +15,15 @@ import "@fontsource/nunito/latin-ext-600.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/nunito/latin-ext-700.css";
 import "./App.css";
+import "./themes.css";
 import "./mini.css";
 import { MiniPlayer } from "./components/MiniPlayer";
-import { applyAppearance, cachedAppearance } from "./lib/appearance";
+import { alwaysDark, applyAppearance, cachedAppearance } from "./lib/appearance";
 
 async function start() {
   // Its colours, font and text size are the main window's; always the dark
   // ones, since its text sits on a dark veil.
-  applyAppearance(document.documentElement, cachedAppearance(), "dark");
+  applyAppearance(document.documentElement, alwaysDark(cachedAppearance()), "dark");
 
   // In a plain browser (npm run dev, /mini.html) a fake backend answers,
   // a few tracks already playing. Dropped from production builds.

@@ -45,6 +45,8 @@ import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useFavoriteCount } from "./lib/useTracks";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
 import "./App.css";
+// After App.css: a palette's block wins over the base one (KAN-117).
+import "./themes.css";
 
 /** The pages, in the order of the bar or of the column. */
 const PAGES: { page: Page; label: string; icon: IconName }[] = [

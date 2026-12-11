@@ -2378,6 +2378,84 @@ fieldset.settings-section legend + * {
   font-size: 0.8rem;
 }
 
+/* The palettes (KAN-117): a small picture of each, in its own colours. */
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem;
+}
+
+.palette-choice {
+  display: grid;
+  gap: 0.15rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.palette-choice:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.palette-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.palette-picture {
+  display: flex;
+  align-items: flex-end;
+  height: 3.5rem;
+  margin-bottom: 0.25rem;
+  border-radius: 5px;
+  padding: 0.4rem 0.4rem 0;
+}
+
+.palette-panel {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  padding: 0.45rem 0.5rem;
+}
+
+.palette-line {
+  width: 70%;
+  height: 0.3rem;
+  border-radius: 999px;
+}
+
+.palette-short {
+  width: 45%;
+}
+
+.palette-dot {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.45rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+}
+
+.palette-name {
+  font-weight: 600;
+}
+
+.palette-detail {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .choice-row {
   display: flex;
   flex-wrap: wrap;
@@ -4068,14 +4146,14 @@ fieldset.settings-section legend + * {
 
 /* Darker than the classic theme's panels, as music apps are: only more
    contrast for the light text and colours of the dark theme
-   (appearance.test.ts). */
-:root[data-layout="library"][data-theme="dark"]:not([data-contrast]) {
+   (appearance.test.ts). A palette (KAN-117, themes.css) has its own. */
+:root[data-layout="library"][data-theme="dark"]:not([data-contrast], [data-palette]) {
   --bg: #0b0b0d;
   --panel: #181818;
   --border: #2f2f33;
 }
 
-:root[data-layout="library"][data-theme="light"]:not([data-contrast]) {
+:root[data-layout="library"][data-theme="light"]:not([data-contrast], [data-palette]) {
   --bg: #e9e8ee;
 }
 

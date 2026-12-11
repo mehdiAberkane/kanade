@@ -2,7 +2,7 @@
 //! density, contrast, animations, the background's veil, the neon light, the
 //! zoom, the layout of the window (KAN-66), the size of the text, Mica and
 //! the cover as the background (KAN-46), how see-through the panels are over
-//! a background (KAN-116). Kept as one JSON value in
+//! a background (KAN-116), the palette (KAN-117). Kept as one JSON value in
 //! `settings`, like the views of the lists; the background image itself is a
 //! file apart (`background.rs`).
 //!
@@ -17,7 +17,12 @@ use super::index::Index;
 pub(super) const APPEARANCE: &str = "appearance";
 
 const THEMES: &[&str] = &["system", "light", "dark"];
-const FONTS: &[&str] = &["segoe", "georgia", "atkinson", "nunito"];
+const FONTS: &[&str] = &["segoe", "atkinson", "nunito", "georgia", "mono"];
+/// Todoom's palettes (KAN-117): the window's colours, shapes and drawings
+/// (src/lib/appearance.ts, `PALETTES`; src/themes.css).
+const PALETTES: &[&str] = &[
+    "base", "foret", "neon", "manga", "papier", "terminal", "sakura", "ocean",
+];
 const NEON_SPEEDS: &[&str] = &["slow", "medium", "fast"];
 /// The médiathèque (columns around the page, KAN-66), or the classic one
 /// (pages in a bar at the top).
@@ -43,7 +48,7 @@ pub struct Appearance {
     pub theme: String,
     /// The main colour, `#rrggbb`; each theme shows a variant of it.
     pub accent: String,
-    /// "segoe" (the default), "georgia", "atkinson" or "nunito".
+    /// "segoe" (the default), "atkinson", "nunito", "georgia" or "mono".
     pub font: String,
     /// Tighter rows and margins.
     pub compact: bool,
@@ -70,6 +75,8 @@ pub struct Appearance {
     /// The panels over a background (KAN-116): "glass" by default, kept
     /// appearances included.
     pub transparency: String,
+    /// One of `PALETTES`, "base" by default, kept appearances included.
+    pub palette: String,
 }
 
 /// A light that sweeps across the background like a wave.
@@ -101,6 +108,7 @@ impl Default for Appearance {
             cover_background: false,
             waves: true,
             transparency: "glass".to_owned(),
+            palette: "base".to_owned(),
         }
     }
 }
@@ -161,6 +169,7 @@ impl Appearance {
             cover_background: self.cover_background,
             waves: self.waves,
             transparency: one_of(self.transparency, TRANSPARENCIES, &default.transparency),
+            palette: one_of(self.palette, PALETTES, &default.palette),
         }
     }
 }
@@ -221,6 +230,7 @@ mod tests {
             cover_background: true,
             waves: false,
             transparency: "high".to_owned(),
+            palette: "sakura".to_owned(),
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
         assert_eq!(saved.accent, "#2563eb", "kept in lower case");
@@ -249,6 +259,7 @@ mod tests {
             theme: "sepia".to_owned(),
             accent: "red".to_owned(),
             font: "Comic Sans".to_owned(),
+            palette: "aurora".to_owned(),
             background_dim: 200,
             neon: Neon {
                 enabled: true,
@@ -265,6 +276,7 @@ mod tests {
         let default = Appearance::default();
         assert_eq!(odd.layout, default.layout);
         assert_eq!(odd.transparency, "glass");
+        assert_eq!(odd.palette, "base");
         assert_eq!(odd.theme, default.theme);
         assert_eq!(odd.accent, default.accent);
         assert_eq!(odd.font, default.font);
@@ -299,25 +311,33 @@ mod tests {
         assert_eq!(offered, TEXT_SIZES);
     }
 
-    /// The transparencies the Appearance page offers (src/lib/appearance.ts):
-    /// the two lists stay the same.
-    #[test]
-    fn the_interface_offers_the_same_transparencies() {
+    /// The ids of the list `name` declares in src/lib/appearance.ts.
+    fn offered_ids(name: &str) -> Vec<&'static str> {
         let interface = include_str!("../../../src/lib/appearance.ts");
-        let declared = interface.find("export const TRANSPARENCIES").unwrap();
+        let declared = interface.find(&format!("export const {name}")).unwrap();
         let start = declared + interface[declared..].find("= [").unwrap();
-        let end = start + interface[start..].find("];").unwrap();
-        let offered: Vec<&str> = interface[start..end]
+        let end = start + interface[start..].find("\n];").unwrap();
+        interface[start..end]
             .split("id: \"")
             .skip(1)
             .map(|rest| &rest[..rest.find('"').unwrap()])
-            .collect();
-        assert_eq!(offered, TRANSPARENCIES);
+            .collect()
     }
 
-    /// The text the glass keeps readable (src/lib/appearance.ts,
-    /// `PANEL_TEXT`) is in the colours the page shows (src/App.css), and the
-    /// image under the glass is saturated as the interface counts it
+    /// The transparencies, fonts and palettes the Appearance page offers
+    /// (src/lib/appearance.ts): the lists stay the same on both sides.
+    #[test]
+    fn the_interface_offers_the_same_choices() {
+        assert_eq!(offered_ids("TRANSPARENCIES"), TRANSPARENCIES);
+        assert_eq!(offered_ids("FONTS"), FONTS);
+        assert_eq!(offered_ids("PALETTES"), PALETTES);
+    }
+
+    /// The colours the interface checks (src/lib/appearance.ts, the
+    /// `surfaces` of each palette, KAN-117), for the glass of KAN-116 and
+    /// the contrast of each palette, are those the page shows: src/App.css
+    /// for the base palette, src/themes.css for the others. And the image
+    /// under the glass is saturated as the interface counts it
     /// (`GLASS_SATURATE`). The interface's tests cannot read the CSS.
     #[test]
     fn the_glass_checks_the_colours_the_page_shows() {
@@ -333,21 +353,52 @@ mod tests {
         }
         let interface = include_str!("../../../src/lib/appearance.ts");
         let page = include_str!("../../../src/App.css");
-        let checked = &interface[interface.find("export const PANEL_TEXT").unwrap()..];
-        for (theme, selector) in [
-            ("light", ":root {"),
-            ("dark", ":root[data-theme=\"dark\"] {"),
-        ] {
-            let shown = block(page, selector);
-            let colours = block(checked, &format!("{theme}: {{"));
-            for name in ["text", "muted", "error", "ok"] {
-                assert_eq!(
-                    after(shown, &format!("--{name}: "), ';'),
-                    after(colours, &format!("{name}: \""), '"'),
-                    "{theme} {name}"
-                );
+        let themes = include_str!("../../../src/themes.css");
+        let list = &interface[interface.find("export const PALETTES").unwrap()..];
+        let list = &list[..list.find("\n];").unwrap()];
+        let mut checked = 0;
+        for palette in PALETTES {
+            let entry = &list[list.find(&format!("id: \"{palette}\"")).unwrap()..];
+            let entry = &entry[..entry.find("waves:").unwrap()];
+            let modes = after(entry, "modes: [", ']');
+            for (index, mode) in modes.split(", ").enumerate() {
+                let mode = mode.trim_matches('"');
+                let shown = match (*palette, mode) {
+                    ("base", "light") => block(page, ":root {"),
+                    ("base", _) => block(page, ":root[data-theme=\"dark\"] {"),
+                    // The first mode in the palette's own block, the other
+                    // in the block of its theme.
+                    _ if index == 0 => {
+                        block(themes, &format!(":root[data-palette=\"{palette}\"] {{"))
+                    }
+                    _ => block(
+                        themes,
+                        &format!(":root[data-palette=\"{palette}\"][data-theme=\"{mode}\"] {{"),
+                    ),
+                };
+                let colours = block(entry, &format!("{mode}: {{"));
+                for (name, variable) in [
+                    ("bg", "bg"),
+                    ("panel", "panel"),
+                    ("border", "border"),
+                    ("text", "text"),
+                    ("muted", "muted"),
+                    ("error", "error"),
+                    ("ok", "ok"),
+                    ("warningBg", "warning-bg"),
+                    ("errorBg", "error-bg"),
+                    ("dangerText", "danger-text"),
+                ] {
+                    assert_eq!(
+                        after(shown, &format!("\n  --{variable}: "), ';'),
+                        after(colours, &format!(" {name}: \""), '"'),
+                        "{palette} {mode} {name}"
+                    );
+                }
+                checked += 1;
             }
         }
+        assert_eq!(checked, 13, "each palette in each of its modes");
         let saturate = after(interface, "export const GLASS_SATURATE = ", ';');
         assert!(
             page.contains(&format!("saturate({saturate})")),

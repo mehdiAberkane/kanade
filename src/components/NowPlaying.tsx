@@ -12,6 +12,7 @@ import {
   type Playable,
   type PlayerState,
 } from "../lib/audio";
+import { wavesOf } from "../lib/appearance";
 import { useCover } from "../lib/covers";
 import { useAppearance, useLibraryLayout } from "../lib/useAppearance";
 import { count, errorText, formatNumber } from "../lib/libraries";
@@ -60,7 +61,7 @@ export function NowPlaying({
   return (
     // Files dropped on it play at once (KAN-74, DropZone).
     <section className="now-playing" aria-label="Lecteur" data-drop="play">
-      {waves && <Waves />}
+      {waves && <Waves colours={wavesOf(appearance)} />}
       <div className="now-track">
         {current && <NowCover track={current} />}
         <div className="now-titles">

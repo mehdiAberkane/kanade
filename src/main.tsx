@@ -14,7 +14,7 @@ import "@fontsource/nunito/latin-ext-600.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/nunito/latin-ext-700.css";
 import App from "./App";
-import { applyAppearance, cachedAppearance, resolveTheme } from "./lib/appearance";
+import { applyAppearance, cachedAppearance, themeOf } from "./lib/appearance";
 
 async function start() {
   // The appearance last shown, before the first render: no flash of another
@@ -22,11 +22,7 @@ async function start() {
   const appearance = cachedAppearance();
   const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   try {
-    applyAppearance(
-      document.documentElement,
-      appearance,
-      resolveTheme(appearance.theme, systemDark),
-    );
+    applyAppearance(document.documentElement, appearance, themeOf(appearance, systemDark));
   } catch {
     // The window starts as it is: AppearanceProvider applies the database's.
   }
