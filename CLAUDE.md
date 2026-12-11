@@ -1050,8 +1050,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     un album sur 29, `mockCover` de `mockHealth.ts`) ; la Santé suit (`coverOf`).
 - Apparence (KAN-44, page « Apparence ») :
   - les choix et leur effet sur `<html>` sont dans `src/lib/appearance.ts` : attributs
-    `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`, et
-    variables CSS lues par `App.css` ;
+    `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`,
+    `data-palette` (KAN-117), et variables CSS lues par `App.css` et `themes.css` ;
   - `AppearanceProvider` lit l'apparence au lancement, applique chaque changement tout de
     suite et l'enregistre 300 ms plus tard. La dernière apparence est aussi dans le
     stockage du navigateur, appliquée avant le premier rendu (`main.tsx`), chaque
@@ -1092,7 +1092,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     en contraste élevé, quel que soit le choix.
   - « Verre » (`glass`, par défaut, même pour une apparence gardée avant) : du noir (du
     blanc en thème clair) juste assez pour que le texte, le texte gris, les erreurs et
-    les succès (`PANEL_TEXT`) gardent 4,5:1 sur la pire image : blanche sous le voile
+    les succès (`surfacesOf`, ceux de la palette) gardent 4,5:1 sur la pire image : blanche sous le voile
     sombre, noire sous le voile clair, n'importe quoi avec le néon ou Mica. Calculé à
     chaque assombrissement : baisser le voile montre plus d'image entre les panneaux,
     jamais moins de lisibilité dedans. La couleur principale y est rendue lisible aussi
@@ -1105,11 +1105,40 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sous un voile fort.
   - Posé sur `<html>` : `data-glass`, `--glass`, `--glass-tint`. L'image sous le verre
     est saturée (`saturate(1.4)`, `GLASS_SATURATE`) : un test vérifie qu'elle ne
-    dépasse jamais une image blanche (ni une noire). Les couleurs de `PANEL_TEXT` et la
-    saturation sont comparées à `App.css` par un test Rust
-    (`the_glass_checks_the_colours_the_page_shows`) : vitest rend la CSS vide.
+    dépasse jamais une image blanche (ni une noire). Les couleurs des palettes
+    (`surfaces` de `PALETTES`) et la saturation sont comparées à `App.css` et
+    `themes.css` par un test Rust (`the_glass_checks_the_colours_the_page_shows`) :
+    vitest rend la CSS vide.
   - Le vert des succès du thème clair est passé à `#166534` : `#1d7a3a` demandait un
     verre presque opaque.
+- Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
+  `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
+  Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
+  Sakura, Océan.
+  - Une palette a ses modes : Néon et Terminal sombres seulement, Papier clair
+    seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
+    toujours sombre, prend Base à la place de Papier (`alwaysDark`).
+  - Chaque mode a ses couleurs (`surfaces` : fond, panneau, bordure, texte, texte gris,
+    erreurs, succès…), écrites deux fois : dans `PALETTES`, d'où les tests calculent
+    les contrastes, et dans `themes.css`, ce que la page montre. Le test Rust
+    `the_glass_checks_the_colours_the_page_shows` les compare. Changer une couleur =
+    la changer aux deux endroits, et refaire `appearance.test.ts`.
+  - Lisibles comme le reste (`appearance.test.ts`) : texte, texte gris, erreurs et
+    succès à 4,5:1 sur le panneau et le fond ; boutons, liens, ligne choisie, bandeau
+    et barre du lecteur avec chaque couleur principale proposée et des couleurs libres
+    difficiles ; sur une image, en Légère et en Verre.
+  - La couleur principale : la palette propose la sienne (en tête des couleurs, avec
+    sa variante claire et sombre, `offeredAccent`), qui reste modifiable. Terminal
+    propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
+    si on ne l'a pas changée (`choosePalette`).
+  - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier et Forêt la
+    leur, les autres Base.
+  - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
+    passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
+    dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
+    la médiathèque), jamais sous une image de fond (`:not([data-backdrop])`) ; leur
+    opacité garde le texte gris à 4,5:1 par-dessus. Les ondes du lecteur prennent les
+    couleurs de la palette (`wavesOf`).
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.

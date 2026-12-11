@@ -8,6 +8,7 @@ import {
   FONTS,
   LAYOUTS,
   NEON_SPEEDS,
+  PALETTES,
   TEXT_SIZES,
   THEMES,
   TRANSPARENCIES,
@@ -77,6 +78,7 @@ export function sanitize(sent: Partial<Appearance> | undefined): Appearance {
     // Shown unless turned off, as an appearance kept before them (KAN-79).
     waves: s.waves !== false,
     transparency: oneOf(s.transparency, TRANSPARENCIES, d.transparency),
+    palette: oneOf(s.palette, PALETTES, d.palette),
   };
 }
 

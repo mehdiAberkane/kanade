@@ -20,8 +20,9 @@ import {
   cachedAppearance,
   DEFAULT_APPEARANCE,
   glassOf,
-  resolveTheme,
+  shownPalette,
   stepZoom,
+  themeOf,
   type Appearance,
 } from "../lib/appearance";
 import { followPlayer, type Playable } from "../lib/audio";
@@ -45,7 +46,10 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const current = useRef(appearance);
   const [loaded, setLoaded] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const theme = resolveTheme(appearance.theme, useMediaQuery("(prefers-color-scheme: dark)"));
+  // The palette may have one mode only (KAN-117): it wins over the theme.
+  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const theme = themeOf(appearance, systemDark);
+  const bothModes = shownPalette(appearance).modes.length > 1;
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The appearance waiting for its save, if any. */
   const waiting = useRef<Appearance | null>(null);
@@ -190,8 +194,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, [appearance, theme, backdrop, mica, glass]);
 
   useEffect(() => {
-    setWindowTheme(appearance.theme === "system" ? null : theme);
-  }, [appearance.theme, theme]);
+    setWindowTheme(appearance.theme === "system" && bothModes ? null : theme);
+  }, [appearance.theme, theme, bothModes]);
 
   useEffect(() => {
     setPageZoom(appearance.zoom / 100);
@@ -207,6 +211,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     () => ({
       appearance,
       theme,
+      systemDark,
       loaded,
       failure,
       update,
@@ -216,7 +221,19 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       background,
       micaSupported,
     }),
-    [appearance, theme, loaded, failure, update, zoomBy, zoomTo, reset, background, micaSupported],
+    [
+      appearance,
+      theme,
+      systemDark,
+      loaded,
+      failure,
+      update,
+      zoomBy,
+      zoomTo,
+      reset,
+      background,
+      micaSupported,
+    ],
   );
 
   return (

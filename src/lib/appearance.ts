@@ -6,12 +6,15 @@ import { contrast, mix, readableOn, toHex } from "./color";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
-export type FontChoice = "segoe" | "georgia" | "atkinson" | "nunito";
+export type FontChoice = "segoe" | "georgia" | "atkinson" | "nunito" | "mono";
 export type NeonSpeed = "slow" | "medium" | "fast";
 /** The médiathèque, columns around the page (KAN-66), or the pages in a bar. */
 export type Layout = "library" | "classic";
 /** How much of a background the panels let through (KAN-116). */
 export type Transparency = "low" | "glass" | "high";
+/** A set of colours and patterns (KAN-117, src/themes.css), as Todoom's. */
+export type PaletteId =
+  "base" | "foret" | "neon" | "manga" | "papier" | "terminal" | "sakura" | "ocean";
 
 export interface Neon {
   enabled: boolean;
@@ -44,6 +47,8 @@ export interface Appearance {
   waves: boolean;
   /** The panels over a background (KAN-116): one of TRANSPARENCIES. */
   transparency: Transparency;
+  /** The colours and patterns of the page (KAN-117): one of PALETTES. */
+  palette: PaletteId;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -62,6 +67,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   coverBackground: false,
   waves: true,
   transparency: "glass",
+  palette: "base",
 };
 
 /** The layouts of the window (KAN-66), the Rust side knows the same ids. */
@@ -155,6 +161,12 @@ export const FONTS: { id: FontChoice; label: string; detail: string; family: str
     detail: "À empattements",
     family: 'Georgia, Cambria, "Times New Roman", serif',
   },
+  {
+    id: "mono",
+    label: "Chasse fixe",
+    detail: "Celle de la console de Windows, chaque lettre de la même largeur",
+    family: 'ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
+  },
 ];
 
 export const NEON_SPEEDS: { id: NeonSpeed; label: string; seconds: number }[] = [
@@ -171,12 +183,414 @@ export const NEON_COLORS: { name: string; color: string }[] = [
   { name: "Ambre", color: "#fbbf24" },
 ];
 
-/** Themes made in advance: one click sets the theme, colours and font. */
+/**
+ * The colours of a palette in one mode, as the page shows them: App.css for
+ * the base palette, src/themes.css for the others (a Rust test checks that
+ * they agree). Contrast is checked against them (appearance.test.ts).
+ */
+export interface Surfaces {
+  /** The page behind the panels. */
+  bg: string;
+  /** The panels: text, the main colour and selected rows are read on them. */
+  panel: string;
+  border: string;
+  text: string;
+  muted: string;
+  error: string;
+  ok: string;
+  /** Under a warning, an offline badge: text reads on it. */
+  warningBg: string;
+  /** Under a question before deleting: text reads on it. */
+  errorBg: string;
+  /** Text on an error-coloured button. */
+  dangerText: string;
+  /** Text on the main colour (--accent-text). */
+  onAccent: string;
+}
+
+/**
+ * A palette (KAN-117): the colours and patterns of the page, in the modes it
+ * has, after Todoom's (same ids; colours held to Kanade's contrast). Its
+ * own rules and drawings are in src/themes.css, under data-palette on <html>.
+ */
+export interface Palette {
+  id: PaletteId;
+  label: string;
+  detail: string;
+  /** The modes it has: the first when the theme asks for one it has not. */
+  modes: readonly Theme[];
+  /** The main colour it offers, kept as `light`; each mode shows its variant, as ACCENTS. */
+  accent: { light: string; dark: string };
+  /** The font it offers, if any. */
+  font?: FontChoice;
+  surfaces: Partial<Record<Theme, Surfaces>>;
+  /** The colours of the sound's waves (KAN-79), from left to right. */
+  waves: readonly [string, string, string];
+}
+
+/** The palettes, in the order the Appearance page shows them; the first is the default. */
+export const PALETTES: Palette[] = [
+  {
+    id: "base",
+    label: "Base",
+    detail: "Des gris neutres, en clair et en sombre.",
+    modes: ["dark", "light"],
+    accent: { light: "#7c3aed", dark: "#a78bfa" },
+    surfaces: {
+      dark: {
+        bg: "#1e1e1e",
+        panel: "#282828",
+        border: "#3c3c3c",
+        text: "#f0f0f0",
+        muted: "#a8a8a8",
+        error: "#f28b82",
+        ok: "#6fcf8a",
+        warningBg: "#3d3420",
+        errorBg: "#3f2422",
+        dangerText: "#141414",
+        onAccent: "#141414",
+      },
+      light: {
+        bg: "#f6f6f6",
+        panel: "#ffffff",
+        border: "#dcdcdc",
+        text: "#1f1f1f",
+        muted: "#5f5f5f",
+        error: "#b3261e",
+        ok: "#166534",
+        warningBg: "#fff4d6",
+        errorBg: "#fde7e5",
+        dangerText: "#ffffff",
+        onAccent: "#ffffff",
+      },
+    },
+    waves: ["#22d3ee", "#a855f7", "#ec4899"],
+  },
+  {
+    id: "foret",
+    label: "Forêt",
+    detail: "Un sous-bois, vert sapin et lumière ambre ; en clair, un feuillage de printemps.",
+    modes: ["dark", "light"],
+    accent: { light: "#276b33", dark: "#e0a43a" },
+    surfaces: {
+      dark: {
+        bg: "#0c1812",
+        panel: "#13251c",
+        border: "#2e4436",
+        text: "#ece8da",
+        muted: "#a9b49f",
+        error: "#ffb4a6",
+        ok: "#8fd49f",
+        warningBg: "#3f3f2b",
+        errorBg: "#393c32",
+        dangerText: "#1f1405",
+        onAccent: "#1f1405",
+      },
+      light: {
+        bg: "#eef3e6",
+        panel: "#fbfaf3",
+        border: "#c5d1b4",
+        text: "#1f2a1c",
+        muted: "#4f5f47",
+        error: "#b3261e",
+        ok: "#1b6e34",
+        warningBg: "#e8d6c3",
+        errorBg: "#efd8d1",
+        dangerText: "#ffffff",
+        onAccent: "#ffffff",
+      },
+    },
+    waves: ["#6cc080", "#e0a43a", "#f2c869"],
+  },
+  {
+    id: "neon",
+    label: "Néon",
+    detail:
+      "Une nuit synthwave : violet profond, bords rose et cyan, soleil couchant. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#b5176f", dark: "#ff4aa8" },
+    surfaces: {
+      dark: {
+        bg: "#0d0221",
+        panel: "#1b0745",
+        border: "#3b1a85",
+        text: "#fbf6ff",
+        muted: "#bba9e8",
+        error: "#ff9ab0",
+        ok: "#7dffb8",
+        warningBg: "#49294d",
+        errorBg: "#3f1f56",
+        dangerText: "#1a0026",
+        onAccent: "#1a0026",
+      },
+    },
+    waves: ["#19e6ff", "#7b2cff", "#ff4aa8"],
+  },
+  {
+    id: "manga",
+    label: "Manga",
+    detail: "Une page à l'encre noire, un seul rouge vif ; en sombre, la page inversée.",
+    modes: ["dark", "light"],
+    accent: { light: "#c8001c", dark: "#ff6379" },
+    surfaces: {
+      dark: {
+        bg: "#0b0b0b",
+        panel: "#171717",
+        border: "#4a473f",
+        text: "#f6f2e8",
+        muted: "#bdb8ab",
+        error: "#ff8a9a",
+        ok: "#7ee8a4",
+        warningBg: "#453627",
+        errorBg: "#3c292c",
+        dangerText: "#111111",
+        onAccent: "#111111",
+      },
+      light: {
+        bg: "#f1ede2",
+        panel: "#fbf8ef",
+        border: "#b9b3a3",
+        text: "#111111",
+        muted: "#55514a",
+        error: "#b00019",
+        ok: "#146a32",
+        warningBg: "#e2d4bf",
+        errorBg: "#efd0cd",
+        dangerText: "#ffffff",
+        onAccent: "#ffffff",
+      },
+    },
+    waves: ["#ff6379", "#e11d48", "#ff6379"],
+  },
+  {
+    id: "papier",
+    label: "Papier",
+    detail: "Un bureau de papier crème, encre bleue, titres écrits à la main. Clair seulement.",
+    modes: ["light"],
+    accent: { light: "#1f4fa8", dark: "#8ab4ff" },
+    surfaces: {
+      light: {
+        bg: "#f3ead3",
+        panel: "#faf3e0",
+        border: "#c9bd9c",
+        text: "#1b2a4a",
+        muted: "#4f5a73",
+        error: "#a3201a",
+        ok: "#1a6b3a",
+        warningBg: "#e0d1b3",
+        errorBg: "#ecd1c0",
+        dangerText: "#fffdf4",
+        onAccent: "#fffdf4",
+      },
+    },
+    waves: ["#1f4fa8", "#b3261e", "#1f4fa8"],
+  },
+  {
+    id: "terminal",
+    label: "Terminal",
+    detail: "Un vieil écran au phosphore vert, un peu d'ambre, à chasse fixe. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#8a5a00", dark: "#ffb000" },
+    font: "mono",
+    surfaces: {
+      dark: {
+        bg: "#050a05",
+        panel: "#0a140a",
+        border: "#1f5a1f",
+        text: "#5dff7a",
+        muted: "#4fcf6a",
+        error: "#ff7a6a",
+        ok: "#8dffa0",
+        warningBg: "#3b3717",
+        errorBg: "#312419",
+        dangerText: "#031003",
+        onAccent: "#031003",
+      },
+    },
+    waves: ["#5dff7a", "#8dffa0", "#ffb000"],
+  },
+  {
+    id: "sakura",
+    label: "Sakura",
+    detail: "Rose et blanc, quelques pétales ; en sombre, une nuit de hanami aux lanternes.",
+    modes: ["dark", "light"],
+    accent: { light: "#b0125a", dark: "#ff8fb8" },
+    surfaces: {
+      dark: {
+        bg: "#1c0f1f",
+        panel: "#291630",
+        border: "#54345e",
+        text: "#fbeaf1",
+        muted: "#cfb0c0",
+        error: "#ff9aa8",
+        ok: "#8ff0b0",
+        warningBg: "#54383f",
+        errorBg: "#4b2b43",
+        dangerText: "#2a0f1c",
+        onAccent: "#2a0f1c",
+      },
+      light: {
+        bg: "#fff5f7",
+        panel: "#fffafb",
+        border: "#f3c6d3",
+        text: "#3a1f2b",
+        muted: "#75485a",
+        error: "#b3162d",
+        ok: "#17693a",
+        warningBg: "#e8d5c9",
+        errorBg: "#f3d6da",
+        dangerText: "#ffffff",
+        onAccent: "#ffffff",
+      },
+    },
+    waves: ["#ff8fb8", "#f29bb7", "#ffbf5e"],
+  },
+  {
+    id: "ocean",
+    label: "Océan",
+    detail: "La mer profonde et un cyan lumineux ; en clair, un lagon turquoise et du sable.",
+    modes: ["dark", "light"],
+    accent: { light: "#006670", dark: "#2de2e6" },
+    surfaces: {
+      dark: {
+        bg: "#04121f",
+        panel: "#082237",
+        border: "#25607f",
+        text: "#e6f6ff",
+        muted: "#9fc4d9",
+        error: "#ff9a9a",
+        ok: "#8ff5be",
+        warningBg: "#394244",
+        errorBg: "#303547",
+        dangerText: "#03212b",
+        onAccent: "#03212b",
+      },
+      light: {
+        bg: "#eaf8f6",
+        panel: "#f6fcfb",
+        border: "#b8dcd7",
+        text: "#0d2f3a",
+        muted: "#3f6370",
+        error: "#b3162d",
+        ok: "#17693a",
+        warningBg: "#e0d7c9",
+        errorBg: "#ebd7da",
+        dangerText: "#ffffff",
+        onAccent: "#ffffff",
+      },
+    },
+    waves: ["#0ea5e9", "#2de2e6", "#66c0ff"],
+  },
+];
+
+/** High contrast (App.css): it comes before the palette, which it hides. */
+const HIGH_CONTRAST: Record<Theme, Surfaces> = {
+  light: {
+    bg: "#ffffff",
+    panel: "#ffffff",
+    border: "#000000",
+    text: "#000000",
+    muted: "#262626",
+    error: "#8c1d18",
+    ok: "#0b5a24",
+    warningBg: "#fff0b3",
+    errorBg: "#ffe1de",
+    dangerText: "#ffffff",
+    onAccent: "#ffffff",
+  },
+  dark: {
+    bg: "#000000",
+    panel: "#000000",
+    border: "#ffffff",
+    text: "#ffffff",
+    muted: "#e0e0e0",
+    error: "#ffb4ab",
+    ok: "#8be3a5",
+    warningBg: "#3d3000",
+    errorBg: "#4a1410",
+    dangerText: "#000000",
+    onAccent: "#000000",
+  },
+};
+
+/** The palette of this id, or the base one for an id this version does not know. */
+export function paletteOf(id: string): Palette {
+  return PALETTES.find((p) => p.id === id) ?? PALETTES[0];
+}
+
+/** The palette the page shows: the base one in high contrast, which hides the others. */
+export function shownPalette(appearance: { palette?: PaletteId; highContrast: boolean }): Palette {
+  return appearance.highContrast ? PALETTES[0] : paletteOf(appearance.palette ?? "base");
+}
+
+/**
+ * The mode the page shows: the theme chosen (or Windows'), unless the
+ * palette has only one, light (Papier) or dark (Néon, Terminal).
+ */
+export function themeOf(
+  appearance: Pick<Appearance, "theme" | "highContrast"> & { palette?: PaletteId },
+  systemDark: boolean,
+): Theme {
+  const wanted = resolveTheme(appearance.theme, systemDark);
+  const { modes } = shownPalette(appearance);
+  return modes.includes(wanted) ? wanted : modes[0];
+}
+
+/** The colours the page shows in `theme`: the palette's, or high contrast's. */
+export function surfacesOf(
+  appearance: { palette?: PaletteId; highContrast: boolean },
+  theme: Theme,
+): Surfaces {
+  if (appearance.highContrast) return HIGH_CONTRAST[theme];
+  const palette = shownPalette(appearance);
+  // A mode the palette lacks is never shown (themeOf): its other one stands in.
+  return palette.surfaces[theme] ?? palette.surfaces[palette.modes[0]] ?? HIGH_CONTRAST[theme];
+}
+
+/**
+ * What choosing a palette changes: the palette, its main colour, its font
+ * (Terminal's monospace); the font the previous one offered gives way to
+ * the default one.
+ */
+export function choosePalette(
+  appearance: Pick<Appearance, "palette" | "font">,
+  id: PaletteId,
+): Pick<Appearance, "palette" | "accent" | "font"> {
+  const chosen = paletteOf(id);
+  const before = paletteOf(appearance.palette).font;
+  const font =
+    chosen.font ??
+    (before && appearance.font === before ? DEFAULT_APPEARANCE.font : appearance.font);
+  return { palette: chosen.id, accent: chosen.accent.light, font };
+}
+
+/**
+ * The appearance of a window always dark, the mini player's (KAN-78): a
+ * palette without a dark mode (Papier) gives way to the base one.
+ */
+export function alwaysDark(appearance: Appearance): Appearance {
+  return paletteOf(appearance.palette).modes.includes("dark")
+    ? appearance
+    : { ...appearance, palette: "base" };
+}
+
+/** The colours of the sound's waves (KAN-79): the palette's. */
+export function wavesOf(appearance: {
+  palette?: PaletteId;
+  highContrast: boolean;
+}): readonly string[] {
+  return shownPalette(appearance).waves;
+}
+
+/**
+ * Themes made in advance: one click sets the theme, the palette (KAN-117),
+ * colours and font.
+ */
 export const PRESETS: {
   id: string;
   name: string;
   detail: string;
-  set: Pick<Appearance, "theme" | "accent" | "font" | "highContrast" | "neon">;
+  set: Pick<Appearance, "theme" | "accent" | "font" | "highContrast" | "neon" | "palette">;
 }[] = [
   {
     id: "kanade",
@@ -188,6 +602,7 @@ export const PRESETS: {
       font: "segoe",
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
+      palette: "base",
     },
   },
   {
@@ -200,42 +615,46 @@ export const PRESETS: {
       font: "segoe",
       highContrast: false,
       neon: { enabled: false, color: "", speed: "slow" },
+      palette: "base",
     },
   },
   {
     id: "neon",
     name: "Néon",
-    detail: "Sombre, une lumière cyan qui passe",
+    detail: "La palette Néon, une lumière cyan qui passe",
     set: {
       theme: "dark",
-      accent: "#be185d",
+      accent: "#b5176f",
       font: "nunito",
       highContrast: false,
       neon: { enabled: true, color: "#22d3ee", speed: "medium" },
+      palette: "neon",
     },
   },
   {
     id: "papier",
     name: "Papier",
-    detail: "Clair, à empattements",
+    detail: "La palette Papier, à empattements",
     set: {
       theme: "light",
-      accent: "#c2410c",
+      accent: "#1f4fa8",
       font: "georgia",
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
+      palette: "papier",
     },
   },
   {
     id: "foret",
     name: "Forêt",
-    detail: "Sombre et vert, arrondi",
+    detail: "La palette Forêt, arrondi",
     set: {
       theme: "dark",
-      accent: "#15803d",
+      accent: "#276b33",
       font: "nunito",
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
+      palette: "foret",
     },
   },
   {
@@ -248,6 +667,7 @@ export const PRESETS: {
       font: "atkinson",
       highContrast: true,
       neon: { enabled: false, color: "", speed: "medium" },
+      palette: "base",
     },
   },
 ];
@@ -262,6 +682,7 @@ export function presetOf(appearance: Appearance): string | null {
       set.accent === appearance.accent &&
       set.font === appearance.font &&
       set.highContrast === appearance.highContrast &&
+      set.palette === appearance.palette &&
       same(set.neon, appearance.neon),
   );
   return found?.id ?? null;
@@ -318,36 +739,33 @@ export function resolveTheme(choice: ThemeChoice, systemDark: boolean): Theme {
   return choice;
 }
 
-/** The surfaces the colours are checked against, per theme (App.css). */
-const SURFACES = {
-  light: {
-    normal: { panel: "#ffffff", onAccent: "#ffffff" },
-    high: { panel: "#ffffff", onAccent: "#ffffff" },
-  },
-  dark: {
-    normal: { panel: "#282828", onAccent: "#141414" },
-    high: { panel: "#000000", onAccent: "#000000" },
-  },
-};
-
 /** Contrast asked of text: AA, or AAA with high contrast. */
 export function textRatio(highContrast: boolean): number {
   return highContrast ? 7 : 4.5;
 }
 
+/** The colours offered with a variant per mode: ACCENTS, then the palettes' own. */
+const OFFERED: { light: string; dark: string }[] = [...ACCENTS, ...PALETTES.map((p) => p.accent)];
+
+/** The offered colour kept as `accent`, with its variant per mode, if it is one. */
+export function offeredAccent(accent: string): { light: string; dark: string } | undefined {
+  return OFFERED.find((a) => a.light === accent);
+}
+
 /**
  * The main colour as the theme shows it, and the text on it. On the light
- * theme it must read against white (white text on it, it on a white page);
- * on the dark one against the dark page (dark text on it).
+ * theme it must read against the panels (white text on it, it on a white
+ * page); on the dark one against the dark panels (dark text on it). The
+ * panels are the palette's (KAN-117).
  */
 export function accentColors(
-  appearance: Pick<Appearance, "accent" | "highContrast">,
+  appearance: Pick<Appearance, "accent" | "highContrast"> & { palette?: PaletteId },
   theme: Theme,
   glass: Glass | null = null,
 ): { accent: string; accentText: string } {
-  const offered = ACCENTS.find((a) => a.light === appearance.accent);
+  const offered = offeredAccent(appearance.accent);
   const base = offered ? offered[theme] : appearance.accent;
-  const surface = SURFACES[theme][appearance.highContrast ? "high" : "normal"];
+  const surface = surfacesOf(appearance, theme);
   const ratio = textRatio(appearance.highContrast);
   const onPanel = readableOn(base, surface.panel, ratio);
   // On Verre, it reads on the worst the glass can look too (KAN-116): a touch
@@ -358,20 +776,14 @@ export function accentColors(
 }
 
 /** The colour of a selected row: a little of the accent on the panel (App.css). */
-export function selectedRow(accent: string, theme: Theme, highContrast: boolean): string {
-  return mix(accent, SURFACES[theme][highContrast ? "high" : "normal"].panel, 0.22);
+export function selectedRow(
+  accent: string,
+  theme: Theme,
+  highContrast: boolean,
+  palette: PaletteId = "base",
+): string {
+  return mix(accent, surfacesOf({ palette, highContrast }, theme).panel, 0.22);
 }
-
-/**
- * The text of App.css on the panels, per theme: the text, the grey text,
- * errors and successes. Verre keeps each readable on the glass, the text
- * alone Forte (glassOf).
- */
-export const PANEL_TEXT: Record<Theme, { text: string; muted: string; error: string; ok: string }> =
-  {
-    light: { text: "#1f1f1f", muted: "#5f5f5f", error: "#b3261e", ok: "#166534" },
-    dark: { text: "#f0f0f0", muted: "#a8a8a8", error: "#f28b82", ok: "#6fcf8a" },
-  };
 
 /** What shows behind the panels (AppearanceProvider); the neon is the appearance's. */
 export interface Behind {
@@ -409,14 +821,18 @@ const LEAST_TINT = { glass: 0.3, high: 0.15 };
  * panels, never less readable text in them.
  */
 export function glassOf(
-  appearance: Pick<Appearance, "transparency" | "highContrast" | "backgroundDim" | "neon">,
+  appearance: Pick<Appearance, "transparency" | "highContrast" | "backgroundDim" | "neon"> & {
+    palette?: PaletteId;
+  },
   theme: Theme,
   behind: Behind,
 ): Glass | null {
   const level = appearance.transparency;
   if (level === "low" || appearance.highContrast) return null;
   const dark = theme === "dark";
-  const colours = PANEL_TEXT[theme];
+  // The text of the panels: the text, the grey text, errors and successes.
+  // Verre keeps each readable on the glass, Forte the text alone.
+  const colours = surfacesOf(appearance, theme);
   const readable =
     level === "glass" ? [colours.text, colours.muted, colours.error, colours.ok] : [colours.text];
   const limit = greyLimit(readable, dark);
@@ -486,6 +902,9 @@ export function applyAppearance(
     root.style.setProperty(name, value);
   };
   root.dataset.theme = theme;
+  const palette = shownPalette(appearance).id;
+  // The base palette is App.css itself; the others are src/themes.css.
+  toggle(root, "palette", palette === "base" ? null : palette);
   toggle(root, "contrast", appearance.highContrast ? "high" : null);
   toggle(root, "density", appearance.compact ? "compact" : null);
   toggle(root, "motion", appearance.reduceMotion ? "reduce" : null);
@@ -563,6 +982,7 @@ function checkedAppearance(value: unknown): Appearance {
     coverBackground: flag(given.coverBackground, fallback.coverBackground),
     waves: flag(given.waves, fallback.waves),
     transparency: oneOf(given.transparency, TRANSPARENCIES, fallback.transparency),
+    palette: oneOf(given.palette, PALETTES, fallback.palette),
   };
 }
 
