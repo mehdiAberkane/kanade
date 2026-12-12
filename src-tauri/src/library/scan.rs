@@ -155,6 +155,11 @@ pub enum LibraryError {
     ContainsLibrary {
         name: String,
     },
+    /// A network or device path a backup names, not a library here: never
+    /// looked for (KAN-82), the user adds it by hand if it is theirs.
+    NetworkRoot {
+        root: String,
+    },
     /// No library has this id (removed meanwhile).
     NotFound,
     EmptyName,
@@ -253,11 +258,17 @@ pub enum LibraryError {
     CoversBusy,
     /// No change of covers is left to undo.
     NoCoverChange,
+    /// Covers made lighter with a size Kanade does not offer, or nothing
+    /// to do (KAN-58).
+    InvalidLighten,
     /// Files are already being sent to the recycle bin (KAN-9): one change
     /// of the files at a time.
     TrashBusy,
     /// No sending to the recycle bin is left to undo.
     NoTrashChange,
+    /// A newer search of the duplicates started: this one stopped
+    /// (KAN-105).
+    DuplicatesOutdated,
     /// Music is already being sent to a folder (KAN-34).
     SendBusy,
     /// The loudness of tracks is already being analysed (KAN-35).
@@ -303,6 +314,9 @@ impl fmt::Display for LibraryError {
             Self::AlreadyAdded { name } => write!(f, "this folder is already the library {name}"),
             Self::InsideLibrary { name } => write!(f, "this folder is inside the library {name}"),
             Self::ContainsLibrary { name } => write!(f, "this folder holds the library {name}"),
+            Self::NetworkRoot { root } => {
+                write!(f, "a backup does not add a network folder: {root}")
+            }
             Self::NotFound => f.write_str("no such library"),
             Self::EmptyName => f.write_str("a library needs a name"),
             Self::TrackNotFound => f.write_str("no such track"),
@@ -344,11 +358,13 @@ impl fmt::Display for LibraryError {
             Self::CoversBusy => f.write_str("covers are already being written"),
             Self::TrashBusy => f.write_str("files are already being sent to the recycle bin"),
             Self::NoTrashChange => f.write_str("no sending to the recycle bin to undo"),
+            Self::DuplicatesOutdated => f.write_str("a newer search of the duplicates started"),
             Self::SendBusy => f.write_str("music is already being sent to a folder"),
             Self::LoudnessBusy => f.write_str("the loudness of tracks is already being analysed"),
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),
             Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),
+            Self::InvalidLighten => f.write_str("nothing to make the covers lighter with"),
             Self::OnlineOff => f.write_str("the search of tags online is off"),
             Self::Online { error } => write!(f, "MusicBrainz: {error:?}"),
             Self::NothingToSearch => f.write_str("no album title to search"),
@@ -635,10 +651,12 @@ impl Scan {
                 self.report.updated += 1;
             }
             (Ok(track), None) => {
-                let moved = if !index.same_content(&track)?.is_empty() {
+                // Whether one exists only: the candidates are read after
+                // the walk (KAN-85).
+                let moved = if index.has_same_content(&track)? {
                     self.maybe_moved.push(track);
                     true
-                } else if !index.sounding_like(&track)?.is_empty() {
+                } else if index.has_sounding_like(&track)? {
                     self.maybe_retagged.push(track);
                     true
                 } else {
@@ -888,7 +906,7 @@ mod tests {
         fs::create_dir(&sub).unwrap();
         fs::copy(fixture("tone.flac"), sub.join("raw.flac")).unwrap();
         fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
-        fs::write(dir.path().join("old.wma"), b"wma").unwrap();
+        fs::copy(fixture("tone.wma"), dir.path().join("old.wma")).unwrap();
         fs::write(dir.path().join("cover.jpg"), b"jpeg").unwrap();
         dir
     }
@@ -2007,6 +2025,59 @@ mod tests {
         let mut full = Index::open_in_memory().unwrap();
         scan(&mut full, dir.path());
         assert_eq!(snapshot(&index), snapshot(&full));
+    }
+
+    /// Files read again for a newer Kanade (KAN-26) go in the batches as
+    /// the others do (KAN-85): a scan that stops dead halfway has saved
+    /// those it read, and the next batch does not write them again.
+    #[test]
+    fn the_files_read_again_are_saved_batch_by_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let count = BATCH_SIZE * 2 + 3;
+        for i in 0..count {
+            fs::copy(
+                fixture("tone.flac"),
+                dir.path().join(format!("{i:04}.flac")),
+            )
+            .unwrap();
+        }
+        let mut index = Index::open_in_memory().unwrap();
+        assert_eq!(scan(&mut index, dir.path()).added, count);
+        index
+            .conn
+            .execute("UPDATE tracks SET read_version = 0", [])
+            .unwrap();
+        let never = AtomicBool::new(false);
+        let mut stop_dead = |p: &ScanProgress| {
+            assert!(p.seen <= BATCH_SIZE + 1, "Kanade stopped dead");
+        };
+        let mut control = ScanControl {
+            read_online_only: false,
+            cancel: &never,
+            progress: &mut stop_dead,
+            excluded: &Excluded::default(),
+        };
+        let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            scan_folder_with(&mut index, dir.path(), NOW, &mut control)
+        }));
+        assert!(crashed.is_err());
+        let read_again = |index: &Index| -> usize {
+            index
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM tracks WHERE read_version = ?1",
+                    [READ_VERSION],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap()
+                .try_into()
+                .unwrap()
+        };
+        assert_eq!(read_again(&index), BATCH_SIZE);
+
+        let report = scan(&mut index, dir.path());
+        assert_eq!(report.reread, count - BATCH_SIZE);
+        assert_eq!(read_again(&index), count);
     }
 
     /// A scan stopped before it walked every folder takes no file for gone.

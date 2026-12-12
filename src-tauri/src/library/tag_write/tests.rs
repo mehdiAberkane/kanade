@@ -531,6 +531,19 @@ fn refuses_what_it_cannot_write_and_leaves_it_as_it_was() {
     assert!(!dir.path().join(TEMP_NAME).exists());
 }
 
+/// The file as the index keeps it is read from the copy checked, before
+/// it takes the file's place (KAN-83): once renamed, nothing can fail. It
+/// is the file as read again afterwards.
+#[test]
+fn the_track_given_back_is_the_file_written() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, _) in FIXTURES {
+        let path = copy_in(dir.path(), name);
+        let done = written(&path, &edit(&[(Title, "Blue in Green"), (Year, "1959")]));
+        assert_eq!(done.track, read(&path).unwrap(), "{name}");
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn says_when_another_program_holds_the_file() {
@@ -972,4 +985,31 @@ fn the_check_finds_a_rating_changed() {
             message: "the copy written differs: the rating".to_owned()
         })
     );
+}
+
+#[test]
+fn a_file_whose_tags_read_only_leniently_is_not_written() {
+    // KAN-97: Kanade reads it leniently, its date left out (the year taken
+    // back); written again, what lofty left out would be lost.
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    use crate::library::track::tests::damaged_mp3;
+    let dir = tempfile::tempdir().unwrap();
+    let path = damaged_mp3(
+        dir.path(),
+        "date.mp3",
+        &tag(
+            3,
+            &[
+                (b"TIT2", latin1("So What")),
+                (b"TYER", latin1("12/22/2011")),
+            ],
+        ),
+    );
+    assert_eq!(read_track(&path, stamp_of(&path)).unwrap().year, Some(2011));
+    let bytes = fs::read(&path).unwrap();
+    assert_eq!(
+        write(&path, stamp_of(&path), &edit(&[(Title, "Blue in Green")])),
+        Err(Refusal::Damaged)
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }

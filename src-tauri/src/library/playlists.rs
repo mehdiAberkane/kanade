@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
 use super::m3u::{self, ExportTrack, M3uRead};
+use super::naming;
 use super::ongaku::{self, OngakuLists};
 use super::paths;
 use super::rules::{self, AUTO_KINDS, AutoList, Rule, RuleProblem, RuleTrack};
@@ -243,24 +244,14 @@ pub fn reordered(list: &[TrackId], moved: &[TrackId], before: Option<TrackId>) -
     rest
 }
 
-/// A playlist's name, as a file's: without what Windows refuses there.
+/// A playlist's name, as a file's, before its `.m3u8`: cleaned as the
+/// tidying cleans a name (KAN-109), a name Windows keeps for a device
+/// (« Aux ») prefixed, room left for the extension.
 pub fn file_name(name: &str) -> String {
-    let safe: String = name
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let safe = safe.trim_end_matches(['.', ' ']);
-    if safe.is_empty() {
-        "Liste".to_owned()
-    } else {
-        safe.to_owned()
+    if name.trim_matches(['.', ' ']).is_empty() {
+        return "Liste".to_owned();
     }
+    naming::clean_name(name, naming::MAX_NAME_UNITS - ".m3u8".len())
 }
 
 /// A file read to import playlists from: a M3U playlist, or Ongaku's
@@ -366,6 +357,26 @@ impl Index {
         let size = self.settings()?.auto_list_size;
         lists.auto = automatic_lists(&tracks, size, now_ms);
         Ok(lists)
+    }
+
+    /// The playlists `ids`, in that order, as `playlists_at` shows them at
+    /// `now_ms`; an unknown id is left out. Only the rules of those asked
+    /// are computed, and no automatic playlist (KAN-90).
+    pub fn playlists_of(&self, ids: &[PlaylistId], now_ms: i64) -> rusqlite::Result<Vec<Playlist>> {
+        let all = self.playlists()?.playlists;
+        let mut asked: Vec<Playlist> = ids
+            .iter()
+            .filter_map(|id| all.iter().find(|p| p.id == *id).cloned())
+            .collect();
+        if asked.iter().any(|p| p.rule.is_some()) {
+            let tracks = rules::rule_tracks(&self.conn)?;
+            for list in &mut asked {
+                if let Some(rule) = &list.rule {
+                    list.tracks = rules::select(rule, &tracks, now_ms);
+                }
+            }
+        }
+        Ok(asked)
     }
 
     /// Makes `edit`, all or nothing, at `now_ms`.

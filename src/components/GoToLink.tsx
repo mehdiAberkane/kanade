@@ -1,0 +1,35 @@
+// A track's title, artist or album that opens its album's or its artist's
+// page (KAN-93): in the player's bar and the « En cours » column. A track
+// played in passing (KAN-74) is in no library: its text stays text.
+import type { Playable } from "../lib/audio";
+import { listed, useGoTo } from "../lib/reveal";
+
+const SAID = { album: "Aller à l'album", artist: "Aller à l'artiste" };
+
+export function GoToLink({
+  track,
+  kind,
+  text,
+  className,
+}: {
+  track: Playable;
+  kind: "album" | "artist";
+  text: string;
+  className?: string;
+}) {
+  const { open } = useGoTo();
+  if (!listed(track.id)) return <span className={className}>{text}</span>;
+  return (
+    <button
+      type="button"
+      className={className ? `go-link ${className}` : "go-link"}
+      aria-label={`${SAID[kind]} « ${text} »`}
+      title={SAID[kind]}
+      onClick={() => {
+        open(kind, track.id);
+      }}
+    >
+      {text}
+    </button>
+  );
+}

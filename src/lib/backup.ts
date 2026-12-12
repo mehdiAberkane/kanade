@@ -36,6 +36,8 @@ type SettingId =
   | "albumView"
   | "player"
   | "leveling"
+  | "crossfade"
+  | "equalizer"
   | "tidyTemplate"
   | "sendTemplate";
 
@@ -121,6 +123,8 @@ const SETTING_NAMES: Record<SettingId, string> = {
   albumView: "l'affichage des albums",
   player: "le lecteur",
   leveling: "le volume égalisé",
+  crossfade: "le fondu enchaîné",
+  equalizer: "l'égaliseur",
   tidyTemplate: "le modèle de rangement",
   sendTemplate: "le modèle d'envoi vers un dossier",
 };
@@ -176,6 +180,10 @@ export function sectionLines(preview: BackupPreview, section: Section): string[]
           const why = errorText(r.error);
           return why.includes(r.root) ? `Laissée. ${why}` : `Laissée : ${r.root}. ${why}`;
         }),
+        // KAN-82: the preview looks at no disk.
+        ...(added.length > 0
+          ? ["Les dossiers sont cherchés sur ce PC à l'import : un dossier absent sera laissé."]
+          : []),
       ];
     }
     case "settings": {
@@ -321,12 +329,20 @@ export function importedText(done: BackupPreview): string {
         ? "des compteurs d'écoute"
         : "",
   ].filter(Boolean);
-  if (parts.length === 0) return "Rien à importer : tout était déjà là.";
+  // KAN-82: a folder the preview did not look for may be missing here.
+  const { refused } = done.libraries;
+  const left =
+    refused.length > 0
+      ? ` ${count(refused.length, "bibliothèque laissée", "bibliothèques laissées")} : ${joinWords(refused.map((r) => r.root))}.`
+      : "";
+  if (parts.length === 0) {
+    return left ? `Rien d'importé.${left}` : "Rien à importer : tout était déjà là.";
+  }
   const scan =
     done.tracks.atScan > 0
       ? " Les morceaux pas encore dans l'index arrivent avec le scan de leur bibliothèque."
       : "";
-  return `Sauvegarde importée : ${joinWords(parts)}.${scan}`;
+  return `Sauvegarde importée : ${joinWords(parts)}.${left}${scan}`;
 }
 
 /** Whether at least one part is ticked. */

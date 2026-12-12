@@ -3,31 +3,45 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ACCENTS,
   accentColors,
+  alwaysDark,
   applyAppearance,
   cacheAppearance,
   cachedAppearance,
+  choosePalette,
   DEFAULT_APPEARANCE,
   fontFamily,
   FONTS,
+  GLASS_SATURATE,
+  glassOf,
   NEON_COLORS,
   neonSeconds,
+  offeredAccent,
+  PALETTES,
+  paletteOf,
   presetOf,
   PRESETS,
   resolveTheme,
+  shownPalette,
+  surfacesOf,
+  themeOf,
+  wavesOf,
   ROW_HEIGHTS,
   rowHeight,
   selectedRow,
   stepZoom,
   TEXT_SIZES,
   textRatio,
+  TRANSPARENCIES,
   veilColor,
   ZOOM_LEVELS,
   type Appearance,
   type FontChoice,
   type NeonSpeed,
+  type PaletteId,
   type Theme,
+  type Transparency,
 } from "./appearance";
-import { contrast, mix } from "./color";
+import { contrast, luminance, mix, toHex, type Rgb } from "./color";
 
 /** The text colours of App.css, per theme and contrast. */
 const TEXT = {
@@ -41,6 +55,11 @@ const TEXT = {
   },
 };
 const THEMES: Theme[] = ["light", "dark"];
+/** The text of the panels, the base palette's: text, grey text, errors, successes. */
+const panelText = (theme: Theme, palette: PaletteId = "base") => {
+  const c = surfacesOf({ palette, highContrast: false }, theme);
+  return [c.text, c.muted, c.error, c.ok];
+};
 /** Colours a user might pick, the hard ones included. */
 const FREE = [
   "#ffff00",
@@ -145,6 +164,354 @@ describe("over a background", () => {
   });
 });
 
+describe("the glass of the panels (KAN-116)", () => {
+  const DIMS = Array.from({ length: 19 }, (_, i) => i * 5);
+  const ACCENT_CHOICES = [...ACCENTS.map((a) => a.light), ...FREE];
+  /** What may be behind: an image (or the cover), with the neon or not, the neon alone, Mica. */
+  const BEHIND = [
+    { image: true, mica: false, neon: false },
+    { image: true, mica: false, neon: true },
+    { image: false, mica: false, neon: true },
+    { image: false, mica: true, neon: false },
+  ];
+  const glassFor = (
+    theme: Theme,
+    transparency: Transparency,
+    dim: number,
+    behind: (typeof BEHIND)[number] = BEHIND[0],
+  ) =>
+    glassOf(
+      {
+        ...DEFAULT_APPEARANCE,
+        transparency,
+        backgroundDim: dim,
+        neon: { ...DEFAULT_APPEARANCE.neon, enabled: behind.neon },
+      },
+      theme,
+      behind,
+    );
+  /**
+   * The panel over the worst under it: a white image under the dark veil, a
+   * black one under the light veil; the neon or Mica as bright, or as dark,
+   * as can be.
+   */
+  const worstPanel = (
+    theme: Theme,
+    glass: { tint: string; opacity: number },
+    dim: number,
+    behind: (typeof BEHIND)[number],
+  ) => {
+    const anything = behind.neon || behind.mica;
+    const [veil, image] = theme === "dark" ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"];
+    const under = anything ? image : mix(veil, image, dim / 100);
+    return mix(glass.tint, under, glass.opacity);
+  };
+
+  it("keeps all the text of the panels and the main colour readable on Verre, whatever is behind", () => {
+    for (const theme of THEMES) {
+      for (const dim of DIMS) {
+        for (const behind of BEHIND) {
+          const glass = glassFor(theme, "glass", dim, behind);
+          if (!glass) throw new Error("Verre has a glass");
+          const panel = worstPanel(theme, glass, dim, behind);
+          const at = `${theme} ${String(dim)} % ${JSON.stringify(behind)}`;
+          expect(panel, at).toBe(glass.worst);
+          for (const colour of panelText(theme)) {
+            expect(contrast(colour, panel), `${at} ${colour}`).toBeGreaterThanOrEqual(4.5);
+          }
+          for (const accent of ACCENT_CHOICES) {
+            const shown = accentColors({ accent, highContrast: false }, theme, glass);
+            expect(contrast(shown.accent, panel), `${at} ${accent}`).toBeGreaterThanOrEqual(4.5);
+            // Still on the solid panel, and under the text of its buttons.
+            const solid = TEXT[theme].normal.panel;
+            expect(contrast(shown.accent, solid), `${at} ${accent}`).toBeGreaterThanOrEqual(4.5);
+            expect(contrast(shown.accent, shown.accentText), accent).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps the titles readable on Forte, and lets more through than Verre", () => {
+    for (const theme of THEMES) {
+      for (const dim of DIMS) {
+        for (const behind of BEHIND) {
+          const strong = glassFor(theme, "high", dim, behind);
+          const glass = glassFor(theme, "glass", dim, behind);
+          if (!strong || !glass) throw new Error("Forte and Verre have a glass");
+          const panel = worstPanel(theme, strong, dim, behind);
+          const at = `${theme} ${String(dim)} %`;
+          expect(contrast(panelText(theme)[0], panel), at).toBeGreaterThanOrEqual(4.5);
+          expect(strong.opacity, at).toBeLessThanOrEqual(glass.opacity);
+          // The main colour stays as it is: the halo carries it (App.css).
+          const shown = accentColors(DEFAULT_APPEARANCE, theme, strong);
+          expect(shown).toEqual(accentColors(DEFAULT_APPEARANCE, theme));
+        }
+      }
+    }
+  });
+
+  it("shows much more of the image than Légère under the default veil", () => {
+    const dim = DEFAULT_APPEARANCE.backgroundDim;
+    expect(glassFor("dark", "glass", dim)?.opacity).toBe(0.61);
+    expect(glassFor("dark", "high", dim)?.opacity).toBe(0.29);
+    expect(glassFor("light", "glass", dim)?.opacity).toBe(0.76);
+    expect(glassFor("light", "high", dim)?.opacity).toBe(0.21);
+    expect(glassFor("dark", "glass", dim)?.tint).toBe("#000000");
+    expect(glassFor("light", "glass", dim)?.tint).toBe("#ffffff");
+    // Under a strong veil, the panels still show.
+    expect(glassFor("dark", "glass", 90)?.opacity).toBe(0.3);
+    expect(glassFor("dark", "high", 90)?.opacity).toBe(0.15);
+  });
+
+  it("leaves the panel at 84 % on Légère and in high contrast", () => {
+    for (const theme of THEMES) {
+      expect(glassFor(theme, "low", 40)).toBeNull();
+      const high = { ...DEFAULT_APPEARANCE, highContrast: true };
+      expect(glassOf(high, theme, { image: true, mica: false })).toBeNull();
+    }
+    expect(TRANSPARENCIES.map((t) => t.id)).toEqual(["low", "glass", "high"]);
+    expect(DEFAULT_APPEARANCE.transparency).toBe("glass");
+  });
+
+  it("never lets a saturated image get brighter than a white one, or darker than a black one", () => {
+    // CSS saturate() in sRGB, as the Filter Effects spec writes it.
+    const s = GLASS_SATURATE;
+    const matrix = [
+      [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+      [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+      [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+    ];
+    const saturated = (c: Rgb): string =>
+      toHex(
+        matrix.map((row) =>
+          Math.min(255, Math.max(0, row[0] * c[0] + row[1] * c[1] + row[2] * c[2])),
+        ) as unknown as Rgb,
+      );
+    const steps = Array.from({ length: 18 }, (_, i) => i * 15);
+    for (const dim of [0, 20, 40, 60, 90]) {
+      // The veil laid on the image, in whole levels, as the page draws it.
+      const darkVeil = (c: number) => Math.round(c * (1 - dim / 100));
+      const lightVeil = (c: number) => Math.round(255 * (dim / 100) + c * (1 - dim / 100));
+      const brightest = luminance(toHex([darkVeil(255), darkVeil(255), darkVeil(255)]));
+      const darkest = luminance(toHex([lightVeil(0), lightVeil(0), lightVeil(0)]));
+      for (const r of steps) {
+        for (const g of steps) {
+          for (const b of steps) {
+            const onDark = saturated([darkVeil(r), darkVeil(g), darkVeil(b)]);
+            const onLight = saturated([lightVeil(r), lightVeil(g), lightVeil(b)]);
+            expect(luminance(onDark), onDark).toBeLessThanOrEqual(brightest);
+            expect(luminance(onLight), onLight).toBeGreaterThanOrEqual(darkest);
+          }
+        }
+      }
+    }
+  });
+
+  it("sets the glass on <html>, and takes it off for the panel at 84 %", () => {
+    const root = document.createElement("html");
+    const glass = glassFor("dark", "high", 40);
+    applyAppearance(root, DEFAULT_APPEARANCE, "dark", glass);
+    expect(root.dataset.glass).toBe("high");
+    expect(root.style.getPropertyValue("--glass")).toBe("29%");
+    expect(root.style.getPropertyValue("--glass-tint")).toBe("#000000");
+    applyAppearance(root, DEFAULT_APPEARANCE, "dark");
+    expect(root.dataset.glass).toBeUndefined();
+    expect(root.style.getPropertyValue("--glass")).toBe("");
+    expect(root.style.getPropertyValue("--glass-tint")).toBe("");
+  });
+});
+
+describe("the palettes (KAN-117)", () => {
+  /** Each palette in each of its modes. */
+  const SHOWN = PALETTES.flatMap((palette) => palette.modes.map((mode) => ({ palette, mode })));
+  /** The médiathèque's panels and page in the base palette (App.css, KAN-66). */
+  const LIBRARY = {
+    dark: { panel: "#181818", bg: "#0b0b0d" },
+    light: { panel: "#ffffff", bg: "#e9e8ee" },
+  };
+  /** Every colour the main colour may be: offered, the palettes' own, picked. */
+  const CHOICES = [...ACCENTS.map((a) => a.light), ...PALETTES.map((p) => p.accent.light), ...FREE];
+
+  it("are Todoom's, but Verre and Contraste élevé, which Kanade has as settings", () => {
+    expect(PALETTES.map((p) => p.id)).toEqual([
+      "base",
+      "foret",
+      "neon",
+      "manga",
+      "papier",
+      "terminal",
+      "sakura",
+      "ocean",
+    ]);
+    expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
+    for (const p of PALETTES) {
+      expect(p.modes.length, p.id).toBeGreaterThan(0);
+      for (const mode of p.modes) expect(p.surfaces[mode], `${p.id} ${mode}`).toBeDefined();
+    }
+    expect(paletteOf("neon").modes).toEqual(["dark"]);
+    expect(paletteOf("terminal").modes).toEqual(["dark"]);
+    expect(paletteOf("papier").modes).toEqual(["light"]);
+  });
+
+  it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
+    const own = PALETTES.slice(1).map((p) => p.accent.light);
+    expect(new Set(own).size).toBe(own.length);
+    for (const colour of own)
+      expect(
+        ACCENTS.some((a) => a.light === colour),
+        colour,
+      ).toBe(false);
+    // The base palette offers Kanade's violet, as before.
+    expect(PALETTES[0].accent).toEqual({ light: ACCENTS[0].light, dark: ACCENTS[0].dark });
+  });
+
+  it("keep the text, grey text, errors and successes readable on their panels and page", () => {
+    for (const { palette, mode } of SHOWN) {
+      const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
+      const at = `${palette.id} ${mode}`;
+      for (const colour of [c.text, c.muted, c.error, c.ok]) {
+        expect(contrast(colour, c.panel), `${at} ${colour}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(colour, c.bg), `${at} ${colour}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(c.text, c.warningBg), at).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c.text, c.errorBg), at).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c.dangerText, c.error), at).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keep buttons, links, selected rows, the band and the player readable, whatever the colour", () => {
+    for (const { palette, mode } of SHOWN) {
+      const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
+      for (const accent of CHOICES) {
+        const at = `${palette.id} ${mode} ${accent}`;
+        const shown = accentColors({ accent, highContrast: false, palette: palette.id }, mode);
+        expect(shown.accentText, at).toBe(c.onAccent);
+        expect(contrast(shown.accent, shown.accentText), at).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(shown.accent, c.panel), at).toBeGreaterThanOrEqual(4.5);
+        const row = selectedRow(shown.accent, mode, false, palette.id);
+        expect(contrast(c.text, row), at).toBeGreaterThanOrEqual(4.5);
+        // The médiathèque: the base palette's own darker panels there (App.css).
+        const page = palette.id === "base" ? LIBRARY[mode] : c;
+        // The band of the main colour at the top of its page (14 %).
+        const band = mix(shown.accent, page.panel, 0.14);
+        expect(contrast(c.muted, band), at).toBeGreaterThanOrEqual(4.5);
+        // The player's bar: the panel at 70 % over the page, where the main
+        // colour glows at 16 %.
+        const bar = mix(page.panel, mix(shown.accent, page.bg, 0.16), 0.7);
+        expect(contrast(c.muted, bar), at).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("show their own colour as it is, in each of their modes", () => {
+    for (const { palette, mode } of SHOWN) {
+      const shown = accentColors(
+        { accent: palette.accent.light, highContrast: false, palette: palette.id },
+        mode,
+      );
+      expect(shown.accent, `${palette.id} ${mode}`).toBe(palette.accent[mode]);
+    }
+  });
+
+  it("keep the text of their panels readable over a background, on Légère and Verre", () => {
+    const dim = DEFAULT_APPEARANCE.backgroundDim;
+    for (const { palette, mode } of SHOWN) {
+      const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
+      const [veil, image] = mode === "dark" ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"];
+      const under = mix(veil, image, dim / 100);
+      // Légère: the panel at 84 % (App.css).
+      const light = mix(c.panel, under, 0.84);
+      expect(contrast(c.muted, light), `${palette.id} ${mode}`).toBeGreaterThanOrEqual(4.5);
+      // Verre: the tint the text needs, worked out from the palette's own.
+      for (const behind of [
+        { image: true, mica: false },
+        { image: false, mica: true },
+      ]) {
+        const glass = glassOf(
+          { ...DEFAULT_APPEARANCE, palette: palette.id, backgroundDim: dim },
+          mode,
+          behind,
+        );
+        if (!glass) throw new Error("Verre has a glass");
+        for (const colour of panelText(mode, palette.id)) {
+          const at = `${palette.id} ${mode} ${colour} ${JSON.stringify(behind)}`;
+          expect(contrast(colour, glass.worst), at).toBeGreaterThanOrEqual(4.5);
+        }
+        const shown = accentColors(
+          { accent: palette.accent.light, highContrast: false },
+          mode,
+          glass,
+        );
+        expect(contrast(shown.accent, glass.worst), palette.id).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("show their one mode whatever the theme, and the theme's when they have both", () => {
+    const look = (palette: PaletteId, theme: Appearance["theme"], highContrast = false) => ({
+      ...DEFAULT_APPEARANCE,
+      palette,
+      theme,
+      highContrast,
+    });
+    expect(themeOf(look("neon", "light"), false)).toBe("dark");
+    expect(themeOf(look("terminal", "system"), false)).toBe("dark");
+    expect(themeOf(look("papier", "dark"), true)).toBe("light");
+    expect(themeOf(look("sakura", "light"), true)).toBe("light");
+    expect(themeOf(look("sakura", "system"), true)).toBe("dark");
+    expect(themeOf(look("base", "system"), false)).toBe("light");
+    // High contrast comes first: the palette gives way, the theme is the one chosen.
+    expect(themeOf(look("papier", "dark", true), false)).toBe("dark");
+    expect(shownPalette(look("papier", "dark", true)).id).toBe("base");
+    expect(surfacesOf(look("papier", "dark", true), "dark").panel).toBe("#000000");
+  });
+
+  it("offer their colour, and Terminal its font, when chosen", () => {
+    expect(choosePalette(DEFAULT_APPEARANCE, "foret")).toEqual({
+      palette: "foret",
+      accent: "#276b33",
+      font: "segoe",
+    });
+    const terminal = { ...DEFAULT_APPEARANCE, ...choosePalette(DEFAULT_APPEARANCE, "terminal") };
+    expect(terminal).toMatchObject({ palette: "terminal", accent: "#8a5a00", font: "mono" });
+    // Its font gives way when another palette comes, one chosen by hand stays.
+    expect(choosePalette(terminal, "ocean").font).toBe("segoe");
+    expect(choosePalette({ ...terminal, font: "nunito" }, "ocean").font).toBe("nunito");
+    expect(choosePalette({ ...DEFAULT_APPEARANCE, font: "mono" }, "ocean").font).toBe("mono");
+    expect(choosePalette({ ...DEFAULT_APPEARANCE, palette: "ocean" }, "base").accent).toBe(
+      "#7c3aed",
+    );
+  });
+
+  it("set data-palette on <html>, except the base one and in high contrast", () => {
+    const root = document.createElement("html");
+    applyAppearance(root, { ...DEFAULT_APPEARANCE, palette: "manga" }, "light");
+    expect(root.dataset.palette).toBe("manga");
+    expect(root.style.getPropertyValue("--accent-text")).toBe("#ffffff");
+    applyAppearance(root, { ...DEFAULT_APPEARANCE, palette: "manga", highContrast: true }, "light");
+    expect(root.dataset.palette).toBeUndefined();
+    applyAppearance(root, { ...DEFAULT_APPEARANCE, palette: "terminal" }, "dark");
+    expect(root.dataset.palette).toBe("terminal");
+    expect(root.style.getPropertyValue("--accent-text")).toBe("#031003");
+    applyAppearance(root, DEFAULT_APPEARANCE, "dark");
+    expect(root.dataset.palette).toBeUndefined();
+  });
+
+  it("give the mini player, always dark, a palette that has a dark mode", () => {
+    expect(alwaysDark({ ...DEFAULT_APPEARANCE, palette: "papier" }).palette).toBe("base");
+    expect(alwaysDark({ ...DEFAULT_APPEARANCE, palette: "sakura" }).palette).toBe("sakura");
+  });
+
+  it("colour the waves of the sound, the base palette's in high contrast", () => {
+    expect(wavesOf({ palette: "terminal", highContrast: false })).toEqual(
+      paletteOf("terminal").waves,
+    );
+    expect(wavesOf({ palette: "terminal", highContrast: true })).toEqual(PALETTES[0].waves);
+    expect(paletteOf("aurora").id).toBe("base");
+  });
+});
+
 describe("choices", () => {
   it("follows Windows unless a theme is chosen", () => {
     expect(resolveTheme("system", true)).toBe("dark");
@@ -164,11 +531,22 @@ describe("choices", () => {
   it("names the preset an appearance matches", () => {
     expect(presetOf(DEFAULT_APPEARANCE)).toBe("kanade");
     for (const p of PRESETS) {
-      expect(
-        ACCENTS.some((a) => a.light === p.set.accent),
-        p.id,
-      ).toBe(true);
+      expect(offeredAccent(p.set.accent), p.id).toBeDefined();
       expect(presetOf({ ...DEFAULT_APPEARANCE, ...p.set })).toBe(p.id);
+      // Each one chooses a palette too (KAN-117), its own colour with it.
+      const other: PaletteId = p.set.palette === "base" ? "foret" : "base";
+      expect(presetOf({ ...DEFAULT_APPEARANCE, ...p.set, palette: other })).toBeNull();
+    }
+    for (const [preset, palette] of [
+      ["neon", "neon"],
+      ["papier", "papier"],
+      ["foret", "foret"],
+      ["kanade", "base"],
+      ["lisible", "base"],
+    ] as const) {
+      const set = PRESETS.find((p) => p.id === preset)?.set;
+      expect(set?.palette, preset).toBe(palette);
+      if (palette !== "base") expect(set?.accent, preset).toBe(paletteOf(palette).accent.light);
     }
     // A neon left off matches whatever its colour and speed.
     const off = {
@@ -269,6 +647,53 @@ describe("on the page", () => {
     expect(cachedAppearance().theme).toBe("dark");
     localStorage.setItem("kanade.appearance", "{not json");
     expect(cachedAppearance()).toEqual(DEFAULT_APPEARANCE);
+    // Changed by hand, or left by another version (KAN-84).
+    for (const odd of ["null", "[]", '"dark"', "4"]) {
+      localStorage.setItem("kanade.appearance", odd);
+      expect(cachedAppearance()).toEqual(DEFAULT_APPEARANCE);
+    }
+    localStorage.setItem(
+      "kanade.appearance",
+      JSON.stringify({
+        theme: "pink",
+        accent: "red",
+        font: 3,
+        compact: "yes",
+        backgroundDim: 500,
+        neon: null,
+        zoom: Number.NaN,
+        layout: "grid",
+        textSize: 0,
+        waves: false,
+      }),
+    );
+    expect(cachedAppearance()).toEqual({ ...DEFAULT_APPEARANCE, backgroundDim: 90, waves: false });
+    // A palette this version does not know gives way to the base one (KAN-117).
+    localStorage.setItem("kanade.appearance", JSON.stringify({ palette: "aurora" }));
+    expect(cachedAppearance().palette).toBe("base");
+    cacheAppearance({ ...DEFAULT_APPEARANCE, palette: "sakura", font: "mono" });
+    expect(cachedAppearance()).toMatchObject({ palette: "sakura", font: "mono" });
+    localStorage.setItem(
+      "kanade.appearance",
+      JSON.stringify({
+        ...DEFAULT_APPEARANCE,
+        accent: "#2563EB",
+        neon: { enabled: true, color: "#22D3EE", speed: "warp" },
+        zoom: 1000,
+        textSize: 130,
+        backgroundDim: -3,
+      }),
+    );
+    expect(cachedAppearance()).toEqual({
+      ...DEFAULT_APPEARANCE,
+      accent: "#2563eb",
+      neon: { enabled: true, color: "#22d3ee", speed: "medium" },
+      zoom: 300,
+      textSize: 130,
+      backgroundDim: 0,
+    });
+    // What the window shows keeps a row height.
+    expect(rowHeight("track", cachedAppearance())).toBeGreaterThan(0);
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("full");
     });

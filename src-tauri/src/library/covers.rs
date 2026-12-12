@@ -16,7 +16,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{ImageReader, Limits};
+use image::imageops::FilterType;
+use image::{DynamicImage, ImageFormat, ImageReader, Limits};
 use serde::Deserialize;
 
 use super::paths;
@@ -54,6 +55,10 @@ pub const MAX_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_DIMENSION: u32 = 8_000;
 /// The memory the decoder may take for one image.
 const MAX_DECODE_BYTES: u64 = 300 * 1024 * 1024;
+/// The formats Kanade reads an image in: those Cargo.toml builds image
+/// with. A crate may build it with more (GIF, for the buttons of the
+/// window's thumbnail, KAN-70): they stay refused.
+const FORMATS: [ImageFormat; 3] = [ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::WebP];
 const JPEG_QUALITY: u8 = 85;
 /// Covers made from a folder image are kept this long after they were made;
 /// past it, the next purge removes them and they are made again if needed.
@@ -242,14 +247,44 @@ pub fn prepare(bytes: &[u8]) -> Result<Vec<u8>, LibraryError> {
 pub const MAX_COVER_SIDE: u32 = 3_000;
 const COVER_QUALITY: u8 = 90;
 
+/// A cover of the files made lighter (KAN-58): a JPEG of quality 90, its
+/// longest side at most `max_side`. Scaled with a finer filter than the
+/// thumbnails, since it stays in the files. Deterministic: the same image
+/// gives the same bytes, so the estimate shown first is what is written.
+pub fn reduce(bytes: &[u8], max_side: u32) -> Option<Vec<u8>> {
+    reencode(bytes, max_side, COVER_QUALITY, |image, side| {
+        image.resize(side, side, FilterType::CatmullRom)
+    })
+}
+
 fn encode(bytes: &[u8], max_side: u32, quality: u8) -> Option<Vec<u8>> {
+    reencode(bytes, max_side, quality, |image, side| {
+        image.thumbnail(side, side)
+    })
+}
+
+/// A reader of `bytes`, in a format Kanade reads; none in another.
+pub fn reader(bytes: &[u8]) -> Option<ImageReader<Cursor<&[u8]>>> {
+    let reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    reader.format().filter(|format| FORMATS.contains(format))?;
+    Some(reader)
+}
+
+/// The image decoded within the limits, scaled by `scale` when a side is
+/// longer than `max_side`, then a JPEG of `quality`.
+fn reencode(
+    bytes: &[u8],
+    max_side: u32,
+    quality: u8,
+    scale: impl FnOnce(&DynamicImage, u32) -> DynamicImage,
+) -> Option<Vec<u8>> {
     if u64::try_from(bytes.len()).ok()? > MAX_IMAGE_BYTES {
         return None;
     }
     catch_unwind(AssertUnwindSafe(|| {
-        let mut reader = ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .ok()?;
+        let mut reader = reader(bytes)?;
         let mut limits = Limits::default();
         limits.max_image_width = Some(MAX_DIMENSION);
         limits.max_image_height = Some(MAX_DIMENSION);
@@ -257,7 +292,7 @@ fn encode(bytes: &[u8], max_side: u32, quality: u8) -> Option<Vec<u8>> {
         reader.limits(limits);
         let image = reader.decode().ok()?;
         let image = if image.width() > max_side || image.height() > max_side {
-            image.thumbnail(max_side, max_side)
+            scale(&image, max_side)
         } else {
             image
         };

@@ -1,0 +1,432 @@
+/* The palettes besides the base one (KAN-117), as Todoom's (TOD-132 to
+   TOD-141): one block of variables per mode, then the rules and drawings
+   the variables cannot carry. A palette applies to <html> through
+   data-palette (src/lib/appearance.ts, applyAppearance): never in high
+   contrast, which comes first. Its light mode adds data-theme="light"; a
+   palette with one mode only has one block. This file comes after App.css,
+   so a block here wins over the base one at the same specificity.
+
+   The colours of each block are those of PALETTES (src/lib/appearance.ts),
+   where their contrast is checked: a Rust test keeps the two the same
+   (library/appearance.rs). Nothing here is fetched (the drawings are
+   inline SVG) and nothing moves.
+
+   What the palettes may set, past the colours:
+   --frame-radius   the corners of the médiathèque's panels;
+   --page-pattern   a drawing on the page, between the panels;
+   --panel-pattern  a texture on the panels themselves (leaves, grain);
+   --decor          a drawing in a corner of the page's panel (the
+                    médiathèque's middle column, the classic page);
+   --font-heading   the titles' font. */
+
+/* What carries the drawings. Never over a background image, the neon light
+   or Mica (data-backdrop): the panels let that through instead. */
+:root[data-palette]:not([data-backdrop]) body {
+  background: var(--decor, none), var(--page-pattern, none), var(--bg);
+  background-attachment: fixed;
+}
+
+:root[data-palette][data-layout="library"]:not([data-backdrop]) body {
+  background:
+    var(--page-pattern, none),
+    radial-gradient(
+      ellipse 70% 55% at 10% 0%,
+      color-mix(in srgb, var(--accent) 30%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 45% at 100% 100%,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+:root[data-palette]:not([data-backdrop]) .app-library > :is(.library-side, .now-column) {
+  background: var(--panel-pattern, none), var(--panel);
+}
+
+:root[data-palette]:not([data-backdrop]) .app-library > .center-column {
+  background:
+    var(--decor, none), var(--panel-pattern, none),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--accent) 14%, var(--panel)),
+      var(--panel) 18rem
+    ),
+    var(--panel);
+}
+
+:root[data-palette] :is(h1, h2) {
+  font-family: var(--font-heading, inherit);
+}
+
+/* Forêt (TOD-135): a calm undergrowth. Fir green, bark panels, amber light;
+   leaves, barely there. */
+:root[data-palette="foret"] {
+  --bg: #0c1812;
+  --panel: #13251c;
+  --border: #2e4436;
+  --text: #ece8da;
+  --muted: #a9b49f;
+  --error: #ffb4a6;
+  --ok: #8fd49f;
+  --warning-bg: #3f3f2b;
+  --error-bg: #393c32;
+  --danger-text: #1f1405;
+  --frame-radius: 16px;
+  --page-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E %3Cg fill='%2386b38a' fill-opacity='.06'%3E%3Cpath d='M30 40c14-18 38-18 46 0-16 10-34 12-46 0z'/%3E%3Cpath d='M104 110c10-20 34-24 44-8-14 12-32 16-44 8z'/%3E%3Cpath d='M18 128c6-14 24-18 32-6-10 8-24 10-32 6z'/%3E%3C/g%3E%3C/svg%3E");
+  --panel-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E %3Cg fill='%2386b38a' fill-opacity='.04'%3E%3Cpath d='M30 40c14-18 38-18 46 0-16 10-34 12-46 0z'/%3E%3Cpath d='M104 110c10-20 34-24 44-8-14 12-32 16-44 8z'/%3E%3Cpath d='M18 128c6-14 24-18 32-6-10 8-24 10-32 6z'/%3E%3C/g%3E%3C/svg%3E");
+
+  color-scheme: dark;
+}
+
+/* Forêt, light mode: spring foliage. Tender green, linen panels. */
+:root[data-palette="foret"][data-theme="light"] {
+  --bg: #eef3e6;
+  --panel: #fbfaf3;
+  --border: #c5d1b4;
+  --text: #1f2a1c;
+  --muted: #4f5f47;
+  --error: #b3261e;
+  --ok: #1b6e34;
+  --warning-bg: #e8d6c3;
+  --error-bg: #efd8d1;
+  --danger-text: #ffffff;
+  --page-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E %3Cg fill='%234d7a3a' fill-opacity='.06'%3E%3Cpath d='M30 40c14-18 38-18 46 0-16 10-34 12-46 0z'/%3E%3Cpath d='M104 110c10-20 34-24 44-8-14 12-32 16-44 8z'/%3E%3Cpath d='M18 128c6-14 24-18 32-6-10 8-24 10-32 6z'/%3E%3C/g%3E%3C/svg%3E");
+  --panel-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E %3Cg fill='%234d7a3a' fill-opacity='.04'%3E%3Cpath d='M30 40c14-18 38-18 46 0-16 10-34 12-46 0z'/%3E%3Cpath d='M104 110c10-20 34-24 44-8-14 12-32 16-44 8z'/%3E%3Cpath d='M18 128c6-14 24-18 32-6-10 8-24 10-32 6z'/%3E%3C/g%3E%3C/svg%3E");
+
+  color-scheme: light;
+}
+
+/* Néon (TOD-140): a synthwave night, dark only. Deep violet, hot pink and
+   cyan edges with a restrained glow, a striped setting sun and a grid in
+   perspective at the bottom of the page. */
+:root[data-palette="neon"] {
+  --bg: #0d0221;
+  --panel: #1b0745;
+  --border: #3b1a85;
+  --text: #fbf6ff;
+  --muted: #bba9e8;
+  --error: #ff9ab0;
+  --ok: #7dffb8;
+  --warning-bg: #49294d;
+  --error-bg: #3f1f56;
+  --danger-text: #1a0026;
+  --neon-cyan: #19e6ff;
+  --frame-radius: 10px;
+  --page-pattern:
+    radial-gradient(ellipse 80% 30% at 50% 100%, rgb(255 42 157 / 0.22), transparent 70%),
+    linear-gradient(to top, rgb(25 230 255 / 0.08), transparent 28%);
+  --decor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 240'%3E %3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd23f'/%3E%3Cstop offset='.45' stop-color='%23ff6a3d'/%3E%3Cstop offset='.78' stop-color='%23ff2a9d'/%3E%3Cstop offset='1' stop-color='%237b2cff'/%3E%3C/linearGradient%3E %3Cmask id='m'%3E%3Crect width='600' height='120' fill='white'/%3E%3Crect y='86' width='600' height='2' fill='black'/%3E%3Crect y='96' width='600' height='3' fill='black'/%3E%3Crect y='106' width='600' height='4' fill='black'/%3E%3Crect y='114' width='600' height='5' fill='black'/%3E%3C/mask%3E %3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='.35' stop-color='white'/%3E%3C/linearGradient%3E %3Cmask id='g'%3E%3Crect y='120' width='600' height='120' fill='url(%23f)'/%3E%3C/mask%3E%3C/defs%3E %3Ccircle cx='300' cy='120' r='92' fill='url(%23s)' mask='url(%23m)' opacity='.22'/%3E %3Cg mask='url(%23g)' opacity='.22'%3E%3Cg stroke='%2319e6ff' stroke-width='1'%3E%3Cline x1='0' y1='124' x2='600' y2='124'/%3E%3Cline x1='0' y1='129' x2='600' y2='129'/%3E%3Cline x1='0' y1='136' x2='600' y2='136'/%3E%3Cline x1='0' y1='146' x2='600' y2='146'/%3E%3Cline x1='0' y1='160' x2='600' y2='160'/%3E%3Cline x1='0' y1='180' x2='600' y2='180'/%3E%3Cline x1='0' y1='206' x2='600' y2='206'/%3E%3Cline x1='0' y1='240' x2='600' y2='240'/%3E%3C/g%3E%3Cg stroke='%23ff2a9d' stroke-width='1'%3E%3Cline x1='102' y1='120' x2='-1050' y2='240'/%3E%3Cline x1='124' y1='120' x2='-900' y2='240'/%3E%3Cline x1='146' y1='120' x2='-750' y2='240'/%3E%3Cline x1='168' y1='120' x2='-600' y2='240'/%3E%3Cline x1='190' y1='120' x2='-450' y2='240'/%3E%3Cline x1='212' y1='120' x2='-300' y2='240'/%3E%3Cline x1='234' y1='120' x2='-150' y2='240'/%3E%3Cline x1='256' y1='120' x2='0' y2='240'/%3E%3Cline x1='278' y1='120' x2='150' y2='240'/%3E%3Cline x1='300' y1='120' x2='300' y2='240'/%3E%3Cline x1='322' y1='120' x2='450' y2='240'/%3E%3Cline x1='344' y1='120' x2='600' y2='240'/%3E%3Cline x1='366' y1='120' x2='750' y2='240'/%3E%3Cline x1='388' y1='120' x2='900' y2='240'/%3E%3Cline x1='410' y1='120' x2='1050' y2='240'/%3E%3Cline x1='432' y1='120' x2='1200' y2='240'/%3E%3Cline x1='454' y1='120' x2='1350' y2='240'/%3E%3Cline x1='476' y1='120' x2='1500' y2='240'/%3E%3Cline x1='498' y1='120' x2='1650' y2='240'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")
+    center bottom / min(100%, 56rem) auto no-repeat;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="neon"] .app-library > :is(.library-side, .now-column) {
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+:root[data-palette="neon"] .app-library > .center-column {
+  border: 1px solid var(--neon-cyan);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--neon-cyan) 38%, transparent);
+}
+
+:root[data-palette="neon"]:not([data-layout="library"]) :is(.topbar, .side-panel) {
+  border-color: var(--accent);
+}
+
+/* Manga (TOD-134): a page in black ink on off-white paper, one vivid red;
+   the dark mode is the page inverted. Thick ink borders a little uneven,
+   a flat shadow offset as a printed panel, screentone, tabs as speech
+   bubbles. Only the style of the genre: no work is copied. */
+:root[data-palette="manga"] {
+  --manga-ink: #f1ede2;
+  --bg: #0b0b0b;
+  --panel: #171717;
+  --border: #4a473f;
+  --text: #f6f2e8;
+  --muted: #bdb8ab;
+  --error: #ff8a9a;
+  --ok: #7ee8a4;
+  --warning-bg: #453627;
+  --error-bg: #3c292c;
+  --danger-text: #111111;
+  --frame-radius: 3px;
+  --font-heading:
+    Impact, Haettenschweiler, "Arial Narrow Bold", "Franklin Gothic Condensed", "Arial Narrow",
+    sans-serif;
+  --decor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='200'%3E %3Cdefs%3E%3Cpattern id='d' width='6' height='6' patternUnits='userSpaceOnUse'%3E%3Ccircle cx='3' cy='3' r='1.1' fill='%23f1ede2'/%3E%3C/pattern%3E %3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='.6'%3E%3Cstop offset='.1' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='white'/%3E%3C/linearGradient%3E %3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.4' stop-color='white'/%3E%3Cstop offset='1' stop-color='black'/%3E%3C/linearGradient%3E %3Cmask id='m'%3E%3Crect width='480' height='200' fill='url(%23g)'/%3E%3C/mask%3E%3Cmask id='v'%3E%3Crect width='480' height='200' fill='url(%23h)'/%3E%3C/mask%3E%3C/defs%3E %3Cg mask='url(%23v)'%3E%3Crect width='480' height='200' fill='url(%23d)' mask='url(%23m)' opacity='.2'/%3E%3C/g%3E%3C/svg%3E")
+    right top / 30rem 12.5rem no-repeat;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="manga"][data-theme="light"] {
+  --manga-ink: #111111;
+  --bg: #f1ede2;
+  --panel: #fbf8ef;
+  --border: #b9b3a3;
+  --text: #111111;
+  --muted: #55514a;
+  --error: #b00019;
+  --ok: #146a32;
+  --warning-bg: #e2d4bf;
+  --error-bg: #efd0cd;
+  --danger-text: #ffffff;
+  --decor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='200'%3E %3Cdefs%3E%3Cpattern id='d' width='6' height='6' patternUnits='userSpaceOnUse'%3E%3Ccircle cx='3' cy='3' r='1.1' fill='%23111111'/%3E%3C/pattern%3E %3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='.6'%3E%3Cstop offset='.1' stop-color='white' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='white'/%3E%3C/linearGradient%3E %3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.4' stop-color='white'/%3E%3Cstop offset='1' stop-color='black'/%3E%3C/linearGradient%3E %3Cmask id='m'%3E%3Crect width='480' height='200' fill='url(%23g)'/%3E%3C/mask%3E%3Cmask id='v'%3E%3Crect width='480' height='200' fill='url(%23h)'/%3E%3C/mask%3E%3C/defs%3E %3Cg mask='url(%23v)'%3E%3Crect width='480' height='200' fill='url(%23d)' mask='url(%23m)' opacity='.2'/%3E%3C/g%3E%3C/svg%3E")
+    right top / 30rem 12.5rem no-repeat;
+
+  color-scheme: light;
+}
+
+:root[data-palette="manga"] .app-library > :is(.library-side, .center-column, .now-column),
+:root[data-palette="manga"]:not([data-layout="library"]) :is(.side-panel, .settings-section) {
+  border: 3px solid var(--manga-ink);
+  border-radius: 2px 6px 3px 7px;
+  box-shadow: 4px 4px 0 var(--manga-ink);
+}
+
+/* Room for the shadow at the edge of the window. */
+:root[data-palette="manga"] .app-library {
+  padding-right: calc(var(--frame-gap) + 4px);
+  padding-bottom: calc(var(--frame-gap) + 4px);
+}
+
+:root[data-palette="manga"] :is(h1, h2) {
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+:root[data-palette="manga"] h1 {
+  text-transform: uppercase;
+}
+
+:root[data-palette="manga"] .play-big {
+  border: 2px solid var(--manga-ink);
+  box-shadow: 3px 3px 0 var(--manga-ink);
+}
+
+:root[data-palette="manga"] :is(.view-tabs [role="tab"], .pill) {
+  border: 1.5px solid var(--manga-ink);
+  border-radius: 9px 9px 9px 1px;
+}
+
+/* Its border covers the line the classic layout draws under the tab chosen
+   (KAN-122): the bubble is filled instead, as in the médiathèque. */
+:root[data-palette="manga"] .view-tabs [role="tab"][aria-selected="true"] {
+  background: var(--text);
+  color: var(--panel);
+  text-shadow: none;
+}
+
+/* Papier (TOD-139): a paper desk, light only. Cream paper with a faint
+   grain, a red margin down the page, a notebook's ruled lines beside it,
+   a strip of tape on the cover playing; dark blue ink, titles in the
+   handwriting font Windows has. */
+:root[data-palette="papier"] {
+  --bg: #f3ead3;
+  --panel: #faf3e0;
+  --border: #c9bd9c;
+  --text: #1b2a4a;
+  --muted: #4f5a73;
+  --error: #a3201a;
+  --ok: #1a6b3a;
+  --warning-bg: #e0d1b3;
+  --error-bg: #ecd1c0;
+  --danger-text: #fffdf4;
+  --frame-radius: 4px;
+  --font-heading: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+  --page-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .08 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --panel-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .08 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --decor: linear-gradient(
+    to right,
+    transparent 0.6rem,
+    rgb(179 38 30 / 0.45) 0.6rem calc(0.6rem + 1.5px),
+    transparent calc(0.6rem + 1.5px)
+  );
+
+  color-scheme: light;
+}
+
+:root[data-palette="papier"]:not([data-backdrop]) .app-library > .library-side {
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgb(31 79 168 / 0.14) 27px 28px),
+    var(--panel-pattern), var(--panel);
+}
+
+:root[data-palette="papier"] :is(h1, h2) {
+  font-weight: 700;
+}
+
+:root[data-palette="papier"] .now-column-cover {
+  position: relative;
+}
+
+:root[data-palette="papier"] .now-column-cover::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  z-index: 1;
+  width: 72px;
+  height: 16px;
+  margin-left: -36px;
+  transform: rotate(-3deg);
+  background: rgb(233 212 140 / 0.8);
+  box-shadow: 0 1px 1px rgb(60 45 10 / 0.2);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    97% 25%,
+    100% 50%,
+    97% 75%,
+    100% 100%,
+    0 100%,
+    3% 75%,
+    0 50%,
+    3% 25%
+  );
+  pointer-events: none;
+}
+
+/* Terminal (TOD-138): an old phosphor screen, dark only. Black, phosphor
+   green and a little amber, the monospace font it offers (FONTS, "mono"),
+   square corners, a soft glow on the text and faint still scanlines. */
+:root[data-palette="terminal"] {
+  --bg: #050a05;
+  --panel: #0a140a;
+  --border: #1f5a1f;
+  --text: #5dff7a;
+  --muted: #4fcf6a;
+  --error: #ff7a6a;
+  --ok: #8dffa0;
+  --warning-bg: #3b3717;
+  --error-bg: #312419;
+  --danger-text: #031003;
+  --frame-radius: 0;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="terminal"] *,
+:root[data-palette="terminal"] *::before,
+:root[data-palette="terminal"] *::after {
+  border-radius: 0 !important;
+}
+
+:root[data-palette="terminal"] body {
+  text-shadow: 0 0 5px rgb(93 255 122 / 0.35);
+}
+
+:root[data-palette="terminal"] h1::before {
+  content: "> ";
+  color: var(--accent);
+}
+
+:root[data-palette="terminal"] :is(input, textarea) {
+  caret-color: var(--accent);
+}
+
+/* Scanlines: one dark line in three, very faint, above the page but never
+   in the way of the pointer. */
+:root[data-palette="terminal"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.12) 2px 3px);
+  pointer-events: none;
+}
+
+/* Sakura (TOD-137): cherry blossom. The dark mode is a hanami night, plum
+   with amber lanterns in the top right corner; the light one soft pink and
+   white with a raspberry accent. A few petals in the corner of the page;
+   nothing falls. */
+:root[data-palette="sakura"] {
+  --bg: #1c0f1f;
+  --panel: #291630;
+  --border: #54345e;
+  --text: #fbeaf1;
+  --muted: #cfb0c0;
+  --error: #ff9aa8;
+  --ok: #8ff0b0;
+  --warning-bg: #54383f;
+  --error-bg: #4b2b43;
+  --danger-text: #2a0f1c;
+  --frame-radius: 12px;
+  --page-pattern:
+    radial-gradient(circle at 93% 6%, rgb(255 191 94 / 0.18), transparent 9%),
+    radial-gradient(circle at 84% 3%, rgb(255 191 94 / 0.12), transparent 7%);
+  --decor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 280'%3E%3Cg fill='%23f29bb7' opacity='.26'%3E %3Cpath transform='translate(210 200) rotate(25)' d='M0-34C24-34 34-6 0 34C-34-6-24-34 0-34Z'/%3E %3Cpath transform='translate(150 240) rotate(-40)' d='M0-24C17-24 24-4 0 24C-24-4-17-24 0-24Z'/%3E %3Cpath transform='translate(245 120) rotate(70)' d='M0-26C18-26 26-4 0 26C-26-4-18-26 0-26Z'/%3E %3Cpath transform='translate(120 170) rotate(150)' d='M0-18C13-18 18-3 0 18C-18-3-13-18 0-18Z'/%3E %3Cpath transform='translate(255 245) rotate(-15)' d='M0-20C14-20 20-3 0 20C-20-3-14-20 0-20Z'/%3E %3Cpath transform='translate(70 255) rotate(110)' d='M0-16C11-16 16-3 0 16C-16-3-11-16 0-16Z'/%3E%3C/g%3E%3C/svg%3E")
+    right 0.75rem bottom 0.75rem / 15rem no-repeat;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="sakura"][data-theme="light"] {
+  --bg: #fff5f7;
+  --panel: #fffafb;
+  --border: #f3c6d3;
+  --text: #3a1f2b;
+  --muted: #75485a;
+  --error: #b3162d;
+  --ok: #17693a;
+  --warning-bg: #e8d5c9;
+  --error-bg: #f3d6da;
+  --danger-text: #ffffff;
+  --page-pattern: none;
+  --decor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 280'%3E%3Cg fill='%23f29bb7' opacity='.4'%3E %3Cpath transform='translate(210 200) rotate(25)' d='M0-34C24-34 34-6 0 34C-34-6-24-34 0-34Z'/%3E %3Cpath transform='translate(150 240) rotate(-40)' d='M0-24C17-24 24-4 0 24C-24-4-17-24 0-24Z'/%3E %3Cpath transform='translate(245 120) rotate(70)' d='M0-26C18-26 26-4 0 26C-26-4-18-26 0-26Z'/%3E %3Cpath transform='translate(120 170) rotate(150)' d='M0-18C13-18 18-3 0 18C-18-3-13-18 0-18Z'/%3E %3Cpath transform='translate(255 245) rotate(-15)' d='M0-20C14-20 20-3 0 20C-20-3-14-20 0-20Z'/%3E %3Cpath transform='translate(70 255) rotate(110)' d='M0-16C11-16 16-3 0 16C-16-3-11-16 0-16Z'/%3E%3C/g%3E%3C/svg%3E")
+    right 0.75rem bottom 0.75rem / 15rem no-repeat;
+
+  color-scheme: light;
+}
+
+/* Océan (TOD-136): the deep sea, and in light mode a lagoon. Dark: night
+   blue fading to navy, petrol panels, a bioluminescent cyan; light: pale
+   turquoise, white and the sand of the shore at the bottom. A few bubbles
+   in the corner of the page; nothing rises. */
+:root[data-palette="ocean"] {
+  --bg: #04121f;
+  --panel: #082237;
+  --border: #25607f;
+  --text: #e6f6ff;
+  --muted: #9fc4d9;
+  --error: #ff9a9a;
+  --ok: #8ff5be;
+  --warning-bg: #394244;
+  --error-bg: #303547;
+  --danger-text: #03212b;
+  --frame-radius: 10px;
+  --page-pattern: linear-gradient(180deg, rgb(1 8 16 / 0.6), transparent 40%, rgb(8 60 100 / 0.35));
+  --decor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 320'%3E%3Cg opacity='.26'%3E %3Cg fill='none' stroke='%2360d6d6' stroke-width='2'%3E%3Ccircle cx='60' cy='290' r='22'/%3E%3Ccircle cx='120' cy='240' r='12'/%3E%3Ccircle cx='40' cy='215' r='9'/%3E%3Ccircle cx='150' cy='170' r='16'/%3E%3Ccircle cx='85' cy='140' r='7'/%3E%3Ccircle cx='190' cy='290' r='10'/%3E%3Ccircle cx='215' cy='105' r='6'/%3E%3C/g%3E %3Cg fill='%2360d6d6' fill-opacity='.35'%3E%3Ccircle cx='54' cy='283' r='5'/%3E%3Ccircle cx='147' cy='164' r='4'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")
+    right 0.75rem bottom 0.75rem / 13rem no-repeat;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="ocean"][data-theme="light"] {
+  --bg: #eaf8f6;
+  --panel: #f6fcfb;
+  --border: #b8dcd7;
+  --text: #0d2f3a;
+  --muted: #3f6370;
+  --error: #b3162d;
+  --ok: #17693a;
+  --warning-bg: #e0d7c9;
+  --error-bg: #ebd7da;
+  --danger-text: #ffffff;
+  --page-pattern: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.6),
+    transparent 35%,
+    rgb(240 226 190 / 0.45)
+  );
+  --decor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 320'%3E%3Cg opacity='.26'%3E %3Cg fill='none' stroke='%232f8f8a' stroke-width='2'%3E%3Ccircle cx='60' cy='290' r='22'/%3E%3Ccircle cx='120' cy='240' r='12'/%3E%3Ccircle cx='40' cy='215' r='9'/%3E%3Ccircle cx='150' cy='170' r='16'/%3E%3Ccircle cx='85' cy='140' r='7'/%3E%3Ccircle cx='190' cy='290' r='10'/%3E%3Ccircle cx='215' cy='105' r='6'/%3E%3C/g%3E %3Cg fill='%232f8f8a' fill-opacity='.35'%3E%3Ccircle cx='54' cy='283' r='5'/%3E%3Ccircle cx='147' cy='164' r='4'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")
+    right 0.75rem bottom 0.75rem / 13rem no-repeat;
+
+  color-scheme: light;
+}

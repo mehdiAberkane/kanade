@@ -1,7 +1,13 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
+
 use super::*;
+use crate::library::file_job::BEFORE_DISK;
 use crate::library::libraries::TooBroad;
 use crate::library::naming::DEFAULT_TEMPLATE;
 use crate::library::playlists::PlaylistEdit;
+use crate::library::rules::{Limit, LimitUnit, Rule};
 use crate::library::scanner::Recorder;
 use crate::library::track::tests::{FIXTURES, tagged_copy};
 use crate::store;
@@ -21,8 +27,7 @@ fn setup() -> Setup {
     let data = dir.path().join("data");
     let opened = store::open(&data, store::now_ms()).unwrap();
     let service = LibraryService::new(
-        opened.index,
-        store::open_writer(&data).unwrap(),
+        store::connect(opened.index, &data).unwrap(),
         Recorder::default(),
         TooBroad::default(),
     );
@@ -323,35 +328,42 @@ fn stops_when_asked_or_when_the_key_is_gone() {
 #[test]
 fn tells_a_full_or_protected_key_from_a_file_too_big() {
     let dir = tempfile::tempdir().unwrap();
-    let error = |kind: io::ErrorKind| io::Error::from(kind);
+    let error = |kind: io::ErrorKind| CopyError::Folder(io::Error::from(kind));
+    let raw = |code: i32| CopyError::Folder(io::Error::from_raw_os_error(code));
+    let other = || CopyError::Folder(io::Error::other("bruit"));
     assert_eq!(
         classify(&error(io::ErrorKind::StorageFull), dir.path()),
         Err(SendStop::Full)
     );
-    assert_eq!(
-        classify(&io::Error::from_raw_os_error(19), dir.path()),
-        Err(SendStop::Protected)
-    );
+    assert_eq!(classify(&raw(19), dir.path()), Err(SendStop::Protected));
     assert_eq!(
         classify(&error(io::ErrorKind::PermissionDenied), dir.path()),
         Err(SendStop::Protected)
     );
-    assert_eq!(
-        classify(&io::Error::from_raw_os_error(223), dir.path()),
-        Ok(SendFailure::TooBig)
-    );
+    assert_eq!(classify(&raw(223), dir.path()), Ok(SendFailure::TooBig));
     assert_eq!(
         classify(&error(io::ErrorKind::AlreadyExists), dir.path()),
         Ok(SendFailure::Taken)
     );
     assert!(matches!(
-        classify(&io::Error::other("bruit"), dir.path()),
+        classify(&other(), dir.path()),
         Ok(SendFailure::Failed { .. })
     ));
     assert_eq!(
-        classify(&io::Error::other("bruit"), &dir.path().join("absent")),
+        classify(&other(), &dir.path().join("absent")),
         Err(SendStop::Unplugged)
     );
+    // The file sent refused or held elsewhere: that file only is left,
+    // whatever the folder (KAN-88).
+    for folder in [dir.path().to_path_buf(), dir.path().join("absent")] {
+        assert!(matches!(
+            classify(
+                &CopyError::Source(io::Error::from(io::ErrorKind::PermissionDenied)),
+                &folder
+            ),
+            Ok(SendFailure::Unreadable { .. })
+        ));
+    }
     assert_eq!(failure_of(ItemState::Online), SendFailure::Online);
 }
 
@@ -360,7 +372,10 @@ fn a_copy_that_fails_leaves_nothing_behind() {
     let dir = tempfile::tempdir().unwrap();
     // The source is gone: no file, no temporary one, no empty one.
     let to = dir.path().join("a").join("b.mp3");
-    assert!(copy_one(&dir.path().join("absent.mp3"), &to).is_err());
+    assert!(matches!(
+        copy_one(&dir.path().join("absent.mp3"), &to),
+        Err(CopyError::Source(_))
+    ));
     assert!(!to.exists());
     assert_eq!(fs::read_dir(dir.path().join("a")).unwrap().count(), 0);
 }
@@ -428,7 +443,277 @@ fn compares_the_bytes_when_the_dates_differ_and_leaves_a_file_held_elsewhere() {
             .iter()
             .find(|l| l.id == ids[2])
             .map(|l| &l.failure),
-        Some(SendFailure::Failed { .. })
+        Some(SendFailure::Unreadable { .. })
     ));
     assert!(!s.key.join(&sent.items[2].to).exists());
+}
+
+/// A sending cut short (a key pulled out, Kanade closed) leaves the empty
+/// file that held a name, a copy half written beside it, a playlist begun:
+/// the next sending takes them back, where they were « taken » for ever.
+/// Another file of the same name is still never written over (KAN-88).
+#[test]
+fn a_sending_cut_short_is_taken_back_by_the_next() {
+    let s = setup();
+    let ids = s.ids();
+    let made = s
+        .service
+        .edit_playlists(PlaylistEdit::Create {
+            name: "Soir".to_owned(),
+            folder: None,
+            tracks: ids.clone(),
+        })
+        .unwrap();
+    let request = SendRequest {
+        playlists: vec![made.playlists.playlists[0].id],
+        ..s.request(ids.clone())
+    };
+    let sent = s.service.send_preview(&request, &s.key).unwrap();
+    let at = |i: usize| s.key.join(&sent.items[i].to);
+    let beside = |path: &Path| temp_of(path);
+    for i in 0..4 {
+        fs::create_dir_all(at(i).parent().unwrap()).unwrap();
+    }
+    // The name held, the copy half written beside it.
+    fs::write(at(0), b"").unwrap();
+    fs::write(beside(&at(0)), b"half").unwrap();
+    // The name held, nothing written yet.
+    fs::write(at(1), b"").unwrap();
+    // Another file: the user's.
+    fs::write(at(2), b"mine").unwrap();
+    // A file beside its copy being written: Kanade's too.
+    fs::write(at(3), b"half").unwrap();
+    fs::write(beside(&at(3)), b"half").unwrap();
+    // A playlist cut short.
+    fs::write(s.key.join("Soir.m3u8"), b"").unwrap();
+    fs::write(beside(&s.key.join("Soir.m3u8")), b"#EXTM3U\r\n").unwrap();
+
+    let again = s.service.send_preview(&request, &s.key).unwrap();
+    let states: Vec<ItemState> = again.items.iter().map(|i| i.state).collect();
+    assert_eq!(
+        &states[..4],
+        [
+            ItemState::Copy,
+            ItemState::Copy,
+            ItemState::Taken,
+            ItemState::Copy
+        ]
+    );
+    let report = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!(report.copied, FIXTURES.len() - 1);
+    assert_eq!(
+        report.left,
+        [Left {
+            id: ids[2],
+            failure: SendFailure::Taken
+        }]
+    );
+    assert_eq!(report.playlists, ["Soir.m3u8"]);
+    assert_eq!(fs::read(at(2)).unwrap(), b"mine");
+    for i in [0, 1, 3] {
+        let source = s.service.index().track(ids[i]).unwrap().unwrap().track.path;
+        assert_eq!(fs::read(at(i)).unwrap(), fs::read(source).unwrap());
+    }
+    let list = fs::read_to_string(s.key.join("Soir.m3u8")).unwrap();
+    assert_eq!(list.matches("#EXTINF").count(), FIXTURES.len() - 1);
+    assert!(s.on_key().iter().all(|f| !f.ends_with(".kanade-send")));
+
+    // A playlist of another text there, not Kanade's: left as it is.
+    fs::write(s.key.join("Soir.m3u8"), b"#EXTM3U\r\nmine.mp3\r\n").unwrap();
+    let report = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!(report.playlists_taken, ["Soir.m3u8"]);
+}
+
+/// A file Windows refuses to open (here a folder in its place) is left and
+/// said; the sending goes on, where it stopped as a protected key (KAN-88).
+#[test]
+fn a_file_refused_is_left_and_the_sending_goes_on() {
+    let s = setup();
+    let ids = s.ids();
+    // No scan finds the folder meanwhile: the index still has the track.
+    let _hold = s
+        .service
+        .scanner()
+        .hold(s.service.list().unwrap()[0].library.id);
+    let source = s.service.index().track(ids[1]).unwrap().unwrap().track.path;
+    fs::remove_file(&source).unwrap();
+    fs::create_dir(&source).unwrap();
+    let report = s
+        .service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    assert_eq!(report.stopped, None);
+    assert_eq!(report.copied, FIXTURES.len() - 1);
+    assert!(matches!(
+        report.left.as_slice(),
+        [Left {
+            id,
+            failure: SendFailure::Unreadable { .. }
+        }] if *id == ids[1]
+    ));
+    // Nothing of it on the key.
+    assert_eq!(s.on_key().len(), FIXTURES.len() - 1);
+}
+
+/// Comparing or copying the files of a key takes minutes: the index is let
+/// go before the disk is touched, or every command and the player wait
+/// (KAN-90).
+#[test]
+fn the_index_is_free_while_the_disk_is_read_or_written() {
+    let s = setup();
+    let ids = s.ids();
+    let made = s
+        .service
+        .edit_playlists(PlaylistEdit::Create {
+            name: "Soir".to_owned(),
+            folder: None,
+            tracks: vec![ids[1], ids[0]],
+        })
+        .unwrap();
+    let request = SendRequest {
+        ids,
+        playlists: vec![made.playlists.playlists[0].id],
+        template: DEFAULT_TEMPLATE.to_owned(),
+    };
+    let Setup {
+        service, key, _dir, ..
+    } = s;
+    let service = Arc::new(service);
+    let looks = Arc::new(AtomicUsize::new(0));
+    {
+        let service = Arc::clone(&service);
+        let looks = Arc::clone(&looks);
+        BEFORE_DISK.set(Some(Box::new(move || {
+            assert!(service.index_is_free(), "the disk is read, the index held");
+            looks.fetch_add(1, Ordering::Relaxed);
+        })));
+    }
+    let preview = service.send_preview(&request, &key);
+    let report = service.send(&request, &key, |_| {});
+    BEFORE_DISK.set(None);
+    assert_eq!(preview.unwrap().copy_files, FIXTURES.len());
+    let report = report.unwrap();
+    assert_eq!(report.copied, FIXTURES.len());
+    assert_eq!(report.playlists, ["Soir.m3u8"]);
+    // Each track looked at by the preview, then by the sending, each copied,
+    // and the playlist written.
+    assert_eq!(looks.load(Ordering::Relaxed), 3 * FIXTURES.len() + 1);
+}
+
+/// A FAT key shows its dates an hour off once summer time starts or ends:
+/// a file of the same size an hour apart is the same, not read again; a
+/// date apart otherwise is still compared byte for byte.
+#[test]
+fn a_key_an_hour_off_after_a_change_of_time_is_not_read_again() {
+    let s = setup();
+    let ids = s.ids();
+    let sent = s
+        .service
+        .send_preview(&s.request(ids.clone()), &s.key)
+        .unwrap();
+    s.service
+        .send(&s.request(ids.clone()), &s.key, |_| {})
+        .unwrap();
+    let original = |i: usize| -> SystemTime {
+        let path = s
+            .service
+            .index()
+            .track(sent.items[i].id)
+            .unwrap()
+            .unwrap()
+            .track
+            .path;
+        fs::metadata(path).unwrap().modified().unwrap()
+    };
+    let set = |i: usize, at: SystemTime, other_bytes: bool| {
+        let copy = s.key.join(&sent.items[i].to);
+        if other_bytes {
+            let mut bytes = fs::read(&copy).unwrap();
+            bytes[0] ^= 0xFF;
+            fs::write(&copy, &bytes).unwrap();
+        }
+        fs::File::options()
+            .write(true)
+            .open(&copy)
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    };
+    let hour = Duration::from_secs(3_600);
+    // An hour later, or earlier, to the FAT's 2 seconds: the bytes are not
+    // read, even other ones (the risk taken: a file changed with the same
+    // size an hour after its sending, to the 2 seconds, is not sent again).
+    set(0, original(0) + hour, true);
+    set(1, original(1) - hour + Duration::from_secs(1), true);
+    // Ten seconds past the hour: compared by bytes.
+    set(2, original(2) + hour + Duration::from_secs(10), true);
+    set(3, original(3) + hour + Duration::from_secs(10), false);
+    let again = s.service.send_preview(&s.request(ids), &s.key).unwrap();
+    let states: Vec<ItemState> = again.items[..4].iter().map(|i| i.state).collect();
+    assert_eq!(
+        states,
+        [
+            ItemState::There,
+            ItemState::There,
+            ItemState::Taken,
+            ItemState::There
+        ]
+    );
+}
+
+/// A playlist by rule goes with the tracks its rule holds now; an unknown
+/// playlist is left out.
+#[test]
+fn sends_a_playlist_by_rule_with_the_tracks_its_rule_holds() {
+    let s = setup();
+    let made = s
+        .service
+        .edit_playlists(PlaylistEdit::CreateRule {
+            name: "Deux".to_owned(),
+            folder: None,
+            rule: Rule {
+                limit: Some(Limit {
+                    unit: LimitUnit::Tracks,
+                    value: 2,
+                }),
+                ..Rule::default()
+            },
+        })
+        .unwrap();
+    let request = SendRequest {
+        ids: Vec::new(),
+        playlists: vec![PlaylistId(made.created.unwrap()), PlaylistId(999)],
+        template: DEFAULT_TEMPLATE.to_owned(),
+    };
+    let preview = s.service.send_preview(&request, &s.key).unwrap();
+    assert_eq!(
+        (preview.playlists.as_slice(), preview.copy_files),
+        (["Deux.m3u8".to_owned()].as_slice(), 2)
+    );
+    let report = s.service.send(&request, &s.key, |_| {}).unwrap();
+    assert_eq!((report.copied, report.playlists.len()), (2, 1));
+    let text = fs::read_to_string(s.key.join("Deux.m3u8")).unwrap();
+    assert_eq!(m3u::read(&text, &s.key).entries.len(), 2);
+}
+
+/// The tracks of a sending are read by id, `IDS_AT_ONCE` at a time; an id
+/// the index does not have is left out.
+#[test]
+fn reads_the_tracks_by_id_however_many() {
+    let s = setup();
+    let mut ids = s.ids();
+    ids.sort();
+    // More than two queries' worth, most of them no track.
+    let asked: Vec<TrackId> = (1..=1_200).map(TrackId).collect();
+    let mut found: Vec<TrackId> = s
+        .service
+        .index()
+        .tracks_by_id(&asked)
+        .unwrap()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    found.sort();
+    assert_eq!(found, ids);
+    assert!(s.service.index().tracks_by_id(&[]).unwrap().is_empty());
 }

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { groupAlbums, type Album } from "../lib/albums";
-import { albumArtists, groupArtists, sortArtists, type Artist } from "../lib/artists";
+import { albumWith, groupAlbums, type Album } from "../lib/albums";
+import {
+  albumArtists,
+  groupArtists,
+  sortArtists,
+  trackArtistKey,
+  type Artist,
+} from "../lib/artists";
+import type { Reveal } from "../lib/navigation";
 import type { Context, Track, TrackView } from "../lib/tracks";
 import { AlbumPage } from "./AlbumPage";
 import { ArtistList } from "./ArtistList";
@@ -21,6 +28,8 @@ interface Props {
   view: TrackView;
   onView: (view: TrackView) => void;
   context: Context;
+  /** A track whose artist to open (KAN-93), once for each one given. */
+  reveal?: Reveal | null;
 }
 
 /**
@@ -38,6 +47,7 @@ export function ArtistsView({
   view,
   onView,
   context,
+  reveal = null,
 }: Props) {
   const albums = useMemo(() => groupAlbums(tracks), [tracks]);
   const all = useMemo(() => groupArtists(albums, groupFeaturing), [albums, groupFeaturing]);
@@ -45,8 +55,30 @@ export function ArtistsView({
     () => sortArtists(showAll ? all : albumArtists(all), ignoreArticles),
     [all, showAll, ignoreArticles],
   );
-  const [artistKey, setArtistKey] = useState<string | null>(null);
+  /** The artist a track is filed under, « A feat. B » under A. */
+  const keyOf = (asked: Reveal | null) => {
+    const on = asked === null ? undefined : albumWith(albums, asked.track);
+    return on ? trackArtistKey(on.album, on.track, groupFeaturing) : null;
+  };
+  const [artistKey, setArtistKey] = useState(() => keyOf(reveal));
   const [albumKey, setAlbumKey] = useState<string | null>(null);
+  const [seen, setSeen] = useState(reveal);
+  /** What was open before an artist was brought forward here, for « Précédent ». */
+  const [before, setBefore] = useState<{ artist: string | null; album: string | null } | null>(
+    null,
+  );
+  if (reveal !== seen) {
+    setSeen(reveal);
+    if (reveal) {
+      setBefore(before ?? { artist: artistKey, album: albumKey });
+      setArtistKey(keyOf(reveal));
+      setAlbumKey(null);
+    } else if (before) {
+      setArtistKey(before.artist);
+      setAlbumKey(before.album);
+      setBefore(null);
+    }
+  }
   const position = useRef<{ key: string | null; scrollTop: number }>({
     key: null,
     scrollTop: 0,

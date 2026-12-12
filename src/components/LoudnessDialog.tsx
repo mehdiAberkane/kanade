@@ -14,8 +14,8 @@ import {
   type LoudnessPreview,
   type LoudnessRequest,
 } from "../lib/loudness";
-import { fromRow, type Track, type TrackRow } from "../lib/tracks";
 import type { LoudnessRun, LoudnessTarget } from "../lib/useLoudness";
+import { useTracks } from "../lib/useTracks";
 
 const FOCUSABLE = ".loudness-dialog input:not(:disabled), .loudness-dialog button:not(:disabled)";
 
@@ -34,23 +34,12 @@ interface Props {
 
 export function LoudnessDialog({ target, run, titles, onStart, onCancel, onClose }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
-  /** Every track, to find the whole album of each track chosen. */
-  const [all, setAll] = useState<Track[] | null>(null);
+  /** Every track, to find the whole album of each track chosen: the window's (KAN-86). */
+  const { tracks: all, error: notListed } = useTracks();
   const [redo, setRedo] = useState(false);
   const [preview, setPreview] = useState<LoudnessPreview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (run) return;
-    invoke<TrackRow[]>("tracks_list").then(
-      (rows) => {
-        setAll(rows.map(fromRow));
-      },
-      (e: unknown) => {
-        setError(errorText(e));
-      },
-    );
-  }, [run]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const error = failure ?? notListed;
 
   const groups = useMemo(() => (all ? loudnessGroups(target.tracks, all) : null), [all, target]);
   const named = useMemo(
@@ -65,7 +54,7 @@ export function LoudnessDialog({ target, run, titles, onStart, onCancel, onClose
     invoke<LoudnessPreview>("loudness_preview", { request: { groups, redo } }).then(
       setPreview,
       (e: unknown) => {
-        setError(errorText(e));
+        setFailure(errorText(e));
       },
     );
   }, [groups, redo, run]);

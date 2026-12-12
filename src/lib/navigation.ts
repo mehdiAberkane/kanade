@@ -23,6 +23,15 @@ export type ChosenList =
   | { kind: "folder"; id: number }
   | { kind: "auto"; id: AutoKind };
 
+/**
+ * A track brought forward on the page gone to (KAN-93): its album or its
+ * artist opened on the music's page, or its row selected in the list.
+ */
+export interface Reveal {
+  kind: "album" | "artist" | "track";
+  track: number;
+}
+
 export interface Place {
   page: Page;
   /** The library the music's page shows; null for all of them. */
@@ -31,6 +40,8 @@ export interface Place {
   list: ChosenList | null;
   /** Opened from a figure of the statistics: its filters (KAN-36). */
   filters?: Filters;
+  /** A track to bring forward there (KAN-93). */
+  reveal?: Reveal;
 }
 
 export interface History {
@@ -57,7 +68,9 @@ export function samePlace(a: Place, b: Place): boolean {
     a.library === b.library &&
     sameList(a.list, b.list) &&
     a.filters === undefined &&
-    b.filters === undefined
+    b.filters === undefined &&
+    a.reveal === undefined &&
+    b.reveal === undefined
   );
 }
 

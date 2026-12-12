@@ -1,15 +1,16 @@
 // The libraries and the playlists as the columns list them: on the music's
 // and the Listes pages in the classic layout, in the médiathèque's column
-// otherwise (KAN-66), where each has a picture and says what it is.
+// otherwise (KAN-66), where each has a picture and says what it is. The one
+// the built-in player's queue comes from is marked (KAN-96).
 import type { ReactNode } from "react";
 import { useCover } from "../lib/covers";
-import { cardState, count, formatNumber, type LibraryView } from "../lib/libraries";
+import { ALL_MUSIC, cardState, count, formatNumber, type LibraryView } from "../lib/libraries";
 import type { ChosenList } from "../lib/navigation";
+import { playingFrom, usePlaying } from "../lib/playing";
 import type { Playlist, PlaylistFolder } from "../lib/playlists";
 import type { AutoList } from "../lib/rules";
 import { Icon } from "./Icon";
-
-export const ALL_MUSIC = "Toute la musique";
+import { PlayingMark } from "./PlayingMark";
 
 const BADGES = { scanning: "scan", queued: "en attente", offline: "hors ligne", idle: null };
 
@@ -28,6 +29,8 @@ function Item(props: {
   sub: string;
   badge?: string | null;
   className?: string;
+  /** The player's queue comes from it, playing or paused. */
+  playing?: "playing" | "paused" | null;
 }) {
   return (
     <button
@@ -47,6 +50,7 @@ function Item(props: {
       ) : (
         <span className="side-name">{props.name}</span>
       )}
+      {props.playing && <PlayingMark playing={props.playing === "playing"} />}
       {props.badge && <span className="side-badge">{props.badge}</span>}
       {!props.rich && <span className="count">{formatNumber(props.number)}</span>}
     </button>
@@ -65,11 +69,13 @@ export function LibraryNav(props: {
   rich: boolean;
 }) {
   const { rich } = props;
+  const playing = usePlaying();
   return (
     <ul>
       <li>
         <Item
           current={props.current === null}
+          playing={playingFrom(playing, { kind: "library", id: null })}
           onClick={() => {
             props.onChoose(null);
           }}
@@ -90,6 +96,7 @@ export function LibraryNav(props: {
           <li key={l.id}>
             <Item
               current={props.current === l.id}
+              playing={playingFrom(playing, { kind: "library", id: l.id })}
               onClick={() => {
                 props.onChoose(l.id);
               }}
@@ -124,6 +131,7 @@ export function PlaylistNav(props: {
   rich: boolean;
 }) {
   const { tree, current, rich } = props;
+  const playing = usePlaying();
   const isCurrent = (kind: ChosenList["kind"], id: ChosenList["id"]) =>
     current?.kind === kind && current.id === id;
   // One shown stays, even emptied: the page shows it.
@@ -132,6 +140,7 @@ export function PlaylistNav(props: {
     <li key={p.id}>
       <Item
         current={isCurrent("playlist", p.id)}
+        playing={playingFrom(playing, { kind: "playlist", id: p.id })}
         onClick={() => {
           props.onChoose({ kind: "playlist", id: p.id });
         }}
@@ -150,6 +159,7 @@ export function PlaylistNav(props: {
           <Item
             className="side-folder"
             current={isCurrent("folder", folder.id)}
+            playing={playingFrom(playing, { kind: "folder", id: folder.id })}
             onClick={() => {
               props.onChoose({ kind: "folder", id: folder.id });
             }}
@@ -175,6 +185,7 @@ export function PlaylistNav(props: {
               <li key={a.kind}>
                 <Item
                   current={isCurrent("auto", a.kind)}
+                  playing={playingFrom(playing, { kind: "auto", id: a.kind })}
                   onClick={() => {
                     props.onChoose({ kind: "auto", id: a.kind });
                   }}

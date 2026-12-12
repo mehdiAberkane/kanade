@@ -35,6 +35,17 @@ fn a_file_gets_an_identifier_below_zero_kept_for_the_launch() {
     assert_eq!(passing.playable(TrackId(5)), None);
     assert_eq!(passing.path(TrackId(5)), None);
     assert_eq!(passing.cover_source(TrackId(5)), None);
+    // The ends of an identifier, from the interface (KAN-84).
+    for end in [
+        TrackId(i64::MIN),
+        TrackId(i64::MIN + 1),
+        TrackId(-passing.base),
+    ] {
+        assert_eq!(passing.playable(end), None, "{end:?}");
+        assert_eq!(passing.path(end), None, "{end:?}");
+    }
+    let first = Passing::new(0);
+    assert_eq!(first.playable(TrackId(i64::MIN)), None);
 }
 
 #[test]

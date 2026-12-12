@@ -77,6 +77,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const { place, go } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const chosen = place.list;
+  // The track playing brought forward in its list (KAN-93).
+  const show = place.reveal?.kind === "track" ? place.reveal : null;
   const [naming, setNaming] = useState<Naming | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
@@ -114,6 +116,12 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const playlist =
     (chosen?.kind === "playlist" ? all?.playlists.find((p) => p.id === chosen.id) : undefined) ??
     (folder || auto ? undefined : first);
+  // One list while neither the playlist nor the tracks change: the page is
+  // drawn again four times a second during a scan (KAN-89).
+  const playlistShown = useMemo(
+    () => (playlist ? playlistTracks(playlist, byId) : { tracks: [], hidden: [] }),
+    [playlist, byId],
+  );
   const known = libraries ?? [];
   const libraryName = (id: number) => known.find((l) => l.id === id)?.name;
 
@@ -198,6 +206,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             offline={offline}
             label={`Liste ${auto.name}`}
             fixedOrder
+            show={show}
           />
         )}
       />
@@ -233,7 +242,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       />
     );
   } else if (playlist) {
-    const { tracks: shown, hidden } = playlistTracks(playlist, byId);
+    const { tracks: shown, hidden } = playlistShown;
     main = (
       <>
         <PlaylistHeader
@@ -373,6 +382,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             offline={offline}
             label={`Liste ${playlist.name}`}
             fixedOrder
+            show={show}
           />
         ) : (
           <TrackTable
@@ -383,6 +393,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             context={context}
             offline={offline}
             label={`Liste ${playlist.name}`}
+            show={show}
             ordered={{
               onRemove: (ids) => void run({ kind: "remove", id: playlist.id, tracks: ids }),
               onMove: (ids, before) =>
@@ -476,14 +487,19 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     </>
   );
   // What is shown: a folder, an automatic playlist, or the playlist (the
-  // first when none is chosen).
-  const shown: ChosenList | null = folder
-    ? { kind: "folder", id: folder.id }
-    : auto
-      ? { kind: "auto", id: auto.kind }
-      : playlist
-        ? { kind: "playlist", id: playlist.id }
-        : null;
+  // first when none is chosen). What is played from here comes from it
+  // (KAN-96).
+  const shown = useMemo<ChosenList | null>(
+    () =>
+      folder
+        ? { kind: "folder", id: folder.id }
+        : auto
+          ? { kind: "auto", id: auto.kind }
+          : playlist
+            ? { kind: "playlist", id: playlist.id }
+            : null,
+    [folder, auto, playlist],
+  );
 
   return (
     <div className={`tracks-page playlists-page${libraryLayout ? " tracks-page-wide" : ""}`}>
@@ -548,7 +564,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             }}
           />
         )}
-        <TrackContexts actions={actions} mark={mark}>
+        <TrackContexts actions={actions} mark={mark} origin={shown}>
           {main}
         </TrackContexts>
         <TrackDialogs actions={actions} />
@@ -885,8 +901,9 @@ function ImportReportPanel({ report, onClose }: { report: ImportReport; onClose:
           {report.lists.map((l) => (
             <p key={l.id}>{importedText(l)}</p>
           ))}
-          {report.rules.map((r) => (
-            <p key={r.name}>{importedRuleText(r)}</p>
+          {report.rules.map((r, i) => (
+            // Two lists by rule of a backup may have the same name (KAN-89).
+            <p key={`${r.name}#${String(i)}`}>{importedRuleText(r)}</p>
           ))}
         </>
       )}

@@ -44,7 +44,9 @@ export interface SendState {
 }
 
 type Failure =
-  { code: "taken" | "twice" | "gone" | "online" | "too_big" } | { code: "failed"; message: string };
+  | { code: "taken" | "twice" | "gone" | "online" | "too_big" }
+  /** Its own file could not be read: refused, held by another program (KAN-88). */
+  | { code: "unreadable" | "failed"; message: string };
 
 export interface SendReport {
   copied: number;
@@ -112,6 +114,7 @@ export function itemReason(state: ItemState): string | null {
 const FAILURES: Record<Failure["code"], string> = {
   ...STATES,
   too_big: "trop gros pour ce disque (FAT32 : 4 Go par fichier)",
+  unreadable: "son fichier n'a pas pu être lu",
   failed: "la copie a échoué",
 };
 
@@ -157,8 +160,8 @@ export function reportLines(report: SendReport, titles: Map<number, string>): st
   }
   for (const { id, failure } of report.left) {
     const why =
-      failure.code === "failed"
-        ? `${FAILURES.failed} (${failure.message})`
+      failure.code === "failed" || failure.code === "unreadable"
+        ? `${FAILURES[failure.code]} (${failure.message})`
         : FAILURES[failure.code];
     lines.push(`« ${titles.get(id) ?? `n° ${String(id)}`} » laissé : ${why}.`);
   }

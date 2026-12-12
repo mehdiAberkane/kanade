@@ -99,12 +99,22 @@ function add<K>(into: Slice<K>, track: Track) {
 const byTracks = <K>(a: Slice<K>, b: Slice<K>) =>
   b.tracks - a.tracks || a.label.localeCompare(b.label, "fr");
 
-function top<T>(items: T[], value: (item: T) => number): Ranked<T>[] {
-  return items
-    .map((item) => ({ item, value: value(item) }))
-    .filter((r) => r.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .slice(0, TOP);
+/**
+ * The TOP largest values, the first ones first among equals: kept as they
+ * come, rather than all the items sorted for ten of them (KAN-86).
+ */
+export function top<T>(items: T[], value: (item: T) => number): Ranked<T>[] {
+  const best: Ranked<T>[] = [];
+  for (const item of items) {
+    const v = value(item);
+    if (v <= 0 || (best.length === TOP && v <= best[TOP - 1].value)) continue;
+    // After the equal ones: they came first.
+    let at = best.length;
+    while (at > 0 && best[at - 1].value < v) at -= 1;
+    best.splice(at, 0, { item, value: v });
+    if (best.length > TOP) best.pop();
+  }
+  return best;
 }
 
 /** « 2026-11 » for a time in November 2026, local time. */
@@ -169,6 +179,28 @@ function genres(tracks: Track[]): Slice<string>[] {
  * The statistics of these tracks; `featuring` files « A feat. B » under A,
  * as the Artists tab does. Measured on 50,000 tracks in stats.test.ts.
  */
+/** What the favourites and ratings count: the files found. */
+export interface MarkCounts {
+  favorites: number;
+  /** Tracks per number of stars, from 0 (not rated) to MAX_RATING. */
+  ratings: number[];
+}
+
+/**
+ * The favourites and ratings of these tracks, the files found: counted on
+ * their own, for they change in place (KAN-86) and the rest does not.
+ */
+export function markCounts(all: Track[]): MarkCounts {
+  let favorites = 0;
+  const ratings = Array.from({ length: MAX_RATING + 1 }, () => 0);
+  for (const t of all) {
+    if (t.status === "missing") continue;
+    if (t.favorite) favorites += 1;
+    ratings[Math.min(MAX_RATING, Math.max(0, t.rating))] += 1;
+  }
+  return { favorites, ratings };
+}
+
 export function libraryStats(all: Track[], featuring: boolean, now: number): Stats {
   const tracks = all.filter((t) => t.status !== "missing");
   const albums = groupAlbums(tracks);
@@ -191,8 +223,6 @@ export function libraryStats(all: Track[], featuring: boolean, now: number): Sta
   let addedBefore = 0;
   let withCover = 0;
   let complete = 0;
-  let favorites = 0;
-  const ratings = Array.from({ length: MAX_RATING + 1 }, () => 0);
 
   for (const t of tracks) {
     durationMs += t.durationMs ?? 0;
@@ -228,8 +258,6 @@ export function libraryStats(all: Track[], featuring: boolean, now: number): Sta
 
     if (t.hasCover) withCover += 1;
     if (t.artist && t.album && t.year !== null && t.track !== null) complete += 1;
-    if (t.favorite) favorites += 1;
-    ratings[Math.min(MAX_RATING, Math.max(0, t.rating))] += 1;
   }
 
   const known = [...years.keys()];
@@ -270,8 +298,7 @@ export function libraryStats(all: Track[], featuring: boolean, now: number): Sta
     heaviestFiles: top(tracks, (t) => t.size),
     withCover,
     complete,
-    favorites,
-    ratings,
+    ...markCounts(tracks),
   };
 }
 

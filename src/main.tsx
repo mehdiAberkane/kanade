@@ -14,14 +14,18 @@ import "@fontsource/nunito/latin-ext-600.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/nunito/latin-ext-700.css";
 import App from "./App";
-import { applyAppearance, cachedAppearance, resolveTheme } from "./lib/appearance";
+import { applyAppearance, cachedAppearance, themeOf } from "./lib/appearance";
 
 async function start() {
   // The appearance last shown, before the first render: no flash of another
   // theme while the database answers (AppearanceProvider).
   const appearance = cachedAppearance();
   const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  applyAppearance(document.documentElement, appearance, resolveTheme(appearance.theme, systemDark));
+  try {
+    applyAppearance(document.documentElement, appearance, themeOf(appearance, systemDark));
+  } catch {
+    // The window starts as it is: AppearanceProvider applies the database's.
+  }
 
   // In a plain browser (npm run dev) there is no Rust backend: a fake one
   // answers the commands. The branch is dropped from production builds.

@@ -7,8 +7,12 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background: transparent;
   overflow: hidden;
+
+  /* The page's own background, the médiathèque's and each palette's
+     (App.css, themes.css) are all more specific than this rule: without
+     `!important`, they fill the corners the card rounds (KAN-122). */
+  background: transparent !important;
 }
 
 .mini {
@@ -68,6 +72,19 @@ body,
   font-size: 0.8rem;
   font-weight: 700;
   opacity: 0.9;
+}
+
+/* The sleep timer set (KAN-92). */
+.mini-sleep {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-right: 0.25rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: rgb(245 245 247 / 0.78);
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
 }
 
 .mini-titles {

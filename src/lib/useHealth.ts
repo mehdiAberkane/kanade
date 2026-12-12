@@ -16,6 +16,8 @@ import {
 } from "./health";
 import { DETAIL_CHECKS, detailChecks, NO_DETAILS, type HealthDetails } from "./healthDetails";
 import { errorText } from "./libraries";
+import { whileLive } from "./live";
+import { useIgnored } from "./useIgnored";
 import { useTracks } from "./useTracks";
 
 /** Measured on 50,000 tracks: albums in about 95 ms, then checks in 100 ms. */
@@ -41,7 +43,9 @@ export function useHealth() {
     if (!albums) return;
     setWithoutImage(null);
     const ids = coverCandidates(albums);
-    invoke<number[]>("tracks_without_folder_cover", { ids }).then(
+    // An answer for older albums, come after a newer one, is left (KAN-89).
+    return whileLive(
+      invoke<number[]>("tracks_without_folder_cover", { ids }),
       (answer) => {
         setWithoutImage(new Set(answer));
       },
@@ -52,15 +56,15 @@ export function useHealth() {
     );
   }, [albums]);
 
-  const [ignored, setIgnored] = useState<Set<string>>(new Set());
   const [failure, setFailure] = useState<string | null>(null);
+  const { ignored, toggle } = useIgnored(setFailure);
 
   /** What the index keeps beyond the rows (KAN-47); null until known. */
   const [details, setDetails] = useState<HealthDetails | null>(null);
   useEffect(() => {
     if (!tracks) return;
     setDetails(null);
-    invoke<HealthDetails>("health_details").then(setDetails, (e: unknown) => {
+    return whileLive(invoke<HealthDetails>("health_details"), setDetails, (e) => {
       // Not known: those checks say nothing, and the page says why.
       setDetails(NO_DETAILS);
       setFailure(errorText(e));
@@ -89,35 +93,8 @@ export function useHealth() {
     if (details === null) for (const check of DETAIL_CHECKS) waiting.add(check);
     return waiting;
   }, [albums, withoutImage, details]);
-  useEffect(() => {
-    invoke<string[]>("health_ignored_get").then(
-      (kept) => {
-        setIgnored(new Set(kept));
-      },
-      (e: unknown) => {
-        setFailure(errorText(e));
-      },
-    );
-  }, []);
-
   /** Ignores the issue, or shows it again; kept in the database. */
-  const toggleIgnored = useCallback(
-    async (issue: Issue) => {
-      const key = ignoredKey(issue);
-      const next = new Set(ignored);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      setIgnored(next);
-      setFailure(null);
-      try {
-        await invoke("health_ignored_set", { ignored: [...next] });
-      } catch (e) {
-        setIgnored(ignored);
-        setFailure(errorText(e));
-      }
-    },
-    [ignored],
-  );
+  const toggleIgnored = useCallback((issue: Issue) => toggle(ignoredKey(issue)), [toggle]);
 
   return {
     tracks,

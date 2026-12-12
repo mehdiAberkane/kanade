@@ -523,6 +523,12 @@ fn a_file_name_is_one_windows_takes() {
     assert_eq!(file_name("AC/DC: « Live » ?"), "AC_DC_ « Live » _");
     assert_eq!(file_name("Fin. "), "Fin");
     assert_eq!(file_name("..."), "Liste");
+    // KAN-109: as the tidying cleans a name.
+    assert_eq!(file_name("Aux"), "_Aux");
+    assert_eq!(file_name("com¹ "), "_com¹");
+    assert_eq!(file_name("  Matin"), "Matin");
+    let long = file_name(&"🎷".repeat(200));
+    assert!(long.encode_utf16().count() + ".m3u8".len() <= naming::MAX_NAME_UNITS);
 }
 
 #[test]

@@ -275,4 +275,11 @@ fn a_cover_to_write_is_a_jpeg_made_anew_or_refused() {
     ] {
         assert_eq!(prepare(refused), Err(LibraryError::NotACover));
     }
+    // Nor are its sides read: image decodes GIFs for another crate (KAN-70).
+    assert!(reader(gif).is_none());
+    assert_eq!(crate::library::album_covers::dimensions(gif), (None, None));
+    assert_eq!(
+        crate::library::album_covers::dimensions(&png(40, 30)),
+        (Some(40), Some(30))
+    );
 }

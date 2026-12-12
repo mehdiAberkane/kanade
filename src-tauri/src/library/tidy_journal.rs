@@ -51,8 +51,13 @@ impl Index {
         change: i64,
         seq: usize,
         moved: &Moved,
+        replaces: Option<TrackId>,
     ) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
+        // The empty file a tidying cut short left, replaced (KAN-108).
+        if let Some(old) = replaces {
+            tx.execute("DELETE FROM tracks WHERE id = ?1", [old.0])?;
+        }
         if let Some(id) = moved.track {
             tx.execute(
                 "UPDATE tracks SET path = ?2 WHERE id = ?1",
@@ -212,8 +217,8 @@ mod tests {
             from: r"D:\M\cover.jpg".into(),
             to: r"D:\M\X\cover.jpg".into(),
         };
-        index.record_tidy_move(change, 0, &track).unwrap();
-        index.record_tidy_move(change, 1, &cover).unwrap();
+        index.record_tidy_move(change, 0, &track, None).unwrap();
+        index.record_tidy_move(change, 1, &cover, None).unwrap();
         index.end_tidy_change(change).unwrap();
         assert_eq!(index.track(ids[0]).unwrap().unwrap().track.path, track.to);
         assert_eq!(
@@ -273,7 +278,7 @@ mod tests {
                 from: format!("a{n}"),
                 to: format!("b{n}"),
             };
-            index.record_tidy_move(change, 0, &moved).unwrap();
+            index.record_tidy_move(change, 0, &moved, None).unwrap();
             index.end_tidy_change(change).unwrap();
         }
         assert_eq!(count(&index), KEEP_TIDYINGS);

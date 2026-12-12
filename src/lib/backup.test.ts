@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewOf, sampleBackup } from "../dev/mockBackup";
+import { importedOf, previewOf, sampleBackup } from "../dev/mockBackup";
 import {
   anyTicked,
   historyText,
@@ -14,6 +14,7 @@ import {
 } from "./backup";
 
 const NONE = { libraries: false, settings: false, playlists: false, marks: false, listens: false };
+const ALL = { libraries: true, settings: true, playlists: true, marks: true, listens: true };
 
 /** A backup that changes nothing here. */
 function nothing(): BackupPreview {
@@ -46,8 +47,8 @@ describe("the texts of a backup (KAN-42)", () => {
   it("says what each part would add or replace", () => {
     const all = sampleBackup();
     expect(sectionLines(all, "settings")).toEqual([
-      "Remplacés : l'apparence, les colonnes de la liste des morceaux et le volume égalisé.",
-      "Déjà pareils : les réglages de la bibliothèque et des mises à jour, l'affichage des albums et le modèle de rangement.",
+      "Remplacés : l'apparence, les colonnes de la liste des morceaux, le volume égalisé et le fondu enchaîné.",
+      "Déjà pareils : les réglages de la bibliothèque et des mises à jour, l'affichage des albums, l'égaliseur et le modèle de rangement.",
       "Le lecteur de la sauvegarde n'est pas installé sur ce PC : celui d'ici reste.",
       "12 signalements ignorés de la page Santé ajoutés.",
     ]);
@@ -129,11 +130,18 @@ describe("the texts of a backup (KAN-42)", () => {
   });
 
   it("says what an import did", () => {
-    expect(importedText(sampleBackup())).toBe(
-      "Sauvegarde importée : 1 bibliothèque, 3 réglages, 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes. " +
+    expect(importedText(importedOf(ALL))).toBe(
+      "Sauvegarde importée : 1 bibliothèque, 4 réglages, 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes. " +
+        String.raw`2 bibliothèques laissées : \\NAS-SALON\Musique et F:\Ancien disque\Musique. ` +
         "Les morceaux pas encore dans l'index arrivent avec le scan de leur bibliothèque.",
     );
     expect(importedText(nothing())).toBe("Rien à importer : tout était déjà là.");
+    // KAN-82: only a library, whose folder is not on this PC.
+    const left = nothing();
+    left.libraries.refused = importedOf(ALL).libraries.refused.slice(1);
+    expect(importedText(left)).toBe(
+      String.raw`Rien d'importé. 1 bibliothèque laissée : F:\Ancien disque\Musique.`,
+    );
     // Only counts raised, no playback added.
     const counted = nothing();
     counted.listens = { counts: 2, plays: 0, playsAlready: 4, hours: 0 };

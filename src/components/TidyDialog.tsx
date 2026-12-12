@@ -146,7 +146,7 @@ export function TidyDialog({
               // A neighbour has no id, and two files can share a name: the
               // report's order, which never changes.
               <li key={i}>
-                <strong>{l.name}</strong> : {leftText(l)}
+                <strong>{l.name}</strong> : {leftText(l, run.undo)}
               </li>
             ))}
           </ul>

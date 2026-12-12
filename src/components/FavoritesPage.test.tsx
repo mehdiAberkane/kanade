@@ -419,3 +419,129 @@ describe("Favoris page", () => {
     expect(page.getByRole("button", { name: "Lire" }).textContent).toBe("Lire");
   });
 });
+
+describe("one list of tracks for the window (KAN-86)", () => {
+  const listed = (calls: { cmd: string }[]) => calls.filter((c) => c.cmd === "tracks_list").length;
+  const asked = (calls: { cmd: string }[], cmd: string) =>
+    calls.filter((c) => c.cmd === cmd).length;
+  const go = async (app: App, page: string) => {
+    const pages = app.within(app.screen.getByRole("navigation", { name: "Pages" }));
+    await app.user.click(pages.getByRole("button", { name: page }));
+  };
+  const music = (app: App) => app.screen.findByRole("grid", { name: "Toute la musique" });
+  /** The music's titles, in the list's order. */
+  const order = async (app: App) => {
+    const grid = await music(app);
+    await app.waitFor(() => {
+      expect(app.within(grid).getAllByRole("row")).toHaveLength(7);
+    });
+    return app.within(grid).getAllByRole("row").slice(1).map(titleOf);
+  };
+
+  it("reads them once for every page, then again when the libraries change", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await music(app);
+    await openFavorites(app);
+    await titles(app, 4);
+    await go(app, "Statistiques");
+    await app.screen.findByRole("list", { name: "Favoris et notes" });
+    await go(app, "Musique");
+    await order(app);
+    expect(listed(calls)).toBe(1);
+
+    // Changed while a page shows them: read again at once.
+    await app.act(() => emit(LIBRARY_EVENTS.changed));
+    await app.waitFor(() => {
+      expect(listed(calls)).toBe(2);
+    });
+    // While none does: when the next one shows them, not before.
+    await go(app, "Réglages");
+    await app.act(() => emit(LIBRARY_EVENTS.changed));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(listed(calls)).toBe(2);
+    await go(app, "Musique");
+    await app.waitFor(() => {
+      expect(listed(calls)).toBe(3);
+    });
+  });
+
+  it("says « Chargement… » on a page opened before the list comes", async () => {
+    let answer: (rows: TrackRow[]) => void = () => undefined;
+    backend({
+      overrides: {
+        tracks_list: () =>
+          new Promise<TrackRow[]>((resolve) => {
+            answer = resolve;
+          }),
+      },
+    });
+    const app = await renderApp();
+    const page = app.within(await openFavorites(app));
+    expect(page.getByText("Chargement…")).toBeTruthy();
+    await app.act(async () => {
+      answer(SAMPLE());
+      await Promise.resolve();
+    });
+    await titles(app, 4);
+  });
+
+  it("sorts again for a heart only by a column that reads it", async () => {
+    const { rows } = backend();
+    const app = await renderApp();
+    const before = await order(app);
+    // By artist: a heart leaves the order as it was.
+    await app.act(() =>
+      emit<Marked>(TRACKS_MARKED, { ids: [rows[1][0]], favorite: true, rating: null }),
+    );
+    expect(await order(app)).toEqual(before);
+    // By the hearts: Yesterday, unmarked again, goes after the favourites.
+    const header = app
+      .within(await music(app))
+      .getAllByRole("columnheader")
+      .find((h) => h.textContent === "Favori");
+    if (!header) throw new Error("no Favori column");
+    await app.user.click(app.within(header).getByRole("button", { name: "Favori" }));
+    expect((await order(app)).indexOf("Yesterday")).toBeLessThan(5);
+    await app.act(() =>
+      emit<Marked>(TRACKS_MARKED, { ids: [rows[1][0]], favorite: false, rating: null }),
+    );
+    await app.waitFor(async () => {
+      expect((await order(app)).slice(4).sort()).toEqual(["Yesterday", "Été indien"].sort());
+    });
+  });
+
+  it("leaves the health checks and the statistics as they were for a heart, its count aside", async () => {
+    const { calls, rows } = backend();
+    const app = await renderApp();
+    await go(app, "Santé");
+    await app.screen.findByText(/des morceaux sans problème/);
+    await app.waitFor(() => {
+      expect(asked(calls, "health_details")).toBe(1);
+      expect(asked(calls, "duplicates_find")).toBe(1);
+    });
+    const covers = asked(calls, "tracks_without_folder_cover");
+    await app.act(() =>
+      emit<Marked>(TRACKS_MARKED, { ids: [rows[1][0]], favorite: true, rating: 3 }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked(calls, "health_details")).toBe(1);
+    expect(asked(calls, "duplicates_find")).toBe(1);
+    expect(asked(calls, "tracks_without_folder_cover")).toBe(covers);
+
+    // The statistics count the hearts again, and only them.
+    await go(app, "Statistiques");
+    const favorites = async () => {
+      const list = await app.screen.findByRole("list", { name: "Favoris et notes" });
+      return app.within(list).getAllByRole("listitem")[0].textContent;
+    };
+    expect(await favorites()).toBe("Favoris4 morceaux");
+    await app.act(() =>
+      emit<Marked>(TRACKS_MARKED, { ids: [rows[5][0]], favorite: true, rating: null }),
+    );
+    await app.waitFor(async () => {
+      expect(await favorites()).toBe("Favoris5 morceaux");
+    });
+    expect(listed(calls)).toBe(1);
+  });
+});

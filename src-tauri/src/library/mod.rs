@@ -4,8 +4,10 @@
 
 pub mod album_covers;
 pub mod appearance;
+pub mod asf;
 pub mod backup;
 pub mod cover_changes;
+pub mod cover_lighten;
 pub mod cover_write;
 pub mod coverart;
 pub mod covers;
@@ -15,6 +17,7 @@ pub mod file_job;
 pub mod fingerprint;
 pub mod handed;
 pub mod health;
+mod id3v2_year;
 pub mod index;
 pub mod libraries;
 pub mod listens;
@@ -46,6 +49,7 @@ pub mod tidy_changes;
 pub mod tidy_journal;
 pub mod track;
 pub mod watcher;
+pub mod whole_file;
 
 pub use appearance::{Appearance, Neon};
 pub use covers::{CoverSize, CoverSource};

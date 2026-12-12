@@ -1,0 +1,295 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PlayOrigin } from "../lib/audio";
+import {
+  folderLine,
+  folderTracks,
+  folderTree,
+  nearest,
+  type Folder,
+  type FolderRoot,
+} from "../lib/folders";
+import { OriginContext } from "../lib/player";
+import {
+  formatSize,
+  formatTotalDuration,
+  sortTracks,
+  totals,
+  type Context,
+  type Track,
+  type TrackView,
+} from "../lib/tracks";
+import { Icon } from "./Icon";
+import { GroupActions, ShowMore, type MoreWords } from "./TrackGroup";
+import { TrackTable } from "./TrackTable";
+
+/** Folders drawn at first, then at each « Afficher … de plus ». */
+const FOLDERS_STEP = 100;
+const FOLDERS: MoreWords = {
+  many: "dossiers",
+  last: "derniers dossiers",
+  one: "le dernier dossier",
+};
+
+interface Props {
+  tracks: Track[];
+  /** Null until they are read: each track under its drive meanwhile. */
+  libraries: readonly FolderRoot[] | null;
+  /** One library shown: its root is where the tab starts. */
+  single: boolean;
+  /** « Toute la musique », or the library's name. */
+  label: string;
+  ignoreArticles: boolean;
+  offline: Set<number>;
+  /** The list's columns and sort, shared with the « Morceaux » tab. */
+  view: TrackView;
+  onView: (view: TrackView) => void;
+  context: Context;
+}
+
+/**
+ * The « Dossiers » tab (KAN-112): the music folder by folder, from the
+ * libraries' roots. A folder shows its folders, then its own tracks; the
+ * path above goes back up, and so does Escape.
+ */
+export function FoldersView({ tracks, libraries, single, label, ...rest }: Props) {
+  const tree = useMemo(() => folderTree(tracks, libraries), [tracks, libraries]);
+  const top = useMemo<Folder>(
+    () =>
+      single && tree.roots.length === 1
+        ? tree.roots[0]
+        : {
+            key: "",
+            name: label,
+            path: "",
+            parent: null,
+            libraryId: null,
+            folders: tree.roots,
+            tracks: [],
+            count: tree.roots.reduce((sum, root) => sum + root.count, 0),
+          },
+    [tree, single, label],
+  );
+  /** The folder open, by its key; null: the top. */
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  /** The folder just left by going up: it has the keyboard in its parent. */
+  const [from, setFrom] = useState<string | null>(null);
+  const shown = nearest(tree, openKey) ?? top;
+  // What was open left the library (a scan, a search): the nearest above.
+  useEffect(() => {
+    if (openKey !== null && shown.key !== openKey) setOpenKey(shown === top ? null : shown.key);
+  }, [openKey, shown, top]);
+
+  /** The folders from the top down to the one shown. */
+  const trail = useMemo(() => {
+    const down: Folder[] = [];
+    for (let at: Folder | null = shown; at && at !== top; at = at.parent) down.unshift(at);
+    return [top, ...down];
+  }, [shown, top]);
+
+  const go = useCallback(
+    (to: Folder) => {
+      // The folder of the trail just under it (`to` is never the last one):
+      // the one the keyboard comes back to.
+      setFrom(trail[trail.indexOf(to) + 1].key);
+      setOpenKey(to === top ? null : to.key);
+    },
+    [trail, top],
+  );
+  const onUp = useCallback(() => {
+    go(trail[trail.length - 2]);
+  }, [go, trail]);
+  const onOpen = useCallback((folder: Folder) => {
+    setFrom(null);
+    setOpenKey(folder.key);
+  }, []);
+
+  return (
+    <FolderPage
+      key={shown.key}
+      folder={shown}
+      top={shown === top}
+      trail={trail}
+      focus={from}
+      onGo={go}
+      onUp={onUp}
+      onOpen={onOpen}
+      {...rest}
+    />
+  );
+}
+
+interface PageProps {
+  folder: Folder;
+  /** Where the tab starts: nothing above it. */
+  top: boolean;
+  trail: Folder[];
+  /** The folder that takes the keyboard, back up from it. */
+  focus: string | null;
+  onGo: (folder: Folder) => void;
+  onUp: () => void;
+  onOpen: (folder: Folder) => void;
+  ignoreArticles: boolean;
+  offline: Set<number>;
+  view: TrackView;
+  onView: (view: TrackView) => void;
+  context: Context;
+}
+
+function FolderPage({
+  folder,
+  top,
+  trail,
+  focus,
+  onGo,
+  onUp,
+  onOpen,
+  ignoreArticles,
+  offline,
+  view,
+  onView,
+  context,
+}: PageProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const all = useMemo(() => (top ? [] : folderTracks(folder)), [top, folder]);
+  const sum = totals(all);
+  const own = useMemo(
+    () => sortTracks(folder.tracks, view.sort, { ignoreArticles, context }),
+    [folder.tracks, view.sort, ignoreArticles, context],
+  );
+  // Back up: enough folders drawn to show the one left.
+  const [shown, setShown] = useState(() => {
+    const index = focus === null ? -1 : folder.folders.findIndex((f) => f.key === focus);
+    return Math.max(FOLDERS_STEP, Math.ceil((index + 1) / FOLDERS_STEP) * FOLDERS_STEP);
+  });
+  // A library's root plays from the library; a folder from itself; the top
+  // from the page (the library shown), whose title and « Lire » it has.
+  const origin = useMemo<PlayOrigin | null>(
+    () =>
+      top
+        ? null
+        : folder.libraryId !== null
+          ? { kind: "library", id: folder.libraryId }
+          : { kind: "directory", name: folder.name },
+    [top, folder],
+  );
+
+  useEffect(() => {
+    const back =
+      focus === null ? null : list.current?.querySelector(`[data-key="${CSS.escape(focus)}"]`);
+    if (back instanceof HTMLElement) back.focus();
+    else if (!top) heading.current?.focus();
+  }, [focus, top]);
+
+  useEffect(() => {
+    if (top) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      // A menu or a dialog closes itself on Escape: not the folder then.
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onUp();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [top, onUp]);
+
+  const page = (
+    <article
+      className="album-page artist-page folder-page"
+      aria-label={top ? `Dossiers : ${folder.name}` : undefined}
+      aria-labelledby={top ? undefined : "folder-heading"}
+    >
+      {trail.length > 1 && (
+        <nav aria-label="Dossiers ouverts">
+          <ol className="folder-trail">
+            {trail.map((at, index) =>
+              index + 1 < trail.length ? (
+                <li key={at.key}>
+                  <button
+                    type="button"
+                    className="go-link"
+                    onClick={() => {
+                      onGo(at);
+                    }}
+                  >
+                    {at.name}
+                  </button>
+                </li>
+              ) : (
+                <li key={at.key} aria-current="page">
+                  {at.name}
+                </li>
+              ),
+            )}
+          </ol>
+        </nav>
+      )}
+      {!top && (
+        <header className="album-header folder-header">
+          <span className="folder-mark" aria-hidden="true">
+            <Icon name="folder" size={56} />
+          </span>
+          <div>
+            <p className="page-kind">{folder.libraryId !== null ? "Bibliothèque" : "Dossier"}</p>
+            <h2 id="folder-heading" ref={heading} tabIndex={-1}>
+              {folder.name}
+            </h2>
+            <p className="hint folder-path">{folder.path}</p>
+            <p>{folderLine(folder)}</p>
+            <p className="hint">
+              {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
+            </p>
+            <GroupActions tracks={all} title={folder.name} />
+          </div>
+        </header>
+      )}
+      {folder.folders.length > 0 && (
+        <section aria-labelledby="folder-folders">
+          <h3 id="folder-folders">Dossiers</h3>
+          <ul ref={list} className="folder-list">
+            {folder.folders.slice(0, shown).map((child) => (
+              <li key={child.key}>
+                <button
+                  type="button"
+                  className="folder-row"
+                  data-key={child.key}
+                  onClick={() => {
+                    onOpen(child);
+                  }}
+                >
+                  <Icon name="folder" />
+                  <span className="folder-name">{child.name}</span>
+                  <span className="folder-line">{folderLine(child)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <ShowMore
+            more={folder.folders.length - shown}
+            step={FOLDERS_STEP}
+            words={FOLDERS}
+            onMore={() => {
+              setShown(shown + FOLDERS_STEP);
+            }}
+          />
+        </section>
+      )}
+      {own.length > 0 && (
+        <section className="artist-tracks" aria-labelledby="folder-tracks">
+          <h3 id="folder-tracks">Morceaux</h3>
+          <TrackTable
+            tracks={own}
+            view={view}
+            onView={onView}
+            context={context}
+            offline={offline}
+            label={`Morceaux du dossier ${folder.name}`}
+          />
+        </section>
+      )}
+    </article>
+  );
+  return origin ? <OriginContext.Provider value={origin}>{page}</OriginContext.Provider> : page;
+}

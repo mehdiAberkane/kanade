@@ -21,8 +21,10 @@ interface BackgroundState {
 
 export interface AppearanceState {
   appearance: Appearance;
-  /** The theme shown: the one chosen, or Windows'. */
+  /** The theme shown: the one chosen, or Windows', or the palette's own. */
   theme: Theme;
+  /** Whether Windows is in its dark mode, for the palettes' pictures. */
+  systemDark: boolean;
   /** Read from the database; the page's controls wait for it. */
   loaded: boolean;
   /** Why the appearance could not be read or kept. */
@@ -45,6 +47,7 @@ const nothing = () => Promise.resolve();
 export const AppearanceContext = createContext<AppearanceState>({
   appearance: DEFAULT_APPEARANCE,
   theme: "light",
+  systemDark: false,
   loaded: true,
   failure: null,
   update: () => undefined,

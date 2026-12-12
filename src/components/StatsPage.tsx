@@ -10,6 +10,7 @@ import {
   durationText,
   folderSizes,
   libraryStats,
+  markCounts,
   monthLabel,
   monthShort,
   percent,
@@ -20,7 +21,7 @@ import {
 } from "../lib/stats";
 import { formatSize, formatTotalDuration, type Track } from "../lib/tracks";
 import { useLibraries } from "../lib/useLibraries";
-import { useTracks } from "../lib/useTracks";
+import { useMarksMemo, useTracks } from "../lib/useTracks";
 import { BarList, Columns, Ranking, type Bar } from "./Charts";
 import { ListeningStats } from "./ListeningStats";
 import { StatsExport } from "./StatsExport";
@@ -46,7 +47,7 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
   const { libraries } = useLibraries();
   const [scope, setScope] = useState<number | null>(null);
   const [featuring, setFeaturing] = useState(true);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [counted, setCounted] = useState<Stats | null>(null);
   const [now] = useState(() => Date.now());
   const [tab, setTab] = useState<Tab>("collection");
 
@@ -72,12 +73,15 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
     if (!tracks) return;
     // A moment later: the page shows first, then the tracks are counted.
     const timer = window.setTimeout(() => {
-      setStats(libraryStats(scoped, featuring, now));
+      setCounted(libraryStats(scoped, featuring, now));
     }, 0);
     return () => {
       window.clearTimeout(timer);
     };
   }, [tracks, scoped, featuring, now]);
+  // A heart or a rating counts these again, not the rest (KAN-86).
+  const marked = useMarksMemo(() => markCounts(scoped), [scoped]);
+  const stats = useMemo(() => counted && { ...counted, ...marked }, [counted, marked]);
 
   const name = library?.name ?? ALL;
   const known = libraries ?? [];

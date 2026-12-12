@@ -1,7 +1,8 @@
 //! M3U playlists (KAN-31), written and read as other players do, and as
 //! Ongaku is to read and write them (docs/listes.md): UTF-8, `#EXTM3U`,
 //! `#EXTINF:seconds,Artist - Title` before each path, the paths relative to
-//! the playlist's folder or absolute, with `\` or `/`.
+//! the playlist's folder or absolute, with `\` or `/`. A relative path that
+//! starts with `#` is written after `.\`, or it would read as a comment.
 //!
 //! A file read is not trusted: its size and lines are bounded, and its
 //! paths are only compared with the index's by the interface
@@ -57,6 +58,11 @@ pub fn write(tracks: &[ExportTrack], folder: &Path, options: ExportOptions) -> S
         } else {
             track.path.clone()
         };
+        // A line in `#` is a comment for every player: `.\#1 Dads\…` is the
+        // same path, read (KAN-88).
+        if path.starts_with('#') {
+            path = format!(".\\{path}");
+        }
         if options.slash {
             path = path.replace('\\', "/");
         }

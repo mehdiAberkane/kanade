@@ -438,6 +438,50 @@ describe("Listes page", () => {
     expect(edits().slice(-1)[0]).toEqual({ kind: "remove", id: 1, tracks: [expect.any(Number)] });
   });
 
+  it("keeps its view when the playlist is read again, and brings a track moved back on screen", async () => {
+    const { calls } = backend();
+    // A window of five rows: the playlist's others are not drawn.
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("track-scroll") ? 300 : 0;
+    });
+    const app = await renderApp();
+    await openPlaylists(app);
+    const grid = await app.screen.findByRole("grid", { name: "Liste Apéro jazz" });
+    const rows = () => app.within(grid).getAllByRole("row").slice(1);
+    await app.waitFor(() => {
+      expect(rows().length).toBeGreaterThan(0);
+    });
+    const ROW = ROW_HEIGHTS.covered.normal;
+    await app.user.click(rows()[0]);
+    expect(grid.getAttribute("aria-activedescendant")).toMatch(/^track-\d+$/);
+
+    // Scrolled far below the row chosen: it is not drawn, so no reader is
+    // pointed at it (KAN-89).
+    app.fireEvent.scroll(grid, { target: { scrollTop: 18 * ROW } });
+    await app.waitFor(() => {
+      expect(grid.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    // The library read again (a scan, a watch update): the view stays.
+    const reads = () => calls.filter((c) => c.cmd === "tracks_list").length;
+    const before = reads();
+    await emit(LIBRARY_EVENTS.changed);
+    await app.waitFor(() => {
+      expect(reads()).toBeGreaterThan(before);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(grid.scrollTop).toBe(18 * ROW);
+
+    // The track chosen moved down: it comes back on screen.
+    grid.focus();
+    await app.user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await app.waitFor(() => {
+      expect(grid.scrollTop).toBe(ROW);
+    });
+  });
+
   it("moves tracks dragged with the mouse between two rows", async () => {
     const { edits } = backend();
     const app = await renderApp();
@@ -866,7 +910,7 @@ describe("Ajouter à une liste", () => {
   });
 
   it("saves the queue as a playlist", async () => {
-    const { edits } = backend({ stepMs: 400, trackScale: 0.0002 });
+    const { edits, calls } = backend({ stepMs: 400, trackScale: 0.0002 });
     const app = await renderApp();
     const rows = await musicRows(app);
     await app.user.dblClick(rows[0]);
@@ -887,6 +931,11 @@ describe("Ajouter à une liste", () => {
     });
     const made = edits().slice(-1)[0] as { tracks: number[] };
     expect(made.tracks).toHaveLength(rows.length);
+    // Its ids only, not each track read again (KAN-87).
+    expect(calls.filter((c) => c.cmd === "audio_queue_ids")).toHaveLength(1);
+    expect(calls.filter((c) => c.cmd === "audio_queue").map((c) => c.args)).not.toContainEqual(
+      expect.objectContaining({ count: rows.length }),
+    );
     expect(panel.queryByRole("textbox")).toBeNull();
   });
 

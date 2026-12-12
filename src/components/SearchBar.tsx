@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMarksMemo } from "../lib/useTracks";
 import { createPortal } from "react-dom";
 import { SEARCH_KEY, useNavigation } from "../lib/navigation";
 import { chips, facets, filterCount, genreLabels, NO_FILTERS, type Filters } from "../lib/search";
@@ -53,9 +54,11 @@ export function SearchBar({
   const count = filterCount(filters);
   const labels = useMemo(() => genreLabels(tracks), [tracks]);
   const tags = chips(filters, labels);
-  const offered = useMemo(
+  // The favourites, listens and ratings are counted too (KAN-86).
+  const offered = useMarksMemo(
     () => (open ? facets(tracks, query, filters, now) : null),
     [open, tracks, query, filters, now],
+    open,
   );
 
   function send(value: string) {
@@ -135,7 +138,6 @@ export function SearchBar({
 
   const row = (
     <div className="search-row">
-      {slot && <Icon name="search" />}
       <input
         ref={field}
         type="search"
@@ -158,6 +160,9 @@ export function SearchBar({
           send("");
         }}
       />
+      {/* After the field, which is glass over an image: drawn first, the
+          icon would be under it (KAN-122). */}
+      {slot && <Icon name="search" />}
       <button
         type="button"
         className={`btn${count > 0 ? " btn-primary" : ""}`}
@@ -180,7 +185,7 @@ export function SearchBar({
     <div className="filter-chips">
       <ul aria-label="Filtres actifs">
         {tags.map((tag) => (
-          <li key={tag.label}>
+          <li key={tag.key}>
             <button
               type="button"
               className="chip"

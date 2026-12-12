@@ -4,15 +4,24 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   ACCENTS,
   accentColors,
+  choosePalette,
   FONTS,
   LAYOUTS,
   NEON_COLORS,
   NEON_SPEEDS,
+  offeredAccent,
+  PALETTES,
   presetOf,
   PRESETS,
+  shownPalette,
+  surfacesOf,
   TEXT_SIZES,
+  themeOf,
   THEMES,
+  TRANSPARENCIES,
   ZOOM_LEVELS,
+  type Appearance,
+  type Palette,
   type Theme,
 } from "../lib/appearance";
 import { useAppearance } from "../lib/useAppearance";
@@ -21,6 +30,7 @@ export function AppearancePage() {
   const {
     appearance,
     theme,
+    systemDark,
     loaded,
     failure,
     update,
@@ -33,7 +43,13 @@ export function AppearancePage() {
   const [confirming, setConfirming] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const preset = presetOf(appearance);
-  const offered = ACCENTS.some((a) => a.light === appearance.accent);
+  const palette = shownPalette(appearance);
+  // The palette's own colour first (KAN-117), then the colours offered with any.
+  const accents = [
+    ...(palette.id === "base" ? [] : [{ name: palette.label, ...palette.accent }]),
+    ...ACCENTS,
+  ];
+  const offered = offeredAccent(appearance.accent) !== undefined;
   const { accent } = accentColors(appearance, theme);
   const adjusted = !offered && accent !== appearance.accent;
   const { neon } = appearance;
@@ -76,6 +92,29 @@ export function AppearancePage() {
         </div>
       </Section>
 
+      <Section title="Palette" disabled={!loaded}>
+        <p className="hint">
+          Les couleurs, la forme et les dessins de la fenêtre, repris de Todoom. Une palette propose
+          sa couleur principale, que tu peux changer ensuite.
+        </p>
+        <div className="palette-grid" role="radiogroup" aria-label="Palette">
+          {PALETTES.map((p) => (
+            <PaletteChoice
+              key={p.id}
+              palette={p}
+              appearance={appearance}
+              systemDark={systemDark}
+              onChoose={() => {
+                update(choosePalette(appearance, p.id));
+              }}
+            />
+          ))}
+        </div>
+        {appearance.highContrast && appearance.palette !== "base" && (
+          <p className="hint">En contraste élevé, la palette laisse la place au noir et blanc.</p>
+        )}
+      </Section>
+
       <Section title="Disposition" disabled={!loaded}>
         <div className="font-list" role="radiogroup" aria-label="Disposition">
           {LAYOUTS.map((l) => (
@@ -111,12 +150,16 @@ export function AppearancePage() {
             </label>
           ))}
         </div>
-        <p className="hint">La barre de titre de la fenêtre suit le thème choisi.</p>
+        <p className="hint">
+          {palette.modes.length === 1
+            ? `La palette ${palette.label} est ${palette.modes[0] === "dark" ? "sombre" : "claire"} seulement : le thème choisi revient avec une autre palette.`
+            : "La barre de titre de la fenêtre suit le thème choisi."}
+        </p>
       </Section>
 
       <Section title="Couleur principale" disabled={!loaded}>
         <div className="swatches" role="radiogroup" aria-label="Couleur principale">
-          {ACCENTS.map((a) => (
+          {accents.map((a) => (
             <label key={a.light} className="swatch" title={a.name}>
               <input
                 type="radio"
@@ -307,6 +350,27 @@ export function AppearancePage() {
           Un voile {theme === "dark" ? "sombre" : "clair"} sur l'image, pour que le texte reste
           lisible. L'image est réduite à 2 560 pixels et gardée à part de ta base.
         </p>
+        <h3 id="transparency-title">Transparence des panneaux</h3>
+        <div className="font-list" role="radiogroup" aria-labelledby="transparency-title">
+          {TRANSPARENCIES.map((t) => (
+            <label key={t.id} className="choice font-choice">
+              <input
+                type="radio"
+                name="transparency"
+                checked={appearance.transparency === t.id}
+                onChange={() => {
+                  update({ transparency: t.id });
+                }}
+              />
+              <span>{t.label}</span>
+              <span className="hint">{t.detail}</span>
+            </label>
+          ))}
+        </div>
+        <p className="hint">
+          Vaut pour l'image, la pochette en fond, l'effet néon et Mica.
+          {appearance.highContrast && " En contraste élevé, les panneaux restent presque opaques."}
+        </p>
         <Check
           checked={appearance.coverBackground}
           onChange={(coverBackground) => {
@@ -483,8 +547,48 @@ export function AppearancePage() {
 
 /** The accent of a preset as the theme it sets shows it. */
 function swatchOf(accent: string, set: Theme | "system", shown: Theme): string {
-  const offered = ACCENTS.find((a) => a.light === accent);
+  const offered = offeredAccent(accent);
   return offered ? offered[set === "system" ? shown : set] : accent;
+}
+
+/**
+ * A palette to choose (KAN-117), with a small picture of it in the mode it
+ * would show: its page, a panel, its text and its own colour.
+ */
+function PaletteChoice(props: {
+  palette: Palette;
+  appearance: Appearance;
+  systemDark: boolean;
+  onChoose: () => void;
+}) {
+  const { palette, appearance } = props;
+  const look = { ...appearance, palette: palette.id, highContrast: false };
+  const mode = themeOf(look, props.systemDark);
+  const colours = surfacesOf(look, mode);
+  const accent = palette.accent[mode];
+  return (
+    <label className="palette-choice">
+      <input
+        type="radio"
+        name="palette"
+        className="sr-only"
+        checked={appearance.palette === palette.id}
+        onChange={props.onChoose}
+      />
+      <span className="palette-picture" style={{ background: colours.bg }} aria-hidden="true">
+        <span
+          className="palette-panel"
+          style={{ background: colours.panel, borderColor: colours.border }}
+        >
+          <span className="palette-line" style={{ background: colours.text }} />
+          <span className="palette-line palette-short" style={{ background: colours.muted }} />
+          <span className="palette-dot" style={{ background: accent }} />
+        </span>
+      </span>
+      <span className="palette-name">{palette.label}</span>
+      <span className="palette-detail">{palette.detail}</span>
+    </label>
+  );
 }
 
 function Section(props: { title: string; disabled: boolean; children: ReactNode }) {

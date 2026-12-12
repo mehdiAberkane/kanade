@@ -12,6 +12,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Appearance } from "../lib/appearance";
 import { PLAYER_EVENTS, type PlayerState } from "../lib/audio";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
+import { FLAT_EQUALIZER } from "../lib/equalizer";
 
 let libraries: MockLibraries | undefined;
 
@@ -166,6 +167,162 @@ describe("Built-in player", () => {
     });
   });
 
+  it("acts on the track a row shows, even clicked again before the queue comes back (KAN-89)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[0]);
+    const on = bar(app);
+    await app.user.click(await on.findByRole("button", { name: "File d'attente" }));
+    const panel = app.within(app.screen.getByRole("dialog", { name: "File d'attente" }));
+    await panel.findAllByRole("listitem");
+    const remove = panel.getByRole("button", {
+      name: `Retirer « ${titleOf(list[1])} » de la file`,
+    });
+    // Twice, before the new window of the queue comes: the second names a
+    // track no longer there, and nothing else is taken out.
+    app.fireEvent.click(remove);
+    app.fireEvent.click(remove);
+    await app.waitFor(() => {
+      expect(panel.getAllByRole("listitem")).toHaveLength(list.length - 1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(panel.getAllByRole("listitem")).toHaveLength(list.length - 1);
+    expect(panel.queryByRole("button", { name: new RegExp(`^${titleOf(list[2])}`) })).toBeTruthy();
+    const removes = calls.filter(
+      (c) =>
+        c.cmd === "audio_control" &&
+        (c.args as { control: { action: string } }).control.action === "remove",
+    );
+    expect(removes.map((c) => (c.args as { control: { id?: number } }).control.id)).toHaveLength(2);
+  });
+
+  it("moves a track dragged between two rows of the queue (KAN-114)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[0]);
+    const on = bar(app);
+    await app.user.click(await on.findByRole("button", { name: "File d'attente" }));
+    const panel = app.within(app.screen.getByRole("dialog", { name: "File d'attente" }));
+    await panel.findAllByRole("listitem");
+    const queue = panel.getByRole("list");
+    const items = () => panel.getAllByRole("listitem");
+    const names = () => items().map((li) => li.querySelector(".queue-title")?.textContent);
+    const before = names();
+    const n = before.length;
+    const moves = () =>
+      calls
+        .filter((c) => c.cmd === "audio_control")
+        .map((c) => (c.args as { control: { action: string } }).control)
+        .filter((c) => c.action === "move");
+    // jsdom lays nothing out: each row ROW high, one under the other.
+    const ROW = 40;
+    let listBox = new DOMRect(0, 0, 0, 0);
+    const boxes = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === queue) return listBox;
+        if (this.parentElement !== queue) return new DOMRect(0, 0, 0, 0);
+        return new DOMRect(0, [...queue.children].indexOf(this) * ROW, 300, ROW);
+      });
+    const { fireEvent } = app;
+    const play = (i: number) => items()[i].querySelector(".queue-play") as HTMLElement;
+    const press = (i: number, init: object = {}) => {
+      fireEvent.pointerDown(play(i), { button: 0, clientY: i * ROW + 10, ...init });
+    };
+
+    // The track playing, dropped between the third and the fourth.
+    press(0);
+    fireEvent.pointerMove(window, { clientY: 12 });
+    expect(queue.querySelector("[data-drop]")).toBeNull();
+    fireEvent.pointerMove(window, { clientY: 3 * ROW - 5 });
+    expect(items()[3].dataset.drop).toBe("before");
+    expect(items()[0].classList.contains("dragged")).toBe(true);
+    expect(queue.classList.contains("dragging")).toBe(true);
+    fireEvent.pointerUp(window, { clientY: 3 * ROW - 5 });
+    // The click the drop makes plays nothing.
+    fireEvent.click(play(0));
+    expect(queue.querySelector("[data-drop]")).toBeNull();
+    await app.waitFor(() => {
+      expect(names()).toEqual([before[1], before[2], before[0], ...before.slice(3)]);
+    });
+    expect(items()[2].getAttribute("aria-current")).toBe("true");
+    expect(moves()).toEqual([{ action: "move", from: 0, to: 2, id: expect.any(Number) as number }]);
+    expect(
+      calls.some(
+        (c) => (c.args as { control?: { action: string } } | undefined)?.control?.action === "jump",
+      ),
+    ).toBe(false);
+
+    // The second, dropped under the last.
+    press(1);
+    fireEvent.pointerMove(window, { clientY: n * ROW + 30 });
+    expect(items()[n - 1].dataset.drop).toBe("after");
+    fireEvent.pointerUp(window, { clientY: n * ROW + 30 });
+    await app.waitFor(() => {
+      expect(names()[n - 1]).toBe(before[2]);
+    });
+    // The fourth, dropped up, between the first and the second.
+    const fourth = names()[3];
+    press(3);
+    fireEvent.pointerMove(window, { clientY: ROW - 5 });
+    expect(items()[1].dataset.drop).toBe("before");
+    fireEvent.pointerUp(window, { clientY: ROW - 5 });
+    await app.waitFor(() => {
+      expect(names()[1]).toBe(fourth);
+    });
+
+    // Dropped where it already is: nothing moves.
+    const moved = moves().length;
+    press(1);
+    fireEvent.pointerMove(window, { clientY: ROW + 16 });
+    fireEvent.pointerMove(window, { clientY: ROW + 35 });
+    fireEvent.pointerUp(window, { clientY: ROW + 35 });
+    // Pressed without moving, on ↑ ↓ ✕, with a key or another button, or
+    // under the rows: not dragged.
+    press(3);
+    fireEvent.pointerMove(window, { clientY: 3 * ROW + 12 });
+    fireEvent.pointerUp(window, { clientY: 3 * ROW + 12 });
+    for (const init of [
+      { ctrlKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { metaKey: true },
+      { button: 2 },
+    ]) {
+      press(3, init);
+    }
+    fireEvent.pointerDown(items()[3].querySelector(".now-btn") as HTMLElement, { button: 0 });
+    fireEvent.pointerDown(queue, { button: 0 });
+    fireEvent.pointerMove(window, { clientY: 0 });
+    fireEvent.pointerUp(window, { clientY: 0 });
+    // Cancelled by Windows: nothing moves.
+    press(3);
+    fireEvent.pointerMove(window, { clientY: 0 });
+    fireEvent.pointerCancel(window);
+    expect(queue.querySelector("[data-drop]")).toBeNull();
+    fireEvent.pointerUp(window, { clientY: 0 });
+
+    // Dragged near the top or the bottom of the queue, it scrolls.
+    listBox = new DOMRect(0, 0, 300, 200);
+    Object.defineProperty(queue, "scrollTop", { value: 100, writable: true });
+    press(2);
+    fireEvent.pointerMove(window, { clientY: 10 });
+    expect(queue.scrollTop).toBe(76);
+    fireEvent.pointerMove(window, { clientY: 195 });
+    expect(queue.scrollTop).toBe(100);
+    fireEvent.pointerMove(window, { clientY: 100 });
+    expect(queue.scrollTop).toBe(100);
+    // The panel closed under it: dropped, nothing moves.
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    fireEvent.pointerUp(window, { clientY: 100 });
+    boxes.mockRestore();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(moves()).toHaveLength(moved);
+  });
+
   it("shows only a window of a long queue", async () => {
     const ids = Array.from({ length: 400 }, (_, i) => i + 1);
     const state: PlayerState = {
@@ -183,6 +340,10 @@ describe("Built-in player", () => {
       leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
       gain: null,
       stopAfter: false,
+      origin: null,
+      crossfade: { seconds: 2, albumsGapless: true },
+      equalizer: FLAT_EQUALIZER,
+      sleep: null,
     };
     const { calls } = backend({
       audio_state: () => state,
@@ -259,6 +420,10 @@ describe("Built-in player", () => {
       leveling: { mode: "off", preampDb: 0, fallbackDb: -6 },
       gain: null,
       stopAfter: false,
+      origin: null,
+      crossfade: { seconds: 2, albumsGapless: true },
+      equalizer: FLAT_EQUALIZER,
+      sleep: null,
     });
     backend({
       // A file opened from the Explorer (KAN-74) plays as the window reads
@@ -302,6 +467,10 @@ describe("Built-in player", () => {
         leveling: { mode: "off", preampDb: 0, fallbackDb: -6 },
         gain: null,
         stopAfter: false,
+        origin: null,
+        crossfade: { seconds: 2, albumsGapless: true },
+        equalizer: FLAT_EQUALIZER,
+        sleep: null,
       }),
       audio_queue: refuse({ code: "database", message: "fermée" }),
     });
@@ -348,6 +517,91 @@ describe("Built-in player", () => {
     });
     expect(bar(app).getByRole("button", { name: "Mini-lecteur" })).toBeTruthy();
     localStorage.clear();
+  });
+
+  it("stops on the sleep timer chosen, and says what is left (KAN-92)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    const on = bar(app);
+    const timer = on.getByRole("button", { name: "Minuterie de mise en veille" });
+    expect(timer.getAttribute("aria-haspopup")).toBe("menu");
+    expect(timer.querySelector(".icon-sleep")).toBeTruthy();
+
+    // Opened on its first choice; the arrows go round, Échap closes it.
+    await app.user.click(timer);
+    const menu = app.screen.getByRole("menu", { name: "Arrêter la lecture" });
+    const items = app.within(menu).getAllByRole("menuitemradio");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Dans 15 minutes",
+      "Dans 30 minutes",
+      "Dans 45 minutes",
+      "Dans 1 heure",
+      "Dans 1 h 30",
+      "À la fin du morceau",
+      "À la fin de l'album",
+      "À la fin de la file d'attente",
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    await app.user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(items[7]);
+    await app.user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(document.activeElement).toBe(items[1]);
+    // A letter is neither the menu's nor the player's while it is open.
+    await app.user.keyboard("x");
+    expect(document.activeElement).toBe(items[1]);
+    expect(on.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(timer);
+    // The player still plays: Échap was the menu's. Tab closes it too.
+    expect(on.getByRole("button", { name: "Pause" })).toBeTruthy();
+    await app.user.click(timer);
+    await app.user.keyboard("{Tab}");
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(timer);
+
+    await app.user.click(timer);
+    await app.user.click(app.screen.getByRole("menuitemradio", { name: "Dans 15 minutes" }));
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    const left = await on.findByRole("button", { name: /^Arrêt dans 1[45]:\d\d/ });
+    expect(left.getAttribute("title")).toBe("Désactiver la minuterie");
+    expect(timer.className).toContain("now-on");
+    // Opened again: on the timer set, which can be turned off.
+    await app.user.click(timer);
+    const set = app.screen.getByRole("menuitemradio", { name: "Dans 15 minutes" });
+    expect(set.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(set);
+    await app.user.click(app.screen.getByRole("menuitemradio", { name: "À la fin du morceau" }));
+    expect((await on.findByRole("button", { name: /^Arrêt à la fin du morceau/ })).title).toBe(
+      "Désactiver la minuterie",
+    );
+    await app.user.click(timer);
+    await app.user.click(app.screen.getByRole("menuitem", { name: "Désactiver la minuterie" }));
+    await app.waitFor(() => {
+      expect(on.queryByRole("button", { name: /^Arrêt/ })).toBeNull();
+    });
+    // The chip turns it off too; a click elsewhere closes the menu.
+    await app.user.click(timer);
+    await app.user.click(app.screen.getByRole("menuitemradio", { name: /^À la fin de l'album/ }));
+    await app.user.click(await on.findByRole("button", { name: /^Arrêt à la fin de l'album/ }));
+    await app.waitFor(() => {
+      expect(on.queryByRole("button", { name: /^Arrêt/ })).toBeNull();
+    });
+    await app.user.click(timer);
+    await app.user.click(document.body);
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    const sleeps = calls
+      .filter((c) => c.cmd === "audio_control")
+      .map((c) => (c.args as { control: { action: string } }).control)
+      .filter((c) => c.action === "sleep");
+    expect(sleeps).toEqual([
+      { action: "sleep", sleep: { kind: "minutes", minutes: 15 } },
+      { action: "sleep", sleep: { kind: "track" } },
+      { action: "sleep", sleep: null },
+      { action: "sleep", sleep: { kind: "album" } },
+      { action: "sleep", sleep: null },
+    ]);
   });
 });
 

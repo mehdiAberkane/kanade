@@ -14,6 +14,7 @@ import {
   type Focus,
   type Press,
 } from "./keys";
+import { FLAT_EQUALIZER } from "./equalizer";
 
 const playing: PlayerState = {
   current: {
@@ -38,6 +39,10 @@ const playing: PlayerState = {
   leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
   gain: null,
   stopAfter: false,
+  origin: null,
+  crossfade: { seconds: 2, albumsGapless: true },
+  equalizer: FLAT_EQUALIZER,
+  sleep: null,
 };
 
 /** A key: a letter by its label, else by its name; `code` its place. */
@@ -111,6 +116,18 @@ describe("keyAction", () => {
     expect(act(press("v", { ctrlKey: true, repeat: true }))).toBeNull();
     expect(act(press("v", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(act(press("v", { ctrlKey: true }), "other", null)).toBeNull();
+  });
+
+  it("shows the track playing with Maj+J, one of the libraries' (KAN-93)", () => {
+    expect(act(press("J", { shiftKey: true }))).toEqual({ kind: "reveal" });
+    // Held, without a track, or played in passing: none.
+    expect(act(press("J", { shiftKey: true, repeat: true }))).toBeNull();
+    expect(act(press("J", { shiftKey: true }), "other", { ...playing, current: null })).toBeNull();
+    const passing = { ...playing, current: { ...playing.current, id: -2 } } as PlayerState;
+    expect(act(press("J", { shiftKey: true }), "other", passing)).toBeNull();
+    // Another player chosen: the built-in one has no track to show.
+    expect(keyAction(press("J", { shiftKey: true }), "other", playing, false)).toBeNull();
+    expect(SHORTCUTS.some((s) => s.keys === "Maj+J")).toBe(true);
   });
 
   it("moves in the track and sets the volume, held or not", () => {

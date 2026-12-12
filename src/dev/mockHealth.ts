@@ -7,6 +7,7 @@
 import {
   EXTENSION_MISMATCH,
   ONLY_ID3V1,
+  TAGS_UNREADABLE,
   TAGS_DISAGREE,
   type DetailRow,
   type HealthDetails,
@@ -23,17 +24,42 @@ function hashOf(text: string): number {
   return hash;
 }
 
-const hex = (n: number) => n.toString(16).padStart(16, "0");
+export const hex = (n: number) => n.toString(16).padStart(16, "0");
 
-/** The details of `rows`, the template of the last tidying, and the files it would move. */
+/** A fake track's album, without case, as Kanade groups the albums. */
+const albumOf = (r: TrackRow) =>
+  r[8] ? `${r[7] ?? r[6] ?? ""}|${r[8]}|${String(r[11])}`.toLowerCase() : null;
+
+/** A cover's width, height, weight and print. */
+export type FakeCover = [number, number, number, string];
+
+/**
+ * The cover of a fake track, the same for its album: now and then too
+ * small, too heavy (1 600 px, 1,85 Mo) or not square. Null without one.
+ */
+export function mockCover(r: TrackRow): FakeCover | null {
+  if (!r[19]) return null;
+  const seed = hashOf(albumOf(r) ?? String(r[0]));
+  const kind = seed % 29;
+  const side = kind === 0 ? 240 : kind === 1 ? 1600 : 600;
+  const width = kind === 2 ? 800 : side;
+  const bytes = kind === 1 ? 1_850_000 : 45_000 + (seed % 120_000);
+  // Now and then one track of an album with another picture.
+  const other = kind === 3 && r[0] % 4 === 0;
+  return [width, side, bytes, hex(other ? seed + 1 : seed)];
+}
+
+/**
+ * The details of `rows`, the template of the last tidying, and the files it
+ * would move. `covered` gives a track's cover changed since (KAN-58), null
+ * when it has none left, undefined when unchanged.
+ */
 export function mockHealthDetails(
   rows: TrackRow[],
   template: string | null,
   misnamed: [number, string][],
+  covered: (id: number) => FakeCover | null | undefined = () => undefined,
 ): HealthDetails {
-  // Without case, as Kanade groups the albums.
-  const albumOf = (r: TrackRow) =>
-    r[8] ? `${r[7] ?? r[6] ?? ""}|${r[8]}|${String(r[11])}`.toLowerCase() : null;
   const lengths = new Map<string, number>();
   for (const r of rows) {
     const album = albumOf(r);
@@ -45,20 +71,13 @@ export function mockHealthDetails(
     const id = r[0];
     const album = albumOf(r);
     const seed = hashOf(album ?? String(id));
-    let cover: [number, number, number, string] | null = null;
-    if (r[19]) {
-      const kind = seed % 29;
-      const side = kind === 0 ? 240 : kind === 1 ? 1600 : 600;
-      const width = kind === 2 ? 800 : side;
-      const bytes = kind === 1 ? 1_850_000 : 45_000 + (seed % 120_000);
-      // Now and then one track of an album with another picture.
-      const other = kind === 3 && id % 4 === 0;
-      cover = [width, side, bytes, hex(other ? seed + 1 : seed)];
-    }
+    const changed = covered(id);
+    const cover = changed === undefined ? mockCover(r) : changed;
     let flags = 0;
     if (r[13] === "MP3" && id % 389 === 0) flags |= ONLY_ID3V1;
     if (id % 433 === 0) flags |= TAGS_DISAGREE;
     if (id % 1009 === 0) flags |= EXTENSION_MISMATCH;
+    if (r[13] === "MP3" && id % 491 === 0) flags |= TAGS_UNREADABLE;
     // Most albums announce their own length; some, two tracks more.
     const length = album ? lengths.get(album) : undefined;
     const total = length === undefined ? null : seed % 17 === 0 ? length + 2 : length;

@@ -1,6 +1,8 @@
 // The covers of an album as the cover window shows and changes them
 // (KAN-33): every picture of its tracks' tags and their folder's image,
-// read by the Rust side (album_covers.rs), and what a change did.
+// read by the Rust side (album_covers.rs), and what a change did. And the
+// covers made lighter (KAN-58, cover_lighten.rs): the pictures too big made
+// smaller, the others taken out, estimated first, the room won measured.
 import { count, formatNumber, type LibraryError } from "./libraries";
 import type { TagReport } from "./tags";
 import { formatSize } from "./tracks";
@@ -72,6 +74,89 @@ export interface PickedImage {
 export interface CoverChange {
   doneMs: number;
   files: number;
+  /** Covers made lighter (KAN-58), not a cover written. */
+  lightened: boolean;
+}
+
+/** Which pictures go: none, all but the cover, all of them. */
+export type Strip = "none" | "others" | "all";
+
+/** What making the covers lighter does, as the Rust side takes it. */
+export interface LightenOptions {
+  /** The longest side the pictures are brought down to; null: left as they are. */
+  shrink: number | null;
+  strip: Strip;
+}
+
+/** The sizes offered, the same as `SIZES` of cover_lighten.rs. */
+export const SHRINK_SIZES = [800, 1_000, 1_200, 1_500, 2_000] as const;
+
+export const DEFAULT_LIGHTEN: LightenOptions = { shrink: 1_200, strip: "none" };
+
+/** Whether `options` do something: the Rust side refuses them otherwise. */
+export function lightens(options: LightenOptions): boolean {
+  return options.shrink !== null || options.strip !== "none";
+}
+
+/** What making the covers lighter would do, read before it is done. */
+export interface LightenPreview {
+  tracks: number;
+  /** The files whose pictures would change. */
+  files: number;
+  shrunk: number;
+  removed: number;
+  /** What their pictures weigh in the files, then would weigh. */
+  bytesBefore: number;
+  bytesAfter: number;
+  /** Files with nothing to make lighter. */
+  unchanged: number;
+  /** Files that could not be written: gone, damaged, read-only… */
+  left: number;
+}
+
+/** What it did, and the size of the files written before and after. */
+export interface LightenReport extends TagReport {
+  sizeBefore: number;
+  sizeAfter: number;
+}
+
+/** What an estimate would do, line by line. */
+export function previewLines(preview: LightenPreview, options: LightenOptions): string[] {
+  const lines: string[] = [];
+  if (preview.files === 0) {
+    lines.push(
+      options.strip === "none"
+        ? "Rien à alléger : les images sont déjà assez petites."
+        : "Rien à alléger : aucune image à réduire ni à retirer.",
+    );
+  } else {
+    const done = [
+      preview.shrunk > 0 ? count(preview.shrunk, "image réduite", "images réduites") : "",
+      preview.removed > 0 ? count(preview.removed, "image retirée", "images retirées") : "",
+    ].filter(Boolean);
+    lines.push(
+      `${count(preview.files, "fichier", "fichiers")} à modifier : ${done.join(", ")}.`,
+      `Environ ${formatSize(Math.max(0, preview.bytesBefore - preview.bytesAfter))} gagnés : ` +
+        `leurs images passent de ${formatSize(preview.bytesBefore)} à ${formatSize(preview.bytesAfter)}.`,
+    );
+  }
+  if (preview.unchanged > 0 && preview.files > 0) {
+    lines.push(
+      `${count(preview.unchanged, "fichier est", "fichiers sont")} déjà léger${preview.unchanged > 1 ? "s" : ""}.`,
+    );
+  }
+  if (preview.left > 0) {
+    lines.push(
+      `${count(preview.left, "fichier ne peut", "fichiers ne peuvent")} pas être modifié${preview.left > 1 ? "s" : ""} : introuvable, illisible, en lecture seule ou seulement sur OneDrive.`,
+    );
+  }
+  return lines;
+}
+
+/** The room won, measured on the files written. */
+export function savedText(report: LightenReport): string {
+  const won = Math.max(0, report.sizeBefore - report.sizeAfter);
+  return `Place gagnée : ${formatSize(won)} (de ${formatSize(report.sizeBefore)} à ${formatSize(report.sizeAfter)}).`;
 }
 
 /** What an extraction did, folder by folder (their names). */
@@ -83,6 +168,8 @@ export interface ExtractReport {
 
 export const COVER_EVENTS = {
   progress: "covers-progress",
+  /** Where the estimate of lighter covers stands (KAN-58). */
+  lightenProgress: "cover-lighten-progress",
   /** An image dropped on the window, made into the cover to use. */
   dropped: "cover-dropped",
 } as const;
@@ -179,8 +266,11 @@ export function summaryText(found: AlbumPictures): string {
 }
 
 /** The report's title: what came of the change of covers. */
-export function coverReportTitle(report: TagReport, undo: boolean): string {
-  if (report.written > 0) return undo ? "Pochettes rétablies" : "Pochette enregistrée";
+export function coverReportTitle(report: TagReport, undo: boolean, lighten = false): string {
+  if (report.written > 0) {
+    if (undo) return "Pochettes rétablies";
+    return lighten ? "Pochettes allégées" : "Pochette enregistrée";
+  }
   if (report.refused.length + report.moreRefused > 0) {
     return undo ? "Rien n'a été rétabli" : "Aucun fichier modifié";
   }
