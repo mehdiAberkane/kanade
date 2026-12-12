@@ -48,7 +48,7 @@ notify = "8.2.0"
 # icons are asked of Windows as the Explorer does (MIT, chosen on
 # 27/11/2026). Neither puts unsafe code in Kanade.
 windows-registry = "0.100.0"
-file_icon_provider = "1.0.2"
+file_icon_provider = "1.0.3"
 # Kanade's taskbar pins given the icon of its exe, which an update does not
 # remove (KAN-68, pins.rs): Windows' shell link (IShellLink, IPersistFile) in
 # safe Rust, its unsafe code kept in the crate. MIT, without dependencies
@@ -84,8 +84,8 @@ chardetng = "1.0.0"
 encoding_rs = "0.8.44"
 # The main window comes back where it was closed, at its size (KAN-67,
 # window.rs), as in Todoom. MIT or Apache-2.0; it brings only crates already
-# here (bitflags, thiserror). 2.5.0: the last one for Tauri 2.12.
-tauri-plugin-window-state = "2.5.0"
+# here (bitflags, thiserror). It is raised with Tauri: 2.5.1 asks for 2.13.
+tauri-plugin-window-state = "2.5.1"
 # MusicBrainz, asked only when the user searches tags online (KAN-30,
 # online.rs, library/musicbrainz.rs): reqwest, rustls (ring) and tokio are
 # already in the tree through the updater, with these features: no new
@@ -106,7 +106,7 @@ icu_normalizer = { version = "2.4.0", default-features = false, features = ["com
 # One Kanade at a time (KAN-74, handed.rs): a file opened from the Explorer
 # while Kanade runs goes to the window already open. MIT or Apache-2.0; on
 # Windows it brings windows-sys (its unsafe code stays in the crate); zbus
-# is for Linux only. 2.5.5 asks Tauri 2.12, as here.
+# is for Linux only.
 tauri-plugin-single-instance = "2.5.5"
 # Winamp's global hotkeys (KAN-75, hotkeys.rs), taken from Windows only once
 # the user turns them on. MIT or Apache-2.0; on Windows it brings

@@ -2,6 +2,14 @@
 # the Rust crates; minor and patch grouped, majors one by one. A version must
 # be 7 days old before it is proposed (cooldown). The CI of each pull request
 # decides.
+#
+# Tauri has a group of its own on both sides: `tauri build` refuses npm
+# packages and crates that are not on the same minor version, so a new minor
+# cannot pass from one side alone. Its pull request says that it is out; both
+# sides are then raised together by hand (see CLAUDE.md).
+#
+# A major left aside is written under `ignore`, with what it waits for. These
+# rules do not hide the versions before it.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -21,8 +29,16 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
+        update-types: [minor, patch]
       npm-minor:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint 8 takes TypeScript up to 6.0 (peer `<6.1.0`): npm
+      # does not install them together. Goes when it takes a newer one.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
 
   - package-ecosystem: cargo
     directory: /src-tauri
@@ -31,5 +47,14 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+        update-types: [minor, patch]
       cargo-minor:
         update-types: [minor, patch]
+    ignore:
+      # notify 9 brings xxhash-rust, under the Boost license (BSL-1.0), which
+      # src-tauri/deny.toml does not allow. Goes if that license is accepted,
+      # or if notify no longer needs the crate.
+      - dependency-name: notify
+        versions: [">=9.0.0"]
