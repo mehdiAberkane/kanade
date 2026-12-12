@@ -366,7 +366,7 @@ describe("Scan errors", () => {
       musique.getByRole("region", { name: "Erreurs du dernier scan de Musique" }),
     );
     expect(await panel.findByText(String.raw`D:\Musique\Rips 2004\Track 03.mp3`)).toBeTruthy();
-    expect(panel.getByText("MPEG: File contains an invalid frame")).toBeTruthy();
+    expect(panel.getByText("Pas du son : une page web")).toBeTruthy();
     await app.user.click(panel.getByRole("button", { name: "Exporter en texte…" }));
     expect((await panel.findByRole("status")).textContent).toBe("Liste enregistrée.");
     expect(calls).toContainEqual({ cmd: "library_export_errors", args: { id: 1 } });

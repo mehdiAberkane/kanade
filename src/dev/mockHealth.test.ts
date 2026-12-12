@@ -5,7 +5,7 @@ import {
   TAGS_DISAGREE,
   TAGS_UNREADABLE,
 } from "../lib/healthDetails";
-import { mockHealthDetails } from "./mockHealth";
+import { mockHealthDetails, mockUnreadable } from "./mockHealth";
 import { mockTracks } from "./mockTracks";
 
 const NOW = Date.UTC(2026, 11, 2);
@@ -20,6 +20,20 @@ describe("the fake details of the health checks (KAN-47)", () => {
     expect(details.tracks.every((d) => present.has(d[0]))).toBe(true);
     expect(details.tracks.length).toBeGreaterThan(present.size * 0.9);
     expect([details.template, details.misnamed]).toEqual(["{titre}", [[rows[0][0], "x.flac"]]]);
+  });
+
+  it("say why files do not read, and which may go to the bin (KAN-102)", () => {
+    const unread = rows.filter((r) => r[2] === 1).map((r) => r[0]);
+    expect(details.unreadable.map((row) => row[0])).toEqual(unread);
+    const all = Array.from({ length: 8 }, (_, id) => {
+      const [first] = rows;
+      const r = [...first] as typeof first;
+      r[0] = id;
+      return mockUnreadable(r);
+    });
+    expect(all[0]).toEqual([0, "Fichier vide", true]);
+    expect(all[3][2]).toBe(false);
+    expect(all[7]).toEqual([7, null, false]);
   });
 
   it("give a cover to the tracks with a picture, now and then too small, heavy or oblong", () => {

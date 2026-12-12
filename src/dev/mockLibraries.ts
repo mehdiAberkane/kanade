@@ -163,16 +163,15 @@ function sample(now: number): Entry[] {
         errors: [
           {
             path: String.raw`D:\Musique\Divers\piste-coupée.flac`,
-            message: 'FLAC: File missing "fLaC" stream marker',
+            message: "Fichier tronqué : la fin manque",
           },
           {
             path: String.raw`D:\Musique\Rips 2004\Track 03.mp3`,
-            message: "MPEG: File contains an invalid frame",
+            message: "Pas du son : une page web",
           },
           {
             path: String.raw`D:\Musique\Téléchargements\concert.m4a`,
-            message:
-              "Le processus ne peut pas accéder au fichier car ce fichier est utilisé par un autre processus. (os error 32)",
+            message: "Ouvert par un autre programme, qui empêche de le lire",
           },
         ],
         omitted: 0,

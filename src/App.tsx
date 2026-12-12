@@ -19,7 +19,7 @@ import { PlayerKeys } from "./components/PlayerKeys";
 import { PlayingMark } from "./components/PlayingMark";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
-import { StatsPage } from "./components/StatsPage";
+import { StatsPage, type TracksStart } from "./components/StatsPage";
 import { TracksProvider } from "./components/TracksProvider";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
@@ -201,6 +201,10 @@ function Frame() {
     </NavButton>
   ));
 
+  /** The list, on the tracks a figure or a report counts. */
+  const showTracks = (start: TracksStart) => {
+    go({ page: "tracks", library: start.libraryId, filters: start.filters });
+  };
   const main = (
     <main>
       {page === "tracks" && <TracksPage />}
@@ -212,16 +216,11 @@ function Frame() {
           onDuplicates={() => {
             go({ page: "duplicates" });
           }}
+          onShow={showTracks}
         />
       )}
       {page === "duplicates" && <DuplicatesPage />}
-      {page === "stats" && (
-        <StatsPage
-          onShow={(start) => {
-            go({ page: "tracks", library: start.libraryId, filters: start.filters });
-          }}
-        />
-      )}
+      {page === "stats" && <StatsPage onShow={showTracks} />}
       {page === "appearance" && <AppearancePage />}
       {page === "settings" && <SettingsPage version={version} onInstall={confirm} />}
     </main>

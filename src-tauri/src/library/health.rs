@@ -2,7 +2,8 @@
 //! same rows as the list (src/lib/health.ts). This side keeps the reports
 //! the user chose to ignore, tells which albums have no cover image in
 //! their folder, which only the disk knows, and gives what the index keeps
-//! beyond the list's rows for the checks of KAN-47.
+//! beyond the list's rows for the checks of KAN-47, and why the files it
+//! could not read do not read (KAN-102).
 
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -11,6 +12,7 @@ use super::index::{Index, TrackId, TrackStatus};
 use super::scan::LibraryError;
 use super::tidy;
 use super::tidy_changes;
+use super::unreadable::ReadCause;
 
 /// `DetailRow` flags: the file's only block of tags is an ID3v1.
 pub const ONLY_ID3V1: u8 = 1;
@@ -36,6 +38,12 @@ pub struct DetailRow(
     pub Option<u32>,
 );
 
+/// Why a track is unreadable (KAN-102), as a JSON array: id, the reason in a
+/// sentence (null for one marked by an older Kanade, until the next scan),
+/// and whether the file itself is at fault: it may go to the bin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct UnreadableRow(pub TrackId, pub Option<&'static str>, pub bool);
+
 /// What the checks of KAN-47 get from the index: nothing is read on the
 /// disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,6 +51,8 @@ pub struct DetailRow(
 pub struct HealthDetails {
     /// The present tracks with a cover, a flag or a track total.
     pub tracks: Vec<DetailRow>,
+    /// The unreadable tracks.
+    pub unreadable: Vec<UnreadableRow>,
     /// The template of the last tidying (KAN-29); none before the first:
     /// then no file is said misnamed.
     pub template: Option<String>,
@@ -134,6 +144,17 @@ impl Index {
                 })
             })
             .collect();
+        let unreadable = all
+            .iter()
+            .filter_map(|t| match &t.status {
+                TrackStatus::Unreadable { cause, .. } => Some(UnreadableRow(
+                    t.id,
+                    cause.map(ReadCause::sentence),
+                    cause.is_some_and(ReadCause::disposable),
+                )),
+                _ => None,
+            })
+            .collect();
         let template = self.chosen_tidy_template()?;
         // A template kept that no longer reads checks nothing.
         let misnamed = match template.as_deref().map(tidy_changes::template) {
@@ -142,6 +163,7 @@ impl Index {
         };
         Ok(HealthDetails {
             tracks,
+            unreadable,
             template,
             misnamed,
         })
@@ -303,6 +325,41 @@ mod tests {
             (details.tracks.len(), details.misnamed.len()),
             (count, count)
         );
+    }
+
+    /// KAN-102: each unreadable track with its reason, and whether its file
+    /// may go to the bin.
+    #[test]
+    fn the_unreadable_tracks_come_with_their_reason() {
+        let (dir, mut index) = library();
+        let root = dir.path().join("Musique");
+        fs::write(root.join("vide.mp3"), b"").unwrap();
+        fs::write(root.join("ouvert.mp3"), b"").unwrap();
+        fs::write(root.join("ancien.mp3"), b"").unwrap();
+        scan_folder_at(&mut index, &root, NOW).unwrap();
+        for (name, cause) in [("ouvert.mp3", Some("locked")), ("ancien.mp3", None)] {
+            index
+                .conn
+                .execute(
+                    "UPDATE tracks SET status_cause = ?2 WHERE path LIKE '%' || ?1",
+                    rusqlite::params![name, cause],
+                )
+                .unwrap();
+        }
+        let id = |name| TrackId(id_ending(&index, name));
+        let mut unreadable = index.health_details().unwrap().unreadable;
+        unreadable.sort_by_key(|row| row.0);
+        let mut expected = [
+            UnreadableRow(id("vide.mp3"), Some("Fichier vide"), true),
+            UnreadableRow(
+                id("ouvert.mp3"),
+                Some("Ouvert par un autre programme, qui empêche de le lire"),
+                false,
+            ),
+            UnreadableRow(id("ancien.mp3"), None, false),
+        ];
+        expected.sort_by_key(|row| row.0);
+        assert_eq!(unreadable, expected);
     }
 
     #[test]

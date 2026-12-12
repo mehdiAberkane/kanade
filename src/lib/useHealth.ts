@@ -14,7 +14,13 @@ import {
   type Health,
   type Issue,
 } from "./health";
-import { DETAIL_CHECKS, detailChecks, NO_DETAILS, type HealthDetails } from "./healthDetails";
+import {
+  DETAIL_CHECKS,
+  detailChecks,
+  NO_DETAILS,
+  type HealthDetails,
+  type UnreadableRow,
+} from "./healthDetails";
 import { errorText } from "./libraries";
 import { whileLive } from "./live";
 import { useIgnored } from "./useIgnored";
@@ -61,14 +67,23 @@ export function useHealth() {
 
   /** What the index keeps beyond the rows (KAN-47); null until known. */
   const [details, setDetails] = useState<HealthDetails | null>(null);
+  /** Why tracks do not read (KAN-102), by id; kept until the next answer. */
+  const [unreadable, setUnreadable] = useState<ReadonlyMap<number, UnreadableRow>>(new Map());
   useEffect(() => {
     if (!tracks) return;
     setDetails(null);
-    return whileLive(invoke<HealthDetails>("health_details"), setDetails, (e) => {
-      // Not known: those checks say nothing, and the page says why.
-      setDetails(NO_DETAILS);
-      setFailure(errorText(e));
-    });
+    return whileLive(
+      invoke<HealthDetails>("health_details"),
+      (answer) => {
+        setDetails(answer);
+        setUnreadable(new Map(answer.unreadable.map((row) => [row[0], row])));
+      },
+      (e) => {
+        // Not known: those checks say nothing, and the page says why.
+        setDetails(NO_DETAILS);
+        setFailure(errorText(e));
+      },
+    );
   }, [tracks]);
 
   const health: Health | null = useMemo(() => {
@@ -102,6 +117,7 @@ export function useHealth() {
     pending,
     /** The template the misnamed files are checked against; null before a tidying. */
     template: details?.template ?? null,
+    unreadable,
     ignored,
     toggleIgnored,
     /** Reads the tracks again, once the tag editor wrote some (KAN-54). */

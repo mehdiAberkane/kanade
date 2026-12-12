@@ -5,7 +5,8 @@
 // what the index keeps beyond the rows are in healthDetails.ts (KAN-47).
 import { missingTracks, type Album } from "./albums";
 import { probableGroups } from "./duplicates";
-import { isLossless, isLossy } from "./search";
+import { count as tracksText } from "./libraries";
+import { isLossless, isLossy, PLAYED_FORMATS } from "./search";
 import { collator, type Track } from "./tracks";
 
 export type CheckId =
@@ -43,7 +44,9 @@ export type CheckId =
   | "low-bitrate"
   | "no-year"
   | "no-genre"
-  | "genre-rare";
+  | "genre-rare"
+  // KAN-102: a format the built-in player passes over.
+  | "not-played";
 
 /** Grave: the file itself; to fix: the tags disagree or lack; to look at: may be wanted. */
 export type Severity = "grave" | "fix" | "look";
@@ -62,7 +65,8 @@ export const CHECKS: Check[] = [
     id: "unreadable",
     label: "Fichiers illisibles",
     severity: "grave",
-    explain: "Le dernier scan n'a pas pu les lire : fichier abîmé ou verrouillé.",
+    explain:
+      "Le dernier scan n'a pas pu les lire. Chacun dit pourquoi ; un fichier qui n'est pas de la musique, ou qui est abîmé, peut partir à la corbeille de Windows.",
   },
   {
     id: "no-duration",
@@ -195,6 +199,13 @@ export const CHECKS: Check[] = [
     severity: "fix",
     explain:
       "Un texte lu avec le mauvais encodage : « Ã© » au lieu de « é », ou des caractères remplacés par « � ».",
+  },
+  {
+    id: "not-played",
+    label: "Non joués par le lecteur intégré",
+    severity: "look",
+    explain:
+      "Des formats que le lecteur de Kanade ne décode pas : il passe ces morceaux dans une file. Le lecteur de Windows, ou un autre choisi dans Réglages › Lecture, peut les lire.",
   },
   {
     id: "album-formats",
@@ -366,6 +377,8 @@ export function trackIssue(check: CheckId, track: Track, detail: string): Issue 
 
 // --- The checks ------------------------------------------------------------
 
+const PLAYED = new Set(PLAYED_FORMATS);
+
 /** The lowest bitrate that sounds right, per lossy format, in kb/s. */
 const LOW_BITRATE: Record<string, number> = {
   MP3: 128,
@@ -396,6 +409,26 @@ function trackChecks(tracks: Track[], health: Health) {
     if (lowest !== undefined && t.bitrateKbps !== null && t.bitrateKbps < lowest) {
       add(health, trackIssue("low-bitrate", t, `${t.format} à ${String(t.bitrateKbps)} kb/s`));
     }
+  }
+}
+
+/** The formats the built-in player passes over (KAN-102), each with its tracks. */
+function playedChecks(tracks: Track[], health: Health) {
+  const formats = new Map<string, number[]>();
+  for (const t of tracks) {
+    if (t.status === "present" && !PLAYED.has(t.format)) push(formats, t.format, t.id);
+  }
+  for (const [format, ids] of [...formats].sort((a, b) => b[1].length - a[1].length)) {
+    add(health, {
+      check: "not-played",
+      key: `format:${format}`,
+      title: format,
+      detail: tracksText(ids.length, "morceau", "morceaux"),
+      proposal: null,
+      trackIds: ids,
+      // The files are right: another player plays them.
+      faulty: [],
+    });
   }
 }
 
@@ -792,6 +825,7 @@ export function checkHealth(tracks: Track[], albums: Album[]): Health {
   const health: Health = new Map();
   const { artists, genres } = byValue(tracks);
   trackChecks(tracks, health);
+  playedChecks(tracks, health);
   brokenTextChecks(tracks, health);
   lossyCopyChecks(tracks, health);
   numberingChecks(albums, health);

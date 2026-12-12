@@ -51,6 +51,9 @@ pub struct ScanReport {
     /// unreadable and not read again until it changes; a locked one is
     /// tried again at the next scan.
     pub unreadable: usize,
+    /// Of them, those the index now says unreadable, or for another reason:
+    /// not a new locked file, which it leaves out (KAN-102).
+    pub marked: usize,
     /// Tracks whose file disappeared; kept for `KEEP_GONE_MS`.
     pub missing: usize,
     /// Tracks that left the index, missing or unreadable for too long.
@@ -493,7 +496,10 @@ pub fn scan_folder_with(
                 scan.report.error(
                     e.path()
                         .map_or_else(String::new, |p| p.display().to_string()),
-                    e.to_string(),
+                    e.io_error().map_or_else(
+                        || e.to_string(),
+                        |windows| format!("Dossier illisible ({windows})"),
+                    ),
                 );
             }
         }
@@ -583,7 +589,8 @@ impl Scan {
             // surrogate); the index stores text: the file is only reported.
             self.report.error(
                 entry.path().display().to_string(),
-                "name is not valid Unicode: the file cannot be indexed".to_owned(),
+                "Son nom contient des caractères invalides : renomme-le pour que Kanade le lise"
+                    .to_owned(),
             );
             return Ok(());
         };
@@ -606,10 +613,11 @@ impl Scan {
             }
             Ok(m) => FileStamp::of(&m),
             Err(e) => {
+                let error = ReadError::access(&e.into());
                 if let Some(known) = known {
-                    self.unreadable(&known, &ReadError::access(e.to_string()), None);
+                    self.unreadable(&known, &error, None);
                 }
-                self.report.error(path, e.to_string());
+                self.report.error(path, error.for_user());
                 return Ok(());
             }
         };
@@ -637,7 +645,7 @@ impl Scan {
                     }
                     Err(error) => {
                         self.unreadable(known, &error, Some(stamp));
-                        self.report.error(path, error.message);
+                        self.report.error(path, error.for_user());
                     }
                 }
                 return Ok(());
@@ -668,7 +676,7 @@ impl Scan {
             }
             (Err(error), Some(known)) => {
                 self.unreadable(&known, &error, Some(stamp));
-                self.report.error(path, error.message);
+                self.report.error(path, error.for_user());
             }
             (Err(error), None) => {
                 // A new damaged file is indexed, so that the next scans do
@@ -682,9 +690,10 @@ impl Scan {
                         path: path.clone(),
                         moved: false,
                     }));
+                    self.report.marked += 1;
                 }
                 self.report.unreadable += 1;
-                self.report.error(path, error.message);
+                self.report.error(path, error.for_user());
             }
         }
         Ok(())
@@ -727,6 +736,7 @@ impl Scan {
             since_ms: self.now_ms,
             reason: error.message.clone(),
             kind: error.kind,
+            cause: Some(error.cause),
         }
     }
 
@@ -737,16 +747,29 @@ impl Scan {
         if let TrackStatus::Unreadable {
             since_ms,
             kind: ReadErrorKind::Access,
+            cause,
             ..
         } = known.status
             && error.kind == ReadErrorKind::Access
         {
             self.expire(known, since_ms);
+            // Refused now, locked before: the index says why it is today.
+            if cause != Some(error.cause) {
+                let status = TrackStatus::Unreadable {
+                    since_ms,
+                    reason: error.message.clone(),
+                    kind: error.kind,
+                    cause: Some(error.cause),
+                };
+                self.changes.mark.push((known.id, status));
+                self.report.marked += 1;
+            }
             return;
         }
         self.changes
             .mark
             .push((known.id, self.unreadable_status(error)));
+        self.report.marked += 1;
         if let Some(stamp) = stamp
             && !error.kind.retry()
         {
@@ -864,7 +887,9 @@ impl Scan {
 fn retry(status: &TrackStatus) -> bool {
     match status {
         TrackStatus::Present => false,
-        TrackStatus::Unreadable { kind, .. } => kind.retry(),
+        // Without a cause: marked by an older Kanade, read once more for it
+        // (KAN-102).
+        TrackStatus::Unreadable { kind, cause, .. } => kind.retry() || cause.is_none(),
         TrackStatus::Missing { .. } => true,
     }
 }
@@ -889,6 +914,7 @@ fn is_gone(candidate: &Candidate, root: &Path, gone_under_root: &HashMap<String,
 mod tests {
     use super::*;
     use crate::library::track::tests::{FIXTURES, fixture, tagged_copy};
+    use crate::library::unreadable::ReadCause;
     use lofty::prelude::*;
 
     /// Some time in 2027, as "now" for the scans.
@@ -1606,6 +1632,77 @@ mod tests {
         assert_eq!(scan(&mut index, dir.path()).unreadable, 1);
     }
 
+    /// KAN-102: a track an older Kanade marked unreadable has no cause. The
+    /// next scan reads its file once more, unchanged, to say it.
+    #[test]
+    fn a_file_marked_by_an_older_kanade_is_read_once_more_for_its_cause() {
+        let dir = library();
+        let mut index = Index::open_in_memory().unwrap();
+        scan(&mut index, dir.path());
+        let id = id_of(&index, &dir.path().join("broken.mp3"));
+        let cause = |index: &Index| match status_of(index, id) {
+            TrackStatus::Unreadable { cause, .. } => cause,
+            status => panic!("{status:?}"),
+        };
+        assert_eq!(cause(&index), Some(ReadCause::Text));
+        index
+            .conn
+            .execute("UPDATE tracks SET status_cause = NULL", [])
+            .unwrap();
+
+        let report = scan(&mut index, dir.path());
+        assert_eq!((report.unreadable, report.marked), (1, 1));
+        assert_eq!(report.errors[0].message, "Pas du son : du texte");
+        assert_eq!(cause(&index), Some(ReadCause::Text));
+        let report = scan(&mut index, dir.path());
+        assert_eq!((report.unreadable, report.marked), (0, 0));
+    }
+
+    /// KAN-102: refused by Windows, then held by a program: the cause
+    /// follows, not the date it stopped reading.
+    #[cfg(windows)]
+    #[test]
+    fn the_cause_of_a_file_out_of_reach_follows_what_windows_says() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = library();
+        let mut index = Index::open_in_memory().unwrap();
+        scan(&mut index, dir.path());
+        let path = dir.path().join("tone.ogg");
+        let id = id_of(&index, &path);
+        tagged_copy("tone.ogg", &path, "Retagged");
+        let hold = |path: &Path| {
+            let mut options = fs::OpenOptions::new();
+            options.read(true).share_mode(0).open(path).unwrap()
+        };
+        let _lock = hold(&path);
+        // A new file being written is in no index yet: nothing marked for it.
+        let copied = dir.path().join("en cours.ogg");
+        tagged_copy("tone.ogg", &copied, "En cours");
+        let _copy = hold(&copied);
+        let report = scan(&mut index, dir.path());
+        assert_eq!((report.unreadable, report.marked), (2, 1));
+        index
+            .conn
+            .execute(
+                "UPDATE tracks SET status_cause = 'refused' WHERE id = ?1",
+                [id.0],
+            )
+            .unwrap();
+
+        let report = scan_folder_at(&mut index, dir.path(), NOW + DAY).unwrap();
+        assert_eq!(report.marked, 1);
+        let TrackStatus::Unreadable {
+            since_ms, cause, ..
+        } = status_of(&index, id)
+        else {
+            panic!("{:?}", status_of(&index, id));
+        };
+        assert_eq!((since_ms, cause), (NOW, Some(ReadCause::Locked)));
+        let report = scan_folder_at(&mut index, dir.path(), NOW + DAY).unwrap();
+        assert_eq!(report.marked, 0);
+    }
+
     #[test]
     fn damaged_and_hostile_files_never_stop_a_scan_and_are_read_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -1886,7 +1983,7 @@ mod tests {
         let report = scan(&mut index, dir.path());
         assert_eq!(report.added, 1);
         assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
-        assert!(report.errors[0].message.contains("not valid Unicode"));
+        assert!(report.errors[0].message.contains("caractères invalides"));
     }
 
     /// A file kept online only (OneDrive...): not read, so not downloaded,

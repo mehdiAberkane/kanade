@@ -89,6 +89,23 @@ describe("the fake duplicates", () => {
     expect(fake.handle("duplicates_last", undefined)).toBeNull();
   });
 
+  it("sends the unreadable files at fault themselves, and puts them back unreadable (KAN-102)", () => {
+    const { fake, rows } = setup();
+    // 1 is a web page, 3 is held by a program, 2 reads.
+    for (const at of [0, 2]) {
+      rows[at][2] = 1;
+      rows[at][3] = 5;
+    }
+    expect(fake.handle("unreadable_trash", { ids: [1, 2, 3, 99] })).toEqual({
+      trashed: 1,
+      freed: 1000,
+      refused: [2, 3, 99].map((id) => ({ id, refusal: { code: "gone" } })),
+    } satisfies TrashReport);
+    expect(rows[0][2]).toBe(2);
+    expect(fake.handle("duplicates_undo", undefined)).toEqual({ restored: 1, missing: 0 });
+    expect([rows[0][2], rows[0][3]]).toEqual([1, 5]);
+  });
+
   it("takes the marks of a track hidden from the list from its row", () => {
     const { fake, marks } = setup();
     fake.handle("duplicates_trash", {

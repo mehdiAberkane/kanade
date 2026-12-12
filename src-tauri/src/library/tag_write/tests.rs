@@ -724,7 +724,7 @@ fn says_why_lofty_could_not_read_a_file() {
     let failure = |kind, allocation| ParseFailure {
         error: ReadError {
             kind,
-            message: "why".to_owned(),
+            ..ReadError::content("why")
         },
         allocation,
     };

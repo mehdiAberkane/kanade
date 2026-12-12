@@ -42,7 +42,8 @@ pub trait ScanEvents: Send + Sync + 'static {
 #[serde(rename_all = "camelCase")]
 pub struct WatchUpdate {
     pub added: usize,
-    /// Files read again, files moved, and tracks whose `.lrc` came or went.
+    /// Files read again, files moved, tracks whose `.lrc` came or went, and
+    /// tracks that no longer read.
     pub updated: usize,
     /// Tracks whose file is gone, or which left the index.
     pub removed: usize,
@@ -51,7 +52,7 @@ pub struct WatchUpdate {
 impl WatchUpdate {
     fn add(&mut self, report: &ScanReport) {
         self.added += report.added;
-        self.updated += report.updated + report.moved + report.lyrics;
+        self.updated += report.updated + report.moved + report.lyrics + report.marked;
         self.removed += report.missing + report.removed;
     }
 

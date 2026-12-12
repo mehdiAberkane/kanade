@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 21;
+pub const LATEST_VERSION: i32 = 22;
 
 struct Migration {
     version: i32,
@@ -322,6 +322,13 @@ ALTER TABLE tracks ADD COLUMN whole_ms INTEGER;",
     Migration {
         version: 21,
         sql: "CREATE INDEX tracks_unprinted ON tracks (id) WHERE print IS NULL;",
+    },
+    // KAN-102: why a file does not read, in a word (unreadable::ReadCause).
+    // The tracks marked before have none: the next scan reads their files
+    // once more, and only theirs.
+    Migration {
+        version: 22,
+        sql: "ALTER TABLE tracks ADD COLUMN status_cause TEXT;",
     },
 ];
 
@@ -904,6 +911,27 @@ mod tests {
             .query_row("SELECT track_id FROM tidy_moves", [], |r| r.get(0))
             .unwrap();
         assert_eq!(track, None);
+    }
+
+    #[test]
+    fn step_22_keeps_why_a_track_is_unreadable_for_the_next_scan_to_say_in_a_word() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 21).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, status,
+                                  status_since_ms, status_reason, status_kind) VALUES
+                 ('D:\Musique\vide.mp3', 0, 1, 'MP3', 0, 'unreadable', 5, 'failed', 'content');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let kept: (String, String, Option<String>) = conn
+            .query_row(
+                "SELECT status_reason, status_kind, status_cause FROM tracks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, ("failed".to_owned(), "content".to_owned(), None));
     }
 
     #[test]

@@ -5,10 +5,16 @@ use crate::library::scanner::Recorder;
 use crate::library::track::tests::{fixture, tagged_copy};
 
 /// A folder for a bin: the tests never touch the user's recycle bin.
-struct FolderBin {
+pub(crate) struct FolderBin {
     dir: PathBuf,
     /// A file name the bin refuses.
-    refuse: Option<&'static str>,
+    pub(crate) refuse: Option<&'static str>,
+}
+
+impl FolderBin {
+    pub(crate) fn at(dir: PathBuf) -> Self {
+        Self { dir, refuse: None }
+    }
 }
 
 impl Bin for FolderBin {
@@ -69,10 +75,7 @@ fn setup() -> Setup {
     fs::create_dir(&bin).unwrap();
     Setup {
         root,
-        bin: FolderBin {
-            dir: bin,
-            refuse: None,
-        },
+        bin: FolderBin::at(bin),
         service,
         _dir: dir,
     }
