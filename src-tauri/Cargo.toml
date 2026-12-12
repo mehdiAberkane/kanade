@@ -47,7 +47,7 @@ notify = "8.2.0"
 # registry tells the players, already in the tree through Tauri; the
 # icons are asked of Windows as the Explorer does (MIT, chosen on
 # 27/11/2026). Neither puts unsafe code in Kanade.
-windows-registry = "0.100.0"
+windows-registry = "0.101.0"
 file_icon_provider = "1.0.3"
 # Kanade's taskbar pins given the icon of its exe, which an update does not
 # remove (KAN-68, pins.rs): Windows' shell link (IShellLink, IPersistFile) in
