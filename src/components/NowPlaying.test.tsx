@@ -391,6 +391,9 @@ describe("Built-in player", () => {
     const seek = await on.findByRole<HTMLInputElement>("slider", {
       name: "Position dans le morceau",
     });
+    // Paused: the fake player's clock would say its own position after this one.
+    await app.user.click(on.getByRole("button", { name: "Pause" }));
+    await on.findByRole("button", { name: "Lecture" });
     await app.act(() => emit(PLAYER_EVENTS.position, 42_000));
     expect(seek.value).toBe("42000");
     expect(on.getAllByText("0:42").length).toBeGreaterThan(0);

@@ -111,6 +111,9 @@ describe("Lyrics", () => {
     expect(asked.every((args) => typeof (args as { id?: unknown }).id === "number")).toBe(true);
     expect(asked.every((args) => Object.keys(args as object).join() === "id")).toBe(true);
 
+    // Paused: the fake player's clock would say its own position after this one.
+    await app.user.click(bar(app).getByRole("button", { name: "Pause" }));
+    await bar(app).findByRole("button", { name: "Lecture" });
     await app.act(() => emit(PLAYER_EVENTS.position, 21_000));
     await app.waitFor(() => {
       expect(line.closest("li")?.getAttribute("aria-current")).toBe("true");
