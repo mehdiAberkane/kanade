@@ -68,14 +68,22 @@ export function usePlaylistsState(): PlaylistsApi {
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
   const calm = useRef<number | null>(null);
+  /**
+   * Counts the reads asked and the edits answered: a read answered after a
+   * newer one, or after an edit, is left (KAN-89). It would undo on screen
+   * the playlist just changed.
+   */
+  const asked = useRef(0);
 
   const refresh = useCallback(async () => {
-    try {
-      setPlaylists(await invoke<Playlists>("playlists_get"));
-      setError(null);
-    } catch (e) {
-      setError(errorText(e));
-    }
+    const turn = ++asked.current;
+    const answer = await invoke<Playlists>("playlists_get").then(
+      (found) => ({ found, error: null }),
+      (e: unknown) => ({ found: null, error: errorText(e) }),
+    );
+    if (turn !== asked.current) return;
+    if (answer.found) setPlaylists(answer.found);
+    setError(answer.error);
   }, []);
 
   useEffect(() => {
@@ -108,6 +116,8 @@ export function usePlaylistsState(): PlaylistsApi {
 
   const edit = useCallback(async (change: PlaylistEdit) => {
     const outcome = await invoke<EditOutcome>("playlists_edit", { edit: change });
+    // The playlists as the edit left them: a read under way is older.
+    asked.current += 1;
     setPlaylists(outcome.playlists);
     return outcome;
   }, []);

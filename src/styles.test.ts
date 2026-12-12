@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// The stylesheets themselves, on a page made by hand: what a palette
+// (themes.css), the layout (App.css) and the mini player (mini.css) come to
+// together, which none of them says alone. jsdom follows their order and
+// how specific each rule is; it draws nothing.
+import { afterEach, describe, expect, it } from "vitest";
+import app from "./App.css?raw";
+import mini from "./mini.css?raw";
+import themes from "./themes.css?raw";
+import {
+  DEFAULT_APPEARANCE,
+  LAYOUTS,
+  PALETTES,
+  alwaysDark,
+  applyAppearance,
+  choosePalette,
+  type Appearance,
+  type Theme,
+} from "./lib/appearance";
+import { COLUMNS } from "./lib/tracks";
+
+const root = document.documentElement;
+
+/** What a browser gives a button, and jsdom does not. */
+const BUTTONS = "button { text-shadow: none; }";
+
+/** A page in this appearance, with the stylesheets in their order. */
+function show(html: string, sheets: string[], appearance: Appearance, theme: Theme) {
+  document.head.innerHTML = "";
+  for (const sheet of sheets) {
+    const style = document.createElement("style");
+    style.textContent = sheet;
+    document.head.append(style);
+  }
+  document.body.innerHTML = html;
+  applyAppearance(root, appearance, theme);
+}
+
+function styleOf(selector: string): CSSStyleDeclaration {
+  const element = document.querySelector(selector);
+  if (!element) throw new Error(`Nothing matches ${selector}`);
+  return getComputedStyle(element);
+}
+
+/** Every palette in each layout. */
+const LOOKS = PALETTES.flatMap((palette) =>
+  LAYOUTS.map((layout) => ({
+    palette: palette.id,
+    layout: layout.id,
+    modes: palette.modes,
+    appearance: {
+      ...DEFAULT_APPEARANCE,
+      ...choosePalette(DEFAULT_APPEARANCE, palette.id),
+      layout: layout.id,
+    },
+  })),
+);
+
+afterEach(() => {
+  document.head.innerHTML = "";
+  document.body.innerHTML = "";
+  root.removeAttribute("style");
+  for (const name of root.getAttributeNames()) root.removeAttribute(name);
+});
+
+describe("the tabs of a page", () => {
+  // KAN-122: Manga's ink border covered the line under the tab chosen.
+  const modes = LOOKS.flatMap((look) => look.modes.map((theme) => ({ ...look, theme })));
+
+  it.each(modes)("show the one chosen: $palette, $theme, $layout", (look) => {
+    show(
+      `<div class="${look.layout === "library" ? "app app-library" : "app"}">
+        <div class="view-tabs" role="tablist">
+          <button role="tab" aria-selected="true">Morceaux</button>
+          <button role="tab" aria-selected="false">Albums</button>
+        </div>
+      </div>`,
+      [app, themes],
+      look.appearance,
+      look.theme,
+    );
+    const chosen = styleOf('[aria-selected="true"]');
+    const other = styleOf('[aria-selected="false"]');
+    // By its surface or the line under it: bolder text alone is easy to miss.
+    expect([chosen.backgroundColor, chosen.borderBottomColor]).not.toEqual([
+      other.backgroundColor,
+      other.borderBottomColor,
+    ]);
+  });
+});
+
+describe("the tabs over an image", () => {
+  const TABS = `<div class="app"><main>
+    <div class="view-tabs" role="tablist">
+      <button role="tab" aria-selected="true">Morceaux</button>
+      <button role="tab" aria-selected="false">Albums</button>
+    </div>
+  </main></div>`;
+
+  // KAN-122: right on the image in the classic layout, as the titles are,
+  // but a button takes no shadow from the text around it.
+  it.each(LOOKS.filter((look) => look.layout === "classic"))(
+    "have the halo of the text around them: $palette",
+    (look) => {
+      show(TABS, [BUTTONS, app, themes], look.appearance, "dark");
+      root.setAttribute("data-backdrop", "");
+      const halo = styleOf("main").textShadow;
+      expect(halo).not.toBe("");
+      expect(styleOf('[aria-selected="false"]').textShadow).toBe(halo);
+      // Manga's is filled: no halo blurs the text on it.
+      const own = look.palette === "manga" ? "none" : halo;
+      expect(styleOf('[aria-selected="true"]').textShadow).toBe(own);
+    },
+  );
+});
+
+describe("the mini player's window", () => {
+  // KAN-122: the page's background filled the corners its card rounds.
+  it.each(LOOKS)("is clear around its card: $palette, $layout", (look) => {
+    // As mini.tsx does.
+    show(`<div id="root"></div>`, [app, themes, mini], alwaysDark(look.appearance), "dark");
+    for (const selector of ["html", "body", "#root"]) {
+      const { backgroundColor, backgroundImage } = styleOf(selector);
+      expect([selector, backgroundColor]).toEqual([selector, "rgba(0, 0, 0, 0)"]);
+      expect([selector, backgroundImage]).toEqual([selector, "none"]);
+    }
+  });
+});
+
+describe("the headers of the list", () => {
+  /** How wide a letter of Cascadia Mono is, to its size. */
+  const MONO_LETTER = 1200 / 2048;
+  /** Their size and the room on each side (App.css, .track-scroll, .track-row). */
+  const SIZE = 14.4;
+  const SIDES = 16;
+
+  // KAN-122: « Favori » read « Favo… » in Terminal.
+  it("fit their column in the fixed-width font", () => {
+    const terminal = { ...DEFAULT_APPEARANCE, ...choosePalette(DEFAULT_APPEARANCE, "terminal") };
+    show(`<button class="sort-btn">Favori</button>`, [app, themes], terminal, "dark");
+    const spacing = parseFloat(styleOf(".sort-btn").letterSpacing) || 0;
+    const cut = COLUMNS.filter(
+      (c) => c.label.length * (MONO_LETTER + spacing) * SIZE > c.width - SIDES,
+    );
+    expect(cut.map((c) => c.label)).toEqual([]);
+  });
+
+  it("keep the letters of the other fonts as they are", () => {
+    show(`<button class="sort-btn">Favori</button>`, [app, themes], DEFAULT_APPEARANCE, "dark");
+    expect(parseFloat(styleOf(".sort-btn").letterSpacing) || 0).toBe(0);
+  });
+});

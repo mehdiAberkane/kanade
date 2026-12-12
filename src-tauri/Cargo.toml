@@ -1,6 +1,6 @@
 [package]
 name = "kanade"
-version = "0.12.0"
+version = "0.14.0"
 description = "Kanade - music library manager for Windows"
 authors = ["devsecops-force"]
 edition = "2024"
@@ -113,6 +113,13 @@ tauri-plugin-single-instance = "2.5.5"
 # global-hotkey (its unsafe code stays in the crate), keyboard-types 0.7 and
 # windows-sys 0.59 beside the versions already here (chosen on 04/12/2026).
 tauri-plugin-global-shortcut = "2.4.1"
+# The buttons of the window's thumbnail in the taskbar (KAN-70, thumbs.rs):
+# Tauri has none. MIT, read through before taking it (07/12/2026): its unsafe
+# code (ITaskbarList3, the window subclassed) stays in the crate. It needs
+# windows 0.62 and image 0.25, already here, with image's GIF decoder (gif,
+# weezl, color_quant: MIT or Apache-2.0). Young and little used: pinned,
+# read again before raising it.
+tauri-plugin-thumbar = "=0.3.0"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -4,8 +4,9 @@
 import { useCallback, type ReactNode } from "react";
 import { CoverEditingContext, useCoverEditor } from "../lib/useCoverEditor";
 import { SendingContext, useSender } from "../lib/useSend";
+import type { PlayOrigin } from "../lib/audio";
 import { MarksContext, type Marker } from "../lib/marks";
-import { onlineQuestion, PlayerContext } from "../lib/player";
+import { onlineQuestion, OriginContext, PlayerContext } from "../lib/player";
 import { usePlayer } from "../lib/usePlayer";
 import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
 import { TidyingContext, useTidy } from "../lib/useTidy";
@@ -30,29 +31,36 @@ export function useTrackActions(refresh: () => Promise<void>) {
   };
 }
 
-/** The contexts the lists and their menus reach. */
+/**
+ * The contexts the lists and their menus reach; `origin`, the list the page
+ * shows, said with what is played from it (KAN-96).
+ */
 export function TrackContexts({
   actions,
   mark,
+  origin,
   children,
 }: {
   actions: TrackActions;
   mark: Marker;
+  origin: PlayOrigin | null;
   children: ReactNode;
 }) {
   return (
     <PlayerContext.Provider value={actions.player.playback}>
-      <MarksContext.Provider value={mark}>
-        <TagEditingContext.Provider value={actions.tagEditor.editing}>
-          <TidyingContext.Provider value={actions.tidy.tidying}>
-            <CoverEditingContext.Provider value={actions.covers.editing}>
-              <SendingContext.Provider value={actions.send.sending}>
-                {children}
-              </SendingContext.Provider>
-            </CoverEditingContext.Provider>
-          </TidyingContext.Provider>
-        </TagEditingContext.Provider>
-      </MarksContext.Provider>
+      <OriginContext.Provider value={origin}>
+        <MarksContext.Provider value={mark}>
+          <TagEditingContext.Provider value={actions.tagEditor.editing}>
+            <TidyingContext.Provider value={actions.tidy.tidying}>
+              <CoverEditingContext.Provider value={actions.covers.editing}>
+                <SendingContext.Provider value={actions.send.sending}>
+                  {children}
+                </SendingContext.Provider>
+              </CoverEditingContext.Provider>
+            </TidyingContext.Provider>
+          </TagEditingContext.Provider>
+        </MarksContext.Provider>
+      </OriginContext.Provider>
     </PlayerContext.Provider>
   );
 }
@@ -125,6 +133,7 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
         <CoverWindow
           tracks={covers.target.tracks}
           title={covers.target.title}
+          view={covers.target.view}
           onWritten={actions.reread}
           onClose={covers.close}
         />

@@ -19,8 +19,10 @@ import {
   cacheAppearance,
   cachedAppearance,
   DEFAULT_APPEARANCE,
-  resolveTheme,
+  glassOf,
+  shownPalette,
   stepZoom,
+  themeOf,
   type Appearance,
 } from "../lib/appearance";
 import { followPlayer, type Playable } from "../lib/audio";
@@ -44,8 +46,13 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const current = useRef(appearance);
   const [loaded, setLoaded] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const theme = resolveTheme(appearance.theme, useMediaQuery("(prefers-color-scheme: dark)"));
+  // The palette may have one mode only (KAN-117): it wins over the theme.
+  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const theme = themeOf(appearance, systemDark);
+  const bothModes = shownPalette(appearance).modes.length > 1;
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The appearance waiting for its save, if any. */
+  const waiting = useRef<Appearance | null>(null);
   const [shownZoom, setShownZoom] = useState<number | null>(null);
   const hidingZoom = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -81,7 +88,9 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       const next = { ...current.current, ...change };
       show(next);
       clearTimeout(saving.current);
+      waiting.current = next;
       saving.current = setTimeout(() => {
+        waiting.current = null;
         invoke("appearance_set", { appearance: next }).then(
           () => {
             setFailure(null);
@@ -93,6 +102,18 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       }, SAVE_DELAY_MS);
     },
     [show],
+  );
+
+  // Gone (a test's end: the window's page never unmounts) with a save still
+  // waiting: made now, never later into what comes next.
+  useEffect(
+    () => () => {
+      clearTimeout(saving.current);
+      const left = waiting.current;
+      waiting.current = null;
+      if (left) void invoke("appearance_set", { appearance: left }).catch(() => undefined);
+    },
+    [],
   );
 
   const zoomTo = useCallback(
@@ -153,22 +174,28 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   // The page lets Mica through only once the Rust side has put it: else the
   // window, transparent, would show the desktop as it is.
   const mica = micaShown && image === null;
-  // Something behind the page: its panels let it through (App.css).
+  // Something behind the page: its panels let it through (App.css), as
+  // much as the transparency chosen keeps the text readable (KAN-116).
   const backdrop = image !== null || appearance.neon.enabled || mica;
+  const hasImage = image !== null;
+  const glass = useMemo(
+    () => (backdrop ? glassOf(appearance, theme, { image: hasImage, mica }) : null),
+    [backdrop, appearance, theme, hasImage, mica],
+  );
 
   useLayoutEffect(() => {
     const root = document.documentElement;
-    applyAppearance(root, appearance, theme);
+    applyAppearance(root, appearance, theme, glass);
     if (backdrop) root.dataset.backdrop = "";
     else delete root.dataset.backdrop;
     if (mica) root.dataset.mica = "";
     else delete root.dataset.mica;
     cacheAppearance(appearance);
-  }, [appearance, theme, backdrop, mica]);
+  }, [appearance, theme, backdrop, mica, glass]);
 
   useEffect(() => {
-    setWindowTheme(appearance.theme === "system" ? null : theme);
-  }, [appearance.theme, theme]);
+    setWindowTheme(appearance.theme === "system" && bothModes ? null : theme);
+  }, [appearance.theme, theme, bothModes]);
 
   useEffect(() => {
     setPageZoom(appearance.zoom / 100);
@@ -184,6 +211,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     () => ({
       appearance,
       theme,
+      systemDark,
       loaded,
       failure,
       update,
@@ -193,7 +221,19 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       background,
       micaSupported,
     }),
-    [appearance, theme, loaded, failure, update, zoomBy, zoomTo, reset, background, micaSupported],
+    [
+      appearance,
+      theme,
+      systemDark,
+      loaded,
+      failure,
+      update,
+      zoomBy,
+      zoomTo,
+      reset,
+      background,
+      micaSupported,
+    ],
   );
 
   return (

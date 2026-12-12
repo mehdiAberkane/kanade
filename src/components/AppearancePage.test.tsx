@@ -217,6 +217,65 @@ describe("the Appearance page", () => {
     expect(root().dataset.backdrop).toBeUndefined();
   });
 
+  it("dresses the window in one of Todoom's palettes, its colour offered (KAN-117)", async () => {
+    backend();
+    const { screen, user, waitFor, within } = await openAppearance();
+    const group = screen.getByRole("radiogroup", { name: "Palette" });
+    const palette = (name: RegExp) => within(group).getByRole("radio", { name });
+    expect(palette(/^Base/)).toHaveProperty("checked", true);
+    expect(root().dataset.palette).toBeUndefined();
+
+    // Its own colour comes with it, first of the main colours, and is kept.
+    await user.click(palette(/^Forêt/));
+    expect(root().dataset.palette).toBe("foret");
+    expect(screen.getByRole("radio", { name: "Forêt" })).toHaveProperty("checked", true);
+    expect(variable("--accent")).toBe("#e0a43a");
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({
+        palette: "foret",
+        accent: "#276b33",
+      });
+    });
+    // Changed afterwards, the palette stays.
+    await user.click(screen.getByRole("radio", { name: "Bleu" }));
+    expect(root().dataset.palette).toBe("foret");
+    expect(palette(/^Forêt/)).toHaveProperty("checked", true);
+
+    // Terminal: dark only, whatever the theme, and its font.
+    await user.click(screen.getByRole("radio", { name: "Comme Windows" }));
+    await user.click(palette(/^Terminal/));
+    expect(root().dataset.theme).toBe("dark");
+    expect(variable("--font")).toMatch(/^ui-monospace/);
+    expect(screen.getByRole("radio", { name: /^Chasse fixe/ })).toHaveProperty("checked", true);
+    expect(screen.getByText(/La palette Terminal est sombre seulement/)).toBeTruthy();
+    await waitFor(() => {
+      expect(appearance.window.theme).toBe("dark");
+    });
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    expect(root().dataset.theme).toBe("dark");
+
+    // Papier: light only; Terminal's font goes with it.
+    await user.click(palette(/^Papier/));
+    expect(root().dataset.theme).toBe("light");
+    expect(variable("--font")).toMatch(/^"Segoe UI"/);
+    expect(screen.getByText(/La palette Papier est claire seulement/)).toBeTruthy();
+
+    // High contrast comes first.
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(root().dataset.palette).toBeUndefined();
+    expect(screen.getByText(/la palette laisse la place au noir et blanc/)).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(root().dataset.palette).toBe("papier");
+
+    // A theme made in advance chooses its palette too.
+    await user.click(screen.getByRole("button", { name: /^Kanade/ }));
+    expect(palette(/^Base/)).toHaveProperty("checked", true);
+    expect(root().dataset.palette).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: /^Néon/ }));
+    expect(palette(/^Néon/)).toHaveProperty("checked", true);
+    expect(root().dataset.palette).toBe("neon");
+  });
+
   it("lights the neon in the colour and at the speed chosen", async () => {
     backend();
     const { screen, user, fireEvent } = await openAppearance();
@@ -276,6 +335,66 @@ describe("the Appearance page", () => {
     });
     expect(calls).toContain("background_clear");
     expect(document.querySelector(".backdrop")).toBeNull();
+  });
+
+  it("saves a change still waiting when the page goes away, never later", async () => {
+    backend();
+    const { screen, user, view } = await openAppearance();
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    // Gone before its save: made now, so that it never reaches what comes next.
+    view.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(appearance.handle("appearance_get")).toMatchObject({ theme: "light" });
+  });
+
+  it("lets the image through the panels as chosen, Verre by default (KAN-116)", async () => {
+    backend();
+    appearance.handle("background_set", JPEG);
+    const { screen, user, waitFor, fireEvent } = await openAppearance();
+    // Black, just enough of it for a white image under the default veil,
+    // once the appearance is read (a loaded machine answers late).
+    await waitFor(() => {
+      expect(root().dataset.glass).toBe("glass");
+      expect(variable("--glass")).toBe("61%");
+    });
+    expect(screen.getByRole("radio", { name: /^Verre/ })).toHaveProperty("checked", true);
+    expect(variable("--glass-tint")).toBe("#000000");
+    // The violet reads on the worst the glass can look: a touch lighter.
+    expect(variable("--accent")).not.toBe("#a78bfa");
+
+    // A darker veil needs less tint, down to what keeps the panels in view.
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
+    expect(variable("--glass")).toBe("30%");
+    await user.click(screen.getByRole("radio", { name: /^Forte/ }));
+    expect(root().dataset.glass).toBe("high");
+    expect(variable("--glass")).toBe("15%");
+    expect(variable("--accent")).toBe("#a78bfa");
+
+    await user.click(screen.getByRole("radio", { name: /^Légère/ }));
+    expect(root().dataset.glass).toBeUndefined();
+    expect(variable("--glass")).toBe("");
+    expect(variable("--glass-tint")).toBe("");
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ transparency: "low" });
+    });
+
+    // In high contrast, the panel at 84 %, whatever is chosen.
+    await user.click(screen.getByRole("radio", { name: /^Verre/ }));
+    expect(root().dataset.glass).toBe("glass");
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(root().dataset.glass).toBeUndefined();
+    expect(
+      screen.getByText(/En contraste élevé, les panneaux restent presque opaques/),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(root().dataset.glass).toBe("glass");
+
+    // Nothing behind, no glass.
+    await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
+    await waitFor(() => {
+      expect(root().dataset.backdrop).toBeUndefined();
+    });
+    expect(root().dataset.glass).toBeUndefined();
   });
 
   it("shows the image kept at the last launch", async () => {
@@ -642,6 +761,18 @@ describe("the Appearance page", () => {
     );
     expect(calls).toContain("appearance_set");
     expect(root().dataset.theme).toBe("light");
+  });
+
+  it("lets a save refused as the page goes away pass quietly", async () => {
+    const { calls } = backend({
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      appearance_set: () => Promise.reject({ code: "database", message: "disque plein" }),
+    });
+    const { screen, user, view } = await openAppearance();
+    await user.click(screen.getByRole("radio", { name: "Clair" }));
+    view.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toContain("appearance_set");
   });
 });
 

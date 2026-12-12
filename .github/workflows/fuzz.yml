@@ -4,6 +4,7 @@
 # read_track, in release mode (no panic = "abort", as in the app). The run
 # fails when lofty panics on one: the log gives the seed and iteration to
 # replay it (KANADE_FUZZ_SEED), and the panic is to be reported to lofty.
+# Kanade's own reader of WMA headers (KAN-100) is fuzzed too, in memory.
 name: Fuzz
 
 on:
@@ -58,3 +59,15 @@ jobs:
           export KANADE_FUZZ_SEED=$(( 0x4B414E414445 + RUN_NUMBER ))
           echo "Seed: $KANADE_FUZZ_SEED"
           cargo test --locked --release --lib fuzzed_files_are_errors_never_panics -- --nocapture
+
+      # KAN-100: Kanade's own reader of WMA headers, in memory.
+      - name: Fuzz the WMA header (500,000 headers, a new seed each week)
+        working-directory: src-tauri
+        shell: bash
+        env:
+          KANADE_FUZZ_ITERATIONS: "500000"
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          export KANADE_FUZZ_SEED=$(( 0x57414D41 + RUN_NUMBER ))
+          echo "Seed: $KANADE_FUZZ_SEED"
+          cargo test --locked --release --lib fuzzed_headers_are_errors_never_panics -- --nocapture

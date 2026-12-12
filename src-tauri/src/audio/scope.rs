@@ -545,7 +545,7 @@ mod tests {
         let scope = Arc::new(Scope::default());
         scope.want(true);
         let lost = Arc::new(AtomicBool::new(false));
-        let (mut speaker, mut held) = Speaker::new(lost, Arc::clone(&scope));
+        let (mut speaker, mut held) = Speaker::new(lost, Arc::clone(&scope), Arc::default());
         speaker.append(&fixture(wav), &Level::new(1.0)).unwrap();
         speaker.play();
         let samples = usize::from(held.channels().get()) * WINDOW * 2;

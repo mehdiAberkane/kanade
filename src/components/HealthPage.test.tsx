@@ -316,7 +316,13 @@ describe("the Santé page", () => {
     const rtl = await import("@testing-library/react");
     const { default: userEvent } = await import("@testing-library/user-event");
     const { HealthPage } = await import("./HealthPage");
-    rtl.render(<HealthPage />);
+    // The tracks come from the window's store (KAN-86).
+    const { TracksProvider } = await import("./TracksProvider");
+    rtl.render(
+      <TracksProvider>
+        <HealthPage />
+      </TracksProvider>,
+    );
     await userEvent.setup().click(await rtl.screen.findByRole("button", { name: /Sans artiste/ }));
     expect(rtl.screen.getByRole("heading", { name: "Sans artiste" })).toBeTruthy();
   });
@@ -407,6 +413,49 @@ describe("the Santé page", () => {
     await app.user.click(await line(app, "Noms qui ne suivent pas le modèle"));
     expect(app.screen.getByText("Modèle du dernier rangement : {titre}")).toBeTruthy();
     expect(app.screen.getByText("Proposé : « Ailleurs.flac »")).toBeTruthy();
+  });
+
+  it("makes the covers too heavy lighter in the cover window (KAN-58)", async () => {
+    const tracks = [row({ album: "Lourd" }), row({ album: "Lourd" }), row({ album: "Pesant" })];
+    const { calls } = backend(tracks, {
+      health_details: () => ({
+        tracks: tracks.map((t) => [t[0], 1600, 1600, 1_850_000, "00000000000000aa", 0, null]),
+        template: null,
+        misnamed: [],
+      }),
+    });
+    const app = await openHealth();
+    await app.waitFor(async () => {
+      expect((await line(app, "Pochettes trop lourdes")).textContent).toBe(
+        "À voirPochettes trop lourdes2",
+      );
+    });
+    await app.user.click(await line(app, "Pochettes trop lourdes"));
+    await app.user.click(
+      app.screen.getByRole("button", { name: "Alléger les pochettes des 2 albums…" }),
+    );
+    expect(
+      (await app.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
+    ).toBe("Alléger les pochettes · 2 albums");
+    await app.waitFor(() => {
+      expect(calls.find((c) => c.cmd === "cover_lighten_preview")?.args).toEqual({
+        ids: [1, 2, 3],
+        options: { shrink: 1200, strip: "none" },
+      });
+    });
+    await app.user.keyboard("{Escape}");
+    const issues = app.screen.getByRole("list", { name: "Pochettes trop lourdes" });
+    const first = app.within(issues).getAllByRole("listitem")[0];
+    const album = app.within(first).getByRole("strong").textContent;
+    await app.user.click(app.within(first).getByRole("button", { name: "Alléger…" }));
+    expect(
+      (await app.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
+    ).toBe(`Alléger les pochettes · ${album}`);
+    // The other checks are not made lighter.
+    await app.user.keyboard("{Escape}");
+    await app.user.click(app.screen.getByRole("button", { name: "← Tous les contrôles" }));
+    await app.user.click(await line(app, "Pochettes non carrées"));
+    expect(app.screen.queryByRole("button", { name: "Alléger…" })).toBeNull();
   });
 
   it("says why the checks of the index say nothing when the Rust side refuses", async () => {

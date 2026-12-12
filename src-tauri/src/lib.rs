@@ -19,6 +19,7 @@ mod pins;
 mod player;
 pub mod store;
 mod summary;
+mod thumbs;
 mod window;
 
 use std::path::{Path, PathBuf};
@@ -55,14 +56,16 @@ fn open_database(
 ) -> (DatabaseStatus, Libraries) {
     let opened = dir
         .map_err(|message| StoreError::Io { message })
-        .and_then(|dir| Ok((store::open(dir, store::now_ms())?, store::open_writer(dir)?)));
+        .and_then(|dir| {
+            let opened = store::open(dir, store::now_ms())?;
+            Ok((opened.status, store::connect(opened.index, dir)?))
+        });
     match opened {
-        Ok((opened, scan_index)) => {
-            let service =
-                LibraryService::new(opened.index, scan_index, events, TooBroad::from_env());
+        Ok((status, connections)) => {
+            let service = LibraryService::new(connections, events, TooBroad::from_env());
             // Settings that cannot be read: no scan at launch, the rest works.
             let _ = service.scan_on_startup();
-            (opened.status, Libraries(Some(Arc::new(service))))
+            (status, Libraries(Some(Arc::new(service))))
         }
         Err(error) => (DatabaseStatus::Failed { error }, Libraries(None)),
     }
@@ -100,10 +103,11 @@ pub fn run() {
     #[cfg(feature = "e2e")]
     let context = e2e::with_webdriver_options(context);
     // One Kanade at a time, the first plugin: a second launch (a file opened
-    // from the Explorer, KAN-74) hands its files to the one running.
+    // from the Explorer, KAN-74) hands its files to the one running, whose
+    // window stays where it is (KAN-121).
     let builder =
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            handed::second_launch(app, &args, &cwd);
+            handed::second_launch(app, window::Desktop(app.clone()), &args, &cwd);
         }));
     // In-app updates from GitHub Releases: tauri.conf.json, plugins.updater.
     // Not in the end-to-end test build (e2e.rs).
@@ -117,6 +121,8 @@ pub fn run() {
         // Winamp's keys anywhere in Windows (KAN-75), taken only once the
         // user turns them on.
         .plugin(hotkeys::plugin())
+        // The buttons of the window's thumbnail in the taskbar (KAN-70).
+        .plugin(tauri_plugin_thumbar::init())
         .setup(|app| {
             // The plugin put it back as the window was made, before this.
             if let Some(main) = app.get_webview_window("main") {
@@ -153,6 +159,7 @@ pub fn run() {
                 cache.join("cache").join("cover-undo"),
             ));
             app.manage(commands::StagedCover::default());
+            app.manage(library::cover_lighten::Lightening::default());
             app.manage(commands::StagedBackup::default());
             // MusicBrainz, asked only when the user searches tags online (KAN-30).
             app.manage(online::Web::default());
@@ -218,6 +225,7 @@ pub fn run() {
             commands::audio_control,
             commands::audio_state,
             commands::audio_queue,
+            commands::audio_queue_ids,
             commands::audio_coming,
             commands::audio_scope,
             commands::files_open,
@@ -287,6 +295,9 @@ pub fn run() {
             commands::cover_undo,
             commands::cover_last,
             commands::cover_cancel,
+            commands::cover_lighten_preview,
+            commands::cover_lighten_stop,
+            commands::cover_lighten,
             commands::cover_online_search,
             commands::cover_online_images,
             commands::cover_online_pick,

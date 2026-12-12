@@ -3,23 +3,31 @@
 // plays, its state and position sent as the Rust side sends them. The
 // tracks of library 2 (OneDrive) are kept online only. Its listens (KAN-48)
 // go on the fake rows, told as `track-heard`. In the preview, its sound's
-// bands (KAN-79) are made up as it plays, while the window looks.
+// bands (KAN-79) are made up as it plays, while the window looks. It keeps
+// where its queue was played from (KAN-96), as the Rust side does, and
+// its crossfade, equalizer and sleep timer (KAN-92): it does not blend
+// nor shape anything, but its sleep timer stops it.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import {
   counts,
   MAX_ADJUST_DB,
+  MAX_CROSSFADE_SECONDS,
   PLAYER_EVENTS,
   type AddMode,
   type AppliedGain,
   type AudioOutcome,
   type Control,
+  type Crossfade,
   type Leveling,
   type ListenCounts,
   type Playable,
   type PlayerState,
+  type PlayOrigin,
   type Repeat,
+  type Sleeping,
 } from "../lib/audio";
+import { EQ_MAX_DB, FLAT_EQUALIZER, PRESET_IDS, type Equalizer } from "../lib/equalizer";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
 import type { TrackRow } from "../lib/tracks";
 
@@ -121,6 +129,12 @@ export function createMockAudio(
   let counted = false;
   /** « Arrêt après ce morceau » (KAN-75). */
   let stopAfter = false;
+  /** Where the queue was played from (KAN-96). */
+  let origin: PlayOrigin | null = null;
+  /** Settings › Lecture (KAN-92), and the sleep timer set. */
+  let crossfade: Crossfade = { seconds: 2, albumsGapless: true };
+  let equalizer: Equalizer = FLAT_EQUALIZER;
+  let sleep: Sleeping | null = null;
   /** The clock of the bands while the window looks (KAN-79), and the flat frame told. */
   let waves: ReturnType<typeof setInterval> | null = null;
   let flatTold = false;
@@ -144,6 +158,10 @@ export function createMockAudio(
       // As on the Rust side: known once the track is loaded, as it plays.
       gain: row && playing ? mockGain(leveling, row, around) : null,
       stopAfter,
+      origin,
+      crossfade,
+      equalizer,
+      sleep,
     };
   }
 
@@ -167,6 +185,26 @@ export function createMockAudio(
 
   const current = () => (at === null ? undefined : rowById(queue[at]));
 
+  /**
+   * Whether the sleep timer stops the player at the end of the track
+   * playing, as engine.rs says: the track's end, its album's (the next
+   * track in the queue of another album), or the queue's.
+   */
+  function sleepsHere(): boolean {
+    if (!sleep || sleep.kind === "minutes" || at === null) return false;
+    const next = at + 1 < queue.length ? rowById(queue[at + 1]) : undefined;
+    switch (sleep.kind) {
+      case "track":
+        return true;
+      case "queue":
+        return next === undefined;
+      case "album": {
+        const album = albumOf(current());
+        return album === null || albumOf(next) !== album;
+      }
+    }
+  }
+
   function run(on: boolean) {
     playing = on && at !== null;
     if (playing && timer === null) {
@@ -184,10 +222,17 @@ export function createMockAudio(
             r[32] = Date.now();
           });
         }
-        if (positionMs >= duration) {
-          if (stopAfter) {
+        if (sleep?.endsAtMs != null && Date.now() >= sleep.endsAtMs) {
+          // The sleep timer's minutes are over: paused there.
+          sleep = null;
+          run(false);
+          told();
+        } else if (positionMs >= duration) {
+          const sleeps = sleepsHere();
+          if (stopAfter || sleeps) {
             // The next one waits at its start, once.
             stopAfter = false;
+            if (sleeps) sleep = null;
             step(1, false);
             fresh();
             run(false);
@@ -239,7 +284,13 @@ export function createMockAudio(
     fresh();
   }
 
-  function add(args: { ids?: number[]; start?: number; mode?: AddMode; allowOnline?: boolean }) {
+  function add(args: {
+    ids?: number[];
+    start?: number;
+    mode?: AddMode;
+    allowOnline?: boolean;
+    origin?: PlayOrigin | null;
+  }) {
     const rows = (args.ids ?? []).map(rowById).filter((row) => row !== undefined);
     const outcome: AudioOutcome = { online: 0, leftOut: 0, windows: null };
     // As on the Rust side: only the track that starts is asked about.
@@ -254,6 +305,7 @@ export function createMockAudio(
       queue.splice(at + 1, 0, ...ids);
     } else if (args.mode === "play") {
       queue = ids;
+      origin = args.origin ?? null;
       at = ids.length > 0 ? Math.min(args.start ?? 0, ids.length - 1) : null;
       fresh();
       run(true);
@@ -265,6 +317,11 @@ export function createMockAudio(
   }
 
   function control(sent: Control): PlayerState {
+    // A row whose track moved since acts on nothing, as in Rust (KAN-89).
+    if (sent.action === "jump" || sent.action === "remove" || sent.action === "move") {
+      const position = sent.action === "move" ? sent.from : sent.position;
+      if (sent.id !== undefined && queue[position] !== sent.id) return state();
+    }
     if (["remove", "move", "clear", "shuffle"].includes(sent.action)) version += 1;
     switch (sent.action) {
       case "toggle":
@@ -336,6 +393,7 @@ export function createMockAudio(
       }
       case "clear":
         queue = [];
+        origin = null;
         at = null;
         fresh();
         run(false);
@@ -361,6 +419,36 @@ export function createMockAudio(
         };
         break;
       }
+      case "crossfade": {
+        const seconds = Math.min(MAX_CROSSFADE_SECONDS, Math.max(0, sent.crossfade.seconds));
+        crossfade = {
+          seconds: Math.round(seconds * 10) / 10,
+          albumsGapless: sent.crossfade.albumsGapless,
+        };
+        break;
+      }
+      case "equalizer": {
+        const within = (db: number) => Math.min(EQ_MAX_DB, Math.max(-EQ_MAX_DB, db));
+        const known = (PRESET_IDS as readonly string[]).includes(sent.equalizer.preset);
+        equalizer = {
+          on: sent.equalizer.on,
+          preset: known ? sent.equalizer.preset : "custom",
+          gains: FLAT_EQUALIZER.gains.map((_, i) => within(sent.equalizer.gains[i] ?? 0)),
+        };
+        break;
+      }
+      case "sleep": {
+        const wanted = sent.sleep;
+        if (wanted === null) sleep = null;
+        else if (wanted.kind === "minutes") {
+          // As audio/sleep.rs: one minute to twelve hours, else none.
+          sleep =
+            wanted.minutes >= 1 && wanted.minutes <= 720
+              ? { ...wanted, endsAtMs: Date.now() + wanted.minutes * 60_000 }
+              : null;
+        } else sleep = { kind: wanted.kind, endsAtMs: null };
+        break;
+      }
     }
     told();
     return state();
@@ -383,6 +471,8 @@ export function createMockAudio(
           // Only tracks found are queued (add): each one is there.
           return queue.slice(from, from + count).map((id) => playable(rowById(id) as TrackRow));
         }
+        case "audio_queue_ids":
+          return [...queue];
         case "audio_scope":
           look((args as { on: boolean }).on);
           return null;

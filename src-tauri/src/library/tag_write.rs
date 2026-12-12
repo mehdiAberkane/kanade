@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lofty::aac::AacFile;
 use lofty::ape::{ApeFile, ApeTag};
@@ -44,14 +44,11 @@ use serde::{Deserialize, Serialize};
 use super::paths;
 use super::rating::{self, Rated};
 use super::scan::LibraryError;
-use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_TAG_CHARS, Track};
+use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_NUMBER, MAX_TAG_CHARS, Track};
 
 /// The copy being written, in the file's folder: one at a time, and not an
 /// audio file, so neither a scan nor the watcher lists it.
-const TEMP_NAME: &str = ".kanade-tags.tmp";
-
-/// The highest track or disc number the editor takes.
-pub const MAX_NUMBER: u32 = 9999;
+pub(super) const TEMP_NAME: &str = ".kanade-tags.tmp";
 
 /// A field of the tag editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -405,6 +402,16 @@ pub(super) trait Rewrite {
     ) -> Result<(), Refusal>;
     /// The copy is the file as planned, and nothing else changed.
     fn check(&self, before: &Tagged, after: &Tagged, plan: &Self::Plan) -> Result<(), Refusal>;
+    /// The copy's sound, decoded, against the original's, when the edit
+    /// moves it (an MP4 made smaller, KAN-58). Nothing to check by default.
+    fn check_sound(
+        &self,
+        _original: &Path,
+        _copy: &Path,
+        _file_type: FileType,
+    ) -> Result<(), Refusal> {
+        Ok(())
+    }
 }
 
 /// A file as lofty reads it, and its rating, which lofty's generic view
@@ -460,6 +467,90 @@ pub(super) fn rewrite<R: Rewrite>(
     stamp: FileStamp,
     rewrite: &R,
 ) -> Result<Option<(R::Plan, Track)>, Refusal> {
+    Ok(rewrite_keeping(path, stamp, rewrite, |_| Ok(()))?.map(|(plan, (), track)| (plan, track)))
+}
+
+/// `rewrite`, with `keep` given the plan once the copy is checked, just
+/// before the rename: what it keeps aside to undo the change (the covers a
+/// file held) is kept before the file changes, and refused by it, the file
+/// is left as it was (KAN-83). Once renamed, nothing fails: the file as
+/// the index keeps it is read from the copy, before.
+pub(super) fn rewrite_keeping<R: Rewrite, K>(
+    path: &Path,
+    stamp: FileStamp,
+    rewrite: &R,
+    keep: impl FnOnce(&R::Plan) -> Result<K, Refusal>,
+) -> Result<Option<(R::Plan, K, Track)>, Refusal> {
+    let Opened {
+        io_path,
+        metadata,
+        file_type,
+        before,
+        mode,
+    } = open(path, stamp)?;
+    let Some(plan) = rewrite.plan(&before)? else {
+        return Ok(None);
+    };
+
+    let temp = io_path.with_file_name(TEMP_NAME);
+    let replaced = write_copy(
+        &io_path,
+        &temp,
+        &metadata,
+        (file_type, mode),
+        (rewrite, &plan),
+        &before,
+    )
+    .and_then(|()| {
+        // The copy's size and dates are the file's once renamed.
+        let copied = fs::metadata(&temp).map_err(|e| failed(&e))?;
+        let track = track::read_track_at(path, &temp, FileStamp::of(&copied))
+            .map_err(|e| Refusal::Failed { message: e.message })?;
+        let kept = keep(&plan)?;
+        // Changed while the copy was made: the copy has the old content.
+        let now = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
+        if FileStamp::of(&now) != stamp {
+            return Err(Refusal::Changed);
+        }
+        fs::rename(&temp, &io_path).map_err(|e| not_replaced(&e))?;
+        Ok((kept, track))
+    });
+    if replaced.is_err() {
+        // Nothing to do when it is not there.
+        let _ = fs::remove_file(&temp);
+    }
+    let (kept, mut track) = replaced?;
+    // Written: an antivirus or a share that answers late changes nothing.
+    if let Ok(written) = fs::metadata(&io_path) {
+        track.stamp = FileStamp::of(&written);
+    }
+    Ok(Some((plan, kept, track)))
+}
+
+/// What `rewrite` would write into the file at `path`, without writing it
+/// (an estimate shown first, KAN-58): refused as the writing would be.
+/// `None` when there is nothing to write.
+pub(super) fn inspect<R: Rewrite>(
+    path: &Path,
+    stamp: FileStamp,
+    rewrite: &R,
+) -> Result<Option<R::Plan>, Refusal> {
+    rewrite.plan(&open(path, stamp)?.before)
+}
+
+/// A file about to be rewritten, read as it is.
+struct Opened {
+    io_path: PathBuf,
+    metadata: fs::Metadata,
+    file_type: FileType,
+    before: Tagged,
+    mode: ParsingMode,
+}
+
+/// The file at `path` read to be rewritten, unless it cannot be: changed
+/// since the index read it (`stamp`), read-only, only in the cloud, too
+/// big, of a format Kanade does not write, or damaged.
+fn open(path: &Path, stamp: FileStamp) -> Result<Opened, Refusal> {
     let io_path = paths::for_io(path);
     let metadata = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
     if FileStamp::of(&metadata) != stamp {
@@ -477,37 +568,13 @@ pub(super) fn rewrite<R: Rewrite>(
     let file_type = FileType::from_path(path).ok_or(Refusal::Unsupported)?;
     track::configure_lofty();
     let (before, mode) = read_tagged(&io_path, file_type)?;
-    let Some(plan) = rewrite.plan(&before)? else {
-        return Ok(None);
-    };
-
-    let temp = io_path.with_file_name(TEMP_NAME);
-    let replaced = write_copy(
-        &io_path,
-        &temp,
-        &metadata,
-        (file_type, mode),
-        (rewrite, &plan),
-        &before,
-    )
-    .and_then(|()| {
-        // Changed while the copy was made: the copy has the old content.
-        let now = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
-        if FileStamp::of(&now) != stamp {
-            return Err(Refusal::Changed);
-        }
-        fs::rename(&temp, &io_path).map_err(|e| not_replaced(&e))
-    });
-    if replaced.is_err() {
-        // Nothing to do when it is not there.
-        let _ = fs::remove_file(&temp);
-    }
-    replaced?;
-
-    let written = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
-    let track = track::read_track(path, FileStamp::of(&written))
-        .map_err(|e| Refusal::Failed { message: e.message })?;
-    Ok(Some((plan, track)))
+    Ok(Opened {
+        io_path,
+        metadata,
+        file_type,
+        before,
+        mode,
+    })
 }
 
 /// Copies the file to `temp`, edits the copy as planned and checks it.
@@ -533,7 +600,8 @@ fn write_copy<R: Rewrite>(
     let (after, _) = read_tagged(temp, file_type).map_err(|refusal| Refusal::Failed {
         message: format!("the copy written does not read back: {refusal:?}"),
     })?;
-    rewrite.check(before, &after, plan)
+    rewrite.check(before, &after, plan)?;
+    rewrite.check_sound(original, temp, file_type)
 }
 
 /// The tags written keep the file's creation date (Explorer shows it); its
@@ -840,12 +908,23 @@ fn apply(tag: &mut Tag, values: &Values) {
 }
 
 pub(super) fn save<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+    save_with(audio, file, write_options())
+}
+
+/// The same with no padding: what a tag gives back is taken off the file.
+pub(super) fn save_unpadded<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+    save_with(audio, file, write_options().preferred_padding(0))
+}
+
+fn save_with<F: AudioFile>(
+    audio: &F,
+    file: &mut fs::File,
+    options: WriteOptions,
+) -> Result<(), Refusal> {
     file.rewind().map_err(|e| failed(&e))?;
-    audio
-        .save_to(file, write_options())
-        .map_err(|e| Refusal::Failed {
-            message: track::classify(&e).error.message,
-        })
+    audio.save_to(file, options).map_err(|e| Refusal::Failed {
+        message: track::classify(&e).error.message,
+    })
 }
 
 /// The text items of the block Kanade reads (the first, else the first

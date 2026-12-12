@@ -377,6 +377,55 @@ describe("Sort and columns", () => {
     expect(saved.view.sort).toEqual({ column: "title", descending: true });
   });
 
+  it("sorts the equal ones by a second column with Maj+clic, and says it (KAN-113)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await grid(app);
+    const sortButton = (name: RegExp) =>
+      app.within(header(app, name.source.slice(1)) as HTMLElement).getByRole("button", { name });
+    await app.user.click(sortButton(/^Artiste/));
+    expect(titles(app)).toEqual([
+      "Piste 2",
+      "Piste 10",
+      "Cloud song",
+      "Yesterday",
+      "Été indien",
+      "Andy",
+      "Gone",
+      "Broken",
+    ]);
+    await app.user.keyboard("{Shift>}");
+    await app.user.click(sortButton(/^Titre/));
+    // Each artist's tracks by title.
+    expect(titles(app).slice(-2)).toEqual(["Broken", "Gone"]);
+    expect(header(app, "Titre")?.getAttribute("aria-sort")).toBe("none");
+    expect(
+      app.screen.getByRole("button", { name: "Titre, tri secondaire croissant" }),
+    ).toBeTruthy();
+    await app.user.click(sortButton(/^Titre/));
+    await app.user.keyboard("{/Shift}");
+    expect(titles(app).slice(0, 2)).toEqual(["Piste 10", "Piste 2"]);
+    expect(
+      app.screen.getByRole("button", { name: "Titre, tri secondaire décroissant" }),
+    ).toBeTruthy();
+    // The first column turned: the second kept.
+    await app.user.click(sortButton(/^Artiste/));
+    expect(header(app, "Artiste")?.getAttribute("aria-sort")).toBe("descending");
+    expect(titles(app).slice(0, 2)).toEqual(["Gone", "Broken"]);
+    await app.waitFor(() => {
+      const saved = calls.filter((c) => c.cmd === "track_view_set").reverse()[0]?.args as
+        { view: TrackView } | undefined;
+      expect(saved?.view.sort).toEqual({
+        column: "artist",
+        descending: true,
+        then: { column: "title", descending: true },
+      });
+    });
+    // A plain click on another column: by it alone.
+    await app.user.click(sortButton(/^Année/));
+    expect(app.screen.queryByRole("button", { name: /tri secondaire/ })).toBeNull();
+  });
+
   it("goes on when the columns cannot be saved", async () => {
     const { calls } = backend({ overrides: { track_view_set: refuse("read-only") } });
     const app = await renderApp();
@@ -909,13 +958,15 @@ describe("« Lire » of the page (KAN-77)", () => {
     await grid(app);
     expect(titles(app)).toEqual(["Bravo", "Alpha", "Delta", "Echo", "Foxtrot", "Golf"]);
     await app.user.click(app.screen.getByRole("button", { name: "Lire « Toute la musique »" }));
-    // Neither the offline library's, nor a file gone, nor an unreadable one.
+    // Neither the offline library's, nor a file gone, nor an unreadable one;
+    // said to come from all the music (KAN-96).
     expect(sent(calls, "audio_add")).toEqual([
       {
         ids: ["Bravo", "Alpha", "Golf"].map((t) => idOf(tracks, t)),
         start: 0,
         mode: "play",
         allowOnline: false,
+        origin: { kind: "library", id: null },
       },
     ]);
 
@@ -1049,11 +1100,10 @@ describe("Track menu", () => {
     expect(document.activeElement?.textContent).toBe("Ouvrir avec…");
     await app.user.keyboard("{ArrowDown}");
     expect(document.activeElement?.textContent).toBe("Copier le chemin");
-    // Down past the player's four entries, « Ajouter à une liste… » and
-    // the favourite, then right, along the stars.
-    await app.user.keyboard(
-      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}",
-    );
+    // Down past the player's four entries, « Ajouter à une liste… », the
+    // album and the artist (KAN-93) and the favourite, then right, along
+    // the stars.
+    await app.user.keyboard(`${"{ArrowDown}".repeat(9)}{ArrowRight}`);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("2 étoiles");
     await app.user.keyboard("{ArrowLeft}");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("1 étoile");

@@ -59,7 +59,9 @@ impl Passing {
     }
 
     fn track(&self, id: TrackId) -> Option<Track> {
-        let at = usize::try_from(-id.0 - self.base - 1).ok()?;
+        // The interface's identifier: `i64::MIN` has no opposite (KAN-84).
+        let at = id.0.checked_neg()?.checked_sub(self.base)?.checked_sub(1)?;
+        let at = usize::try_from(at).ok()?;
         self.lock().tracks.get(at).cloned()
     }
 
@@ -122,6 +124,8 @@ impl Passing {
             skip,
             gain,
             album_key,
+            disc: track.disc_number,
+            number: track.track_number,
         })
     }
 

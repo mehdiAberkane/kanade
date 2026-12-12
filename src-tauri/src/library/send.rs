@@ -7,10 +7,17 @@
 //! same file, reported when it is another. A copy is written under a
 //! temporary name, read back and compared (FNV-1a of its bytes), then takes
 //! its name, which an empty file of Kanade's own held meanwhile. Sending
-//! again goes on where it stopped: what is there is skipped.
+//! again goes on where it stopped: what is there is skipped, and what a
+//! sending cut short left (that empty file, a copy half written) is taken
+//! back (KAN-88). A playlist is written the same way.
 //!
 //! A track's `.lrc` goes along (KAN-37), named like the track sent, by the
 //! same rules: Ongaku finds it there (ONG-29).
+//!
+//! What a sending needs from the index is read at once, then the index is
+//! let go before the disk is looked at (KAN-90): comparing the files of a
+//! key, or copying them, takes minutes, and every other command, the
+//! player's included, waits for the index.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -19,16 +26,16 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::file_job::Work;
+use super::file_job::{Work, before_disk};
 use super::fingerprint;
-use super::index::{Index, TrackId, TrackStatus};
+use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::m3u::{self, ExportOptions, ExportTrack};
 use super::naming::{self, Template, Values};
 use super::paths;
 use super::playlists::{self, PlaylistId};
 use super::scan::{LibraryError, lyrics_path};
 use super::service::LibraryService;
-use super::tidy;
+use super::tidy::{self, AlbumKey};
 use super::tidy_changes;
 use super::track::{FileStamp, extension};
 
@@ -37,6 +44,12 @@ pub(super) const TEMPLATE: &str = "send_template";
 
 /// Two dates this close are the same: FAT32 keeps them to 2 seconds.
 const SAME_DATE_MS: i64 = 2_000;
+
+/// FAT keeps local time: once summer time starts or ends, Windows shows
+/// every date of a FAT key an hour off. Two dates an hour apart (to
+/// `SAME_DATE_MS`) are the same too, or the next sending would read the
+/// whole key and its sources again to compare them.
+const HOUR_MS: i64 = 3_600_000;
 
 /// What to send: tracks, and playlists with their tracks.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -112,6 +125,11 @@ pub enum SendFailure {
     Online,
     /// Bigger than the disk takes (FAT32: 4 GB a file).
     TooBig,
+    /// Its own file could not be read: refused, held by another program.
+    /// The sending goes on (KAN-88).
+    Unreadable {
+        message: String,
+    },
     Failed {
         message: String,
     },
@@ -157,6 +175,9 @@ struct Planned {
     /// The `.lrc` beside `from`, to send beside `to` (KAN-37). Not one kept
     /// online only: reading it would download it.
     lyrics: Option<PathBuf>,
+    /// The track as a playlist's file writes it, at its place in the
+    /// folder: the playlists are written with the index let go.
+    listed: ExportTrack,
 }
 
 struct Plan {
@@ -165,46 +186,24 @@ struct Plan {
     lists: Vec<(String, Vec<TrackId>)>,
 }
 
-/// Whether the file at `to` is the one of `from` (`from_meta`): the same
-/// size and date (a copy keeps the date), else the same bytes.
-fn same_file(from: &Path, from_meta: &fs::Metadata, to: &Path, to_meta: &fs::Metadata) -> bool {
-    if from_meta.len() != to_meta.len() {
-        return false;
-    }
-    let close = (FileStamp::of(from_meta).modified_ms - FileStamp::of(to_meta).modified_ms).abs()
-        <= SAME_DATE_MS;
-    close || file_hash(from) == file_hash(to)
+/// What a sending needs from the index, read at once (KAN-90).
+struct Wanted {
+    /// The tracks asked, then those of the playlists asked, each once, in
+    /// that order; an id the index does not have is left out.
+    tracks: Vec<IndexedTrack>,
+    /// The albums of several discs: their numbers say the disc (`2-03`).
+    several_discs: HashSet<AlbumKey>,
+    /// Each playlist's file name, and its tracks in order.
+    lists: Vec<(String, Vec<TrackId>)>,
 }
 
-fn file_hash(path: &Path) -> Option<u64> {
-    fingerprint::fnv1a_of(fs::File::open(paths::for_io(path)).ok()?).ok()
-}
-
-/// The sending of `request` into `folder` with `template`, as things are.
-fn plan(
-    index: &Index,
-    request: &SendRequest,
-    template: &Template,
-    folder: &Path,
-) -> rusqlite::Result<Plan> {
-    let tracks = index.tracks()?;
-    let by_id: HashMap<TrackId, _> = tracks.iter().map(|t| (t.id, t)).collect();
-    let several_discs: HashSet<_> = tracks
-        .iter()
-        .filter(|t| t.track.disc_number.is_some_and(|d| d > 1))
-        .map(tidy::album_key)
-        .collect();
-    let all_lists = index.playlists_at(crate::store::now_ms())?.playlists;
-    let lists: Vec<(String, Vec<TrackId>)> = request
-        .playlists
-        .iter()
-        .filter_map(|id| all_lists.iter().find(|p| p.id == *id))
-        .map(|p| {
-            (
-                format!("{}.m3u8", playlists::file_name(&p.name)),
-                p.tracks.clone(),
-            )
-        })
+/// Reads in `index` what sending `request` needs: its tracks by id, not the
+/// whole table, and the rules of its playlists only.
+fn wanted(index: &Index, request: &SendRequest) -> rusqlite::Result<Wanted> {
+    let lists: Vec<(String, Vec<TrackId>)> = index
+        .playlists_of(&request.playlists, crate::store::now_ms())?
+        .into_iter()
+        .map(|p| (format!("{}.m3u8", playlists::file_name(&p.name)), p.tracks))
         .collect();
     let mut seen = HashSet::new();
     let ids: Vec<TrackId> = request
@@ -214,15 +213,50 @@ fn plan(
         .copied()
         .filter(|id| seen.insert(*id))
         .collect();
+    let mut by_id: HashMap<TrackId, IndexedTrack> = index
+        .tracks_by_id(&ids)?
+        .into_iter()
+        .map(|t| (t.id, t))
+        .collect();
+    Ok(Wanted {
+        tracks: ids.iter().filter_map(|id| by_id.remove(id)).collect(),
+        several_discs: index
+            .tracks_past_disc_one()?
+            .iter()
+            .map(tidy::album_key)
+            .collect(),
+        lists,
+    })
+}
 
+/// Whether the file at `to` is the one of `from` (`from_meta`): the same
+/// size and date (a copy keeps the date; a FAT key may show it an hour
+/// off), else the same bytes.
+fn same_file(from: &Path, from_meta: &fs::Metadata, to: &Path, to_meta: &fs::Metadata) -> bool {
+    if from_meta.len() != to_meta.len() {
+        return false;
+    }
+    let apart = (FileStamp::of(from_meta).modified_ms - FileStamp::of(to_meta).modified_ms).abs();
+    let close = apart <= SAME_DATE_MS || (apart - HOUR_MS).abs() <= SAME_DATE_MS;
+    close || file_hash(from) == file_hash(to)
+}
+
+fn file_hash(path: &Path) -> Option<u64> {
+    fingerprint::fnv1a_of(fs::File::open(paths::for_io(path)).ok()?).ok()
+}
+
+/// The sending of `wanted` into `folder` with `template`, as things are on
+/// the disk. It takes no index: the disk is read with the index let go.
+fn plan(wanted: Wanted, template: &Template, folder: &Path) -> Plan {
     let mut planned = Vec::new();
     let mut names = HashSet::new();
-    for id in ids {
-        let Some(t) = by_id.get(&id) else { continue };
+    for t in wanted.tracks {
+        before_disk();
+        let id = t.id;
         let from = PathBuf::from(&t.track.path);
         let values = Values {
             track: &t.track,
-            several_discs: several_discs.contains(&tidy::album_key(t)),
+            several_discs: wanted.several_discs.contains(&tidy::album_key(&t)),
         };
         let parts = naming::relative_path(template, &values, &extension(&from).unwrap_or_default());
         let to = folder.join(parts.join("\\"));
@@ -235,6 +269,7 @@ fn plan(
                 } else {
                     match fs::metadata(paths::for_io(&to)) {
                         Ok(there) if same_file(&from, meta, &to, &there) => ItemState::There,
+                        Ok(_) if left_by_kanade(&to) => ItemState::Copy,
                         Ok(_) => ItemState::Taken,
                         Err(_) => ItemState::Copy,
                     }
@@ -248,6 +283,12 @@ fn plan(
                 fs::metadata(paths::for_io(lrc))
                     .is_ok_and(|m| m.is_file() && !paths::is_online_only(&m))
             });
+        let listed = ExportTrack {
+            path: to.to_string_lossy().into_owned(),
+            title: t.track.display_title(),
+            duration_ms: t.track.duration_ms.and_then(|d| i64::try_from(d).ok()),
+            artist: t.track.artist,
+        };
         planned.push(Planned {
             item: SendItem {
                 id,
@@ -258,63 +299,123 @@ fn plan(
             from,
             to,
             lyrics,
+            listed,
         });
     }
-    Ok(Plan { planned, lists })
+    Plan {
+        planned,
+        lists: wanted.lists,
+    }
+}
+
+/// Where a copy failed.
+#[derive(Debug)]
+enum CopyError {
+    /// Reading the file sent: it is left, the sending goes on (KAN-88).
+    Source(io::Error),
+    /// Writing into the folder sent to.
+    Folder(io::Error),
+}
+
+/// The name a file is written under, beside the one it takes once read
+/// back.
+fn temp_of(to: &Path) -> PathBuf {
+    let mut temp = to.as_os_str().to_owned();
+    temp.push(".kanade-send");
+    PathBuf::from(temp)
+}
+
+/// Whether the file at `to` is what a sending cut short left (KAN-88): the
+/// empty file that held its name, or one beside its `.kanade-send`. The
+/// next sending takes it back, where it would be « taken » for ever.
+fn left_by_kanade(to: &Path) -> bool {
+    fs::symlink_metadata(paths::for_io(to)).is_ok_and(|there| {
+        there.is_file()
+            && (there.len() == 0 || fs::symlink_metadata(paths::for_io(&temp_of(to))).is_ok())
+    })
 }
 
 /// Copies `reader` into `writer`, and answers the FNV-1a of what passed.
-fn copy_hashing(reader: &mut impl Read, writer: &mut impl Write) -> io::Result<u64> {
+fn copy_hashing(reader: &mut impl Read, writer: &mut impl Write) -> Result<u64, CopyError> {
     let mut fnv = fingerprint::Fnv::new();
     let mut block = vec![0_u8; 256 * 1024];
     loop {
-        let n = reader.read(&mut block)?;
+        let n = reader.read(&mut block).map_err(CopyError::Source)?;
         if n == 0 {
             return Ok(fnv.finish());
         }
-        writer.write_all(&block[..n])?;
+        writer.write_all(&block[..n]).map_err(CopyError::Folder)?;
         fnv.eat(&block[..n]);
     }
 }
 
-/// Copies `from` to `to`, never over a file: the name taken first by an
-/// empty file, the copy written beside it, read back, then renamed over
-/// it. On a failure, nothing of Kanade's is left there.
-fn copy_one(from: &Path, to: &Path) -> io::Result<()> {
+/// Puts a new file at `to`, never over another one: the name taken first
+/// by an empty file (or what a sending cut short left there), the file
+/// written beside it by `write`, then renamed over it. On a failure,
+/// nothing of Kanade's is left there.
+fn put_new(to: &Path, write: impl FnOnce(&Path) -> Result<(), CopyError>) -> Result<(), CopyError> {
     if let Some(parent) = to.parent() {
-        fs::create_dir_all(paths::for_io(parent))?;
+        fs::create_dir_all(paths::for_io(parent)).map_err(CopyError::Folder)?;
     }
-    fs::OpenOptions::new()
+    match fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(paths::for_io(to))?;
-    let mut temp = to.as_os_str().to_owned();
-    temp.push(".kanade-send");
-    let temp = PathBuf::from(temp);
-    let copied = (|| {
-        let mut source = fs::File::open(paths::for_io(from))?;
-        let modified = source.metadata()?.modified()?;
-        let mut out = fs::File::create(paths::for_io(&temp))?;
-        let hash = copy_hashing(&mut source, &mut out)?;
-        out.set_modified(modified)?;
-        out.sync_all()?;
-        drop(out);
-        let back = fingerprint::fnv1a_of(fs::File::open(paths::for_io(&temp))?)?;
-        if back != hash {
-            return Err(io::Error::other("the copy read back differs"));
-        }
-        fs::rename(paths::for_io(&temp), paths::for_io(to))
-    })();
-    if copied.is_err() {
+        .open(paths::for_io(to))
+    {
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && left_by_kanade(to) => {}
+        Err(e) => return Err(CopyError::Folder(e)),
+    }
+    let temp = temp_of(to);
+    let put = write(&temp).and_then(|()| {
+        fs::rename(paths::for_io(&temp), paths::for_io(to)).map_err(CopyError::Folder)
+    });
+    if put.is_err() {
         let _ = fs::remove_file(paths::for_io(&temp));
         let _ = fs::remove_file(paths::for_io(to));
     }
-    copied
+    put
+}
+
+/// Copies `from` to `to` by `put_new`: the copy read back and compared
+/// before it takes its name.
+fn copy_one(from: &Path, to: &Path) -> Result<(), CopyError> {
+    put_new(to, |temp| {
+        let mut source = fs::File::open(paths::for_io(from)).map_err(CopyError::Source)?;
+        let modified = source
+            .metadata()
+            .and_then(|m| m.modified())
+            .map_err(CopyError::Source)?;
+        let mut out = fs::File::create(paths::for_io(temp)).map_err(CopyError::Folder)?;
+        let hash = copy_hashing(&mut source, &mut out)?;
+        out.set_modified(modified).map_err(CopyError::Folder)?;
+        out.sync_all().map_err(CopyError::Folder)?;
+        drop(out);
+        let back = fs::File::open(paths::for_io(temp))
+            .and_then(fingerprint::fnv1a_of)
+            .map_err(CopyError::Folder)?;
+        if back != hash {
+            return Err(CopyError::Folder(io::Error::other(
+                "the copy read back differs",
+            )));
+        }
+        Ok(())
+    })
 }
 
 /// What an error of a copy means: the whole sending stops, or this file
 /// only is left.
-fn classify(error: &io::Error, folder: &Path) -> Result<SendFailure, SendStop> {
+fn classify(error: &CopyError, folder: &Path) -> Result<SendFailure, SendStop> {
+    let error = match error {
+        // Refused or held elsewhere: whatever it is, the folder is not
+        // the matter.
+        CopyError::Source(e) => {
+            return Ok(SendFailure::Unreadable {
+                message: e.to_string(),
+            });
+        }
+        CopyError::Folder(e) => e,
+    };
     if !folder.is_dir() {
         return Err(SendStop::Unplugged);
     }
@@ -350,6 +451,7 @@ fn send_lyrics(from: &Path, to: &Path, folder: &Path) -> Result<LyricsSent, Send
     };
     match fs::metadata(paths::for_io(to)) {
         Ok(there) if same_file(from, &from_meta, to, &there) => return Ok(LyricsSent::There),
+        Ok(_) if left_by_kanade(to) => {}
         Ok(_) => return Ok(LyricsSent::Left),
         Err(_) => {}
     }
@@ -369,19 +471,29 @@ fn failure_of(state: ItemState) -> SendFailure {
 }
 
 /// Writes `text` as the file `to`, unless a file is there: the same text is
-/// left as it is (true), another is never written over (false).
+/// left as it is (true), another is never written over (false). Written
+/// beside, then renamed, by `put_new`: a playlist cut short is taken back
+/// by the next sending (KAN-88).
 fn write_new(to: &Path, text: &str) -> io::Result<bool> {
     match fs::read(paths::for_io(to)) {
-        Ok(there) => return Ok(there == text.as_bytes()),
+        Ok(there) if there == text.as_bytes() => return Ok(true),
+        Ok(_) if !left_by_kanade(to) => return Ok(false),
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-        Err(_) => {}
+        Ok(_) | Err(_) => {}
     }
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(paths::for_io(to))?;
-    file.write_all(text.as_bytes())?;
-    Ok(true)
+    let put = put_new(to, |temp| {
+        fs::File::create(paths::for_io(temp))
+            .and_then(|mut file| {
+                file.write_all(text.as_bytes())?;
+                file.sync_all()
+            })
+            .map_err(CopyError::Folder)
+    });
+    match put {
+        Ok(()) => Ok(true),
+        Err(CopyError::Folder(e)) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(CopyError::Source(e) | CopyError::Folder(e)) => Err(e),
+    }
 }
 
 impl Index {
@@ -406,7 +518,9 @@ impl LibraryService {
         folder: &Path,
     ) -> Result<SendPreview, LibraryError> {
         let template = tidy_changes::template(&request.template)?;
-        let plan = plan(&self.index(), request, &template, folder)?;
+        // The index let go at the end of this line, before the disk is read.
+        let wanted = wanted(&self.index(), request)?;
+        let plan = plan(wanted, &template, folder);
         let copying = plan
             .planned
             .iter()
@@ -437,8 +551,13 @@ impl LibraryService {
     ) -> Result<SendReport, LibraryError> {
         let template = tidy_changes::template(&request.template)?;
         let _running = self.files().start(Work::Send)?;
-        let plan = plan(&self.index(), request, &template, folder)?;
-        self.index().save_json(TEMPLATE, &request.template)?;
+        let wanted = {
+            let index = self.index();
+            let wanted = wanted(&index, request)?;
+            index.save_json(TEMPLATE, &request.template)?;
+            wanted
+        };
+        let plan = plan(wanted, &template, folder);
         let total = plan
             .planned
             .iter()
@@ -460,6 +579,7 @@ impl LibraryService {
                         report.cancelled = true;
                         break;
                     }
+                    before_disk();
                     let outcome = if folder.is_dir() {
                         copy_one(&p.from, &p.to).map_err(|e| classify(&e, folder))
                     } else {
@@ -511,21 +631,13 @@ impl LibraryService {
         if report.cancelled || report.stopped.is_some() {
             return Ok(report);
         }
-        let index = self.index();
         for (name, ids) in &plan.lists {
             let tracks: Vec<ExportTrack> = ids
                 .iter()
                 .filter_map(|id| placed.get(id))
-                .filter_map(|p| {
-                    let t = index.track(p.item.id).ok().flatten()?;
-                    Some(ExportTrack {
-                        path: p.to.to_string_lossy().into_owned(),
-                        title: t.track.display_title(),
-                        artist: t.track.artist,
-                        duration_ms: t.track.duration_ms.and_then(|d| i64::try_from(d).ok()),
-                    })
-                })
+                .map(|p| p.listed.clone())
                 .collect();
+            before_disk();
             let text = m3u::write(
                 &tracks,
                 folder,

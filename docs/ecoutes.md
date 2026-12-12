@@ -12,7 +12,9 @@ règles communes. Le code est dans `src-tauri/src/audio/listening.rs` (la règle
 - **Seuil** : 30 s entendues, ou la moitié d'un morceau plus court. Sans durée connue,
   30 s. C'est `shouldCountPlay` d'Ongaku.
 - **Entendu** : ce que la position a parcouru en lisant. Un saut dans le morceau n'est
-  pas entendu, ni un écart de plus de 2 s entre deux relevés (quatre par seconde).
+  pas entendu, ni un écart qui dépasse de plus de 2 s le temps écoulé entre deux relevés
+  (quatre par seconde, en lecture). Un relevé en retard (un PC occupé) ne perd donc rien
+  de ce qui a joué entre-temps (KAN-87).
 - **Une fois par lecture** : l'écoute compte au moment où elle passe le seuil, puis plus
   jamais pour cette lecture. Répéter un morceau (répétition « un ») commence une nouvelle
   lecture ; une pause, un changement de sortie (casque branché) ou la reprise au

@@ -166,6 +166,34 @@ pub fn open(dir: &Path, now_ms: i64) -> Result<Opened, StoreError> {
     })
 }
 
+/// The connections of the libraries to `kanade.db` in `dir` (KAN-103),
+/// each behind a lock of its own: what waits for one does not wait for the
+/// others. With the WAL journal, a read sees every transaction committed
+/// before it starts, whichever connection wrote it.
+pub struct Connections {
+    /// The commands of the interface, and everything they write.
+    pub commands: Index,
+    /// The scans' thread, which writes on its own.
+    pub scans: Index,
+    /// The long reads of the whole library (the list, the Health, the
+    /// playlists...), read only: a command waits for none of them.
+    pub reads: Index,
+    /// The tracks the built-in player asks for, read only: it waits for no
+    /// command and no long read.
+    pub player: Index,
+}
+
+/// The other connections beside `commands`, the one `open` returned for
+/// `kanade.db` in `dir`, opened and migrated.
+pub fn connect(commands: Index, dir: &Path) -> Result<Connections, StoreError> {
+    Ok(Connections {
+        commands,
+        scans: open_writer(dir)?,
+        reads: open_reader(dir)?,
+        player: open_reader(dir)?,
+    })
+}
+
 /// One more connection that writes to `kanade.db` in `dir`, already opened
 /// and migrated by `open`: the scans write on their own, without holding up
 /// the commands of the interface.
@@ -187,6 +215,7 @@ pub fn open_reader(dir: &Path) -> Result<Index, StoreError> {
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
+    tune(&conn)?;
     Ok(Index::from_connection(conn))
 }
 
@@ -209,6 +238,17 @@ pub(crate) fn configure(conn: &Connection) -> rusqlite::Result<()> {
     let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", true)?;
+    tune(conn)
+}
+
+/// What every connection works faster with (KAN-85): a cache of 16 MB
+/// rather than SQLite's 2 MB, and temporary b-trees in memory rather than
+/// in a file. On 50,000 tracks, 5,000 removed in 130 ms rather than 420.
+/// `mmap_size` changed nothing measured: left out, as a disk that fails
+/// would stop Kanade rather than give an error.
+fn tune(conn: &Connection) -> rusqlite::Result<()> {
+    conn.pragma_update(None, "cache_size", -16_000)?;
+    conn.pragma_update(None, "temp_store", "MEMORY")?;
     Ok(())
 }
 

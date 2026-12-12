@@ -4,13 +4,18 @@
 // when there is something to say.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { addedText, type AddMode, type AudioOutcome } from "./audio";
+import { addedText, type AddMode, type AudioOutcome, type PlayOrigin } from "./audio";
 import { DATA_IMPORTED } from "./backup";
 import { errorText } from "./libraries";
 import { outcomeText, playerInUse, type Outcome, type Playback, type Players } from "./player";
 
-/** Where a play goes: another player, or Kanade's own. */
-type Play = { to: "other"; enqueue: boolean } | { to: "kanade"; start: number; mode: AddMode };
+/**
+ * Where a play goes: another player, or Kanade's own, with the list the
+ * tracks come from (KAN-96).
+ */
+type Play =
+  | { to: "other"; enqueue: boolean }
+  | { to: "kanade"; start: number; mode: AddMode; origin?: PlayOrigin | null };
 
 /** A play waiting for the go-ahead: these files would be downloaded. */
 interface Asking {
@@ -41,6 +46,7 @@ export function usePlayer() {
           start: play.start,
           mode: play.mode,
           allowOnline,
+          origin: play.origin ?? null,
         });
         online = outcome.windows?.launched ? 0 : outcome.online;
         text = addedText(outcome);
@@ -78,15 +84,16 @@ export function usePlayer() {
       name,
       enqueue,
       builtin,
-      play: (ids, more) =>
+      play: (ids, more, origin) =>
         void run(
           ids,
           builtin
-            ? { to: "kanade", start: 0, mode: more ? "last" : "play" }
+            ? { to: "kanade", start: 0, mode: more ? "last" : "play", origin }
             : { to: "other", enqueue: more },
           false,
         ),
-      playFrom: (ids, start) => void run(ids, { to: "kanade", start, mode: "play" }, false),
+      playFrom: (ids, start, origin) =>
+        void run(ids, { to: "kanade", start, mode: "play", origin }, false),
       playNext: (ids) => void run(ids, { to: "kanade", start: 0, mode: "next" }, false),
       other,
       playWith: (ids) => void run(ids, { to: "other", enqueue: false }, false),

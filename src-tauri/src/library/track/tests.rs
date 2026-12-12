@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::asf::tests::tagged_wma;
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use std::path::PathBuf;
@@ -28,6 +29,21 @@ pub(crate) fn fixture(name: &str) -> PathBuf {
         .join("tests")
         .join("fixtures")
         .join(name)
+}
+
+/// Whether the MP4 at `path` has its index (`moov`) after its sound
+/// (`mdat`), as ffmpeg lays it out by default (KAN-98).
+pub(crate) fn index_last(path: &Path) -> bool {
+    let bytes = fs::read(path).unwrap();
+    let mut at = 0;
+    let mut kinds = Vec::new();
+    while at + 8 <= bytes.len() {
+        let size = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        kinds.push(bytes[at + 4..at + 8].to_vec());
+        at += usize::try_from(size).unwrap().max(8);
+    }
+    let place = |kind: &[u8]| kinds.iter().position(|k| k == kind).unwrap();
+    place(b"moov") > place(b"mdat")
 }
 
 pub(crate) fn stamp_of(path: &Path) -> FileStamp {
@@ -162,16 +178,224 @@ fn a_locked_file_is_an_access_error() {
     assert_eq!(read(&path).unwrap_err().kind, ReadErrorKind::Access);
 }
 
+/// KAN-100: a WMA's header, which lofty does not read, gives its tags,
+/// duration and quality; untagged, its duration and quality.
 #[test]
-fn wma_files_are_listed_without_tags() {
+fn reads_the_tags_duration_and_quality_of_a_wma() {
+    let track = read(&fixture("tone.wma")).unwrap();
+    assert_eq!(
+        (
+            track.format.as_str(),
+            track.title.as_deref(),
+            track.duration_ms,
+            track.bitrate_kbps,
+            track.sample_rate,
+            track.details.channels,
+        ),
+        ("WMA", None, Some(929), Some(64), Some(44_100), Some(1))
+    );
+    assert_eq!(
+        (track.lossless, track.codec.as_deref(), track.bit_depth),
+        (Some(false), None, None)
+    );
+    assert!(!track.has_cover);
+    assert_eq!(track.display_title(), "tone");
+    assert!(track.details.tag_types.is_empty());
+    assert!(!track.details.extension_mismatch);
+
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Old Song.WMA");
-    fs::write(&path, b"not parsed: lofty cannot read WMA").unwrap();
+    tagged_wma(&path, "So What");
     let track = read(&path).unwrap();
-    assert_eq!(track.format, "WMA");
-    assert_eq!(track.title, None);
-    assert_eq!(track.duration_ms, None);
-    assert_eq!(track.display_title(), "Old Song");
+    assert_eq!(track.title.as_deref(), Some("So What"));
+    assert_eq!(track.artist.as_deref(), Some("Kanade Test Artist"));
+    assert_eq!(track.album.as_deref(), Some("Test Album"));
+    assert_eq!(track.album_artist.as_deref(), Some("Various Artists"));
+    assert_eq!(track.genre.as_deref(), Some("Jazz"));
+    assert_eq!(
+        (track.track_number, track.disc_number, track.year),
+        (Some(3), Some(2), Some(2021))
+    );
+    assert!(track.has_cover);
+    let cover = track.details.cover.unwrap();
+    assert_eq!((cover.width, cover.height), (Some(1), Some(1)));
+    assert_eq!(cover.bytes, u64::try_from(PNG_1X1.len()).unwrap());
+    assert_eq!(track.details.tag_types, ["ASF"]);
+    assert!(!track.details.extension_mismatch, "WMA is the extension");
+    assert!(track.details.created_ms.is_some());
+}
+
+/// Every other field Kanade keeps, as the programs that write WMA files
+/// name them: Windows Media Player, Picard, MediaMonkey.
+#[test]
+fn reads_every_field_of_a_wma() {
+    use crate::library::asf::tests::{Put, content_description, extended, library, with_objects};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("full.wma");
+    let file = with_objects(
+        &fs::read(fixture("tone.wma")).unwrap(),
+        &[
+            content_description(["Boléro", "Ravel", "©", "Prise 2", ""]),
+            extended(&[
+                ("WM/Composer", Put::Text("Maurice Ravel")),
+                ("WM/TrackNumber", Put::Text("4/12")),
+                ("WM/PartOfSet", Put::Text("1/2")),
+                ("WM/Year", Put::Text("1928-11-22")),
+                ("WM/IsCompilation", Put::Bool(true)),
+                ("WM/TitleSortOrder", Put::Text("Bolero")),
+                ("WM/ArtistSortOrder", Put::Text("Ravel, Maurice")),
+                ("WM/AlbumArtistSortOrder", Put::Text("Ravel")),
+                ("WM/AlbumSortOrder", Put::Text("Orchestral")),
+                ("WM/ContentGroupDescription", Put::Text("Ballets")),
+                ("WM/OriginalReleaseYear", Put::Text("1928")),
+                ("REPLAYGAIN_TRACK_GAIN", Put::Text("-6.20 dB")),
+                ("replaygain_track_peak", Put::Text("0.988525")),
+                ("REPLAYGAIN_ALBUM_GAIN", Put::Text("-7.10 dB")),
+                ("REPLAYGAIN_ALBUM_PEAK", Put::Text("1.000000")),
+                ("MusicBrainz/Track Id", Put::Text("rec-1")),
+                ("MusicBrainz/Album Id", Put::Text("rel-1")),
+                ("MusicBrainz/Artist Id", Put::Text("art-1")),
+                ("WM/SharedUserRating", Put::Dword(75)),
+            ]),
+            library(&[("WM/Lyrics", Put::Text("Paroles\nsur deux lignes"))]),
+        ],
+    );
+    fs::write(&path, file).unwrap();
+    let track = read(&path).unwrap();
+    assert_eq!(track.title.as_deref(), Some("Boléro"));
+    assert_eq!(track.artist.as_deref(), Some("Ravel"));
+    assert_eq!(track.composer.as_deref(), Some("Maurice Ravel"));
+    assert_eq!(
+        (track.track_number, track.disc_number, track.year),
+        (Some(4), Some(1), Some(1928))
+    );
+    let expected = TrackDetails {
+        channels: Some(1),
+        compilation: true,
+        track_total: Some(12),
+        disc_total: Some(2),
+        sort_title: Some("Bolero".into()),
+        sort_artist: Some("Ravel, Maurice".into()),
+        sort_album_artist: Some("Ravel".into()),
+        sort_album: Some("Orchestral".into()),
+        grouping: Some("Ballets".into()),
+        comment: Some("Prise 2".into()),
+        date: Some("1928-11-22".into()),
+        original_date: Some("1928".into()),
+        replay_gain_track: Some("-6.20 dB".into()),
+        replay_gain_track_peak: Some("0.988525".into()),
+        replay_gain_album: Some("-7.10 dB".into()),
+        replay_gain_album_peak: Some("1.000000".into()),
+        musicbrainz_recording: Some("rec-1".into()),
+        musicbrainz_release: Some("rel-1".into()),
+        musicbrainz_artist: Some("art-1".into()),
+        lyrics: true,
+        tag_types: vec!["ASF".into()],
+        rating: Some(4),
+        created_ms: track.details.created_ms,
+        ..TrackDetails::default()
+    };
+    assert_eq!(track.details, expected);
+    assert_eq!(
+        read_lyrics(&path).unwrap().as_deref(),
+        Some("Paroles\nsur deux lignes")
+    );
+
+    // The older WM/Track counts from 0; totals in fields of their own.
+    let path = dir.path().join("old.wma");
+    let file = with_objects(
+        &fs::read(fixture("tone.wma")).unwrap(),
+        &[extended(&[
+            ("WM/Track", Put::Dword(0)),
+            ("TotalTracks", Put::Text("9")),
+            ("TotalDiscs", Put::Dword(3)),
+            ("WM/IsCompilation", Put::Text("true")),
+        ])],
+    );
+    fs::write(&path, file).unwrap();
+    let track = read(&path).unwrap();
+    assert_eq!(track.track_number, Some(1));
+    assert_eq!(
+        (
+            track.details.track_total,
+            track.details.disc_total,
+            track.details.compilation
+        ),
+        (Some(9), Some(3), true)
+    );
+    assert_eq!(read_lyrics(&path).unwrap(), None);
+}
+
+/// The cover Kanade shows, and every picture, come from the WMA's header;
+/// a cover over 64 KB from its Metadata Library.
+#[test]
+fn a_wma_gives_its_cover_and_its_pictures() {
+    use crate::library::asf::tests::{Put, extended, library, picture_value, with_objects};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("covered.wma");
+    let big: Vec<u8> = (0..70_000_u32).map(|i| i.to_le_bytes()[1]).collect();
+    let file = with_objects(
+        &fs::read(fixture("tone.wma")).unwrap(),
+        &[
+            extended(&[(
+                "WM/Picture",
+                Put::Bytes(picture_value(4, "image/png", "Dos", PNG_1X1)),
+            )]),
+            library(&[(
+                "WM/Picture",
+                Put::Bytes(picture_value(3, "image/jpeg", "", &big)),
+            )]),
+        ],
+    );
+    fs::write(&path, file).unwrap();
+    assert_eq!(read_cover(&path), Some(big.clone()));
+    let pictures = read_pictures(&path).unwrap();
+    let seen: Vec<_> = pictures
+        .iter()
+        .map(|(p, front)| (p.pic_type(), p.description(), p.data().len(), *front))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (PictureType::CoverBack, Some("Dos"), PNG_1X1.len(), false),
+            (PictureType::CoverFront, None, big.len(), true),
+        ]
+    );
+    assert_eq!(pictures[1].0.mime_type(), Some(&MimeType::Jpeg));
+    // Not an image Kanade decodes: a cover without its size.
+    let track = read(&path).unwrap();
+    let cover = track.details.cover.unwrap();
+    assert_eq!(
+        (cover.width, cover.bytes),
+        (None, u64::try_from(big.len()).unwrap())
+    );
+
+    // None in an untagged WMA, nor in a damaged one.
+    assert_eq!(read_cover(&fixture("tone.wma")), None);
+    assert_eq!(read_pictures(&fixture("tone.wma")), Some(Vec::new()));
+    let broken = dir.path().join("broken.wma");
+    fs::write(&broken, &fs::read(fixture("tone.wma")).unwrap()[..100]).unwrap();
+    assert_eq!(read_cover(&broken), None);
+    assert_eq!(read_pictures(&broken), None);
+    assert_eq!(
+        read_lyrics(&broken).unwrap_err().kind,
+        ReadErrorKind::Content
+    );
+}
+
+/// A WMA whose header is cut, or a file named `.wma` that is nothing, is
+/// damaged content.
+#[test]
+fn a_damaged_wma_is_a_content_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let cut = dir.path().join("cut.wma");
+    fs::write(&cut, &fs::read(fixture("tone.wma")).unwrap()[..100]).unwrap();
+    let error = read(&cut).unwrap_err();
+    assert_eq!(error.kind, ReadErrorKind::Content);
+    assert_eq!(error.message, "ASF header: the file ends within it");
+    let junk = dir.path().join("Old Song.WMA");
+    fs::write(&junk, b"not a WMA at all").unwrap();
+    assert_eq!(read(&junk).unwrap_err().kind, ReadErrorKind::Content);
 }
 
 #[test]
@@ -271,7 +495,7 @@ fn patched(bytes: &[u8], at: usize, with: &[u8]) -> Vec<u8> {
 /// a cover announced huge. Generated here, not committed.
 fn damaged_corpus(dir: &Path) -> Vec<PathBuf> {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-    for (name, _) in FIXTURES {
+    for name in FIXTURES.iter().map(|(name, _)| *name).chain(["tone.wma"]) {
         let bytes = fs::read(fixture(name)).unwrap();
         let n = bytes.len();
         let (stem, ext) = name.split_once('.').unwrap();
@@ -324,6 +548,13 @@ fn damaged_corpus(dir: &Path) -> Vec<PathBuf> {
     apic.extend_from_slice(&mp3);
     files.push(("apic-size.mp3".into(), apic));
 
+    // KAN-100: a WMA's header announced as big as it gets, and as many
+    // objects.
+    let wma = fs::read(fixture("tone.wma")).unwrap();
+    files.push(("header-size.wma".into(), patched(&wma, 16, &[0xFF; 8])));
+    files.push(("object-count.wma".into(), patched(&wma, 24, &[0xFF; 4])));
+    files.push(("object-size.wma".into(), patched(&wma, 46, &[0xFF; 8])));
+
     let ogg = fs::read(fixture("tone.ogg")).unwrap();
     files.push(("page-segments.ogg".into(), patched(&ogg, 26, &[0xFF])));
     files.push(("page-crc.ogg".into(), patched(&ogg, 22, &[0, 0, 0, 0])));
@@ -355,7 +586,10 @@ fn damaged_and_hostile_files_are_errors_never_panics() {
     let files = damaged_corpus(dir.path());
     assert!(files.len() > 70, "{} files", files.len());
     let panics = panics_on(&files);
-    assert!(panics.is_empty(), "lofty panicked (report it): {panics:#?}");
+    assert!(
+        panics.is_empty(),
+        "a reader panicked (report lofty's): {panics:#?}"
+    );
 }
 
 /// xorshift64*: deterministic, so a failure can be replayed from its seed.
@@ -392,7 +626,7 @@ fn fuzzed_files_are_errors_never_panics() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(0x4B41_4E41_4445);
     let dir = tempfile::tempdir().unwrap();
-    let sources: Vec<(String, Vec<u8>)> = FIXTURES
+    let mut sources: Vec<(String, Vec<u8>)> = FIXTURES
         .iter()
         .map(|(name, _)| {
             let path = dir.path().join(format!("source-{name}"));
@@ -400,6 +634,10 @@ fn fuzzed_files_are_errors_never_panics() {
             (name.to_string(), fs::read(&path).unwrap())
         })
         .collect();
+    // lofty does not write ASF: the WMA is tagged by Kanade's tests.
+    let wma = dir.path().join("source-tone.wma");
+    tagged_wma(&wma, "Fuzz");
+    sources.push(("tone.wma".to_owned(), fs::read(&wma).unwrap()));
 
     let mut rng = Rng(seed);
     let mut panics = Vec::new();
@@ -430,7 +668,10 @@ fn fuzzed_files_are_errors_never_panics() {
         }
         fs::remove_file(&path).unwrap();
     }
-    assert!(panics.is_empty(), "lofty panicked (report it): {panics:#?}");
+    assert!(
+        panics.is_empty(),
+        "a reader panicked (report lofty's): {panics:#?}"
+    );
 }
 
 /// KAN-26: every field written with lofty into each format, then read
@@ -625,7 +866,8 @@ fn tells_the_quality_the_blocks_and_the_cover_of_every_format() {
 }
 
 /// A FLAC named `.mp3` reads as a FLAC, and says its extension lies; an
-/// Opus named `.ogg` is no lie. A WMA is listed unread: nothing known.
+/// Opus named `.ogg` is no lie. A WMA named `.mp3` reads as a WMA, an MP3
+/// named `.wma` as an MP3: both lie.
 #[test]
 fn reads_a_file_by_its_content_and_says_when_its_extension_lies() {
     let dir = tempfile::tempdir().unwrap();
@@ -651,11 +893,20 @@ fn reads_a_file_by_its_content_and_says_when_its_extension_lies() {
     assert_eq!(track.format, "Opus");
     assert!(!track.details.extension_mismatch);
 
-    let wma = dir.path().join("song.wma");
-    fs::write(&wma, b"not read").unwrap();
+    let wma = dir.path().join("wma.mp3");
+    fs::copy(fixture("tone.wma"), &wma).unwrap();
     let track = read(&wma).unwrap();
-    assert_eq!((track.lossless, track.sample_rate), (None, None));
-    assert_eq!(track.details, TrackDetails::default());
+    assert_eq!(
+        (track.format.as_str(), track.duration_ms),
+        ("WMA", Some(929))
+    );
+    assert!(track.details.extension_mismatch);
+
+    let mp3 = dir.path().join("mp3.wma");
+    fs::copy(fixture("tone.mp3"), &mp3).unwrap();
+    let track = read(&mp3).unwrap();
+    assert_eq!(track.format, "MP3");
+    assert!(track.details.extension_mismatch);
 }
 
 /// Two blocks disagree on the title, the artist, the album, the year or
@@ -791,4 +1042,150 @@ fn reads_the_rating_each_player_writes() {
         assert_eq!(track.details.rating, stars, "{i}: {name}");
         assert_eq!(track.title.as_deref(), Some("Rated"));
     }
+}
+
+/// `head` and then the sound of tone.mp3, written as `name` in `dir`: the
+/// damaged files of KAN-97.
+pub(crate) fn damaged_mp3(dir: &Path, name: &str, head: &[u8]) -> PathBuf {
+    let path = dir.join(name);
+    let mut bytes = head.to_vec();
+    bytes.extend(fs::read(fixture("tone.mp3")).unwrap());
+    fs::write(&path, bytes).unwrap();
+    path
+}
+
+/// Whether lofty's default read fails on the file: the case is a damaged one.
+fn fails_by_default(path: &Path) -> bool {
+    let file = fs::File::open(path).unwrap();
+    let options = ParseOptions::new().parsing_mode(ParsingMode::BestAttempt);
+    read_lofty(file, None, FileType::from_path(path), options).is_err()
+}
+
+#[test]
+fn reads_the_tags_leniently_when_a_date_is_written_badly() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    let dir = tempfile::tempdir().unwrap();
+    for (date, year) in [
+        ("12/22/2011", Some(2011)),
+        ("2005.12.xx", Some(2005)),
+        ("vers 1970-75", None),
+    ] {
+        let path = damaged_mp3(
+            dir.path(),
+            "date.mp3",
+            &tag(
+                3,
+                &[
+                    (b"TIT2", latin1("So What")),
+                    (b"TPE1", latin1("Miles Davis")),
+                    (b"TYER", latin1(date)),
+                ],
+            ),
+        );
+        assert!(fails_by_default(&path), "{date}");
+        let track = read_track(&path, stamp_of(&path)).unwrap();
+        assert_eq!(track.format, "MP3", "{date}");
+        assert_eq!(track.title.as_deref(), Some("So What"), "{date}");
+        assert_eq!(track.artist.as_deref(), Some("Miles Davis"), "{date}");
+        assert_eq!(track.year, year, "{date}");
+        assert!(track.duration_ms.is_some(), "{date}");
+        assert!(!track.details.tags_unreadable, "{date}");
+    }
+}
+
+#[test]
+fn reads_the_sound_without_the_tags_when_they_do_not_read_at_all() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    let dir = tempfile::tempdir().unwrap();
+    // A release date in UTF-16 of an odd length.
+    let mut odd = vec![1, 0xff, 0xfe];
+    odd.extend("2011".encode_utf16().flat_map(u16::to_le_bytes));
+    odd.push(b'2');
+    let release = tag(4, &[(b"TIT2", latin1("So What")), (b"TDRL", odd)]);
+    // A comment cut before its language: lofty reads past its frame. A
+    // comment longer than its tag, lofty 0.25 reads.
+    let comment = tag(3, &[(b"TIT2", latin1("So What")), (b"COMM", vec![0, b'e'])]);
+    for (name, head) in [("release.mp3", release), ("comment.mp3", comment)] {
+        let path = damaged_mp3(dir.path(), name, &head);
+        assert!(fails_by_default(&path), "{name}");
+        let track = read_track(&path, stamp_of(&path)).unwrap();
+        assert_eq!(track.format, "MP3", "{name}");
+        assert_eq!(track.title, None, "{name}");
+        assert!(track.duration_ms.is_some(), "{name}");
+        assert!(track.details.tags_unreadable, "{name}");
+        assert!(track.details.tag_types.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn reads_as_its_extension_says_a_file_its_content_misleads() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    let dir = tempfile::tempdir().unwrap();
+    // Bytes between the tag and the sound that look like AAC.
+    let mut junk = tag(3, &[(b"TIT2", latin1("So What"))]);
+    junk.extend_from_slice(&[0xff, 0xf1, 0x50, 0x80, 0x00, 0x1f, 0xfc, 0x00]);
+    // A RIFF header cut short before the sound.
+    let riff = b"RIFF\x24\x00\x00\x00WAVEfmt ".to_vec();
+    for (name, head, title) in [
+        ("junk.mp3", junk, Some("So What")),
+        ("riff.mp3", riff, None),
+    ] {
+        let path = damaged_mp3(dir.path(), name, &head);
+        assert!(fails_by_default(&path), "{name}");
+        let track = read_track(&path, stamp_of(&path)).unwrap();
+        assert_eq!(track.format, "MP3", "{name}");
+        assert_eq!(track.title.as_deref(), title, "{name}");
+        assert!(track.duration_ms.is_some(), "{name}");
+        assert!(!track.details.tags_unreadable, "{name}");
+        assert!(!track.details.extension_mismatch, "{name}");
+    }
+}
+
+#[test]
+fn a_file_that_reads_in_no_way_is_said_as_the_first_read_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let page = dir.path().join("page.mp3");
+    fs::write(&page, b"<html><body>404 Not Found</body></html>").unwrap();
+    let empty = dir.path().join("empty.mp3");
+    fs::write(&empty, b"").unwrap();
+    for path in [page, empty] {
+        let error = read_track(&path, stamp_of(&path)).unwrap_err();
+        assert_eq!(error.kind, ReadErrorKind::Content, "{path:?}");
+    }
+}
+
+/// A track number of four billion would have the interface count to it
+/// (KAN-84): past the editor's numbers, a tag's number is left out.
+#[test]
+fn a_giant_number_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, _) in FIXTURES {
+        let path = dir.path().join(name);
+        tagged_copy(name, &path, "So What");
+        let mut file = lofty::read_from_path(&path).unwrap();
+        let tag = file.primary_tag_mut().unwrap();
+        // An MP4 keeps its numbers on 16 bits.
+        let huge = if name.ends_with(".m4a") {
+            u32::from(u16::MAX)
+        } else {
+            u32::MAX
+        };
+        tag.set_track(huge);
+        tag.set_track_total(huge);
+        tag.set_disk(MAX_NUMBER + 1);
+        tag.set_disk_total(MAX_NUMBER);
+        file.save_to_path(&path, WriteOptions::default()).unwrap();
+        let raw = lofty::read_from_path(&path).unwrap();
+        assert_eq!(raw.primary_tag().unwrap().track(), Some(huge), "{name}");
+
+        let track = read(&path).unwrap();
+        assert_eq!(track.track_number, None, "{name}");
+        assert_eq!(track.disc_number, None, "{name}");
+        assert_eq!(track.details.track_total, None, "{name}");
+        assert_eq!(track.details.disc_total, Some(MAX_NUMBER), "{name}");
+        assert_eq!(track.title.as_deref(), Some("So What"), "{name}");
+    }
+    assert_eq!(bounded_year(Some(0)), None);
+    assert_eq!(bounded_year(Some(2021)), Some(2021));
+    assert_eq!(bounded_year(Some(10_000)), None);
 }

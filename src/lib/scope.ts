@@ -98,21 +98,22 @@ export const WAVE_COLOURS = ["#22d3ee", "#a855f7", "#ec4899"] as const;
  * The waves of `levels` on `context`, a canvas of `width` × `height`
  * device pixels (`ratio` per CSS pixel), at `seconds`: each line twice,
  * wide and faint for its glow, then thin. As faint as the sound is quiet;
- * nothing at all in silence.
+ * nothing at all in silence. In `colours`, the palette's (KAN-117).
  */
 export function drawWaves(
   context: CanvasRenderingContext2D,
   levels: readonly number[],
   size: { width: number; height: number; ratio: number },
   seconds: number,
+  colours: readonly string[] = WAVE_COLOURS,
 ): void {
   const { width, height, ratio } = size;
   context.clearRect(0, 0, width, height);
   const loudest = Math.max(0, ...levels);
   if (loudest === 0) return;
   const gradient = context.createLinearGradient(0, 0, width, 0);
-  WAVE_COLOURS.forEach((colour, i) => {
-    gradient.addColorStop(i / (WAVE_COLOURS.length - 1), colour);
+  colours.forEach((colour, i) => {
+    gradient.addColorStop(i / Math.max(1, colours.length - 1), colour);
   });
   context.strokeStyle = gradient;
   context.lineJoin = "round";

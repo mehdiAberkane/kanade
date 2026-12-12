@@ -15,8 +15,8 @@
 //! file of a playlist deleted or renamed goes, unless it was changed.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
@@ -29,6 +29,7 @@ use super::index::Index;
 use super::m3u::{self, ExportOptions};
 use super::paths;
 use super::playlists;
+use super::whole_file::{self, Over};
 use crate::store;
 
 /// Beside `kanade.db`.
@@ -136,15 +137,17 @@ pub fn keep(
             Some(there) if there == new => {
                 written.insert(key, new);
             }
-            Some(there) if Some(there) == mine => {
-                replace(folder, &path, &file.text)?;
+            // Kanade's, or empty: what a write cut short leaves (KAN-109).
+            Some(there) if Some(there) == mine || there == fnv1a(b"") => {
+                whole_file::write(&path, file.text.as_bytes(), Over::Replace)?;
                 written.insert(key, new);
             }
             Some(_) => {
                 written.remove(&key);
                 conflicts.push(file.playlist.clone());
             }
-            None => match create(&path, &file.text) {
+            // Never over a file arrived in between.
+            None => match whole_file::write(&path, file.text.as_bytes(), Over::Never) {
                 Ok(()) => {
                     written.insert(key, new);
                 }
@@ -169,24 +172,6 @@ pub fn keep(
         written.remove(&name);
     }
     Ok(conflicts)
-}
-
-/// A new file: never over one arrived in between.
-fn create(path: &Path, text: &str) -> io::Result<()> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(paths::for_io(path))?;
-    file.write_all(text.as_bytes())
-}
-
-/// A file of Kanade's written again: beside it, then in its place.
-fn replace(folder: &Path, path: &Path, text: &str) -> io::Result<()> {
-    let beside = folder.join(".kanade-playlist.tmp");
-    fs::write(paths::for_io(&beside), text)?;
-    fs::rename(paths::for_io(&beside), paths::for_io(path)).inspect_err(|_| {
-        let _ = fs::remove_file(paths::for_io(&beside));
-    })
 }
 
 /// The keeper's place: the kept folder and where it stands, and the
@@ -242,15 +227,27 @@ impl Keeper {
     }
 
     /// Keeps `folder` from now on, or none; the files of the folder before
-    /// stay as they are.
+    /// stay as they are. The same folder chosen again keeps what Kanade
+    /// wrote there (KAN-109): its files are still its own to write again,
+    /// or to remove with their playlist.
     pub fn set_folder(&self, folder: Option<PathBuf>) -> io::Result<FolderState> {
         let state = {
             let mut kept = lock(&self.shared.kept);
-            *kept = Kept {
-                folder,
-                written: BTreeMap::new(),
+            let same = match (&kept.folder, &folder) {
+                (Some(before), Some(now)) => {
+                    paths::same_path(&before.to_string_lossy(), &now.to_string_lossy())
+                }
+                _ => false,
             };
-            save(&self.shared.data, &kept)?;
+            let written = if same {
+                kept.written.clone()
+            } else {
+                BTreeMap::new()
+            };
+            // Kept only once saved: a save that fails changes nothing.
+            let next = Kept { folder, written };
+            save(&self.shared.data, &next)?;
+            *kept = next;
             let state = state_of(&kept);
             *lock(&self.shared.state) = state.clone();
             state
@@ -284,9 +281,10 @@ fn state_of(kept: &Kept) -> FolderState {
     }
 }
 
+/// Written whole (KAN-109): a state cut short would forget the folder.
 fn save(data: &Path, kept: &Kept) -> io::Result<()> {
     let json = serde_json::to_vec_pretty(kept).map_err(io::Error::other)?;
-    fs::write(data.join(KEPT_FILE), json)
+    whole_file::write(&data.join(KEPT_FILE), &json, Over::Replace)
 }
 
 /// The keeper's thread: wakes at each tick or when rung, and brings the

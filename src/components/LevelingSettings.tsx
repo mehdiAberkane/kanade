@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import { decibels, LEVELING_MODES, MAX_ADJUST_DB, useAudio, type Leveling } from "../lib/audio";
-
-/** A slider moved sends its value once it stops this long. */
-const SEND_AFTER_MS = 150;
+import { usePlayerSetting } from "../lib/usePlayerSetting";
 
 /**
  * Settings › Lecture › Volume égalisé (KAN-63): how the built-in player
@@ -11,35 +9,16 @@ const SEND_AFTER_MS = 150;
  */
 export function LevelingSettings() {
   const { state, control, error } = useAudio();
-  // What the user just chose, shown until the player says it back.
-  const [draft, setDraft] = useState<Leveling | null>(null);
-  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; leveling: Leveling } | null>(null);
-  const said = state?.leveling;
-  const leveling = draft && !same(draft, said) ? draft : said;
-
-  // Leaving the page: what was not sent yet is sent.
-  useEffect(
-    () => () => {
-      if (pending.current) {
-        clearTimeout(pending.current.timer);
-        control({ action: "leveling", leveling: pending.current.leveling });
-      }
+  const send = useCallback(
+    (leveling: Leveling) => {
+      control({ action: "leveling", leveling });
     },
     [control],
   );
+  const [leveling, set] = usePlayerSetting(state?.leveling, send, same);
 
   function change(next: Partial<Leveling>) {
-    if (!leveling) return;
-    const chosen = { ...leveling, ...next };
-    setDraft(chosen);
-    if (pending.current) clearTimeout(pending.current.timer);
-    pending.current = {
-      leveling: chosen,
-      timer: setTimeout(() => {
-        pending.current = null;
-        control({ action: "leveling", leveling: chosen });
-      }, SEND_AFTER_MS),
-    };
+    if (leveling) set({ ...leveling, ...next });
   }
 
   const off = leveling?.mode === "off";
@@ -115,11 +94,6 @@ export function LevelingSettings() {
   );
 }
 
-function same(a: Leveling, b: Leveling | undefined): boolean {
-  return (
-    b !== undefined &&
-    a.mode === b.mode &&
-    a.preampDb === b.preampDb &&
-    a.fallbackDb === b.fallbackDb
-  );
+function same(a: Leveling, b: Leveling): boolean {
+  return a.mode === b.mode && a.preampDb === b.preampDb && a.fallbackDb === b.fallbackDb;
 }

@@ -276,6 +276,31 @@ fn reading_while_a_scan_writes_neither_waits_nor_fails() {
     assert_eq!(reader.count().unwrap(), 2);
 }
 
+/// Every connection to `kanade.db` has its cache of 16 MB and its
+/// temporary b-trees in memory (KAN-85): the one that writes, as
+/// `configure` sets it, and a reader, which `tune` sets alone.
+#[test]
+fn every_connection_has_its_cache_and_temp_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = Connection::open(dir.path().join(DB_FILE)).unwrap();
+    configure(&writer).unwrap();
+    let reader = Connection::open_with_flags(
+        dir.path().join(DB_FILE),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    tune(&reader).unwrap();
+    for conn in [&writer, &reader] {
+        let cache: i64 = conn
+            .query_row("PRAGMA cache_size", [], |r| r.get(0))
+            .unwrap();
+        let temp: i64 = conn
+            .query_row("PRAGMA temp_store", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!((cache, temp), (-16_000, 2), "2 is MEMORY");
+    }
+}
+
 #[test]
 fn the_status_reaches_the_interface_with_stable_names() {
     let json = |s: &DatabaseStatus| serde_json::to_value(s).unwrap();

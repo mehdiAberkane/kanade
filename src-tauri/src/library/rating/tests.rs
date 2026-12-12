@@ -30,6 +30,24 @@ fn a_popm_rating_reads_as_the_stars_of_the_program_that_wrote_it() {
     assert_eq!(to_popm(WMP_EMAIL, 9), 255, "clamped");
 }
 
+/// A WMA's `WM/SharedUserRating`, as Windows Media Player writes it; a
+/// value between two rounds a half star up (KAN-100).
+#[test]
+fn a_wma_rating_reads_as_windows_media_player_writes_it() {
+    for (stars, value) in [(1, 1), (2, 25), (3, 50), (4, 75), (5, 99)] {
+        assert_eq!(from_shared_user_rating(value), Some(stars), "{value}");
+    }
+    for (value, stars) in [(12, 1), (13, 2), (37, 2), (38, 3), (62, 3), (63, 4)] {
+        assert_eq!(from_shared_user_rating(value), Some(stars), "{value}");
+    }
+    for (value, stars) in [(86, 4), (87, 5), (100, 5)] {
+        assert_eq!(from_shared_user_rating(value), Some(stars), "{value}");
+    }
+    assert_eq!(from_shared_user_rating(0), None);
+    assert_eq!(from_shared_user_rating(101), None);
+    assert_eq!(from_shared_user_rating(u64::MAX), None);
+}
+
 #[test]
 fn a_text_rating_reads_whatever_its_scale() {
     // foobar2000: 1 to 5.

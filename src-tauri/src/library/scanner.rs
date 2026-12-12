@@ -6,7 +6,7 @@
 //! (KAN-27): a quiet update, which the interface does not show as a scan,
 //! told only when it changed something.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +21,7 @@ use super::index::{Index, TrackId};
 use super::libraries::{LastScan, LibraryId};
 use super::paths;
 use super::scan::{ScanControl, ScanProgress, ScanReport, scan_folder_with};
+use super::track::FileStamp;
 use crate::store;
 
 /// How often a running scan tells where it stands, at most.
@@ -106,6 +107,11 @@ struct State {
     /// Libraries whose files Kanade is moving (KAN-29): their scans wait,
     /// and no print is made meanwhile. Once per hold.
     held: Vec<LibraryId>,
+    /// Hashes of whole files a search of the duplicates made (KAN-105),
+    /// to keep: written here, so that the search waits for no command.
+    hashes: Vec<(TrackId, u64, FileStamp)>,
+    /// Those hashes being written.
+    keeping: bool,
 }
 
 /// What the scan thread does next.
@@ -113,11 +119,45 @@ enum Task {
     Scan(Job, Arc<AtomicBool>),
     /// No scan waits: a few prints.
     Prints,
+    /// Hashes of whole files to keep (KAN-105).
+    Hashes(Vec<(TrackId, u64, FileStamp)>),
     Stop,
 }
 
 /// Tracks printed at a time, between two looks at the scans' queue.
 const PRINT_BATCH: usize = 50;
+
+/// Where the prints' round is (KAN-106), kept by the scan thread.
+#[derive(Debug)]
+struct Round {
+    /// The tracks up to this one are looked at in this pass.
+    after: TrackId,
+    /// A job ran during the pass: the tracks it read again before `after`
+    /// wait for one more pass from the start.
+    again: bool,
+    /// Tracks left because their file is online only, with the file as the
+    /// index knew it: looked at again, this launch, only once it changed.
+    online: HashMap<TrackId, FileStamp>,
+}
+
+impl Round {
+    fn new() -> Self {
+        Self {
+            after: TrackId(0),
+            again: false,
+            online: HashMap::new(),
+        }
+    }
+
+    /// A job of the scan thread ran. The round goes on where it was: the
+    /// tracks it added come after; the ones it read again before `after`
+    /// are left to one more pass.
+    fn job_done(&mut self) {
+        if self.after != TrackId(0) {
+            self.again = true;
+        }
+    }
+}
 
 struct Shared {
     state: Mutex<State>,
@@ -197,6 +237,18 @@ impl Scanner {
         self.queue.enqueue_folders(library, folders);
     }
 
+    /// Keeps the hashes of whole files a search of the duplicates made
+    /// (KAN-105), on this thread's connection: the search waits for no
+    /// command writing, and no command for it.
+    pub fn keep_hashes(&self, hashes: Vec<(TrackId, u64, FileStamp)>) {
+        if hashes.is_empty() {
+            return;
+        }
+        let shared = &self.queue.shared;
+        shared.lock().hashes.extend(hashes);
+        shared.wake.notify_all();
+    }
+
     /// Stops the scan of `library`: out of the queue, or told to stop (it
     /// keeps what it read, see `ScanReport::cancelled`).
     pub fn cancel(&self, library: LibraryId) {
@@ -230,7 +282,12 @@ impl Scanner {
     pub(crate) fn wait_idle(&self) {
         let shared = &self.queue.shared;
         let mut state = shared.lock();
-        while state.running.is_some() || !state.queue.is_empty() || state.prints_due {
+        while state.running.is_some()
+            || !state.queue.is_empty()
+            || state.prints_due
+            || !state.hashes.is_empty()
+            || state.keeping
+        {
             state = shared.wait(state);
         }
     }
@@ -403,13 +460,32 @@ impl Drop for Scanner {
 /// The scan thread: one job after another, until the scanner stops; in
 /// between, the prints of the tracks without one (KAN-41).
 fn work(shared: &Shared, mut index: Index) {
-    // Where the prints' round is: the tracks after this one are left.
-    let mut after = TrackId(0);
+    let mut round = Round::new();
     loop {
         match next_task(shared) {
             Task::Stop => return,
+            Task::Hashes(hashes) => {
+                // A database that no longer writes: the next search hashes
+                // these files again.
+                if let Err(error) = index.keep_hashes(&hashes) {
+                    eprintln!("Kanade: hashes of whole files not kept: {error}");
+                }
+                shared.lock().keeping = false;
+                shared.wake.notify_all();
+            }
             Task::Prints => {
-                let more = print_some(shared, &mut index, &mut after);
+                // A scan asked meanwhile goes first: the round goes on after.
+                let stop = || {
+                    let state = shared.lock();
+                    state.stopping
+                        || !state.queue.is_empty()
+                        || !state.held.is_empty()
+                        || !state.hashes.is_empty()
+                };
+                let here = |path: &Path| {
+                    fs::metadata(paths::for_io(path)).is_ok_and(|m| !paths::is_online_only(&m))
+                };
+                let more = print_some(&mut index, &mut round, stop, here);
                 if !more {
                     shared.lock().prints_due = false;
                     shared.wake.notify_all();
@@ -432,7 +508,7 @@ fn work(shared: &Shared, mut index: Index) {
                     // New files, or files read again: a new round of prints.
                     state.prints_due = true;
                 }
-                after = TrackId(0);
+                round.job_done();
                 shared.wake.notify_all();
                 if changed {
                     shared.events.changed();
@@ -447,6 +523,10 @@ fn next_task(shared: &Shared) -> Task {
     loop {
         if state.stopping {
             return Task::Stop;
+        }
+        if !state.hashes.is_empty() {
+            state.keeping = true;
+            return Task::Hashes(std::mem::take(&mut state.hashes));
         }
         let free = state
             .queue
@@ -469,29 +549,50 @@ fn next_task(shared: &Shared) -> Task {
     }
 }
 
-/// Prints a few tracks after `after`; false once the round is over. A scan
-/// asked meanwhile goes first: the round goes on after it. A file only in
-/// the cloud is not read (that would download it): it stays without a print.
-fn print_some(shared: &Shared, index: &mut Index, after: &mut TrackId) -> bool {
-    let Ok(batch) = index.to_print(*after, PRINT_BATCH) else {
+/// Prints a few tracks of the round; false once it is over. `stop`: a scan
+/// asked meanwhile, which goes first. `here`: whether the file is on the
+/// disk. A file only in the cloud is not read (that would download it): it
+/// stays without a print, and is not looked at again until it changes.
+fn print_some(
+    index: &mut Index,
+    round: &mut Round,
+    stop: impl Fn() -> bool,
+    here: impl Fn(&Path) -> bool,
+) -> bool {
+    let Ok(batch) = index.to_print(round.after, PRINT_BATCH) else {
         // A database that no longer reads: no prints, the scans go on.
         return false;
     };
     for item in &batch {
-        {
-            let state = shared.lock();
-            if state.stopping || !state.queue.is_empty() || !state.held.is_empty() {
-                return true;
-            }
+        if stop() {
+            return true;
         }
-        *after = item.id;
+        round.after = item.id;
+        if round.online.get(&item.id) == Some(&item.stamp) {
+            continue;
+        }
         let path = Path::new(&item.path);
-        let here = fs::metadata(paths::for_io(path)).is_ok_and(|m| !paths::is_online_only(&m));
-        if here {
-            let _ = index.set_print(item.id, item.stamp, fingerprint::print(path));
+        if !here(path) {
+            round.online.insert(item.id, item.stamp);
+            continue;
+        }
+        round.online.remove(&item.id);
+        if let Err(error) = index.set_print(item.id, item.stamp, fingerprint::print(path)) {
+            // A database that no longer writes: the round ends, each print
+            // would be decoded for nothing.
+            eprintln!(
+                "Kanade: the print of track {} was not kept: {error}",
+                item.id.0
+            );
+            return false;
         }
     }
-    batch.len() == PRINT_BATCH
+    if batch.len() == PRINT_BATCH {
+        return true;
+    }
+    // The end of a pass: one more from the start if a job ran meanwhile.
+    round.after = TrackId(0);
+    std::mem::take(&mut round.again)
 }
 
 /// Scans one library and keeps how it ended.
@@ -537,6 +638,8 @@ fn scan(shared: &Shared, index: &mut Index, job: &Job, cancel: &AtomicBool) {
     // The database refused the summary: the interface keeps the previous
     // one, and the tracks the scan wrote are in.
     drop(recorded);
+    // A database that no longer reads keeps them until the next scan.
+    let _ = index.forget_strays();
 }
 
 /// Brings `folders` of `library` up to date, quietly: no progress, no
@@ -558,15 +661,18 @@ fn update(
         if cancel.load(Ordering::Relaxed) {
             break;
         }
+        // A folder that went away meanwhile: the next update or scan of the
+        // folder above it sees it.
+        let Some(real) = still_under(&folder, &library.root) else {
+            continue;
+        };
         let mut control = ScanControl {
             read_online_only: false,
             cancel,
             progress: &mut |_| {},
             excluded: &excluded,
         };
-        // A folder that went away meanwhile: the next update or scan of the
-        // folder above it sees it.
-        if let Ok(report) = scan_folder_with(index, &folder, store::now_ms(), &mut control) {
+        if let Ok(report) = scan_folder_with(index, &real, store::now_ms(), &mut control) {
             update.add(&report);
         }
     }
@@ -577,23 +683,16 @@ fn update(
     true
 }
 
-/// The folders to walk for changes seen at `changed`: each one, or the
-/// closest folder above it still on the disk, within `root`; none twice,
-/// none inside another.
+/// The folders to walk for changes seen at `changed`: for each, the
+/// deepest folder on the way from `root` down to it that is on the disk;
+/// none outside `root`, none twice, none inside another.
 fn folders_to_scan(root: &str, changed: &[PathBuf]) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = Vec::new();
     for path in changed {
-        let mut folder = path.as_path();
-        while !folder.is_dir() {
-            match folder.parent() {
-                Some(parent) => folder = parent,
-                None => break,
-            }
-        }
-        let text = folder.to_string_lossy();
-        if !paths::is_under(&text, root) {
+        let Some(folder) = paths::real_folder(root, path) else {
             continue;
-        }
+        };
+        let text = folder.to_string_lossy();
         if folders
             .iter()
             .any(|kept| paths::is_under(&text, &kept.to_string_lossy()))
@@ -601,9 +700,16 @@ fn folders_to_scan(root: &str, changed: &[PathBuf]) -> Vec<PathBuf> {
             continue;
         }
         folders.retain(|kept| !paths::is_under(&kept.to_string_lossy(), &text));
-        folders.push(folder.to_path_buf());
+        folders.push(folder);
     }
     folders
+}
+
+/// `folder` as Windows resolves it, if it is still under `root` (KAN-82):
+/// none for a folder made a link since it was chosen, or gone.
+fn still_under(folder: &Path, root: &str) -> Option<PathBuf> {
+    let real = paths::normalize_root(folder).ok()?;
+    paths::is_under(&real.to_string_lossy(), root).then_some(real)
 }
 
 /// Events kept for the tests to read.
@@ -640,6 +746,7 @@ mod tests {
 
     use super::*;
     use crate::library::libraries::{ScanOutcome, TooBroad};
+    use crate::library::scan::scan_folder_at;
     use crate::library::track::tests::{FIXTURES, tagged_copy};
 
     struct Setup {
@@ -943,6 +1050,146 @@ mod tests {
         assert_eq!(index.count().unwrap(), 0);
     }
 
+    /// An index of `count` tracks, none printed, their files nowhere: a
+    /// print looked for is 0.
+    fn unprinted(count: i64) -> Index {
+        let mut index = Index::open_in_memory().unwrap();
+        add_unprinted(&mut index, 1..=count);
+        index
+    }
+
+    fn add_unprinted(index: &mut Index, numbers: std::ops::RangeInclusive<i64>) {
+        let tracks = numbers
+            .map(|i| {
+                crate::library::Track::bare(
+                    format!(r"D:\Musique\{i:04}.flac"),
+                    FileStamp {
+                        size: 1,
+                        modified_ms: 1,
+                    },
+                )
+            })
+            .collect();
+        index
+            .apply(&crate::library::index::Changes {
+                insert: tracks,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+
+    /// The tracks a round looks at, by number, until it pauses (`pause`
+    /// says so before each) or ends; `online` are online only.
+    fn look(
+        index: &mut Index,
+        round: &mut Round,
+        online: &[i64],
+        pause: impl Fn(usize) -> bool,
+    ) -> (Vec<i64>, bool) {
+        let looked = std::cell::RefCell::new(Vec::new());
+        let more = print_some(
+            index,
+            round,
+            || pause(looked.borrow().len()),
+            |path| {
+                let number: i64 = path.file_stem().unwrap().to_str().unwrap().parse().unwrap();
+                looked.borrow_mut().push(number);
+                !online.contains(&number)
+            },
+        );
+        (looked.into_inner(), more)
+    }
+
+    /// Every track the round looks at until it ends.
+    fn look_all(index: &mut Index, round: &mut Round, online: &[i64]) -> Vec<i64> {
+        let mut all = Vec::new();
+        loop {
+            let (looked, more) = look(index, round, online, |_| false);
+            all.extend(looked);
+            if !more {
+                return all;
+            }
+        }
+    }
+
+    /// KAN-106: after a job, the round goes on where it was, the tracks the
+    /// job added first; then once more from the start for the ones it read
+    /// again before; then it ends.
+    #[test]
+    fn the_round_of_prints_goes_on_after_a_job() {
+        let mut index = unprinted(120);
+        let mut round = Round::new();
+        let (looked, more) = look(&mut index, &mut round, &[], |_| false);
+        assert!(more);
+        assert_eq!(looked, (1..=50).collect::<Vec<_>>());
+        // A scan asked: the round pauses before its next track.
+        let (looked, more) = look(&mut index, &mut round, &[], |n| n == 10);
+        assert!(more);
+        assert_eq!(looked, (51..=60).collect::<Vec<_>>());
+
+        // The job reads track 7 again, and adds track 121.
+        index
+            .conn
+            .execute("UPDATE tracks SET print = NULL WHERE id = 7", [])
+            .unwrap();
+        add_unprinted(&mut index, 121..=121);
+        round.job_done();
+        let mut expected: Vec<i64> = (61..=121).collect();
+        expected.push(7);
+        assert_eq!(look_all(&mut index, &mut round, &[]), expected);
+
+        // A new round, no job meanwhile: nothing left, looked at once.
+        assert_eq!(look_all(&mut index, &mut round, &[]), Vec::<i64>::new());
+        round.job_done();
+        assert_eq!(look_all(&mut index, &mut round, &[]), Vec::<i64>::new());
+    }
+
+    /// KAN-106: a file online only is looked at once, then left until it
+    /// changes; it stays without a print.
+    #[test]
+    fn a_file_online_only_is_looked_at_again_once_it_changed() {
+        let mut index = unprinted(3);
+        let mut round = Round::new();
+        assert_eq!(look_all(&mut index, &mut round, &[2]), [1, 2, 3]);
+        for _ in 0..2 {
+            round.job_done();
+            assert_eq!(look_all(&mut index, &mut round, &[2]), Vec::<i64>::new());
+        }
+        index
+            .conn
+            .execute("UPDATE tracks SET modified_ms = 2 WHERE id = 2", [])
+            .unwrap();
+        assert_eq!(look_all(&mut index, &mut round, &[2]), [2]);
+        // Downloaded since: printed.
+        index
+            .conn
+            .execute("UPDATE tracks SET modified_ms = 3 WHERE id = 2", [])
+            .unwrap();
+        assert_eq!(look_all(&mut index, &mut round, &[]), [2]);
+        let print: Option<i64> = index
+            .conn
+            .query_row("SELECT print FROM tracks WHERE id = 2", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(print, Some(0));
+    }
+
+    /// KAN-106: a print the database refuses ends the round: no more
+    /// sound decoded for nothing.
+    #[test]
+    fn a_print_not_kept_ends_the_round() {
+        let mut index = unprinted(3);
+        index
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER refused BEFORE UPDATE OF print ON tracks \
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        let mut round = Round::new();
+        let (looked, more) = look(&mut index, &mut round, &[], |_| false);
+        assert_eq!((looked, more), (vec![1], false));
+    }
+
     /// KAN-41: once the scans are done, the tracks are printed; a file
     /// only in the cloud is not read for it.
     #[test]
@@ -1041,6 +1288,60 @@ mod tests {
             .into_values()
             .find(|k| k.path.ends_with(name))
             .map(|k| k.id)
+    }
+
+    #[test]
+    fn an_update_goes_through_no_junction_and_a_scan_forgets_the_tracks_of_no_library() {
+        let (mut s, library, album) = scanned();
+        let outside = s._dir.path().join("Ailleurs");
+        fs::create_dir(&outside).unwrap();
+        tagged_copy(FIXTURES[0].0, &outside.join("dehors.mp3"), "Dehors");
+        let link = album.join("Lien");
+        paths::junction(&link, &outside);
+        let root = library.root.clone();
+        assert_eq!(
+            folders_to_scan(&root, &[link.clone(), link.join("dehors.mp3")]),
+            vec![album]
+        );
+        let outside_root = paths::normalize_root(&outside).unwrap();
+        let outside_tracks = |index: &Index| index.count_under(&outside_root.to_string_lossy());
+
+        // The watcher sees the junction made, or a file behind it.
+        s.scanner
+            .queue()
+            .enqueue_folders(library.id, vec![link.clone(), link.join("dehors.mp3")]);
+        s.scanner.wait_idle();
+        assert_eq!(outside_tracks(&s.index).unwrap(), 0);
+        // The album walked has nothing new: nothing told.
+        assert!(s.events.updates.lock().unwrap().is_empty());
+
+        // A track an update put there before KAN-82: gone at the next scan.
+        scan_folder_at(&mut s.index, &outside, store::now_ms()).unwrap();
+        assert_eq!(outside_tracks(&s.index).unwrap(), 1);
+        assert!(s.scanner.enqueue(library.id, false));
+        s.scanner.wait_idle();
+        assert_eq!(outside_tracks(&s.index).unwrap(), 0);
+        assert_eq!(s.index.count_under(&root).unwrap(), FIXTURES.len());
+    }
+
+    #[test]
+    fn a_folder_that_climbs_out_or_turned_into_a_link_is_not_walked() {
+        let (s, library, album) = scanned();
+        // `..` keeps the text under the root, not the folder: the walk
+        // stops before it.
+        assert_eq!(
+            folders_to_scan(&library.root, &[album.join("..").join("..").join("data")]),
+            vec![album.clone()]
+        );
+        // Resolved by Windows, just before the walk: a folder made a link
+        // after it was chosen is left, as one gone.
+        let outside = s._dir.path().join("Ailleurs");
+        fs::create_dir(&outside).unwrap();
+        assert_eq!(still_under(&album, &library.root), Some(album.clone()));
+        fs::remove_dir(&album).unwrap();
+        assert_eq!(still_under(&album, &library.root), None);
+        paths::junction(&album, &outside);
+        assert_eq!(still_under(&album, &library.root), None);
     }
 
     #[test]

@@ -75,6 +75,8 @@ fn open<R: Runtime>(app: &AppHandle<R>, on_top: bool) -> Result<(), LibraryError
     // Its size is this one's, whatever was kept with its place.
     let _ = mini.set_size(LogicalSize::new(size.0, size.1));
     window::keep_in_view(&mini, size);
+    // Its button in the taskbar has the player's too (KAN-70).
+    crate::thumbs::attach(app, MINI);
     let _ = mini.show();
     let _ = mini.set_focus();
     Ok(())

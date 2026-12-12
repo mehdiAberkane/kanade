@@ -80,6 +80,8 @@ export type LibraryError =
   | { code: "already_added"; name: string }
   | { code: "inside_library"; name: string }
   | { code: "contains_library"; name: string }
+  // KAN-82: a backup's network folder, never looked for.
+  | { code: "network_root"; root: string }
   | { code: "not_found" }
   | { code: "empty_name" }
   | { code: "track_not_found" }
@@ -114,8 +116,10 @@ export type LibraryError =
   | { code: "no_staged_cover" }
   | { code: "covers_busy" }
   | { code: "no_cover_change" }
+  | { code: "invalid_lighten" }
   | { code: "trash_busy" }
   | { code: "no_trash_change" }
+  | { code: "duplicates_outdated" }
   | { code: "send_busy" }
   | { code: "no_send_folder" }
   | { code: "send_into_library"; name: string }
@@ -261,6 +265,11 @@ export function errorText(error: unknown): string {
       return `Ce dossier est déjà la bibliothèque « ${error.name} ».`;
     case "inside_library":
       return `Ce dossier est dans la bibliothèque « ${error.name} » : ses morceaux y sont déjà.`;
+    case "network_root":
+      return (
+        `Dossier réseau : ${error.root}. Une sauvegarde n'ajoute pas de dossier réseau : ` +
+        "s'il est à toi, ajoute-le depuis la page Bibliothèques."
+      );
     case "contains_library":
       return (
         `Ce dossier contient la bibliothèque « ${error.name} » : ses morceaux seraient ` +
@@ -354,6 +363,8 @@ export function errorText(error: unknown): string {
       return "Des fichiers partent déjà à la corbeille : attends la fin.";
     case "no_trash_change":
       return "Aucune mise à la corbeille à annuler.";
+    case "duplicates_outdated":
+      return "Une recherche plus récente des doublons a pris sa place.";
     case "send_busy":
       return "De la musique est déjà en cours d'envoi : attends la fin, ou arrête-la.";
     case "no_send_folder":
@@ -364,6 +375,8 @@ export function errorText(error: unknown): string {
       return "Le volume de morceaux est en cours d'analyse : attends la fin, ou arrête-la.";
     case "no_cover_change":
       return "Aucune modification des pochettes à annuler.";
+    case "invalid_lighten":
+      return "Choisis une taille proposée, ou des images à retirer.";
     case "online_off":
       return "La recherche en ligne est désactivée : active-la dans Réglages › Recherche en ligne.";
     case "online":
@@ -387,6 +400,9 @@ export function errorText(error: unknown): string {
 const numbers = new Intl.NumberFormat("fr-FR");
 
 /** "12 480", with the French thousands separator. */
+/** The music's page with no library chosen, and its line in the columns. */
+export const ALL_MUSIC = "Toute la musique";
+
 export function formatNumber(n: number): string {
   return numbers.format(n);
 }

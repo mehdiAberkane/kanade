@@ -19,16 +19,20 @@ use serde::{Deserialize, Serialize};
 use souvlaki::MediaControlEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window, WindowEvent};
 
+use crate::audio::crossfade::Crossfade;
+use crate::audio::equalizer::Equalizer;
 use crate::audio::scope::Scope;
+use crate::audio::sleep::Sleep;
 use crate::audio::{
-    Engine, Leveling, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
+    Engine, Leveling, Origin, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
 };
 use crate::background;
 use crate::handed;
 use crate::hotkeys::{GlobalKeys, Hotkey};
 use crate::library::album_covers::{self, AlbumPictures};
 use crate::library::backup::{self, Backup, Preview, Saved, Sections};
-use crate::library::cover_changes::{CoverChange, ExtractReport};
+use crate::library::cover_changes::{CoverChange, ExtractReport, LightenPreview, LightenReport};
+use crate::library::cover_lighten::{LightenOptions, Lightening};
 use crate::library::coverart::OnlineImage;
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
@@ -62,6 +66,7 @@ use crate::player::registry::{Finder, Registry, WindowsRegistry};
 use crate::player::{self, Environment, Outcome, Players, TrackFile};
 use crate::store;
 use crate::summary;
+use crate::thumbs::{self, Thumbs};
 
 /// The folder of the covers' thumbnails, apart from the database
 /// (`%LOCALAPPDATA%\fr.devsecopsforce.kanade\cache\covers`).
@@ -267,6 +272,8 @@ const TAGS_PROGRESS: &str = "tags-progress";
 const TIDY_PROGRESS: &str = "tidy-progress";
 /// Where a change of covers stands (KAN-33), a few times a second.
 const COVERS_PROGRESS: &str = "covers-progress";
+/// Where the estimate of lighter covers stands (KAN-58).
+const LIGHTEN_PROGRESS: &str = "cover-lighten-progress";
 /// Where a sending to a folder stands (KAN-34).
 const SEND_PROGRESS: &str = "send-progress";
 /// Where an analysis of the loudness stands (KAN-35), a few times a second.
@@ -355,8 +362,9 @@ impl SoundScope {
 }
 
 /// The built-in player, as it was left (KAN-8), heard by the window, by
-/// Windows' media keys and flyout (KAN-55) and by the counts of listens
-/// (KAN-48); `cache` holds the covers and Kanade's icon.
+/// Windows' media keys and flyout (KAN-55), by the counts of listens
+/// (KAN-48) and by the buttons of the main window's thumbnail in the taskbar
+/// (KAN-70); `cache` holds the covers and Kanade's icon.
 pub fn start_player<R: Runtime>(
     app: &AppHandle<R>,
     service: &Arc<LibraryService>,
@@ -381,16 +389,24 @@ pub fn start_player<R: Runtime>(
             let _ = told.emit(TRACK_HEARD, counts);
         }
     });
-    let events = (TauriEvents(app.clone()), (media.clone(), listens));
+    let thumbs = Thumbs::new(thumbs::Windows(app.clone()));
+    let events = (
+        TauriEvents(app.clone()),
+        (media.clone(), (listens, thumbs.clone())),
+    );
     let playback = Playback::start(engine, events, crate::audio::TICK);
     // The track left paused is shown: a media key plays it.
-    media.state(&playback.state());
+    let state = playback.state();
+    media.state(&state);
+    thumbs.state(&state);
+    thumbs.attach(crate::window::MAIN);
+    app.manage(thumbs);
     playback
 }
 
-/// A media key pressed, or a button of Windows' flyout, once the player is
-/// there.
-fn pressed<R: Runtime>(app: &AppHandle<R>, event: &MediaControlEvent) {
+/// A media key pressed, a button of Windows' flyout or of the window's
+/// thumbnail (KAN-70), once the player is there.
+pub(crate) fn pressed<R: Runtime>(app: &AppHandle<R>, event: &MediaControlEvent) {
     if let Some(audio) = app.try_state::<Audio>() {
         audio.press(event);
     }
@@ -749,14 +765,15 @@ fn add_to_player(
     (ids, start): (&[TrackId], usize),
     mode: AddMode,
     allow_online: bool,
+    origin: Option<Origin>,
 ) -> Result<AudioOutcome, LibraryError> {
     let service = libraries.get()?;
     let player = audio.get()?;
     let mut read = Vec::new();
     let mut outcome = AudioOutcome::default();
     let mut from = 0;
-    for (i, id) in ids.iter().enumerate() {
-        match service.playable(*id)? {
+    for (i, found) in service.playables(ids)?.into_iter().enumerate() {
+        match found {
             Some(track) if track.skip == Some(Skip::Format) => outcome.left_out += 1,
             Some(track) => {
                 if i == start {
@@ -793,7 +810,7 @@ fn add_to_player(
     }
     let ids: Vec<TrackId> = read.iter().map(|t| t.id).collect();
     player.with(|engine| match mode {
-        AddMode::Play => engine.play(ids, from),
+        AddMode::Play => engine.play_from(ids, from, origin.map(Origin::bounded)),
         AddMode::Next => engine.enqueue(&ids, true),
         AddMode::Last => engine.enqueue(&ids, false),
     });
@@ -823,15 +840,25 @@ pub enum Control {
     SeekBy {
         ms: i64,
     },
+    /// The queue's rows name their track too (KAN-89): a second click on a
+    /// row of a window of the queue that changed meanwhile acts on nothing,
+    /// where it acted on the track moved there. The keys that jump by ten
+    /// (KAN-75) name none.
     Jump {
         position: usize,
+        #[serde(default)]
+        id: Option<TrackId>,
     },
     Remove {
         position: usize,
+        #[serde(default)]
+        id: Option<TrackId>,
     },
     Move {
         from: usize,
         to: usize,
+        #[serde(default)]
+        id: Option<TrackId>,
     },
     Clear,
     Volume {
@@ -850,6 +877,27 @@ pub enum Control {
     Leveling {
         leveling: Leveling,
     },
+    /// Settings › Lecture › Fondu enchaîné (KAN-92).
+    Crossfade {
+        crossfade: Crossfade,
+    },
+    /// Settings › Lecture › Égaliseur (KAN-92).
+    Equalizer {
+        equalizer: Equalizer,
+    },
+    /// The sleep timer (KAN-92), none to turn it off.
+    Sleep {
+        sleep: Option<Sleep>,
+    },
+}
+
+/// Whether the queue has `id` at `position`, when the row named it.
+fn holds(
+    engine: &Engine<Speakers, Arc<LibraryService>>,
+    position: usize,
+    id: Option<TrackId>,
+) -> bool {
+    id.is_none_or(|id| engine.queue().get(position) == Some(&id))
 }
 
 fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control) {
@@ -865,15 +913,19 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::SeekBy { ms } => {
             engine.seek_by(ms > 0, std::time::Duration::from_millis(ms.unsigned_abs()));
         }
-        Control::Jump { position } => engine.jump(position),
-        Control::Remove { position } => engine.remove(position),
-        Control::Move { from, to } => engine.move_track(from, to),
+        Control::Jump { position, id } if holds(engine, position, id) => engine.jump(position),
+        Control::Remove { position, id } if holds(engine, position, id) => engine.remove(position),
+        Control::Move { from, to, id } if holds(engine, from, id) => engine.move_track(from, to),
+        Control::Jump { .. } | Control::Remove { .. } | Control::Move { .. } => {}
         Control::Clear => engine.clear(),
         Control::Volume { volume } => engine.set_volume(volume),
         Control::Mute { muted } => engine.set_muted(muted),
         Control::Repeat { repeat } => engine.set_repeat(repeat),
         Control::Shuffle { shuffle } => engine.set_shuffle(shuffle),
         Control::Leveling { leveling } => engine.set_leveling(leveling),
+        Control::Crossfade { crossfade } => engine.set_crossfade(crossfade),
+        Control::Equalizer { equalizer } => engine.set_equalizer(equalizer),
+        Control::Sleep { sleep } => engine.set_sleep(sleep),
     }
 }
 
@@ -1059,20 +1111,31 @@ fn preview_backup(
 }
 
 /// Brings in these parts of the backup read, all or nothing; the built-in
-/// player takes its leveling through `level`. What was done.
-fn import_backup(
+/// player takes its leveling, crossfade and equalizer through `tune`. What
+/// was done.
+fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
     libraries: &Libraries,
     env: &Environment<'_, impl Registry, impl Launcher>,
     staged: &StagedBackup,
     sections: Sections,
-    level: impl FnOnce(Leveling),
+    tune: impl FnOnce(&dyn Fn(&mut Engine<O, L>)),
 ) -> Result<Preview, LibraryError> {
     let service = libraries.get()?;
     let read = staged.slot().take().ok_or(LibraryError::NoBackupRead)?;
     match service.import_backup(&read, sections, &|p| player_found(env, p)) {
         Ok(plan) => {
-            if let Some(leveling) = plan.leveling {
-                level(leveling);
+            if plan.leveling.is_some() || plan.crossfade.is_some() || plan.equalizer.is_some() {
+                tune(&|engine| {
+                    if let Some(leveling) = plan.leveling {
+                        engine.set_leveling(leveling);
+                    }
+                    if let Some(crossfade) = plan.crossfade {
+                        engine.set_crossfade(crossfade);
+                    }
+                    if let Some(equalizer) = plan.equalizer {
+                        engine.set_equalizer(equalizer);
+                    }
+                });
             }
             Ok(plan.preview)
         }
@@ -1409,13 +1472,19 @@ pub fn track_open_with(
 /// Tracks to the built-in player (KAN-8): played from the one at `start`
 /// instead of the queue, or added after the track playing, or at its end.
 /// The ones in a format it does not read are left out; when none is read,
-/// Windows' own player plays them.
+/// Windows' own player plays them. Played instead of the queue, `origin` says
+/// which list they come from (KAN-96); tracks added keep the queue's.
 #[tauri::command(async)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri hands each state as an argument"
+)]
 pub fn audio_add(
     ids: Vec<TrackId>,
     start: usize,
     mode: AddMode,
     allow_online: bool,
+    origin: Option<Origin>,
     libraries: State<'_, Libraries>,
     audio: State<'_, Audio>,
     playlists: State<'_, Playlists>,
@@ -1427,6 +1496,7 @@ pub fn audio_add(
         (&ids, start),
         mode,
         allow_online,
+        origin,
     )
 }
 
@@ -1462,6 +1532,14 @@ pub fn audio_queue(
         queue[from..from.saturating_add(count).min(queue.len())].to_vec()
     });
     libraries.get()?.queue_entries(&ids)
+}
+
+/// The ids of the built-in player's whole queue, in its order: « Enregistrer
+/// comme liste » needs nothing else, and 50,000 tracks are not read for it
+/// (KAN-87).
+#[tauri::command(async)]
+pub fn audio_queue_ids(audio: State<'_, Audio>) -> Result<Vec<TrackId>, LibraryError> {
+    Ok(audio.get()?.read(|engine| engine.queue().to_vec()))
 }
 
 /// The tracks that play after the current one, `count` at most, in the
@@ -1792,9 +1870,9 @@ pub fn backup_import(
         &windows_players(&playlists.0),
         &staged,
         sections,
-        |leveling| {
+        |tune| {
             if let Ok(playback) = audio.get() {
-                playback.with(|engine| engine.set_leveling(leveling));
+                playback.with(|engine| tune(engine));
             }
         },
     )
@@ -2008,6 +2086,58 @@ pub fn cover_last(
 pub fn cover_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
     libraries.get()?.cancel_cover();
     Ok(())
+}
+
+/// What making the covers of the tracks of `ids` lighter would do
+/// (KAN-58): pictures made smaller or taken out, and the room won. A newer
+/// estimate stops this one, which then gives None; its progress comes as
+/// `cover-lighten-progress`.
+#[tauri::command(async)]
+pub fn cover_lighten_preview<R: Runtime>(
+    ids: Vec<TrackId>,
+    options: LightenOptions,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    lightening: State<'_, Lightening>,
+) -> Result<Option<LightenPreview>, LibraryError> {
+    let run = lightening.begin();
+    libraries.get()?.lighten_preview(
+        &ids,
+        options,
+        &lightening,
+        || !lightening.current(run),
+        |progress| {
+            if lightening.current(run) {
+                let _ = app.emit(LIGHTEN_PROGRESS, progress);
+            }
+        },
+    )
+}
+
+/// The estimate of lighter covers stopped: the window closed.
+#[tauri::command]
+pub fn cover_lighten_stop(lightening: State<'_, Lightening>) {
+    lightening.stop();
+}
+
+/// Makes the covers of the files of `ids` lighter, as the estimate said;
+/// undone by `cover_undo`. Its progress comes as `covers-progress`, and
+/// `cover_cancel` stops it after the file it is on.
+#[tauri::command(async)]
+pub fn cover_lighten<R: Runtime>(
+    ids: Vec<TrackId>,
+    options: LightenOptions,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    lightening: State<'_, Lightening>,
+    journal: State<'_, CoverJournal>,
+) -> Result<LightenReport, LibraryError> {
+    lightening.stop();
+    libraries
+        .get()?
+        .lighten_covers(&ids, options, &lightening, &journal.0, |progress| {
+            let _ = app.emit(COVERS_PROGRESS, progress);
+        })
 }
 
 /// « Chercher en ligne… » of the cover window (KAN-69): the editions of the
@@ -2653,6 +2783,7 @@ pub fn album_view_set(
 /// dropped on the mini player play (KAN-78). A window gone: `mini.rs`.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if matches!(event, WindowEvent::Destroyed) {
+        thumbs::detach(window.app_handle(), window.label());
         crate::mini::destroyed(window);
         return;
     }
@@ -2683,6 +2814,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use super::*;
+    use crate::audio::engine::tests::{Fake, Shelf};
     use crate::library::TooBroad;
     use crate::library::scanner::Recorder;
     use crate::store;
@@ -2863,13 +2995,23 @@ pub(crate) mod tests {
         let preview = preview_backup(&second, &env, &staged, marks_only).unwrap();
         assert_eq!(preview.tracks.missing, 1);
 
-        let mut leveled = None;
-        let done =
-            import_backup(&second, &env, &staged, Sections::ALL, |l| leveled = Some(l)).unwrap();
+        let mut player = Engine::new(Fake::default(), Shelf::default(), 1);
+        let mut tuned = false;
+        let done = import_backup(&second, &env, &staged, Sections::ALL, |tune| {
+            tune(&mut player);
+            tuned = true;
+        })
+        .unwrap();
         assert_eq!(done.playlists.added, vec!["Jazz".to_owned()]);
-        assert_eq!(leveled, None, "the first Kanade never played");
+        assert!(!tuned, "the first Kanade never played");
         assert_eq!(
-            import_backup(&second, &env, &staged, Sections::ALL, |_| {}),
+            import_backup(
+                &second,
+                &env,
+                &staged,
+                Sections::ALL,
+                |_: &dyn Fn(&mut Engine<Fake, Shelf>)| {}
+            ),
             Err(LibraryError::NoBackupRead)
         );
 
@@ -2894,8 +3036,8 @@ pub(crate) mod tests {
 
     /// A track of the backup under a library already here, its file not
     /// there yet: it comes in missing while the scans of that library wait,
-    /// and its file put back is found under the same id. The leveling goes
-    /// to the built-in player.
+    /// and its file put back is found under the same id. The leveling, the
+    /// crossfade and the equalizer go to the built-in player.
     #[test]
     fn a_track_not_there_yet_comes_in_missing_under_a_library_already_here() {
         let dir = tempfile::tempdir().unwrap();
@@ -2913,12 +3055,24 @@ pub(crate) mod tests {
             mode: crate::audio::gain::Mode::Track,
             ..Leveling::default()
         };
+        let crossfade = Crossfade {
+            seconds: 6.0,
+            albums_gapless: false,
+        };
+        let equalizer = Equalizer {
+            on: true,
+            preset: crate::audio::equalizer::Preset::Rock,
+            gains: [4.0, 3.0, 2.0, 0.0, -1.0, -1.0, 0.0, 2.0, 3.0, 4.0],
+        };
         crate::audio::Library::remember(
             first.0.as_ref().unwrap(),
-            &crate::audio::Memory {
+            &crate::audio::Moment {
                 leveling,
-                ..crate::audio::Memory::default()
+                crossfade,
+                equalizer,
+                ..crate::audio::Moment::default()
             },
+            None,
         );
         let saved = dir.path().join("sauvegarde.json");
         export_backup(&first, &Answer(Some(saved.clone())), store::now_ms()).unwrap();
@@ -2938,9 +3092,16 @@ pub(crate) mod tests {
             (preview.libraries.already.len(), preview.tracks.at_scan),
             (1, 1)
         );
-        let mut leveled = None;
-        import_backup(&second, &env, &staged, Sections::ALL, |l| leveled = Some(l)).unwrap();
-        assert_eq!(leveled, Some(leveling));
+        let mut player = Engine::new(Fake::default(), Shelf::default(), 1);
+        import_backup(&second, &env, &staged, Sections::ALL, |tune| {
+            tune(&mut player);
+        })
+        .unwrap();
+        let state = player.state();
+        assert_eq!(
+            (state.leveling, state.crossfade, state.equalizer),
+            (leveling, crossfade, equalizer)
+        );
         let rows = service.tracks().unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].2 != 0 && rows[0].21, "missing, a favourite");
@@ -3143,8 +3304,7 @@ pub(crate) mod tests {
         let data = dir.join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         Libraries(Some(Arc::new(LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             Recorder::default(),
             TooBroad::default(),
         ))))
@@ -3708,6 +3868,11 @@ pub(crate) mod tests {
         let start = ids.iter().position(|id| *id == opus).unwrap();
 
         // From the Opus: left out, the player starts with the track after it.
+        // The album they come from is kept, its name cut as a tag's (KAN-96).
+        let album = Origin::Album {
+            title: "é".repeat(2_000),
+            artist: None,
+        };
         let outcome = add_to_player(
             &libraries,
             &audio,
@@ -3715,6 +3880,7 @@ pub(crate) mod tests {
             (&ids, start),
             AddMode::Play,
             false,
+            Some(album),
         )
         .unwrap();
         assert_eq!(outcome.left_out, 1);
@@ -3723,7 +3889,13 @@ pub(crate) mod tests {
         assert_eq!(state.queue_length, ids.len() - 1);
         assert!(state.playing);
         assert!(!queue(&audio).contains(&opus));
+        let origin_title = |audio: &Audio| match audio.get().unwrap().state().origin {
+            Some(Origin::Album { title, .. }) => title.chars().count(),
+            _ => 0,
+        };
+        assert_eq!(origin_title(&audio), crate::library::track::MAX_TAG_CHARS);
 
+        // Added to the queue: it stays the album's.
         add_to_player(
             &libraries,
             &audio,
@@ -3731,8 +3903,10 @@ pub(crate) mod tests {
             (&ids[..1], 0),
             AddMode::Next,
             false,
+            Some(Origin::Favorites),
         )
         .unwrap();
+        assert_eq!(origin_title(&audio), crate::library::track::MAX_TAG_CHARS);
         add_to_player(
             &libraries,
             &audio,
@@ -3740,6 +3914,7 @@ pub(crate) mod tests {
             (&ids[..1], 0),
             AddMode::Last,
             false,
+            None,
         )
         .unwrap();
         let at = audio.get().unwrap().state().at.unwrap();
@@ -3749,8 +3924,16 @@ pub(crate) mod tests {
         assert_eq!(after.last(), Some(&ids[0]));
 
         // Only an Opus: Windows' own player.
-        let outcome =
-            add_to_player(&libraries, &audio, &env, (&[opus], 0), AddMode::Play, false).unwrap();
+        let outcome = add_to_player(
+            &libraries,
+            &audio,
+            &env,
+            (&[opus], 0),
+            AddMode::Play,
+            false,
+            None,
+        )
+        .unwrap();
         assert!(outcome.windows.unwrap().launched);
         assert_eq!(launcher.started.borrow().len(), 1);
         // Nothing known: nothing done.
@@ -3761,6 +3944,7 @@ pub(crate) mod tests {
             (&[TrackId(9999)], 0),
             AddMode::Play,
             false,
+            None,
         );
         assert_eq!(none, Ok(AudioOutcome::default()));
         assert_eq!(
@@ -3770,7 +3954,8 @@ pub(crate) mod tests {
                 &env,
                 (&ids, 0),
                 AddMode::Play,
-                false
+                false,
+                None
             )
             .unwrap_err(),
             LibraryError::Database {
@@ -3827,6 +4012,9 @@ pub(crate) mod tests {
         let cache = dir.path().join("cache");
         let playback = start_player(app.handle(), service, Speakers::silent(), &cache);
         assert_eq!(playback.state().queue_length, 0);
+        // The buttons of the window's thumbnail hear it too (KAN-70).
+        let thumbs = app.try_state::<Thumbs<thumbs::Windows<tauri::test::MockRuntime>>>();
+        assert!(thumbs.is_some());
         playback.with(|e| e.play(tracks.iter().map(|(id, _)| *id).collect(), 0));
         app.manage(Audio(Some(playback)));
         pressed(app.handle(), &MediaControlEvent::Pause);
@@ -3870,12 +4058,72 @@ pub(crate) mod tests {
             (&[*flac], 0),
             AddMode::Play,
             false,
+            None,
         )
         .unwrap();
         assert_eq!(asked.online, 1);
         assert_eq!(audio.get().unwrap().state().queue_length, 0);
-        add_to_player(&libraries, &audio, &env, (&[*flac], 0), AddMode::Play, true).unwrap();
+        add_to_player(
+            &libraries,
+            &audio,
+            &env,
+            (&[*flac], 0),
+            AddMode::Play,
+            true,
+            None,
+        )
+        .unwrap();
         assert_eq!(audio.get().unwrap().read(|e| e.queue().to_vec()), [*flac]);
+    }
+
+    /// KAN-103: a button of the built-in player answers while the Health
+    /// reads the whole library and a command writes: the track it goes to
+    /// is read on the player's own connection.
+    #[test]
+    fn the_player_answers_while_the_health_reads() {
+        use std::sync::mpsc;
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![audio_add, audio_control])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (libraries, audio, tracks) = with_player(dir.path(), Quiet);
+        let service = Arc::clone(libraries.0.as_ref().unwrap());
+        app.manage(libraries);
+        app.manage(audio);
+        app.manage(Playlists(dir.path().join("playlists")));
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let readable: Vec<i64> = tracks
+            .iter()
+            .filter(|(_, f)| crate::audio::reads(f))
+            .map(|(id, _)| id.0)
+            .collect();
+        invoke(
+            &webview,
+            "audio_add",
+            serde_json::json!({ "ids": readable, "start": 0, "mode": "play", "allowOnline": false }),
+        )
+        .unwrap();
+
+        let busy = service.busy();
+        let (told, heard) = mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let _ = told.send(invoke(
+                    &webview,
+                    "audio_control",
+                    serde_json::json!({ "control": { "action": "next" } }),
+                ));
+            });
+            let answer = heard.recv_timeout(std::time::Duration::from_secs(5));
+            // Whatever the answer, the thread that waits ends.
+            drop(busy);
+            let state = answer.expect("the player waited for the database").unwrap();
+            assert_eq!(state["current"]["id"], readable[1]);
+        });
     }
 
     /// KAN-8: the built-in player's commands through Tauri, and its state
@@ -3892,6 +4140,7 @@ pub(crate) mod tests {
                 audio_control,
                 audio_state,
                 audio_queue,
+                audio_queue_ids,
                 audio_coming,
                 tracks_play,
             ])
@@ -4034,6 +4283,10 @@ pub(crate) mod tests {
         )
         .unwrap();
         assert_eq!(queue.as_array().unwrap().len(), readable.len() - 1);
+        // KAN-87: the whole queue's ids, in its order, for a playlist.
+        let all = invoke(&webview, "audio_queue_ids", serde_json::json!({})).unwrap();
+        assert_eq!(all.as_array().unwrap().len(), readable.len());
+        assert_eq!(all[1], queue[0]["id"]);
         let past = invoke(
             &webview,
             "audio_queue",
@@ -4067,8 +4320,27 @@ pub(crate) mod tests {
         assert_eq!(one.as_array().unwrap().len(), 1);
         assert_eq!(one[0]["id"], coming[1]);
         assert!(one[0].get("path").is_none(), "no path goes to the window");
+        // A row whose track moved since names another: nothing done (KAN-89).
+        let state = control(serde_json::json!({ "action": "toggle" }));
+        let first = invoke(
+            &webview,
+            "audio_queue",
+            serde_json::json!({ "from": 0, "count": 2 }),
+        )
+        .unwrap();
+        let (first, second) = (first[0]["id"].clone(), first[1]["id"].clone());
+        for stale in [
+            serde_json::json!({ "action": "remove", "position": 0, "id": second }),
+            serde_json::json!({ "action": "jump", "position": 0, "id": second }),
+            serde_json::json!({ "action": "move", "from": 0, "to": 1, "id": second }),
+        ] {
+            let after = control(stale);
+            assert_eq!(after["queueLength"], state["queueLength"]);
+            assert_eq!(after["at"], state["at"]);
+            assert_eq!(after["queueVersion"], state["queueVersion"]);
+        }
         assert_eq!(
-            control(serde_json::json!({ "action": "remove", "position": 0 }))["queueLength"],
+            control(serde_json::json!({ "action": "remove", "position": 0, "id": first }))["queueLength"],
             readable.len() - 1
         );
         let cleared = control(serde_json::json!({ "action": "clear" }));
@@ -4179,8 +4451,7 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             Recorder::default(),
             TooBroad::default(),
         );
@@ -4396,8 +4667,7 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             Recorder::default(),
             TooBroad::default(),
         );
@@ -4519,11 +4789,14 @@ pub(crate) mod tests {
                 cover_undo,
                 cover_last,
                 cover_cancel,
+                cover_lighten_preview,
+                cover_lighten_stop,
+                cover_lighten,
             ])
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
         let (told, heard) = mpsc::channel();
-        for name in [COVERS_PROGRESS, COVER_DROPPED] {
+        for name in [COVERS_PROGRESS, COVER_DROPPED, LIGHTEN_PROGRESS] {
             let told = told.clone();
             app.listen_any(name, move |event| {
                 let _ = told.send((name, event.payload().to_owned()));
@@ -4532,14 +4805,14 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = Arc::new(LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             TauriEvents(app.handle().clone()),
             TooBroad::default(),
         ));
         app.manage(Libraries(Some(Arc::clone(&service))));
         app.manage(CoverJournal(dir.path().join("cover-undo")));
         app.manage(StagedCover::default());
+        app.manage(Lightening::default());
         service.add(&music).unwrap();
         service.wait_idle();
         let ids: Vec<i64> = service.tracks().unwrap().iter().map(|r| r.0).collect();
@@ -4652,6 +4925,51 @@ pub(crate) mod tests {
         assert_eq!(extracted["written"], serde_json::json!(["Musique"]));
         assert_eq!(
             invoke(&webview, "cover_cancel", serde_json::json!({})).unwrap(),
+            serde_json::Value::Null
+        );
+
+        // Covers made lighter (KAN-58): estimated, written, undone.
+        while heard.try_recv().is_ok() {}
+        let all = serde_json::json!({ "shrink": null, "strip": "all" });
+        let preview = invoke(
+            &webview,
+            "cover_lighten_preview",
+            serde_json::json!({ "ids": ids, "options": all }),
+        )
+        .unwrap();
+        assert_eq!(
+            (&preview["files"], &preview["removed"]),
+            (&serde_json::json!(2), &serde_json::json!(2))
+        );
+        assert_eq!(
+            heard.recv_timeout(Duration::from_secs(10)).unwrap().0,
+            LIGHTEN_PROGRESS
+        );
+        let lightened = invoke(
+            &webview,
+            "cover_lighten",
+            serde_json::json!({ "ids": ids, "options": all }),
+        )
+        .unwrap();
+        assert_eq!(lightened["written"], 2);
+        assert!(lightened["sizeAfter"].as_u64() < lightened["sizeBefore"].as_u64());
+        assert_eq!(
+            invoke(&webview, "cover_last", serde_json::json!({})).unwrap()["lightened"],
+            true
+        );
+        let undone = invoke(&webview, "cover_undo", serde_json::json!({})).unwrap();
+        assert_eq!(undone["written"], 2);
+        assert_eq!(
+            invoke(
+                &webview,
+                "cover_lighten_preview",
+                serde_json::json!({ "ids": ids, "options": { "shrink": 900, "strip": "none" } }),
+            )
+            .unwrap_err(),
+            serde_json::json!({ "code": "invalid_lighten" })
+        );
+        assert_eq!(
+            invoke(&webview, "cover_lighten_stop", serde_json::json!({})).unwrap(),
             serde_json::Value::Null
         );
 
@@ -5063,8 +5381,7 @@ pub(crate) mod tests {
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         app.manage(Libraries(Some(Arc::new(LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             TauriEvents(app.handle().clone()),
             TooBroad::default(),
         )))));

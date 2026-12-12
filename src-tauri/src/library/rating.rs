@@ -70,6 +70,21 @@ pub fn to_popm(email: &str, stars: u8) -> u8 {
     }
 }
 
+/// The stars of a WMA's `WM/SharedUserRating` (KAN-100), from 0 to 99 as
+/// Windows Media Player writes them: 1, 25, 50, 75, 99. 0 is no rating;
+/// between two, a half star rounds up. Read only: Kanade does not write a
+/// WMA's tags.
+pub fn from_shared_user_rating(value: u64) -> Option<u8> {
+    match value {
+        1..=12 => Some(1),
+        13..=37 => Some(2),
+        38..=62 => Some(3),
+        63..=86 => Some(4),
+        87..=100 => Some(5),
+        _ => None,
+    }
+}
+
 /// How a text field writes its rating.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Scale {

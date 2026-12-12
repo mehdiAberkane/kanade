@@ -83,6 +83,7 @@ describe("the sending's texts", () => {
           left: [
             { id: 1, failure: { code: "too_big" } },
             { id: 2, failure: { code: "failed", message: "accès refusé" } },
+            { id: 3, failure: { code: "unreadable", message: "Accès refusé. (os error 5)" } },
           ],
           playlists: ["Soir.m3u8"],
           playlistsTaken: ["Matin.m3u8"],
@@ -103,6 +104,7 @@ describe("the sending's texts", () => {
       "Liste « Matin.m3u8 » laissée : un autre fichier porte ce nom.",
       "« So What » laissé : trop gros pour ce disque (FAT32 : 4 Go par fichier).",
       "« n° 2 » laissé : la copie a échoué (accès refusé).",
+      "« n° 3 » laissé : son fichier n'a pas pu être lu (Accès refusé. (os error 5)).",
     ]);
     const empty = {
       copied: 0,

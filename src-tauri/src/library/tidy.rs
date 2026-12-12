@@ -7,19 +7,27 @@
 //! The plan is made on this side from the tracks' ids and the template, at
 //! the preview and again at the tidying: the interface never gives a path.
 //! A file is never moved onto another, nor out of its library's folder,
-//! whatever its tags hold.
+//! whatever its tags hold, nor through a link or a junction (KAN-108).
+//!
+//! The index is held only to read what the plan needs: the tracks asked,
+//! not the whole table, then the names they would take and the tracks of
+//! the folders they leave. The disk is read with it let go (KAN-104): the
+//! preview is made again at each key typed in the template.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use walkdir::WalkDir;
 
+use super::file_job::before_disk;
 use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId};
 use super::naming::{self, Template, Values};
 use super::paths;
+use super::tag_write::TEMP_NAME;
 use super::track::{FileStamp, extension, is_audio_file};
 
 /// Why a file stays where it is.
@@ -40,6 +48,9 @@ pub enum Left {
     InUse,
     /// Its new path would leave its library's folder.
     Outside,
+    /// A folder on its way is a link or a junction: the file would leave
+    /// its library's folder, whatever its path says (KAN-108).
+    Link,
     /// A neighbour whose album's tracks did not all move: it stays with
     /// the ones left.
     AlbumLeft,
@@ -62,6 +73,9 @@ pub struct Move {
     pub with: Vec<usize>,
     /// Why it stays, when known from the plan already.
     pub left: Option<Left>,
+    /// The track of an empty file at `to`, left by a tidying cut short
+    /// (KAN-108): it leaves the index as the file takes its place.
+    pub replaces: Option<TrackId>,
 }
 
 /// What a tidying does.
@@ -131,12 +145,32 @@ pub(super) fn taken(path: &Path) -> bool {
     }
 }
 
+/// Whether `path` is an empty file: the name a tidying cut short took
+/// before its file came (KAN-108). Nothing is lost in its place.
+pub(super) fn left_empty(path: &Path) -> bool {
+    fs::symlink_metadata(paths::for_io(path)).is_ok_and(|m| m.is_file() && m.len() == 0)
+}
+
+/// What is at a target, as the disk says.
+#[derive(Clone, Copy)]
+enum There {
+    Nothing,
+    Empty,
+    File,
+}
+
+/// The copy of a file whose tags are written (tag_write.rs), left there by
+/// a Kanade stopped meanwhile: it is no neighbour of the album.
+fn tags_copy(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(TEMP_NAME))
+}
+
 /// The libraries the tracks `ids` are in.
 pub fn libraries_of(index: &Index, ids: &[TrackId]) -> rusqlite::Result<Vec<LibraryId>> {
     let libraries = index.libraries()?;
     let mut found = Vec::new();
-    for id in ids {
-        let Some(t) = index.track(*id)? else { continue };
+    for t in index.tracks_by_id(ids)? {
         if let Some(l) = libraries
             .iter()
             .find(|l| paths::is_under(&t.track.path, &l.root))
@@ -159,6 +193,7 @@ struct Targets<'a> {
 }
 
 impl<'a> Targets<'a> {
+    /// `tracks` holds at least those of a disc past the first.
     fn new(libraries: &'a [Library], tracks: &[IndexedTrack], template: &'a Template) -> Self {
         let mut targets = Self {
             libraries,
@@ -214,15 +249,27 @@ pub fn misnamed(
 }
 
 /// The tidying of the tracks `ids` with `template`, as things are now.
-pub fn plan(index: &Index, ids: &[TrackId], template: &Template) -> rusqlite::Result<Plan> {
-    let libraries = index.libraries()?;
-    let tracks = index.tracks()?;
-    let targets = Targets::new(&libraries, &tracks, template);
-    let by_id: HashMap<TrackId, &IndexedTrack> = tracks.iter().map(|t| (t.id, t)).collect();
+/// `index` is taken for each read, and let go before the disk is.
+pub fn plan<G: Deref<Target = Index>>(
+    index: impl Fn() -> G,
+    ids: &[TrackId],
+    template: &Template,
+) -> rusqlite::Result<Plan> {
+    let mut seen = HashSet::new();
+    let ids: Vec<TrackId> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
+    let (libraries, asked, past_disc_one) = {
+        let index = index();
+        (
+            index.libraries()?,
+            index.tracks_by_id(&ids)?,
+            index.tracks_past_disc_one()?,
+        )
+    };
+    let targets = Targets::new(&libraries, &past_disc_one, template);
+    let by_id: HashMap<TrackId, &IndexedTrack> = asked.iter().map(|t| (t.id, t)).collect();
 
     let mut plan = Plan::default();
-    let mut seen = HashSet::new();
-    for id in ids.iter().filter(|id| seen.insert(**id)) {
+    for id in &ids {
         let Some(t) = by_id.get(id) else { continue };
         let Some((library, names)) = targets.of(t) else {
             continue;
@@ -240,6 +287,11 @@ pub fn plan(index: &Index, ids: &[TrackId], template: &Template) -> rusqlite::Re
             || names.iter().any(|n| n == "." || n == "..")
         {
             Some(Left::Outside)
+        } else if to.parent().is_none_or(|folder| {
+            before_disk();
+            paths::through_link(&library.root, folder)
+        }) {
+            Some(Left::Link)
         } else {
             match t.status {
                 TrackStatus::Present => None,
@@ -255,18 +307,15 @@ pub fn plan(index: &Index, ids: &[TrackId], template: &Template) -> rusqlite::Re
             stamp: Some(t.track.stamp),
             with: Vec::new(),
             left,
+            replaces: None,
         });
     }
-    let indexed: HashMap<String, TrackId> = tracks
-        .iter()
-        .map(|t| (paths::compare_key(&t.track.path), t.id))
-        .collect();
     let track_count = plan.moves.len();
     leave_collisions(&mut plan.moves, 0);
-    leave_taken(&mut plan.moves, &indexed);
-    add_neighbours(&mut plan, &tracks, &libraries);
+    leave_taken(&mut plan.moves, &index)?;
+    add_neighbours(&mut plan, &index, &libraries)?;
     leave_collisions(&mut plan.moves, track_count);
-    leave_taken(&mut plan.moves, &indexed);
+    leave_taken(&mut plan.moves, &index)?;
 
     let used: HashSet<LibraryId> = plan.moves.iter().map(|m| m.library).collect();
     plan.libraries = libraries
@@ -296,8 +345,32 @@ fn leave_collisions(moves: &mut [Move], first: usize) {
 
 /// Moves whose target is taken, by a file on the disk or a track Kanade
 /// knows, that the tidying does not move away first: they stay. Again
-/// until none is left, as a file staying keeps its name taken.
-fn leave_taken(moves: &mut [Move], indexed: &HashMap<String, TrackId>) {
+/// until none is left, as a file staying keeps its name taken. An empty
+/// file, the name a tidying cut short kept (KAN-108), is no file: its
+/// track, unreadable, is replaced.
+fn leave_taken<G: Deref<Target = Index>>(
+    moves: &mut [Move],
+    index: impl Fn() -> G,
+) -> rusqlite::Result<()> {
+    let targets: Vec<String> = moves
+        .iter()
+        .filter(|m| m.left.is_none())
+        .map(|m| m.to.to_string_lossy().into_owned())
+        .collect();
+    let (indexed, unreadable) = {
+        let index = index();
+        let indexed = index.tracks_at(&targets)?;
+        let ids: Vec<TrackId> = indexed.values().copied().collect();
+        let unreadable: HashSet<TrackId> = index
+            .tracks_by_id(&ids)?
+            .into_iter()
+            .filter(|t| matches!(t.status, TrackStatus::Unreadable { .. }))
+            .map(|t| t.id)
+            .collect();
+        (indexed, unreadable)
+    };
+    // Whether something is at each target, the disk looked at once.
+    let mut there: HashMap<usize, There> = HashMap::new();
     loop {
         let leaving: HashSet<String> = moves
             .iter()
@@ -305,20 +378,41 @@ fn leave_taken(moves: &mut [Move], indexed: &HashMap<String, TrackId>) {
             .map(|m| key(&m.from))
             .collect();
         let mut changed = false;
-        for m in moves.iter_mut().filter(|m| m.left.is_none()) {
-            let to = key(&m.to);
-            // The same file under another case: renamed, not taken.
-            if to == key(&m.from) || leaving.contains(&to) {
+        for (i, m) in moves.iter_mut().enumerate() {
+            if m.left.is_some() {
                 continue;
             }
-            let known = indexed.get(&to).is_some_and(|id| Some(*id) != m.track);
-            if known || taken(&m.to) {
-                m.left = Some(Left::Exists);
-                changed = true;
+            let to = key(&m.to);
+            // The same file under another case: renamed, not taken. A name
+            // that only `compare_key` takes for its own is another name.
+            let own = to == key(&m.from);
+            if paths::same_name(&m.to.to_string_lossy(), &m.from.to_string_lossy())
+                || (!own && leaving.contains(&to))
+            {
+                continue;
+            }
+            let known = indexed.get(&to).filter(|id| Some(**id) != m.track);
+            let at = *there.entry(i).or_insert_with(|| {
+                before_disk();
+                if left_empty(&m.to) {
+                    There::Empty
+                } else if taken(&m.to) {
+                    There::File
+                } else {
+                    There::Nothing
+                }
+            });
+            match (known, at) {
+                (Some(id), There::Empty) if unreadable.contains(id) => m.replaces = Some(*id),
+                (None, There::Empty | There::Nothing) => {}
+                _ => {
+                    m.left = Some(Left::Exists);
+                    changed = true;
+                }
             }
         }
         if !changed {
-            return;
+            return Ok(());
         }
     }
 }
@@ -328,7 +422,11 @@ fn leave_taken(moves: &mut [Move], indexed: &HashMap<String, TrackId>) {
 /// the folder above its « CD1 », « CD2 ») goes to one same folder, the
 /// files that are not music in it follow, with its sub-folders that hold
 /// none (« Scans »).
-fn add_neighbours(plan: &mut Plan, tracks: &[IndexedTrack], libraries: &[Library]) {
+fn add_neighbours<G: Deref<Target = Index>>(
+    plan: &mut Plan,
+    index: impl Fn() -> G,
+    libraries: &[Library],
+) -> rusqlite::Result<()> {
     let moving: Vec<usize> = (0..plan.moves.len())
         .filter(|&i| plan.moves[i].left.is_none())
         .collect();
@@ -338,9 +436,11 @@ fn add_neighbours(plan: &mut Plan, tracks: &[IndexedTrack], libraries: &[Library
     for &i in &moving {
         let m = &plan.moves[i];
         let lyrics = m.from.with_extension("lrc");
-        if !planned.contains(&key(&lyrics))
-            && fs::metadata(paths::for_io(&lyrics)).is_ok_and(|f| f.is_file())
-        {
+        if planned.contains(&key(&lyrics)) {
+            continue;
+        }
+        before_disk();
+        if fs::metadata(paths::for_io(&lyrics)).is_ok_and(|f| f.is_file()) {
             planned.insert(key(&lyrics));
             neighbours.push(Move {
                 track: None,
@@ -350,6 +450,7 @@ fn add_neighbours(plan: &mut Plan, tracks: &[IndexedTrack], libraries: &[Library
                 stamp: None,
                 with: vec![i],
                 left: None,
+                replaces: None,
             });
         }
     }
@@ -387,18 +488,12 @@ fn add_neighbours(plan: &mut Plan, tracks: &[IndexedTrack], libraries: &[Library
             };
         }
     }
-    // The tracks under each of these folders, found in one pass.
-    let mut under: HashMap<String, Vec<TrackId>> =
-        folders.iter().map(|(f, _)| (key(f), Vec::new())).collect();
-    for t in tracks {
-        let mut folder = Path::new(&t.track.path).parent();
-        while let Some(f) = folder {
-            if let Some(ids) = under.get_mut(&key(f)) {
-                ids.push(t.id);
-            }
-            folder = f.parent();
-        }
-    }
+    // The tracks Kanade knows under each of these folders.
+    let texts: Vec<String> = folders
+        .iter()
+        .map(|(f, _)| f.to_string_lossy().into_owned())
+        .collect();
+    let under = index().tracks_under(&texts)?;
     let target_of: HashMap<TrackId, (usize, String)> = moving
         .iter()
         .filter_map(|&i| {
@@ -411,16 +506,19 @@ fn add_neighbours(plan: &mut Plan, tracks: &[IndexedTrack], libraries: &[Library
         // Every track Kanade knows under it moves, to one same folder.
         let mut with = Vec::new();
         let mut target: Option<&str> = None;
-        let all_go = under[&key(&folder)]
-            .iter()
-            .all(|id| match target_of.get(id) {
-                Some((i, to)) if target.is_none_or(|t| t == to) => {
-                    target = Some(to);
-                    with.push(*i);
-                    true
-                }
-                _ => false,
-            });
+        let all_go =
+            under
+                .get(&key(&folder))
+                .into_iter()
+                .flatten()
+                .all(|id| match target_of.get(id) {
+                    Some((i, to)) if target.is_none_or(|t| t == to) => {
+                        target = Some(to);
+                        with.push(*i);
+                        true
+                    }
+                    _ => false,
+                });
         let Some(&first) = with.first() else { continue };
         let Some(to_folder) = plan.moves[first].to.parent().map(Path::to_path_buf) else {
             continue;
@@ -432,6 +530,7 @@ fn add_neighbours(plan: &mut Plan, tracks: &[IndexedTrack], libraries: &[Library
         {
             continue;
         }
+        before_disk();
         let Some(files) = folder_neighbours(&folder, &planned) else {
             continue;
         };
@@ -448,16 +547,19 @@ fn add_neighbours(plan: &mut Plan, tracks: &[IndexedTrack], libraries: &[Library
                 stamp: None,
                 with: with.clone(),
                 left: None,
+                replaces: None,
             });
         }
     }
     plan.moves.extend(neighbours);
+    Ok(())
 }
 
 /// The files of `folder` that follow its album: the ones that are not
 /// music, and those of its sub-folders without music. None when a music
 /// file in it is not part of the tidying: the folder stays, and they with
-/// it. Links are not followed.
+/// it. Links are not followed, and the copy a writing of tags left behind
+/// stays (KAN-108).
 fn folder_neighbours(folder: &Path, planned: &HashSet<String>) -> Option<Vec<PathBuf>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(paths::for_io(folder)).ok()?.flatten() {
@@ -465,7 +567,7 @@ fn folder_neighbours(folder: &Path, planned: &HashSet<String>) -> Option<Vec<Pat
             continue;
         };
         let path = folder.join(entry.file_name());
-        if kind.is_symlink() {
+        if kind.is_symlink() || tags_copy(&path) {
             continue;
         }
         if kind.is_file() {
@@ -481,7 +583,7 @@ fn folder_neighbours(folder: &Path, planned: &HashSet<String>) -> Option<Vec<Pat
                 .follow_links(false)
                 .into_iter()
                 .filter_map(Result::ok)
-                .filter(|e| e.file_type().is_file())
+                .filter(|e| e.file_type().is_file() && !tags_copy(e.path()))
                 .collect();
             if inside.iter().any(|e| is_audio_file(e.path())) {
                 continue;

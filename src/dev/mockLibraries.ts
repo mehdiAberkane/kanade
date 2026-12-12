@@ -726,7 +726,7 @@ export function createMockLibraries({
       }
       case "health_details": {
         const rows = listed();
-        return mockHealthDetails(rows, tidy.chosenTemplate(), tidy.misnamed(rows));
+        return mockHealthDetails(rows, tidy.chosenTemplate(), tidy.misnamed(rows), covers.coverOf);
       }
       case "track_lyrics": {
         const row = rowById(idOf(args));

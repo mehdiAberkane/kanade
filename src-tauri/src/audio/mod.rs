@@ -13,19 +13,29 @@
 //! - `fade`: a pause and a play that fade, instead of a jolt (KAN-76);
 //! - `scope`: the sound's bands, for the waves behind the player's bar
 //!   (KAN-79);
+//! - `origin`: where the queue was played from, for the window (KAN-96);
+//! - `crossfade`, `sleep`, `equalizer`: two tracks blended, the sleep timer,
+//!   the sound's bands raised or lowered (KAN-92);
+//! - `keeper`: what the player keeps between two launches, written by a
+//!   thread of its own (KAN-87);
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
+pub mod crossfade;
 pub mod engine;
+pub mod equalizer;
 mod fade;
 pub mod gain;
+pub mod keeper;
 pub mod listening;
+pub mod origin;
 pub mod queue;
 pub mod scope;
+pub mod sleep;
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -37,22 +47,26 @@ use rodio::cpal::{
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
+use equalizer::{Equalizer, Shaper, Tone};
 use fade::{Fading, Switch};
+use keeper::Keeper;
 use scope::{Scope, Tap};
 
 pub use engine::{
-    AudioError, Change, Engine, Library, Memory, Output, Playable, PlayerState, Sink, Skip,
+    AudioError, Change, Engine, Library, Memory, Moment, Opening, Output, Playable, PlayerState,
+    Sink, Skip,
 };
 pub use gain::{Level, Leveling};
 pub use listening::Heard;
-pub use queue::Repeat;
+pub use origin::Origin;
+pub use queue::{Queue, Repeat};
 
 /// How often the engine moves on, and the position is sent while it plays.
 pub const TICK: Duration = Duration::from_millis(250);
 /// How often a track's gain is read again while it plays: a setting changed
 /// is heard this soon.
 const LEVEL_EVERY: Duration = Duration::from_millis(20);
-/// How often what the player has is kept while it plays (and at each change).
+/// How often where the track is is kept while it plays (and at each change).
 const REMEMBER_EVERY: Duration = Duration::from_secs(10);
 
 /// Formats the player reads, as the index names them (track.rs).
@@ -74,6 +88,8 @@ pub struct Speakers {
     silent: bool,
     /// What the window sees of the sound played (KAN-79).
     scope: Arc<Scope>,
+    /// The equalizer each sound goes through (KAN-92).
+    tone: Arc<Tone>,
 }
 
 /// The output opened, and what Windows said of it since.
@@ -166,11 +182,31 @@ fn still_there(id: &cpal::DeviceId) -> bool {
 
 impl Output for Speakers {
     type Sink = Speaker;
+    type Sound = Ahead;
+
+    fn open(&self, path: &Path) -> Result<Ahead, AudioError> {
+        open_sound(path)
+    }
+
+    fn open_apart(&self, path: PathBuf) -> Opening<Ahead> {
+        let (sent, opening) = std::sync::mpsc::channel();
+        // A thread that does not start drops its sender: not opened.
+        let _ = std::thread::Builder::new()
+            .name("kanade-open".into())
+            .spawn(move || {
+                let _ = sent.send(open_sound(&path));
+            });
+        opening
+    }
 
     fn sink(&mut self) -> Result<Speaker, AudioError> {
         if self.silent {
             // Seen as lost: a seek does not wait for an output that never plays.
-            let (speaker, _) = Speaker::new(Arc::new(AtomicBool::new(true)), self.scope());
+            let (speaker, _) = Speaker::new(
+                Arc::new(AtomicBool::new(true)),
+                self.scope(),
+                Arc::clone(&self.tone),
+            );
             return Ok(speaker);
         }
         if self
@@ -184,7 +220,11 @@ impl Output for Speakers {
             Some(opened) => opened,
             none => none.insert(open()?),
         };
-        let (speaker, held) = Speaker::new(Arc::clone(&opened.lost), Arc::clone(&self.scope));
+        let (speaker, held) = Speaker::new(
+            Arc::clone(&opened.lost),
+            Arc::clone(&self.scope),
+            Arc::clone(&self.tone),
+        );
         opened.sink.mixer().add(held);
         Ok(speaker)
     }
@@ -199,17 +239,24 @@ impl Output for Speakers {
         let there = opened.id.as_ref().is_some_and(still_there);
         change(there, opened.at.elapsed())
     }
+
+    fn equalize(&mut self, equalizer: &Equalizer) {
+        self.tone.set(equalizer);
+    }
 }
 
 /// A sink's sound on its way to the device, faded at each pause and each
-/// play (KAN-76). Once the output is lost, it gives silence and takes
-/// nothing more: no note reaches another device before the player follows
-/// it or pauses, and the position does not move. What goes out is heard for
-/// the waves behind the player's bar (KAN-79).
+/// play (KAN-76), and through the equalizer (KAN-92). Once the output is
+/// lost, it gives silence and takes nothing more: no note reaches another
+/// device before the player follows it or pauses, and the position does not
+/// move. What goes out is heard for the waves behind the player's bar
+/// (KAN-79), but for a sound fading out for good: the next track's is.
 struct Held {
     sound: Fading<rodio::queue::SourcesQueueOutput>,
     lost: Arc<AtomicBool>,
+    shaper: Shaper,
     tap: Tap,
+    switch: Arc<Switch>,
 }
 
 impl Iterator for Held {
@@ -221,9 +268,11 @@ impl Iterator for Held {
         }
         let sample = self.sound.next()?;
         let sound = &self.sound;
-        self.tap.hear(sample, || {
-            (sound.channels().get(), sound.sample_rate().get())
-        });
+        let format = || (sound.channels().get(), sound.sample_rate().get());
+        let sample = self.shaper.shape(sample, format);
+        if !self.switch.leaving() {
+            self.tap.hear(sample, format);
+        }
         Some(sample)
     }
 }
@@ -257,8 +306,8 @@ pub struct Speaker {
 
 impl Speaker {
     /// A queue of tracks, paused, and its sound for the output, `lost` with
-    /// it, heard by `scope`.
-    fn new(lost: Arc<AtomicBool>, scope: Arc<Scope>) -> (Self, Held) {
+    /// it, shaped by `tone`, heard by `scope`.
+    fn new(lost: Arc<AtomicBool>, scope: Arc<Scope>, tone: Arc<Tone>) -> (Self, Held) {
         let (player, queue) = Player::new();
         // Paused until it plays: its silence is taken, and with it a seek
         // asked before.
@@ -267,7 +316,9 @@ impl Speaker {
         let held = Held {
             sound: Fading::new(queue, Arc::clone(&switch)),
             lost: Arc::clone(&lost),
+            shaper: Shaper::new(tone),
             tap: Tap::new(scope),
+            switch: Arc::clone(&switch),
         };
         (
             Self {
@@ -279,10 +330,21 @@ impl Speaker {
         )
     }
 
+    /// Opens `path` and queues it, as the engine does with a track it plays.
+    #[cfg(test)]
+    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
+        self.queue(open_sound(path)?, level);
+        Ok(())
+    }
+
     /// A queue not connected to any output: the tests pull its sound.
     #[cfg(test)]
     fn detached() -> (Self, Held) {
-        Self::new(Arc::new(AtomicBool::new(false)), Arc::default())
+        Self::new(
+            Arc::new(AtomicBool::new(false)),
+            Arc::default(),
+            Arc::default(),
+        )
     }
 }
 
@@ -299,23 +361,29 @@ fn unreadable(error: impl std::fmt::Display) -> AudioError {
     }
 }
 
+/// Opens the file at `path`, and decodes it ahead on a thread of its own,
+/// its first sound waited for a moment (`Ahead::new`).
+fn open_sound(path: &Path) -> Result<Ahead, AudioError> {
+    let file = fs::File::open(crate::library::paths::for_io(path)).map_err(unreadable)?;
+    // A hostile file must not take Kanade down: a panic is a file not read.
+    let decoder = catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
+        .map_err(|_| unreadable("the decoder panicked"))?
+        .map_err(unreadable)?;
+    Ahead::new(decoder).map_err(unreadable)
+}
+
 impl Sink for Speaker {
-    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
-        let file = fs::File::open(crate::library::paths::for_io(path)).map_err(unreadable)?;
-        // A hostile file must not take Kanade down: a panic is a file not read.
-        let decoder = catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
-            .map_err(|_| unreadable("the decoder panicked"))?
-            .map_err(unreadable)?;
-        let ahead = Ahead::new(decoder).map_err(unreadable)?;
+    type Sound = Ahead;
+
+    fn queue(&mut self, sound: Ahead, level: &Level) {
         // The track's own gain, before the volume of the whole player.
         let level = level.clone();
-        let leveled = ahead
+        let leveled = sound
             .amplify(level.get())
             .periodic_access(LEVEL_EVERY, move |source| {
                 source.set_factor(level.get());
             });
         self.player.append(leveled);
-        Ok(())
     }
 
     /// The sound plays, faded in when it had stopped (KAN-76).
@@ -328,6 +396,19 @@ impl Sink for Speaker {
     /// not paused, its sound is held on its way to the output.
     fn pause(&self) {
         self.switch.pause();
+    }
+
+    fn blend_in(&self, over: Duration) {
+        self.player.play();
+        self.switch.blend_in(over);
+    }
+
+    fn blend_out(&self, over: Duration) {
+        self.switch.blend_out(over);
+    }
+
+    fn let_out(&self) {
+        self.switch.let_out();
     }
 
     fn seek(&self, to: Duration) -> Result<(), AudioError> {
@@ -398,6 +479,8 @@ pub struct Playback<O: Output + 'static, L: Library + 'static> {
     engine: Arc<Mutex<Engine<O, L>>>,
     events: Arc<dyn PlayerEvents>,
     stop: Arc<AtomicBool>,
+    /// What the engine hands to be kept, written off its lock (KAN-87).
+    keeper: Arc<Keeper>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -405,17 +488,33 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
-    /// Starts the thread that moves `engine` on every `tick`.
+impl<O: Output + 'static, L: Library + Clone + 'static> Playback<O, L> {
+    /// Starts the thread that moves `engine` on every `tick`, and the one
+    /// that writes what it keeps in its library.
     pub fn start(engine: Engine<O, L>, events: impl PlayerEvents, tick: Duration) -> Self {
+        Self::keeping(engine, events, tick, keeper::EVERY)
+    }
+
+    /// As `start`, what is kept written `every` at most.
+    fn keeping(
+        engine: Engine<O, L>,
+        events: impl PlayerEvents,
+        tick: Duration,
+        every: Duration,
+    ) -> Self {
+        let library = engine.library().clone();
         let playback = Self {
             engine: Arc::new(Mutex::new(engine)),
             events: Arc::new(events),
             stop: Arc::new(AtomicBool::new(false)),
+            keeper: Arc::new(Keeper::start(every, move |keep| {
+                library.remember(&keep.moment, keep.queue.as_ref());
+            })),
         };
         let engine = Arc::clone(&playback.engine);
         let events = Arc::clone(&playback.events);
         let stop = Arc::clone(&playback.stop);
+        let keeper = Arc::clone(&playback.keeper);
         std::thread::spawn(move || {
             let mut kept = Instant::now();
             while !stop.load(Ordering::SeqCst) {
@@ -423,12 +522,12 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
                 let mut engine = lock(&engine);
                 if engine.tick() {
                     events.state(&engine.state());
-                    engine.remember();
+                    keeper.keep(engine.keep());
                 }
                 if engine.playing() {
                     events.position(engine.state().position_ms);
                     if kept.elapsed() >= REMEMBER_EVERY {
-                        engine.remember();
+                        keeper.keep(engine.keep());
                         kept = Instant::now();
                     }
                 }
@@ -439,14 +538,15 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
     }
 
     /// Runs `command` on the engine, then tells the window and keeps the
-    /// state.
+    /// state. It is handed to the keeper with the engine held, so that a
+    /// state handed later is always newer; the keeper writes it later.
     pub fn with(&self, command: impl FnOnce(&mut Engine<O, L>)) -> PlayerState {
         let mut engine = lock(&self.engine);
         command(&mut engine);
         let state = engine.state();
         self.events.state(&state);
         tell(&*self.events, &mut engine);
-        engine.remember();
+        self.keeper.keep(engine.keep());
         state
     }
 
@@ -461,12 +561,16 @@ impl<O: Output + 'static, L: Library + 'static> Playback<O, L> {
 }
 
 impl<O: Output + 'static, L: Library + 'static> Drop for Playback<O, L> {
+    /// Kanade closes: what the player has is written before it goes.
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        let mut engine = lock(&self.engine);
-        engine.remember();
-        engine.tell_listened();
-        tell(&*self.events, &mut engine);
+        {
+            let mut engine = lock(&self.engine);
+            self.keeper.keep(engine.keep());
+            engine.tell_listened();
+            tell(&*self.events, &mut engine);
+        }
+        self.keeper.flush();
     }
 }
 

@@ -1,9 +1,19 @@
-import { useState } from "react";
-import { nextRepeat, noticeText, REPEAT_LABELS, useAudio, type Playable } from "../lib/audio";
-import { cachedAppearance } from "../lib/appearance";
+import { useEffect, useState } from "react";
+import {
+  nextRepeat,
+  noticeText,
+  REPEAT_LABELS,
+  sleepText,
+  useAudio,
+  type Playable,
+  type Sleeping,
+} from "../lib/audio";
+import { alwaysDark, cachedAppearance, wavesOf } from "../lib/appearance";
 import { useCover } from "../lib/covers";
+import { focusOf, keyAction } from "../lib/keys";
 import { closeMini, onTop, pin, useFavorite } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
+import { useNow } from "../lib/usePlayerSetting";
 import { Icon } from "./Icon";
 import { Progress } from "./NowPlaying";
 import { Waves } from "./Waves";
@@ -25,21 +35,39 @@ export function MiniPlayer() {
   const { favorite, toggle } = useFavorite(current?.id ?? null);
   const [pinned, setPinned] = useState(onTop);
   // The waves behind it (KAN-79), as the main window chose them; read once.
-  const [appearance] = useState(cachedAppearance);
+  const [appearance] = useState(() => alwaysDark(cachedAppearance()));
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
   const waves = appearance.waves && !appearance.reduceMotion && !fewer;
   // What the player says (a track passed, the output gone), in place of
   // the artist: the window has no room for more.
   const notice = error ?? (state?.notice ? noticeText(state.notice) : null);
 
+  // The player's keys (KAN-75), those that drive it through audio_control:
+  // the mini has no other command (KAN-89), so no search, no files to
+  // open, no time to type.
+  useEffect(() => {
+    if (!state) return;
+    const onKey = (event: KeyboardEvent) => {
+      const action = keyAction(event, focusOf(event.target), state, true);
+      if (action?.kind !== "control") return;
+      event.preventDefault();
+      control(action.control);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [state, control]);
+
   return (
     <main className="mini" aria-label="Mini-lecteur Kanade" data-tauri-drag-region>
       {current?.hasCover && <MiniCover track={current} />}
-      {waves && <Waves />}
+      {waves && <Waves colours={wavesOf(appearance)} />}
       <div className="mini-head" data-tauri-drag-region>
         <span className="mini-brand" data-tauri-drag-region>
           <span aria-hidden="true">♪</span> Kanade
         </span>
+        {state?.sleep && <MiniSleep sleep={state.sleep} />}
         <button
           type="button"
           className="mini-btn"
@@ -166,4 +194,14 @@ export function MiniPlayer() {
 function MiniCover({ track }: { track: Playable }) {
   const url = useCover(track.id, 0, "large");
   return url ? <img className="mini-cover" src={url} alt="" /> : null;
+}
+
+/** The sleep timer set (KAN-92), counted down: set and turned off from Kanade. */
+function MiniSleep({ sleep }: { sleep: Sleeping }) {
+  const now = useNow(sleep.kind === "minutes");
+  return (
+    <span className="mini-sleep" title="Minuterie de mise en veille" data-tauri-drag-region>
+      <Icon name="sleep" size={14} /> {sleepText(sleep, now)}
+    </span>
+  );
 }

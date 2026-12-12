@@ -17,7 +17,10 @@
 
 use tauri::plugin::TauriPlugin;
 use tauri::window::{Effect, EffectsBuilder};
-use tauri::{AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, Runtime, WebviewWindow};
+use tauri::{
+    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, Runtime, UserAttentionType,
+    WebviewWindow,
+};
 use tauri_plugin_window_state::{Builder, StateFlags};
 
 use crate::player::registry::{Registry, Root, WindowsRegistry};
@@ -149,9 +152,41 @@ pub fn keep_in_view<R: Runtime>(window: &WebviewWindow<R>, first_size: (f64, f64
     let _ = window.center();
 }
 
+/// How Kanade calls the user to its window from another program: a trait, as
+/// Tauri's test windows tell nothing of it.
+pub trait Attention: Send + 'static {
+    /// Brings the main window to the front.
+    fn to_front(&self);
+    /// Blinks Kanade's button in the taskbar, its window left where it is.
+    fn blink(&self);
+}
+
+/// The windows of Kanade, on Windows' desktop.
+pub struct Desktop<R: Runtime>(pub AppHandle<R>);
+
+impl<R: Runtime> Attention for Desktop<R> {
+    fn to_front(&self) {
+        to_front(&self.0);
+    }
+
+    fn blink(&self) {
+        // The mini player stands for Kanade while the main window is hidden
+        // (KAN-78): each has its own button. One minimized is still visible.
+        let main = self
+            .0
+            .get_webview_window(MAIN)
+            .filter(|main| main.is_visible().unwrap_or(true));
+        if let Some(window) = main.or_else(|| self.0.get_webview_window(crate::mini::MINI)) {
+            // A few blinks, then lit until the window is looked at; nothing
+            // when it already is.
+            let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+        }
+    }
+}
+
 /// Brings the main window to the front, out of the taskbar if it was
-/// minimized: a file opened from the Explorer (KAN-74), Ctrl+Alt+J and
-/// Ctrl+Alt+L (KAN-75).
+/// minimized: Kanade started again without a file (KAN-121), Ctrl+Alt+J and
+/// Ctrl+Alt+L (KAN-75), the mini player closed (KAN-78).
 pub fn to_front<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window(MAIN) {
         let _ = window.unminimize();
@@ -307,7 +342,9 @@ mod tests {
 
     /// The window's place is read and written by the Rust side alone: no
     /// page may move the window through the plugin's commands. Nor take
-    /// keys from every program (KAN-75, hotkeys.rs).
+    /// keys from every program (KAN-75, hotkeys.rs), nor set the buttons of
+    /// a window's thumbnail, or the image of a file it names (KAN-70,
+    /// thumbs.rs).
     #[test]
     fn no_page_is_granted_the_window_state_commands() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
@@ -317,6 +354,7 @@ mod tests {
             let text = std::fs::read_to_string(&path).unwrap();
             assert!(!text.contains("window-state"), "{}", path.display());
             assert!(!text.contains("global-shortcut"), "{}", path.display());
+            assert!(!text.contains("thumbar"), "{}", path.display());
             read += 1;
         }
         assert!(read > 0);

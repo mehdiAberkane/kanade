@@ -504,11 +504,12 @@ function notice() {
   );
 }
 
-// KAN-74: a file opened from the Explorer while Kanade is open starts
-// kanade.exe again with the file as its argument; that second Kanade hands
-// it to the open window and ends. Out of every library, it plays in passing.
-it("plays a file opened from the Explorer while it is open, in passing", async () => {
-  await launch();
+/**
+ * Opens « De passage.flac », out of every library, as the Explorer does while
+ * Kanade is open: kanade.exe again with the file as its argument, which hands
+ * it to the open Kanade and ends.
+ */
+function openFromExplorer() {
   const elsewhere = join(data, "..", "Ailleurs");
   mkdirSync(elsewhere, { recursive: true });
   const flac = files.find((name) => name.endsWith(".flac"));
@@ -521,6 +522,12 @@ it("plays a file opened from the Explorer while it is open, in passing", async (
     timeout: 15_000,
   });
   expect(second.status).toBe(0);
+}
+
+// KAN-74: out of every library, it plays in passing.
+it("plays a file opened from the Explorer while it is open, in passing", async () => {
+  await launch();
+  openFromExplorer();
 
   let now = null;
   await waitFor(
@@ -555,8 +562,9 @@ function mainShown() {
 
 // KAN-78: the mini player is a second window, with its own page and only
 // its own commands. Opened from the player's bar, it takes Kanade's place
-// and shows the track playing; « Ouvrir Kanade » closes it and brings the
-// main window back.
+// and shows the track playing, then a file opened from the Explorer, which
+// leaves the main window hidden (KAN-121); « Ouvrir Kanade » closes it and
+// brings the main window back.
 it("opens the mini player in Kanade's place, and brings Kanade back from it", async () => {
   await launch();
   await listed();
@@ -590,6 +598,18 @@ it("opens the mini player in Kanade's place, and brings Kanade back from it", as
     },
     () => `« ${title} » in the mini player, got ${JSON.stringify(shown)}`,
   );
+
+  openFromExplorer();
+  await waitFor(
+    async () => {
+      shown = await miniTitle();
+      return shown === "De passage";
+    },
+    () => `« De passage » in the mini player, got ${JSON.stringify(shown)}`,
+  );
+  await kanade.switchTo(main);
+  expect(await mainShown()).toBe(false);
+  await kanade.switchTo(mini);
 
   await kanade.run(`document.querySelector('[aria-label="Ouvrir Kanade"]').click();`);
   await kanade.switchTo(main);

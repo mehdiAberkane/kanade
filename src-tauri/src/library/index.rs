@@ -6,7 +6,7 @@
 //! attached to it later (playlists, ratings, play counts) follows it. A track
 //! whose file is gone or unreadable stays, marked, for a while (see scan.rs).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use rusqlite::types::Value;
@@ -25,6 +25,9 @@ const FILE_COLUMNS: &str = "path, size, modified_ms, format, title, artist, albu
 
 /// How many `FILE_COLUMNS` there are.
 const FILE_COLUMN_COUNT: usize = 22;
+
+/// How many tracks `tracks_by_id` reads in one query.
+const IDS_AT_ONCE: usize = 500;
 
 /// A track's identity in the index: the same after its file is renamed or
 /// moved, and never given to another track.
@@ -128,6 +131,7 @@ impl Changes {
         self.insert.len()
             + self.insert_unreadable.len()
             + self.update.len()
+            + self.refresh.len()
             + self.mark.len()
             + self.restamp.len()
             + self.remove.len()
@@ -145,6 +149,7 @@ impl Changes {
         self.insert.clear();
         self.insert_unreadable.clear();
         self.update.clear();
+        self.refresh.clear();
         self.mark.clear();
         self.restamp.clear();
         self.remove.clear();
@@ -175,16 +180,18 @@ impl Index {
 
     /// Every indexed file under `root`, as Windows sees it (case ignored,
     /// `C:\Music` does not contain `C:\Music2`), keyed by
-    /// `paths::compare_key`. SQL keeps the likely rows, `is_under` decides.
+    /// `paths::compare_key`. SQL keeps the likely rows, read through the
+    /// index on `lower(path)` (KAN-85); `is_under` decides.
     pub fn known_under(&self, root: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         let root = root.to_string_lossy();
         let mut stmt = self.conn.prepare(
             "SELECT id, path, size, modified_ms, status, status_since_ms, status_reason, \
              status_kind, excluded_ms, \
              EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id), \
-             read_version, lrc FROM tracks WHERE path LIKE ?1 ESCAPE '!'",
+             read_version, lrc FROM tracks WHERE lower(path) >= ?1 AND lower(path) < ?2",
         )?;
-        let rows = stmt.query_map([paths::like_under(&root)], |r| {
+        let (from, to) = paths::lower_range_under(&root);
+        let rows = stmt.query_map([from, to], |r| {
             Ok(Known {
                 id: TrackId(r.get(0)?),
                 path: r.get(1)?,
@@ -211,6 +218,32 @@ impl Index {
 
     /// Indexed tracks with the same size, format, duration and tags as
     /// `track`, wherever their file is: the candidates for a moved file.
+    /// Whether a track has the same content as `track` (`same_content`),
+    /// without reading them (KAN-85).
+    pub fn has_same_content(&self, track: &Track) -> rusqlite::Result<bool> {
+        self.conn
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM tracks \
+                 WHERE size = ?1 AND format = ?2 AND duration_ms IS ?3 AND title IS ?4 \
+                 AND artist IS ?5 AND album_artist IS ?6 AND album IS ?7 \
+                 AND track_number IS ?8 AND disc_number IS ?9)",
+            )?
+            .query_row(
+                params![
+                    size_column(track.stamp.size),
+                    track.format,
+                    track.duration_ms.map(size_column),
+                    track.title,
+                    track.artist,
+                    track.album_artist,
+                    track.album,
+                    track.track_number,
+                    track.disc_number,
+                ],
+                |r| r.get(0),
+            )
+    }
+
     pub fn same_content(&self, track: &Track) -> rusqlite::Result<Vec<Candidate>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT id, path, status, status_since_ms, status_reason, status_kind FROM tracks \
@@ -314,15 +347,13 @@ impl Index {
         condition: &str,
         value: impl rusqlite::ToSql,
     ) -> rusqlite::Result<Option<IndexedTrack>> {
+        // Prepared once per connection: the player reads a track at a time.
         self.conn
-            .query_row(
-                &format!(
-                    "SELECT id, status, status_since_ms, status_reason, status_kind, \
-                     {FILE_COLUMNS} FROM tracks WHERE {condition}"
-                ),
-                [value],
-                indexed_from_row,
-            )
+            .prepare_cached(&format!(
+                "SELECT id, status, status_since_ms, status_reason, status_kind, \
+                 {FILE_COLUMNS} FROM tracks WHERE {condition}"
+            ))?
+            .query_row([value], indexed_from_row)
             .optional()
     }
 
@@ -335,13 +366,148 @@ impl Index {
         stmt.query_map([], indexed_from_row)?.collect()
     }
 
+    /// The tracks `ids` the index has, in no given order, read
+    /// `IDS_AT_ONCE` at a time: a sending reads its own, not the whole table
+    /// (KAN-90).
+    pub fn tracks_by_id(&self, ids: &[TrackId]) -> rusqlite::Result<Vec<IndexedTrack>> {
+        let mut found = Vec::with_capacity(ids.len());
+        for some in ids.chunks(IDS_AT_ONCE) {
+            let mut stmt = self.conn.prepare_cached(&format!(
+                "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
+                 FROM tracks WHERE id IN ({})",
+                vec!["?"; some.len()].join(",")
+            ))?;
+            let rows = stmt.query_map(
+                rusqlite::params_from_iter(some.iter().map(|id| id.0)),
+                indexed_from_row,
+            )?;
+            for row in rows {
+                found.push(row?);
+            }
+        }
+        Ok(found)
+    }
+
+    /// The tracks of a disc past the first: their albums have several
+    /// discs, whose numbers say the disc (`2-03`).
+    pub fn tracks_past_disc_one(&self) -> rusqlite::Result<Vec<IndexedTrack>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
+             FROM tracks WHERE disc_number > 1"
+        ))?;
+        stmt.query_map([], indexed_from_row)?.collect()
+    }
+
+    /// The tracks the index has at `at`, as Windows sees them, by their
+    /// `paths::compare_key`: the names a tidying finds taken (KAN-104). Read
+    /// through the index on `lower(path)` (KAN-85): a path all in ASCII as
+    /// it is, `IDS_AT_ONCE` at a time; another by the range of its start
+    /// (`paths::lower_start`). `compare_key` decides.
+    pub fn tracks_at(&self, at: &[String]) -> rusqlite::Result<HashMap<String, TrackId>> {
+        let wanted: HashSet<String> = at.iter().map(|p| paths::compare_key(p)).collect();
+        let mut found = HashMap::new();
+        let mut keep = |id: TrackId, path: &str| {
+            let key = paths::compare_key(path);
+            if wanted.contains(&key) {
+                found.insert(key, id);
+            }
+        };
+        let mut whole = Vec::new();
+        let mut starts = Vec::new();
+        for path in at {
+            match paths::lower_start(path) {
+                (lowered, true) => whole.push(lowered),
+                (start, false) => starts.push(start),
+            }
+        }
+        for some in whole.chunks(IDS_AT_ONCE) {
+            let mut stmt = self.conn.prepare_cached(&format!(
+                "SELECT id, path FROM tracks WHERE lower(path) IN ({})",
+                vec!["?"; some.len()].join(",")
+            ))?;
+            let mut rows = stmt.query(params_from_iter(some))?;
+            while let Some(row) = rows.next()? {
+                keep(TrackId(row.get(0)?), &row.get::<_, String>(1)?);
+            }
+        }
+        self.tracks_from(&starts, keep)?;
+        Ok(found)
+    }
+
+    /// The tracks under each folder of `folders`, as Windows sees it, by
+    /// the folder's `paths::compare_key`: whether all of an album's tracks
+    /// move (KAN-104). Read through the index on `lower(path)`, by the
+    /// range of each folder's start (`paths::lower_start`).
+    pub fn tracks_under(
+        &self,
+        folders: &[String],
+    ) -> rusqlite::Result<HashMap<String, Vec<TrackId>>> {
+        let mut under: HashMap<String, Vec<TrackId>> = folders
+            .iter()
+            .map(|f| (paths::compare_key(f), Vec::new()))
+            .collect();
+        let starts: Vec<String> = folders
+            .iter()
+            .map(|f| match paths::lower_start(f) {
+                (folder, true) => format!("{}\\", folder.trim_end_matches('\\')),
+                (start, false) => start,
+            })
+            .collect();
+        self.tracks_from(&starts, |id, path| {
+            let key = paths::compare_key(path);
+            for (at, _) in key.match_indices('\\') {
+                // A drive's root keeps its `\`.
+                let folder = if key[..at].ends_with(':') {
+                    &key[..=at]
+                } else {
+                    &key[..at]
+                };
+                if let Some(ids) = under.get_mut(folder) {
+                    ids.push(id);
+                }
+            }
+        })?;
+        Ok(under)
+    }
+
+    /// Each track whose `lower(path)` starts with one of `starts`, once,
+    /// with its path: read through the index on `lower(path)`.
+    fn tracks_from(
+        &self,
+        starts: &[String],
+        mut each: impl FnMut(TrackId, &str),
+    ) -> rusqlite::Result<()> {
+        let mut starts: Vec<&str> = starts.iter().map(String::as_str).collect();
+        starts.sort_unstable();
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id, path FROM tracks WHERE lower(path) >= ?1 AND lower(path) < ?2",
+        )?;
+        let mut read: Option<&str> = None;
+        for start in starts {
+            // In the range of a shorter one, read already: in their order,
+            // the starts within a range follow it.
+            if read.is_some_and(|r| start.starts_with(r)) {
+                continue;
+            }
+            read = Some(start);
+            let (from, to) = paths::lower_range_from(start);
+            let mut rows = stmt.query([from, to])?;
+            while let Some(row) = rows.next()? {
+                each(TrackId(row.get(0)?), &row.get::<_, String>(1)?);
+            }
+        }
+        Ok(())
+    }
+
     /// How many tracks are under `root`, as `known_under` sees it, but
     /// the ones left out by their library (KAN-43).
     pub fn count_under(&self, root: &str) -> rusqlite::Result<usize> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT path FROM tracks WHERE path LIKE ?1 ESCAPE '!' AND excluded_ms IS NULL",
+            "SELECT path FROM tracks \
+             WHERE lower(path) >= ?1 AND lower(path) < ?2 AND excluded_ms IS NULL",
         )?;
-        let mut rows = stmt.query([paths::like_under(root)])?;
+        let (from, to) = paths::lower_range_under(root);
+        let mut rows = stmt.query([from, to])?;
         let mut count = 0;
         while let Some(row) = rows.next()? {
             if paths::is_under(&row.get::<_, String>(0)?, root) {
@@ -620,6 +786,92 @@ mod tests {
         index.track_by_path(path).unwrap().unwrap().id
     }
 
+    /// A tidying looks up the names it would take, and the tracks of the
+    /// folders it leaves, through the index on `lower(path)`, case ignored
+    /// as Windows ignores it, accents included (KAN-104).
+    #[test]
+    fn finds_the_tracks_at_paths_and_under_folders_whatever_their_case() {
+        let mut index = Index::open_in_memory().unwrap();
+        let stored = [
+            r"D:\Musique\So What.flac",
+            r"D:\Musique\ÉTÉ\Live.flac",
+            r"D:\Musique\ÉTÉ\CD1\a.flac",
+            r"D:\Musique2\b.flac",
+            r"D:\c.flac",
+            r"D:\Musique\Beyoncé\Halo.flac",
+        ];
+        insert(&mut index, stored.iter().map(|p| sample(p)).collect());
+        let id = |path: &str| id_of(&index, path);
+        let at: Vec<String> = [
+            r"d:\musique\SO WHAT.flac",
+            r"D:\Musique\été\live.flac",
+            r"D:/Musique/BEYONCÉ/halo.flac",
+            r"D:\Musique\none.flac",
+            r"D:\Musique\Été\none.flac",
+        ]
+        .iter()
+        .map(|p| (*p).to_owned())
+        .collect();
+        let found = index.tracks_at(&at).unwrap();
+        assert_eq!(
+            found,
+            HashMap::from([
+                (paths::compare_key(&at[0]), id(stored[0])),
+                (paths::compare_key(&at[1]), id(stored[1])),
+                (paths::compare_key(&at[2]), id(stored[5])),
+            ])
+        );
+        assert!(index.tracks_at(&[]).unwrap().is_empty());
+
+        let folders: Vec<String> = [r"D:\Musique\été", r"d:\musique", r"D:\", r"D:\None"]
+            .iter()
+            .map(|p| (*p).to_owned())
+            .collect();
+        let mut under = index.tracks_under(&folders).unwrap();
+        for ids in under.values_mut() {
+            ids.sort_unstable();
+        }
+        let ids = |of: &[usize]| {
+            let mut ids: Vec<TrackId> = of.iter().map(|&i| id(stored[i])).collect();
+            ids.sort_unstable();
+            ids
+        };
+        assert_eq!(
+            under,
+            HashMap::from([
+                (paths::compare_key(&folders[0]), ids(&[1, 2])),
+                // Not `D:\Musique2`.
+                (paths::compare_key(&folders[1]), ids(&[0, 1, 2, 5])),
+                (paths::compare_key(&folders[2]), ids(&[0, 1, 2, 3, 4, 5])),
+                (paths::compare_key(&folders[3]), Vec::new()),
+            ])
+        );
+    }
+
+    /// The lookups of a tidying read through the index on `lower(path)`,
+    /// not the whole table (KAN-104).
+    #[test]
+    fn a_tidying_looks_paths_up_through_the_index() {
+        let index = Index::open_in_memory().unwrap();
+        for sql in [
+            r"SELECT id, path FROM tracks WHERE lower(path) IN ('d:\a.flac', 'd:\b.flac')",
+            r"SELECT id, path FROM tracks WHERE lower(path) >= 'd:\beyonc' AND lower(path) < 'd:\beyond'",
+        ] {
+            let plan: Vec<String> = index
+                .conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap()
+                .query_map([], |r| r.get(3))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            assert!(
+                plan.join(" ; ").contains("INDEX tracks_path_lower"),
+                "{plan:?}"
+            );
+        }
+    }
+
     #[test]
     fn stores_and_reads_back_a_track() {
         let mut index = Index::open_in_memory().unwrap();
@@ -830,5 +1082,83 @@ mod tests {
                 "{root}"
             );
         }
+    }
+
+    /// The cost of what reads the tracks of a folder, on a database on
+    /// disk (KAN-85): a library read whole (a scan with nothing changed),
+    /// the counts of the libraries' list, one folder, a burst of 300 folders
+    /// (the watcher), and a library removed after a tidying of every track.
+    /// 2,000 tracks in the tests, 50,000 to measure, in release:
+    /// `$env:KANADE_INDEX_ROWS=50000; cargo test --release --lib index_cost -- --nocapture`.
+    #[test]
+    fn index_cost() {
+        use crate::library::libraries::TooBroad;
+        use std::time::Instant;
+        let count: usize = std::env::var("KANADE_INDEX_ROWS").map_or(2_000, |n| n.parse().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        let talks = dir.path().join("Podcasts");
+        std::fs::create_dir(&music).unwrap();
+        std::fs::create_dir(&talks).unwrap();
+        let mut index = crate::store::open(&dir.path().join("data"), 1)
+            .unwrap()
+            .index;
+        let music = index.add_library(&music, &TooBroad::default(), 1).unwrap();
+        let talks = index.add_library(&talks, &TooBroad::default(), 1).unwrap();
+        let in_folder = |root: &str, i: usize| {
+            sample(&format!(
+                r"{root}\Artiste {}\Album {}\{:02} - Titre {i}.flac",
+                i / 480,
+                i / 12,
+                i % 12 + 1
+            ))
+        };
+        let changes = Changes {
+            insert: (0..count)
+                .map(|i| in_folder(&music.root, i))
+                .chain((0..count / 10).map(|i| in_folder(&talks.root, i)))
+                .collect(),
+            ..Changes::default()
+        };
+        index.apply(&changes).unwrap();
+        index
+            .conn
+            .execute_batch(
+                "INSERT INTO tidy_changes (id, done_ms) VALUES (1, 1);
+                 INSERT INTO tidy_moves (change_id, seq, track_id, from_path, to_path)
+                 SELECT 1, id, id, path, path FROM tracks;",
+            )
+            .unwrap();
+
+        let start = Instant::now();
+        let whole = index.known_under(Path::new(&music.root)).unwrap();
+        let read_whole = start.elapsed();
+        assert_eq!(whole.len(), count);
+        let start = Instant::now();
+        let counts = (
+            index.count_under(&music.root).unwrap(),
+            index.count_under(&talks.root).unwrap(),
+        );
+        let counted = start.elapsed();
+        assert_eq!(counts, (count, count / 10));
+        let album = |n: usize| format!(r"{}\Artiste {}\Album {n}", music.root, n / 40);
+        let start = Instant::now();
+        let one = index.known_under(Path::new(&album(7))).unwrap();
+        let read_one = start.elapsed();
+        assert_eq!(one.len(), 12);
+        let start = Instant::now();
+        let mut burst = 0;
+        for n in 0..300.min(count / 12) {
+            burst += index.known_under(Path::new(&album(n))).unwrap().len();
+        }
+        let read_burst = start.elapsed();
+        assert_eq!(burst, 12 * 300.min(count / 12));
+        let start = Instant::now();
+        assert_eq!(index.remove_library(talks.id).unwrap(), count / 10);
+        let removed = start.elapsed();
+        eprintln!(
+            "INDEX {count} tracks: library read {read_whole:?}, counts {counted:?}, a folder {read_one:?}, 300 folders {read_burst:?}, {} tracks removed {removed:?}",
+            count / 10
+        );
     }
 }
