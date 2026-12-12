@@ -12,7 +12,7 @@
 import { UNKNOWN_ARTIST, VARIOUS_ARTISTS, type Album } from "./albums";
 import { splitFeaturing } from "./featuring";
 import { formatNumber } from "./libraries";
-import { byCode, collator, searchable, withoutArticle, type Track } from "./tracks";
+import { byCode, collator, searchable, textRanks, withoutArticle, type Track } from "./tracks";
 
 /** The names that mean « several artists »: one entry, after everyone. */
 const VARIOUS = new Set(
@@ -72,19 +72,61 @@ const byYear = (a: Album, b: Album) => {
  * With `featuring`, « A feat. B » goes under A and B is a guest.
  */
 export function groupArtists(albums: Album[], featuring: boolean): Artist[] {
+  const cache = featuring ? withFeaturing : withoutFeaturing;
+  let artists = cache.get(albums);
+  if (!artists) {
+    artists = group(albums, featuring);
+    cache.set(albums, artists);
+  }
+  return artists;
+}
+
+/** The key of « Artistes divers ». */
+const VARIOUS_KEY = "\u0001various";
+/** The key of « Artiste inconnu ». */
+const UNKNOWN_KEY = searchable(UNKNOWN_ARTIST);
+
+/** The artist a name is filed under: one key, case and accents aside. */
+const artistKey = (name: string) => (isVarious(name) ? VARIOUS_KEY : searchable(name));
+
+/** The names credited: with `featuring`, « A feat. B » is A, then B. */
+function credited(name: string, featuring: boolean): string[] {
+  if (!featuring) return [name.trim()];
+  const { main, guest } = splitFeaturing(name);
+  return guest ? [main, guest] : [main];
+}
+
+/** The name a track is credited to: its own artist, else its album's. */
+const creditOf = (track: Track, album: Album) =>
+  track.artist?.trim() ? track.artist : album.artist;
+
+/**
+ * The key of the artist `track` of `album` is filed under (KAN-93): the
+ * first credited, « A feat. B » under A as groupArtists says.
+ */
+export function trackArtistKey(album: Album, track: Track, featuring: boolean): string {
+  return artistKey(credited(creditOf(track, album), featuring)[0]);
+}
+
+/** Each list of albums' artists, « feat. » split or not: made once (KAN-86). */
+const withFeaturing = new WeakMap<Album[], Artist[]>();
+const withoutFeaturing = new WeakMap<Album[], Artist[]>();
+
+function group(albums: Album[], featuring: boolean): Artist[] {
+  // Each name normalized once: it comes back with each of its tracks.
   const keys = new Map<string, string>();
   const keyOf = (name: string) => {
     let key = keys.get(name);
     if (key === undefined) {
-      key = isVarious(name) ? "\u0001various" : searchable(name);
+      key = artistKey(name);
       keys.set(name, key);
     }
     return key;
   };
   const byKey = new Map<string, Building>();
   const entry = (name: string): Building => {
-    const shown = isVarious(name) ? VARIOUS_ARTISTS : name;
     const key = keyOf(name);
+    const shown = key === VARIOUS_KEY ? VARIOUS_ARTISTS : name;
     let artist = byKey.get(key);
     if (!artist) {
       artist = { key, spellings: new Map(), albums: [], appearances: new Set(), tracks: new Map() };
@@ -93,19 +135,14 @@ export function groupArtists(albums: Album[], featuring: boolean): Artist[] {
     artist.spellings.set(shown, (artist.spellings.get(shown) ?? 0) + 1);
     return artist;
   };
-  const split = (name: string) => {
-    if (!featuring) return [name.trim()];
-    const { main, guest } = splitFeaturing(name);
-    return guest ? [main, guest] : [main];
-  };
 
   for (const album of albums) {
-    const owner = entry(split(album.artist)[0]);
+    const owner = entry(credited(album.artist, featuring)[0]);
     owner.albums.push(album);
     for (const { track } of album.tracks) {
       owner.tracks.set(track.id, track);
       // A track without artist is the album artist's.
-      for (const name of split(track.artist?.trim() ? track.artist : album.artist)) {
+      for (const name of credited(creditOf(track, album), featuring)) {
         const artist = entry(name);
         if (artist === owner) continue;
         artist.appearances.add(album);
@@ -128,8 +165,8 @@ export function groupArtists(albums: Album[], featuring: boolean): Artist[] {
     return {
       key: artist.key,
       name,
-      various: artist.key === "\u0001various",
-      unknown: artist.key === searchable(UNKNOWN_ARTIST),
+      various: artist.key === VARIOUS_KEY,
+      unknown: artist.key === UNKNOWN_KEY,
       albums: own,
       appearances,
       tracks: [...artist.tracks.values()],
@@ -150,10 +187,17 @@ export function albumArtists(artists: Artist[]): Artist[] {
  */
 export function sortArtists(artists: Artist[], ignoreArticles: boolean): Artist[] {
   const rank = (a: Artist) => (a.various ? 2 : a.unknown ? 1 : 0);
-  const nameOf = (a: Artist) => (ignoreArticles ? withoutArticle(a.name) : a.name);
-  return [...artists].sort(
-    (a, b) => rank(a) - rank(b) || collator.compare(nameOf(a), nameOf(b)) || byCode(a.key, b.key),
-  );
+  // Each name ranked once (KAN-86), articles aside as the setting says.
+  const names = textRanks(artists, (a) => (ignoreArticles ? withoutArticle(a.name) : a.name));
+  return artists
+    .map((_, i) => i)
+    .sort(
+      (i, j) =>
+        rank(artists[i]) - rank(artists[j]) ||
+        names[i] - names[j] ||
+        byCode(artists[i].key, artists[j].key),
+    )
+    .map((i) => artists[i]);
 }
 
 /** Their own albums (« Sans album » aside). */

@@ -3,7 +3,8 @@
 // import reads, turn by turn, the backup of another PC and one written by a
 // newer Kanade, which is refused. The preview follows the parts ticked;
 // importing says the libraries changed, as the Rust side does, without
-// changing the fake libraries.
+// changing the fake libraries. As there (KAN-82), the preview looks for no
+// folder: the import finds one missing.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { BackupPreview, Saved, Sections } from "../lib/backup";
 import type { LibraryError } from "../lib/libraries";
@@ -25,7 +26,23 @@ function refuse(error: LibraryError): Promise<never> {
   return Promise.reject(error);
 }
 
-/** Bringing in all of the backup of another PC. */
+/** A share of the other PC, never looked for. */
+const NAS = {
+  root: String.raw`\\NAS-SALON\Musique`,
+  error: { code: "network_root", root: String.raw`\\NAS-SALON\Musique` },
+} as const;
+
+/** The folder of a library the import does not find on this PC. */
+const GONE = {
+  root: String.raw`F:\Ancien disque\Musique`,
+  error: {
+    code: "root_unavailable",
+    root: String.raw`F:\Ancien disque\Musique`,
+    message: "Le chemin d’accès spécifié est introuvable. (os error 3)",
+  },
+} as const;
+
+/** Bringing in all of the backup of another PC, as the preview sees it. */
 export function sampleBackup(): BackupPreview {
   return {
     // 28 November 2026, 18:30 UTC.
@@ -33,22 +50,16 @@ export function sampleBackup(): BackupPreview {
     app: "0.9.0",
     holds: { ...ALL },
     libraries: {
-      added: [{ name: "Vinyles numérisés", root: String.raw`E:\Vinyles` }],
-      already: ["Musique"],
-      refused: [
-        {
-          root: String.raw`F:\Ancien disque\Musique`,
-          error: {
-            code: "root_unavailable",
-            root: String.raw`F:\Ancien disque\Musique`,
-            message: "Le chemin d’accès spécifié est introuvable. (os error 3)",
-          },
-        },
+      added: [
+        { name: "Vinyles numérisés", root: String.raw`E:\Vinyles` },
+        { name: "Ancien disque", root: String.raw`F:\Ancien disque\Musique` },
       ],
+      already: ["Musique"],
+      refused: [NAS],
     },
     settings: {
-      replaced: ["appearance", "trackView", "leveling"],
-      same: ["general", "albumView", "tidyTemplate"],
+      replaced: ["appearance", "trackView", "leveling", "crossfade"],
+      same: ["general", "albumView", "equalizer", "tidyTemplate"],
       refused: ["player"],
       ignored: 12,
     },
@@ -101,6 +112,20 @@ export function previewOf(sections: Sections): BackupPreview {
   };
 }
 
+/** What importing these parts did: one folder was not on this PC. */
+export function importedOf(sections: Sections): BackupPreview {
+  const done = previewOf(sections);
+  if (!sections.libraries) return done;
+  return {
+    ...done,
+    libraries: {
+      ...done.libraries,
+      added: done.libraries.added.filter((l) => l.root !== GONE.root),
+      refused: [...done.libraries.refused, GONE],
+    },
+  };
+}
+
 export function createMockBackup(saved: () => Saved, changed: () => void) {
   let reads = 0;
   /** A backup read and not let go yet. */
@@ -124,7 +149,7 @@ export function createMockBackup(saved: () => Saved, changed: () => void) {
         if (!staged) return refuse({ code: "no_backup_read" });
         staged = false;
         changed();
-        return previewOf(sections);
+        return importedOf(sections);
       case "backup_close":
         staged = false;
         return null;

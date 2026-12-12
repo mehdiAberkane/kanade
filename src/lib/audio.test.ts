@@ -3,11 +3,15 @@ import {
   addedText,
   appliedText,
   clock,
+  crossfadeText,
   decibels,
+  isSleep,
   LEVELING_MODES,
   nextRepeat,
   noticeText,
   REPEAT_LABELS,
+  SLEEP_CHOICES,
+  sleepText,
 } from "./audio";
 
 describe("the built-in player's texts", () => {
@@ -63,5 +67,34 @@ describe("the built-in player's texts", () => {
     expect(addedText({ online: 0, leftOut: 0, windows: { launched: true } })).toMatch(
       /lecteur de Windows s'en charge/,
     );
+  });
+});
+
+describe("the crossfade and the sleep timer (KAN-92)", () => {
+  it("says how long two tracks blend", () => {
+    expect(crossfadeText(0)).toBe("Désactivé");
+    expect(crossfadeText(2)).toBe("2 s");
+    expect(crossfadeText(2.5)).toBe("2,5 s");
+  });
+
+  it("knows which choice the timer set is", () => {
+    const fifteen = { kind: "minutes" as const, minutes: 15, endsAtMs: 1 };
+    expect(isSleep(null, SLEEP_CHOICES[0].sleep)).toBe(false);
+    expect(isSleep(fifteen, SLEEP_CHOICES[0].sleep)).toBe(true);
+    expect(isSleep(fifteen, SLEEP_CHOICES[1].sleep)).toBe(false);
+    expect(isSleep(fifteen, { kind: "track" })).toBe(false);
+    expect(isSleep({ kind: "album", endsAtMs: null }, { kind: "album" })).toBe(true);
+    expect(SLEEP_CHOICES.map((c) => c.label)).toContain("À la fin de l'album");
+  });
+
+  it("says what is left, counted up to the second", () => {
+    const at = { kind: "minutes" as const, minutes: 15, endsAtMs: 900_000 };
+    expect(sleepText(at, 0)).toBe("Arrêt dans 15:00");
+    expect(sleepText(at, 300)).toBe("Arrêt dans 15:00");
+    expect(sleepText(at, 1_000)).toBe("Arrêt dans 14:59");
+    expect(sleepText(at, 901_000)).toBe("Arrêt dans 0:00");
+    expect(sleepText({ kind: "track", endsAtMs: null }, 0)).toBe("Arrêt à la fin du morceau");
+    expect(sleepText({ kind: "album", endsAtMs: null }, 0)).toBe("Arrêt à la fin de l'album");
+    expect(sleepText({ kind: "queue", endsAtMs: null }, 0)).toBe("Arrêt à la fin de la file");
   });
 });

@@ -361,6 +361,8 @@ describe("Artists", () => {
     const drawn = app.within(list).getAllByRole("option");
     expect(drawn.length).toBeLessThan(30);
     expect(drawn[0].getAttribute("aria-label")).toMatch(/^Artiste 3/);
+    // The first artist, focused, is not drawn: no reader is pointed at it (KAN-89).
+    expect(list.hasAttribute("aria-activedescendant")).toBe(false);
     Object.defineProperty(list, "clientHeight", { value: 0, configurable: true });
     app.act(() => {
       for (const observe of observers) observe();

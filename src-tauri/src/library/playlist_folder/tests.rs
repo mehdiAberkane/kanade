@@ -5,6 +5,7 @@ use crate::library::index::{Changes, TrackId};
 use crate::library::playlists::PlaylistEdit;
 use crate::library::rules::Rule;
 use crate::library::track::{FileStamp, Track};
+use crate::library::whole_file;
 
 fn file(playlist: &str, text: &str) -> ListFile {
     ListFile {
@@ -209,6 +210,71 @@ fn update_says_where_the_folder_stands() {
     let state = update(&index, &gone, &mut kept, 10);
     assert!(state.error.is_some());
     assert_eq!(state.updated_ms, None);
+}
+
+/// KAN-109: a playlist's file cut short while created leaves nothing, and
+/// the next update writes it; an empty file of its name, what a write cut
+/// short could leave before, holds nothing: written over, no conflict.
+#[test]
+fn a_file_cut_short_is_no_conflict_after() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let mut written = BTreeMap::new();
+    let files = [file("Jazz", "#EXTM3U\r\na.flac\r\n")];
+    assert!(whole_file::cut_short(|| keep(folder, &files, &mut written)).is_err());
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 0);
+    assert!(keep(folder, &files, &mut written).unwrap().is_empty());
+    assert_eq!(read(folder, "Jazz.m3u8"), "#EXTM3U\r\na.flac\r\n");
+
+    // Written again, cut short: the file before stays whole.
+    let changed = [file("Jazz", "#EXTM3U\r\nb.flac\r\n")];
+    assert!(whole_file::cut_short(|| keep(folder, &changed, &mut written)).is_err());
+    assert_eq!(read(folder, "Jazz.m3u8"), "#EXTM3U\r\na.flac\r\n");
+    assert!(keep(folder, &changed, &mut written).unwrap().is_empty());
+    assert_eq!(read(folder, "Jazz.m3u8"), "#EXTM3U\r\nb.flac\r\n");
+
+    fs::write(folder.join("Rock.m3u8"), "").unwrap();
+    let mut fresh = BTreeMap::new();
+    let rock = [file("Rock", "#EXTM3U\r\n")];
+    assert!(keep(folder, &rock, &mut fresh).unwrap().is_empty());
+    assert_eq!(read(folder, "Rock.m3u8"), "#EXTM3U\r\n");
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+}
+
+/// KAN-109: the same folder chosen again keeps what Kanade wrote there:
+/// its files are still its own to write again, or to remove. A state
+/// cut short leaves the one before, folder and all.
+#[test]
+fn the_folder_chosen_again_keeps_what_kanade_wrote() {
+    let data = tempfile::tempdir().unwrap();
+    let lists = tempfile::tempdir().unwrap();
+    let kept = Kept {
+        folder: Some(lists.path().to_path_buf()),
+        written: BTreeMap::from([("rock.m3u8".to_owned(), 7)]),
+    };
+    fs::write(
+        data.path().join(KEPT_FILE),
+        serde_json::to_vec(&kept).unwrap(),
+    )
+    .unwrap();
+    // No database: the keeper's thread writes nothing.
+    let keeper = Keeper::start(data.path(), |_: &FolderState| {});
+    let saved = || -> Kept {
+        serde_json::from_slice(&fs::read(data.path().join(KEPT_FILE)).unwrap()).unwrap()
+    };
+    // The same folder, written in capitals.
+    let again = PathBuf::from(lists.path().to_string_lossy().to_uppercase());
+    keeper.set_folder(Some(again)).unwrap();
+    assert_eq!(saved().written, kept.written);
+
+    assert!(whole_file::cut_short(|| keeper.set_folder(None)).is_err());
+    assert_eq!(saved().written, kept.written);
+    assert!(keeper.state().folder.is_some());
+
+    let other = tempfile::tempdir().unwrap();
+    keeper.set_folder(Some(other.path().to_path_buf())).unwrap();
+    assert_eq!(saved().written, BTreeMap::new());
+    drop(keeper);
 }
 
 #[test]

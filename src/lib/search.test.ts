@@ -10,6 +10,7 @@ import {
   isLossy,
   matcher,
   NO_FILTERS,
+  readsMarks,
   searchText,
   searchWords,
   warmSearch,
@@ -344,6 +345,13 @@ describe("chips", () => {
     expect(list[17].without.minRating).toBeNull();
     expect(chips({ ...NO_FILTERS, genres: ["blues"] }, new Map())[0].label).toBe("blues");
     expect(chips(NO_FILTERS, new Map())).toEqual([]);
+    // A genre « MP3 » and the format MP3: two tags, two keys (KAN-89).
+    const twice = chips(
+      { ...NO_FILTERS, genres: ["mp3"], formats: ["MP3"] },
+      new Map([["mp3", "MP3"]]),
+    );
+    expect(twice.map((c) => c.label)).toEqual(["MP3", "MP3"]);
+    expect(new Set(twice.map((c) => c.key)).size).toBe(2);
   });
 });
 
@@ -386,5 +394,15 @@ describe("warmSearch", () => {
     expect(list.filter(matcher("titre", NO_FILTERS, NOW))).toHaveLength(2_500);
     const done = warmSearch([]);
     done();
+  });
+});
+
+describe("readsMarks (KAN-86)", () => {
+  it("says the filters a heart, a rating or a listen changes", () => {
+    expect(readsMarks(NO_FILTERS)).toBe(false);
+    expect(readsMarks({ ...NO_FILTERS, genres: ["Rock"], noCover: true })).toBe(false);
+    expect(readsMarks({ ...NO_FILTERS, favorite: true })).toBe(true);
+    expect(readsMarks({ ...NO_FILTERS, neverPlayed: true })).toBe(true);
+    expect(readsMarks({ ...NO_FILTERS, minRating: 3 })).toBe(true);
   });
 });

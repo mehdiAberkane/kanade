@@ -10,6 +10,7 @@ import {
   type OriginNames,
 } from "./playing";
 import type { Playlists } from "./playlists";
+import { FLAT_EQUALIZER } from "./equalizer";
 
 const state = (over: Partial<PlayerState>): PlayerState => ({
   current: null,
@@ -27,6 +28,9 @@ const state = (over: Partial<PlayerState>): PlayerState => ({
   gain: null,
   stopAfter: false,
   origin: null,
+  crossfade: { seconds: 2, albumsGapless: true },
+  equalizer: FLAT_EQUALIZER,
+  sleep: null,
   ...over,
 });
 
@@ -67,6 +71,8 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(originKey({ kind: "library", id: null })).toBe("library:null");
     expect(originKey({ kind: "auto", id: "top" })).toBe("auto:top");
     expect(originKey({ kind: "artist", name: "Nina" })).toBe("artist:Nina");
+    expect(originKey({ kind: "genre", name: "Jazz" })).toBe("genre:Jazz");
+    expect(originKey({ kind: "directory", name: "Blue" })).toBe("directory:Blue");
     // An album by its title and artist: one without artist is another one.
     const album = (artist: string | null): PlayOrigin => ({ kind: "album", title: "Blue", artist });
     expect(originKey(album("Joni"))).toBe(originKey(album("Joni")));
@@ -88,10 +94,12 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(said({ kind: "library", id: 2 })).toBe("la bibliothèque « Musique »");
     expect(said({ kind: "favorites" }, UNREAD)).toBe("les favoris");
     expect(said(LIST)).toBe("la liste « Jazz »");
-    expect(said({ kind: "folder", id: 1 })).toBe("le dossier « Soirées »");
+    expect(said({ kind: "folder", id: 1 })).toBe("le dossier de listes « Soirées »");
     expect(said({ kind: "auto", id: "neverPlayed" })).toBe("la liste « Jamais écoutés »");
     expect(said({ kind: "album", title: "Blue", artist: null }, UNREAD)).toBe("l'album « Blue »");
     expect(said({ kind: "artist", name: "Nina" }, UNREAD)).toBe("l'artiste « Nina »");
+    expect(said({ kind: "genre", name: "Jazz" }, UNREAD)).toBe("le genre « Jazz »");
+    expect(said({ kind: "directory", name: "Blue" }, UNREAD)).toBe("le dossier « Blue »");
     // Removed since, or not read yet: nothing to say.
     for (const gone of [
       { kind: "library", id: 9 },
@@ -104,7 +112,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     }
   });
 
-  it("goes to the list's page; an album or an artist has none", () => {
+  it("goes to the list's page; an album, an artist, a genre or a folder has none", () => {
     expect(originPlace({ kind: "library", id: 2 })).toEqual({ page: "tracks", library: 2 });
     expect(originPlace({ kind: "favorites" })).toEqual({ page: "favorites" });
     expect(originPlace(LIST)).toEqual({ page: "playlists", list: LIST });
@@ -118,5 +126,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     });
     expect(originPlace({ kind: "album", title: "Blue", artist: null })).toBeNull();
     expect(originPlace({ kind: "artist", name: "Nina" })).toBeNull();
+    expect(originPlace({ kind: "genre", name: "Jazz" })).toBeNull();
+    expect(originPlace({ kind: "directory", name: "Blue" })).toBeNull();
   });
 });

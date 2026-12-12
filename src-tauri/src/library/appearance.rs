@@ -1,7 +1,8 @@
 //! How Kanade looks (KAN-44, the Appearance page): theme, main colour, font,
 //! density, contrast, animations, the background's veil, the neon light, the
 //! zoom, the layout of the window (KAN-66), the size of the text, Mica and
-//! the cover as the background (KAN-46). Kept as one JSON value in
+//! the cover as the background (KAN-46), how see-through the panels are over
+//! a background (KAN-116), the palette (KAN-117). Kept as one JSON value in
 //! `settings`, like the views of the lists; the background image itself is a
 //! file apart (`background.rs`).
 //!
@@ -16,11 +17,20 @@ use super::index::Index;
 pub(super) const APPEARANCE: &str = "appearance";
 
 const THEMES: &[&str] = &["system", "light", "dark"];
-const FONTS: &[&str] = &["segoe", "georgia", "atkinson", "nunito"];
+const FONTS: &[&str] = &["segoe", "atkinson", "nunito", "georgia", "mono"];
+/// Todoom's palettes (KAN-117): the window's colours, shapes and drawings
+/// (src/lib/appearance.ts, `PALETTES`; src/themes.css).
+const PALETTES: &[&str] = &[
+    "base", "foret", "neon", "manga", "papier", "terminal", "sakura", "ocean",
+];
 const NEON_SPEEDS: &[&str] = &["slow", "medium", "fast"];
 /// The médiathèque (columns around the page, KAN-66), or the classic one
 /// (pages in a bar at the top).
 const LAYOUTS: &[&str] = &["library", "classic"];
+/// How much of a background the panels let through (KAN-116): « Légère »,
+/// « Verre » (the default) or « Forte »; the interface works out the rest
+/// (src/lib/appearance.ts, `TRANSPARENCIES`).
+const TRANSPARENCIES: &[&str] = &["low", "glass", "high"];
 /// The violet Kanade had before it could change.
 const DEFAULT_ACCENT: &str = "#7c3aed";
 /// How much the veil over a background image hides it, in percent.
@@ -38,7 +48,7 @@ pub struct Appearance {
     pub theme: String,
     /// The main colour, `#rrggbb`; each theme shows a variant of it.
     pub accent: String,
-    /// "segoe" (the default), "georgia", "atkinson" or "nunito".
+    /// "segoe" (the default), "atkinson", "nunito", "georgia" or "mono".
     pub font: String,
     /// Tighter rows and margins.
     pub compact: bool,
@@ -62,6 +72,11 @@ pub struct Appearance {
     pub cover_background: bool,
     /// The sound's waves behind the player's bar (KAN-79), shown by default.
     pub waves: bool,
+    /// The panels over a background (KAN-116): "glass" by default, kept
+    /// appearances included.
+    pub transparency: String,
+    /// One of `PALETTES`, "base" by default, kept appearances included.
+    pub palette: String,
 }
 
 /// A light that sweeps across the background like a wave.
@@ -92,6 +107,8 @@ impl Default for Appearance {
             mica: false,
             cover_background: false,
             waves: true,
+            transparency: "glass".to_owned(),
+            palette: "base".to_owned(),
         }
     }
 }
@@ -151,6 +168,8 @@ impl Appearance {
             mica: self.mica,
             cover_background: self.cover_background,
             waves: self.waves,
+            transparency: one_of(self.transparency, TRANSPARENCIES, &default.transparency),
+            palette: one_of(self.palette, PALETTES, &default.palette),
         }
     }
 }
@@ -210,6 +229,8 @@ mod tests {
             mica: true,
             cover_background: true,
             waves: false,
+            transparency: "high".to_owned(),
+            palette: "sakura".to_owned(),
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
         assert_eq!(saved.accent, "#2563eb", "kept in lower case");
@@ -238,6 +259,7 @@ mod tests {
             theme: "sepia".to_owned(),
             accent: "red".to_owned(),
             font: "Comic Sans".to_owned(),
+            palette: "aurora".to_owned(),
             background_dim: 200,
             neon: Neon {
                 enabled: true,
@@ -247,11 +269,14 @@ mod tests {
             zoom: 1000,
             layout: "grid".to_owned(),
             text_size: 120,
+            transparency: "opaque".to_owned(),
             ..Appearance::default()
         }
         .sanitized();
         let default = Appearance::default();
         assert_eq!(odd.layout, default.layout);
+        assert_eq!(odd.transparency, "glass");
+        assert_eq!(odd.palette, "base");
         assert_eq!(odd.theme, default.theme);
         assert_eq!(odd.accent, default.accent);
         assert_eq!(odd.font, default.font);
@@ -286,6 +311,101 @@ mod tests {
         assert_eq!(offered, TEXT_SIZES);
     }
 
+    /// The ids of the list `name` declares in src/lib/appearance.ts.
+    fn offered_ids(name: &str) -> Vec<&'static str> {
+        let interface = include_str!("../../../src/lib/appearance.ts");
+        let declared = interface.find(&format!("export const {name}")).unwrap();
+        let start = declared + interface[declared..].find("= [").unwrap();
+        let end = start + interface[start..].find("\n];").unwrap();
+        interface[start..end]
+            .split("id: \"")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .collect()
+    }
+
+    /// The transparencies, fonts and palettes the Appearance page offers
+    /// (src/lib/appearance.ts): the lists stay the same on both sides.
+    #[test]
+    fn the_interface_offers_the_same_choices() {
+        assert_eq!(offered_ids("TRANSPARENCIES"), TRANSPARENCIES);
+        assert_eq!(offered_ids("FONTS"), FONTS);
+        assert_eq!(offered_ids("PALETTES"), PALETTES);
+    }
+
+    /// The colours the interface checks (src/lib/appearance.ts, the
+    /// `surfaces` of each palette, KAN-117), for the glass of KAN-116 and
+    /// the contrast of each palette, are those the page shows: src/App.css
+    /// for the base palette, src/themes.css for the others. And the image
+    /// under the glass is saturated as the interface counts it
+    /// (`GLASS_SATURATE`). The interface's tests cannot read the CSS.
+    #[test]
+    fn the_glass_checks_the_colours_the_page_shows() {
+        /// What follows `start` in `text`, up to `end`.
+        fn after<'a>(text: &'a str, start: &str, end: char) -> &'a str {
+            let from = text.find(start).unwrap() + start.len();
+            &text[from..from + text[from..].find(end).unwrap()]
+        }
+        /// The block `opening` opens in `text`.
+        fn block<'a>(text: &'a str, opening: &str) -> &'a str {
+            let from = text.find(opening).unwrap();
+            &text[from..from + text[from..].find('}').unwrap()]
+        }
+        let interface = include_str!("../../../src/lib/appearance.ts");
+        let page = include_str!("../../../src/App.css");
+        let themes = include_str!("../../../src/themes.css");
+        let list = &interface[interface.find("export const PALETTES").unwrap()..];
+        let list = &list[..list.find("\n];").unwrap()];
+        let mut checked = 0;
+        for palette in PALETTES {
+            let entry = &list[list.find(&format!("id: \"{palette}\"")).unwrap()..];
+            let entry = &entry[..entry.find("waves:").unwrap()];
+            let modes = after(entry, "modes: [", ']');
+            for (index, mode) in modes.split(", ").enumerate() {
+                let mode = mode.trim_matches('"');
+                let shown = match (*palette, mode) {
+                    ("base", "light") => block(page, ":root {"),
+                    ("base", _) => block(page, ":root[data-theme=\"dark\"] {"),
+                    // The first mode in the palette's own block, the other
+                    // in the block of its theme.
+                    _ if index == 0 => {
+                        block(themes, &format!(":root[data-palette=\"{palette}\"] {{"))
+                    }
+                    _ => block(
+                        themes,
+                        &format!(":root[data-palette=\"{palette}\"][data-theme=\"{mode}\"] {{"),
+                    ),
+                };
+                let colours = block(entry, &format!("{mode}: {{"));
+                for (name, variable) in [
+                    ("bg", "bg"),
+                    ("panel", "panel"),
+                    ("border", "border"),
+                    ("text", "text"),
+                    ("muted", "muted"),
+                    ("error", "error"),
+                    ("ok", "ok"),
+                    ("warningBg", "warning-bg"),
+                    ("errorBg", "error-bg"),
+                    ("dangerText", "danger-text"),
+                ] {
+                    assert_eq!(
+                        after(shown, &format!("\n  --{variable}: "), ';'),
+                        after(colours, &format!(" {name}: \""), '"'),
+                        "{palette} {mode} {name}"
+                    );
+                }
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 13, "each palette in each of its modes");
+        let saturate = after(interface, "export const GLASS_SATURATE = ", ';');
+        assert!(
+            page.contains(&format!("saturate({saturate})")),
+            "{saturate}"
+        );
+    }
+
     #[test]
     fn a_colour_is_six_hex_digits() {
         assert_eq!(colour("#A78BFA").as_deref(), Some("#a78bfa"));
@@ -301,7 +421,8 @@ mod tests {
             .save_json(APPEARANCE, &serde_json::json!({ "theme": "light" }))
             .unwrap();
         // Saved before KAN-66: the médiathèque, the new layout; before
-        // KAN-46: the text at its size, no Mica, no cover behind.
+        // KAN-46: the text at its size, no Mica, no cover behind; before
+        // KAN-116: the panels in Verre, more see-through than they were.
         assert_eq!(
             index.appearance().unwrap(),
             Appearance {
@@ -310,6 +431,7 @@ mod tests {
             }
         );
         assert_eq!(index.appearance().unwrap().layout, "library");
+        assert_eq!(index.appearance().unwrap().transparency, "glass");
         index
             .save_json(APPEARANCE, &serde_json::json!({ "zoom": "big" }))
             .unwrap();

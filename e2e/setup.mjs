@@ -14,7 +14,8 @@ const ROOT = resolve(import.meta.dirname, "..");
 const APP = join(ROOT, "src-tauri", "target", "debug", "kanade.exe");
 /** One second of sound per format, without tags. */
 const FIXTURES = join(ROOT, "src-tauri", "tests", "fixtures");
-const AUDIO = /\.(flac|m4a|mp3|ogg|opus|wav)$/;
+/** One file per format: the others (tone-moov-last.m4a) are for the Rust tests. */
+const AUDIO = /^tone\.(flac|m4a|mp3|ogg|opus|wav)$/;
 const PORT = 4444;
 const DRIVER = `http://127.0.0.1:${PORT}`;
 /** Where `cargo install tauri-driver` puts it. */

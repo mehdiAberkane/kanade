@@ -28,7 +28,8 @@ export default tseslint.config(
     },
     rules: {
       "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "warn",
+      // useMarksMemo (useTracks.ts) takes its deps as useMemo does: checked the same.
+      "react-hooks/exhaustive-deps": ["warn", { additionalHooks: "^useMarksMemo$" }],
       // A number in a template string prints as expected ("3:07", "42 %").
       "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
     },

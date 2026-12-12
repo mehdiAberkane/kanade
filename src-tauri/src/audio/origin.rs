@@ -40,6 +40,15 @@ pub enum Origin {
     Artist {
         name: String,
     },
+    /// A genre's page (KAN-111): its name as the tags spell it.
+    Genre {
+        name: String,
+    },
+    /// A folder of a library (KAN-112): its own name only, said back to the
+    /// window. Never a path: nothing is opened by it (KAN-23).
+    Directory {
+        name: String,
+    },
 }
 
 impl Origin {
@@ -53,6 +62,8 @@ impl Origin {
                 artist: artist.map(cut),
             },
             Self::Artist { name } => Self::Artist { name: cut(name) },
+            Self::Genre { name } => Self::Genre { name: cut(name) },
+            Self::Directory { name } => Self::Directory { name: cut(name) },
             other => other,
         }
     }
@@ -105,6 +116,18 @@ mod tests {
                 artist: None
             }
         );
+        assert_eq!(
+            read(r#"{"kind":"genre","name":"Jazz"}"#),
+            Origin::Genre {
+                name: "Jazz".to_owned()
+            }
+        );
+        assert_eq!(
+            read(r#"{"kind":"directory","name":"1969 - Abbey Road"}"#),
+            Origin::Directory {
+                name: "1969 - Abbey Road".to_owned()
+            }
+        );
         // Told back as it was said.
         let artist = Origin::Artist {
             name: "Miles Davis".to_owned(),
@@ -117,6 +140,7 @@ mod tests {
             r#"{"kind":"path","path":"C:\\Windows"}"#,
             r#"{"kind":"playlist"}"#,
             r#"{"kind":"auto","id":"everything"}"#,
+            r#"{"kind":"directory","path":"C:\\Windows"}"#,
         ] {
             assert!(
                 serde_json::from_str::<Origin>(refused).is_err(),
@@ -139,6 +163,20 @@ mod tests {
         assert_eq!(artist.map(|a| a.chars().count()), Some(MAX_TAG_CHARS));
         let Origin::Artist { name } = (Origin::Artist { name: long }).bounded() else {
             panic!("not an artist");
+        };
+        assert_eq!(name.chars().count(), MAX_TAG_CHARS);
+        let Origin::Genre { name } = (Origin::Genre {
+            name: "é".repeat(MAX_TAG_CHARS + 1),
+        })
+        .bounded() else {
+            panic!("not a genre");
+        };
+        assert_eq!(name.chars().count(), MAX_TAG_CHARS);
+        let Origin::Directory { name } = (Origin::Directory {
+            name: "é".repeat(MAX_TAG_CHARS + 1),
+        })
+        .bounded() else {
+            panic!("not a folder");
         };
         assert_eq!(name.chars().count(), MAX_TAG_CHARS);
         let short = Origin::Artist {

@@ -4,15 +4,17 @@
 //! pressed before that is a skip. Heard is what played: a seek is not, and
 //! neither is a pause.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::library::TrackId;
 
 /// A playback counts once this much of it was heard, or half of a shorter
 /// track (Ongaku's `COUNT_PLAY_AFTER_MS`).
 pub const COUNT_AFTER: Duration = Duration::from_secs(30);
-/// The position moved on more than this between two looks (a few times a
-/// second): a seek, not heard.
+/// The position moved on more than this past the time between two looks (a
+/// few times a second): a seek, not heard. A look that comes late (a PC
+/// busy, a tick that waited) loses nothing of what played meanwhile
+/// (KAN-87).
 const MAX_STEP: Duration = Duration::from_secs(2);
 /// The time listened is told at least this often while the player plays,
 /// and at each pause: a Kanade closed loses at most this much of it.
@@ -39,12 +41,13 @@ pub fn counts(heard: Duration, duration: Option<Duration>) -> bool {
     heard >= needed(duration)
 }
 
-/// What played between two looks at the position: nothing when it went
-/// back or jumped on (a seek).
-pub fn played_between(before: Duration, after: Duration) -> Duration {
+/// What played between two looks at the position, `elapsed` apart: nothing
+/// when it went back, or jumped on further than the time that passed (a
+/// seek).
+pub fn played_between(before: Duration, after: Duration, elapsed: Duration) -> Duration {
     after
         .checked_sub(before)
-        .filter(|step| *step <= MAX_STEP)
+        .filter(|step| *step <= elapsed + MAX_STEP)
         .unwrap_or_default()
 }
 
@@ -56,6 +59,8 @@ pub struct Listening {
     heard: Duration,
     /// Where the track was at the last look.
     at: Duration,
+    /// When that look was, while it plays: none after a pause.
+    looked: Option<Instant>,
     counted: bool,
 }
 
@@ -67,27 +72,38 @@ impl Listening {
             duration,
             heard: Duration::ZERO,
             at,
+            looked: None,
             counted: false,
         }
     }
 
-    /// The track is at `position`: what played since the last look is
-    /// heard. Returns what was, and whether the playback counts now, for
-    /// the first time.
-    pub fn hear(&mut self, position: Duration) -> (Duration, bool) {
-        let played = played_between(self.at, position);
+    /// The track is at `position`, looked at `now` while it plays: what
+    /// played since the last look is heard. Returns what was, and whether
+    /// the playback counts now, for the first time.
+    pub fn hear(&mut self, position: Duration, now: Instant) -> (Duration, bool) {
+        let elapsed = self.looked.map_or(Duration::ZERO, |looked| {
+            now.saturating_duration_since(looked)
+        });
+        let played = played_between(self.at, position, elapsed);
         self.at = position;
+        self.looked = Some(now);
         self.heard += played;
         (played, self.count())
     }
 
-    /// The track ended: what was left of it after the last look is heard,
-    /// unless a seek took it there.
-    pub fn end(&mut self) -> (Duration, bool) {
+    /// The track ended, seen at `now`: what was left of it after the last
+    /// look is heard, unless a seek took it there.
+    pub fn end(&mut self, now: Instant) -> (Duration, bool) {
         match self.duration {
-            Some(whole) => self.hear(whole.max(self.at)),
+            Some(whole) => self.hear(whole.max(self.at), now),
             None => (Duration::ZERO, self.count()),
         }
+    }
+
+    /// The player is paused: the time until it plays again is not the
+    /// track's.
+    pub fn rest(&mut self) {
+        self.looked = None;
     }
 
     /// A seek: the track is at `to`, nothing heard.
@@ -130,19 +146,55 @@ mod tests {
     #[test]
     fn only_what_played_is_heard_not_a_seek() {
         let ms = Duration::from_millis;
-        assert_eq!(played_between(ms(1_000), ms(1_250)), ms(250));
-        assert_eq!(played_between(ms(1_000), ms(3_000)), ms(2_000));
-        assert_eq!(played_between(ms(1_000), ms(3_001)), Duration::ZERO);
-        assert_eq!(played_between(ms(5_000), ms(1_000)), Duration::ZERO);
-        assert_eq!(played_between(ms(5_000), ms(5_000)), Duration::ZERO);
+        let tick = ms(250);
+        assert_eq!(played_between(ms(1_000), ms(1_250), tick), ms(250));
+        assert_eq!(played_between(ms(1_000), ms(3_250), tick), ms(2_250));
+        assert_eq!(played_between(ms(1_000), ms(3_251), tick), Duration::ZERO);
+        assert_eq!(played_between(ms(5_000), ms(1_000), tick), Duration::ZERO);
+        assert_eq!(played_between(ms(5_000), ms(5_000), tick), Duration::ZERO);
+        // Looked at late: what played meanwhile still is.
+        assert_eq!(played_between(ms(1_000), ms(9_000), secs(8)), secs(8));
+        assert_eq!(
+            played_between(ms(1_000), ms(60_000), secs(8)),
+            Duration::ZERO
+        );
+    }
+
+    /// A tick that comes 3 s late (a PC busy) loses nothing of what played
+    /// meanwhile (KAN-87); a jump further than the time passed is a seek.
+    #[test]
+    fn a_late_look_hears_what_played_meanwhile() {
+        let start = Instant::now();
+        let mut listening = Listening::new(TrackId(4), Some(secs(240)), Duration::ZERO);
+        assert_eq!(
+            listening.hear(Duration::from_millis(250), start),
+            (Duration::from_millis(250), false)
+        );
+        let late = start + Duration::from_millis(3_250);
+        assert_eq!(
+            listening.hear(Duration::from_millis(3_250), late),
+            (secs(3), false)
+        );
+        assert_eq!(
+            listening.hear(secs(100), late + secs(1)),
+            (Duration::ZERO, false)
+        );
+        // After a pause, its length is not the track's.
+        listening.rest();
+        assert_eq!(
+            listening.hear(secs(110), late + secs(600)),
+            (Duration::ZERO, false)
+        );
     }
 
     #[test]
     fn a_playback_counts_once() {
+        let start = Instant::now();
+        let at = |step: u64| start + Duration::from_millis(step * 250);
         let mut listening = Listening::new(TrackId(4), Some(secs(240)), Duration::ZERO);
         let mut counted = 0;
         for step in 1..=200 {
-            let (played, now) = listening.hear(Duration::from_millis(step * 250));
+            let (played, now) = listening.hear(Duration::from_millis(step * 250), at(step));
             assert_eq!(played, Duration::from_millis(250));
             counted += usize::from(now);
             assert_eq!(listening.counted(), step >= 120);
@@ -151,40 +203,49 @@ mod tests {
         // Back to the start and heard again: the same playback.
         listening.moved(Duration::ZERO);
         for step in 1..=200 {
-            assert!(!listening.hear(Duration::from_millis(step * 250)).1);
+            assert!(
+                !listening
+                    .hear(Duration::from_millis(step * 250), at(200 + step))
+                    .1
+            );
         }
     }
 
     #[test]
     fn a_seek_to_the_end_is_not_heard() {
+        let now = Instant::now();
         let mut listening = Listening::new(TrackId(4), Some(secs(240)), Duration::ZERO);
-        listening.hear(secs(1));
+        listening.hear(secs(1), now);
         listening.moved(secs(239));
-        assert_eq!(listening.end(), (secs(1), false));
+        assert_eq!(listening.end(now), (secs(1), false));
         assert!(!listening.counted());
         // Jumped on without a seek the engine saw: not heard either.
         let mut listening = Listening::new(TrackId(4), Some(secs(240)), Duration::ZERO);
-        assert_eq!(listening.hear(secs(200)), (Duration::ZERO, false));
+        assert_eq!(listening.hear(secs(200), now), (Duration::ZERO, false));
     }
 
     #[test]
     fn the_end_of_a_short_track_is_heard() {
+        let now = Instant::now();
         // A 1.5 s jingle, looked at 0.25 s in: what is left played.
         let mut listening = Listening::new(
             TrackId(2),
             Some(Duration::from_millis(1_500)),
             Duration::ZERO,
         );
-        listening.hear(Duration::from_millis(250));
-        assert_eq!(listening.end(), (Duration::from_millis(1_250), true));
+        listening.hear(Duration::from_millis(250), now);
+        assert_eq!(
+            listening.end(now + Duration::from_millis(1_250)),
+            (Duration::from_millis(1_250), true)
+        );
         // Past its end (a duration the tags got wrong): nothing more.
         let mut listening = Listening::new(TrackId(2), Some(secs(1)), Duration::ZERO);
-        listening.hear(Duration::from_millis(1_500));
-        assert_eq!(listening.end(), (Duration::ZERO, false));
+        listening.hear(Duration::from_millis(1_500), now);
+        assert_eq!(listening.end(now), (Duration::ZERO, false));
         assert!(listening.counted());
         // A duration unknown: only what was seen.
         let mut listening = Listening::new(TrackId(2), None, Duration::ZERO);
-        listening.hear(secs(1));
-        assert_eq!(listening.end(), (Duration::ZERO, false));
+        listening.hear(secs(1), now);
+        assert_eq!(listening.end(now), (Duration::ZERO, false));
     }
 }

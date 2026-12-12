@@ -9,7 +9,7 @@
 //! and are followed by their size, duration and tags as before.
 
 use std::fs;
-use std::io::BufReader;
+use std::io::{BufReader, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
@@ -80,23 +80,42 @@ pub(super) fn fnv1a_of(mut reader: impl std::io::Read) -> std::io::Result<u64> {
 pub fn print(path: &Path) -> Option<Print> {
     let file = fs::File::open(paths::for_io(path)).ok()?;
     let len = file.metadata().ok()?.len();
+    // A panic of the decoder is a file without a print, not Kanade down.
+    catch_unwind(AssertUnwindSafe(|| Some(hashed(decoder(path, file, len)?))))
+        .ok()
+        .flatten()
+}
+
+/// A decoder of `file`, `len` bytes long, at `path` (its extension is a
+/// hint); none when Symphonia cannot read it. Opened without seeking first:
+/// a seekable MP3 or Ogg gets a duration an unseekable one has not, which
+/// would change the prints made before (KAN-98). Then seekable, for an MP4
+/// whose index (`moov`) comes after its sound: ffmpeg's default layout,
+/// which Symphonia cannot reach without seeking.
+pub(super) fn decoder(
+    path: &Path,
+    file: fs::File,
+    len: u64,
+) -> Option<Decoder<BufReader<fs::File>>> {
     let hint = path
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase());
-    // A panic of the decoder is a file without a print, not Kanade down.
-    catch_unwind(AssertUnwindSafe(|| {
+    let build = |file: fs::File, seekable: bool| {
         let mut builder = Decoder::builder()
             .with_data(BufReader::new(file))
             .with_byte_len(len)
-            .with_seekable(false);
+            .with_seekable(seekable);
         if let Some(hint) = &hint {
             builder = builder.with_hint(hint);
         }
-        let decoder = builder.build().ok()?;
-        Some(hashed(decoder))
-    }))
-    .ok()
-    .flatten()
+        builder.build().ok()
+    };
+    let again = file.try_clone();
+    build(file, false).or_else(|| {
+        let mut file = again.ok()?;
+        file.rewind().ok()?;
+        build(file, true)
+    })
 }
 
 fn hashed(decoder: Decoder<BufReader<fs::File>>) -> Print {
@@ -135,7 +154,8 @@ pub struct ToPrint {
 
 impl Index {
     /// Up to `limit` tracks after `after` (by id) whose print is not made
-    /// yet, their file present and not left out.
+    /// yet, their file present and not left out; through the index of the
+    /// tracks without a print (`tracks_unprinted`, KAN-106).
     pub fn to_print(&self, after: TrackId, limit: usize) -> rusqlite::Result<Vec<ToPrint>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT id, path, size, modified_ms FROM tracks \
@@ -178,6 +198,28 @@ impl Index {
         Ok(())
     }
 
+    /// Whether a track may sound like `track` (`sounding_like`), without
+    /// reading them (KAN-85).
+    pub fn has_sounding_like(&self, track: &Track) -> rusqlite::Result<bool> {
+        let Some(duration) = track.duration_ms.and_then(|d| i64::try_from(d).ok()) else {
+            return Ok(false);
+        };
+        self.conn
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM tracks \
+                 WHERE format = ?1 AND print IS NOT NULL AND print != 0 \
+                 AND duration_ms BETWEEN ?2 AND ?3)",
+            )?
+            .query_row(
+                params![
+                    track.format,
+                    duration - SAME_DURATION_MS,
+                    duration + SAME_DURATION_MS
+                ],
+                |r| r.get(0),
+            )
+    }
+
     /// Tracks with a print, of the format of `track` and about its duration:
     /// the candidates for a file moved and retagged, with their print.
     pub fn sounding_like(&self, track: &Track) -> rusqlite::Result<Vec<(Candidate, Print)>> {
@@ -213,7 +255,7 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::track::tests::{FIXTURES, fixture, tagged_copy};
+    use crate::library::track::tests::{FIXTURES, fixture, index_last, tagged_copy};
 
     #[test]
     fn the_same_sound_has_the_same_print_whatever_its_tags() {
@@ -296,6 +338,43 @@ mod tests {
         assert!(index.to_print(TrackId(0), 10).unwrap().is_empty());
         assert!(index.sounding_like(&track).unwrap().is_empty());
     }
+
+    #[test]
+    fn an_mp4_whose_index_comes_last_has_the_print_of_its_sound() {
+        // ffmpeg's default layout: Symphonia reaches `moov` only by seeking
+        // (KAN-98). The same sound as tone.m4a, the same print.
+        let first = print(&fixture("tone.m4a")).unwrap();
+        let last = fixture("tone-moov-last.m4a");
+        assert!(index_last(&last));
+        assert_eq!(print(&last), Some(first));
+        let dir = tempfile::tempdir().unwrap();
+        let tagged = dir.path().join("tagged.m4a");
+        tagged_copy("tone-moov-last.m4a", &tagged, "So What");
+        assert!(index_last(&tagged));
+        assert_eq!(print(&tagged), Some(first));
+    }
+
+    #[test]
+    fn the_prints_made_before_stay_the_same() {
+        // Opened unseekable first: a seekable MP3 or Ogg would get another
+        // duration, and every print made before would change (KAN-98).
+        // Changing them is changing PRINT_VERSION, with a step that empties
+        // them.
+        let prints: Vec<(&str, Option<i64>)> = FIXTURES
+            .iter()
+            .map(|(name, _)| (*name, print(&fixture(name)).map(|p| p.0)))
+            .collect();
+        assert_eq!(prints, PRINTS_BEFORE);
+    }
+
+    const PRINTS_BEFORE: [(&str, Option<i64>); 6] = [
+        ("tone.mp3", Some(-2_269_167_387_418_136_465)),
+        ("tone.flac", Some(6_871_168_763_959_321_115)),
+        ("tone.m4a", Some(-2_826_349_887_372_762_901)),
+        ("tone.ogg", Some(8_128_552_480_912_220_477)),
+        ("tone.opus", None),
+        ("tone.wav", Some(-4_207_326_663_235_664_235)),
+    ];
 
     #[test]
     fn another_sound_has_another_print() {

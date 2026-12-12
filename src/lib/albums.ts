@@ -9,14 +9,22 @@
 //   each named by its folder;
 // - tracks without an album tag: one « Sans album » per artist.
 import { splitFeaturing } from "./featuring";
-import { byCode, collator, searchable, withoutArticle, type Track } from "./tracks";
+import {
+  byCode,
+  collator,
+  compareRanks,
+  searchable,
+  textRanks,
+  withoutArticle,
+  type Track,
+} from "./tracks";
 
 export const VARIOUS_ARTISTS = "Artistes divers";
 export const UNKNOWN_ARTIST = "Artiste inconnu";
 export const NO_ALBUM = "Sans album";
 
 /** A track of an album, with the disc it is on (its tag, else its folder's « CD2 »). */
-interface AlbumTrack {
+export interface AlbumTrack {
   track: Track;
   disc: number;
 }
@@ -48,6 +56,15 @@ export interface Album {
   coverTrack: Track;
   /** Its folders, as written in the paths. */
   folders: string[];
+}
+
+/** A track, and the album it is on, among these (KAN-93). */
+export function albumWith(albums: Album[], id: number): { album: Album; track: Track } | undefined {
+  for (const album of albums) {
+    const on = album.tracks.find((t) => t.track.id === id);
+    if (on) return { album, track: on.track };
+  }
+  return undefined;
 }
 
 /** « CD1 », « Disc 2 », « Disque 3 », « CD 04 », « disk_5 » at the end of a folder name. */
@@ -97,8 +114,24 @@ interface Unit {
   tracks: AlbumTrack[];
 }
 
-/** Groups the tracks into albums, in no particular order (see sortAlbums). */
+/** Each list's albums: the pages that show the same list share them (KAN-86). */
+const grouped = new WeakMap<Track[], Album[]>();
+
+/**
+ * Groups the tracks into albums, in no particular order (see sortAlbums);
+ * once per list, which must not change afterwards but for the marks
+ * (favourites, ratings, listens), which no album reads.
+ */
 export function groupAlbums(tracks: Track[]): Album[] {
+  let albums = grouped.get(tracks);
+  if (!albums) {
+    albums = group(tracks);
+    grouped.set(tracks, albums);
+  }
+  return albums;
+}
+
+function group(tracks: Track[]): Album[] {
   // Normalizing is the costly part: once per distinct text.
   const keys = new Map<string, string>();
   const keyOf = (text: string) => {
@@ -334,12 +367,15 @@ export function completeAlbumView(kept: AlbumView | null): AlbumView {
  * comes after the titled albums), then by artist, year and title.
  */
 export function sortAlbums(albums: Album[], sort: AlbumSort, ignoreArticles: boolean): Album[] {
-  const artistOf = (a: Album) => (ignoreArticles ? withoutArticle(a.artist) : a.artist);
-  const text = (x: string, y: string) => {
+  // Each text ranked once (KAN-86): no article taken off nor texts
+  // compared at each step of the sort. Empty ones rank -1.
+  const artist = textRanks(albums, (a) => (ignoreArticles ? withoutArticle(a.artist) : a.artist));
+  const title = textRanks(albums, (a) => a.title);
+  const text = (x: number, y: number) => {
     if (x === y) return 0;
-    if (!x) return 1;
-    if (!y) return -1;
-    return collator.compare(x, y);
+    if (x < 0) return 1;
+    if (y < 0) return -1;
+    return x - y;
   };
   const number = (x: number | null, y: number | null, direction: number) => {
     if (x === y) return 0;
@@ -348,31 +384,40 @@ export function sortAlbums(albums: Album[], sort: AlbumSort, ignoreArticles: boo
     return (x - y) * direction;
   };
   const direction = sort.descending ? -1 : 1;
-  const primary = (a: Album, b: Album): number => {
+  const primary = (i: number, j: number): number => {
     switch (sort.column) {
-      case "title": {
-        const c = text(a.title, b.title);
-        return a.title && b.title ? c * direction : c;
-      }
+      case "title":
+        // Empty last both ways.
+        return compareRanks(title[i], title[j], direction);
       case "artist":
-        return text(artistOf(a), artistOf(b)) * direction;
+        return text(artist[i], artist[j]) * direction;
       case "year":
-        return number(a.year, b.year, direction);
+        return number(albums[i].year, albums[j].year, direction);
       case "added":
-        return number(a.addedMs, b.addedMs, direction);
+        return number(albums[i].addedMs, albums[j].addedMs, direction);
     }
   };
-  return [...albums].sort(
-    (a, b) =>
-      primary(a, b) ||
-      text(artistOf(a), artistOf(b)) ||
-      number(a.year, b.year, 1) ||
-      text(a.title, b.title) ||
-      byCode(a.key, b.key),
-  );
+  return albums
+    .map((_, i) => i)
+    .sort(
+      (i, j) =>
+        primary(i, j) ||
+        text(artist[i], artist[j]) ||
+        number(albums[i].year, albums[j].year, 1) ||
+        text(title[i], title[j]) ||
+        byCode(albums[i].key, albums[j].key),
+    )
+    .map((i) => albums[i]);
 }
 
-/** Per disc, the track numbers missing between 1 and the highest one there. */
+/** From this many missing, the numbering means something else (a year, a code). */
+const TOO_MANY_GAPS = 99;
+
+/**
+ * Per disc, the track numbers missing between 1 and the highest one there.
+ * None for a disc with 99 or more missing, its numbering meaning something
+ * else: a damaged tag's four billion is never counted up to (KAN-84).
+ */
 export function missingTracks(album: Album): Map<number, number[]> {
   const numbers = new Map<number, Set<number>>();
   for (const { track, disc } of album.tracks) {
@@ -383,7 +428,11 @@ export function missingTracks(album: Album): Map<number, number[]> {
   }
   const missing = new Map<number, number[]>();
   for (const [disc, set] of numbers) {
-    const highest = Math.max(...set);
+    let highest = 0;
+    for (const n of set) if (n > highest) highest = n;
+    // The disc's numbers from 1 to below the highest: all but it, and a 0.
+    const below = set.size - 1 - (set.has(0) ? 1 : 0);
+    if (highest - 1 - below >= TOO_MANY_GAPS) continue;
     const gaps: number[] = [];
     for (let n = 1; n < highest; n++) if (!set.has(n)) gaps.push(n);
     if (gaps.length > 0) missing.set(disc, gaps);

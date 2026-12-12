@@ -50,11 +50,17 @@ describe("Tidying's texts", () => {
       { reason: "changed" },
       { reason: "in_use" },
       { reason: "outside" },
+      { reason: "link" },
       { reason: "album_left" },
       { reason: "failed", message: "Accès refusé" },
     ];
-    const texts = reasons.map(leftText);
+    const texts = reasons.map((left) => leftText(left));
     expect(new Set(texts).size).toBe(reasons.length);
+    // Put back, out of the libraries followed (KAN-83).
+    expect(leftText({ reason: "outside" }, true)).toMatch(/^hors des bibliothèques suivies/);
+    expect(leftText({ reason: "gone" }, true)).toBe("fichier introuvable");
+    // A junction on the way (KAN-108), put back or not.
+    expect(leftText({ reason: "link" }, true)).toMatch(/lien ou une jonction/);
     expect(texts[texts.length - 1]).toBe(
       "Windows a refusé, fichier laissé en place (Accès refusé)",
     );

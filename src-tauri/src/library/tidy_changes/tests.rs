@@ -709,8 +709,7 @@ fn the_undo_survives_a_restart() {
     let data = dir.path().join("data");
     let opened = store::open(&data, store::now_ms()).unwrap();
     let service = LibraryService::new(
-        opened.index,
-        store::open_writer(&data).unwrap(),
+        store::connect(opened.index, &data).unwrap(),
         Recorder::default(),
         TooBroad::default(),
     );
@@ -790,6 +789,96 @@ fn an_undo_leaves_a_file_moved_since_or_whose_name_is_taken() {
     assert!(album.join("01 - So What.lrc").is_file());
 }
 
+/// KAN-83: the library removed, its files are no longer Kanade's to move;
+/// the tidying waits, and is undone if the library comes back.
+#[test]
+fn an_undo_moves_nothing_out_of_the_libraries() {
+    let s = library(rip);
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.remove(library).unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved + undone.neighbours, 0);
+    assert_eq!(undone.left.len(), RIPPED.len());
+    assert!(undone.left.iter().all(|l| l.left == Left::Outside));
+    for name in TIDIED {
+        assert!(s.root.join(ALBUM).join(name).is_file(), "{name}");
+    }
+    assert!(s.service.index().last_tidy_change().unwrap().is_some());
+
+    s.service.add(&s.root).unwrap();
+    s.service.wait_idle();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved + undone.neighbours, RIPPED.len());
+    for name in RIPPED {
+        assert!(s.root.join(name).is_file(), "{name}");
+    }
+    assert_eq!(s.service.index().last_tidy_change().unwrap(), None);
+}
+
+/// Windows refuses to rename a folder while a file under it is held, if
+/// only for a moment (an antivirus reading the files just moved): tried
+/// again for a few seconds.
+fn rename_soon(from: &Path, to: &Path) {
+    for _ in 0..50 {
+        if fs::rename(from, to).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    fs::rename(from, to).unwrap();
+}
+
+/// KAN-83: the library's folder moved, and Kanade told: the tidying is
+/// undone where the files now are.
+#[test]
+fn an_undo_follows_its_library_moved() {
+    let s = library(rip);
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let library = s.service.list().unwrap()[0].library.id;
+    // The prints done: Windows renames no folder of a file open.
+    s.service.wait_idle();
+    let moved = s.root.with_file_name("Musique ailleurs");
+    rename_soon(&s.root, &moved);
+    s.service.relocate(library, &moved).unwrap();
+    s.service.wait_idle();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved, 2);
+    assert!(undone.left.is_empty(), "{:?}", undone.left);
+    for name in RIPPED {
+        assert!(moved.join(name).is_file(), "{name}");
+    }
+    assert_eq!(s.service.index().last_tidy_change().unwrap(), None);
+}
+
+/// KAN-83: nothing came back while the files may come back (open
+/// elsewhere): the tidying waits for the next undo. Deleted from a library
+/// that is there, they never will: it is done.
+#[cfg(windows)]
+#[test]
+fn an_undo_that_brings_nothing_back_waits_unless_nothing_can_come() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let s = library(|root| {
+        song(root, "track01.flac", SO_WHAT);
+    });
+    s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    let tidied = s.root.join(ALBUM).join("01 - So What.flac");
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&tidied)
+        .unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.left[0].left, Left::InUse);
+    assert!(s.service.index().last_tidy_change().unwrap().is_some());
+    drop(held);
+
+    fs::remove_file(&tidied).unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.left[0].left, Left::Gone);
+    assert_eq!(s.service.index().last_tidy_change().unwrap(), None);
+}
+
 #[test]
 fn one_change_of_the_files_at_a_time_and_a_template_that_works() {
     let s = library(rip);
@@ -832,11 +921,15 @@ fn one_change_of_the_files_at_a_time_and_a_template_that_works() {
 #[test]
 fn moves_a_file_only_where_nothing_is() {
     let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_string_lossy().into_owned();
     let (a, b) = (dir.path().join("a"), dir.path().join("b"));
     fs::write(&a, b"a").unwrap();
     fs::write(&b, b"b").unwrap();
     let mut made = Vec::new();
-    assert_eq!(move_file(&a, &b, None, &mut made), Err(Left::Exists));
+    assert_eq!(
+        move_file(&a, &b, None, &root, false, &mut made),
+        Err(Left::Exists)
+    );
     assert_eq!(fs::read(&b).unwrap(), b"b");
     // Changed since it was read.
     let stamp = FileStamp::of(&fs::metadata(&a).unwrap());
@@ -846,29 +939,146 @@ fn moves_a_file_only_where_nothing_is() {
     };
     let c = dir.path().join(r"x\y\c");
     assert_eq!(
-        move_file(&a, &c, Some(other), &mut made),
+        move_file(&a, &c, Some(other), &root, false, &mut made),
         Err(Left::Changed)
     );
     assert_eq!(
-        move_file(&dir.path().join("none"), &c, None, &mut made),
+        move_file(&dir.path().join("none"), &c, None, &root, false, &mut made),
         Err(Left::Gone)
     );
     // A folder is not moved as a file.
-    assert_eq!(move_file(dir.path(), &c, None, &mut made), Err(Left::Gone));
+    assert_eq!(
+        move_file(dir.path(), &c, None, &root, false, &mut made),
+        Err(Left::Gone)
+    );
     // Where a file stands in the way of a folder: refused, nothing made.
     let under_a_file = b.join("c");
     assert!(matches!(
-        move_file(&a, &under_a_file, None, &mut made),
+        move_file(&a, &under_a_file, None, &root, false, &mut made),
         Err(Left::Failed { .. })
     ));
     assert!(made.is_empty());
-    move_file(&a, &c, Some(stamp), &mut made).unwrap();
+    move_file(&a, &c, Some(stamp), &root, false, &mut made).unwrap();
     assert_eq!(fs::read(&c).unwrap(), b"a");
     assert_eq!(made, [dir.path().join(r"x\y"), dir.path().join("x")]);
     assert_eq!(
         remove_emptied(made.into_iter(), &[&dir.path().to_string_lossy()]),
         0
     );
+}
+
+/// KAN-108: nothing goes through a junction, the plan made before it or
+/// not, and no junction is ever removed as a folder left empty.
+#[test]
+fn a_tidying_goes_through_no_junction_and_removes_none() {
+    let s = library(rip);
+    let outside = s.root.parent().unwrap().join("Ailleurs");
+    fs::create_dir(&outside).unwrap();
+    let link = s.root.join("Miles Davis");
+    paths::junction(&link, &outside);
+    let report = s.service.tidy(&s.all(), DEFAULT_TEMPLATE, |_| {}).unwrap();
+    assert_eq!(report.moved, 0);
+    assert!(report.left.iter().all(|l| l.left == Left::Link));
+    assert_eq!(report.left.len(), 2);
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    for name in RIPPED {
+        assert!(s.root.join(name).is_file(), "{name}");
+    }
+    assert!(link.is_dir());
+
+    // A junction made after the plan: the move itself refuses it.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Musique");
+    fs::create_dir(&root).unwrap();
+    let file = root.join("a.flac");
+    fs::write(&file, b"a").unwrap();
+    paths::junction(&root.join("Lien"), &outside);
+    let root_text = root.to_string_lossy();
+    let mut made = Vec::new();
+    assert_eq!(
+        move_file(
+            &file,
+            &root.join(r"Lien\New\a.flac"),
+            None,
+            &root_text,
+            true,
+            &mut made
+        ),
+        Err(Left::Link)
+    );
+    assert!(made.is_empty() && file.is_file());
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    // An empty folder behind a junction, a junction to an empty folder.
+    paths::junction(&root.join("Vide"), &outside);
+    let folders = [root.join("Vide"), root.join("Lien")];
+    assert_eq!(remove_emptied(folders.into_iter(), &[&root_text]), 0);
+    assert!(root.join("Vide").is_dir() && root.join("Lien").is_dir());
+    assert!(outside.is_dir());
+}
+
+/// KAN-108: a rename only lowering takes for a change of case (the Kelvin
+/// sign for « k ») never replaces the other file of that name.
+#[test]
+fn a_name_lowering_alone_takes_for_its_own_replaces_nothing() {
+    let s = library(|root| {
+        song(
+            root,
+            "kelvin.flac",
+            Song {
+                title: "\u{212a}elvin",
+                ..SO_WHAT
+            },
+        );
+    });
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.set_watch(library, false).unwrap();
+    let other = s.root.join("\u{212a}elvin.flac");
+    fs::write(&other, b"another file").unwrap();
+    let report = s.service.tidy(&s.all(), "{titre}", |_| {}).unwrap();
+    assert_eq!(report.moved, 0);
+    assert_eq!(fs::read(&other).unwrap(), b"another file");
+    assert!(s.root.join("kelvin.flac").is_file());
+    // The move itself, asked anyway: the name is taken.
+    let root = s.root.to_string_lossy();
+    assert_eq!(
+        move_file(
+            &s.root.join("kelvin.flac"),
+            &other,
+            None,
+            &root,
+            true,
+            &mut Vec::new()
+        ),
+        Err(Left::Exists)
+    );
+    assert_eq!(fs::read(&other).unwrap(), b"another file");
+}
+
+/// KAN-108: the empty file a tidying cut short left is replaced by the
+/// next, and its track, read unreadable since, leaves the index; an undo
+/// puts nothing onto an empty file it did not leave.
+#[test]
+fn a_tidying_cut_short_is_finished_by_the_next() {
+    let s = library(|root| {
+        song(root, "a.flac", SO_WHAT);
+        fs::write(root.join("So What.flac"), b"").unwrap();
+    });
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.set_watch(library, false).unwrap();
+    let (a, empty) = (s.id("a.flac"), s.id("So What.flac"));
+    let report = s.service.tidy(&[a], "{titre}", |_| {}).unwrap();
+    assert_eq!(report.moved, 1, "{report:?}");
+    let target = s.root.join("So What.flac");
+    assert!(fs::metadata(&target).unwrap().len() > 0);
+    assert_eq!(path_of(&s, a), target.to_string_lossy());
+    assert_eq!(s.service.index().track(empty).unwrap(), None);
+    assert_eq!(s.all(), [a]);
+    // An empty file at the old name: the undo leaves it, and the track.
+    fs::write(s.root.join("a.flac"), b"").unwrap();
+    let undone = s.service.undo_tidy(|_| {}).unwrap();
+    assert_eq!(undone.moved, 0);
+    assert_eq!(undone.left[0].left, Left::Exists);
+    assert_eq!(path_of(&s, a), target.to_string_lossy());
 }
 
 #[test]

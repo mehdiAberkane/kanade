@@ -21,7 +21,9 @@ export type KeyAction =
   /** Ctrl+T: the time left, or the track's length. */
   | { kind: "clock" }
   /** F1: the list of the keys. */
-  | { kind: "help" };
+  | { kind: "help" }
+  /** Maj+J: the track playing, in the list it is played from (KAN-93). */
+  | { kind: "reveal" };
 
 /** A key pressed, as its event says it. */
 export interface Press {
@@ -144,7 +146,10 @@ export function keyAction(
   if (letter === "j" && !press.shiftKey) return { kind: "search" };
   if (!builtin || !state) return null;
   if (press.shiftKey) {
-    return letter === "v" && !press.repeat ? control({ action: "fadeOut" }) : null;
+    if (press.repeat) return null;
+    if (letter === "v") return control({ action: "fadeOut" });
+    // A track of the libraries: one played in passing is in no list.
+    return letter === "j" && (state.current?.id ?? 0) > 0 ? { kind: "reveal" } : null;
   }
   return held(press, focus, state) ?? (press.repeat ? null : once(press, state));
 }
@@ -171,6 +176,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "R", does: "Répéter : la file, le morceau, non" },
   { keys: "L · pavé 0", does: "Ouvrir des fichiers à lire" },
   { keys: "J · Ctrl+F", does: "Aller à un morceau : la recherche" },
+  { keys: "Maj+J", does: "Montrer le morceau en cours, dans la liste d'où il est lu" },
   { keys: "Ctrl+J", does: "Aller à un temps du morceau" },
   { keys: "Ctrl+T", does: "Temps restant ou durée du morceau" },
   { keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },

@@ -3,9 +3,10 @@
 // Its state comes as `player-state`, its position as `player-position` a
 // few times a second while it plays: only the progress bar listens to the
 // latter, so that nothing else is drawn again for it.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Equalizer } from "./equalizer";
 import { count, errorText } from "./libraries";
 import type { AutoKind } from "./rules";
 import { formatGain } from "./tracks";
@@ -70,7 +71,11 @@ export type PlayOrigin =
   | { kind: "folder"; id: number }
   | { kind: "auto"; id: AutoKind }
   | { kind: "album"; title: string; artist: string | null }
-  | { kind: "artist"; name: string };
+  | { kind: "artist"; name: string }
+  /** A genre's page (KAN-111). */
+  | { kind: "genre"; name: string }
+  /** A folder of a library (KAN-112): its name only, never its path. */
+  | { kind: "directory"; name: string };
 
 export interface PlayerState {
   current: Playable | null;
@@ -94,6 +99,69 @@ export interface PlayerState {
   stopAfter: boolean;
   /** Where the queue was played from: none for files opened from the Explorer. */
   origin: PlayOrigin | null;
+  /** Settings › Lecture › Fondu enchaîné (KAN-92). */
+  crossfade: Crossfade;
+  /** Settings › Lecture › Égaliseur (KAN-92). */
+  equalizer: Equalizer;
+  /** The sleep timer set (KAN-92), none when off. */
+  sleep: Sleeping | null;
+}
+
+/** Settings › Lecture › Fondu enchaîné (KAN-92; audio/crossfade.rs). */
+export interface Crossfade {
+  /** How long two tracks play together; 0 for none. */
+  seconds: number;
+  /** Two tracks of an album that follow each other in it stay gapless. */
+  albumsGapless: boolean;
+}
+
+/** The longest crossfade, in seconds. */
+export const MAX_CROSSFADE_SECONDS = 12;
+
+/** When the player stops (KAN-92; audio/sleep.rs: Sleep). */
+export type Sleep = { kind: "minutes"; minutes: number } | { kind: "track" | "album" | "queue" };
+
+/** A sleep timer set: a timer of minutes ends at `endsAtMs` (ms since 1970). */
+export type Sleeping =
+  | { kind: "minutes"; minutes: number; endsAtMs: number }
+  | { kind: "track" | "album" | "queue"; endsAtMs: null };
+
+/** « 2 s », « 2,5 s », or « Désactivé » for no crossfade. */
+export function crossfadeText(seconds: number): string {
+  if (seconds === 0) return "Désactivé";
+  return `${seconds.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`;
+}
+
+/** The sleep timers the player's menu offers. */
+export const SLEEP_CHOICES: { sleep: Sleep; label: string }[] = [
+  { sleep: { kind: "minutes", minutes: 15 }, label: "Dans 15 minutes" },
+  { sleep: { kind: "minutes", minutes: 30 }, label: "Dans 30 minutes" },
+  { sleep: { kind: "minutes", minutes: 45 }, label: "Dans 45 minutes" },
+  { sleep: { kind: "minutes", minutes: 60 }, label: "Dans 1 heure" },
+  { sleep: { kind: "minutes", minutes: 90 }, label: "Dans 1 h 30" },
+  { sleep: { kind: "track" }, label: "À la fin du morceau" },
+  { sleep: { kind: "album" }, label: "À la fin de l'album" },
+  { sleep: { kind: "queue" }, label: "À la fin de la file d'attente" },
+];
+
+/** Whether the timer set is this choice. */
+export function isSleep(set: Sleeping | null, choice: Sleep): boolean {
+  if (!set || set.kind !== choice.kind) return false;
+  return set.kind !== "minutes" || (choice.kind === "minutes" && set.minutes === choice.minutes);
+}
+
+/** What the player says of the timer set, at `nowMs`: « Arrêt dans 12:04 »… */
+export function sleepText(set: Sleeping, nowMs: number): string {
+  switch (set.kind) {
+    case "minutes":
+      return `Arrêt dans ${clock(Math.ceil((set.endsAtMs - nowMs) / 1000) * 1000)}`;
+    case "track":
+      return "Arrêt à la fin du morceau";
+    case "album":
+      return "Arrêt à la fin de l'album";
+    case "queue":
+      return "Arrêt à la fin de la file";
+  }
 }
 
 /** Which ReplayGain a track gets (audio/gain.rs: Mode). */
@@ -166,13 +234,19 @@ export type Control =
   | { action: "seek"; ms: number }
   /** Back (below zero) or forward in the track (KAN-75). */
   | { action: "seekBy"; ms: number }
-  | { action: "jump" | "remove"; position: number }
-  | { action: "move"; from: number; to: number }
+  /** A row of the queue names its track: Rust acts only if it is still
+   * there (KAN-89). The keys that jump by ten name none. */
+  | { action: "jump" | "remove"; position: number; id?: number }
+  | { action: "move"; from: number; to: number; id?: number }
   | { action: "volume"; volume: number }
   | { action: "mute"; muted: boolean }
   | { action: "repeat"; repeat: Repeat }
   | { action: "shuffle"; shuffle: boolean }
-  | { action: "leveling"; leveling: Leveling };
+  | { action: "leveling"; leveling: Leveling }
+  | { action: "crossfade"; crossfade: Crossfade }
+  | { action: "equalizer"; equalizer: Equalizer }
+  /** The sleep timer, null to turn it off (KAN-92). */
+  | { action: "sleep"; sleep: Sleep | null };
 
 /** Where tracks go: instead of the queue, after the track playing, at its end. */
 export type AddMode = "play" | "next" | "last";
@@ -302,14 +376,19 @@ export function useAudio() {
 /** Where the track playing is: the state's, then each `player-position`. */
 export function usePosition(state: PlayerState): number {
   const [heard, setHeard] = useState<{ ms: number; from: PlayerState } | null>(null);
+  // One listener for every state (KAN-86): not set again at each of them.
+  const current = useRef(state);
+  useEffect(() => {
+    current.current = state;
+  }, [state]);
   useTauriEvents(
     useCallback(
       () => [
         listen<number>(PLAYER_EVENTS.position, (event) => {
-          setHeard({ ms: event.payload, from: state });
+          setHeard({ ms: event.payload, from: current.current });
         }),
       ],
-      [state],
+      [],
     ),
   );
   // A new state (a seek, another track) says where it is itself.

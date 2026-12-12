@@ -187,6 +187,7 @@ describe("the texts", () => {
             { id: 2, refusal: { code: "failed", message: "accès refusé" } },
             { id: 3, refusal: { code: "gone" } },
             { id: 1, refusal: { code: "outside" } },
+            { id: 2, refusal: { code: "trimmed" } },
             { id: 1, refusal: { code: "kept_gone" } },
           ],
         },
@@ -198,6 +199,7 @@ describe("the texts", () => {
       "« Blue in Green » laissé : refusé par Windows (accès refusé).",
       "« n° 3 » laissé : introuvable.",
       "« So What » laissé : hors de tes bibliothèques.",
+      "« Blue in Green » laissé : un dossier ou son nom finit par un point ou une espace, que la corbeille de Windows ne suit pas : à supprimer à la main.",
       "« So What » laissé : le morceau gardé n'est plus là.",
     ]);
     expect(trashLines({ trashed: 1, freed: 10, refused: [] }, titles)).toEqual([
@@ -210,5 +212,21 @@ describe("the texts", () => {
     expect(restoreText({ restored: 0, missing: 2 })).toBe(
       "Aucun fichier remis ; 2 ne sont plus dans la corbeille.",
     );
+  });
+});
+
+describe("duplicate groups made once (KAN-86)", () => {
+  it("are the same for the same list and the same answer of the Rust side", () => {
+    const tracks = [track(), track(), track({ title: "Blue in Green" })];
+    const found = {
+      groups: [{ kind: "identical" as const, ids: [tracks[0].id, tracks[1].id] }],
+      unprinted: 0,
+    };
+    const groups = duplicateGroups(found, tracks);
+    // Asked again by another page: an answer alike, the groups kept.
+    expect(duplicateGroups({ groups: [...found.groups], unprinted: 0 }, tracks)).toBe(groups);
+    // Another answer, or another list: made again.
+    expect(duplicateGroups({ groups: [], unprinted: 0 }, tracks)).not.toBe(groups);
+    expect(duplicateGroups(found, [...tracks])).toEqual(groups);
   });
 });

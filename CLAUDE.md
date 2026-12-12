@@ -175,7 +175,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   pochettes, images et son passent par des commandes.
 - Un texte lu dans un fichier est une donnée :
   - React l'affiche comme texte, jamais par `dangerouslySetInnerHTML` ;
-  - il est coupé à la lecture (1 024 caractères par valeur de tag).
+  - il est coupé à la lecture (1 024 caractères par valeur de tag) ;
+  - un numéro de piste ou de disque, ou leur total, au-delà de 9 999 (`MAX_NUMBER`
+    de `track.rs`), et une année hors de 1 à 9 999 sont laissés de côté (KAN-84) :
+    l'interface compte jusqu'à eux (les pistes manquantes d'un album), et ne compte
+    pas au-delà de 98 trous.
 
   Une image est bornée avant décodage, puis réencodée.
 - Politique de contenu (`tauri.conf.json`) : `script-src 'self'`, aucun accès réseau.
@@ -250,11 +254,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Faite en fond par le fil des scans quand aucun scan n'attend, 50 à la fois
     (`print_some`) ; un fichier seulement sur OneDrive n'est pas lu. Le scan reste
     aussi rapide : au premier scan, rien n'a d'empreinte.
+  - La ronde (`Round`, KAN-106) reprend où elle en était après un scan ou une mise à
+    jour de la surveillance, puis refait un tour depuis le début pour les morceaux
+    relus avant elle. Un fichier seulement sur OneDrive est retenu pour le lancement,
+    avec sa taille et sa date : revu seulement quand il change. Index partiel
+    `tracks_unprinted` (étape 21). Une empreinte que la base refuse arrête la ronde,
+    dite sur la sortie d'erreur (Kanade n'a pas de journal).
   - Le scan ne la calcule que pour un nouveau fichier que ses tags ne relient à rien,
     s'il existe un morceau disparu empreint, de même format et de durée voisine
     (index partiel `tracks_sound`) ; deux candidats égaux ne sont pas devinés.
   - Les tests attendent aussi la fin des empreintes (`wait_idle`) : Windows ne renomme
     pas le dossier d'un fichier ouvert.
+  - Le fichier s'ouvre sans retour en arrière, puis avec si Symphonia n'a pas pu
+    (`fingerprint::decoder`, KAN-98, aussi pour l'analyse du volume). Un MP4 dont
+    l'index (`moov`) suit le son, la disposition de ffmpeg par défaut, ne s'ouvre
+    qu'ainsi (`tests/fixtures/tone-moov-last.m4a`). Ouvert avec retour en arrière, un
+    MP3 ou un Ogg aurait une autre durée, donc une autre empreinte :
+    `the_prints_made_before_stay_the_same` fige celles des fichiers d'exemple.
 - Bibliothèques (`library/libraries.rs`) : un morceau appartient à la bibliothèque dont la
   racine contient son chemin ; deux racines ne se chevauchent jamais (même dossier, l'un
   dans l'autre), et le disque système ou le profil entier sont refusés.
@@ -269,6 +285,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     même identifiant, favoris et notes. Pour retirer un dossier, l'interface renvoie le
     nom que Rust a listé, jamais un nouveau chemin. La liste des extensions existe des
     deux côtés : un test Rust vérifie qu'elles restent pareilles.
+  - Liens et jonctions (KAN-82) : la mise à jour de la surveillance ne les traverse pas
+    non plus. Elle descend de la racine dossier par dossier (`paths::real_folder`,
+    `symlink_metadata`, qui lit un lien sans le suivre), puis vérifie le dossier tel que
+    Windows le résout juste avant de le relire (`still_under`). Un morceau sous aucune
+    bibliothèque sort de l'index à la fin de chaque scan complet (`forget_strays`).
   - Les scans tournent sur un fil à part (`library/scanner.rs`), un à la fois, avec
     progression (événements Tauri) et annulation. Retirer ou déplacer une bibliothèque
     passe par `Scanner::without_scan_of`, pour qu'aucun scan ne réécrive ses morceaux.
@@ -293,6 +314,31 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le tri passe par `Intl.Collator` (accents, casse, nombres) sur des rangs calculés une
   fois par valeur distincte ; ajouter un champ = l'ajouter à `TrackRow` des deux côtés,
   dans le même ordre.
+  - Tri secondaire (KAN-113) : Maj+clic sur un en-tête trie ensuite par sa colonne
+    (`then` de `SortPref`, des deux côtés, absent d'une vue gardée avant). `nextSort`
+    dit ce que fait un clic : sur la première colonne, l'autre sens, la seconde
+    gardée ; sur une autre, elle seule ; avec Maj, la seconde ajoutée, retournée, puis
+    retirée. `aria-sort` sur la première seulement, la seconde dite dans le nom de son
+    bouton (« Titre, tri secondaire croissant »). `sortReadsMarks` regarde les deux.
+    Mesuré sur 50 000 morceaux : 50 à 64 ms, autant qu'un tri simple.
+  - Une seule liste pour la fenêtre (KAN-86, `useTrackStore` de `useTracks.ts`,
+    `TracksProvider` dans `App`), que chaque page lit par `useTracks()` :
+    - lue quand une page la montre pour la première fois ; changer de page ne la relit
+      pas. À `libraries-changed`, relue tout de suite si une page la montre, sinon
+      quand la suivante la montre ;
+    - favoris, notes et écoutes changent sur les morceaux eux-mêmes (`markTracks`,
+      `countListens`), et `marks` compte ces changements : le tableau garde son
+      identité, donc albums, Santé, doublons et statistiques ne sont pas refaits pour un
+      cœur ;
+    - un calcul qui lit ces champs passe par `useMarksMemo` (avec `readsMarks` pour les
+      filtres, `sortReadsMarks` pour le tri, `markCounts` pour les statistiques). Sans
+      lui, il ne suit pas un cœur. Le lint vérifie ses dépendances (`additionalHooks`) ;
+    - `groupAlbums`, `groupArtists` et `duplicateGroups` gardent leur résultat par liste :
+      une liste ne change jamais en place, sauf ces champs ;
+    - mesuré sur 50 000 morceaux, un cœur avant : 316 ms de statistiques, 360 ms de
+      contrôles de Santé (avec `health_details` redemandé), 155 ms de doublons ; après :
+      1 ms. Sur 200 000 : 1,1 s, 1,4 s et 840 ms, contre 5 ms ;
+    - la page d'un album montre ses morceaux 500 par 500.
   - « Lire » de la page Musique (KAN-77, `PlayAll` à gauche des onglets) : ce que la
     page montre (bibliothèque, recherche, filtres), dans l'ordre de la liste, sans les
     morceaux introuvables, illisibles ou d'une bibliothèque hors ligne : trois de suite
@@ -310,11 +356,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     de création. Il sert aux cartes à venir (KAN-30, 35, 37, 47) ;
   - lire plus d'un fichier = monter `READ_VERSION`. Le scan suivant relit alors une fois
     les fichiers inchangés, sans toucher à leur empreinte du son, et son résumé le dit
-    (`reread`) ;
+    (`reread`). Ils partent par lots de 500 comme le reste (`Changes::len`, KAN-85) ;
   - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change. Le scan
     note seulement s'il existe (colonne `lrc`, KAN-37) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
-    pour un fichier pas encore relu (`isLossless`).
+    pour un fichier pas encore relu (`isLossless`) ;
+  - tags abîmés (KAN-97, `WAYS` de `track.rs`) : chaque lecture n'est tentée que si la
+    précédente a échoué sur le contenu du fichier. D'abord `BestAttempt` ; puis
+    `Relaxed`, qui laisse de côté une date mal écrite, dont l'année est reprise si elle
+    se lit simplement (`id3v2_year.rs` : quatre chiffres en tête ou en fin, lus dans le
+    cadre lui-même) ; puis le format de l'extension (des octets entre le tag et le son
+    font prendre un MP3 pour de l'AAC) ; enfin sans les tags (`tags_unreadable`, contrôle
+    « Tags illisibles » de la Santé). L'écriture des tags reste stricte : ces fichiers
+    sont refusés (`Damaged`).
 - WMA (KAN-100, `library/asf.rs`) : lofty ne lit pas l'ASF, Kanade lit l'en-tête
   lui-même, en lecture seule (l'écriture des tags reste refusée, KAN-7).
   - Reconnu par son contenu (le GUID de l'en-tête), dans `track::parse` : un WMA nommé
@@ -356,7 +410,37 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     en fin de liste, après « Artiste inconnu ».
   - Le dernier départage d'un tri compare les clés code par code (`byCode`) : le
     collator prend « Strauß » et « Strauss » pour égaux.
-- Recherche et filtres (`src/lib/search.ts`, barre au-dessus des trois onglets) : en
+- Genres (KAN-111, `src/lib/genres.ts`, onglet « Genres », `GenresView.tsx`,
+  `GenrePage.tsx`) :
+  - un genre se reconnaît comme dans le filtre (`genreKey` de `search.ts`) : la valeur
+    du tag, sans casse, accents ni espaces autour. « Rock; Pop » reste un genre, comme
+    dans le filtre : les couper, ce serait aux deux endroits. Le nom est l'écriture la
+    plus fréquente ; les morceaux sans genre font « Sans genre », en fin de liste ;
+  - tirés des albums (`groupGenres`, gardé par liste comme `groupAlbums`) : un album va
+    sous chaque genre de ses morceaux, et la pochette d'un genre est celle de l'album
+    qui en a le plus. Mesuré sur 50 000 morceaux : 5 à 16 ms ;
+  - la page d'un genre : ses albums par artiste, 60 à la fois (« Afficher … de plus »),
+    puis ses morceaux. Ce qui y est lu vient du genre (`Origin::Genre`) ;
+  - la liste (`CoverList.tsx`) et les boutons de la page (`TrackGroup.tsx`) sont ceux
+    des artistes.
+- Dossiers (KAN-112, `src/lib/folders.ts`, onglet « Dossiers », `FoldersView.tsx`) :
+  - l'arbre se fait dans l'interface, avec les chemins que la liste a déjà
+    (`folderTree`, gardé par liste et par bibliothèques) : sous la racine de la
+    bibliothèque du morceau, un dossier par chemin sans la casse. Un chemin est
+    montré, jamais renvoyé à Rust (KAN-23) : ce qu'on fait d'un dossier part avec les
+    identifiants de ses morceaux. Seuls les dossiers qui tiennent un morceau existent ;
+  - toute la musique commence aux racines des bibliothèques, une bibliothèque à sa
+    racine, sans en-tête (le titre et « Lire » de la page suffisent) ;
+  - un dossier : son chemin, ses boutons (ceux d'un artiste, sur tous ses morceaux),
+    ses dossiers 100 à la fois, puis ses propres morceaux. Le chemin au-dessus et Échap
+    remontent, le clavier sur le dossier quitté. Un dossier parti (scan, recherche) :
+    le plus proche au-dessus (`nearest`) ;
+  - « Lire » : ses morceaux comme l'Explorateur les range (`folderTracks` : les siens
+    par nom de fichier, puis chaque dossier), depuis le dossier (`Origin::Directory`),
+    ou depuis la bibliothèque pour sa racine ;
+  - mesuré sur 50 000 morceaux (5 251 dossiers) : l'arbre en 24 à 39 ms, les 45 945
+    morceaux d'une racine rangés en 43 à 62 ms à son ouverture.
+- Recherche et filtres (`src/lib/search.ts`, barre au-dessus des onglets) : en
   mémoire, comme le tri.
   - Chaque morceau a un texte normalisé (`searchText`), fait une fois et préparé en
     arrière-plan à l'arrivée de la liste (`warmSearch`).
@@ -370,7 +454,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   de cache). Seule la présence d'une image de pochette dans un dossier est demandée au
   Rust (`tracks_without_folder_cover`, par identifiant). Les règles sont dans
   `docs/sante.md`, à garder pareilles qu'Ongaku (ONG-59). Les signalements ignorés vont
-  dans `settings` (`health_ignored`). Mesuré sur 50 000 morceaux : albums en 95 ms, puis
+  dans `settings` (`health_ignored`), par `useIgnored`, commun avec les Doublons : chaque
+  changement se voit tout de suite, les écritures se suivent, une écriture refusée
+  n'annule que le sien (KAN-89). Mesuré sur 50 000 morceaux : albums en 95 ms, puis
   contrôles en 100 ms, lancés juste après l'affichage de la page.
   - KAN-47 : ce que la liste n'a pas (pochette des tags, blocs de tags, extension,
     total de pistes, et les fichiers que le dernier modèle de rangement déplacerait)
@@ -387,13 +473,27 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - le Rust trouve les fichiers identiques (empreinte du fichier entier, seulement entre
       fichiers de même taille et de même format) et le même son (`print` de KAN-41) ;
     - l'interface trouve les « probables » d'après les tags, et propose celui à garder.
+  - Empreinte du fichier entier gardée (KAN-105) : colonnes `whole_hash`, `whole_size`
+    et `whole_ms` de `tracks` (étape 20), la taille et la date du fichier haché. Une
+    recherche ne relit que les fichiers changés depuis. Ce qu'elle hache, même
+    arrêtée, est écrit par le fil des scans (`Scanner::keep_hashes`) : la recherche
+    n'attend aucune commande (KAN-103).
+  - Une recherche plus récente arrête la précédente (`duplicate_searches`, un
+    compteur) : elle ne lit plus de fichier et répond `duplicates_outdated`, que
+    l'interface ignore (`whileLive`, page Doublons et lien de la Santé).
   - « Ce ne sont pas des doublons » va avec les signalements ignorés (`doublons|12,40`).
   - Corbeille de Windows par la crate `trash`, derrière le trait `Bin` : les tests
     utilisent un dossier, jamais la corbeille du PC.
-  - Un fichier ne part que s'il est sous une bibliothèque et tel que l'index l'a lu.
-    Favori, note et listes passent au morceau gardé, le morceau envoyé devient manquant.
+  - Un fichier ne part que s'il est sous une bibliothèque et tel que l'index l'a lu,
+    et que le morceau gardé est sur le disque (KAN-83). Favori, note et listes passent
+    au morceau gardé, le morceau envoyé devient manquant.
+  - Un chemin dont un dossier ou le nom finit par un point ou une espace est refusé
+    (`trimmed`, `paths::trimmed_by_windows`, KAN-108) : la crate `trash` passe par le
+    shell sans `\\?\`, qui les retire, et `Album.\x` deviendrait `Album\x`.
   - « Annuler » remet les fichiers de la dernière mise à la corbeille (`trash_journal`
-    dans `settings`) et relit leurs dossiers : mêmes identifiants.
+    dans `settings`) et relit leurs dossiers : mêmes identifiants. Le journal est
+    écrit pendant l'envoi (toutes les 2 s au plus, `SAVE_EVERY`) et quelle que soit
+    sa fin, une erreur comprise (KAN-83).
   - Mesuré sur 50 000 morceaux : les probables en 160 à 220 ms dans l'interface.
 - Lire avec un lecteur installé (KAN-45, `src-tauri/src/player/`, `src/lib/player.ts`) :
   - les lecteurs sont lus dans le registre (`player/registry.rs`, crate
@@ -427,10 +527,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     500 ms au plus, puis prend du silence jusqu'au retour du son : rien n'est perdu,
     et la pause ou le volume répondent pendant qu'un disque ne répond pas. Un seek est
     fait par ce fil ; une panique du décodeur y termine le morceau.
+  - Un seek est attendu 500 ms au plus (KAN-87) : rodio le demande sur le fil de la
+    carte son, et le moteur attend rodio, verrou tenu. Passé ce délai, il est pris et
+    du silence joue jusqu'à la réponse du décodeur ; le son d'avant est mis de côté,
+    entendu seulement si le seek échoue (`awaited`, `before`).
   - `queue.rs` : la file par identifiant, aléatoire sans répétition avant d'avoir fait
     le tour, répéter (non, tout, un). `engine.rs` : la piste suivante est ajoutée à rodio
     5 s avant la fin de la courante, d'où l'enchaînement sans blanc ; un morceau
     introuvable, illisible ou d'un format non lu est passé, trois de suite arrêtent.
+  - Le fichier du suivant est ouvert sur un fil à lui (`Output::open_apart`, KAN-87),
+    hors du verrou du moteur, puis mis en file (`Sink::queue`) à un tic suivant : un
+    disque endormi ne retient aucune commande. Un morceau qui arrive avant que son
+    fichier soit ouvert l'attend alors, sans l'ouvrir deux fois (`Preparing`).
+  - Une file se lit par paquets (`LibraryService::playables`, 500 par requête, la
+    connexion des longues lectures verrouillée une fois, KAN-87 et KAN-103) : « Lire » sur 50 000 morceaux, les fichiers de
+    l'Explorateur. Un seul morceau : `one_track`, requête préparée une fois.
   - `clear` et `try_seek` de rodio attendent la sortie : la file de rodio est jetée au
     lieu d'être vidée, et une sortie perdue n'attend plus de seek.
   - Pause et reprise en fondu (KAN-76, `audio/fade.rs`) : 250 ms (`FADE_MS`), au carré
@@ -449,10 +560,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests, `Speakers::silent()` pour les commandes. Aucun test ne sort de son du PC.
   - Commandes : `audio_add` (lire, ensuite, à la fin), `audio_control` (les boutons),
     `audio_state`, `audio_queue` (une fenêtre de la file, dans son ordre : 50 000
-    morceaux joués depuis une liste), `audio_coming` (les prochains dans l'ordre de
+    morceaux joués depuis une liste), `audio_queue_ids` (les seuls identifiants de
+    toute la file, pour « Enregistrer comme liste », KAN-87), `audio_coming` (les
+    prochains dans l'ordre de
     lecture : aléatoire compris, et le début de la file après sa fin quand elle se
     répète, KAN-71). Évènements : `player-state`, et `player-position` quatre fois par
     seconde, écouté par la seule barre de progression.
+  - Une ligne de la file nomme aussi son morceau (`id` de `jump`, `remove`, `move`) :
+    Rust n'agit que s'il y est encore. Un second clic avant la nouvelle fenêtre de la
+    file n'agit plus sur le morceau venu à sa place (KAN-89).
+  - Une ligne de la file se glisse (KAN-114, `QueuePanel` de `NowPlaying.tsx`) : par
+    les évènements de pointeur, comme le tableau d'une liste (mêmes seuils,
+    `DRAG_START` et `DRAG_EDGE` de `TrackTable`). Lâchée, elle part en `move` avec
+    son identifiant ; le clic que fait le dépôt est avalé (il la jouerait). ↑, ↓ et ✕
+    restent pour le clavier.
   - S'abonner, puis lire : la fenêtre écoute `player-state` avant de demander
     `audio_state` (`followPlayer`), et laisse une lecture qui répond après un
     évènement. Sinon un morceau lancé pendant l'ouverture de la fenêtre (un fichier
@@ -460,8 +581,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     fois `files-opened` écouté.
   - Double clic : la liste depuis la ligne ; seule la piste de départ, si elle n'est que
     sur OneDrive, fait poser la question. Un autre lecteur lancé met Kanade en pause.
-  - File, position, volume, répétition et volume égalisé gardés dans `settings`
-    (`player_memory`), retrouvés en pause au lancement.
+  - File, position, volume, répétition et volume égalisé gardés dans `settings`,
+    retrouvés en pause au lancement (`Memory`). Depuis KAN-87, en deux clés :
+    - la file seule dans `player_queue`, écrite seulement quand elle change
+      (`queue_version`, ou un nouveau tour remélangé) ; 100 000 morceaux font
+      1,2 Mo ;
+    - le reste dans `player_memory` (`Moment` : position, volume, réglages, et la
+      place dans la file, `Place`), quelques centaines d'octets. Une
+      `player_memory` d'avant KAN-87 tient aussi la file, relue là (`Former`) ;
+    - écrites par un fil à lui (`audio/keeper.rs`, `Keeper`), jamais verrou du
+      moteur tenu, une fois par seconde au plus (`EVERY`), et à la fermeture
+      (`flush`). Le moteur remet son état (`Engine::keep`) verrou tenu : un état
+      remis plus tard est toujours plus récent, et seul le dernier est écrit ;
+    - la sauvegarde des données ne lit que `Moment` (`player_moment`).
   - Sortie changée (KAN-55, `Output::changed`, `Speakers` dans `audio/mod.rs`) : cpal
     signale que la sortie de Windows a changé ou que son appareil est parti (toute
     erreur sauf `Xrun` et `RealtimeDenied`). Le son est retenu aussitôt (`Held` : du
@@ -489,10 +621,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `PlayingFrom.tsx`) : le morceau du lecteur intégré et la liste d'où vient sa file.
   - Origine de la file (`Origin`) : une bibliothèque (ou toute la musique), les favoris,
     une liste, un dossier de listes, une liste automatique, un album (titre et artiste),
-    un artiste. Envoyée par `audio_add` (`origin`) avec « Lire » (`mode: play`) ;
+    un artiste, un genre (KAN-111), un dossier du disque (KAN-112, son nom seulement,
+    jamais son chemin). Envoyée par `audio_add` (`origin`) avec « Lire »
+    (`mode: play`) ;
     gardée avec la file (`Memory`, `PlayerState`) ; « Lire ensuite » et « Ajouter à la file
     d'attente » la gardent ; les fichiers de l'Explorateur (`Engine::play`) et « Vider »
-    l'effacent. Un nom d'album ou d'artiste est coupé comme un tag (1 024 caractères).
+    l'effacent. Un nom d'album, d'artiste, de genre ou de dossier est coupé comme un
+    tag (1 024 caractères). Un dossier de listes se dit « le dossier de listes ».
   - Chaque page dit la liste qu'elle montre (`OriginContext`, par `TrackContexts`,
     `AlbumPage`, `ArtistPage`) ; `usePlayback` l'ajoute à `play` et `playFrom`.
   - `App` suit le lecteur une seule fois (`useFollowPlaying`, `PlayingContext`) : un
@@ -506,6 +641,30 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Depuis la liste « Rock » » dans la colonne « En cours » et la file d'attente :
     un clic y mène ; un album ou un artiste est seulement dit ; une liste supprimée
     depuis, rien.
+- Aller à l'album, à l'artiste, au morceau en cours (KAN-93, `src/lib/reveal.ts`,
+  `GoToLink.tsx`) :
+  - Une place peut montrer un morceau (`reveal` de `Place`, `navigation.ts`) : son
+    album (onglet Albums, sa page), son artiste (onglet Artistes, celui sous lequel la
+    liste le range : `trackArtistKey`, « A feat. B » sous A) ou le morceau lui-même,
+    choisi et au milieu de la liste, la liste prise au clavier (`show` de `TrackTable`).
+    Chaque morceau montré l'est une fois : la liste qui change ensuite ne bouge plus.
+  - Deux places qui montrent un morceau ne sont jamais la même (`samePlace`) : chaque
+    clic entre dans l'historique. « Précédent » rend l'onglet, l'album ou l'artiste
+    ouverts avant (`before` de `TracksPage`, `AlbumsView`, `ArtistsView`).
+  - La recherche et les filtres de la page sont vidés : ils pourraient cacher le
+    morceau. La bibliothèque montrée reste si le morceau y est, sinon toute la musique
+    (`revealPlace`).
+  - Où : « Aller à l'album » et « Aller à l'artiste » du menu d'un morceau ; le titre
+    (son album), l'artiste et l'album de la barre du lecteur et de la colonne « En
+    cours » (`GoToLink`, des boutons).
+  - « Montrer le morceau en cours » (bouton de la barre du lecteur, Maj+J) : dans la
+    liste d'où vient la file (`playingPlace` : bibliothèque, favoris, liste, liste
+    automatique ; pour un dossier de listes, la première des siennes qui le tient),
+    sinon dans la musique (un album, un artiste, les fichiers de l'Explorateur).
+  - Un morceau lu de passage (identifiant négatif) n'est nulle part : texte simple, ni
+    bouton ni Maj+J (`listed`).
+  - `useGoTo` regarde la liste des morceaux déjà lue (`TracksContext`), sans la faire
+    lire, pour la bibliothèque du morceau : la page où il mène la lit en s'ouvrant.
 - Ondes du son (KAN-79, `audio/scope.rs`, `src/lib/scope.ts`, `Waves.tsx`) : des lignes
   lumineuses cyan → violet → rose derrière la barre du lecteur, tirées du son que le
   lecteur intégré joue vraiment.
@@ -551,6 +710,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la touche Stop du clavier : pause en fondu, puis stop), `stop_after` (Ctrl+V : le
     suivant attend à son début, une fois ; dit sur la barre du lecteur, que ✕ annule),
     `seek_by` (±5 s, ←/→).
+  - Maj+J : montrer le morceau en cours dans sa liste (KAN-93, plus bas).
   - Ctrl+J : aller à un temps (`parseTime` : « 83 », « 1:23 », « 1:02:03 »). Ctrl+T ou
     un clic sur le temps : temps restant ou durée, gardé dans le stockage du navigateur
     (`kanade.timeShown`, `timeShown.ts`).
@@ -575,11 +735,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `library/passing.rs`, `src/lib/handed.ts`, `DropZone.tsx`) :
   - Ouverts depuis l'Explorateur (double clic, « Ouvrir avec ») : les arguments de la
     ligne de commande. Une seule instance (`tauri-plugin-single-instance`, le premier
-    plugin) : un deuxième lancement passe ses fichiers à la fenêtre ouverte, qui revient
-    devant. Ils jouent à la place de la file ; l'Explorateur lance Kanade une fois par
-    fichier d'une sélection, donc ceux ouverts moins de 2 s après les précédents
-    (`TOGETHER`) s'ajoutent à la file, et l'avis les dit ensemble. Ceux du lancement
-    attendent que la fenêtre les demande (`handed_unseen`).
+    plugin) : un deuxième lancement passe ses fichiers au Kanade ouvert. Ils jouent à
+    la place de la file ; l'Explorateur lance Kanade une fois par fichier d'une
+    sélection, donc ceux ouverts moins de 2 s après les précédents (`TOGETHER`)
+    s'ajoutent à la file (la remplacent, si aucun des précédents ne joue), et l'avis
+    les dit ensemble. Ceux du lancement attendent que la fenêtre les demande
+    (`handed_unseen`).
+  - La fenêtre ouverte reste où elle est (KAN-121) : derrière, réduite, ou cachée par
+    le mini-lecteur. Un fichier qui ne joue pas (Opus, abîmé, base absente) fait
+    clignoter le bouton de Kanade dans la barre des tâches : l'avis attend dans la
+    fenêtre. Seul un lancement sans fichier la ramène devant. La fenêtre est derrière le
+    trait `Attention` (`window.rs`) : celles des tests de Tauri ne disent rien. Kanade
+    fermé, un fichier l'ouvre normalement.
   - Déposés sur la fenêtre : là où ils tombent dit ce qu'ils deviennent (`targetAt`,
     attribut `data-drop` de l'élément). La barre du lecteur, la colonne « En cours » et
     le bandeau du bas (`.drop-strip`, montré pendant le glisser) les jouent ; une liste
@@ -656,8 +823,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   intégré. Règles communes avec Ongaku (`CrossfadeRules`) dans `docs/ecoutes.md`, à
   garder pareilles.
   - Une écoute compte après 30 s entendues, ou la moitié d'un morceau plus court
-    (`listening::counts`), une fois par lecture. Entendu = la position qui avance de
-    2 s au plus entre deux tics : un seek ne compte pas. Répéter « un » = une nouvelle
+    (`listening::counts`), une fois par lecture. Entendu = la position qui avance au
+    plus du temps écoulé depuis le tic précédent, plus 2 s : un seek ne compte pas, un
+    tic en retard ne perd rien (KAN-87). Répéter « un » = une nouvelle
     lecture ; pause, sortie changée et reprise au lancement gardent la même.
   - Passage : `next` avant que la lecture ait compté. Ni « Précédent », ni `jump`, ni
     `play`, ni `clear`.
@@ -736,6 +904,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Rien n'est cru sur parole : tailles et textes bornés, une racine vérifiée comme une
     bibliothèque ajoutée à la main, chaque réglage par sa propre vérification, un lecteur
     seulement s'il est trouvé sur ce PC. Le volume égalisé passe par le lecteur intégré.
+  - Dossiers des bibliothèques (KAN-82) : l'aperçu ne regarde aucun disque, il les prend
+    tels que le fichier les écrit (`Roots::Written`). L'import les cherche, avant de
+    verrouiller l'index (`find_roots`), et dit ceux qu'il laisse. Un chemin réseau ou de
+    périphérique (`\…`) n'est jamais cherché : refusé sur son texte (`network_root`),
+    sauf s'il est déjà une bibliothèque ici.
   - Après l'import, `DATA_IMPORTED` (évènement de la fenêtre) fait relire l'apparence,
     les réglages et le lecteur ; `libraries-changed` relit le reste.
 - Listes de lecture (KAN-31, `library/playlists.rs`, `m3u.rs`, `ongaku.rs`,
@@ -753,13 +926,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     d'un morceau, album, artiste, file d'attente). Ce qui est ajouté se dit en bas de la
     fenêtre ;
   - le tableau d'une liste (`ordered` de `TrackTable`) : pas de tri, Suppr retire,
-    Alt+↑/↓ et le glisser déplacent. Le glisser passe par les évènements de pointeur :
+    Alt+↑/↓ et le glisser déplacent ; seul un déplacement ramène la ligne choisie à
+    l'écran, pas une relecture des listes ou des morceaux (KAN-89). Le glisser passe
+    par les évènements de pointeur :
     le glisser-déposer HTML ne marche pas dans la fenêtre, que Tauri réserve aux
     dossiers déposés (`DropZone`) ;
   - export M3U8 et import (M3U, M3U8, sauvegarde d'Ongaku en ZIP ou en JSON) : les
     dialogues s'ouvrent côté Rust (`playlist_export`, `playlist_import`). Rust lit le
     fichier et le borne, l'interface retrouve les morceaux. Les règles sont communes
-    avec Ongaku (`docs/listes.md`) : les garder pareilles ;
+    avec Ongaku (`docs/listes.md`) : les garder pareilles. Un chemin relatif en `#`
+    (un dossier `#1 Dads`) est écrit après `.\`, sinon tout lecteur le prendrait
+    pour un commentaire (KAN-88) ;
   - la crate `zip`, déjà là par le module de mise à jour, lit la sauvegarde d'Ongaku
     (option `deflate-flate2` seulement) ; ses favoris aussi (KAN-32) ;
   - listes par règle, listes automatiques, dossier de listes tenu à jour : KAN-57,
@@ -801,7 +978,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     changement de la base (`PRAGMA data_version`), au moins tous les quarts d'heure, et
     dit `playlist-folder` (`FolderState`). Jamais par-dessus un fichier qu'il n'a pas
     écrit ou modifié depuis (nom et FNV-1a gardés) : `conflicts`, montrés dans
-    Réglages.
+    Réglages. Un fichier vide, ce que laisse une écriture coupée, n'est pas un
+    conflit. Le même dossier rechoisi garde ce que Kanade y a écrit (KAN-109).
+  - Nom de fichier d'une liste (`playlists::file_name`) : nettoyé comme un nom du
+    rangement (`naming::clean_name`, noms réservés compris : « Aux » donne
+    `_Aux.m3u8`), place laissée pour `.m3u8`.
 - Pochettes (`library/covers.rs`, `src/lib/covers.ts`) :
   - `track_cover` reçoit un identifiant de morceau et renvoie un JPEG de 400 ou 900 px,
     jamais l'image d'origine ni un chemin ;
@@ -811,6 +992,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     disparus ou modifiés purgés au lancement ;
   - une image est bornée avant décodage (32 Mo, 8 000 px) et une panique est rattrapée ;
   - l'interface demande 6 pochettes à la fois et en garde 400 ;
+  - une pochette demandée sans version (lecteur, colonne « En cours », listes, fond)
+    est redemandée après une écriture de pochette et à `libraries-changed`
+    (`forgetCovers`, KAN-89) ; les autres suivent la date du fichier ;
   - le faux backend les dessine en SVG.
 - Changer la pochette d'un album (KAN-33, `library/cover_write.rs`, `cover_changes.rs`,
   `album_covers.rs`, `src/lib/coverEdit.ts`, `CoverWindow.tsx`) : « Pochette… » d'un
@@ -832,6 +1016,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Annuler : les pochettes d'avant sont gardées dans `cache\cover-undo` (`journal.json`
     et les images), pour les 10 dernières modifications et 500 Mo au plus. Un fichier
     changé depuis reste tel quel.
+  - Journal sûr (KAN-83) : l'image d'avant est mise de côté avant le renommage
+    (`rewrite_keeping`) ; impossible à garder, le fichier est laissé tel quel. Le
+    journal est écrit au fil des fichiers (toutes les 2 s au plus, `SAVE_EVERY`) et
+    quelle que soit la fin du lot ; les images qu'aucune modification n'utilise sont
+    effacées à la fin (`sweep`). À l'annulation, un fichier refusé pour un temps
+    (ouvert ailleurs, disque débranché) reste à annuler ; changé depuis, ou son image
+    perdue, il sort du journal.
   - Extraire : `cover.jpg` dans le dossier de l'album, jamais par-dessus un fichier.
   - Tags, rangement et pochettes : un seul à la fois (`file_job.rs`).
   - Alléger : KAN-58, ci-dessous.
@@ -850,7 +1041,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un MP4 qui rapetisse : lofty comble la place libérée par un atome `free`, sauf quand
     le tag part. Kanade retire donc le tag, puis le réécrit sans remplissage
     (`mp4_pictures`). lofty y déplace le son et corrige ses tables : la copie doit se
-    décoder comme l'original (`check_sound`, l'empreinte de KAN-41).
+    décoder comme l'original (`check_sound`, l'empreinte de KAN-41). Un original sans
+    empreinte (son non décodé) est refusé : la copie ne serait pas vérifiée (KAN-98).
   - Aperçu avant d'écrire (`cover_lighten_preview`, rien n'est écrit) : fichiers, images
     réduites et retirées, poids des images avant et après (en base64 dans un Ogg :
     `in_file`). Les JPEG faits servent ensuite à l'écriture (`Lightening`, 256 Mo au
@@ -865,19 +1057,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     un album sur 29, `mockCover` de `mockHealth.ts`) ; la Santé suit (`coverOf`).
 - Apparence (KAN-44, page « Apparence ») :
   - les choix et leur effet sur `<html>` sont dans `src/lib/appearance.ts` : attributs
-    `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`, et
-    variables CSS lues par `App.css` ;
+    `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`,
+    `data-palette` (KAN-117), et variables CSS lues par `App.css` et `themes.css` ;
   - `AppearanceProvider` lit l'apparence au lancement, applique chaque changement tout de
     suite et l'enregistre 300 ms plus tard. La dernière apparence est aussi dans le
-    stockage du navigateur, appliquée avant le premier rendu (`main.tsx`) ;
+    stockage du navigateur, appliquée avant le premier rendu (`main.tsx`), chaque
+    champ vérifié comme Rust vérifie le sien (`checkedAppearance`, KAN-84) ;
   - côté Rust, un seul JSON dans `settings` (`library/appearance.rs`) ; une valeur
     inconnue redevient celle par défaut. Les listes (thèmes, polices, vitesses) existent
     des deux côtés : les garder pareilles ;
   - couleur principale : chaque couleur proposée a sa variante claire et sombre, une
     couleur libre est foncée ou éclaircie juste assez. Les tests vérifient le contraste
     AA (AAA en contraste élevé) des boutons, liens et lignes sélectionnées ;
-  - sur une image ou le néon, les panneaux sont à 84 % (`--glass`) et le texte posé sur
-    le fond a un halo. Changer ces nombres = refaire le calcul de `appearance.test.ts` ;
+  - sur une image ou le néon, le texte posé sur le fond a un halo ; les panneaux suivent
+    la transparence choisie (KAN-116, plus bas). Changer ces nombres = refaire le calcul
+    de `appearance.test.ts` ;
   - image de fond : un fichier `background.jpg` à côté de `kanade.db`, jamais dedans
     (`background.rs`). L'interface la réduit (2 560 px, JPEG) et envoie ses octets ; Rust
     refuse ce qui n'est pas un tel JPEG ;
@@ -898,13 +1092,76 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - pochette en fond (`coverBackground`) : celle du morceau chargé dans le lecteur, en
     lecture ou en pause (`audio_state`, puis `player-state`), floutée sous le voile, à
     la place de l'image ; sans morceau ou sans pochette, l'image revient.
+- Transparence des panneaux (KAN-116, réglage `transparency` d'Apparence › Fond
+  d'écran, `glassOf` de `appearance.ts`) : sur une image, la pochette en fond, le néon
+  ou Mica.
+  - « Légère » (`low`) : le panneau à 84 % (`--glass` d'`App.css`), comme avant. Aussi
+    en contraste élevé, quel que soit le choix.
+  - « Verre » (`glass`, par défaut, même pour une apparence gardée avant) : du noir (du
+    blanc en thème clair) juste assez pour que le texte, le texte gris, les erreurs et
+    les succès (`surfacesOf`, ceux de la palette) gardent 4,5:1 sur la pire image : blanche sous le voile
+    sombre, noire sous le voile clair, n'importe quoi avec le néon ou Mica. Calculé à
+    chaque assombrissement : baisser le voile montre plus d'image entre les panneaux,
+    jamais moins de lisibilité dedans. La couleur principale y est rendue lisible aussi
+    (`accentColors` avec le verre), un peu éclaircie s'il le faut. Sous le voile par
+    défaut : 61 % de noir en sombre, 76 % de blanc en clair.
+  - « Forte » (`high`) : seulement le texte à 4,5:1 (29 % de noir sous le voile par
+    défaut) ; le reste tient par un halo de la teinte (`text-shadow`, que les boutons
+    n'héritent pas d'eux-mêmes).
+  - 30 % (Verre) et 15 % (Forte) de teinte au moins : les panneaux restent visibles
+    sous un voile fort.
+  - Posé sur `<html>` : `data-glass`, `--glass`, `--glass-tint`. L'image sous le verre
+    est saturée (`saturate(1.4)`, `GLASS_SATURATE`) : un test vérifie qu'elle ne
+    dépasse jamais une image blanche (ni une noire). Les couleurs des palettes
+    (`surfaces` de `PALETTES`) et la saturation sont comparées à `App.css` et
+    `themes.css` par un test Rust (`the_glass_checks_the_colours_the_page_shows`) :
+    vitest rend la CSS vide, sauf lue comme du texte (`?raw`, KAN-122).
+  - Le vert des succès du thème clair est passé à `#166534` : `#1d7a3a` demandait un
+    verre presque opaque.
+- Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
+  `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
+  Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
+  Sakura, Océan.
+  - Une palette a ses modes : Néon et Terminal sombres seulement, Papier clair
+    seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
+    toujours sombre, prend Base à la place de Papier (`alwaysDark`).
+  - Chaque mode a ses couleurs (`surfaces` : fond, panneau, bordure, texte, texte gris,
+    erreurs, succès…), écrites deux fois : dans `PALETTES`, d'où les tests calculent
+    les contrastes, et dans `themes.css`, ce que la page montre. Le test Rust
+    `the_glass_checks_the_colours_the_page_shows` les compare. Changer une couleur =
+    la changer aux deux endroits, et refaire `appearance.test.ts`.
+  - Lisibles comme le reste (`appearance.test.ts`) : texte, texte gris, erreurs et
+    succès à 4,5:1 sur le panneau et le fond ; boutons, liens, ligne choisie, bandeau
+    et barre du lecteur avec chaque couleur principale proposée et des couleurs libres
+    difficiles ; sur une image, en Légère et en Verre.
+  - La couleur principale : la palette propose la sienne (en tête des couleurs, avec
+    sa variante claire et sombre, `offeredAccent`), qui reste modifiable. Terminal
+    propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
+    si on ne l'a pas changée (`choosePalette`).
+  - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier et Forêt la
+    leur, les autres Base.
+  - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
+    passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
+    dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
+    la médiathèque), jamais sous une image de fond (`:not([data-backdrop])`) ; leur
+    opacité garde le texte gris à 4,5:1 par-dessus. Les ondes du lecteur prennent les
+    couleurs de la palette (`wavesOf`).
+  - Ce que les feuilles de style donnent ensemble, pour chaque palette et chaque
+    disposition (KAN-122, `src/styles.test.ts`) : jsdom applique les vraies feuilles,
+    dans leur ordre. Y sont vérifiés l'onglet choisi, qui se voit autrement que par le
+    gras, le halo des onglets sur une image, et la fenêtre du mini-lecteur,
+    transparente autour de sa carte (`!important` dans `mini.css`, sinon le fond de
+    page d'une palette remplit ses coins).
+  - `data-font="mono"` sur `<html>` avec la chasse fixe : les noms des colonnes y sont
+    resserrés pour tenir dans leur largeur. Une nouvelle colonne au nom trop long y
+    fait échouer le même test.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.
   - Où en est la fenêtre : `src/lib/navigation.ts` (la page, la bibliothèque ou la liste
-    choisie), tenu par `App` avec l'historique : « Précédent », « Suivant », Alt+←/→,
-    boutons latéraux de la souris, 50 places. Les pages Musique et Listes y lisent leur
-    choix, dans les deux dispositions.
+    choisie, un morceau à montrer, KAN-93), tenu par `App` avec l'historique :
+    « Précédent », « Suivant », Alt+←/→, boutons latéraux de la souris, 50 places. Les
+    pages Musique et Listes y lisent leur choix, dans les deux dispositions.
   - Colonne de gauche : les pages, puis la médiathèque (`Mediatheque.tsx`), qui liste avec
     `LibraryNav` et `PlaylistNav` (`SideLists.tsx`), les mêmes que les colonnes des pages
     en classique. Le nombre de morceaux d'une bibliothèque y vient de `libraries_list` :
@@ -931,8 +1188,48 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Base abîmée : mise de côté (`kanade-broken-<date>.db`), dernière sauvegarde lisible
     restaurée, l'interface le dit. Base d'une version plus récente : refusée, intacte.
   - WAL : une lecture (`store::open_reader`) n'attend pas une écriture en cours.
+  - Quatre connexions (KAN-103, `store::Connections`, ouvertes par `store::connect`),
+    chacune derrière son propre verrou ; aucune n'est prise pendant qu'une autre est
+    tenue :
+    - les commandes (`LibraryService::index`), et tout ce qu'elles écrivent ;
+    - le fil des scans, qui écrit seul ;
+    - les longues lectures, en lecture seule (`reads`) : la liste des morceaux,
+      `health_details`, les listes (`playlists_at`, l'aperçu d'une règle),
+      l'historique d'écoute, les candidats aux doublons, une file à lire
+      (`playables`), le plan du rangement (KAN-104). Une commande ne les attend
+      plus, ni elles une commande ;
+    - le lecteur intégré, en lecture seule (`player`) : le morceau suivant, la
+      minuterie en mode album, la mémoire au lancement. Ce qu'il garde (`remember`)
+      s'écrit par les commandes, sur le fil du `Keeper`.
+    - Une lecture voit ce qui était validé à son début, quelle que soit la connexion
+      qui l'a écrit. Une lecture faite au milieu d'une transaction d'une commande
+      reste sur la connexion des commandes (`edit_playlists` renvoie ses listes).
+    - Mesuré en release sur 50 000 morceaux (`player_wait_cost`) : pendant une Santé
+      de 265 ms, le lecteur attendait jusqu'à 267 ms un morceau ; après, 0,5 ms au
+      plus. Les deux connexions de plus ont chacune leur cache de 16 Mo au plus.
+  - Index (KAN-85) : les morceaux sous un dossier se lisent par l'index sur
+    `lower(path)` (`paths::lower_range_under`, de `racine\` à `racine]`), jamais par
+    `LIKE`, qui lit toute la table ; `is_under` décide ensuite. Chaque clé étrangère a
+    son index : sans lui, retirer un morceau lit toute la table qui le cite.
+    Chaque connexion a un cache de 16 Mo et ses tables temporaires en mémoire
+    (`store::tune`) : 5 000 morceaux retirés en 130 ms au lieu de 420 ; `mmap_size`
+    n'apportait rien.
   - Les données lourdes et reconstructibles (vignettes, empreintes) iront dans un cache à
     part, pas dans `kanade.db`.
+- Fichiers écrits en entier (KAN-109, `library/whole_file.rs`) : un fichier voisin
+  (`.kanade-<pid>-<n>.tmp`), `sync_all`, puis un renommage. Une écriture coupée
+  (disque plein, clé retirée, Kanade fermé) laisse le fichier d'avant, jamais une
+  moitié.
+  - `Over::Replace` : l'état de Kanade (`playlist-folder.json`, journal des
+    pochettes et ses images) et les exports, que le dialogue a déjà demandé de
+    remplacer (sauvegarde des données, favoris et notes, erreurs d'un scan, liste
+    M3U8, résumé des statistiques).
+  - `Over::Never` : jamais par-dessus un fichier, même arrivé pendant l'écriture ; le
+    nom est d'abord pris par un fichier vide. Un fichier vide déjà là ne compte pas
+    (`whole_file::taken`). Pour le `cover.jpg` extrait et les listes que crée le
+    dossier tenu à jour.
+  - Une nouvelle écriture d'un fichier entier passe par `whole_file::write`. Les
+    tests coupent une écriture en deux par `whole_file::cut_short`.
 - Pas de code `unsafe` dans Kanade : `#![forbid(unsafe_code)]` en tête de `lib.rs` et
   `main.rs`. Il ne se contourne pas avec un `allow`.
 - Chemins Windows (`library/paths.rs`) : jamais de `Path::starts_with` ni de `==` entre
@@ -943,6 +1240,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un fichier s'ouvre par `for_io` (forme `\\?\`, qui atteint les chemins longs et les
     noms comme `NUL.mp3`).
   - Les fichiers « en ligne uniquement » (OneDrive…) ne sont pas lus : `is_online_only`.
+  - Un renommage qui remplace (casse seule) compare les noms comme NTFS (`same_name`,
+    KAN-108) : caractère par caractère, en majuscules simples. `compare_key` met tout
+    en minuscules, et prend le signe kelvin pour « k ».
+  - Un fichier écrit sous une bibliothèque n'y passe par aucun lien ni jonction
+    (`through_link`, KAN-108) : un dossier OneDrive, autre point d'analyse, reste un
+    dossier. Test : `paths::junction` (`mklink /J`).
   - Dans les tests, comparer un chemin à l'index via la forme normalisée : sur GitHub, le
     dossier temporaire a un nom court (`RUNNER~1`).
 - Fichiers audio abîmés ou hostiles (`library/track.rs`) : la lecture d'un fichier ne fait
@@ -976,6 +1279,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     surveillance, qui voit le fichier changer, n'a rien à relire.
   - « Annuler la dernière modification » remet les valeurs d'avant, sauf sur un champ
     changé ailleurs depuis. Le journal garde les 100 dernières modifications.
+  - Le fichier tel que l'index le garde est lu sur la copie vérifiée, avant le
+    renommage (`track::read_track_at`) : une fois renommé, rien n'échoue, et un fichier
+    écrit a toujours son entrée dans le journal (KAN-83).
   - lofty garde ses options par fil : `configure_lofty` les pose sur chaque fil qui lit.
   - Pochette : KAN-33.
 - Historique des tags et corrections depuis la Santé (KAN-54, `tag_journal.rs`,
@@ -1072,7 +1378,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     dernier utilisé est gardé dans `settings`. La liste des champs existe des deux
     côtés : un test Rust vérifie qu'elles restent pareilles.
   - Noms nettoyés pour Windows (caractères interdits, point ou espace final, noms
-    réservés), 120 par nom, 200 sous la bibliothèque, comptés comme Windows : en unités
+    réservés : `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0` à `COM9` et
+    `LPT0` à `LPT9`, avec ¹, ² et ³ aussi), 120 par nom, 200 sous la bibliothèque, comptés comme Windows : en unités
     UTF-16, où un émoji en vaut deux. Un tag `..\..` donne un nom, jamais une sortie :
     le chemin final est vérifié sous la racine.
   - Le plan est refait côté Rust depuis les identifiants et le modèle, à l'aperçu puis
@@ -1081,13 +1388,33 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     un fichier introuvable, illisible, modifié depuis sa lecture ou ouvert ailleurs, un
     dossier où Windows refuse d'écrire. Un fichier en lecture seule se range (seul son
     nom change, comme dans l'Explorateur) et garde son attribut.
+  - Le plan ne lit que ce qu'il lui faut (KAN-104, `tidy::plan`) : les morceaux
+    demandés (`tracks_by_id`), les albums de plusieurs disques, les noms pris dans
+    l'index (`tracks_at`) et les morceaux des dossiers quittés (`tracks_under`), par
+    l'index sur `lower(path)` : un chemin tout en ASCII tel quel, un autre par le début
+    qui précède son premier accent (`paths::lower_start`), `compare_key` décide. Il
+    prend la connexion des longues lectures le temps de chaque lecture, et la lâche
+    avant de regarder le disque (`file_job::before_disk`, vérifié par les tests) :
+    l'aperçu est refait à chaque touche tapée dans le modèle. Mesuré en release
+    (`tidy_cost`) : l'aperçu d'un album parmi 50 000 morceaux en 14 ms, contre 240 à
+    260 ms, index tenu, quand il lisait toute la table.
   - Voisins : un `.lrc` du même nom suit son morceau, renommé ; les autres fichiers du
     dossier de l'album (ou du dossier au-dessus de « CD1 », « CD2 ») suivent quand tous
     ses morceaux vont dans un même dossier, avec ses sous-dossiers sans musique. Un
     `.cue` garde son contenu : les noms de fichiers qu'il cite ne sont pas réécrits.
+    La copie d'une écriture de tags coupée (`.kanade-tags.tmp`) n'est pas un voisin
+    (KAN-108) : elle reste, et le scan ne l'efface pas (une écriture ne suspend pas
+    les scans).
   - Un renommage, jamais une copie. Le nouveau nom est d'abord pris par un fichier vide
     de Kanade, que le renommage remplace : un fichier arrivé entre-temps n'est jamais
     écrasé. Une chaîne (a → b, b → c) se fait dans l'ordre ; un échange (a ↔ b) reste.
+  - Rangement coupé (KAN-108) : un fichier vide au nom visé est une place libre, et son
+    morceau illisible sort de l'index dans la transaction du déplacement
+    (`Move::replaces`). Pas pour l'annulation : elle ne remplace rien.
+  - Jonctions (KAN-108) : un rangement dont un dossier du chemin, sous la racine, est un
+    lien ou une jonction reste en place (`Left::Link`), au plan puis au déplacement. Un
+    dossier vidé n'est retiré que s'il est un vrai dossier : `remove_dir` retirerait une
+    jonction quoi qu'elle contienne.
   - Les scans de la bibliothèque attendent (`Scanner::hold`, un scan arrêté est relancé
     après). Chaque fichier déplacé va dans l'index et le journal (`tidy_changes`,
     `tidy_moves`) d'une même transaction : l'identifiant du morceau ne change pas, la
@@ -1095,6 +1422,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Annuler le dernier rangement » remet tout, même après une relance, sauf un
     fichier déplacé depuis ou dont l'ancien nom est pris. Tags et rangement : un seul
     à la fois (`file_job.rs`).
+  - Rien n'est remis hors d'une bibliothèque suivie (`Left::Outside`) ; une
+    bibliothèque déplacée emmène ses rangements (`relocate_library` récrit
+    `tidy_moves`). Le rangement est marqué annulé quand un fichier est revenu, ou
+    qu'aucun ne le peut plus (disparu d'une bibliothèque présente) ; sinon la
+    prochaine annulation réessaie (KAN-83).
   - Copier en rangeant vers un autre dossier ou un appareil : KAN-34, ci-dessous.
 - Envoyer vers un dossier (KAN-34, `library/send.rs`, `src/lib/send.ts`, `SendDialog.tsx`) :
   « Envoyer vers un dossier… » d'un morceau ou d'une sélection, d'un album, d'un artiste,
@@ -1106,12 +1438,28 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Rien n'est écrasé :
     - un fichier déjà là est sauté s'il est le même (même taille et même date à 2 s
       près, sinon mêmes octets) ;
+    - une date à une heure pile, à 2 s près, compte comme la même (`HOUR_MS`) : une
+      clé FAT garde l'heure locale, et Windows décale toutes ses dates d'une heure au
+      changement d'heure. Sans cela, l'envoi suivant relirait toute la clé ;
     - sinon il est signalé, comme deux morceaux vers un même nom.
+  - L'index n'est tenu que pour lire ce que l'envoi demande (KAN-90, `wanted`) : ses
+    morceaux par identifiant (`tracks_by_id`, 500 par requête), ses listes seulement
+    (`playlists_of`), les albums de plusieurs disques (`tracks_past_disc_one`). Le
+    disque se lit et s'écrit index relâché (`plan` ne reçoit pas l'index) : comparer ou
+    copier prend des minutes, et toutes les commandes, le lecteur compris, attendaient.
+    Les tests le vérifient avant chaque accès au disque (`BEFORE_DISK`).
   - Chaque copie s'écrit à côté de son nom (`.kanade-send`), est relue et comparée
-    (FNV-1a), puis prend son nom, tenu entre-temps par un fichier vide de Kanade.
+    (FNV-1a), puis prend son nom, tenu entre-temps par un fichier vide de Kanade
+    (`put_new`).
+  - Reste d'un envoi coupé (KAN-88, `left_by_kanade`) : un fichier vide au nom visé,
+    ou un fichier à côté de son `.kanade-send`, est à Kanade. L'envoi suivant le
+    reprend ; sans cela il serait « nom pris » pour toujours.
   - Arrêt, reprise (ce qui est là est sauté), clé débranchée, disque plein ou protégé :
     arrêt propre et bilan. Fichier de plus de 4 Go sur FAT32 : laissé.
-  - Listes en M3U8 à la racine, chemins relatifs, jamais par-dessus une autre liste.
+  - Un fichier source refusé ou ouvert ailleurs est laissé (`unreadable`), et l'envoi
+    continue : seule une erreur du dossier d'arrivée peut l'arrêter (`CopyError`).
+  - Listes en M3U8 à la racine, chemins relatifs, jamais par-dessus une autre liste ;
+    écrites à côté puis renommées, comme une copie.
   - Place libre lue par la crate `fs4`.
   - Le `.lrc` d'un morceau envoyé le suit, sous son nouveau nom, par les mêmes règles
     (KAN-37).
@@ -1148,14 +1496,44 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `Queue::around`). Préamplification et gain des morceaux sans ReplayGain (−6 dB par
     défaut) entre ±12 dB ; jamais au-delà du pic, ni de +15 dB.
   - Les tags viennent de `details` (`Playable::gain`, lus par `Tags::read`), l'album de
-    `album_key`. Le réglage est dans `Memory` (`player_memory`), envoyé par
+    `album_key`. Le réglage est dans `Moment` (`player_memory`), envoyé par
     `audio_control` (`leveling`) ; l'interface attend 150 ms de calme avant de
-    l'envoyer, car `remember` écrit toute la file.
+    l'envoyer.
   - Chaque piste ajoutée à rodio porte son `Level` (un f32 partagé), relu toutes les
     20 ms par `periodic_access` : un réglage changé s'entend aussitôt, sur la piste en
     cours et la suivante déjà ajoutée, sans recharger. Le gain est posé au chargement :
     la file qui change ne le touche pas.
   - Le gain du morceau en cours (`PlayerState::gain`) s'affiche au survol du volume.
+- Fondu enchaîné, minuterie et égaliseur (KAN-92, `audio/crossfade.rs`, `sleep.rs`,
+  `equalizer.rs`, `fade.rs`, `src/lib/equalizer.ts`, `CrossfadeSettings.tsx`,
+  `EqualizerSettings.tsx`, `SleepMenu.tsx`) : le fondu et l'égaliseur dans Réglages ›
+  Lecture, gardés dans `Moment` (`player_memory`) et dans la sauvegarde des données
+  (`crossfade`, `equalizer`, passés au lecteur par `tune`). Un réglage glissé part après
+  150 ms de calme (`usePlayerSetting`, aussi pour le volume égalisé).
+  - Fondu enchaîné : activé, 2 s par défaut (0 à 12 s), jamais plus du tiers d'un
+    morceau. Deux morceaux qui se suivent dans leur album (même `album_key`, la piste
+    suivante ou la première du disque suivant) restent sans blanc : case cochée par
+    défaut.
+  - La piste suivante est préparée en pause (`upcoming`) 5 s plus la durée du fondu avant
+    la fin, puis les deux jouent ensemble, chacune sur son `Speaker`, à puissance égale
+    (`Curve::Power`). Celle qui part (`leaving`) est jetée une fois finie.
+  - « Suivant », « Précédent », `jump` et un morceau choisi : la piste quittée s'éteint en
+    250 ms (`let_out`), sans coupure sèche, quel que soit le réglage.
+  - Écoutes : au début du fondu, l'écoute de la piste quittée s'arrête sans `end()` : ni
+    double compte, ni passage.
+  - Minuterie : dans N minutes (1 à 720), à la fin du morceau, de l'album (dans l'ordre
+    de lecture) ou de la file (même répétée). Le volume baisse sur la dernière minute
+    (au carré), puis pause là (minutes) ou arrêt au début du suivant, comme « Arrêt après
+    ce morceau ». Pas gardée : une relance l'oublie. Menu (lune) de la barre du lecteur,
+    ce qui reste à côté des boutons (un clic l'annule), et dans l'en-tête du
+    mini-lecteur.
+  - Égaliseur : 10 bandes en octaves (31 Hz à 16 kHz), ±12 dB, filtres en cloche RBJ
+    (Q = √2), après le volume égalisé et le fondu, avant les ondes. Préamplification
+    négative de la plus haute bosse de la courbe (240 points) : pas de saturation.
+  - Le fil de la carte son n'alloue rien et n'attend aucun verrou : réglage par atomiques
+    avec un numéro de version (`Tone`), filtres refaits au début d'une trame quand il
+    change (`Shaper`). Les préréglages existent des deux côtés (`PRESET_IDS`) : un test
+    Rust les compare.
 - Paroles (KAN-37, `library/lyrics.rs`, `src/lib/lyrics.ts`, `LyricsPanel.tsx`) : règles
   communes avec Ongaku (ONG-29) dans `docs/paroles.md`, à garder pareilles.
   - Le `.lrc` du même nom à côté du morceau (`scan::lyrics_path`), sinon les paroles du
@@ -1215,6 +1593,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `handed::play_dropped`), sans évènement : `listen` de chaque fenêtre reçoit tous
     les évènements, la fenêtre principale cachée les aurait aussi.
   - Le déplacer : tout ce qui n'est pas un bouton (`data-tauri-drag-region`).
+  - Clavier : les touches du lecteur qui passent par `audio_control` (`keyAction`),
+    rien d'autre (ni recherche, ni fichiers à ouvrir) : pas de septième commande
+    (KAN-89).
   - Limites du runtime de test de Tauri : `AppHandle::primary_monitor` y panique (le
     mini passe par l'écran de la fenêtre principale), et `destroy()` n'y dit pas
     `Destroyed` (les tests appellent `on_window_event` eux-mêmes).

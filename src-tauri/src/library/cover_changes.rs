@@ -10,6 +10,10 @@
 //! Covers made lighter (KAN-58, cover_lighten.rs) keep aside every picture
 //! the files held, block by block, each image once however many files hold
 //! it: an album's cover is kept once for its twelve tracks.
+//!
+//! A picture is kept aside before its file changes, and the journal is
+//! written as the files are, and however the change ends (KAN-83): a change
+//! stopped by an error, or cut short, is undone as far as it went.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -23,7 +27,7 @@ use super::album_covers::{self, AlbumPictures};
 use super::cover_lighten::{
     self, Blocks, Lighten, LightenOptions, Lightening, PicturesChange, Restore,
 };
-use super::cover_write::{self, CoverWritten};
+use super::cover_write;
 use super::covers::{self, fnv1a_bytes};
 use super::file_job::Work;
 use super::index::{Index, IndexedTrack, Print, TrackId, TrackStatus, update_tracks};
@@ -31,8 +35,9 @@ use super::paths;
 use super::scan::LibraryError;
 use super::service::LibraryService;
 use super::tag_changes::{TagProgress, TagReport};
-use super::tag_write::{Refusal, inspect, rewrite};
+use super::tag_write::{Refusal, inspect, rewrite, rewrite_keeping};
 use super::track::{FileStamp, Track};
+use super::whole_file::{self, Over};
 use crate::store;
 
 /// Changes of covers kept to undo, at most.
@@ -42,6 +47,9 @@ pub const MAX_JOURNAL_BYTES: u64 = 500 * 1024 * 1024;
 const JOURNAL_NAME: &str = "journal.json";
 /// How often the progress is sent at most.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+/// How often the journal is written while a change goes on: past a crash,
+/// at most this much of it cannot be undone.
+const SAVE_EVERY: Duration = Duration::from_secs(2);
 /// The name of the image a folder gets from its tracks' cover.
 const EXTRACTED: &str = "cover.jpg";
 
@@ -96,6 +104,9 @@ struct Recorded {
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Journal {
     changes: Vec<Recorded>,
+    /// Read whole, or there was none: its images not used are not needed.
+    #[serde(skip)]
+    whole: bool,
 }
 
 /// The change the next undo would undo, as the interface tells it.
@@ -165,10 +176,15 @@ pub struct ExtractReport {
 
 impl Journal {
     fn read(dir: &Path) -> Self {
-        fs::read(dir.join(JOURNAL_NAME))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+        let read: Option<Self> = match fs::read(dir.join(JOURNAL_NAME)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).ok(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Self::default()),
+            Err(_) => None,
+        };
+        read.map_or_else(Self::default, |journal| Self {
+            whole: true,
+            ..journal
+        })
     }
 
     fn write(&self, dir: &Path) -> Result<(), LibraryError> {
@@ -176,10 +192,76 @@ impl Journal {
             message: e.to_string(),
         };
         fs::create_dir_all(dir).map_err(io)?;
-        let temporary = dir.join(format!("{JOURNAL_NAME}.tmp"));
         // Plain numbers and strings: nothing that fails to serialise.
-        fs::write(&temporary, serde_json::to_vec(self).unwrap_or_default()).map_err(io)?;
-        fs::rename(&temporary, dir.join(JOURNAL_NAME)).map_err(io)
+        let json = serde_json::to_vec(self).unwrap_or_default();
+        whole_file::write(&dir.join(JOURNAL_NAME), &json, Over::Replace).map_err(io)
+    }
+
+    /// The journal, with a change begun at its end: its files are added as
+    /// they are written.
+    fn begin(dir: &Path, done_ms: i64) -> Self {
+        let mut journal = Self::read(dir);
+        journal.changes.push(Recorded {
+            done_ms,
+            files: Vec::new(),
+        });
+        journal
+    }
+
+    /// A file of the change going on written: the journal written again
+    /// now and then (`saved`), so that a crash loses little of it.
+    fn add(&mut self, dir: &Path, entry: Entry, saved: &mut Instant) -> Result<(), LibraryError> {
+        if let Some(change) = self.changes.last_mut() {
+            change.files.push(entry);
+        }
+        if saved.elapsed() >= SAVE_EVERY {
+            self.write(dir)?;
+            *saved = Instant::now();
+        }
+        Ok(())
+    }
+
+    /// The change going on ended, however it did: kept when it wrote a
+    /// file, the oldest trimmed, the journal written, and the images no
+    /// change uses any more deleted.
+    fn end(mut self, dir: &Path) -> Result<(), LibraryError> {
+        if self.changes.last().is_some_and(|c| c.files.is_empty()) {
+            // Nothing written: the journal as it was.
+            self.changes.pop();
+            self.sweep(dir);
+            return Ok(());
+        }
+        self.trim(dir, KEEP_CHANGES, MAX_JOURNAL_BYTES);
+        self.write(dir)?;
+        self.sweep(dir);
+        Ok(())
+    }
+
+    /// Deletes the images of the journal's folder that no change uses: kept
+    /// aside for a file then left, or by a change a crash cut short.
+    fn sweep(&self, dir: &Path) {
+        if !self.whole {
+            return;
+        }
+        let used: HashSet<&str> = self
+            .changes
+            .iter()
+            .flat_map(|c| &c.files)
+            .flat_map(Entry::images)
+            .collect();
+        let Ok(found) = fs::read_dir(dir) else {
+            return;
+        };
+        for one in found.filter_map(Result::ok) {
+            let name = one.file_name();
+            let unused = name
+                .to_str()
+                .is_some_and(|n| n.ends_with(".img") && !used.contains(n));
+            if unused {
+                // Already gone: nothing to do.
+                let _ = fs::remove_file(one.path());
+            }
+        }
     }
 
     /// The oldest changes past `keep`, or past `max_bytes` of images (the
@@ -263,9 +345,56 @@ fn restored(dir: &Path, kept: &[Kept]) -> Option<Blocks> {
     Some(blocks)
 }
 
+/// Keeping a picture aside failed: the file is refused, and left as it was.
+fn not_kept(error: &LibraryError) -> Refusal {
+    Refusal::Failed {
+        message: format!("the pictures it holds could not be kept aside to undo: {error}"),
+    }
+}
+
+/// Puts back into the track's file what `entry` kept aside, unless the file
+/// changed since. Refused, `true` when it may be undone later: open in a
+/// player, on a disk unplugged… (KAN-83).
+fn put_back(
+    journal: &Path,
+    track: &IndexedTrack,
+    entry: &Entry,
+) -> Result<Option<Track>, (Refusal, bool)> {
+    let after = FileStamp {
+        size: entry.size,
+        modified_ms: entry.modified_ms,
+    };
+    // Changed since: by another program, or read again by a scan.
+    if track.track.stamp != after {
+        return Err((Refusal::Changed, false));
+    }
+    let gone = || {
+        let message = "the cover kept aside is gone".to_owned();
+        (Refusal::Failed { message }, false)
+    };
+    let later = |refusal: Refusal| {
+        let again = refusal != Refusal::Changed;
+        (refusal, again)
+    };
+    let path = file_of(track).map_err(later)?;
+    if let Some(kept) = &entry.pictures {
+        let blocks = restored(journal, kept).ok_or_else(gone)?;
+        let written = rewrite(path, track.track.stamp, &Restore(blocks)).map_err(later)?;
+        return Ok(written.map(|((), track)| track));
+    }
+    let before = match &entry.before {
+        Some(stored) => Some(stored_picture(journal, stored).ok_or_else(gone)?),
+        None => None,
+    };
+    let written =
+        cover_write::write_cover(path, track.track.stamp, before.as_ref()).map_err(later)?;
+    Ok(written.map(|w| w.track))
+}
+
 fn store_picture(dir: &Path, name: String, picture: &Picture) -> Result<Stored, LibraryError> {
+    // Whole: an undo never puts back half a picture (KAN-109).
     fs::create_dir_all(dir)
-        .and_then(|()| fs::write(dir.join(&name), picture.data()))
+        .and_then(|()| whole_file::write(&dir.join(&name), picture.data(), Over::Replace))
         .map_err(|e| LibraryError::Io {
             message: e.to_string(),
         })?;
@@ -381,41 +510,36 @@ impl LibraryService {
         let cover = cover_write::jpeg_cover(jpeg);
         let tracks = self.tracks_of(ids)?;
         let done_ms = store::now_ms();
-        let mut recorded = Recorded {
-            done_ms,
-            files: Vec::new(),
-        };
+        let mut kept = Journal::begin(journal, done_ms);
+        let mut saved = Instant::now();
         let report = self.each_cover(
             &tracks,
             &mut progress,
             |track| {
                 let path = file_of(track)?;
-                let written = cover_write::write_cover(path, track.track.stamp, Some(&cover))?;
-                Ok(written)
+                cover_write::write_cover_keeping(path, track.track.stamp, &cover, |before| {
+                    let name = format!("{done_ms}-{}.img", track.id.0);
+                    before
+                        .map(|p| store_picture(journal, name, p))
+                        .transpose()
+                        .map_err(|e| not_kept(&e))
+                })
             },
-            |index, track, written: CoverWritten| {
-                let before = written
-                    .before
-                    .as_ref()
-                    .map(|p| store_picture(journal, format!("{done_ms}-{}.img", track.id.0), p))
-                    .transpose()?;
-                index.record_file(track.id, &written.track)?;
-                recorded.files.push(Entry {
+            |index, track, (before, written): (Option<Stored>, Track)| {
+                let entry = Entry {
                     track: track.id.0,
-                    size: written.track.stamp.size,
-                    modified_ms: written.track.stamp.modified_ms,
+                    size: written.stamp.size,
+                    modified_ms: written.stamp.modified_ms,
                     before,
                     pictures: None,
-                });
-                Ok(())
+                };
+                kept.add(journal, entry, &mut saved)?;
+                Ok(index.record_file(track.id, &written)?)
             },
-        )?;
-        if !recorded.files.is_empty() {
-            let mut kept = Journal::read(journal);
-            kept.changes.push(recorded);
-            kept.trim(journal, KEEP_CHANGES, MAX_JOURNAL_BYTES);
-            kept.write(journal)?;
-        }
+        );
+        let ended = kept.end(journal);
+        let report = report?;
+        ended?;
         Ok(report)
     }
 
@@ -434,34 +558,20 @@ impl LibraryService {
         let ids: Vec<TrackId> = change.files.iter().map(|e| TrackId(e.track)).collect();
         let tracks = self.tracks_of(&ids)?;
         let mut undone: HashMap<i64, FileStamp> = HashMap::new();
+        // Reached, and refused for a while: still to undo.
+        let mut reached = HashSet::new();
+        let mut waiting = HashSet::new();
         let report = self.each_cover(
             &tracks,
             &mut progress,
             |track| {
-                let entry = entries[&track.id.0];
-                let after = FileStamp {
-                    size: entry.size,
-                    modified_ms: entry.modified_ms,
-                };
-                // Changed since: by another program, or read again by a scan.
-                if track.track.stamp != after {
-                    return Err(Refusal::Changed);
-                }
-                let gone = || Refusal::Failed {
-                    message: "the cover kept aside is gone".to_owned(),
-                };
-                let path = file_of(track)?;
-                if let Some(kept) = &entry.pictures {
-                    let blocks = restored(journal, kept).ok_or_else(gone)?;
-                    let written = rewrite(path, track.track.stamp, &Restore(blocks))?;
-                    return Ok(written.map(|((), track)| track));
-                }
-                let before = match &entry.before {
-                    Some(stored) => Some(stored_picture(journal, stored).ok_or_else(gone)?),
-                    None => None,
-                };
-                let written = cover_write::write_cover(path, track.track.stamp, before.as_ref())?;
-                Ok(written.map(|w| w.track))
+                reached.insert(track.id.0);
+                put_back(journal, track, entries[&track.id.0]).map_err(|(refusal, later)| {
+                    if later {
+                        waiting.insert(track.id.0);
+                    }
+                    refusal
+                })
             },
             |index, track, written: Track| {
                 undone.insert(track.id.0, written.stamp);
@@ -481,22 +591,26 @@ impl LibraryService {
                 entry.modified_ms = stamp.modified_ms;
             }
         }
-        if report.cancelled {
-            // The files not reached yet stay to undo.
-            let left: Vec<Entry> = change
-                .files
-                .iter()
-                .filter(|e| !undone.contains_key(&e.track))
-                .cloned()
-                .collect();
+        // Left to undo: the files refused for a while, and those not
+        // reached when stopped (but a track no longer in the index).
+        let present: HashSet<i64> = tracks.iter().map(|t| t.id.0).collect();
+        let left: Vec<Entry> = change
+            .files
+            .iter()
+            .filter(|e| {
+                waiting.contains(&e.track)
+                    || (present.contains(&e.track) && !reached.contains(&e.track))
+            })
+            .cloned()
+            .collect();
+        if !left.is_empty() {
             kept.changes.push(Recorded {
                 done_ms: change.done_ms,
                 files: left,
             });
-        } else {
-            forget(journal, &change, &kept.changes);
         }
         kept.write(journal)?;
+        kept.sweep(journal);
         Ok(report)
     }
 
@@ -614,45 +728,46 @@ impl LibraryService {
             lightening,
         };
         let tracks = self.tracks_of(ids)?;
-        let mut recorded = Recorded {
-            done_ms: store::now_ms(),
-            files: Vec::new(),
-        };
+        let mut kept = Journal::begin(journal, store::now_ms());
+        let mut saved = Instant::now();
         let (mut size_before, mut size_after) = (0, 0);
-        // Kept in the journal even when a file stops the batch: those
-        // written before it are undone.
         let report = self.each_cover(
             &tracks,
             &mut progress,
-            |track| rewrite(file_of(track)?, track.track.stamp, &lighten),
-            |index, track, (change, written): (PicturesChange, Track)| {
-                let pictures = change
-                    .before
-                    .iter()
-                    .flat_map(|(block, list)| list.iter().map(move |p| (*block, p)))
-                    .map(|(block, picture)| keep_picture(journal, block, picture))
-                    .collect::<Result<Vec<_>, _>>()?;
-                index.record_file(track.id, &written)?;
-                size_before += track.track.stamp.size;
-                size_after += written.stamp.size;
-                recorded.files.push(Entry {
+            |track| {
+                // Every picture the file holds, kept aside before it changes.
+                let keep = |change: &PicturesChange| {
+                    change
+                        .before
+                        .iter()
+                        .flat_map(|(block, list)| list.iter().map(move |p| (*block, p)))
+                        .map(|(block, picture)| keep_picture(journal, block, picture))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map_err(|e| not_kept(&e))
+                };
+                let written = rewrite_keeping(file_of(track)?, track.track.stamp, &lighten, keep)?;
+                Ok(written.map(|(_, pictures, track)| (pictures, track)))
+            },
+            |index, track, (pictures, written): (Vec<Kept>, Track)| {
+                let entry = Entry {
                     track: track.id.0,
                     size: written.stamp.size,
                     modified_ms: written.stamp.modified_ms,
                     before: None,
                     pictures: Some(pictures),
-                });
+                };
+                kept.add(journal, entry, &mut saved)?;
+                index.record_file(track.id, &written)?;
+                size_before += track.track.stamp.size;
+                size_after += written.stamp.size;
                 Ok(())
             },
         );
-        if !recorded.files.is_empty() {
-            let mut kept = Journal::read(journal);
-            kept.changes.push(recorded);
-            kept.trim(journal, KEEP_CHANGES, MAX_JOURNAL_BYTES);
-            kept.write(journal)?;
-        }
+        let ended = kept.end(journal);
+        let report = report?;
+        ended?;
         Ok(LightenReport {
-            report: report?,
+            report,
             size_before,
             size_after,
         })
@@ -682,8 +797,9 @@ impl LibraryService {
                 || folder.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             );
-            let target = paths::for_io(&folder.join(EXTRACTED));
-            if target.exists() {
+            let target = folder.join(EXTRACTED);
+            // An empty one is what a write cut short leaves (KAN-109).
+            if whole_file::taken(&target) {
                 report.kept.push(name);
                 continue;
             }
@@ -695,12 +811,8 @@ impl LibraryService {
                 report.without.push(name);
                 continue;
             };
-            // Created new: a file that came meanwhile is never written over.
-            let written = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&target)
-                .and_then(|mut file| std::io::Write::write_all(&mut file, &jpeg));
+            // Written whole, never over a file that came meanwhile.
+            let written = whole_file::write(&target, &jpeg, Over::Never);
             match written {
                 Ok(()) => report.written.push(name),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => report.kept.push(name),

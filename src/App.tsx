@@ -20,6 +20,7 @@ import { PlayingMark } from "./components/PlayingMark";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { StatsPage } from "./components/StatsPage";
+import { TracksProvider } from "./components/TracksProvider";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
 import {
@@ -33,6 +34,7 @@ import {
   type Navigation,
   type Page,
 } from "./lib/navigation";
+import { useCoversFollowLibraries } from "./lib/covers";
 import { formatNumber } from "./lib/libraries";
 import { statusLine } from "./lib/updater";
 import { useLibraryLayout } from "./lib/useAppearance";
@@ -43,6 +45,8 @@ import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useFavoriteCount } from "./lib/useTracks";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
 import "./App.css";
+// After App.css: a palette's block wins over the base one (KAN-117).
+import "./themes.css";
 
 /** The pages, in the order of the bar or of the column. */
 const PAGES: { page: Page; label: string; icon: IconName }[] = [
@@ -71,7 +75,9 @@ function storedNowColumn(): boolean {
 function App() {
   return (
     <AppearanceProvider>
-      <Frame />
+      <TracksProvider>
+        <Frame />
+      </TracksProvider>
     </AppearanceProvider>
   );
 }
@@ -102,6 +108,9 @@ function Frame() {
   const favorites = useFavoriteCount();
   /** The track the player has and where its queue comes from, marked in the lists (KAN-96). */
   const playing = useFollowPlaying();
+  // The player's cover, the « En cours » column's and the background follow
+  // the libraries (KAN-89).
+  useCoversFollowLibraries();
 
   const navigation = useMemo<Navigation>(
     () => ({

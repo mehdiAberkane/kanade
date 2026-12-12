@@ -36,6 +36,7 @@ export type Left =
         | "changed"
         | "in_use"
         | "outside"
+        | "link"
         | "album_left";
     }
   | { reason: "failed"; message: string };
@@ -102,7 +103,8 @@ export function templateProblemText(problem: TemplateProblem): string {
   }
 }
 
-export function leftText(left: Left): string {
+/** Why a file stays; `undo`, when a tidying is put back. */
+export function leftText(left: Left, undo = false): string {
   switch (left.reason) {
     case "collision":
       return "un autre fichier irait au même nom";
@@ -117,7 +119,12 @@ export function leftText(left: Left): string {
     case "in_use":
       return "ouvert par un autre programme : ferme-le et réessaie";
     case "outside":
-      return "il sortirait du dossier de sa bibliothèque";
+      // Put back, a file of a library removed since (KAN-83).
+      return undo
+        ? "hors des bibliothèques suivies : ajoute de nouveau son dossier, puis réessaie"
+        : "il sortirait du dossier de sa bibliothèque";
+    case "link":
+      return "un dossier du chemin est un lien ou une jonction, qui mènerait hors de sa bibliothèque";
     case "album_left":
       return "reste avec les morceaux de son album qui n'ont pas bougé";
     case "failed":

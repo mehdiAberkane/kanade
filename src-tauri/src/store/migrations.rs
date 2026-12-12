@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 17;
+pub const LATEST_VERSION: i32 = 21;
 
 struct Migration {
     version: i32,
@@ -288,6 +288,40 @@ UPDATE tag_changes SET keys = (
     Migration {
         version: 17,
         sql: "ALTER TABLE playlists ADD COLUMN rule TEXT;",
+    },
+    // KAN-98: an MP4 whose index comes after its sound was opened without
+    // seeking, and got no print (0). Printed again in the background.
+    Migration {
+        version: 18,
+        sql: "UPDATE tracks SET print = NULL WHERE print = 0 AND format = 'MP4';",
+    },
+    // KAN-85: the tracks under a folder read through an index on
+    // `lower(path)` (paths::lower_range_under), where LIKE read the whole
+    // table; and an index on each foreign key that had none, so that a
+    // track or a folder of playlists removed reads no whole table.
+    Migration {
+        version: 19,
+        sql: "
+CREATE INDEX tracks_path_lower ON tracks (lower(path));
+CREATE INDEX tidy_moves_track ON tidy_moves (track_id);
+CREATE INDEX playlists_folder ON playlists (folder_id);",
+    },
+    // KAN-105: the FNV-1a of the whole file the duplicates compare, with
+    // the size and date of the file hashed: read again only once they
+    // change. NULL: not hashed yet.
+    Migration {
+        version: 20,
+        sql: "
+ALTER TABLE tracks ADD COLUMN whole_hash INTEGER;
+ALTER TABLE tracks ADD COLUMN whole_size INTEGER;
+ALTER TABLE tracks ADD COLUMN whole_ms INTEGER;",
+    },
+    // KAN-106: the prints' round reads the tracks without a print
+    // (fingerprint::to_print) through an index of their own, where it
+    // went through the whole table.
+    Migration {
+        version: 21,
+        sql: "CREATE INDEX tracks_unprinted ON tracks (id) WHERE print IS NULL;",
     },
 ];
 
@@ -748,6 +782,128 @@ mod tests {
         assert_eq!(rule, None);
         conn.execute("UPDATE playlists SET rule = '{}'", [])
             .unwrap();
+    }
+
+    #[test]
+    fn step_18_prints_again_the_mp4_files_left_without_a_print() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 17).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, print) VALUES
+                 ('D:\Musique\a.m4a', 1, 1, 'MP4', 0, 0),
+                 ('D:\Musique\b.m4a', 1, 1, 'MP4', 0, 77),
+                 ('D:\Musique\c.opus', 1, 1, 'Opus', 0, 0),
+                 ('D:\Musique\d.m4a', 1, 1, 'MP4', 0, NULL);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let prints: Vec<Option<i64>> = conn
+            .prepare("SELECT print FROM tracks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(prints, [None, Some(77), Some(0), None]);
+    }
+
+    #[test]
+    fn step_21_reads_the_tracks_without_a_print_through_an_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 20).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, print) VALUES
+                 ('D:\Musique\a.flac', 1, 1, 'FLAC', 0, NULL),
+                 ('D:\Musique\b.flac', 1, 1, 'FLAC', 0, 5);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let sql = "SELECT id, path, size, modified_ms FROM tracks \
+             WHERE print IS NULL AND status = 'present' AND excluded_ms IS NULL AND id > 0 \
+             ORDER BY id LIMIT 50";
+        let plan: Vec<String> = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            plan.join(" ; ").contains("INDEX tracks_unprinted"),
+            "{plan:?}"
+        );
+        let ids: Vec<i64> = conn
+            .prepare(sql)
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(ids, [1]);
+    }
+
+    #[test]
+    fn step_20_has_the_tracks_of_before_not_hashed() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 19).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover)
+                 VALUES ('D:\Musique\a.flac', 1, 1, 'FLAC', 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let whole: (Option<i64>, Option<i64>, Option<i64>) = conn
+            .query_row(
+                "SELECT whole_hash, whole_size, whole_ms FROM tracks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(whole, (None, None, None));
+        conn.execute(
+            "UPDATE tracks SET whole_hash = -5, whole_size = 1, whole_ms = 1",
+            [],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn step_19_reads_a_folder_and_removes_a_track_through_indexes() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 18).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover) VALUES
+                 ('D:\Musique\a.flac', 1, 1, 'FLAC', 0);
+              INSERT INTO tidy_changes (id, done_ms) VALUES (1, 1);
+              INSERT INTO tidy_moves (change_id, seq, track_id, from_path, to_path)
+                  VALUES (1, 1, 1, 'D:\a.flac', 'D:\Musique\a.flac');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let plan = |sql: &str| -> String {
+            conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap()
+                .query_map([], |r| r.get::<_, String>(3))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+                .join(" ; ")
+        };
+        let folder = plan(
+            r"SELECT id FROM tracks WHERE lower(path) >= 'd:\musique\' AND lower(path) < 'd:\musique]'",
+        );
+        assert!(folder.contains("INDEX tracks_path_lower"), "{folder}");
+        let moves = plan("SELECT seq FROM tidy_moves WHERE track_id = 1");
+        assert!(moves.contains("INDEX tidy_moves_track"), "{moves}");
+        let playlists = plan("SELECT id FROM playlists WHERE folder_id = 1");
+        assert!(playlists.contains("INDEX playlists_folder"), "{playlists}");
+        // A track removed leaves its move without it, as before.
+        conn.execute("PRAGMA foreign_keys = ON", []).unwrap();
+        conn.execute("DELETE FROM tracks WHERE id = 1", []).unwrap();
+        let track: Option<i64> = conn
+            .query_row("SELECT track_id FROM tidy_moves", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(track, None);
     }
 
     #[test]

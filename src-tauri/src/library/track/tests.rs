@@ -31,6 +31,21 @@ pub(crate) fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Whether the MP4 at `path` has its index (`moov`) after its sound
+/// (`mdat`), as ffmpeg lays it out by default (KAN-98).
+pub(crate) fn index_last(path: &Path) -> bool {
+    let bytes = fs::read(path).unwrap();
+    let mut at = 0;
+    let mut kinds = Vec::new();
+    while at + 8 <= bytes.len() {
+        let size = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        kinds.push(bytes[at + 4..at + 8].to_vec());
+        at += usize::try_from(size).unwrap().max(8);
+    }
+    let place = |kind: &[u8]| kinds.iter().position(|k| k == kind).unwrap();
+    place(b"moov") > place(b"mdat")
+}
+
 pub(crate) fn stamp_of(path: &Path) -> FileStamp {
     FileStamp::of(&fs::metadata(path).unwrap())
 }
@@ -1027,4 +1042,150 @@ fn reads_the_rating_each_player_writes() {
         assert_eq!(track.details.rating, stars, "{i}: {name}");
         assert_eq!(track.title.as_deref(), Some("Rated"));
     }
+}
+
+/// `head` and then the sound of tone.mp3, written as `name` in `dir`: the
+/// damaged files of KAN-97.
+pub(crate) fn damaged_mp3(dir: &Path, name: &str, head: &[u8]) -> PathBuf {
+    let path = dir.join(name);
+    let mut bytes = head.to_vec();
+    bytes.extend(fs::read(fixture("tone.mp3")).unwrap());
+    fs::write(&path, bytes).unwrap();
+    path
+}
+
+/// Whether lofty's default read fails on the file: the case is a damaged one.
+fn fails_by_default(path: &Path) -> bool {
+    let file = fs::File::open(path).unwrap();
+    let options = ParseOptions::new().parsing_mode(ParsingMode::BestAttempt);
+    read_lofty(file, None, FileType::from_path(path), options).is_err()
+}
+
+#[test]
+fn reads_the_tags_leniently_when_a_date_is_written_badly() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    let dir = tempfile::tempdir().unwrap();
+    for (date, year) in [
+        ("12/22/2011", Some(2011)),
+        ("2005.12.xx", Some(2005)),
+        ("vers 1970-75", None),
+    ] {
+        let path = damaged_mp3(
+            dir.path(),
+            "date.mp3",
+            &tag(
+                3,
+                &[
+                    (b"TIT2", latin1("So What")),
+                    (b"TPE1", latin1("Miles Davis")),
+                    (b"TYER", latin1(date)),
+                ],
+            ),
+        );
+        assert!(fails_by_default(&path), "{date}");
+        let track = read_track(&path, stamp_of(&path)).unwrap();
+        assert_eq!(track.format, "MP3", "{date}");
+        assert_eq!(track.title.as_deref(), Some("So What"), "{date}");
+        assert_eq!(track.artist.as_deref(), Some("Miles Davis"), "{date}");
+        assert_eq!(track.year, year, "{date}");
+        assert!(track.duration_ms.is_some(), "{date}");
+        assert!(!track.details.tags_unreadable, "{date}");
+    }
+}
+
+#[test]
+fn reads_the_sound_without_the_tags_when_they_do_not_read_at_all() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    let dir = tempfile::tempdir().unwrap();
+    // A release date in UTF-16 of an odd length.
+    let mut odd = vec![1, 0xff, 0xfe];
+    odd.extend("2011".encode_utf16().flat_map(u16::to_le_bytes));
+    odd.push(b'2');
+    let release = tag(4, &[(b"TIT2", latin1("So What")), (b"TDRL", odd)]);
+    // A comment cut before its language: lofty reads past its frame. A
+    // comment longer than its tag, lofty 0.25 reads.
+    let comment = tag(3, &[(b"TIT2", latin1("So What")), (b"COMM", vec![0, b'e'])]);
+    for (name, head) in [("release.mp3", release), ("comment.mp3", comment)] {
+        let path = damaged_mp3(dir.path(), name, &head);
+        assert!(fails_by_default(&path), "{name}");
+        let track = read_track(&path, stamp_of(&path)).unwrap();
+        assert_eq!(track.format, "MP3", "{name}");
+        assert_eq!(track.title, None, "{name}");
+        assert!(track.duration_ms.is_some(), "{name}");
+        assert!(track.details.tags_unreadable, "{name}");
+        assert!(track.details.tag_types.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn reads_as_its_extension_says_a_file_its_content_misleads() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    let dir = tempfile::tempdir().unwrap();
+    // Bytes between the tag and the sound that look like AAC.
+    let mut junk = tag(3, &[(b"TIT2", latin1("So What"))]);
+    junk.extend_from_slice(&[0xff, 0xf1, 0x50, 0x80, 0x00, 0x1f, 0xfc, 0x00]);
+    // A RIFF header cut short before the sound.
+    let riff = b"RIFF\x24\x00\x00\x00WAVEfmt ".to_vec();
+    for (name, head, title) in [
+        ("junk.mp3", junk, Some("So What")),
+        ("riff.mp3", riff, None),
+    ] {
+        let path = damaged_mp3(dir.path(), name, &head);
+        assert!(fails_by_default(&path), "{name}");
+        let track = read_track(&path, stamp_of(&path)).unwrap();
+        assert_eq!(track.format, "MP3", "{name}");
+        assert_eq!(track.title.as_deref(), title, "{name}");
+        assert!(track.duration_ms.is_some(), "{name}");
+        assert!(!track.details.tags_unreadable, "{name}");
+        assert!(!track.details.extension_mismatch, "{name}");
+    }
+}
+
+#[test]
+fn a_file_that_reads_in_no_way_is_said_as_the_first_read_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let page = dir.path().join("page.mp3");
+    fs::write(&page, b"<html><body>404 Not Found</body></html>").unwrap();
+    let empty = dir.path().join("empty.mp3");
+    fs::write(&empty, b"").unwrap();
+    for path in [page, empty] {
+        let error = read_track(&path, stamp_of(&path)).unwrap_err();
+        assert_eq!(error.kind, ReadErrorKind::Content, "{path:?}");
+    }
+}
+
+/// A track number of four billion would have the interface count to it
+/// (KAN-84): past the editor's numbers, a tag's number is left out.
+#[test]
+fn a_giant_number_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, _) in FIXTURES {
+        let path = dir.path().join(name);
+        tagged_copy(name, &path, "So What");
+        let mut file = lofty::read_from_path(&path).unwrap();
+        let tag = file.primary_tag_mut().unwrap();
+        // An MP4 keeps its numbers on 16 bits.
+        let huge = if name.ends_with(".m4a") {
+            u32::from(u16::MAX)
+        } else {
+            u32::MAX
+        };
+        tag.set_track(huge);
+        tag.set_track_total(huge);
+        tag.set_disk(MAX_NUMBER + 1);
+        tag.set_disk_total(MAX_NUMBER);
+        file.save_to_path(&path, WriteOptions::default()).unwrap();
+        let raw = lofty::read_from_path(&path).unwrap();
+        assert_eq!(raw.primary_tag().unwrap().track(), Some(huge), "{name}");
+
+        let track = read(&path).unwrap();
+        assert_eq!(track.track_number, None, "{name}");
+        assert_eq!(track.disc_number, None, "{name}");
+        assert_eq!(track.details.track_total, None, "{name}");
+        assert_eq!(track.details.disc_total, Some(MAX_NUMBER), "{name}");
+        assert_eq!(track.title.as_deref(), Some("So What"), "{name}");
+    }
+    assert_eq!(bounded_year(Some(0)), None);
+    assert_eq!(bounded_year(Some(2021)), Some(2021));
+    assert_eq!(bounded_year(Some(10_000)), None);
 }

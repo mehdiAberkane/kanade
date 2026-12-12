@@ -29,8 +29,9 @@ use super::rating::Rated;
 /// What a reading of a file gives (KAN-26): a file indexed by a Kanade
 /// that read less is read again at the next scan, its print kept (the
 /// sound did not change). Reading more of the files = raising it: 2 reads
-/// the ratings (KAN-49), 3 the WMA files (KAN-100).
-pub const READ_VERSION: i64 = 3;
+/// the ratings (KAN-49), 3 the WMA files (KAN-100), 4 the files whose tags
+/// are damaged (KAN-97).
+pub const READ_VERSION: i64 = 4;
 
 /// Extensions of the audio files Kanade lists, in lower case.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
@@ -48,6 +49,25 @@ pub const MAX_FILE_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 
 /// Characters kept per tag value: a title of 10 MB has no place in the index.
 pub const MAX_TAG_CHARS: usize = 1024;
+
+/// The highest track or disc number, or total, kept from a file, and the
+/// highest the tag editor writes. Past it a tag is damaged or hostile: its
+/// number is left out, as a long text is cut (KAN-84), for the interface
+/// counts up to it (the tracks missing from an album).
+pub const MAX_NUMBER: u32 = 9999;
+
+/// The years kept from a file: four digits at most, as the editor writes.
+pub const YEARS: std::ops::RangeInclusive<u32> = 1..=9999;
+
+/// A track or disc number, or their total, within `MAX_NUMBER`.
+pub(super) fn bounded_number(number: Option<u32>) -> Option<u32> {
+    number.filter(|n| *n <= MAX_NUMBER)
+}
+
+/// A year within `YEARS`.
+pub(super) fn bounded_year(year: Option<u32>) -> Option<u32> {
+    year.filter(|year| YEARS.contains(year))
+}
 
 /// What the index keeps about one audio file. Missing tags are `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,6 +172,10 @@ pub struct TrackDetails {
     /// index takes it for a track that has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rating: Option<u8>,
+    /// Its tags do not read, even leniently: the sound's properties only
+    /// (KAN-97). The health checks say so.
+    #[serde(skip_serializing_if = "is_false")]
+    pub tags_unreadable: bool,
 }
 
 /// A track's cover, for the health checks (too small, too heavy, not
@@ -311,6 +335,18 @@ pub(super) fn configure_lofty() {
 /// Reads the tags and audio properties of one file. A damaged or hostile
 /// file gives an error, never a panic nor an unbounded allocation.
 pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
+    read_track_at(path, path, stamp)
+}
+
+/// The track of the file at `path`, read from the bytes at `from`: a copy
+/// written and checked, before it takes the file's place (tag_write.rs,
+/// KAN-83). Its name, and so its format when the content does not say it,
+/// is the one of `path`.
+pub(super) fn read_track_at(
+    path: &Path,
+    from: &Path,
+    stamp: FileStamp,
+) -> Result<Track, ReadError> {
     let path_str = path
         .to_str()
         .ok_or_else(|| ReadError::content(format!("path is not valid UTF-8: {}", path.display())))?
@@ -324,12 +360,12 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
     }
 
     configure_lofty();
-    let parsed = match parse(path, true) {
+    let parsed = match parse_at(path, from, true) {
         Err(failure) if failure.allocation => {
             // A cover (or a tag item) bigger than ALLOCATION_LIMIT: the
             // tags without the covers, and the file does have one.
             track.has_cover = true;
-            parse(path, false).map_err(|f| f.error)?
+            parse_at(path, from, false).map_err(|f| f.error)?
         }
         other => other.map_err(|f| f.error)?,
     };
@@ -362,6 +398,15 @@ pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
         fill_from_tag(&mut track, tag);
         details_from_tag(&mut track.details, tag);
+    }
+    match parsed.tags {
+        // lofty left out a date it could not parse: its year, when it
+        // reads simply.
+        TagsRead::Lenient if track.year.is_none() => {
+            track.year = bounded_year(super::id3v2_year::year(from));
+        }
+        TagsRead::Unreadable => track.details.tags_unreadable = true,
+        _ => {}
     }
     let details = &mut track.details;
     details.channels = properties.channels().filter(|c| *c > 0);
@@ -454,9 +499,23 @@ enum Opened {
 /// The extension of a WMA file, whose content is ASF.
 const WMA: &str = "wma";
 
+/// How far a file's tags read (KAN-97).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TagsRead {
+    /// As lofty reads them by default (`BestAttempt`).
+    Whole,
+    /// Leniently: lofty left out what it could not parse (`Relaxed`), or
+    /// read the file as its extension says.
+    Lenient,
+    /// Not at all: the sound's properties only.
+    Unreadable,
+}
+
 /// One lofty read, and what it tells beyond lofty's generic file.
 pub(super) struct Parsed {
     pub(super) file: TaggedFile,
+    /// How far its tags read.
+    tags: TagsRead,
     /// The codec inside an MP4.
     mp4_codec: Option<Mp4Codec>,
     /// The rating in the tags, in stars.
@@ -466,10 +525,43 @@ pub(super) struct Parsed {
     created_ms: Option<i64>,
 }
 
+/// The ways a file is read, each tried only when the one before failed on
+/// the file's content (KAN-97): lofty's default; leniently, a date that does
+/// not parse left out; as its extension says (bytes between the tag and the
+/// sound make an MP3 look like AAC, a cut RIFF header like a WAV); without
+/// its tags (a text frame that overflows its tag, or of an odd UTF-16
+/// length, fails even leniently). The format: by its content, or else by its
+/// extension.
+const WAYS: [Way; 5] = [
+    Way(ParsingMode::BestAttempt, ByName::Unless, TagsRead::Whole),
+    Way(ParsingMode::Relaxed, ByName::Unless, TagsRead::Lenient),
+    Way(ParsingMode::Relaxed, ByName::Always, TagsRead::Lenient),
+    Way(ParsingMode::Relaxed, ByName::Unless, TagsRead::Unreadable),
+    Way(ParsingMode::Relaxed, ByName::Always, TagsRead::Unreadable),
+];
+
+/// One way of reading a file: lofty's mode, the format, and the tags read
+/// (`Unreadable`: none).
+struct Way(ParsingMode, ByName, TagsRead);
+
+/// Whether a read takes the format the file's extension says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ByName {
+    /// Only when the content says none.
+    Unless,
+    Always,
+}
+
 /// One read of a file, with its panics caught: by lofty, or as a WMA. The
 /// content says the format, the extension only when the content does not:
-/// a FLAC named `.mp3` reads, and `extension_mismatch` says it.
+/// a FLAC named `.mp3` reads, and `extension_mismatch` says it. Damaged
+/// tags are read again in other ways (`WAYS`).
 fn parse(path: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
+    parse_at(path, path, read_covers)
+}
+
+/// `parse` of the bytes at `from`, as the file at `path`.
+fn parse_at(path: &Path, from: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
     // Opening is where a locked file or a lost share fails: an access
     // problem. Past it, what goes wrong is in the file. The \\?\ form
     // reaches long paths and names such as "NUL.mp3" or "song. ".
@@ -477,7 +569,7 @@ fn parse(path: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
         error: ReadError::access(e.to_string()),
         allocation: false,
     };
-    let mut file = fs::File::open(super::paths::for_io(path)).map_err(access)?;
+    let mut file = fs::File::open(super::paths::for_io(from)).map_err(access)?;
     let created_ms = file
         .metadata()
         .and_then(|m| m.created())
@@ -493,15 +585,63 @@ fn parse(path: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
         return read_wma(file, read_covers).map(|asf| Opened::Wma(asf, created_ms));
     }
     let id3v2_version = head.get(3).copied().filter(|_| head.starts_with(b"ID3"));
-    let options = ParseOptions::new()
-        .parsing_mode(ParsingMode::BestAttempt)
-        .read_cover_art(read_covers);
+    let by_name = FileType::from_path(path);
+    let mut first = None;
+    for Way(mode, name, tags) in WAYS {
+        let forced = match name {
+            ByName::Unless => None,
+            ByName::Always if by_name.is_some() => by_name,
+            ByName::Always => continue,
+        };
+        let options = ParseOptions::new()
+            .parsing_mode(mode)
+            .read_cover_art(read_covers)
+            .read_tags(tags != TagsRead::Unreadable);
+        let mut again = file.try_clone().map_err(access)?;
+        again.rewind().map_err(access)?;
+        match read_lofty(again, forced, by_name, options) {
+            Ok(typed) => {
+                return Ok(Opened::Lofty(Parsed {
+                    file: typed.file,
+                    tags,
+                    mp4_codec: typed.mp4_codec,
+                    stars: typed.stars,
+                    id3v2_version,
+                    created_ms,
+                }));
+            }
+            // Locked, lofty panicking, a cover too big: not the tags.
+            Err(failure) if failure.error.kind != ReadErrorKind::Content || failure.allocation => {
+                return Err(failure);
+            }
+            // What the first read said is what the file is said to have.
+            Err(failure) => {
+                first.get_or_insert(failure);
+            }
+        }
+    }
+    Err(first.unwrap_or_else(|| ParseFailure {
+        error: ReadError::content("not read"),
+        allocation: false,
+    }))
+}
+
+/// One read by lofty, its panics caught: as `forced`, or else as its
+/// content says, or else as `by_name`.
+fn read_lofty(
+    file: fs::File,
+    forced: Option<FileType>,
+    by_name: Option<FileType>,
+    options: ParseOptions,
+) -> Result<Typed, ParseFailure> {
     let read = catch_unwind(AssertUnwindSafe(|| -> Result<_, FileParseError> {
-        let mut probe = Probe::new(io::BufReader::new(file))
-            .options(options)
-            .guess_file_type()?;
+        let probe = Probe::new(io::BufReader::new(file)).options(options);
+        let mut probe = match forced {
+            Some(file_type) => probe.set_file_type(file_type),
+            None => probe.guess_file_type()?,
+        };
         if probe.file_type().is_none()
-            && let Some(by_name) = FileType::from_path(path)
+            && let Some(by_name) = by_name
         {
             probe = probe.set_file_type(by_name);
         }
@@ -511,13 +651,7 @@ fn parse(path: &Path, read_covers: bool) -> Result<Opened, ParseFailure> {
         }
     }));
     match read {
-        Ok(Ok(typed)) => Ok(Opened::Lofty(Parsed {
-            file: typed.file,
-            mp4_codec: typed.mp4_codec,
-            stars: typed.stars,
-            id3v2_version,
-            created_ms,
-        })),
+        Ok(Ok(typed)) => Ok(typed),
         Ok(Err(e)) => Err(classify(&e)),
         Err(payload) => Err(panicked("lofty", payload.as_ref())),
     }
@@ -693,9 +827,9 @@ pub(super) fn fill_from_tag(track: &mut Track, tag: &Tag) {
     track.album = clean(tag.album().as_deref());
     track.album_artist = clean(tag.get_string(ItemKey::AlbumArtist));
     track.genre = clean(tag.genre().as_deref());
-    track.track_number = tag.track();
-    track.disc_number = tag.disk();
-    track.year = tag.date().map(|d| u32::from(d.year));
+    track.track_number = bounded_number(tag.track());
+    track.disc_number = bounded_number(tag.disk());
+    track.year = bounded_year(tag.date().map(|d| u32::from(d.year)));
     track.composer = clean(tag.get_string(ItemKey::Composer));
 }
 
@@ -706,8 +840,8 @@ fn details_from_tag(details: &mut TrackDetails, tag: &Tag) {
         .get_string(ItemKey::FlagCompilation)
         .map(str::trim)
         .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-    details.track_total = tag.track_total();
-    details.disc_total = tag.disk_total();
+    details.track_total = bounded_number(tag.track_total());
+    details.disc_total = bounded_number(tag.disk_total());
     details.sort_title = text(ItemKey::TrackTitleSortOrder);
     details.sort_artist = text(ItemKey::TrackArtistSortOrder);
     details.sort_album_artist = text(ItemKey::AlbumArtistSortOrder);

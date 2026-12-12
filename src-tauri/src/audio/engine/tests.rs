@@ -5,13 +5,47 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::audio::gain::{Mode, Source, album_key};
 
-/// What the fake output holds: the paths queued, where the first is.
+/// How a sink of the fake output fades (KAN-92).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Faded {
+    /// Blended in over this long.
+    In(Duration),
+    /// Blended out for good over this long.
+    Out(Duration),
+    /// Let out for good, as a pause fades.
+    LetOut,
+}
+
+/// A sink of the fake output, alive: the paths it queued, where the first is.
 #[derive(Debug, Default)]
-struct Sound {
+struct Queued {
+    id: usize,
     queued: Vec<PathBuf>,
     /// The gain each track queued plays with.
     levels: Vec<Level>,
     position: Duration,
+    faded: Option<Faded>,
+}
+
+impl Queued {
+    fn leaving(&self) -> bool {
+        matches!(self.faded, Some(Faded::Out(_) | Faded::LetOut))
+    }
+}
+
+/// A file opened apart while the disk sleeps: where to answer, and what.
+type Held = (
+    std::sync::mpsc::Sender<Result<PathBuf, AudioError>>,
+    Result<PathBuf, AudioError>,
+);
+
+/// What the fake output holds. Its sinks alive, oldest first: the current
+/// one is the first not fading out for good (one opened after it is the
+/// next track, ready to blend in).
+#[derive(Debug, Default)]
+struct Sound {
+    alive: Vec<Queued>,
+    /// As the current sink last left them.
     paused: bool,
     /// Times a sink was played.
     plays: usize,
@@ -23,20 +57,45 @@ struct Sound {
     no_output: bool,
     /// What becomes of the output at the next tick.
     change: Option<Change>,
+    /// The equalizer last set.
+    equalizer: Option<Equalizer>,
+    /// A disk asleep: the files opened apart wait until `wake` (KAN-87).
+    asleep: bool,
+    /// The files opened apart while the disk was asleep, not answered yet.
+    held: Vec<Held>,
+    /// Files opened, apart or not.
+    opened: Vec<PathBuf>,
+}
+
+impl Sound {
+    fn current(&mut self) -> Option<&mut Queued> {
+        self.alive.iter_mut().find(|queued| !queued.leaving())
+    }
+
+    fn current_id(&self) -> Option<usize> {
+        self.alive
+            .iter()
+            .find(|queued| !queued.leaving())
+            .map(|queued| queued.id)
+    }
+
+    fn of(&mut self, id: usize) -> &mut Queued {
+        self.alive
+            .iter_mut()
+            .find(|queued| queued.id == id)
+            .expect("a sink alive")
+    }
 }
 
 #[derive(Clone, Default)]
 pub(crate) struct Fake(Arc<Mutex<Sound>>);
 
 /// A sink of the fake output: dropped, its queue goes.
-pub(crate) struct FakeSink(Fake);
+pub(crate) struct FakeSink(Fake, usize);
 
 impl Drop for FakeSink {
     fn drop(&mut self) {
-        let mut sound = self.0.sound();
-        sound.queued.clear();
-        sound.levels.clear();
-        sound.position = Duration::ZERO;
+        self.0.sound().alive.retain(|queued| queued.id != self.1);
     }
 }
 
@@ -45,47 +104,164 @@ impl Fake {
         self.0.lock().unwrap()
     }
 
+    /// The disk falls asleep: a file opened apart waits until `wake`.
+    fn sleep(&self) {
+        self.sound().asleep = true;
+    }
+
+    /// The disk wakes up: the files opened apart are answered.
+    fn wake(&self) {
+        let mut sound = self.sound();
+        sound.asleep = false;
+        for (sent, opened) in sound.held.drain(..) {
+            let _ = sent.send(opened);
+        }
+    }
+
+    /// The names of the files opened, in order.
+    fn opened(&self) -> Vec<String> {
+        names(&self.sound().opened)
+    }
+
     /// The track playing ends.
     pub(crate) fn finish(&self) {
         let mut sound = self.sound();
-        sound.queued.remove(0);
-        sound.levels.remove(0);
-        sound.position = Duration::ZERO;
+        if let Some(current) = sound.current() {
+            current.queued.remove(0);
+            current.levels.remove(0);
+            current.position = Duration::ZERO;
+        }
     }
 
     /// The gain of each track queued, in dB.
     fn gains(&self) -> Vec<f32> {
-        self.sound()
-            .levels
-            .iter()
-            .map(|level| (20.0 * level.get().log10() * 100.0).round() / 100.0)
-            .collect()
+        self.sound().current().map_or_else(Vec::new, |current| {
+            current
+                .levels
+                .iter()
+                .map(|level| (20.0 * level.get().log10() * 100.0).round() / 100.0)
+                .collect()
+        })
     }
 
     fn at(&self, ms: u64) {
-        self.sound().position = Duration::from_millis(ms);
+        self.set_position(Duration::from_millis(ms));
+    }
+
+    fn set_position(&self, at: Duration) {
+        if let Some(current) = self.sound().current() {
+            current.position = at;
+        }
     }
 
     fn len(&self) -> usize {
-        self.sound().queued.len()
+        self.sound()
+            .current()
+            .map_or(0, |current| current.queued.len())
     }
 
     fn position(&self) -> Duration {
-        self.sound().position
+        self.sound()
+            .current()
+            .map_or(Duration::ZERO, |current| current.position)
     }
 
-    /// The file names queued in the sink.
+    fn paused(&self) -> bool {
+        self.sound().paused
+    }
+
+    fn plays(&self) -> usize {
+        self.sound().plays
+    }
+
+    fn volume(&self) -> f32 {
+        self.sound().volume
+    }
+
+    fn sinks(&self) -> usize {
+        self.sound().sinks
+    }
+
+    /// The file names queued in the current sink.
     pub(crate) fn queued(&self) -> Vec<String> {
         self.sound()
-            .queued
+            .current()
+            .map_or_else(Vec::new, |current| names(&current.queued))
+    }
+
+    /// The sinks after the current one, not fading out: the next track
+    /// ready to blend in, and how it fades.
+    fn ready(&self) -> Vec<(Vec<String>, Option<Faded>)> {
+        let sound = self.sound();
+        let current = sound.current_id();
+        sound
+            .alive
             .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .filter(|queued| !queued.leaving() && Some(queued.id) != current)
+            .map(|queued| (names(&queued.queued), queued.faded))
             .collect()
     }
+
+    /// The sinks fading out for good: what they queued, and how they fade.
+    fn leaving(&self) -> Vec<(Vec<String>, Faded)> {
+        self.sound()
+            .alive
+            .iter()
+            .filter_map(|queued| Some((names(&queued.queued), queued.faded?)))
+            .filter(|(_, faded)| !matches!(faded, Faded::In(_)))
+            .collect()
+    }
+
+    /// The tracks of the sinks fading out end.
+    fn finish_leaving(&self) {
+        for queued in &mut self.sound().alive {
+            if queued.leaving() {
+                queued.queued.clear();
+            }
+        }
+    }
+
+    /// How the current sink came in.
+    fn faded(&self) -> Option<Faded> {
+        self.sound().current().and_then(|current| current.faded)
+    }
+
+    fn equalizer(&self) -> Option<Equalizer> {
+        self.sound().equalizer
+    }
+}
+
+fn names(paths: &[PathBuf]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect()
 }
 
 impl Output for Fake {
     type Sink = FakeSink;
+    type Sound = PathBuf;
+    fn open(&self, path: &Path) -> Result<PathBuf, AudioError> {
+        let mut sound = self.sound();
+        sound.opened.push(path.to_path_buf());
+        if sound.broken.iter().any(|b| b == path) {
+            return Err(AudioError::Unreadable {
+                message: "bad data".into(),
+            });
+        }
+        Ok(path.to_path_buf())
+    }
+    fn open_apart(&self, path: PathBuf) -> Opening<PathBuf> {
+        let (sent, opening) = std::sync::mpsc::channel();
+        let opened = self.open(&path);
+        let mut sound = self.sound();
+        if sound.asleep {
+            sound.held.push((sent, opened));
+        } else {
+            let _ = sent.send(opened);
+        }
+        opening
+    }
     fn sink(&mut self) -> Result<FakeSink, AudioError> {
         let mut sound = self.sound();
         if sound.no_output {
@@ -94,46 +270,71 @@ impl Output for Fake {
             });
         }
         sound.sinks += 1;
+        let id = sound.sinks;
+        sound.alive.push(Queued {
+            id,
+            ..Queued::default()
+        });
         drop(sound);
-        Ok(FakeSink(self.clone()))
+        Ok(FakeSink(self.clone(), id))
     }
     fn changed(&mut self) -> Change {
         self.sound().change.take().unwrap_or(Change::Same)
     }
+    fn equalize(&mut self, equalizer: &Equalizer) {
+        self.sound().equalizer = Some(*equalizer);
+    }
+}
+
+impl FakeSink {
+    /// `change` on the fake's state, if this sink is the current one.
+    fn as_current(&self, change: impl FnOnce(&mut Sound)) {
+        let mut sound = self.0.sound();
+        if sound.current_id() == Some(self.1) {
+            change(&mut sound);
+        }
+    }
 }
 
 impl Sink for FakeSink {
-    fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
-        let mut sound = self.0.sound();
-        if sound.broken.iter().any(|b| b == path) {
-            return Err(AudioError::Unreadable {
-                message: "bad data".into(),
-            });
-        }
-        sound.queued.push(path.to_path_buf());
-        sound.levels.push(level.clone());
-        Ok(())
+    type Sound = PathBuf;
+    fn queue(&mut self, sound: PathBuf, level: &Level) {
+        let mut fake = self.0.sound();
+        let queued = fake.of(self.1);
+        queued.queued.push(sound);
+        queued.levels.push(level.clone());
     }
     fn play(&self) {
-        let mut sound = self.0.sound();
-        sound.paused = false;
-        sound.plays += 1;
+        self.as_current(|sound| {
+            sound.paused = false;
+            sound.plays += 1;
+        });
     }
     fn pause(&self) {
-        self.0.sound().paused = true;
+        self.as_current(|sound| sound.paused = true);
+    }
+    fn blend_in(&self, over: Duration) {
+        self.0.sound().of(self.1).faded = Some(Faded::In(over));
+        self.play();
+    }
+    fn blend_out(&self, over: Duration) {
+        self.0.sound().of(self.1).faded = Some(Faded::Out(over));
+    }
+    fn let_out(&self) {
+        self.0.sound().of(self.1).faded = Some(Faded::LetOut);
     }
     fn seek(&self, to: Duration) -> Result<(), AudioError> {
-        self.0.sound().position = to;
+        self.0.sound().of(self.1).position = to;
         Ok(())
     }
     fn position(&self) -> Duration {
-        self.0.position()
+        self.0.sound().of(self.1).position
     }
     fn len(&self) -> usize {
-        self.0.len()
+        self.0.sound().of(self.1).queued.len()
     }
     fn set_volume(&self, volume: f32) {
-        self.0.sound().volume = volume;
+        self.as_current(|sound| sound.volume = volume);
     }
 }
 
@@ -145,7 +346,13 @@ pub(crate) struct Shelf {
     albums: HashMap<i64, &'static str>,
     /// Track and album gains, as the tags write them.
     gains: HashMap<i64, (&'static str, &'static str)>,
+    /// Disc and track numbers (KAN-92).
+    numbers: HashMap<i64, (Option<u32>, Option<u32>)>,
+    /// Lengths other than three minutes, in ms; None for unknown.
+    lengths: HashMap<i64, Option<u64>>,
     kept: Arc<Mutex<Option<Memory>>>,
+    /// Times a queue was written (KAN-87).
+    pub(crate) queues_kept: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Library for Shelf {
@@ -158,18 +365,28 @@ impl Library for Shelf {
             title: format!("Track {}", id.0),
             artist: Some("Artist".into()),
             album: album.map(String::from),
-            duration_ms: Some(180_000),
+            duration_ms: self.lengths.get(&id.0).copied().unwrap_or(Some(180_000)),
             has_cover: false,
             skip: self.skip.get(&id.0).copied(),
             gain: Tags::read(gains.map(|g| g.0), None, gains.map(|g| g.1), None),
             album_key: album_key(album, Some("Artist")),
+            disc: self.numbers.get(&id.0).and_then(|n| n.0),
+            number: self.numbers.get(&id.0).and_then(|n| n.1),
         })
     }
-    fn remember(&self, memory: &Memory) {
-        *self.kept.lock().unwrap() = Some(memory.clone());
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>) {
+        let mut kept = self.kept.lock().unwrap();
+        let memory = kept.get_or_insert_with(Memory::default);
+        memory.moment = moment.clone();
+        if let Some(queue) = queue {
+            memory.queue = queue.clone();
+            self.queues_kept
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
     fn recall(&self) -> Option<Memory> {
-        self.kept.lock().unwrap().clone()
+        let memory = self.kept.lock().unwrap().clone()?;
+        Some(Memory::of(memory.queue, memory.moment))
     }
 }
 
@@ -177,7 +394,25 @@ fn ids(list: &[i64]) -> Vec<TrackId> {
     list.iter().copied().map(TrackId).collect()
 }
 
+/// What `e` has kept in its library, as its keeper would.
+fn remember(e: &mut Engine<Fake, Shelf>) {
+    let keep = e.keep();
+    e.library().remember(&keep.moment, keep.queue.as_ref());
+}
+
+/// An engine whose tracks follow each other gapless, as before the
+/// crossfade (KAN-92): `blending` has it.
 fn engine(shelf: Shelf) -> (Engine<Fake, Shelf>, Fake) {
+    let (mut e, fake) = blending(shelf);
+    e.set_crossfade(Crossfade {
+        seconds: 0.0,
+        albums_gapless: true,
+    });
+    (e, fake)
+}
+
+/// An engine with the crossfade of a new install: two seconds.
+fn blending(shelf: Shelf) -> (Engine<Fake, Shelf>, Fake) {
     let fake = Fake::default();
     (Engine::new(fake.clone(), shelf, 1), fake)
 }
@@ -194,7 +429,7 @@ fn plays_a_track_then_the_next_without_a_gap() {
     assert_eq!(current(&e), Some(2));
     assert!(e.playing());
     assert_eq!(out.queued(), ["2.flac"]);
-    assert!(!out.sound().paused);
+    assert!(!out.paused());
 
     // Far from the end: nothing added. Near it: the next one follows.
     out.at(60_000);
@@ -223,6 +458,73 @@ fn plays_a_track_then_the_next_without_a_gap() {
     e.toggle();
     assert!(e.playing());
     assert_eq!(out.queued(), ["3.flac"]);
+}
+
+/// The next track's file is opened on a thread of its own (KAN-87): a disk
+/// asleep holds neither the tick nor a command. The track is queued once
+/// its file is open, and not opened again when it plays.
+#[test]
+fn the_next_track_is_opened_apart_and_waits_for_no_one() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2, 3]), 0);
+    out.sleep();
+    out.at(176_000);
+    assert!(!e.tick());
+    assert_eq!(out.queued(), ["1.flac"], "not queued while the disk sleeps");
+    // Meanwhile the commands answer, and the file is not asked twice.
+    e.set_volume(0.5);
+    assert_eq!(out.volume(), 0.5);
+    out.at(177_000);
+    e.tick();
+    assert_eq!(out.opened(), ["1.flac", "2.flac"]);
+    out.wake();
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac", "2.flac"]);
+    out.finish();
+    assert!(e.tick());
+    assert_eq!(current(&e), Some(2));
+    assert_eq!(out.opened(), ["1.flac", "2.flac"]);
+
+    // The track ends before its next one's file is open: that one is
+    // waited for then, still not opened twice.
+    out.sleep();
+    out.at(176_000);
+    e.tick();
+    out.finish();
+    let waking = out.clone();
+    let woken = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        waking.wake();
+    });
+    assert!(e.tick());
+    woken.join().unwrap();
+    assert_eq!(current(&e), Some(3));
+    assert_eq!(out.queued(), ["3.flac"]);
+    assert_eq!(out.opened(), ["1.flac", "2.flac", "3.flac"]);
+}
+
+/// A next track whose file does not open is skipped when its turn comes,
+/// as a track that does not decode.
+#[test]
+fn a_next_track_that_does_not_open_is_skipped_at_its_turn() {
+    let (mut e, out) = engine(Shelf::default());
+    out.sound().broken.push(PathBuf::from("2.flac"));
+    e.play(ids(&[1, 2, 3]), 0);
+    out.at(176_000);
+    e.tick();
+    e.tick();
+    assert_eq!(out.queued(), ["1.flac"]);
+    assert_eq!(out.opened(), ["1.flac", "2.flac"], "tried once");
+    out.finish();
+    assert!(e.tick());
+    assert_eq!(current(&e), Some(3));
+    assert!(matches!(
+        e.state().notice,
+        Some(Notice::Skipped {
+            reason: SkipReason::Unreadable,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -272,20 +574,20 @@ fn pauses_seeks_and_sets_the_volume() {
     let (mut e, out) = engine(Shelf::default());
     e.set_volume(0.5);
     e.play(ids(&[1]), 0);
-    assert_eq!(out.sound().volume, 0.5);
+    assert_eq!(out.volume(), 0.5);
     e.toggle();
-    assert!(out.sound().paused);
+    assert!(out.paused());
     assert!(!e.playing());
     e.toggle();
-    assert!(!out.sound().paused);
+    assert!(!out.paused());
     e.seek(Duration::from_secs(90));
     assert_eq!(e.state().position_ms, 90_000);
     e.set_muted(true);
-    assert_eq!(out.sound().volume, 0.0);
+    assert_eq!(out.volume(), 0.0);
     e.set_volume(3.0);
     assert_eq!(e.state().volume, 1.0);
     e.set_muted(false);
-    assert_eq!(out.sound().volume, 1.0);
+    assert_eq!(out.volume(), 1.0);
     // Paused, nothing changes when it ticks.
     e.pause();
     assert!(!e.tick());
@@ -305,11 +607,11 @@ fn pauses_seeks_and_sets_the_volume() {
     out.at(179_000);
     e.tick();
     e.pause();
-    let plays = out.sound().plays;
+    let plays = out.plays();
     e.seek(Duration::from_secs(20));
     assert_eq!(out.queued(), ["1.flac"]);
-    assert!(!e.playing() && out.sound().paused);
-    assert_eq!(out.sound().plays, plays);
+    assert!(!e.playing() && out.paused());
+    assert_eq!(out.plays(), plays);
     assert_eq!(e.position(), Duration::from_secs(20));
 }
 
@@ -340,12 +642,12 @@ fn stops_at_once_in_a_fade_or_after_the_track() {
     out.at(42_000);
     e.pause();
     e.play_current();
-    assert!(e.playing() && !out.sound().paused);
+    assert!(e.playing() && !out.paused());
     assert_eq!(e.position(), Duration::from_secs(42));
 
     // « Arrêt en fondu »: the pause's fade, then the stop.
     e.fade_out();
-    assert!(!e.playing() && out.sound().paused);
+    assert!(!e.playing() && out.paused());
     for _ in 1..FADE_TICKS {
         assert!(!e.tick());
         assert_eq!(out.len(), 1);
@@ -492,10 +794,10 @@ fn follows_a_new_output_where_the_track_is() {
     // gain; the next one is added again later.
     out.sound().change = Some(Change::Moved);
     assert!(e.tick());
-    assert_eq!(out.sound().sinks, 2);
+    assert_eq!(out.sinks(), 2);
     assert_eq!(out.queued(), ["1.flac"]);
     assert_eq!(e.position(), Duration::from_secs(178));
-    assert!(e.playing() && !out.sound().paused);
+    assert!(e.playing() && !out.paused());
     assert_eq!(e.state().gain, gain);
     assert_eq!(e.state().notice, None);
     // Once only.
@@ -509,7 +811,7 @@ fn follows_a_new_output_where_the_track_is() {
     assert_eq!((out.len(), e.position()), (0, Duration::from_secs(178)));
     assert_eq!(e.state().notice, None);
     e.resume();
-    assert_eq!(out.sound().sinks, 3);
+    assert_eq!(out.sinks(), 3);
     assert_eq!(out.queued(), ["1.flac"]);
     assert_eq!(out.position(), Duration::from_secs(178));
     assert!(e.playing());
@@ -616,7 +918,7 @@ fn starts_again_where_it_was_left_paused() {
     e.set_repeat(Repeat::All);
     e.play(ids(&[4, 5, 6]), 1);
     out.at(42_000);
-    e.remember();
+    remember(&mut e);
 
     let (mut again, out) = engine(shelf);
     let state = again.state();
@@ -625,7 +927,7 @@ fn starts_again_where_it_was_left_paused() {
     assert_eq!(state.position_ms, 42_000);
     assert_eq!((state.volume, state.repeat), (0.3, Repeat::All));
     // Nothing opened until it plays; then from where it was.
-    assert_eq!(out.sound().sinks, 0);
+    assert_eq!(out.sinks(), 0);
     again.toggle();
     assert_eq!(out.queued(), ["5.flac"]);
     assert_eq!(out.position(), Duration::from_millis(42_000));
@@ -638,6 +940,61 @@ fn starts_again_where_it_was_left_paused() {
     assert!(!paused.playing());
     paused.previous();
     assert_eq!(paused.position(), Duration::ZERO);
+}
+
+/// The queue (100,000 tracks played from a list) is handed to be kept only
+/// when it changed: a new queue, a track added, the order shuffled anew at
+/// the end of a round. Not for the volume, nor for the next track, whose
+/// place is kept with the rest (KAN-87).
+#[test]
+fn hands_the_queue_to_keep_only_when_it_changed() {
+    let (mut e, _) = engine(Shelf::default());
+    assert!(e.keep().queue.is_some(), "once at the start");
+    assert!(e.keep().queue.is_none());
+    e.play(ids(&[1, 2, 3]), 0);
+    assert!(e.keep().queue.is_some());
+    e.set_volume(0.5);
+    e.next();
+    let keep = e.keep();
+    assert!(keep.queue.is_none());
+    assert_eq!(keep.moment.place, Some(Place { at: Some(1) }));
+    assert_eq!(keep.moment.volume, 0.5);
+    e.enqueue(&ids(&[4]), false);
+    assert!(e.keep().queue.is_some());
+    // Shuffled and repeated: another order once a round is over.
+    e.set_repeat(Repeat::All);
+    e.set_shuffle(true);
+    assert!(e.keep().queue.is_some());
+    for _ in 0..3 {
+        e.next();
+        assert!(e.keep().queue.is_none());
+    }
+    e.next();
+    assert!(e.keep().queue.is_some(), "shuffled anew");
+}
+
+/// The last tracks of a shuffled round that cannot play move the queue on
+/// to a new round, shuffled anew: another order, so a queue to keep again
+/// (KAN-87).
+#[test]
+fn a_round_shuffled_anew_past_tracks_that_cannot_play_is_kept() {
+    let (mut e, out) = engine(Shelf::default());
+    e.set_repeat(Repeat::All);
+    e.set_shuffle(true);
+    e.play(ids(&[1, 2, 3, 4]), 0);
+    let round = e.coming(3);
+    let last = round[2];
+    out.sound()
+        .broken
+        .push(PathBuf::from(format!("{}.flac", last.0)));
+    e.next();
+    e.next();
+    assert_eq!(current(&e), Some(round[1].0));
+    let _ = e.keep();
+    e.next();
+    assert_ne!(current(&e), Some(last.0));
+    assert!(e.playing());
+    assert!(e.keep().queue.is_some(), "shuffled anew");
 }
 
 #[test]
@@ -658,7 +1015,7 @@ fn keeps_where_the_queue_was_played_from() {
     e.next();
     assert_eq!(e.state().origin.as_ref(), Some(&list));
     // Kept for the next launch.
-    e.remember();
+    remember(&mut e);
     let (again, _) = engine(shelf);
     assert_eq!(again.state().origin.as_ref(), Some(&list));
 
@@ -668,7 +1025,7 @@ fn keeps_where_the_queue_was_played_from() {
     e.play_from(ids(&[5]), 0, Some(Origin::Favorites));
     e.clear();
     assert_eq!(e.state().origin, None);
-    assert_eq!(e.memory().origin, None);
+    assert_eq!(e.moment().origin, None);
 }
 
 /// Tracks 1 to 3 an album, 4 alone on another one, 5 without ReplayGain.
@@ -735,7 +1092,7 @@ fn each_track_plays_at_its_gain_even_the_one_added_to_follow() {
         preamp_db: 99.0,
         fallback_db: -6.0,
     });
-    assert_eq!(e.memory().leveling.preamp_db, 12.0);
+    assert_eq!(e.moment().leveling.preamp_db, 12.0);
     assert_eq!(e.state().leveling.mode, Mode::Album);
 }
 
@@ -784,7 +1141,7 @@ fn shuffled_over_the_library_each_track_plays_at_its_own_gain() {
 fn play_on(e: &mut Engine<Fake, Shelf>, out: &Fake, ms: u64) {
     for _ in 0..ms / 250 {
         let at = out.position() + Duration::from_millis(250);
-        out.sound().position = at;
+        out.set_position(at);
         e.tick();
     }
 }
@@ -824,7 +1181,7 @@ fn a_playback_counts_once_heard_30_s() {
     // Paused, nothing is heard.
     e.pause();
     for _ in 0..200 {
-        out.sound().position += Duration::from_millis(250);
+        out.set_position(out.position() + Duration::from_millis(250));
         e.tick();
     }
     assert_eq!(counted(&mut e), []);
@@ -958,7 +1315,7 @@ fn the_track_left_at_the_last_launch_is_a_playback_once_played() {
     e.play(ids(&[1, 2]), 0);
     play_on(&mut e, &out, 20_000);
     e.pause();
-    e.remember();
+    remember(&mut e);
     let out = Fake::default();
     let mut e = Engine::new(out.clone(), shelf, 1);
     e.resume();
@@ -987,3 +1344,5 @@ fn a_track_removed_or_cleared_ends_its_playback() {
     play_on(&mut e, &out, 30_000);
     assert_eq!(counted(&mut e), []);
 }
+
+mod blend;

@@ -18,6 +18,8 @@ pour qu'une liste faite sur l'un se relise sur l'autre. Le code est dans
 - **Chemins** : relatifs au dossier du fichier de la liste (`..\Album\01.flac`) par
   défaut, ou complets, au choix. Un morceau sur un autre disque ou un autre partage
   reste complet. Séparateur `\` par défaut, ou `/` (pour un téléphone), au choix.
+  Un chemin relatif qui commence par `#` (un dossier `#1 Dads`) est écrit après `.\`
+  (ou `./`) : sinon tout lecteur le prendrait pour un commentaire.
 - **Ordre** : celui de la liste. Un morceau n'y est qu'une fois.
 - Un morceau dont le fichier a disparu garde son dernier chemin connu.
 

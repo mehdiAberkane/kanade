@@ -6,7 +6,7 @@
   --border: #dcdcdc;
   --accent: #7c3aed;
   --accent-text: #ffffff;
-  --ok: #1d7a3a;
+  --ok: #166534;
   --error: #b3261e;
   --warning-bg: #fff4d6;
   --error-bg: #fde7e5;
@@ -807,6 +807,22 @@ main {
   text-align: inherit;
   text-overflow: ellipsis;
   cursor: pointer;
+}
+
+/* The fixed-width font is wider than the others: « Favori » would not fit
+   its column (KAN-122, styles.test.ts). */
+:root[data-font="mono"] .sort-btn {
+  letter-spacing: -0.06em;
+}
+
+/* The second column of the sort (KAN-113): its arrow, smaller, and « 2 ». */
+.sort-then {
+  font-size: 0.85em;
+}
+
+.sort-then sup {
+  font-size: 0.75em;
+  line-height: 0;
 }
 
 .col-resize {
@@ -1734,6 +1750,11 @@ main {
   padding: 0;
 }
 
+/* The next tracks of a long album (KAN-86). */
+.album-more {
+  margin-top: 0.75rem;
+}
+
 .album-tracks li {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr) auto;
@@ -1872,6 +1893,103 @@ main {
   display: flex;
   flex-direction: column;
   height: max(320px, 60vh);
+}
+
+/* --- Folders (KAN-112) --------------------------------------------------- */
+
+.folder-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.folder-trail li + li::before {
+  content: "›";
+  margin-right: 0.35rem;
+}
+
+.folder-trail [aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.folder-trail .go-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.folder-mark {
+  display: grid;
+  place-items: center;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--accent);
+}
+
+.folder-header h2:focus {
+  outline: none;
+}
+
+.folder-path {
+  overflow-wrap: anywhere;
+}
+
+.folder-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.6rem;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folder-row:hover {
+  background: var(--bg);
+}
+
+.folder-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.folder-row .icon {
+  grid-row: span 2;
+  color: var(--accent);
+}
+
+.folder-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-line {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 /* --- Search and filters (KAN-6) ----------------------------------------- */
@@ -2126,13 +2244,26 @@ main {
 }
 
 /* Over a background, the page lets it through: panels a little transparent
-   and blurred behind, so the text stays on a calm surface. Opaque enough
-   that grey text keeps 4.5:1 in the worst case: a white image under the
-   default veil, or the neon at its brightest (appearance.test.ts). */
+   and blurred behind, so the text stays on a calm surface. Légère (KAN-116):
+   the panel at 84 %, opaque enough that grey text keeps 4.5:1 in the worst
+   case, a white image under the default veil, or the neon at its brightest
+   (appearance.test.ts). Verre and Forte set --glass and --glass-tint on
+   <html> (appearance.ts, glassOf): black or white, just enough of it. */
 :root[data-backdrop] {
   --glass: 84%;
+  --glass-filter: blur(14px);
 
   background: transparent;
+}
+
+/* Verre and Forte: the image keeps its colours as the tint darkens it
+   (GLASS_SATURATE); Forte blurs it less. */
+:root[data-backdrop][data-glass] {
+  --glass-filter: blur(14px) saturate(1.4);
+}
+
+:root[data-backdrop][data-glass="high"] {
+  --glass-filter: blur(10px) saturate(1.4);
 }
 
 :root[data-backdrop] .app {
@@ -2147,13 +2278,13 @@ main {
 :root[data-backdrop] .empty,
 :root[data-backdrop] .search-field,
 :root[data-backdrop] .filter-panel {
-  background: color-mix(in srgb, var(--panel) var(--glass), transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+  backdrop-filter: var(--glass-filter);
 }
 
 /* The header of the list stays nearly solid: rows scroll under it. */
 :root[data-backdrop] .track-head {
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) 94%, transparent);
 }
 
 /* Text right on the background (titles, tabs, hints): a halo of the
@@ -2163,6 +2294,12 @@ main {
     0 0 2px var(--bg),
     0 0 6px var(--bg),
     0 0 12px var(--bg);
+}
+
+/* The tabs are buttons, which take no shadow from the text around them
+   (the browser's own style) unless told to (KAN-122). */
+:root[data-backdrop] .view-tabs [role="tab"] {
+  text-shadow: inherit;
 }
 
 :root[data-backdrop]
@@ -2249,6 +2386,84 @@ fieldset.settings-section legend + * {
 }
 
 .preset-detail {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* The palettes (KAN-117): a small picture of each, in its own colours. */
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem;
+}
+
+.palette-choice {
+  display: grid;
+  gap: 0.15rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.palette-choice:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.palette-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.palette-picture {
+  display: flex;
+  align-items: flex-end;
+  height: 3.5rem;
+  margin-bottom: 0.25rem;
+  border-radius: 5px;
+  padding: 0.4rem 0.4rem 0;
+}
+
+.palette-panel {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  padding: 0.45rem 0.5rem;
+}
+
+.palette-line {
+  width: 70%;
+  height: 0.3rem;
+  border-radius: 999px;
+}
+
+.palette-short {
+  width: 45%;
+}
+
+.palette-dot {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.45rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+}
+
+.palette-name {
+  font-weight: 600;
+}
+
+.palette-detail {
   color: var(--muted);
   font-size: 0.8rem;
 }
@@ -2944,8 +3159,43 @@ fieldset.settings-section legend + * {
 }
 
 .now-artist {
+  display: flex;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+/* Its artist, then its album: each shortened on its own. */
+.now-artist > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-artist > .now-dot {
+  flex: none;
+  white-space: pre;
+}
+
+/* A track's title, artist or album that opens its page (KAN-93). */
+.go-link {
+  max-width: 100%;
+  border: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.go-link:hover {
+  text-decoration: underline;
+}
+
+.now-locate {
+  flex: none;
 }
 
 .now-center {
@@ -3178,6 +3428,24 @@ fieldset.settings-section legend + * {
 
 .queue-list li.dim {
   opacity: 0.55;
+}
+
+/* A row dragged in the queue (KAN-114), and where it would go. */
+.queue-list.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.queue-list li.dragged {
+  opacity: 0.4;
+}
+
+.queue-list li[data-drop="before"] {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.queue-list li[data-drop="after"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .queue-play {
@@ -3890,14 +4158,14 @@ fieldset.settings-section legend + * {
 
 /* Darker than the classic theme's panels, as music apps are: only more
    contrast for the light text and colours of the dark theme
-   (appearance.test.ts). */
-:root[data-layout="library"][data-theme="dark"]:not([data-contrast]) {
+   (appearance.test.ts). A palette (KAN-117, themes.css) has its own. */
+:root[data-layout="library"][data-theme="dark"]:not([data-contrast], [data-palette]) {
   --bg: #0b0b0d;
   --panel: #181818;
   --border: #2f2f33;
 }
 
-:root[data-layout="library"][data-theme="light"]:not([data-contrast]) {
+:root[data-layout="library"][data-theme="light"]:not([data-contrast], [data-palette]) {
   --bg: #e9e8ee;
 }
 
@@ -4569,8 +4837,8 @@ fieldset.settings-section legend + * {
 :root[data-backdrop] .app-library > :is(.library-side, .center-column, .now-column),
 :root[data-backdrop] .app-library .search-pill,
 :root[data-backdrop] .app-library .home-btn {
-  background: color-mix(in srgb, var(--panel) var(--glass), transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+  backdrop-filter: var(--glass-filter);
 }
 
 :root[data-backdrop] .app-library .topbar,
@@ -4588,6 +4856,40 @@ fieldset.settings-section legend + * {
     0 0 2px var(--bg),
     0 0 6px var(--bg),
     0 0 12px var(--bg);
+}
+
+/* Forte (KAN-116): the text in the panels gets a halo of the tint too, for
+   what the glass lets through. Not on what has a solid surface of its own. */
+:root[data-backdrop][data-glass="high"]
+  .app-library
+  > :is(.library-side, .center-column, .now-column),
+:root[data-backdrop][data-glass="high"] .app-library main,
+:root[data-backdrop][data-glass="high"]
+  :is(
+    .settings-section,
+    .library-card,
+    .track-scroll,
+    .side-panel,
+    .empty,
+    .search-field,
+    .filter-panel
+  ) {
+  text-shadow:
+    0 0 2px var(--glass-tint),
+    0 0 5px var(--glass-tint);
+}
+
+/* A button takes no shadow from the text around it (the browser's own
+   style): those on the glass do, the pages' and lists' entries. */
+:root[data-backdrop][data-glass="high"]
+  :is(.library-side, .center-column, .now-column, .side-panel, .track-scroll)
+  button {
+  text-shadow: inherit;
+}
+
+:root[data-backdrop][data-glass="high"]
+  :is(.btn, .dialog, .track-menu, .columns-panel, .track-head, .track-row.selected) {
+  text-shadow: none;
 }
 
 /* What a page shows, said above its title: « Album », « Liste de lecture ». */
@@ -4846,6 +5148,104 @@ fieldset.settings-section legend + * {
 .now-stop-after:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* --- Crossfade, equalizer and sleep timer (KAN-92) ------------------------ */
+
+/* The sleep timer set: its button drawn as a pressed one. */
+.now-btn.now-on {
+  background: var(--bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.app-library .now-btn.now-on {
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+}
+
+.sleep-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Its choices, above the bar as the queue's panel. */
+.sleep-choices {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 15rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.25rem;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+}
+
+.sleep-choices button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border: none;
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sleep-choices button:hover,
+.sleep-choices button:focus-visible {
+  outline: none;
+  background: var(--bg);
+}
+
+.sleep-choices [aria-checked="true"]::after {
+  content: "✓";
+  color: var(--accent);
+}
+
+/* Settings › Lecture › Égaliseur: the bands side by side, each slider upright. */
+.eq-bands {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.eq-off {
+  opacity: 0.6;
+}
+
+.eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 3.25rem;
+  font-size: 0.75rem;
+}
+
+.eq-slider {
+  width: 1.5rem;
+  height: 8rem;
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+
+.eq-gain {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.eq-hz {
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .shortcut-table {

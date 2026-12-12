@@ -21,7 +21,7 @@ import {
   type LightenOptions,
   type LightenReport,
 } from "../lib/coverEdit";
-import { toBlob } from "../lib/covers";
+import { forgetCovers, toBlob } from "../lib/covers";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { refusalText, reportText, type TagProgress, type TagReport } from "../lib/tags";
 import type { Track } from "../lib/tracks";
@@ -167,7 +167,10 @@ export function CoverWindow({
             : await invoke<TagReport | null>("cover_set", { ids, source });
         // The dialog closed: back to the pictures.
         setRun(report && { kind, progress: null, report, error: null });
-        if (report && report.written > 0) onWritten();
+        if (report && report.written > 0) {
+          forgetCovers();
+          onWritten();
+        }
       } catch (e) {
         setRun({ kind, progress: null, report: null, error: errorText(e) });
       }
@@ -182,7 +185,10 @@ export function CoverWindow({
     try {
       const report = await invoke<LightenReport>("cover_lighten", { ids, options: lightening });
       setRun({ kind: "lighten", progress: null, report, error: null });
-      if (report.written > 0) onWritten();
+      if (report.written > 0) {
+        forgetCovers();
+        onWritten();
+      }
     } catch (e) {
       setRun({ kind: "lighten", progress: null, report: null, error: errorText(e) });
     }

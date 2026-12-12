@@ -6,6 +6,7 @@ import {
   COLUMN_MAX,
   COLUMN_MIN,
   moveTo,
+  nextSort,
   NO_SELECTION,
   selectAll,
   statusLine,
@@ -20,6 +21,7 @@ import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { usePlayback } from "../lib/player";
+import type { Reveal } from "../lib/navigation";
 import { usePlaying } from "../lib/playing";
 import { dropBefore, stepBefore } from "../lib/playlists";
 import { useCover } from "../lib/covers";
@@ -30,10 +32,10 @@ const OVERSCAN = 8;
 /** jsdom and a hidden window have no height: as many rows as a small screen. */
 const FALLBACK_HEIGHT = 600;
 const RESIZE_STEP = 16;
-/** A row pressed then moved this far is dragged (a playlist's, KAN-31). */
-const DRAG_START = 5;
+/** A row pressed then moved this far is dragged (a playlist's, KAN-31; the queue's, KAN-114). */
+export const DRAG_START = 5;
 /** Dragged this near the top or bottom, the list scrolls. */
-const DRAG_EDGE = 32;
+export const DRAG_EDGE = 32;
 
 const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
@@ -145,6 +147,11 @@ interface Props {
    * but its tracks neither move nor leave it by hand.
    */
   fixedOrder?: boolean;
+  /**
+   * A track to bring forward (KAN-93): selected, in the middle of the
+   * screen, the list taking the keyboard. Once for each one given.
+   */
+  show?: Reveal | null;
 }
 
 export function TrackTable({
@@ -156,6 +163,7 @@ export function TrackTable({
   label,
   ordered,
   fixedOrder = false,
+  show = null,
 }: Props) {
   /** In the playlist's order: no column sorts it. */
   const inOrder = ordered !== undefined || fixedOrder;
@@ -211,11 +219,19 @@ export function TrackTable({
   // The list changes under the user (a scan adds tracks): the first row on
   // screen stays where it is.
   const anchor = useRef<{ id: number; index: number } | null>(null);
+  /**
+   * The tracks of a playlist moved by the user (Alt+↑/↓, a drag): the next
+   * list brings them on screen. Any other new list (a scan, a heart, the
+   * playlists read again) leaves the view where it is (KAN-89).
+   */
+  const moved = useRef(false);
   useLayoutEffect(() => {
-    // A playlist reordered: the row moved stays on screen, the others too.
-    if (ordered) {
-      if (focusIndex >= 0) reveal(focusIndex);
-      return;
+    if (moved.current) {
+      moved.current = false;
+      if (focusIndex >= 0) {
+        reveal(focusIndex);
+        return;
+      }
     }
     const kept = anchor.current;
     const index = kept ? tracks.findIndex((t) => t.id === kept.id) : -1;
@@ -234,7 +250,8 @@ export function TrackTable({
   function scrollTo(value: number) {
     const next = Math.max(0, value);
     setScrollTop(next);
-    if (scroller.current) scroller.current.scrollTop = next;
+    // The grid is always drawn: its element is there once mounted.
+    (scroller.current as HTMLDivElement).scrollTop = next;
   }
 
   /** The row at `index` on screen, scrolling as little as needed. */
@@ -252,6 +269,24 @@ export function TrackTable({
     () => tracks.filter((t) => selection.ids.has(t.id)),
     [tracks, selection.ids],
   );
+
+  /** The last track brought forward: each one once. */
+  const shown = useRef<Reveal | null>(null);
+  useLayoutEffect(() => {
+    if (show === null || shown.current === show) return;
+    const index = indexOf.get(show.track);
+    // Not listed (yet): looked for again in the next list.
+    if (index === undefined) return;
+    shown.current = show;
+    setSelection({ ids: new Set([show.track]), anchor: show.track, focus: show.track });
+    // A list just drawn has not had its height measured yet: read it.
+    const element = scroller.current as HTMLDivElement;
+    const seen = element.clientHeight || height;
+    scrollTo(index * rowHeight - Math.floor((seen - 2 * rowHeight) / 2));
+    element.focus({ preventScroll: true });
+    // Once per track given: the list's height changing later moves nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
+  }, [show, indexOf]);
 
   /** A new selection, its row `index` brought on screen. */
   function select(next: Selection, index: number) {
@@ -339,8 +374,13 @@ export function TrackTable({
       new Set(ids),
       step as -1 | 1,
     );
-    if (before !== undefined) list.onMove(ids, before);
+    if (before !== undefined) moveTracks(list, ids, before);
     return true;
+  }
+
+  function moveTracks(list: Ordered, ids: number[], before: number | null) {
+    moved.current = true;
+    list.onMove(ids, before);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -446,15 +486,15 @@ export function TrackTable({
       if (!moving) return;
       dragged.current = true;
       const order = tracks.map((t) => t.id);
-      list.onMove(ids, dropBefore(order, new Set(ids), dropIndex(e.clientY, body)));
+      moveTracks(list, ids, dropBefore(order, new Set(ids), dropIndex(e.clientY, body)));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
 
-  function sortBy(id: string) {
-    const descending = view.sort?.column === id ? !view.sort.descending : false;
-    onView({ ...view, sort: { column: id, descending } });
+  /** A click on a header; with Maj, its column sorts second (KAN-113). */
+  function sortBy(id: string, also: boolean) {
+    onView({ ...view, sort: nextSort(view.sort, id, also) });
   }
 
   function resize(id: string, to: number) {
@@ -476,7 +516,8 @@ export function TrackTable({
     window.addEventListener("pointerup", stop);
   }
 
-  const list = totals(tracks);
+  // Not again at each scroll (KAN-86).
+  const list = useMemo(() => totals(tracks), [tracks]);
   const rows = tracks.slice(first, last);
 
   return (
@@ -496,7 +537,10 @@ export function TrackTable({
         aria-rowcount={tracks.length + 1}
         aria-colcount={columns.length}
         aria-multiselectable="true"
-        aria-activedescendant={focusIndex >= 0 ? `track-${tracks[focusIndex].id}` : undefined}
+        aria-activedescendant={
+          // Only a row drawn: a reader looks the element up (KAN-89).
+          focusIndex >= first && focusIndex < last ? `track-${tracks[focusIndex].id}` : undefined
+        }
         tabIndex={0}
         onScroll={(event) => {
           setScrollTop(event.currentTarget.scrollTop);
@@ -516,6 +560,7 @@ export function TrackTable({
             {columns.map((c) => {
               // A playlist keeps its own order.
               const sorted = !inOrder && view.sort?.column === c.id;
+              const then = inOrder || view.sort?.then?.column !== c.id ? null : view.sort.then;
               return (
                 <div
                   key={c.id}
@@ -527,13 +572,26 @@ export function TrackTable({
                     type="button"
                     className="sort-btn"
                     disabled={inOrder}
-                    onClick={() => {
-                      sortBy(c.id);
+                    // aria-sort tells the first column; the second is said here.
+                    aria-label={
+                      then
+                        ? `${c.label}, tri secondaire ${then.descending ? "décroissant" : "croissant"}`
+                        : undefined
+                    }
+                    title="Maj+clic : trier ensuite par cette colonne"
+                    onClick={(event) => {
+                      sortBy(c.id, event.shiftKey);
                     }}
                   >
                     {c.label}
                     {sorted && (
                       <span aria-hidden="true">{view.sort?.descending ? " ▼" : " ▲"}</span>
+                    )}
+                    {then && (
+                      <span className="sort-then" aria-hidden="true">
+                        {then.descending ? " ▼" : " ▲"}
+                        <sup>2</sup>
+                      </span>
                     )}
                   </button>
                   <button

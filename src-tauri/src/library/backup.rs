@@ -22,7 +22,7 @@
 //! own sanitising, and a program to play with must be one found on this PC.
 
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path};
 
@@ -44,8 +44,11 @@ use super::rules::Rule;
 use super::scan::LibraryError;
 use super::scanner::ScanHold;
 use super::service::LibraryService;
-use super::track::{FileStamp, Track};
+use super::track::{FileStamp, Track, bounded_number, bounded_year};
+use super::whole_file::{self, Over};
 use super::{send, tidy_journal};
+use crate::audio::crossfade::Crossfade;
+use crate::audio::equalizer::Equalizer;
 use crate::audio::gain::Leveling;
 use crate::store;
 
@@ -136,6 +139,12 @@ pub struct SettingsEntry {
     /// The built-in player's loudness evened out (KAN-63).
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub leveling: Option<Leveling>,
+    /// Its crossfade and its equalizer (KAN-92): an older Kanade passes
+    /// them by.
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub crossfade: Option<Crossfade>,
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub equalizer: Option<Equalizer>,
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub tidy_template: Option<String>,
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
@@ -366,6 +375,8 @@ impl Backup {
                 || s.album_view.is_some()
                 || s.player.is_some()
                 || s.leveling.is_some()
+                || s.crossfade.is_some()
+                || s.equalizer.is_some()
                 || s.tidy_template.is_some()
                 || s.send_template.is_some()
                 || s.health_ignored.as_ref().is_some_and(|i| !i.is_empty()),
@@ -437,6 +448,8 @@ impl SettingsEntry {
                 other => other,
             }),
             leveling: self.leveling.map(Leveling::checked),
+            crossfade: self.crossfade.map(Crossfade::checked),
+            equalizer: self.equalizer.map(Equalizer::checked),
             tidy_template: template(self.tidy_template),
             send_template: template(self.send_template),
             health_ignored: self.health_ignored.map(health::sanitized),
@@ -573,6 +586,8 @@ pub enum SettingId {
     AlbumView,
     Player,
     Leveling,
+    Crossfade,
+    Equalizer,
     TidyTemplate,
     SendTemplate,
 }
@@ -650,6 +665,62 @@ pub struct Context<'a> {
     pub too_broad: &'a TooBroad,
     /// Whether a program (its .exe) is a player found on this PC.
     pub player_found: &'a dyn Fn(&str) -> bool,
+    /// Where the libraries of the file lead on this PC.
+    pub roots: Roots<'a>,
+}
+
+/// Where the libraries of the file are looked for (KAN-82).
+#[derive(Clone, Copy)]
+pub enum Roots<'a> {
+    /// Nowhere: the preview reads the file and the index only, and takes
+    /// each folder as the file writes it.
+    Written,
+    /// On the disk, at the import, before the index is locked
+    /// (`find_roots`): one per library of the file, in its order.
+    Found(&'a [Result<String, LibraryError>]),
+}
+
+/// A library's folder as the file writes it, in the form roots are kept
+/// in: a drive's folder, or a network (or device) path.
+enum Written {
+    Drive(String),
+    Network(String),
+}
+
+/// The folder of a library of the file, from its text alone. A relative
+/// folder would be taken from where Kanade runs: refused.
+fn written_root(text: &str) -> Result<Written, LibraryError> {
+    let mut plain = paths::strip_verbatim(&text.replace('/', "\\"));
+    while plain.ends_with('\\') && !plain.ends_with(":\\") && plain.len() > 2 {
+        plain.pop();
+    }
+    if plain.starts_with(r"\\") {
+        // `\\server\share`, `\\?\UNC\…`, a device (`\\.\…`).
+        return Ok(Written::Network(plain));
+    }
+    match plain.as_bytes() {
+        [letter, b':', b'\\', ..] if letter.is_ascii_alphabetic() => {
+            plain[..1].make_ascii_uppercase();
+            Ok(Written::Drive(plain))
+        }
+        _ => Err(LibraryError::NotAFolder {
+            path: text.to_owned(),
+        }),
+    }
+}
+
+/// Where the libraries of `backup` are on this PC, looked for on the disk
+/// (KAN-82): at the import only, before the index is locked. A network
+/// path is never looked for: the plan decides from its text.
+pub fn find_roots(backup: &Backup) -> Vec<Result<String, LibraryError>> {
+    backup
+        .libraries
+        .iter()
+        .map(|entry| match written_root(&entry.root)? {
+            Written::Drive(root) => libraries::found_root(Path::new(&root)),
+            Written::Network(root) => Ok(root),
+        })
+        .collect()
 }
 
 /// Where a track of the file lands here.
@@ -693,8 +764,11 @@ enum Ignored {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Plan {
     pub preview: Preview,
-    /// The built-in player's leveling: the player keeps it itself.
+    /// The built-in player's leveling, crossfade and equalizer: the player
+    /// keeps them itself.
     pub leveling: Option<Leveling>,
+    pub crossfade: Option<Crossfade>,
+    pub equalizer: Option<Equalizer>,
     libraries: Vec<NewLibrary>,
     /// Rows of `settings` to write.
     settings: Vec<(&'static str, String)>,
@@ -885,9 +959,10 @@ fn ghost(entry: &TrackEntry) -> Track {
     track.artist.clone_from(&entry.artist);
     track.album_artist.clone_from(&entry.album_artist);
     track.album.clone_from(&entry.album);
-    track.track_number = entry.track;
-    track.disc_number = entry.disc;
-    track.year = entry.year;
+    // Numbers bounded as a file's are (KAN-84).
+    track.track_number = bounded_number(entry.track);
+    track.disc_number = bounded_number(entry.disc);
+    track.year = bounded_year(entry.year);
     track.genre.clone_from(&entry.genre);
     track.duration_ms = entry.duration_ms;
     track
@@ -924,6 +999,8 @@ impl Index {
             .collect();
         named.extend(health_ignored.iter().flat_map(|k| key_ids(k)));
         let listens = self.backup_listens()?;
+        // The player's settings, without its queue (KAN-87).
+        let memory = self.player_moment()?;
         named.extend(listens.tracks.iter().filter_map(|t| t.id));
         let folders: HashMap<i64, String> = lists
             .folders
@@ -957,7 +1034,9 @@ impl Index {
                 track_view: self.track_view()?,
                 album_view: self.album_view()?,
                 player: Some(self.player_choice()?),
-                leveling: self.player_memory()?.map(|m| m.leveling),
+                leveling: memory.as_ref().map(|m| m.leveling),
+                crossfade: memory.as_ref().map(|m| m.crossfade),
+                equalizer: memory.as_ref().map(|m| m.equalizer),
                 tidy_template: self.json(tidy_journal::TEMPLATE)?,
                 send_template: self.json(send::TEMPLATE)?,
                 health_ignored: Some(health_ignored),
@@ -1174,7 +1253,7 @@ impl Index {
             .map(|l| (l.name, l.root))
             .collect();
         if sections.libraries {
-            plan_libraries(&mut plan, backup, cx.too_broad, &mut roots);
+            plan_libraries(&mut plan, backup, cx, &mut roots);
         }
 
         let mut needed = Vec::new();
@@ -1412,13 +1491,29 @@ impl Index {
                 plan.preview.settings.refused.push(SettingId::Player);
             }
         }
+        let memory = self.player_moment()?.unwrap_or_default();
         if let Some(leveling) = s.leveling {
-            let here = self.player_memory()?.map_or_default(|m| m.leveling);
-            if leveling == here {
+            if leveling == memory.leveling {
                 plan.preview.settings.same.push(SettingId::Leveling);
             } else {
                 plan.preview.settings.replaced.push(SettingId::Leveling);
                 plan.leveling = Some(leveling);
+            }
+        }
+        if let Some(crossfade) = s.crossfade {
+            if crossfade == memory.crossfade {
+                plan.preview.settings.same.push(SettingId::Crossfade);
+            } else {
+                plan.preview.settings.replaced.push(SettingId::Crossfade);
+                plan.crossfade = Some(crossfade);
+            }
+        }
+        if let Some(equalizer) = s.equalizer {
+            if equalizer == memory.equalizer {
+                plan.preview.settings.same.push(SettingId::Equalizer);
+            } else {
+                plan.preview.settings.replaced.push(SettingId::Equalizer);
+                plan.equalizer = Some(equalizer);
             }
         }
         for (id, key, template) in [
@@ -1690,17 +1785,22 @@ fn local_group(group: &[Target], ghost: impl Fn(i64) -> Option<TrackId>) -> Opti
 fn plan_libraries(
     plan: &mut Plan,
     backup: &Backup,
-    too_broad: &TooBroad,
+    cx: &Context<'_>,
     roots: &mut Vec<(String, String)>,
 ) {
-    for entry in &backup.libraries {
-        // A relative folder would be taken from where Kanade runs.
-        let checked = if Path::new(&entry.root).is_absolute() {
-            libraries::checked_root(Path::new(&entry.root), too_broad, roots)
-        } else {
-            Err(LibraryError::NotAFolder {
-                path: entry.root.clone(),
-            })
+    for (at, entry) in backup.libraries.iter().enumerate() {
+        let checked = match written_root(&entry.root) {
+            Err(error) => Err(error),
+            // Looking for a network folder would reach its host, whoever
+            // wrote the file (KAN-82): only one that is a library here
+            // already is said as such, from its text.
+            Ok(Written::Network(root)) => libraries::placed_root(root.clone(), cx.too_broad, roots)
+                .and(Err(LibraryError::NetworkRoot { root })),
+            Ok(Written::Drive(root)) => match cx.roots {
+                Roots::Written => Ok(root),
+                Roots::Found(found) => found.get(at).cloned().unwrap_or(Ok(root)),
+            }
+            .and_then(|root| libraries::placed_root(root, cx.too_broad, roots)),
         };
         match checked {
             Ok(root) => {
@@ -1830,8 +1930,12 @@ impl LibraryService {
     /// Writes everything the user made to the file `to`; what went in.
     pub fn export_backup(&self, to: &Path, app: &str) -> Result<Saved, LibraryError> {
         let backup = self.index().backup(app, store::now_ms())?;
-        fs::write(to, to_json(&backup)).map_err(|e| LibraryError::Io {
-            message: e.to_string(),
+        // Written whole (KAN-109): the backup chosen over stays as it was
+        // if the write is cut short.
+        whole_file::write(to, to_json(&backup).as_bytes(), Over::Replace).map_err(|e| {
+            LibraryError::Io {
+                message: e.to_string(),
+            }
         })?;
         Ok(backup.saved())
     }
@@ -1846,22 +1950,31 @@ impl LibraryService {
         let cx = Context {
             too_broad: self.too_broad(),
             player_found,
+            roots: Roots::Written,
         };
         Ok(self.index().import_plan(backup, sections, &cx)?.preview)
     }
 
     /// Brings in the `sections` of `backup`, all or nothing, then scans the
     /// libraries it added. The plan done: what the interface says, and the
-    /// leveling for the built-in player to take.
+    /// leveling, crossfade and equalizer for the built-in player to take.
     pub fn import_backup(
         &self,
         backup: &Backup,
         sections: Sections,
         player_found: &dyn Fn(&str) -> bool,
     ) -> Result<Plan, LibraryError> {
+        // Their folders looked for now, the index not locked: a folder that
+        // does not answer (a drive asleep) holds no one up.
+        let found = if sections.libraries {
+            find_roots(backup)
+        } else {
+            Vec::new()
+        };
         let cx = Context {
             too_broad: self.too_broad(),
             player_found,
+            roots: Roots::Found(&found),
         };
         // The libraries where tracks come in as missing: none of their
         // scans writes meanwhile, so none adds the same path behind them.

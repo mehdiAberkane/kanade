@@ -1,11 +1,16 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use lofty::config::WriteOptions;
 use lofty::prelude::*;
 use lofty::tag::Tag;
 
 use super::*;
+use crate::library::file_job::BEFORE_DISK;
+use crate::library::index::Changes;
 use crate::library::libraries::TooBroad;
 use crate::library::naming::DEFAULT_TEMPLATE;
 use crate::library::scanner::Recorder;
@@ -75,8 +80,7 @@ pub(crate) fn library(fill: impl FnOnce(&Path)) -> Setup {
     let data = dir.path().join("data");
     let opened = store::open(&data, store::now_ms()).unwrap();
     let service = LibraryService::new(
-        opened.index,
-        store::open_writer(&data).unwrap(),
+        store::connect(opened.index, &data).unwrap(),
         Recorder::default(),
         TooBroad::default(),
     );
@@ -116,7 +120,7 @@ impl Setup {
 
     fn preview(&self, ids: &[TrackId], template: &str) -> TidyPreview {
         let template = Template::parse(template).unwrap();
-        plan(&self.service.index(), ids, &template)
+        plan(|| self.service.reads(), ids, &template)
             .unwrap()
             .preview()
     }
@@ -256,7 +260,7 @@ fn a_hostile_tag_never_leads_out_of_the_library() {
     assert_eq!(to, r".._\1959 -\01 - .._.._Windows_System32_evil.flac");
     let template = Template::parse(DEFAULT_TEMPLATE).unwrap();
     let ids = s.all();
-    let plan = plan(&s.service.index(), &ids, &template).unwrap();
+    let plan = plan(|| s.service.reads(), &ids, &template).unwrap();
     assert!(paths::is_under(
         &plan.moves[0].to.to_string_lossy(),
         &s.root.to_string_lossy()
@@ -384,6 +388,161 @@ fn a_track_gone_or_unreadable_stays() {
     );
 }
 
+/// A name that a track gone keeps in the index is taken, even written in
+/// another case, accents included: the index on `lower(path)` finds it,
+/// where the whole table was read (KAN-104).
+#[test]
+fn a_name_a_track_gone_keeps_is_taken_whatever_its_case() {
+    let s = library(|root| {
+        song(
+            root,
+            r"Rip\a.flac",
+            Song {
+                title: "Été",
+                ..SO_WHAT
+            },
+        );
+        song(
+            root,
+            r"Rip\b.flac",
+            Song {
+                track: Some(2),
+                ..SO_WHAT
+            },
+        );
+        for gone in ["ÉTÉ.flac", "SO WHAT.flac"] {
+            song(
+                root,
+                gone,
+                Song {
+                    title: "Gone",
+                    ..SO_WHAT
+                },
+            );
+        }
+    });
+    for gone in ["ÉTÉ.flac", "SO WHAT.flac"] {
+        fs::remove_file(s.root.join(gone)).unwrap();
+    }
+    s.service
+        .scan(s.service.list().unwrap()[0].library.id, false)
+        .unwrap();
+    s.service.wait_idle();
+    let ids = [s.id(r"Rip\a.flac"), s.id(r"Rip\b.flac")];
+    assert_eq!(
+        moves(&s.preview(&ids, "{titre}")),
+        [
+            (r"Rip\a.flac", "Été.flac", Some(Left::Exists)),
+            (r"Rip\b.flac", "So What.flac", Some(Left::Exists)),
+        ]
+    );
+    // Other names are free.
+    let sub = "{album}\\{titre}";
+    assert!(
+        moves(&s.preview(&ids, sub))
+            .iter()
+            .all(|(_, _, left)| left.is_none())
+    );
+}
+
+/// The preview is made again at each key typed in the template: the disk
+/// is read with the index let go, or every command and the player wait
+/// on a large library (KAN-104).
+#[test]
+fn the_index_is_free_while_the_disk_is_read() {
+    let Setup { service, _dir, .. } = library(|root| {
+        song(root, r"Rip\track01.flac", SO_WHAT);
+        fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+        fs::write(root.join(r"Rip\track01.lrc"), b"[00:01]So").unwrap();
+    });
+    let service = Arc::new(service);
+    let looks = Arc::new(AtomicUsize::new(0));
+    {
+        let service = Arc::clone(&service);
+        let looks = Arc::clone(&looks);
+        BEFORE_DISK.set(Some(Box::new(move || {
+            assert!(
+                service.index_is_free() && service.reads_is_free(),
+                "the disk is read, the index held"
+            );
+            looks.fetch_add(1, Ordering::Relaxed);
+        })));
+    }
+    let ids: Vec<TrackId> = service
+        .reads()
+        .tracks()
+        .unwrap()
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    let preview = service.tidy_preview(&ids, DEFAULT_TEMPLATE);
+    let report = service.tidy(&ids, DEFAULT_TEMPLATE, |_| {});
+    BEFORE_DISK.set(None);
+    assert_eq!(preview.unwrap().moves.len(), 3);
+    let report = report.unwrap();
+    assert_eq!((report.moved, report.neighbours), (1, 2));
+    // By the preview, then again by the tidying: the way to the track's
+    // new folder (KAN-108), its new name, its lyrics, its album's folder,
+    // then the three new names.
+    assert_eq!(looks.load(Ordering::Relaxed), 2 * 7);
+}
+
+/// The cost of the preview of one album of 12 tracks, the index holding
+/// others, none on the disk: 1,000 tracks in the tests, 50,000 to measure,
+/// in release:
+/// `$env:KANADE_TIDY_ROWS=50000; cargo test --release --lib tidy_cost -- --nocapture`.
+#[test]
+fn tidy_cost() {
+    let count: usize = std::env::var("KANADE_TIDY_ROWS").map_or(1_000, |n| n.parse().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Musique");
+    fs::create_dir(&root).unwrap();
+    let mut index = Index::open_in_memory().unwrap();
+    index.add_library(&root, &TooBroad::default(), 0).unwrap();
+    let root = paths::normalize_root(&root).unwrap();
+    let tracks = (0..count)
+        .map(|i| {
+            let path = root.join(format!(r"Rip {}\{i}.flac", i / 12));
+            let mut t = crate::library::Track::bare(
+                path.to_string_lossy().into_owned(),
+                FileStamp {
+                    size: 30_000_000,
+                    modified_ms: 0,
+                },
+            );
+            t.title = Some(format!("Titre {i}"));
+            t.artist = Some(format!("Artiste {}", i / 500));
+            t.album = Some(format!("Album {}", i / 12));
+            t.track_number = u32::try_from(i % 12 + 1).ok();
+            // One album in 20 of two discs.
+            t.disc_number = Some(if (i / 12) % 20 == 1 { 2 } else { 1 });
+            t
+        })
+        .collect();
+    index
+        .apply(&Changes {
+            insert: tracks,
+            ..Changes::default()
+        })
+        .unwrap();
+    let ids: Vec<TrackId> = (0..12)
+        .map(|i| {
+            let path = root.join(format!(r"Rip 0\{i}.flac"));
+            index
+                .track_by_path(&path.to_string_lossy())
+                .unwrap()
+                .unwrap()
+                .id
+        })
+        .collect();
+    let template = Template::parse(DEFAULT_TEMPLATE).unwrap();
+    let start = Instant::now();
+    let plan = plan(|| &index, &ids, &template).unwrap();
+    eprintln!("TIDY one album among {count} tracks: {:?}", start.elapsed());
+    assert_eq!(plan.moves.len(), 12);
+    assert!(plan.moves.iter().all(|m| m.left.is_none()));
+}
+
 #[test]
 fn neighbours_follow_their_album() {
     let s = library(|root| {
@@ -424,6 +583,108 @@ fn neighbours_follow_their_album() {
     assert_eq!(got, expected);
     assert!(preview.moves.iter().all(|m| m.left.is_none()));
     assert_eq!(preview.moves.iter().filter(|m| m.id.is_none()).count(), 4);
+}
+
+/// KAN-108: a junction where the template puts an album leads out of the
+/// library, whatever the path says: its tracks stay, and say why.
+#[test]
+fn a_junction_on_the_way_keeps_the_tracks_where_they_are() {
+    let s = library(|root| {
+        song(root, r"Rip\track01.flac", SO_WHAT);
+    });
+    let outside = s.root.parent().unwrap().join("Ailleurs");
+    fs::create_dir(&outside).unwrap();
+    paths::junction(&s.root.join("Miles Davis"), &outside);
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    assert_eq!(
+        moves(&preview),
+        [(
+            r"Rip\track01.flac",
+            r"Miles Davis\1959 - Kind of Blue\01 - So What.flac",
+            Some(Left::Link)
+        )]
+    );
+}
+
+/// KAN-108: a name that only lowering takes for the track's own (the
+/// Kelvin sign for « k ») is another name to NTFS: taken by another file.
+#[test]
+fn a_name_lowering_alone_takes_for_its_own_is_taken() {
+    let s = library(|root| {
+        song(
+            root,
+            "kelvin.flac",
+            Song {
+                title: "\u{212a}elvin",
+                ..SO_WHAT
+            },
+        );
+    });
+    let other = s.root.join("\u{212a}elvin.flac");
+    fs::write(&other, b"another file").unwrap();
+    let preview = s.preview(&s.all(), "{titre}");
+    assert_eq!(
+        moves(&preview),
+        [("kelvin.flac", "\u{212a}elvin.flac", Some(Left::Exists))]
+    );
+}
+
+/// KAN-108: the empty file a tidying cut short left at a name keeps it no
+/// more, read by the scan since or not; a file with something in it does.
+#[test]
+fn an_empty_file_left_at_a_name_does_not_take_it() {
+    let s = library(|root| {
+        song(root, "a.flac", SO_WHAT);
+        fs::write(root.join("So What.flac"), b"").unwrap();
+        song(
+            root,
+            "b.flac",
+            Song {
+                title: "Freddie",
+                ..SO_WHAT
+            },
+        );
+    });
+    let library = s.service.list().unwrap()[0].library.id;
+    s.service.set_watch(library, false).unwrap();
+    // Left after the scan: not in the index.
+    fs::write(s.root.join("Freddie.flac"), b"").unwrap();
+    let (a, b) = (s.id("a.flac"), s.id("b.flac"));
+    let template = Template::parse("{titre}").unwrap();
+    let plan = plan(|| s.service.reads(), &[a, b], &template).unwrap();
+    let empty = s.id("So What.flac");
+    let got: Vec<_> = plan
+        .moves
+        .iter()
+        .map(|m| (m.track, m.left.clone(), m.replaces))
+        .collect();
+    assert_eq!(got, [(Some(a), None, Some(empty)), (Some(b), None, None)]);
+    // Something in it: taken.
+    fs::write(s.root.join("Freddie.flac"), b"x").unwrap();
+    assert_eq!(
+        moves(&s.preview(&[b], "{titre}")),
+        [("b.flac", "Freddie.flac", Some(Left::Exists))]
+    );
+}
+
+/// KAN-108: the copy a writing of tags left behind, Kanade stopped, is no
+/// neighbour of its album: it stays where the writing will look for it.
+#[test]
+fn the_copy_of_a_writing_of_tags_stays() {
+    let s = library(|root| {
+        song(root, r"Rip\track01.flac", SO_WHAT);
+        fs::write(root.join(r"Rip\cover.jpg"), b"jpg").unwrap();
+        fs::write(root.join(r"Rip\.kanade-tags.tmp"), b"copy").unwrap();
+        fs::create_dir(root.join(r"Rip\Scans")).unwrap();
+        fs::write(root.join(r"Rip\Scans\.KANADE-TAGS.TMP"), b"copy").unwrap();
+        fs::write(root.join(r"Rip\Scans\back.png"), b"png").unwrap();
+    });
+    let preview = s.preview(&s.all(), DEFAULT_TEMPLATE);
+    let from: Vec<&str> = preview.moves.iter().map(|m| m.from.as_str()).collect();
+    assert_eq!(
+        from,
+        [r"Rip\track01.flac", r"Rip\cover.jpg", r"Rip\Scans\back.png"]
+    );
 }
 
 #[test]

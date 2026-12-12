@@ -4,6 +4,7 @@
 // played. Worked out in the interface (src/lib/listening.ts) from the
 // history the built-in player keeps (KAN-48).
 import { useMemo, useRef, useState, type Ref } from "react";
+import { useMarksMemo } from "../lib/useTracks";
 import { count, formatNumber } from "../lib/libraries";
 import {
   collection,
@@ -109,7 +110,8 @@ function Listened({
     () => (year === null ? null : yearReview(listening, year)),
     [listening, year],
   );
-  const kept = useMemo(() => (tracks ? collection(tracks, now) : null), [tracks, now]);
+  // Favourites and listens change on the tracks in place (KAN-86).
+  const kept = useMarksMemo(() => (tracks ? collection(tracks, now) : null), [tracks, now]);
 
   const collectionSection = kept && kept.tracks > 0 && (
     <section className="stats-section" aria-labelledby="listening-collection">

@@ -14,6 +14,7 @@ import { cacheAppearance, DEFAULT_APPEARANCE } from "../lib/appearance";
 import { PLAYER_EVENTS, type PlayerState } from "../lib/audio";
 import { TRACKS_MARKED, type Marked } from "../lib/marks";
 import { fromRow, type Track, type TrackRow } from "../lib/tracks";
+import { FLAT_EQUALIZER } from "../lib/equalizer";
 
 let libraries: MockLibraries | undefined;
 
@@ -128,6 +129,27 @@ describe("Mini player (KAN-78)", () => {
     expect(once.querySelector(".icon-repeatOne")).toBeTruthy();
   });
 
+  it("answers the player's keys, and only those it can (KAN-89)", async () => {
+    const { calls, tracks } = backend();
+    const mini = await renderMini();
+    await shown(mini, tracks[0]);
+    const sent = () =>
+      calls
+        .filter((c) => c.cmd === "audio_control")
+        .map((c) => (c.args as { control: { action: string } }).control.action);
+    await mini.user.keyboard("b");
+    await shown(mini, tracks[1]);
+    await mini.user.keyboard("z");
+    await shown(mini, tracks[0]);
+    await mini.user.keyboard("c");
+    await mini.user.keyboard("{ArrowUp}");
+    expect(sent()).toEqual(["next", "previous", "toggle", "volume"]);
+    // L opens files, J the search, Ctrl+J a time: the mini does none.
+    await mini.user.keyboard("lj{Control>}j{/Control}{F1}");
+    expect(calls.filter((c) => c.cmd === "files_open")).toEqual([]);
+    expect(sent()).toHaveLength(4);
+  });
+
   it("says when nothing plays", async () => {
     const { calls } = backend({}, false);
     const mini = await renderMini();
@@ -170,6 +192,9 @@ describe("Mini player (KAN-78)", () => {
       gain: null,
       stopAfter: false,
       origin: null,
+      crossfade: { seconds: 2, albumsGapless: true },
+      equalizer: FLAT_EQUALIZER,
+      sleep: null,
     });
     const { calls } = backend({ audio_state: () => state(-1, "") });
     const mini = await renderMini();
@@ -333,6 +358,30 @@ describe("Mini player (KAN-78)", () => {
     await mini.user.click(button(mini, "Pause"));
     await mini.waitFor(() => {
       expect(mini.screen.getByRole("status").textContent).toMatch(/fermée/);
+    });
+  });
+
+  it("shows the sleep timer set, counted down (KAN-92)", async () => {
+    const { tracks } = backend();
+    const mini = await renderMini();
+    await shown(mini, tracks[0]);
+    expect(document.querySelector(".mini-sleep")).toBeNull();
+    const { invoke } = await import("@tauri-apps/api/core");
+    await mini.act(() =>
+      invoke("audio_control", {
+        control: { action: "sleep", sleep: { kind: "minutes", minutes: 30 } },
+      }),
+    );
+    const sleep = await mini.screen.findByTitle("Minuterie de mise en veille");
+    expect(sleep.textContent).toMatch(/^ Arrêt dans (30:00|29:5\d)$/);
+    expect(sleep.querySelector(".icon-sleep")).toBeTruthy();
+    await mini.act(() =>
+      invoke("audio_control", { control: { action: "sleep", sleep: { kind: "queue" } } }),
+    );
+    await mini.waitFor(() => {
+      expect(mini.screen.getByTitle("Minuterie de mise en veille").textContent).toBe(
+        " Arrêt à la fin de la file",
+      );
     });
   });
 

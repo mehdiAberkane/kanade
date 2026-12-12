@@ -1,14 +1,17 @@
 //! What the interface can do with the libraries, without Tauri: the
 //! commands (commands.rs) open the dialogs and pass on what this returns.
 //!
-//! Two connections to `kanade.db`: one for the commands, behind a mutex,
-//! and one for the scan thread. A lock on the scans' state is never taken
-//! while the commands' connection is held: `Scanner::without_scan_of` holds
-//! the first while it takes the second.
+//! Four connections to `kanade.db` (`store::Connections`, KAN-103): the
+//! commands', the scan thread's, the long reads' and the built-in player's,
+//! the three of the service each behind a mutex of its own. None is taken
+//! while another is held. A lock on the scans' state is never taken while
+//! the commands' connection is held: `Scanner::without_scan_of` holds the
+//! first while it takes the second.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -19,7 +22,7 @@ use super::covers::{self, CoverSize};
 use super::exclusions::{self, Exclusions};
 use super::file_job::FileJob;
 use super::health::HealthDetails;
-use super::index::{Index, TrackId, TrackStatus};
+use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId, Settings, TooBroad};
 use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
 use super::lyrics::{self, TrackLyrics};
@@ -33,8 +36,9 @@ use super::rules::{Rule, RulePreview};
 use super::scan::{LibraryError, ScanError};
 use super::scanner::{ScanEvents, ScanState, Scanner};
 use super::watcher::{Timing, WatchState, Watcher};
-use crate::audio::{self, Memory, Playable, Skip};
-use crate::store;
+use super::whole_file::{self, Over};
+use crate::audio::{self, Memory, Moment, Playable, Queue, Skip};
+use crate::store::{self, Connections};
 
 /// A library as the interface shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -88,6 +92,10 @@ impl DropReport {
 
 pub struct LibraryService {
     index: Mutex<Index>,
+    /// The long reads of the whole library (KAN-103).
+    reads: Mutex<Index>,
+    /// The tracks the built-in player asks for (KAN-103).
+    player: Mutex<Index>,
     /// The change of the files running, if one does: tags (KAN-7) or
     /// tidying (KAN-29).
     files: FileJob,
@@ -97,36 +105,42 @@ pub struct LibraryService {
     too_broad: TooBroad,
     /// Files played without entering the index (KAN-74).
     passing: Passing,
+    /// The searches of duplicates started (KAN-105): one outrun by a
+    /// newer stops.
+    pub(super) duplicate_searches: AtomicU64,
 }
 
 impl LibraryService {
-    /// `index` serves the commands and `scan_index` the scan thread: two
-    /// connections to the same database.
-    pub fn new(
-        index: Index,
-        scan_index: Index,
-        events: impl ScanEvents,
-        too_broad: TooBroad,
-    ) -> Self {
-        Self::with_timing(index, scan_index, events, too_broad, Timing::default())
+    /// The libraries, on the connections `store::connect` opened: the
+    /// scans' goes to the scan thread.
+    pub fn new(connections: Connections, events: impl ScanEvents, too_broad: TooBroad) -> Self {
+        Self::with_timing(connections, events, too_broad, Timing::default())
     }
 
     /// `new`, with the watcher's delays: the tests shorten them.
     pub fn with_timing(
-        index: Index,
-        scan_index: Index,
+        connections: Connections,
         events: impl ScanEvents,
         too_broad: TooBroad,
         timing: Timing,
     ) -> Self {
-        let scanner = Scanner::start(scan_index, events);
+        let Connections {
+            commands,
+            scans,
+            reads,
+            player,
+        } = connections;
+        let scanner = Scanner::start(scans, events);
         let service = Self {
-            index: Mutex::new(index),
+            index: Mutex::new(commands),
+            reads: Mutex::new(reads),
+            player: Mutex::new(player),
             files: FileJob::default(),
             watcher: Watcher::start(scanner.queue(), timing),
             scanner,
             too_broad,
             passing: Passing::new(store::now_ms()),
+            duplicate_searches: AtomicU64::new(0),
         };
         service.rewatch();
         service
@@ -144,6 +158,42 @@ impl LibraryService {
     /// left no transaction open (rusqlite rolls back on drop).
     pub(super) fn index(&self) -> MutexGuard<'_, Index> {
         self.index.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The long reads' connection (KAN-103): a read of the whole library
+    /// waits for no command, and no command waits for it. Only for what
+    /// reads, outside of a command's transaction: what it returns is what
+    /// was committed when it started.
+    pub(super) fn reads(&self) -> MutexGuard<'_, Index> {
+        self.reads.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The built-in player's connection (KAN-103): the track it plays next
+    /// is read while a command writes, or the Health reads.
+    fn player(&self) -> MutexGuard<'_, Index> {
+        self.player.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether no one holds the commands' connection: the tests check a
+    /// long work lets it go (KAN-90).
+    #[cfg(test)]
+    pub(super) fn index_is_free(&self) -> bool {
+        self.index.try_lock().is_ok()
+    }
+
+    /// Whether no one holds the long reads' connection: a tidying reads the
+    /// disk with it let go too (KAN-104).
+    #[cfg(test)]
+    pub(super) fn reads_is_free(&self) -> bool {
+        self.reads.try_lock().is_ok()
+    }
+
+    /// The commands' and the long reads' connections held, as a long write
+    /// and the Health would: the tests check the player waits for neither
+    /// (KAN-103).
+    #[cfg(test)]
+    pub(crate) fn busy(&self) -> (MutexGuard<'_, Index>, MutexGuard<'_, Index>) {
+        (self.index(), self.reads())
     }
 
     pub(super) fn files(&self) -> &FileJob {
@@ -265,17 +315,16 @@ impl LibraryService {
     }
 
     /// The files of these tracks, in this order (KAN-45); an id no longer
-    /// in the index is refused.
+    /// in the index is refused. Read by batches (KAN-87).
     pub fn track_paths(&self, ids: &[TrackId]) -> Result<Vec<String>, LibraryError> {
-        let index = self.index();
+        let found: HashMap<TrackId, String> = self
+            .index()
+            .tracks_by_id(ids)?
+            .into_iter()
+            .map(|found| (found.id, found.track.path))
+            .collect();
         ids.iter()
-            .map(|id| {
-                Ok(index
-                    .track(*id)?
-                    .ok_or(LibraryError::TrackNotFound)?
-                    .track
-                    .path)
-            })
+            .map(|id| found.get(id).cloned().ok_or(LibraryError::TrackNotFound))
             .collect()
     }
 
@@ -285,48 +334,45 @@ impl LibraryService {
         if Passing::is_passing(id) {
             return Ok(self.passing.playable(id));
         }
-        let Some(found) = self.index().track(id)? else {
-            return Ok(None);
-        };
-        let track = found.track;
-        let skip = if matches!(found.status, TrackStatus::Missing { .. }) {
-            Some(Skip::Gone)
-        } else if audio::reads(&track.format) {
-            None
-        } else {
-            Some(Skip::Format)
-        };
-        let details = &track.details;
-        let gain = audio::gain::Tags::read(
-            details.replay_gain_track.as_deref(),
-            details.replay_gain_track_peak.as_deref(),
-            details.replay_gain_album.as_deref(),
-            details.replay_gain_album_peak.as_deref(),
-        );
-        let album_key = audio::gain::album_key(
-            track.album.as_deref(),
-            track.album_artist.as_deref().or(track.artist.as_deref()),
-        );
-        Ok(Some(Playable {
-            title: track.display_title(),
-            path: PathBuf::from(track.path),
-            id,
-            artist: track.artist,
-            album: track.album,
-            duration_ms: track.duration_ms,
-            has_cover: track.has_cover,
-            skip,
-            gain,
-            album_key,
-        }))
+        Ok(self.player().track(id)?.map(playable_of))
+    }
+
+    /// Tracks `ids` as the built-in player needs them, in this order, none
+    /// for one that left the index: the long reads' connection locked once,
+    /// and read by batches, to make a queue of 50,000 (KAN-87).
+    pub fn playables(&self, ids: &[TrackId]) -> Result<Vec<Option<Playable>>, LibraryError> {
+        let indexed: Vec<TrackId> = ids
+            .iter()
+            .copied()
+            .filter(|id| !Passing::is_passing(*id))
+            .collect();
+        let found: HashMap<TrackId, Playable> = self
+            .reads()
+            .tracks_by_id(&indexed)?
+            .into_iter()
+            .map(|found| (found.id, playable_of(found)))
+            .collect();
+        Ok(ids
+            .iter()
+            .map(|id| {
+                if Passing::is_passing(*id) {
+                    self.passing.playable(*id)
+                } else {
+                    found.get(id).cloned()
+                }
+            })
+            .collect())
     }
 
     /// The tracks of the built-in player's queue, in its order; one gone
     /// from the index has no title.
     pub fn queue_entries(&self, ids: &[TrackId]) -> Result<Vec<Playable>, LibraryError> {
-        ids.iter()
-            .map(|id| {
-                Ok(self.playable(*id)?.unwrap_or_else(|| Playable {
+        Ok(self
+            .playables(ids)?
+            .into_iter()
+            .zip(ids)
+            .map(|(found, id)| {
+                found.unwrap_or_else(|| Playable {
                     path: PathBuf::new(),
                     id: *id,
                     title: String::new(),
@@ -337,9 +383,11 @@ impl LibraryService {
                     skip: Some(Skip::Gone),
                     gain: audio::gain::Tags::default(),
                     album_key: None,
-                }))
+                    disc: None,
+                    number: None,
+                })
             })
-            .collect()
+            .collect())
     }
 
     pub fn player_choice(&self) -> Result<PlayerChoice, LibraryError> {
@@ -548,7 +596,7 @@ impl LibraryService {
 
     pub fn export_errors(&self, id: LibraryId, to: &Path) -> Result<(), LibraryError> {
         let text = self.errors_text(id)?;
-        fs::write(to, text).map_err(|e| LibraryError::Io {
+        whole_file::write(to, text.as_bytes(), Over::Replace).map_err(|e| LibraryError::Io {
             message: e.to_string(),
         })
     }
@@ -575,8 +623,10 @@ impl LibraryService {
     pub fn export_marks(&self, to: &Path) -> Result<usize, LibraryError> {
         let marked = self.index().marked_tracks()?;
         let count = marked.len();
-        fs::write(to, marks::to_file(marked)).map_err(|e| LibraryError::Io {
-            message: e.to_string(),
+        whole_file::write(to, marks::to_file(marked).as_bytes(), Over::Replace).map_err(|e| {
+            LibraryError::Io {
+                message: e.to_string(),
+            }
         })?;
         Ok(count)
     }
@@ -584,12 +634,12 @@ impl LibraryService {
     /// Every playlist and folder of playlists (KAN-31), those by rule with
     /// their tracks, and the automatic playlists (KAN-57).
     pub fn playlists(&self) -> Result<Playlists, LibraryError> {
-        Ok(self.index().playlists_at(store::now_ms())?)
+        Ok(self.reads().playlists_at(store::now_ms())?)
     }
 
     /// What a rule would hold now, for its editor (KAN-57).
     pub fn rule_preview(&self, rule: &Rule) -> Result<RulePreview, LibraryError> {
-        Ok(self.index().rule_preview(rule, store::now_ms())?)
+        Ok(self.reads().rule_preview(rule, store::now_ms())?)
     }
 
     /// Changes the playlists, all or nothing.
@@ -614,7 +664,8 @@ impl LibraryService {
         // relative ones then go up no further than needed.
         let folder = to.parent().unwrap_or_else(|| Path::new(""));
         let folder = paths::normalize_root(folder).unwrap_or_else(|_| folder.to_path_buf());
-        fs::write(to, m3u::write(&tracks, &folder, options)).map_err(|e| LibraryError::Io {
+        let text = m3u::write(&tracks, &folder, options);
+        whole_file::write(to, text.as_bytes(), Over::Replace).map_err(|e| LibraryError::Io {
             message: e.to_string(),
         })?;
         Ok(tracks.len())
@@ -622,7 +673,7 @@ impl LibraryService {
 
     /// Every track of every library, for the list (listing.rs).
     pub fn tracks(&self) -> Result<Vec<TrackRow>, LibraryError> {
-        Ok(self.index().track_rows()?)
+        Ok(self.reads().track_rows()?)
     }
 
     pub fn reveal_target(&self, id: TrackId) -> Result<RevealTarget, LibraryError> {
@@ -704,14 +755,14 @@ impl LibraryService {
         Ok(self.index().save_health_ignored(ignored)?)
     }
 
+    /// What the health checks of KAN-47 need beyond the list's rows.
+    pub fn health_details(&self) -> Result<HealthDetails, LibraryError> {
+        self.reads().health_details()
+    }
+
     /// Of these tracks, those present whose folder holds no cover image
     /// (KAN-28): the interface asks for one track per album without a
     /// picture in its tags. The disk is read off the database's lock.
-    /// What the health checks of KAN-47 need beyond the list's rows.
-    pub fn health_details(&self) -> Result<HealthDetails, LibraryError> {
-        self.index().health_details()
-    }
-
     pub fn without_folder_cover(&self, ids: &[TrackId]) -> Result<Vec<TrackId>, LibraryError> {
         let sources: Vec<_> = {
             let index = self.index();
@@ -759,6 +810,43 @@ impl LibraryService {
     }
 }
 
+/// An indexed track as the built-in player needs it (KAN-8).
+fn playable_of(found: IndexedTrack) -> Playable {
+    let track = found.track;
+    let skip = if matches!(found.status, TrackStatus::Missing { .. }) {
+        Some(Skip::Gone)
+    } else if audio::reads(&track.format) {
+        None
+    } else {
+        Some(Skip::Format)
+    };
+    let details = &track.details;
+    let gain = audio::gain::Tags::read(
+        details.replay_gain_track.as_deref(),
+        details.replay_gain_track_peak.as_deref(),
+        details.replay_gain_album.as_deref(),
+        details.replay_gain_album_peak.as_deref(),
+    );
+    let album_key = audio::gain::album_key(
+        track.album.as_deref(),
+        track.album_artist.as_deref().or(track.artist.as_deref()),
+    );
+    Playable {
+        title: track.display_title(),
+        path: PathBuf::from(track.path),
+        id: found.id,
+        artist: track.artist,
+        album: track.album,
+        duration_ms: track.duration_ms,
+        has_cover: track.has_cover,
+        skip,
+        gain,
+        album_key,
+        disc: track.disc_number,
+        number: track.track_number,
+    }
+}
+
 /// The built-in player's library (KAN-8): the tracks of the index, and what
 /// it keeps between two launches in the settings. A database that no
 /// longer reads costs only that.
@@ -767,16 +855,16 @@ impl audio::Library for std::sync::Arc<LibraryService> {
         LibraryService::playable(self, id).ok().flatten()
     }
 
-    fn remember(&self, memory: &Memory) {
-        let _ = self.index().save_player_memory(memory);
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>) {
+        let _ = self.index().save_player(moment, queue);
     }
 
     /// The files played in passing (KAN-74) are not kept from a launch to
     /// the next: their identifiers would name nothing, or another file.
     fn recall(&self) -> Option<Memory> {
-        let mut memory = self.index().player_memory().ok().flatten()?;
+        let mut memory = self.player().player_memory().ok().flatten()?;
         if memory.queue.retain(|id| !Passing::is_passing(id)) {
-            memory.position_ms = 0;
+            memory.moment.position_ms = 0;
         }
         Some(memory)
     }
@@ -786,6 +874,8 @@ impl audio::Library for std::sync::Arc<LibraryService> {
 mod tests {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
+
+    use std::fs;
 
     use super::*;
     use crate::library::libraries::ScanOutcome;
@@ -806,8 +896,7 @@ mod tests {
         let opened = store::open(&data, store::now_ms()).unwrap();
         let events = Recorder::default();
         let service = LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             events.clone(),
             TooBroad::default(),
         );
@@ -894,8 +983,7 @@ mod tests {
         let data = s.dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = LibraryService::new(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             Recorder::default(),
             TooBroad::default(),
         );
@@ -996,6 +1084,81 @@ mod tests {
         assert!(none.added.is_empty());
     }
 
+    /// KAN-109: an export cut short (a full disk, a key pulled out) leaves
+    /// the file chosen over as it was, and nothing beside it.
+    #[test]
+    fn an_export_cut_short_leaves_the_file_before() {
+        use crate::library::m3u::ExportOptions;
+        use crate::library::playlists::PlaylistEdit;
+        use crate::library::whole_file;
+
+        let s = setup();
+        let library = s.service.add(&music(&s, "Musique")).unwrap();
+        s.service.wait_idle();
+        let tracks: Vec<TrackId> = s
+            .service
+            .tracks()
+            .unwrap()
+            .iter()
+            .map(|t| TrackId(t.0))
+            .collect();
+        let count = tracks.len();
+        s.service
+            .edit_playlists(PlaylistEdit::Create {
+                name: "Matin".to_owned(),
+                folder: None,
+                tracks,
+            })
+            .unwrap();
+        let list = s.service.playlists().unwrap().playlists[0].id;
+        let out = s.dir.path().join("exports");
+        fs::create_dir(&out).unwrap();
+        let before = |name: &str| {
+            let path = out.join(name);
+            fs::write(&path, "before").unwrap();
+            path
+        };
+        let files = [
+            before("Kanade.json"),
+            before("notes.json"),
+            before("erreurs.txt"),
+            before("Matin.m3u8"),
+            before("résumé.txt"),
+        ];
+        let options = ExportOptions {
+            relative: true,
+            slash: false,
+        };
+        let refused = |done: Result<(), LibraryError>| {
+            assert!(matches!(done, Err(LibraryError::Io { .. })), "{done:?}");
+        };
+        whole_file::cut_short(|| {
+            refused(s.service.export_backup(&files[0], "test").map(|_| ()));
+            refused(s.service.export_marks(&files[1]).map(|_| ()));
+            refused(s.service.export_errors(library.id, &files[2]));
+            refused(
+                s.service
+                    .export_playlist(list, &files[3], options)
+                    .map(|_| ()),
+            );
+            refused(crate::summary::write(&files[4], b"stats"));
+        });
+        for file in &files {
+            assert_eq!(fs::read_to_string(file).unwrap(), "before", "{file:?}");
+        }
+        assert_eq!(fs::read_dir(&out).unwrap().count(), files.len());
+        // Whole once the disk takes it.
+        assert_eq!(
+            s.service.export_playlist(list, &files[3], options),
+            Ok(count)
+        );
+        assert!(
+            fs::read_to_string(&files[3])
+                .unwrap()
+                .starts_with("#EXTM3U")
+        );
+    }
+
     #[test]
     fn the_errors_of_the_last_scan_are_listed_and_exported() {
         let s = setup();
@@ -1082,8 +1245,7 @@ mod tests {
         let opened = store::open(&data, store::now_ms()).unwrap();
         let events = Recorder::default();
         let service = LibraryService::with_timing(
-            opened.index,
-            store::open_writer(&data).unwrap(),
+            store::connect(opened.index, &data).unwrap(),
             events.clone(),
             TooBroad::default(),
             Timing {
@@ -1389,6 +1551,31 @@ mod tests {
         let entries = s.service.queue_entries(&[passing, TrackId(-1)]).unwrap();
         assert_eq!(entries[0].title, "De passage");
         assert_eq!(entries[1].skip, Some(Skip::Gone));
+        // KAN-87: read by batches, in the order asked, a track as often as
+        // it is asked, as each one alone.
+        let all: Vec<TrackId> = s
+            .service
+            .tracks()
+            .unwrap()
+            .iter()
+            .rev()
+            .map(|row| TrackId(row.0))
+            .collect();
+        let asked = [&all[..], &[passing, TrackId(999_999), all[0]]].concat();
+        let read = s.service.playables(&asked).unwrap();
+        for (id, found) in asked.iter().zip(&read) {
+            assert_eq!(*found, s.service.playable(*id).unwrap(), "{id:?}");
+        }
+        assert_eq!(read[all.len() + 1], None);
+        assert_eq!(read.last().unwrap().as_ref().unwrap().id, all[0]);
+        assert_eq!(
+            s.service.track_paths(&[all[1], all[0]]).unwrap(),
+            [&all[1], &all[0]].map(|id| s.service.index().track(*id).unwrap().unwrap().track.path)
+        );
+        assert_eq!(
+            s.service.track_paths(&[all[0], TrackId(999_999)]),
+            Err(LibraryError::TrackNotFound)
+        );
         let cache = s.dir.path().join("covers");
         let jpeg = s.service.cover(passing, CoverSize::Small, &cache).unwrap();
         assert_eq!(&jpeg[..2], [0xFF, 0xD8]);
@@ -1416,14 +1603,180 @@ mod tests {
         for (start, position_ms) in [(1, 0), (0, 4_000)] {
             let mut queue = Queue::default();
             queue.replace(vec![indexed, passing], start, &mut Shuffler::new(1));
-            service.remember(&Memory {
-                queue,
-                position_ms: 4_000,
-                ..Memory::default()
-            });
+            service.remember(
+                &Moment {
+                    position_ms: 4_000,
+                    ..Moment::default()
+                },
+                Some(&queue),
+            );
             let recalled = service.recall().unwrap();
             assert_eq!(recalled.queue.tracks(), [indexed]);
-            assert_eq!(recalled.position_ms, position_ms);
+            assert_eq!(recalled.moment.position_ms, position_ms);
         }
+    }
+
+    /// Answered within 5 s on a thread of its own, or the test fails: a
+    /// work that waits for a connection held never answers.
+    fn answers(what: &str, work: impl FnOnce() + Send + 'static) {
+        let (done, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            work();
+            let _ = done.send(());
+        });
+        assert!(
+            heard.recv_timeout(Duration::from_secs(5)).is_ok(),
+            "{what} waited"
+        );
+    }
+
+    /// KAN-103: the built-in player reads its tracks while a command writes
+    /// and a long read reads; the long reads wait for no command, nor a
+    /// command for them; and what a command wrote, a long read sees.
+    #[test]
+    fn the_player_and_the_long_reads_wait_for_no_command() {
+        use std::sync::Arc;
+
+        use crate::library::playlists::PlaylistEdit;
+
+        let s = setup();
+        s.service.add(&music(&s, "Musique")).unwrap();
+        s.service.wait_idle();
+        let service = Arc::new(s.service);
+        let id = TrackId(service.tracks().unwrap()[0].0);
+        let player = |service: &Arc<LibraryService>| {
+            let service = Arc::clone(service);
+            move || assert!(audio::Library::playable(&service, id).is_some())
+        };
+
+        // A command writing, as a backup imported would.
+        let writing = service.index();
+        answers("the player", player(&service));
+        let reads = Arc::clone(&service);
+        answers("the long reads", move || {
+            assert!(!reads.tracks().unwrap().is_empty());
+            reads.health_details().unwrap();
+            reads.playlists().unwrap();
+            reads.listening_history().unwrap();
+            reads.find_duplicates().unwrap();
+            assert!(reads.playables(&[id]).unwrap()[0].is_some());
+        });
+        drop(writing);
+
+        // The Health reading.
+        let reading = service.reads();
+        answers("the player", player(&service));
+        let commands = Arc::clone(&service);
+        answers("a command", move || {
+            commands.settings().unwrap();
+        });
+        drop(reading);
+
+        // Written by a command, read at once by a long read.
+        service
+            .edit_playlists(PlaylistEdit::Create {
+                name: "Matin".to_owned(),
+                folder: None,
+                tracks: vec![id],
+            })
+            .unwrap();
+        let lists = service.playlists().unwrap().playlists;
+        assert_eq!(lists.len(), 1);
+        assert_eq!(
+            (lists[0].name.as_str(), &lists[0].tracks[..]),
+            ("Matin", &[id][..])
+        );
+    }
+
+    /// How long the built-in player waits for a track while the Health
+    /// reads the whole library (KAN-103), every track with a cover and a
+    /// template that moves them all: 1,000 tracks in the tests, 50,000 to
+    /// measure, in release:
+    /// `$env:KANADE_WAIT_ROWS=50000; cargo test --release --lib player_wait_cost -- --nocapture`.
+    #[test]
+    fn player_wait_cost() {
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicBool;
+        use std::time::Instant;
+
+        use crate::library::index::Changes;
+
+        let count: usize = std::env::var("KANADE_WAIT_ROWS").map_or(1_000, |n| n.parse().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let root = dir.path().join("Musique");
+        fs::create_dir(&root).unwrap();
+        let opened = store::open(&data, store::now_ms()).unwrap();
+        let service = Arc::new(LibraryService::new(
+            store::connect(opened.index, &data).unwrap(),
+            Recorder::default(),
+            TooBroad::default(),
+        ));
+        {
+            let mut index = service.index();
+            index.add_library(&root, &TooBroad::default(), 1).unwrap();
+            let root = paths::normalize_root(&root).unwrap();
+            let tracks = (0..count)
+                .map(|i| {
+                    let path =
+                        root.join(format!("Artiste {}\\Album {}\\{i}.flac", i / 500, i / 12));
+                    let mut t = crate::library::Track::bare(
+                        path.to_string_lossy().into_owned(),
+                        crate::library::FileStamp {
+                            size: 30_000_000,
+                            modified_ms: 1,
+                        },
+                    );
+                    t.title = Some(format!("Titre {i}"));
+                    t.artist = Some(format!("Artiste {}", i / 500));
+                    t.album = Some(format!("Album {}", i / 12));
+                    t.details.cover = Some(crate::library::track::CoverInfo {
+                        width: Some(600),
+                        height: Some(600),
+                        bytes: 80_000,
+                        hash: u64::try_from(i / 12).unwrap(),
+                    });
+                    t
+                })
+                .collect();
+            index
+                .apply(&Changes {
+                    insert: tracks,
+                    added_ms: 1,
+                    ..Changes::default()
+                })
+                .unwrap();
+            index.save_tidy_template("{artiste}\\{titre}").unwrap();
+        }
+        let id = TrackId(service.tracks().unwrap()[0].0);
+
+        // The Health three times on a thread, the player asking a track
+        // every 5 ms meanwhile.
+        let done = Arc::new(AtomicBool::new(false));
+        let health = std::thread::spawn({
+            let service = Arc::clone(&service);
+            let done = Arc::clone(&done);
+            move || {
+                let start = Instant::now();
+                for _ in 0..3 {
+                    service.health_details().unwrap();
+                }
+                done.store(true, Ordering::SeqCst);
+                start.elapsed() / 3
+            }
+        });
+        let mut waits = Vec::new();
+        while !done.load(Ordering::SeqCst) {
+            let start = Instant::now();
+            assert!(audio::Library::playable(&service, id).is_some());
+            waits.push(start.elapsed());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let health = health.join().unwrap();
+        let longest = waits.iter().max().copied().unwrap_or_default();
+        eprintln!(
+            "WAIT {count} tracks: the Health in {health:?}, a track for the player in {longest:?} at most ({} asked)",
+            waits.len()
+        );
     }
 }

@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAudio, type Playable } from "../lib/audio";
 import { useCover } from "../lib/covers";
 import { useLyrics } from "../lib/useLyrics";
+import { GoToLink } from "./GoToLink";
 import { Icon } from "./Icon";
 import { LyricsPanel } from "./LyricsPanel";
 import { PlayingFrom } from "./PlayingFrom";
@@ -72,9 +73,20 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
           </div>
           <BigCover track={current} />
           <div className="now-column-titles">
-            <p className="now-column-title">{titleOf(current)}</p>
-            {current.artist && <p className="now-column-artist">{current.artist}</p>}
-            {current.album && <p className="hint">{current.album}</p>}
+            {/* Each opens its album's or its artist's page (KAN-93). */}
+            <p className="now-column-title">
+              <GoToLink track={current} kind="album" text={titleOf(current)} />
+            </p>
+            {current.artist && (
+              <p className="now-column-artist">
+                <GoToLink track={current} kind="artist" text={current.artist} />
+              </p>
+            )}
+            {current.album && (
+              <p className="hint">
+                <GoToLink track={current} kind="album" text={current.album} />
+              </p>
+            )}
           </div>
           <PlayingFrom origin={origin} />
         </>

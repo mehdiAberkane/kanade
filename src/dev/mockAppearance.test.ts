@@ -36,6 +36,8 @@ describe("the fake appearance", () => {
         mica: true,
         coverBackground: true,
         waves: false,
+        transparency: "high",
+        palette: "terminal",
       },
     });
     expect(kept).toEqual({
@@ -53,6 +55,8 @@ describe("the fake appearance", () => {
       mica: true,
       coverBackground: true,
       waves: false,
+      transparency: "high",
+      palette: "terminal",
     });
     expect(mock.handle("appearance_get")).toEqual(kept);
     expect(sanitize(undefined)).toEqual(DEFAULT_APPEARANCE);
@@ -65,6 +69,10 @@ describe("the fake appearance", () => {
     );
     // The waves are shown unless turned off (KAN-79).
     expect(sanitize({ waves: 0 } as never).waves).toBe(true);
+    // Verre unless another transparency is known (KAN-116).
+    expect(sanitize({ transparency: "opaque" } as never).transparency).toBe("glass");
+    // A palette of Todoom's, the base one otherwise (KAN-117).
+    expect(sanitize({ palette: "aurora" } as never).palette).toBe("base");
   });
 
   it("keeps a JPEG as the background, refuses anything else", async () => {

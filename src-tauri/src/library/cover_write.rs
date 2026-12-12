@@ -30,8 +30,8 @@ use lofty::wavpack::WavPackFile;
 
 use super::rating::Rated;
 use super::tag_write::{
-    Refusal, Rewrite, Tagged, lofty_safely, parse_options, rewrite, same, same_audio, save, seed,
-    to_tag, unreadable,
+    Refusal, Rewrite, Tagged, lofty_safely, parse_options, rewrite, rewrite_keeping, same,
+    same_audio, save, seed, to_tag, unreadable,
 };
 use super::track::{FileStamp, Track};
 
@@ -63,6 +63,24 @@ pub fn write_cover(
         cover: cover.cloned(),
     };
     Ok(rewrite(path, stamp, &front)?.map(|(before, track)| CoverWritten { before, track }))
+}
+
+/// `write_cover`, with `keep` given the front cover found before, to keep
+/// it aside before the file changes (KAN-83): refused by it, the file is
+/// left as it was.
+pub fn write_cover_keeping<K>(
+    path: &Path,
+    stamp: FileStamp,
+    cover: &Picture,
+    keep: impl FnOnce(Option<&Picture>) -> Result<K, Refusal>,
+) -> Result<Option<(K, Track)>, Refusal> {
+    let front = FrontCover {
+        cover: Some(cover.clone()),
+    };
+    Ok(
+        rewrite_keeping(path, stamp, &front, |before| keep(before.as_ref()))?
+            .map(|(_, kept, track)| (kept, track)),
+    )
 }
 
 struct FrontCover {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mockTracks } from "../dev/mockTracks";
-import { groupAlbums } from "./albums";
+import { albumWith, groupAlbums } from "./albums";
 import {
   albumArtists,
   albumCount,
@@ -8,10 +8,11 @@ import {
   groupArtists,
   isVarious,
   sortArtists,
+  trackArtistKey,
   type Artist,
 } from "./artists";
 import { splitFeaturing } from "./featuring";
-import { fromRow, type Track } from "./tracks";
+import { byCode, collator, fromRow, withoutArticle, type Track } from "./tracks";
 
 let nextId = 1;
 /** A track of `album` by `artist`, in the album's folder. */
@@ -128,6 +129,32 @@ describe("groupArtists", () => {
       false,
     );
     expect(whole.map((a) => a.name)).toEqual(["Ke$ha", "Ke$ha feat. 3OH!3"]);
+  });
+
+  it("finds the artist a track is filed under, as the list files it (KAN-93)", () => {
+    const tracks = [
+      track({ album: "Animal", artist: "Ke$ha feat. 3OH!3", albumArtist: "Ke$ha" }),
+      track({ album: "Hits", artist: "B", albumArtist: "Various Artists" }),
+      track({ album: "Un", artist: null, albumArtist: "Band" }),
+      track({ album: "Comp", artist: "VA" }),
+    ];
+    const albums = groupAlbums(tracks);
+    const all = groupArtists(albums, true);
+    const keyOf = (t: Track, featuring = true) => {
+      const on = albumWith(albums, t.id);
+      return on ? trackArtistKey(on.album, on.track, featuring) : null;
+    };
+    const nameOf = (key: string | null) => all.find((a) => a.key === key)?.name;
+    expect(nameOf(keyOf(tracks[0]))).toBe("Ke$ha");
+    // On a compilation, its own artist, not « Artistes divers ».
+    expect(nameOf(keyOf(tracks[1]))).toBe("B");
+    expect(nameOf(keyOf(tracks[2]))).toBe("Band");
+    expect(nameOf(keyOf(tracks[3]))).toBe("Artistes divers");
+    // Setting off: the whole name.
+    const whole = groupArtists(albums, false);
+    expect(whole.find((a) => a.key === keyOf(tracks[0], false))?.name).toBe("Ke$ha feat. 3OH!3");
+    // A track on no album of these: none.
+    expect(albumWith(albums, 999)).toBeUndefined();
   });
 
   it("keeps the artists of a compilation apart from it, in one « Artistes divers »", () => {
@@ -254,5 +281,34 @@ describe("sortArtists, ties", () => {
     );
     const once = sortArtists(list, true).map((a) => a.key);
     expect(sortArtists([...list].reverse(), true).map((a) => a.key)).toEqual(once);
+  });
+});
+
+describe("artists made once per list (KAN-86)", () => {
+  const albums = groupAlbums(
+    mockTracks(1, "D:\\Musique", 5_000, Date.UTC(2026, 10, 24)).map(fromRow),
+  );
+
+  it("groups a list of albums once, with « feat. » split or not", () => {
+    const split = groupArtists(albums, true);
+    expect(groupArtists(albums, true)).toBe(split);
+    const whole = groupArtists(albums, false);
+    expect(whole).not.toBe(split);
+    expect(groupArtists(albums, false)).toBe(whole);
+  });
+
+  it("sorts in the order the names compared at each step gave", () => {
+    const artists = groupArtists(albums, true);
+    for (const ignoreArticles of [false, true]) {
+      const rank = (a: Artist) => (a.various ? 2 : a.unknown ? 1 : 0);
+      const nameOf = (a: Artist) => (ignoreArticles ? withoutArticle(a.name) : a.name);
+      const before = [...artists].sort(
+        (a, b) =>
+          rank(a) - rank(b) || collator.compare(nameOf(a), nameOf(b)) || byCode(a.key, b.key),
+      );
+      expect(sortArtists(artists, ignoreArticles).map((a) => a.key)).toEqual(
+        before.map((a) => a.key),
+      );
+    }
   });
 });

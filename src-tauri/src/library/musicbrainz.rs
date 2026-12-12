@@ -14,8 +14,7 @@
 
 use serde::Deserialize;
 
-use super::tag_write::MAX_NUMBER;
-use super::track::MAX_TAG_CHARS;
+use super::track::{MAX_NUMBER, MAX_TAG_CHARS};
 use crate::online::{Fetch, NetError, Url};
 
 const API: &str = "https://musicbrainz.org/ws/2/";

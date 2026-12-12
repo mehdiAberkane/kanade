@@ -178,9 +178,12 @@ export const NO_FILTERS: Filters = {
 
 export type FilterGroup = keyof Filters;
 
-/** A genre's key, normalized once per spelling: there are few of them. */
+/**
+ * A genre's key, normalized once per spelling: there are few of them. The
+ * filter and the « Genres » tab (KAN-111) both recognize a genre by it.
+ */
 const genreKeys = new Map<string, string>();
-function genreKey(track: Track): string {
+export function genreKey(track: Track): string {
   if (!track.genre) return "";
   let key = genreKeys.get(track.genre);
   if (key === undefined) {
@@ -259,6 +262,14 @@ export function matcher(
   const groups = GROUPS.filter((g) => g !== except && isActive(filters, g));
   return (track) =>
     matchesWords(track, words) && groups.every((g) => passes(track, g, filters, now));
+}
+
+/**
+ * Whether these filters read the marks (favourite, listens, rating), so
+ * filter again when they change in place (KAN-86).
+ */
+export function readsMarks(filters: Filters): boolean {
+  return filters.favorite || filters.neverPlayed || filters.minRating !== null;
 }
 
 export function isActive(filters: Filters, group: FilterGroup): boolean {
@@ -421,6 +432,8 @@ export function genreLabels(tracks: Track[]): Map<string, string> {
 // --- The tags of the filters chosen -------------------------------------
 
 export interface Chip {
+  /** Unique among the tags: a genre « MP3 » and the format MP3 read the same (KAN-89). */
+  key: string;
   label: string;
   /** The filters without this one. */
   without: Filters;
@@ -428,7 +441,7 @@ export interface Chip {
 
 /** One tag per choice, each removable on its own. */
 export function chips(filters: Filters, genreLabels: Map<string, string>): Chip[] {
-  const list: Chip[] = [];
+  const list: Omit<Chip, "key">[] = [];
   const drop = <K extends FilterGroup>(group: K, next: Filters[K]) => ({
     ...filters,
     [group]: next,
@@ -508,5 +521,11 @@ export function chips(filters: Filters, genreLabels: Map<string, string>): Chip[
   if (filters.minRating !== null) {
     list.push({ label: minRatingText(filters.minRating), without: drop("minRating", null) });
   }
-  return list;
+  // The same label again gets its rank: the tags keep their order.
+  const seen = new Map<string, number>();
+  return list.map((chip) => {
+    const rank = seen.get(chip.label) ?? 0;
+    seen.set(chip.label, rank + 1);
+    return { ...chip, key: `${chip.label}#${String(rank)}` };
+  });
 }

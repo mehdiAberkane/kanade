@@ -6,14 +6,22 @@ import {
   filterCount,
   matcher,
   NO_FILTERS,
+  readsMarks,
   searchWords,
   warmSearch,
   type Filters,
 } from "../lib/search";
-import { formatSize, formatTotalDuration, sortTracks, totals, type Track } from "../lib/tracks";
+import {
+  formatSize,
+  formatTotalDuration,
+  sortReadsMarks,
+  sortTracks,
+  totals,
+  type Track,
+} from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
-import { useListSettings, useTracks, useTrackView } from "../lib/useTracks";
+import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/useTracks";
 import { Icon } from "./Icon";
 import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
@@ -25,8 +33,9 @@ const FAVORITES: PlayOrigin = { kind: "favorites" };
 
 /** The tracks listed: the favourites, and those un-hearted since the page opened. */
 interface Kept {
-  /** The list they were taken from. */
+  /** The list they were taken from, and its marks then (KAN-86). */
   from: Track[] | null;
+  marks: number;
   ids: ReadonlySet<number>;
 }
 
@@ -37,24 +46,40 @@ interface Kept {
  * click.
  */
 export function FavoritesPage() {
-  const { searchSlot } = useNavigation();
+  const { place, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const { libraries } = useLibraries();
-  const { tracks, error, mark, markError, refresh } = useTracks();
+  const { tracks, marks, error, mark, markError, refresh } = useTracks();
   const actions = useTrackActions(refresh);
   const { view, update } = useTrackView();
   const { ignoreArticles } = useListSettings();
   const context = useLibraryContext(libraries);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // The track playing brought forward (KAN-93): the search cleared, so
+  // that its row is there.
+  const show = place.reveal?.kind === "track" ? place.reveal : null;
+  const [seen, setSeen] = useState(show);
+  if (show !== seen) {
+    setSeen(show);
+    if (show) {
+      setQuery("");
+      setFilters(NO_FILTERS);
+    }
+  }
 
-  // Each new list adds its favourites to those listed; none leaves while
-  // the page lives (but with its track, gone from the index).
-  const [kept, setKept] = useState<Kept>({ from: null, ids: new Set() });
-  if (tracks !== kept.from) {
-    const ids = new Set(kept.ids);
-    for (const t of tracks ?? []) if (t.favorite) ids.add(t.id);
-    setKept({ from: tracks, ids });
+  // Each new list, and each heart set, adds its favourites to those listed;
+  // none leaves while the page lives (but with its track, gone from the index).
+  const [kept, setKept] = useState<Kept>({ from: null, marks: -1, ids: new Set() });
+  if (tracks !== kept.from || marks !== kept.marks) {
+    // A new set only when one is added: the list stays as it is otherwise.
+    let added: Set<number> | null = null;
+    for (const t of tracks ?? []) {
+      if (!t.favorite || kept.ids.has(t.id)) continue;
+      added ??= new Set(kept.ids);
+      added.add(t.id);
+    }
+    setKept({ from: tracks, marks, ids: added ?? kept.ids });
   }
   const listed = useMemo(
     () => (tracks ?? []).filter((t) => kept.ids.has(t.id)),
@@ -65,10 +90,14 @@ export function FavoritesPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list, a new « now »
   const now = useMemo(() => Date.now(), [tracks]);
   const searching = searchWords(query).length > 0 || filterCount(filters) > 0;
-  const shown = useMemo(() => {
-    const found = searching ? listed.filter(matcher(query, filters, now)) : listed;
-    return sortTracks(found, view.sort, { ignoreArticles, context });
-  }, [searching, listed, query, filters, now, view.sort, ignoreArticles, context]);
+  const shown = useMarksMemo(
+    () => {
+      const found = searching ? listed.filter(matcher(query, filters, now)) : listed;
+      return sortTracks(found, view.sort, { ignoreArticles, context });
+    },
+    [searching, listed, query, filters, now, view.sort, ignoreArticles, context],
+    (searching && readsMarks(filters)) || sortReadsMarks(view.sort),
+  );
   const offline = new Set(
     (libraries ?? []).filter((l) => cardState(l) === "offline").map((l) => l.id),
   );
@@ -118,6 +147,7 @@ export function FavoritesPage() {
         context={context}
         offline={offline}
         label="Favoris"
+        show={show}
       />
     );
   }

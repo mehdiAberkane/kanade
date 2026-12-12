@@ -10,6 +10,7 @@ import {
   ONLY_ID3V1,
   SMALL_COVER_PX,
   TAGS_DISAGREE,
+  TAGS_UNREADABLE,
   type DetailRow,
   type HealthDetails,
 } from "./healthDetails";
@@ -157,13 +158,15 @@ describe("the checks of KAN-47, from what the index keeps", () => {
 
   it("finds a file's flags: ID3v1 only, blocks that disagree, an extension that lies", () => {
     const old = track({ format: "MP3", path: "D:\\Musique\\vieux.mp3" });
+    const unread = track({ format: "MP3", path: "D:\\Musique\\abîmé.mp3" });
     const torn = track();
     const lying = track({ format: "FLAC", path: "D:\\Musique\\faux.mp3" });
     const unnamed = track({ format: "MP3", path: "D:\\Musique\\sans-extension" });
     const gone = track({ status: "missing" });
-    const health = check([old, torn, lying, unnamed, gone], {
+    const health = check([old, unread, torn, lying, unnamed, gone], {
       tracks: [
         row(old, null, ONLY_ID3V1 | TAGS_DISAGREE),
+        row(unread, null, TAGS_UNREADABLE),
         row(torn, null, TAGS_DISAGREE),
         row(lying, null, EXTENSION_MISMATCH),
         row(unnamed, null, EXTENSION_MISMATCH),
@@ -171,6 +174,10 @@ describe("the checks of KAN-47, from what the index keeps", () => {
       ],
     });
     expect(found(health, "only-id3v1").map((i) => i.trackIds)).toEqual([[old.id]]);
+    // KAN-97: the sound read, not the tags.
+    expect(found(health, "tags-unreadable").map((i) => [i.trackIds, i.detail])).toEqual([
+      [[unread.id], "D:\\Musique\\abîmé.mp3"],
+    ]);
     expect(found(health, "tags-disagree").map((i) => i.trackIds)).toEqual([[old.id], [torn.id]]);
     expect(found(health, "extension-mismatch").map((i) => i.detail)).toEqual([
       "FLAC nommé .mp3 : D:\\Musique\\faux.mp3",
@@ -231,7 +238,7 @@ describe("the checks of KAN-47, from what the index keeps", () => {
             bytes: HEAVY_COVER_BYTES + 1,
             hash: `000000000000000${String(i)}`,
           },
-          ONLY_ID3V1 | TAGS_DISAGREE | EXTENSION_MISMATCH,
+          ONLY_ID3V1 | TAGS_DISAGREE | EXTENSION_MISMATCH | TAGS_UNREADABLE,
           9,
         ),
       ),

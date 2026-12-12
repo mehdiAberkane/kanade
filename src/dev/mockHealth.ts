@@ -7,6 +7,7 @@
 import {
   EXTENSION_MISMATCH,
   ONLY_ID3V1,
+  TAGS_UNREADABLE,
   TAGS_DISAGREE,
   type DetailRow,
   type HealthDetails,
@@ -76,6 +77,7 @@ export function mockHealthDetails(
     if (r[13] === "MP3" && id % 389 === 0) flags |= ONLY_ID3V1;
     if (id % 433 === 0) flags |= TAGS_DISAGREE;
     if (id % 1009 === 0) flags |= EXTENSION_MISMATCH;
+    if (r[13] === "MP3" && id % 491 === 0) flags |= TAGS_UNREADABLE;
     // Most albums announce their own length; some, two tracks more.
     const length = album ? lengths.get(album) : undefined;
     const total = length === undefined ? null : seed % 17 === 0 ? length + 2 : length;

@@ -424,9 +424,18 @@ interface ColumnPref {
   visible: boolean;
 }
 
-export interface SortPref {
+/** A column and its direction. */
+interface SortKey {
   column: string;
   descending: boolean;
+}
+
+export interface SortPref extends SortKey {
+  /**
+   * The column that orders the tracks the first one finds equal (KAN-113):
+   * Maj+clic on a header. Absent from a layout kept before it.
+   */
+  then?: SortKey;
 }
 
 export interface TrackView {
@@ -459,8 +468,33 @@ export function completeView(view: TrackView | null): TrackView {
     whole.splice(after + 1, 0, { id: c.id, width: c.width, visible: DEFAULT_SHOWN.has(c.id) });
   });
   const columns = whole.map((c) => (c.id === "title" ? { ...c, visible: true } : c));
-  const sort = view.sort && BY_ID.has(view.sort.column as ColumnId) ? view.sort : null;
-  return { columns, sort };
+  return { columns, sort: knownSort(view.sort) };
+}
+
+const knownColumn = (key: SortKey) => BY_ID.has(key.column as ColumnId);
+
+/** A kept sort this version reads: its columns known, the second another one. */
+function knownSort(sort: SortPref | null): SortPref | null {
+  if (!sort || !knownColumn(sort)) return null;
+  const { then, ...first } = sort;
+  return then && knownColumn(then) && then.column !== sort.column
+    ? { ...first, then: { column: then.column, descending: then.descending } }
+    : first;
+}
+
+/**
+ * The sort after a click on the header of `column`; with Maj (`also`), as
+ * the second column (KAN-113). A click on the first column turns it the
+ * other way, the second kept; on another, that one alone. Maj+clic adds a
+ * second column, turns it the other way, then takes it away.
+ */
+export function nextSort(sort: SortPref | null, column: string, also: boolean): SortPref {
+  if (!sort) return { column, descending: false };
+  if (sort.column === column) return { ...sort, descending: !sort.descending };
+  if (!also) return { column, descending: false };
+  const first = { column: sort.column, descending: sort.descending };
+  if (sort.then?.column !== column) return { ...first, then: { column, descending: false } };
+  return sort.then.descending ? first : { ...first, then: { column, descending: true } };
 }
 
 // --- Sort ---------------------------------------------------------------
@@ -485,12 +519,12 @@ export function withoutArticle(text: string): string {
 }
 
 /**
- * A rank per track for one text value: equal texts share it, empty ones
+ * A rank per item for one text value: equal texts share it, empty ones
  * get -1. Sorting the distinct values once is far cheaper than comparing
- * texts at each step of a sort.
+ * texts at each step of a sort (tracks, albums, artists).
  */
-function textRanks(tracks: Track[], value: (t: Track) => string | null): Int32Array {
-  const texts = tracks.map(value);
+export function textRanks<T>(items: T[], value: (item: T) => string | null): Int32Array {
+  const texts = items.map(value);
   const distinct = [...new Set(texts.filter((t): t is string => !!t))].sort(collator.compare);
   const rankOf = new Map<string, number>();
   let rank = -1;
@@ -506,11 +540,29 @@ function textRanks(tracks: Track[], value: (t: Track) => string | null): Int32Ar
 }
 
 /** Empty values (rank -1, or null) last, whatever the direction. */
-function compareRanks(a: number, b: number, direction: number): number {
+export function compareRanks(a: number, b: number, direction: number): number {
   if (a === b) return 0;
   if (a < 0) return 1;
   if (b < 0) return -1;
   return (a - b) * direction;
+}
+
+/** The columns that read what changes in place (KAN-86): favourite, rating, listens. */
+const MARK_COLUMNS: ReadonlySet<string> = new Set([
+  "favorite",
+  "rating",
+  "plays",
+  "played",
+  "skips",
+]);
+
+/** Whether this sort reads the marks, so sorts again when they change; its second column too. */
+export function sortReadsMarks(sort: SortPref | null): boolean {
+  return (
+    sort !== null &&
+    (MARK_COLUMNS.has(sort.column) ||
+      (sort.then !== undefined && MARK_COLUMNS.has(sort.then.column)))
+  );
 }
 
 export interface SortOptions {
@@ -519,9 +571,10 @@ export interface SortOptions {
 }
 
 /**
- * The tracks in the order of the list: by `sort`, then in the base order
- * (album artist, album, disc, track), so that equal values keep a stable,
- * predictable order. Without `sort`, the base order.
+ * The tracks in the order of the list: by `sort`, then by its second
+ * column (KAN-113), then in the base order (album artist, album, disc,
+ * track), so that equal values keep a stable, predictable order. Without
+ * `sort`, the base order.
  */
 export function sortTracks(tracks: Track[], sort: SortPref | null, options: SortOptions): Track[] {
   const article = (text: string | null) =>
@@ -537,13 +590,14 @@ export function sortTracks(tracks: Track[], sort: SortPref | null, options: Sort
     number[x] - number[y] ||
     tracks[x].id - tracks[y].id;
 
-  const chosen = sort ? columnById(sort.column) : undefined;
-  let primary: (x: number, y: number) => number = () => 0;
-  if (sort && chosen) {
-    const direction = sort.descending ? -1 : 1;
+  /** How one column orders two tracks, by their places in `tracks`. */
+  const by = (key: SortKey | undefined): ((x: number, y: number) => number) => {
+    const chosen = key ? columnById(key.column) : undefined;
+    if (!key || !chosen) return () => 0;
+    const direction = key.descending ? -1 : 1;
     if (chosen.sort === "number") {
       const values = tracks.map((t) => chosen.value(t, options.context) as number | null);
-      primary = (x, y) => {
+      return (x, y) => {
         const a = values[x];
         const b = values[y];
         if (a === b) return 0;
@@ -551,21 +605,23 @@ export function sortTracks(tracks: Track[], sort: SortPref | null, options: Sort
         if (b === null) return -1;
         return (a - b) * direction;
       };
-    } else if (chosen.sort === "album") {
-      // The album, then its discs and tracks in their order.
-      primary = (x, y) =>
-        compareRanks(album[x], album[y], direction) || disc[x] - disc[y] || number[x] - number[y];
-    } else {
-      const ranks = textRanks(tracks, (t) => {
-        const text = chosen.value(t, options.context) as string | null;
-        return chosen.sort === "articles" ? article(text) : text;
-      });
-      primary = (x, y) => compareRanks(ranks[x], ranks[y], direction);
     }
-  }
+    if (chosen.sort === "album") {
+      // The album, then its discs and tracks in their order.
+      return (x, y) =>
+        compareRanks(album[x], album[y], direction) || disc[x] - disc[y] || number[x] - number[y];
+    }
+    const ranks = textRanks(tracks, (t) => {
+      const text = chosen.value(t, options.context) as string | null;
+      return chosen.sort === "articles" ? article(text) : text;
+    });
+    return (x, y) => compareRanks(ranks[x], ranks[y], direction);
+  };
+  const first = by(sort ?? undefined);
+  const then = by(sort?.then);
   return tracks
     .map((_, i) => i)
-    .sort((x, y) => primary(x, y) || base(x, y))
+    .sort((x, y) => first(x, y) || then(x, y) || base(x, y))
     .map((i) => tracks[i]);
 }
 

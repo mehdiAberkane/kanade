@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { EXTENSION_MISMATCH, ONLY_ID3V1, TAGS_DISAGREE } from "../lib/healthDetails";
+import {
+  EXTENSION_MISMATCH,
+  ONLY_ID3V1,
+  TAGS_DISAGREE,
+  TAGS_UNREADABLE,
+} from "../lib/healthDetails";
 import { mockHealthDetails } from "./mockHealth";
 import { mockTracks } from "./mockTracks";
 
@@ -50,7 +55,7 @@ describe("the fake details of the health checks (KAN-47)", () => {
 
   it("flag a few files, and announce each album's length, now and then two more", () => {
     const flagged = (flag: number) => details.tracks.filter((d) => d[5] & flag).length;
-    for (const flag of [ONLY_ID3V1, TAGS_DISAGREE, EXTENSION_MISMATCH]) {
+    for (const flag of [ONLY_ID3V1, TAGS_DISAGREE, EXTENSION_MISMATCH, TAGS_UNREADABLE]) {
       expect(flagged(flag)).toBeGreaterThan(0);
       expect(flagged(flag)).toBeLessThan(rows.length / 50);
     }

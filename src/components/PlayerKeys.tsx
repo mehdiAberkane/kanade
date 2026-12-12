@@ -12,6 +12,7 @@ import {
   type Shortcut,
 } from "../lib/keys";
 import { goToSearch, useNavigation } from "../lib/navigation";
+import { useGoTo } from "../lib/reveal";
 import { switchTimeShown } from "../lib/timeShown";
 import { useTauriEvents } from "../lib/useLibraries";
 import { useBuiltinChosen } from "../lib/usePlayer";
@@ -26,6 +27,7 @@ export function PlayerKeys() {
   const { state, control } = useAudio();
   const builtin = useBuiltinChosen();
   const navigation = useNavigation();
+  const { showPlaying } = useGoTo();
   const [shown, setShown] = useState<"help" | "time" | null>(null);
 
   useEffect(() => {
@@ -52,6 +54,9 @@ export function PlayerKeys() {
         case "clock":
           switchTimeShown();
           break;
+        case "reveal":
+          showPlaying?.();
+          break;
         case "time":
         case "help":
           setShown(action.kind);
@@ -62,7 +67,7 @@ export function PlayerKeys() {
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [state, builtin, control, navigation]);
+  }, [state, builtin, control, navigation, showPlaying]);
 
   useTauriEvents(
     useCallback(

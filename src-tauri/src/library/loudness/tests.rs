@@ -126,6 +126,18 @@ fn every_format_decoded_measures_the_same_tone() {
 }
 
 #[test]
+fn measures_an_mp4_whose_index_comes_last() {
+    // ffmpeg's default layout, decoded only by seeking (KAN-98): the same
+    // sound as tone.m4a, the same loudness.
+    let first = measure(&fixture("tone.m4a"), &go_on).unwrap().unwrap();
+    let last = measure(&fixture("tone-moov-last.m4a"), &go_on)
+        .unwrap()
+        .unwrap_or_else(|why| panic!("{why:?}"));
+    assert!((first.loudness - last.loudness).abs() < 1e-9);
+    assert!((first.peak - last.peak).abs() < 1e-9);
+}
+
+#[test]
 fn a_silent_short_damaged_or_missing_file_is_left_with_why() {
     let dir = tempfile::tempdir().unwrap();
     let silent = dir.path().join("silence.wav");
@@ -248,8 +260,7 @@ fn setup() -> Setup {
     let data = dir.path().join("data");
     let opened = store::open(&data, store::now_ms()).unwrap();
     let service = LibraryService::new(
-        opened.index,
-        store::open_writer(&data).unwrap(),
+        store::connect(opened.index, &data).unwrap(),
         Recorder::default(),
         TooBroad::default(),
     );
