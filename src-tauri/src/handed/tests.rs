@@ -6,6 +6,7 @@ use tauri::Listener;
 use tauri::test::MockRuntime;
 
 use super::*;
+use crate::audio::Engine;
 use crate::commands::tests::{Quiet, invoke, with_player};
 use crate::library::TrackId;
 use crate::library::track::tests::tagged_copy;
@@ -109,6 +110,134 @@ impl Setup {
         );
         self.next(FILES_DROPPED)["batch"].clone()
     }
+}
+
+/// What a second launch did to Kanade's window, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Did {
+    ToFront,
+    Blink,
+    /// The launch is dealt with: nothing more comes.
+    Done,
+}
+
+/// Kanade's window, as a second launch sees it.
+struct FakeWindow(mpsc::Sender<Did>);
+
+impl Attention for FakeWindow {
+    fn to_front(&self) {
+        let _ = self.0.send(Did::ToFront);
+    }
+
+    fn blink(&self) {
+        let _ = self.0.send(Did::Blink);
+    }
+}
+
+impl Drop for FakeWindow {
+    fn drop(&mut self) {
+        let _ = self.0.send(Did::Done);
+    }
+}
+
+impl Setup {
+    /// Kanade started again with these files; what it did to the window.
+    fn launch_again(&self, files: &[&str], cwd: &str) -> Vec<Did> {
+        let (did, seen) = mpsc::channel();
+        let args: Vec<String> = std::iter::once("kanade.exe")
+            .chain(files.iter().copied())
+            .map(str::to_owned)
+            .collect();
+        second_launch(self.app.handle(), FakeWindow(did), &args, cwd);
+        std::iter::from_fn(|| seen.recv_timeout(Duration::from_secs(10)).ok())
+            .take_while(|did| *did != Did::Done)
+            .collect()
+    }
+
+    /// Files opened from now on are not of the same selection.
+    fn later(&self) {
+        self.app.state::<Handed>().lock().opened_at = None;
+    }
+
+    fn playing(&self) -> bool {
+        self.app.state::<Audio>().get().unwrap().state().playing
+    }
+}
+
+/// KAN-121: a file opened from the Explorer plays, Kanade's window left
+/// where it is. Started again without a file, Kanade comes to the front.
+#[test]
+fn a_file_opened_from_the_explorer_leaves_the_window_where_it_is() {
+    let s = setup();
+    let cwd = s.outside().to_str().unwrap().to_owned();
+    tagged_copy("tone.flac", &s.outside().join("3 - c.flac"), "C");
+
+    assert_eq!(s.launch_again(&["1 - a.flac"], &cwd), []);
+    assert_eq!(s.queue().len(), 1);
+    assert!(s.playing());
+    // The others of a selection neither.
+    assert_eq!(s.launch_again(&["3 - c.flac"], &cwd), []);
+    assert_eq!(s.queue().len(), 2);
+    // Nor one added while the player is paused since.
+    s.app.state::<Audio>().get().unwrap().with(Engine::pause);
+    assert_eq!(s.launch_again(&["1 - a.flac"], &cwd), []);
+
+    // From the Start menu, or with a file gone since.
+    assert_eq!(s.launch_again(&[], &cwd), [Did::ToFront]);
+    assert_eq!(s.launch_again(&["parti.flac"], &cwd), [Did::ToFront]);
+}
+
+/// KAN-121: what cannot play is said in the window, left where it is:
+/// Kanade's button blinks in the taskbar.
+#[test]
+fn a_file_that_cannot_play_blinks_the_button_of_the_taskbar() {
+    let s = setup();
+    let cwd = s.outside().to_str().unwrap().to_owned();
+    // Its tags read, its sound cut off.
+    let whole = fs::read(s.outside().join("1 - a.flac")).unwrap();
+    fs::write(s.outside().join("4 - coupé.flac"), &whole[..40]).unwrap();
+    for file in ["2 - b.opus", "pochette.txt", "4 - coupé.flac"] {
+        s.later();
+        assert_eq!(s.launch_again(&[file], &cwd), [Did::Blink], "{file}");
+        assert!(!s.playing(), "{file}");
+    }
+    // Among others that play.
+    s.later();
+    assert_eq!(
+        s.launch_again(&["1 - a.flac", "2 - b.opus"], &cwd),
+        [Did::Blink]
+    );
+    assert!(s.playing());
+}
+
+/// KAN-121: a selection whose first file cannot play: the next one plays,
+/// instead of the queue of before, not silently after it.
+#[test]
+fn the_first_file_of_a_selection_that_can_play_plays() {
+    let s = setup();
+    let (mp3, _) = s.library_file("MP3");
+    let audio = s.app.state::<Audio>();
+    audio.get().unwrap().with(|engine| {
+        engine.play(vec![mp3], 0);
+        engine.pause();
+    });
+    let cwd = s.outside().to_str().unwrap().to_owned();
+    tagged_copy("tone.flac", &s.outside().join("3 - c.flac"), "C");
+    assert_eq!(s.launch_again(&["2 - b.opus"], &cwd), [Did::Blink]);
+    assert_eq!(s.queue(), [mp3]);
+
+    assert_eq!(s.launch_again(&["1 - a.flac"], &cwd), []);
+    let first = s.queue();
+    assert_eq!(first.len(), 1);
+    assert_ne!(first, [mp3]);
+    assert!(s.playing());
+    // Then the others after it; the window says them all as one.
+    assert_eq!(s.launch_again(&["3 - c.flac"], &cwd), []);
+    assert_eq!(s.queue().len(), 2);
+    assert_eq!(s.queue()[0], first[0]);
+    let unseen = invoke(&s.webview, "handed_unseen", serde_json::json!({})).unwrap();
+    assert_eq!(unseen["played"], 2);
+    assert_eq!(unseen["firstUnread"], "B en Opus");
 }
 
 /// KAN-74: files dropped on the player's bar play at once, instead of its
@@ -271,7 +400,7 @@ fn files_opened_at_launch_are_played_and_told_once_the_window_asks() {
     handed.lock().opened_at = Some(Instant::now() - TOGETHER);
     let cwd = mp3_file.parent().unwrap().to_str().unwrap().to_owned();
     let name = mp3_file.file_name().unwrap().to_str().unwrap().to_owned();
-    second_launch(s.app.handle(), &["kanade.exe".to_owned(), name], &cwd);
+    s.launch_again(&[&name], &cwd);
     let told = s.next(FILES_OPENED);
     assert_eq!(told["played"], 1);
     assert_eq!(told["passing"], 0);
@@ -342,7 +471,7 @@ fn files_opened_without_a_database_are_left() {
     app.manage(Handed::default());
     let file = dir.path().join("a.flac");
     tagged_copy("tone.flac", &file, "A");
-    opened(app.handle(), vec![file]);
+    assert!(!opened(app.handle(), vec![file]));
     assert_eq!(app.state::<Handed>().unseen(), None);
 }
 
@@ -401,6 +530,7 @@ fn the_window_reads_what_was_handed_in_its_own_words() {
                 first_unread: Some("B".to_owned()),
                 ignored: 0,
                 added: true,
+                plays: true,
             },
         })
         .unwrap(),

@@ -31,6 +31,7 @@ use crate::library::{DropReport, LibraryError, TrackId};
 use crate::player::launch::Launcher;
 use crate::player::registry::Registry;
 use crate::player::{Environment, Outcome, TrackFile};
+use crate::window::Attention;
 
 /// Files dropped on the window: `Dropped`, for the interface to say what
 /// becomes of them.
@@ -65,8 +66,10 @@ struct Batches {
     asked: bool,
     /// Files opened before the window asked (at launch).
     unseen: Option<Opened>,
-    /// When files opened were last played.
+    /// When files were last opened.
     opened_at: Option<Instant>,
+    /// Whether one of them, or of those opened with them, plays.
+    opened_plays: bool,
 }
 
 impl Handed {
@@ -86,8 +89,16 @@ impl Handed {
             .is_some_and(|at| now.saturating_duration_since(at) < TOGETHER)
     }
 
-    fn played_at(&self, now: Instant) {
-        self.lock().opened_at = Some(now);
+    /// Whether one of the files last opened plays.
+    fn plays(&self) -> bool {
+        self.lock().opened_plays
+    }
+
+    /// Files were opened at `now`; `plays`: one of the selection plays.
+    fn opened_at(&self, now: Instant, plays: bool) {
+        let mut batches = self.lock();
+        batches.opened_at = Some(now);
+        batches.opened_plays = plays;
     }
 
     /// Keeps `paths`; the batch that names them.
@@ -155,12 +166,21 @@ pub struct Played {
     pub first_unread: Option<String>,
     /// What is neither an audio file nor a folder, or no longer there.
     pub ignored: usize,
-    /// Added at the end of the queue, after files opened just before (a
-    /// selection the Explorer opens one file at a time), not instead of it.
+    /// Opened with others just before (a selection the Explorer opens one
+    /// file at a time): after them in the queue, not instead of it.
     pub added: bool,
+    /// Whether the player plays them now, or will after those before: not
+    /// when the only one is damaged. Told to the window by the player.
+    #[serde(skip)]
+    pub plays: bool,
 }
 
 impl Played {
+    /// Whether every file plays: otherwise, the window has something to say.
+    const fn whole(&self) -> bool {
+        self.plays && self.unread == 0 && self.ignored == 0
+    }
+
     fn add(&mut self, other: &Self) {
         self.played += other.played;
         self.passing += other.passing;
@@ -215,21 +235,20 @@ pub fn files_of<S: AsRef<std::ffi::OsStr>>(args: &[S], cwd: &Path) -> Vec<PathBu
         .collect()
 }
 
-/// Plays `paths` instead of the player's queue, or after it when `added`:
-/// tracks of the index, or read in passing; those of a format the player
-/// does not read left out.
+/// Plays `paths` instead of the player's queue, or `after` it: tracks of
+/// the index, or read in passing; those of a format the player does not
+/// read left out.
 fn play(
     libraries: &Libraries,
     audio: &Audio,
     paths: &[PathBuf],
-    added: bool,
+    after: bool,
 ) -> Result<Played, LibraryError> {
     let service = libraries.get()?;
     let player = audio.get()?;
     let found = service.find_handed(paths, true);
     let mut played = Played {
         ignored: found.ignored,
-        added,
         ..Played::default()
     };
     let mut ids = Vec::new();
@@ -249,13 +268,14 @@ fn play(
     }
     played.played = ids.len();
     if !ids.is_empty() {
-        player.with(|engine| {
-            if added {
+        let state = player.with(|engine| {
+            if after {
                 engine.enqueue(&ids, false);
             } else {
                 engine.play(ids, 0);
             }
         });
+        played.plays = after || state.playing;
     }
     Ok(played)
 }
@@ -308,37 +328,59 @@ pub fn dropped<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
 
 /// Files opened from the Explorer: played, and the window told once it
 /// listens. Those opened with others just before join them in the queue.
-pub fn opened<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
+/// False when one of them cannot play: the window says why.
+pub fn opened<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> bool {
     if paths.is_empty() {
-        return;
+        return true;
     }
     let handed = app.state::<Handed>();
     let batch = handed.put(paths.clone());
     let _turn = handed.turn();
     let added = handed.together(Instant::now());
+    // Those before them may not play (a format not read, a damaged file):
+    // the queue is still the one of before, which these replace.
+    let after = added && handed.plays();
     // Without a database, there is no player: the window already says why.
-    let Ok(played) = play(
+    let Ok(mut played) = play(
         &app.state::<Libraries>(),
         &app.state::<Audio>(),
         &paths,
-        added,
+        after,
     ) else {
-        return;
+        return false;
     };
-    handed.played_at(Instant::now());
+    played.added = added;
+    handed.opened_at(Instant::now(), after || played.plays);
+    let whole = played.whole();
     if let Some(opened) = handed.opened(Opened { batch, played }) {
         let _ = app.emit(FILES_OPENED, opened);
     }
+    whole
 }
 
 /// A second launch of Kanade, with its command line: its files go to this
-/// one, whose window comes to the front.
-pub fn second_launch<R: Runtime>(app: &AppHandle<R>, args: &[String], cwd: &str) {
-    crate::window::to_front(app);
+/// one, whose window stays where it is, behind the Explorer or minimized
+/// (KAN-121). Its button blinks in the taskbar when one cannot play, as only
+/// the window says it. Without a file (the Start menu), the window comes to
+/// the front.
+pub fn second_launch<R: Runtime>(
+    app: &AppHandle<R>,
+    window: impl Attention,
+    args: &[String],
+    cwd: &str,
+) {
     let paths = files_of(args, Path::new(cwd));
+    if paths.is_empty() {
+        window.to_front();
+        return;
+    }
     let app = app.clone();
     // Off the main thread: reading the files may take a moment.
-    std::thread::spawn(move || opened(&app, paths));
+    std::thread::spawn(move || {
+        if !opened(&app, paths) {
+            window.blink();
+        }
+    });
 }
 
 /// Plays a batch instead of the player's queue (dropped on its bar).

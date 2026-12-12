@@ -103,10 +103,11 @@ pub fn run() {
     #[cfg(feature = "e2e")]
     let context = e2e::with_webdriver_options(context);
     // One Kanade at a time, the first plugin: a second launch (a file opened
-    // from the Explorer, KAN-74) hands its files to the one running.
+    // from the Explorer, KAN-74) hands its files to the one running, whose
+    // window stays where it is (KAN-121).
     let builder =
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            handed::second_launch(app, &args, &cwd);
+            handed::second_launch(app, window::Desktop(app.clone()), &args, &cwd);
         }));
     // In-app updates from GitHub Releases: tauri.conf.json, plugins.updater.
     // Not in the end-to-end test build (e2e.rs).

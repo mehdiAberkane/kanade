@@ -17,7 +17,10 @@
 
 use tauri::plugin::TauriPlugin;
 use tauri::window::{Effect, EffectsBuilder};
-use tauri::{AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, Runtime, WebviewWindow};
+use tauri::{
+    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, Runtime, UserAttentionType,
+    WebviewWindow,
+};
 use tauri_plugin_window_state::{Builder, StateFlags};
 
 use crate::player::registry::{Registry, Root, WindowsRegistry};
@@ -149,9 +152,41 @@ pub fn keep_in_view<R: Runtime>(window: &WebviewWindow<R>, first_size: (f64, f64
     let _ = window.center();
 }
 
+/// How Kanade calls the user to its window from another program: a trait, as
+/// Tauri's test windows tell nothing of it.
+pub trait Attention: Send + 'static {
+    /// Brings the main window to the front.
+    fn to_front(&self);
+    /// Blinks Kanade's button in the taskbar, its window left where it is.
+    fn blink(&self);
+}
+
+/// The windows of Kanade, on Windows' desktop.
+pub struct Desktop<R: Runtime>(pub AppHandle<R>);
+
+impl<R: Runtime> Attention for Desktop<R> {
+    fn to_front(&self) {
+        to_front(&self.0);
+    }
+
+    fn blink(&self) {
+        // The mini player stands for Kanade while the main window is hidden
+        // (KAN-78): each has its own button. One minimized is still visible.
+        let main = self
+            .0
+            .get_webview_window(MAIN)
+            .filter(|main| main.is_visible().unwrap_or(true));
+        if let Some(window) = main.or_else(|| self.0.get_webview_window(crate::mini::MINI)) {
+            // A few blinks, then lit until the window is looked at; nothing
+            // when it already is.
+            let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+        }
+    }
+}
+
 /// Brings the main window to the front, out of the taskbar if it was
-/// minimized: a file opened from the Explorer (KAN-74), Ctrl+Alt+J and
-/// Ctrl+Alt+L (KAN-75).
+/// minimized: Kanade started again without a file (KAN-121), Ctrl+Alt+J and
+/// Ctrl+Alt+L (KAN-75), the mini player closed (KAN-78).
 pub fn to_front<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window(MAIN) {
         let _ = window.unminimize();
