@@ -138,7 +138,6 @@ export function SearchBar({
 
   const row = (
     <div className="search-row">
-      {slot && <Icon name="search" />}
       <input
         ref={field}
         type="search"
@@ -161,6 +160,9 @@ export function SearchBar({
           send("");
         }}
       />
+      {/* After the field, which is glass over an image: drawn first, the
+          icon would be under it (KAN-122). */}
+      {slot && <Icon name="search" />}
       <button
         type="button"
         className={`btn${count > 0 ? " btn-primary" : ""}`}

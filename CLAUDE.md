@@ -1108,7 +1108,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     dépasse jamais une image blanche (ni une noire). Les couleurs des palettes
     (`surfaces` de `PALETTES`) et la saturation sont comparées à `App.css` et
     `themes.css` par un test Rust (`the_glass_checks_the_colours_the_page_shows`) :
-    vitest rend la CSS vide.
+    vitest rend la CSS vide, sauf lue comme du texte (`?raw`, KAN-122).
   - Le vert des succès du thème clair est passé à `#166534` : `#1d7a3a` demandait un
     verre presque opaque.
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
@@ -1139,6 +1139,15 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la médiathèque), jamais sous une image de fond (`:not([data-backdrop])`) ; leur
     opacité garde le texte gris à 4,5:1 par-dessus. Les ondes du lecteur prennent les
     couleurs de la palette (`wavesOf`).
+  - Ce que les feuilles de style donnent ensemble, pour chaque palette et chaque
+    disposition (KAN-122, `src/styles.test.ts`) : jsdom applique les vraies feuilles,
+    dans leur ordre. Y sont vérifiés l'onglet choisi, qui se voit autrement que par le
+    gras, le halo des onglets sur une image, et la fenêtre du mini-lecteur,
+    transparente autour de sa carte (`!important` dans `mini.css`, sinon le fond de
+    page d'une palette remplit ses coins).
+  - `data-font="mono"` sur `<html>` avec la chasse fixe : les noms des colonnes y sont
+    resserrés pour tenir dans leur largeur. Une nouvelle colonne au nom trop long y
+    fait échouer le même test.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.

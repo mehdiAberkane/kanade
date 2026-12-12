@@ -912,6 +912,8 @@ export function applyAppearance(
   set("--accent", accent);
   set("--accent-text", accentText);
   set("--font", fontFamily(appearance.font));
+  // Its letters are wide: App.css tightens the names of the list's columns.
+  toggle(root, "font", appearance.font === "mono" ? "mono" : null);
   set("--veil", veilColor(theme, appearance.backgroundDim));
   set("--neon", appearance.neon.color || accent);
   set("--neon-duration", `${String(neonSeconds(appearance.neon.speed))}s`);

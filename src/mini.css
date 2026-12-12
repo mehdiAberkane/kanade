@@ -7,8 +7,12 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background: transparent;
   overflow: hidden;
+
+  /* The page's own background, the médiathèque's and each palette's
+     (App.css, themes.css) are all more specific than this rule: without
+     `!important`, they fill the corners the card rounds (KAN-122). */
+  background: transparent !important;
 }
 
 .mini {

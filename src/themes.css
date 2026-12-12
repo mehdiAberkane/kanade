@@ -215,6 +215,14 @@
   border-radius: 9px 9px 9px 1px;
 }
 
+/* Its border covers the line the classic layout draws under the tab chosen
+   (KAN-122): the bubble is filled instead, as in the médiathèque. */
+:root[data-palette="manga"] .view-tabs [role="tab"][aria-selected="true"] {
+  background: var(--text);
+  color: var(--panel);
+  text-shadow: none;
+}
+
 /* Papier (TOD-139): a paper desk, light only. Cream paper with a faint
    grain, a red margin down the page, a notebook's ruled lines beside it,
    a strip of tape on the cover playing; dark blue ink, titles in the
