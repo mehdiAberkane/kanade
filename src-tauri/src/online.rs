@@ -156,6 +156,12 @@ impl Web {
         }
         // As the updater does: reqwest comes without a provider of its own.
         if rustls::crypto::CryptoProvider::get_default().is_none() {
+            #[expect(
+                deprecated,
+                reason = "ring has no post-quantum key exchange, not a flaw: what \
+                          goes out is a public search. The updater installs ring \
+                          too; aws-lc-rs would add a C library to the build"
+            )]
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
         let rules = self.rules;
