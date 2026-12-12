@@ -809,6 +809,12 @@ main {
   cursor: pointer;
 }
 
+/* The fixed-width font is wider than the others: « Favori » would not fit
+   its column (KAN-122, styles.test.ts). */
+:root[data-font="mono"] .sort-btn {
+  letter-spacing: -0.06em;
+}
+
 /* The second column of the sort (KAN-113): its arrow, smaller, and « 2 ». */
 .sort-then {
   font-size: 0.85em;
@@ -2288,6 +2294,12 @@ main {
     0 0 2px var(--bg),
     0 0 6px var(--bg),
     0 0 12px var(--bg);
+}
+
+/* The tabs are buttons, which take no shadow from the text around them
+   (the browser's own style) unless told to (KAN-122). */
+:root[data-backdrop] .view-tabs [role="tab"] {
+  text-shadow: inherit;
 }
 
 :root[data-backdrop]

@@ -135,6 +135,11 @@ describe("the médiathèque", () => {
       name: "Rechercher dans la musique",
     });
     expect(field.getAttribute("placeholder")).toBe("Que veux-tu écouter ?");
+    // Its icon comes after it: over an image the field is glass, drawn over
+    // what comes before it (KAN-122).
+    const icon = field.parentElement?.querySelector(".icon-search");
+    if (!icon) throw new Error("No icon by the field");
+    expect(field.compareDocumentPosition(icon)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     // Its filters drop below it; a letter leaves them open, Escape closes them.
     await app.user.click(app.screen.getByRole("button", { name: "Filtres" }));
     expect(app.screen.getByRole("group", { name: "Filtres" })).toBeTruthy();

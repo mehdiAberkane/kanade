@@ -13,6 +13,9 @@ export default defineConfig((env) =>
       // The first test of a component file loads the whole App: under
       // coverage, on a busy machine, it went past the 5 s of the default.
       testTimeout: 15_000,
+      // Stylesheets are empty in the tests, but for those read as text
+      // (`./App.css?raw`): styles.test.ts checks the page they make.
+      css: { include: [/\.css\?raw$/] },
       coverage: {
         provider: "v8",
         include: ["src/**/*.{ts,tsx}"],
