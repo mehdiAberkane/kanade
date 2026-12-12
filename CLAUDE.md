@@ -228,6 +228,22 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     couverture : les binaires de test de l'ancienne version y restent (`cargo llvm-cov
     clean` ne les retire pas), et le rapport les compte comme jamais lancés (91 % au
     lieu de 95 %).
+- Mises à jour des dépendances (KAN-118, `.github/dependabot.yml`) : Dependabot les
+  propose chaque semaine, la CI de chaque PR décide.
+  - Tauri a son groupe, côté npm et côté Rust : `tauri build` refuse des paquets npm et
+    des crates qui ne sont pas sur la même version mineure (« Found version mismatched
+    Tauri packages », au job `e2e`). Une nouvelle mineure se monte donc à la main, les
+    deux côtés dans une même PR, qui remplace celles de Dependabot :
+    - `npm update @tauri-apps/api @tauri-apps/cli` (et les plugins qui changent) ;
+    - dans `src-tauri`, `cargo update -p tauri -p tauri-plugin-window-state`. Si Cargo
+      garde l'ancienne version sans rien dire (« Locking 0 packages »), une autre crate
+      la retient. `cargo update -p tauri-plugin-window-state --precise <version>` la
+      nomme ; l'ajouter à la première commande. Pour la 2.13, c'était
+      `file_icon_provider`, qui partage avec Tauri des crates de GTK (Linux).
+  - Une majeure qu'on ne prend pas s'écrit dans `ignore`, avec ce qu'elle attend :
+    `notify` 9 (licence Boost, plus bas), TypeScript à partir de 6.1 (typescript-eslint
+    s'arrête à 6.0). Regarder si la raison tient encore en montant typescript-eslint ou
+    `deny.toml`.
 - La partie Rust de la CI tourne sur Windows (job `rust`), comme l'app : pas de paquets
   système à installer pour Tauri. L'interface tourne sur Ubuntu (job `interface`), en
   parallèle.
@@ -1554,8 +1570,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Place de la fenêtre (KAN-67, `src-tauri/src/window.rs`), comme Todoom : la fenêtre
   principale rouvre à sa taille, à sa place (donc sur son écran), agrandie ou non.
   - Plugin `tauri-plugin-window-state`, pour les fenêtres `main` et `mini` (`kept`) :
-    une autre fenêtre n'en hérite pas. Il est resté en 2.5.0, la dernière pour Tauri
-    2.12 : le monter avec Tauri.
+    une autre fenêtre n'en hérite pas. Il se monte avec Tauri (2.5.1 pour Tauri 2.13).
   - Fichier `.window-state.json` dans `%APPDATA%\fr.devsecopsforce.kanade` : propre à
     ce PC, ni dans `kanade.db` ni dans la sauvegarde des données. L'enregistrement se
     fait à la fermeture normale de Kanade.
