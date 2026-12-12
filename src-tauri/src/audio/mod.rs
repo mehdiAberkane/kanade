@@ -34,6 +34,7 @@ pub mod scope;
 pub mod sleep;
 
 use std::fs;
+use std::io::BufReader;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -330,10 +331,12 @@ impl Speaker {
         )
     }
 
-    /// Opens `path` and queues it, as the engine does with a track it plays.
+    /// Opens `path` and queues it, as the engine does with a track it plays,
+    /// but for its sound, waited for however late: the tests read it.
     #[cfg(test)]
     fn append(&mut self, path: &Path, level: &Level) -> Result<(), AudioError> {
-        self.queue(open_sound(path)?, level);
+        let sound = Ahead::patient(open_decoder(path)?).map_err(unreadable)?;
+        self.queue(sound, level);
         Ok(())
     }
 
@@ -364,12 +367,15 @@ fn unreadable(error: impl std::fmt::Display) -> AudioError {
 /// Opens the file at `path`, and decodes it ahead on a thread of its own,
 /// its first sound waited for a moment (`Ahead::new`).
 fn open_sound(path: &Path) -> Result<Ahead, AudioError> {
+    Ahead::new(open_decoder(path)?).map_err(unreadable)
+}
+
+fn open_decoder(path: &Path) -> Result<Decoder<BufReader<fs::File>>, AudioError> {
     let file = fs::File::open(crate::library::paths::for_io(path)).map_err(unreadable)?;
     // A hostile file must not take Kanade down: a panic is a file not read.
-    let decoder = catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
+    catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
         .map_err(|_| unreadable("the decoder panicked"))?
-        .map_err(unreadable)?;
-    Ahead::new(decoder).map_err(unreadable)
+        .map_err(unreadable)
 }
 
 impl Sink for Speaker {

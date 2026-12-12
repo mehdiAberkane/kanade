@@ -67,6 +67,9 @@ pub struct Ahead {
     channels: ChannelCount,
     rate: SampleRate,
     total: Option<Duration>,
+    /// How long late sound is waited for: `PATIENCE`, longer in the tests
+    /// that read the sound (`patient`).
+    patience: Duration,
     /// Samples of silence still due, while the sound is late.
     silence: usize,
     /// The sound was late longer than `PATIENCE`: silence until it is back.
@@ -83,6 +86,23 @@ impl Ahead {
     /// Starts decoding `source` on a thread of its own, and waits a moment
     /// for its first sound: the track starts with sound in hand.
     pub fn new<S>(source: S) -> io::Result<Self>
+    where
+        S: Source + Send + 'static,
+    {
+        Self::waiting(source, PATIENCE)
+    }
+
+    /// For the tests that read the sound: on a busy machine its thread may
+    /// start later than `PATIENCE`, and they would read silence (KAN-120).
+    #[cfg(test)]
+    pub fn patient<S>(source: S) -> io::Result<Self>
+    where
+        S: Source + Send + 'static,
+    {
+        Self::waiting(source, Duration::from_secs(60))
+    }
+
+    fn waiting<S>(source: S, patience: Duration) -> io::Result<Self>
     where
         S: Source + Send + 'static,
     {
@@ -122,13 +142,14 @@ impl Ahead {
             channels,
             rate,
             total,
+            patience,
             silence: 0,
             starving: false,
             ended: false,
             queued,
             late: 0,
         };
-        ahead.wait_for_sound(Instant::now() + PATIENCE);
+        ahead.wait_for_sound(Instant::now() + patience);
         Ok(ahead)
     }
 
@@ -177,7 +198,7 @@ impl Ahead {
             Err(TryRecvError::Empty) => {}
         }
         self.late += 1;
-        match self.pieces.recv_timeout(PATIENCE) {
+        match self.pieces.recv_timeout(self.patience) {
             Ok(piece) => Some(piece),
             Err(RecvTimeoutError::Disconnected) => Some(Piece::End),
             Err(RecvTimeoutError::Timeout) => {
@@ -319,7 +340,7 @@ impl Source for Ahead {
             return Err(stopped());
         }
         self.awaited += 1;
-        let until = Instant::now() + PATIENCE;
+        let until = Instant::now() + self.patience;
         loop {
             match self
                 .pieces

@@ -121,7 +121,7 @@ fn wait_until(what: &str, done: impl Fn() -> bool) {
 
 #[test]
 fn gives_every_sample_in_order_then_ends() {
-    let mut ahead = Ahead::new(numbers(10_000)).unwrap();
+    let mut ahead = Ahead::patient(numbers(10_000)).unwrap();
     assert_eq!(ahead.total_duration(), Some(Duration::from_millis(1250)));
     assert_eq!(ahead.channels().get(), 1);
     assert_eq!(ahead.sample_rate().get(), RATE);
@@ -140,11 +140,12 @@ fn the_sound_decoded_ahead_plays_while_the_disk_does_not_answer() {
         stall: Some((2 * 4096, reached, gate)),
         ..numbers(12_000)
     };
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     // The decoder is stuck on the disk, two pieces read.
     stuck.recv().unwrap();
     assert_eq!(heard(&mut ahead, 2 * 4096), counting(1, 2 * 4096));
     assert_eq!(ahead.late, 0);
+    ahead.patience = PATIENCE;
 
     // Then the sound card waits for it a moment, and takes silence rather
     // than stopping.
@@ -166,7 +167,7 @@ fn the_sound_decoded_ahead_plays_while_the_disk_does_not_answer() {
 fn keeps_a_few_seconds_ahead_and_no_more() {
     let source = numbers(60_000);
     let read = Arc::clone(&source.read);
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     let limit = 3 * usize::try_from(RATE).unwrap();
     wait_until("decoded ahead", || ahead.queued() >= limit);
     thread::sleep(RESTING * 5);
@@ -184,7 +185,7 @@ fn keeps_a_few_seconds_ahead_and_no_more() {
 fn a_seek_drops_what_was_decoded_before_it() {
     let source = numbers(60_000);
     let read = Arc::clone(&source.read);
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     assert_eq!(heard(&mut ahead, 10), counting(1, 10));
     ahead.try_seek(Duration::from_secs(2)).unwrap();
     assert_eq!(heard(&mut ahead, 10), counting(16_001, 10));
@@ -214,8 +215,9 @@ fn a_seek_the_decoder_does_not_answer_is_waited_for_a_moment_only() {
         seek_stall: Some((reached, gate)),
         ..numbers(60_000)
     };
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     assert_eq!(heard(&mut ahead, 10), counting(1, 10));
+    ahead.patience = PATIENCE;
     let start = Instant::now();
     ahead.try_seek(Duration::from_secs(2)).unwrap();
     let waited = start.elapsed();
@@ -246,9 +248,10 @@ fn a_late_seek_that_fails_plays_on_from_before_it() {
         ..numbers(30_000)
     };
     let read = Arc::clone(&source.read);
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     assert_eq!(heard(&mut ahead, 10), counting(1, 10));
     wait_until("decoded ahead", || read.load(Ordering::SeqCst) >= 2 * PIECE);
+    ahead.patience = PATIENCE;
     ahead.try_seek(Duration::from_secs(2)).unwrap();
     stuck.recv().unwrap();
     assert_eq!(heard(&mut ahead, 10), [0.0; 10]);
@@ -259,7 +262,7 @@ fn a_late_seek_that_fails_plays_on_from_before_it() {
 
 #[test]
 fn a_seek_back_once_all_is_decoded() {
-    let mut ahead = Ahead::new(numbers(3000)).unwrap();
+    let mut ahead = Ahead::patient(numbers(3000)).unwrap();
     assert_eq!(ahead.by_ref().count(), 3000);
     assert_eq!(ahead.current_span_len(), Some(0));
     ahead.try_seek(Duration::ZERO).unwrap();
@@ -274,7 +277,7 @@ fn a_seek_that_fails_loses_no_sound() {
         ..numbers(30_000)
     };
     let read = Arc::clone(&source.read);
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     assert_eq!(heard(&mut ahead, 10), counting(1, 10));
     wait_until("decoded ahead", || read.load(Ordering::SeqCst) >= 3 * PIECE);
     assert!(ahead.try_seek(Duration::from_secs(2)).is_err());
@@ -293,7 +296,7 @@ fn new_channels_or_a_new_rate_start_a_new_piece() {
         widen_after: Some(1000),
         ..numbers(3000)
     };
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     assert_eq!(heard(&mut ahead, 1000), counting(1, 1000));
     assert_eq!(ahead.current_span_len(), Some(1000));
     assert_eq!(
@@ -315,7 +318,7 @@ fn a_decoder_that_panics_ends_the_track_there() {
         panic_at: Some(10_000),
         ..numbers(20_000)
     };
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     assert_eq!(ahead.by_ref().collect::<Vec<_>>(), counting(1, 2 * 4096));
     assert!(ahead.try_seek(Duration::ZERO).is_err());
 }
@@ -327,7 +330,7 @@ fn a_seek_is_refused_once_the_decoder_is_gone() {
         ..numbers(20_000)
     };
     let alive = Arc::clone(&source.alive);
-    let mut ahead = Ahead::new(source).unwrap();
+    let mut ahead = Ahead::patient(source).unwrap();
     wait_until("decoder gone", || Arc::strong_count(&alive) == 1);
     assert!(ahead.try_seek(Duration::ZERO).is_err());
     // What it decoded before is still heard.
@@ -341,7 +344,7 @@ fn its_thread_ends_with_it() {
         let source = numbers(end);
         let alive = Arc::clone(&source.alive);
         let read = Arc::clone(&source.read);
-        let ahead = Ahead::new(source).unwrap();
+        let ahead = Ahead::patient(source).unwrap();
         wait_until("decoded", || {
             read.load(Ordering::SeqCst) >= usize::from(end).min(PIECE)
         });
@@ -368,4 +371,24 @@ fn a_decoder_that_stays_silent_starts_with_silence() {
     go.send(()).unwrap();
     let rest: Vec<Sample> = ahead.filter(|sample| *sample != 0.0).collect();
     assert_eq!(rest, counting(1, 100));
+}
+
+/// KAN-120: the tests that read the sound are not at the mercy of a busy
+/// machine, whose decoding thread starts later than `PATIENCE`.
+#[test]
+fn a_patient_one_waits_for_its_sound_however_late() {
+    let (reached, stuck) = mpsc::channel();
+    let (go, gate) = mpsc::channel();
+    let source = Numbers {
+        stall: Some((0, reached, gate)),
+        ..numbers(100)
+    };
+    let disk = thread::spawn(move || {
+        stuck.recv().unwrap();
+        thread::sleep(PATIENCE * 3 / 2);
+        go.send(()).unwrap();
+    });
+    let ahead = Ahead::patient(source).unwrap();
+    assert_eq!(ahead.collect::<Vec<_>>(), counting(1, 100));
+    disk.join().unwrap();
 }
