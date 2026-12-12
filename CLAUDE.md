@@ -560,6 +560,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     500 ms au plus, puis prend du silence jusqu'au retour du son : rien n'est perdu,
     et la pause ou le volume répondent pendant qu'un disque ne répond pas. Un seek est
     fait par ce fil ; une panique du décodeur y termine le morceau.
+    Un test qui lit le son l'ouvre par `Ahead::patient` (`Speaker::append` le fait) : il
+    attend le son 60 s, sinon un runner chargé lui donne du silence (KAN-120).
   - Un seek est attendu 500 ms au plus (KAN-87) : rodio le demande sur le fil de la
     carte son, et le moteur attend rodio, verrou tenu. Passé ce délai, il est pris et
     du silence joue jusqu'à la réponse du décodeur ; le son d'avant est mis de côté,
