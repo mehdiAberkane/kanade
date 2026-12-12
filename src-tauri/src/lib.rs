@@ -304,6 +304,7 @@ pub fn run() {
             commands::cover_online_view,
             commands::duplicates_find,
             commands::duplicates_trash,
+            commands::unreadable_trash,
             commands::duplicates_last,
             commands::duplicates_undo,
             commands::send_folder,

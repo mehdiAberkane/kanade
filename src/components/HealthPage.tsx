@@ -2,7 +2,10 @@
 // from the gravest to the mildest; a click opens the list. It shows,
 // explains and proposes; a report's tags are fixed in the tag editor
 // (KAN-54), the value proposed already filled, written only once saved.
-// Covers too heavy are made lighter in the cover window (KAN-58).
+// Covers too heavy are made lighter in the cover window (KAN-58). A file
+// that does not read says why, and goes to Windows' recycle bin when it is
+// at fault itself; the formats the built-in player passes over open the
+// list on their tracks (KAN-102).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -19,13 +22,18 @@ import {
 import { duplicateGroups, type Found } from "../lib/duplicates";
 import { fills, fixAll, fixOf, proposes, type Fix } from "../lib/healthFix";
 import { count, formatNumber } from "../lib/libraries";
+import type { UnreadableRow } from "../lib/healthDetails";
 import { whileLive } from "../lib/live";
+import { NO_FILTERS } from "../lib/search";
 import type { Track } from "../lib/tracks";
 import { useCoverEditor } from "../lib/useCoverEditor";
 import { useHealth } from "../lib/useHealth";
 import { useTagEditor } from "../lib/useTagEditor";
+import { useTrash, type Trash } from "../lib/useTrash";
 import { CoverWindow } from "./CoverWindow";
+import type { TracksStart } from "./StatsPage";
 import { TagEditor } from "./TagEditor";
+import { TrashConfirm, TrashStatus } from "./Trash";
 
 /** The checks whose reports the cover window makes lighter. */
 const LIGHTENS = new Set<CheckId>(["cover-heavy"]);
@@ -39,8 +47,14 @@ const SEVERITY: Record<Severity, string> = {
 /** Lines of a list shown at once, then more on demand. */
 const PAGE = 100;
 
-export function HealthPage(props: { onDuplicates?: () => void }) {
-  const { tracks, health, pending, template, ignored, toggleIgnored, refresh, error } = useHealth();
+export function HealthPage(props: {
+  onDuplicates: () => void;
+  /** Opens the list on the tracks of a report. */
+  onShow: (start: TracksStart) => void;
+}) {
+  const h = useHealth();
+  const { tracks, health, pending, template, ignored, toggleIgnored, refresh, error } = h;
+  const trash = useTrash(refresh);
   const [open, setOpen] = useState<CheckId | null>(null);
   const reread = useCallback(() => void refresh(), [refresh]);
   const tagEditor = useTagEditor(reread);
@@ -55,10 +69,15 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
     const found = [...ids].map((id) => byId.get(id)).filter((track) => track !== undefined);
     covers.editing.lighten(found, title);
   };
+  /** The list, on the tracks of the format `issue` is about. */
+  const showFormat = (issue: Issue) => {
+    props.onShow({ libraryId: null, filters: { ...NO_FILTERS, formats: [issue.title] } });
+  };
   const check = CHECKS.find((c) => c.id === open);
   /** A list, or back to the dashboard: from the top of the page. */
   const show = (next: CheckId | null) => {
     setOpen(next);
+    trash.setNotice(null);
     const main = document.querySelector("main");
     if (main) main.scrollTop = 0;
   };
@@ -85,6 +104,8 @@ export function HealthPage(props: { onDuplicates?: () => void }) {
           onToggle={toggleIgnored}
           onFix={fix}
           onLighten={LIGHTENS.has(check.id) ? lighten : null}
+          onShow={check.id === "not-played" ? showFormat : null}
+          unreadable={check.id === "unreadable" ? { why: h.unreadable, trash } : null}
           onBack={() => {
             show(null);
           }}
@@ -141,7 +162,7 @@ function Dashboard(props: {
   pending: Set<CheckId>;
   ignored: Set<string>;
   onOpen: (check: CheckId) => void;
-  onDuplicates?: () => void;
+  onDuplicates: () => void;
 }) {
   const { health, ignored } = props;
   const percent = useMemo(
@@ -151,8 +172,8 @@ function Dashboard(props: {
   return (
     <>
       <p className="hint">
-        Ce qui ne va pas dans ta collection, du plus grave au plus bénin. Cet écran ne change rien à
-        tes fichiers : il montre, explique et propose.
+        Ce qui ne va pas dans ta collection, du plus grave au plus bénin. Cet écran montre, explique
+        et propose : rien ne change dans tes fichiers sans ton geste.
       </p>
       <p className="health-score">
         <strong>{percent} %</strong> des morceaux sans problème à corriger
@@ -182,9 +203,7 @@ function Dashboard(props: {
           );
         })}
       </ul>
-      {props.onDuplicates && (
-        <DuplicatesLink tracks={props.tracks} ignored={ignored} onOpen={props.onDuplicates} />
-      )}
+      <DuplicatesLink tracks={props.tracks} ignored={ignored} onOpen={props.onDuplicates} />
     </>
   );
 }
@@ -229,9 +248,13 @@ function CheckList(props: {
   onFix: (fix: Fix) => void;
   /** Makes the covers of reports lighter (KAN-58); null for other checks. */
   onLighten: ((issues: Issue[], title: string) => void) | null;
+  /** Opens the list on the tracks of a report (KAN-102); null for other checks. */
+  onShow: ((issue: Issue) => void) | null;
+  /** Why files do not read, and the bin they may go to; null for other checks. */
+  unreadable: { why: ReadonlyMap<number, UnreadableRow>; trash: Trash } | null;
   onBack: () => void;
 }) {
-  const { check, issues, ignored, byId, onLighten } = props;
+  const { check, issues, ignored, byId, onLighten, onShow, unreadable } = props;
   const [withIgnored, setWithIgnored] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const left = useMemo(() => shown(issues, ignored), [issues, ignored]);
@@ -252,6 +275,7 @@ function CheckList(props: {
       <h2>{check.label}</h2>
       <p className="hint">{check.explain}</p>
       {props.note && <p className="hint">{props.note}</p>}
+      {unreadable && <TrashStatus trash={unreadable.trash} />}
       {all && (
         <p className="settings-row">
           <button
@@ -313,6 +337,14 @@ function CheckList(props: {
                   onLighten([issue], issue.title);
                 })
               }
+              onShow={
+                onShow &&
+                (() => {
+                  onShow(issue);
+                })
+              }
+              unreadable={unreadable && unreadableOf(issue, unreadable.why, byId)}
+              onTrash={(track) => void unreadable?.trash.unreadable(track)}
             />
           ))}
         </ul>
@@ -331,6 +363,28 @@ function CheckList(props: {
   );
 }
 
+/** Why the file of a report does not read (KAN-102), and whether it may go. */
+interface Unreadable {
+  /** Empty until the Rust side says it. */
+  reason: string;
+  /** The track to send to the bin; null when the file may be fine. */
+  disposable: Track | null;
+}
+
+function unreadableOf(
+  issue: Issue,
+  why: ReadonlyMap<number, UnreadableRow>,
+  byId: ReadonlyMap<number, Track>,
+): Unreadable {
+  const [id] = issue.trackIds;
+  const row = why.get(id);
+  if (!row) return { reason: "", disposable: null };
+  return {
+    reason: row[1] ?? "Raison inconnue : le prochain scan de sa bibliothèque la dira.",
+    disposable: row[2] ? (byId.get(id) ?? null) : null,
+  };
+}
+
 function IssueRow(props: {
   issue: Issue;
   ignored: boolean;
@@ -339,12 +393,18 @@ function IssueRow(props: {
   onToggle: (issue: Issue) => Promise<void>;
   onFix: (fix: Fix) => void;
   onLighten: (() => void) | null;
+  onShow: (() => void) | null;
+  unreadable: Unreadable | null;
+  onTrash: (track: Track) => void;
 }) {
-  const { issue, fix } = props;
+  const { issue, fix, unreadable } = props;
+  const [asking, setAsking] = useState(false);
+  const going = unreadable?.disposable;
   return (
     <li className={`health-issue${props.ignored ? " ignored" : ""}`}>
       <div className="health-issue-text">
         <strong>{issue.title}</strong>
+        {unreadable?.reason && <span>{unreadable.reason}</span>}
         <span className="hint">{issue.detail}</span>
         {issue.proposal !== null && <span>Proposé : « {issue.proposal} »</span>}
       </div>
@@ -364,19 +424,48 @@ function IssueRow(props: {
             Alléger…
           </button>
         )}
-        <button
-          className="btn"
-          onClick={() => {
-            // A track gone since the list was made: nothing to open.
-            invoke("track_reveal", { id: issue.trackIds[0] }).catch(() => undefined);
-          }}
-        >
-          Afficher dans l'Explorateur
-        </button>
+        {props.onShow ? (
+          <button className="btn" onClick={props.onShow}>
+            Voir dans la liste
+          </button>
+        ) : (
+          <button
+            className="btn"
+            onClick={() => {
+              // A track gone since the list was made: nothing to open.
+              invoke("track_reveal", { id: issue.trackIds[0] }).catch(() => undefined);
+            }}
+          >
+            Afficher dans l'Explorateur
+          </button>
+        )}
+        {going && (
+          <button
+            className="btn danger"
+            onClick={() => {
+              setAsking(true);
+            }}
+          >
+            Envoyer à la corbeille…
+          </button>
+        )}
         <button className="btn" onClick={() => void props.onToggle(issue)}>
           {props.ignored ? "Ne plus ignorer" : "Ignorer"}
         </button>
       </div>
+      {asking && going && (
+        <TrashConfirm
+          tracks={[going]}
+          hint="Un autre lecteur y arrive peut-être : essaie-le avant, si tu penses que c'est de la musique. Tu peux annuler ensuite, ou le reprendre dans la corbeille."
+          onSend={() => {
+            setAsking(false);
+            props.onTrash(going);
+          }}
+          onCancel={() => {
+            setAsking(false);
+          }}
+        />
+      )}
     </li>
   );
 }

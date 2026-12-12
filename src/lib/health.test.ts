@@ -91,6 +91,23 @@ describe("track by track", () => {
     expect(ids(health, "no-artist")).toEqual([]);
   });
 
+  it("counts the formats the built-in player passes over, without a fault (KAN-102)", () => {
+    const opus = [track({ format: "Opus" }), track({ format: "Opus" })];
+    const wma = track({ format: "WMA" });
+    const played = ["MP3", "FLAC", "MP4", "Ogg Vorbis", "WAV", "AIFF"].map((format) =>
+      track({ format }),
+    );
+    const unread = track({ format: "Opus", status: "unreadable" });
+    const gone = track({ format: "APE", status: "missing" });
+    const tracks = [wma, ...opus, ...played, unread, gone];
+    const found = issues(check(tracks), "not-played");
+    // The most frequent first.
+    expect(found.map((i) => [i.key, i.title, i.detail, i.trackIds, i.faulty])).toEqual([
+      ["format:Opus", "Opus", "2 morceaux", opus.map((t) => t.id), []],
+      ["format:WMA", "WMA", "1 morceau", [wma.id], []],
+    ]);
+  });
+
   it("finds the tags missing, the album's ones only within an album", () => {
     const untitled = track({ title: "07 - Sans nom", untitled: true });
     // Named as its title, with a title tag: not « Sans titre ».

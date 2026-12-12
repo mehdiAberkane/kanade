@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
+import { createMockDuplicates } from "../dev/mockDuplicates";
+import { mockHealthDetails } from "../dev/mockHealth";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { ONLY_ID3V1, type HealthDetails } from "../lib/healthDetails";
 import type { TrackRow } from "../lib/tracks";
@@ -24,6 +26,8 @@ function row(
     status?: number;
     cover?: boolean;
     untitled?: boolean;
+    format?: string;
+    size?: number;
     /** The album's folder, when not named after the album. */
     folder?: string;
   } = {},
@@ -44,10 +48,10 @@ function row(
     1,
     2001,
     fields.genre === undefined ? "Rock" : fields.genre,
-    "FLAC",
+    fields.format ?? "FLAC",
     200_000,
     900,
-    20_000_000,
+    fields.size ?? 20_000_000,
     null,
     1,
     fields.cover ?? true,
@@ -70,21 +74,26 @@ function row(
 
 type Override = (args: InvokeArgs | undefined) => unknown;
 
-function backend(tracks: TrackRow[], overrides: Record<string, Override> = {}) {
+/** `tracks` as the whole list; null for the preview's own. */
+function backend(
+  tracks: TrackRow[] | null,
+  overrides: Record<string, Override> = {},
+  trackScale = 0.002,
+) {
   const calls: { cmd: string; args: InvokeArgs | undefined }[] = [];
-  libraries = createMockLibraries({ stepMs: 5, trackScale: 0.002 });
+  libraries = createMockLibraries({ stepMs: 5, trackScale });
   const mock = libraries;
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
       const override = overrides[cmd] as Override | undefined;
       if (override) return override(args);
-      if (cmd === "tracks_list") return tracks;
+      if (cmd === "tracks_list" && tracks) return tracks;
       return handleMockCommand(cmd, args, { libraries: mock });
     },
     { shouldMockEvents: true },
   );
-  return { calls };
+  return { calls, mock };
 }
 
 /** The Rust side's writing of tags (KAN-7), on the test's rows: each file its fields. */
@@ -320,7 +329,7 @@ describe("the Santé page", () => {
     const { TracksProvider } = await import("./TracksProvider");
     rtl.render(
       <TracksProvider>
-        <HealthPage />
+        <HealthPage onDuplicates={vi.fn()} onShow={vi.fn()} />
       </TracksProvider>,
     );
     await userEvent.setup().click(await rtl.screen.findByRole("button", { name: /Sans artiste/ }));
@@ -401,6 +410,7 @@ describe("the Santé page", () => {
     app.act(() => {
       answer({
         tracks: [[tracks[0][0], null, null, null, null, ONLY_ID3V1, null]],
+        unreadable: [],
         template: "{titre}",
         misnamed: [[tracks[1][0], "Ailleurs.flac"]],
       });
@@ -420,6 +430,7 @@ describe("the Santé page", () => {
     const { calls } = backend(tracks, {
       health_details: () => ({
         tracks: tracks.map((t) => [t[0], 1600, 1600, 1_850_000, "00000000000000aa", 0, null]),
+        unreadable: [],
         template: null,
         misnamed: [],
       }),
@@ -456,6 +467,133 @@ describe("the Santé page", () => {
     await app.user.click(app.screen.getByRole("button", { name: "← Tous les contrôles" }));
     await app.user.click(await line(app, "Pochettes non carrées"));
     expect(app.screen.queryByRole("button", { name: "Alléger…" })).toBeNull();
+  });
+
+  /** The Rust side's bin and reasons (KAN-102), on the test's rows. */
+  function binned(tracks: TrackRow[]): Record<string, Override> {
+    const bin = createMockDuplicates(
+      () => tracks,
+      (id) => tracks.find((t) => t[0] === id),
+      () => undefined,
+      () => undefined,
+    );
+    const answers = (cmd: string): Override => {
+      return (args) => bin.handle(cmd, args);
+    };
+    return {
+      health_details: () => mockHealthDetails(tracks, null, []),
+      unreadable_trash: answers("unreadable_trash"),
+      duplicates_last: answers("duplicates_last"),
+      duplicates_undo: answers("duplicates_undo"),
+    };
+  }
+
+  /** The line of the report about `title`. */
+  function report(app: App, title: string) {
+    const item = app.screen.getByText(title).closest("li");
+    return app.within(item as HTMLElement);
+  }
+
+  it("says why files do not read, sends an empty one and a web page to the bin, and puts them back (KAN-102)", async () => {
+    // Their ids choose their reasons (src/dev/mockHealth.ts).
+    nextId = 7;
+    const unread = (title: string, size: number) => row({ title, status: 1, size });
+    const old = unread("Ancien", 4_000);
+    const empty = unread("Vide", 0);
+    const page = unread("Page", 138);
+    nextId = 11;
+    const held = unread("Ouvert", 5_000_000);
+    const tracks = [old, empty, page, held, row()];
+    const { calls } = backend(tracks, binned(tracks));
+    const app = await openHealth();
+    expect((await line(app, "Fichiers illisibles")).textContent).toBe("GraveFichiers illisibles4");
+    await app.user.click(await line(app, "Fichiers illisibles"));
+    expect(await app.screen.findByText("Fichier vide")).toBeTruthy();
+    expect(report(app, "Vide").getByText(empty[4])).toBeTruthy();
+    expect(report(app, "Page").getByText("Pas du son : une page web")).toBeTruthy();
+    // One a program holds may be fine, and nothing says why the old one is.
+    const send = { name: "Envoyer à la corbeille…" };
+    expect(report(app, "Ouvert").getByText(/^Ouvert par un autre programme/)).toBeTruthy();
+    expect(report(app, "Ouvert").queryByRole("button", send)).toBeNull();
+    expect(report(app, "Ancien").getByText(/^Raison inconnue/)).toBeTruthy();
+    expect(report(app, "Ancien").queryByRole("button", send)).toBeNull();
+
+    // Asked first: « Annuler » sends nothing.
+    await app.user.click(report(app, "Page").getByRole("button", send));
+    const question = report(app, "Page").getByRole("group", {
+      name: "Confirmer la mise à la corbeille",
+    });
+    expect(app.within(question).getByText(/138 octets libérés/)).toBeTruthy();
+    await app.user.click(app.within(question).getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("group", { name: /corbeille/ })).toBeNull();
+    expect(calls.some((c) => c.cmd === "unreadable_trash")).toBe(false);
+
+    for (const track of [page, empty]) {
+      const title = track[5];
+      await app.user.click(report(app, title).getByRole("button", send));
+      await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
+      await app.waitFor(() => {
+        expect(app.screen.queryByText(title)).toBeNull();
+      });
+      expect(app.screen.getByRole("status").textContent).toContain(
+        "1 fichier envoyé à la corbeille",
+      );
+      expect(calls).toContainEqual({ cmd: "unreadable_trash", args: { ids: [track[0]] } });
+    }
+
+    // The last one comes back, with its reason.
+    await app.user.click(
+      await app.screen.findByRole("button", { name: "Annuler la dernière mise à la corbeille" }),
+    );
+    expect(await app.screen.findByText("Vide")).toBeTruthy();
+    expect(app.screen.getByRole("status").textContent).toBe("1 fichier remis à sa place.");
+    expect(report(app, "Vide").getByText("Fichier vide")).toBeTruthy();
+    expect(app.screen.queryByRole("button", { name: /dernière mise à la corbeille/ })).toBeNull();
+    // What was said is not said again on the way back.
+    await app.user.click(app.screen.getByRole("button", { name: "← Tous les contrôles" }));
+    await app.user.click(await line(app, "Fichiers illisibles"));
+    expect(app.screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says why a file stays when the bin refuses it (KAN-102)", async () => {
+    nextId = 8;
+    const tracks = [row({ title: "Vide", status: 1, size: 0 })];
+    backend(tracks, {
+      ...binned(tracks),
+      unreadable_trash: () => ({
+        trashed: 0,
+        freed: 0,
+        refused: [{ id: 8, refusal: { code: "changed" } }],
+      }),
+    });
+    const app = await openHealth();
+    await app.user.click(await line(app, "Fichiers illisibles"));
+    await app.user.click(await app.screen.findByRole("button", { name: /^Envoyer/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
+    expect((await app.screen.findByRole("status")).textContent).toBe(
+      "« Vide » laissé : modifié depuis sa lecture : relance l'analyse.",
+    );
+    expect(app.screen.getByText("Fichier vide")).toBeTruthy();
+  });
+
+  it("counts the tracks the built-in player passes over, and opens the list on them (KAN-102)", async () => {
+    // The preview's own tracks: some albums are in Opus, others in WMA.
+    const { mock } = backend(null, {}, 0.1);
+    const rows = mock.handle("tracks_list", undefined) as TrackRow[];
+    const present = (format: string) => rows.filter((r) => r[13] === format && r[2] === 0).length;
+    const [opus, wma] = [present("Opus"), present("WMA")];
+    expect(Math.min(opus, wma)).toBeGreaterThan(1);
+
+    const app = await openHealth();
+    const look = await line(app, "Non joués par le lecteur intégré");
+    expect(look.textContent).toBe("À voirNon joués par le lecteur intégré2");
+    await app.user.click(look);
+    expect(report(app, "Opus").getByText(`${String(opus)} morceaux`)).toBeTruthy();
+    expect(report(app, "WMA").getByText(`${String(wma)} morceaux`)).toBeTruthy();
+    expect(report(app, "WMA").queryByRole("button", { name: /Explorateur/ })).toBeNull();
+    await app.user.click(report(app, "WMA").getByRole("button", { name: "Voir dans la liste" }));
+    // The music page, its filter on.
+    expect(await app.screen.findByRole("button", { name: "Retirer le filtre WMA" })).toBeTruthy();
   });
 
   it("says why the checks of the index say nothing when the Rust side refuses", async () => {

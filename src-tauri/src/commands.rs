@@ -2270,6 +2270,16 @@ impl Bin for RecycleBin {
     }
 }
 
+/// Sends files Kanade could not read to the recycle bin (KAN-102). The last
+/// sending is the one of `duplicates_last` and `duplicates_undo`.
+#[tauri::command(async)]
+pub fn unreadable_trash(
+    ids: Vec<TrackId>,
+    libraries: State<'_, Libraries>,
+) -> Result<TrashReport, LibraryError> {
+    libraries.get()?.trash_unreadable(&ids, &RecycleBin)
+}
+
 /// The health reports the user chose to ignore (KAN-28).
 #[tauri::command(async)]
 pub fn health_ignored_get(libraries: State<'_, Libraries>) -> Result<Vec<String>, LibraryError> {

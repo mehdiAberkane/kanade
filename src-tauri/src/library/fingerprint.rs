@@ -16,7 +16,7 @@ use std::path::Path;
 use rodio::{Decoder, Source};
 use rusqlite::params;
 
-use super::index::{Candidate, Index, TrackId, status_from_row};
+use super::index::{Candidate, Index, STATUS_COLUMNS, TrackId, status_from_row};
 use super::paths;
 use super::track::{FileStamp, Track};
 
@@ -226,11 +226,11 @@ impl Index {
         let Some(duration) = track.duration_ms.and_then(|d| i64::try_from(d).ok()) else {
             return Ok(Vec::new());
         };
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT id, path, status, status_since_ms, status_reason, status_kind, print \
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT id, path, print, {STATUS_COLUMNS} \
              FROM tracks WHERE format = ?1 AND print IS NOT NULL AND print != 0 \
-             AND duration_ms BETWEEN ?2 AND ?3",
-        )?;
+             AND duration_ms BETWEEN ?2 AND ?3"
+        ))?;
         stmt.query_map(
             params![
                 track.format,
@@ -242,9 +242,9 @@ impl Index {
                     Candidate {
                         id: TrackId(r.get(0)?),
                         path: r.get(1)?,
-                        status: status_from_row(r, 2)?,
+                        status: status_from_row(r, 3)?,
                     },
-                    Print(r.get(6)?),
+                    Print(r.get(2)?),
                 ))
             },
         )?

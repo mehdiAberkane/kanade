@@ -90,6 +90,12 @@ function matchesWords(track: Track, words: string[]): boolean {
 
 // --- Filters --------------------------------------------------------------
 
+/**
+ * The formats the built-in player plays, as the index names them (`READ` of
+ * audio/mod.rs; a Rust test keeps both the same).
+ */
+export const PLAYED_FORMATS = ["MP3", "FLAC", "MP4", "Ogg Vorbis", "WAV", "AIFF"];
+
 /** Formats that keep all of the sound, for a file not read yet. MP4 may be ALAC: see isLossless. */
 const LOSSLESS = new Set(["FLAC", "WAV", "AIFF", "APE", "WavPack"]);
 /** An MP4 this rich is ALAC; AAC stays well under it. */

@@ -367,6 +367,18 @@ fn a_queue_is_written_once_however_often_the_volume_changes() {
     assert_eq!(kept.moment.volume, 1.0);
 }
 
+/// The interface has the same list, for the check of the Santé page that
+/// counts the tracks the player passes over (KAN-102).
+#[test]
+fn the_interface_knows_the_formats_the_player_reads() {
+    let interface = include_str!("../../../src/lib/search.ts");
+    let name = "PLAYED_FORMATS = [";
+    let start = interface.find(name).unwrap() + name.len();
+    let list = &interface[start..start + interface[start..].find(']').unwrap()];
+    let theirs: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+    assert_eq!(theirs, READ);
+}
+
 #[test]
 fn the_window_and_windows_both_hear_the_player() {
     let (window, windows) = (Arc::new(Heard::default()), Arc::new(Heard::default()));

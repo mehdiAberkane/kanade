@@ -3,7 +3,7 @@
 // and then: a cover too small, too heavy or not square, one track with
 // another picture, a track total that is not the files'; track by track, a
 // file with ID3v1 tags only, blocks of tags that disagree, an extension
-// that lies.
+// that lies; and why a file does not read.
 import {
   EXTENSION_MISMATCH,
   ONLY_ID3V1,
@@ -11,6 +11,7 @@ import {
   TAGS_DISAGREE,
   type DetailRow,
   type HealthDetails,
+  type UnreadableRow,
 } from "../lib/healthDetails";
 import type { TrackRow } from "../lib/tracks";
 
@@ -47,6 +48,24 @@ export function mockCover(r: TrackRow): FakeCover | null {
   // Now and then one track of an album with another picture.
   const other = kind === 3 && r[0] % 4 === 0;
   return [width, side, bytes, hex(other ? seed + 1 : seed)];
+}
+
+/** Why fake files do not read, in turn (unreadable.rs), and whether they may go. */
+const REASONS: [string | null, boolean][] = [
+  ["Fichier vide", true],
+  ["Pas du son : une page web", true],
+  ["Fichier tronqué : la fin manque", true],
+  ["Ouvert par un autre programme, qui empêche de le lire", false],
+  ["Contenu abîmé, ou qui n'est pas du son", true],
+  ["Pas du son : du texte", true],
+  ["Windows refuse de le lire", false],
+  [null, false],
+];
+
+/** Why an unreadable fake track is, as the Rust side says it (KAN-102). */
+export function mockUnreadable(r: TrackRow): UnreadableRow {
+  const [reason, disposable] = REASONS[r[0] % REASONS.length];
+  return [r[0], reason, disposable];
 }
 
 /**
@@ -92,5 +111,6 @@ export function mockHealthDetails(
       total,
     ]);
   }
-  return { tracks, template, misnamed };
+  const unreadable = rows.filter((r) => r[2] === 1).map(mockUnreadable);
+  return { tracks, unreadable, template, misnamed };
 }

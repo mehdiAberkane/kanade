@@ -481,6 +481,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     réponse. « Caractères cassés » et « Version avec perte en trop » se calculent sur
     les lignes, dans `health.ts`. Le chemin attendu d'un fichier est celui du rangement
     (`tidy::Targets`), le même pour les deux.
+  - Fichiers illisibles (KAN-102, `library/unreadable.rs`, règles dans `docs/sante.md`) :
+    - pourquoi un fichier ne se lit pas est un `ReadCause`, cherché après l'échec
+      seulement (`read_track`) : le message de lofty ne départage pas un fichier vide,
+      des zéros et un FLAC coupé. Gardé en un mot dans `status_cause` (étape 22), le
+      message restant dans `status_reason`. Sans raison (marqué par une version plus
+      ancienne), le scan suivant relit le fichier une fois (`retry`) ;
+    - la phrase en français est faite en Rust (`ReadCause::sentence`), la même pour la
+      Santé (`health_details`, `unreadable`), les erreurs d'un scan et leur export ;
+    - les colonnes d'un état se lisent par `STATUS_COLUMNS` et `status_from_row`
+      (`index.rs`), jamais recopiées ;
+    - corbeille : `unreadable_trash` (des identifiants), même `Bin` et même journal que
+      les doublons, seulement pour une raison `disposable`. Côté interface, `useTrash`
+      et `Trash.tsx` sont communs aux pages Doublons et Santé ;
+    - un fichier devenu illisible, ou pour une autre raison, compte dans `updated` de la
+      surveillance (`ScanReport::marked`) : la liste est relue après une annulation ;
+    - « Non joués par le lecteur intégré » : `PLAYED_FORMATS` (`search.ts`), comparé à
+      `READ` de `audio/mod.rs` par un test Rust.
   - Mesuré sur 50 000 morceaux : `health_details` en 585 ms et 4,2 Mo, quand le modèle
     les déplacerait tous (`health_cost`) ; contrôles des lignes en 260 ms (127 ms avant
     KAN-47, surtout les doublons probables), ceux des détails en 70 ms.
@@ -513,7 +530,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Mesuré sur 50 000 morceaux : les probables en 160 à 220 ms dans l'interface.
 - Lire avec un lecteur installé (KAN-45, `src-tauri/src/player/`, `src/lib/player.ts`) :
   - les lecteurs sont lus dans le registre (`player/registry.rs`, crate
-    `windows-registry` en 0.100 ; le module de mise à jour amène aussi la 0.6, gardée
+    `windows-registry` en 0.101 ; le module de mise à jour amène aussi la 0.6, gardée
     par choix le 30/11/2026, aucune faille connue dans l'une ni l'autre) :
     `RegisteredApplications`, les
     « Ouvrir avec » des extensions audio, et le choix de Windows (`UserChoice`) ;
@@ -1167,7 +1184,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     dans leur ordre. Y sont vérifiés l'onglet choisi, qui se voit autrement que par le
     gras, le halo des onglets sur une image, et la fenêtre du mini-lecteur,
     transparente autour de sa carte (`!important` dans `mini.css`, sinon le fond de
-    page d'une palette remplit ses coins).
+    page d'une palette remplit ses coins), et le fond rouge d'un bouton qui supprime
+    (`btn-danger`, KAN-102), que la disposition médiathèque effaçait sous son texte.
   - `data-font="mono"` sur `<html>` avec la chasse fixe : les noms des colonnes y sont
     resserrés pour tenir dans leur largeur. Une nouvelle colonne au nom trop long y
     fait échouer le même test.

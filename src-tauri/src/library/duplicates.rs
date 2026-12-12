@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::file_job::Work;
@@ -36,7 +36,7 @@ use crate::store;
 const JOURNAL: &str = "trash_journal";
 /// How often the journal is written while files go to the bin: past a
 /// crash, at most this much of the sending cannot be undone.
-const SAVE_EVERY: Duration = Duration::from_secs(2);
+pub(super) const SAVE_EVERY: Duration = Duration::from_secs(2);
 
 /// Windows' recycle bin; a folder in the tests, which never touch the
 /// user's.
@@ -277,14 +277,20 @@ impl Index {
                 "UPDATE playlist_tracks SET track_id = ?1 WHERE track_id = ?2",
                 params![keep.0, id.0],
             )?;
-            tx.execute(
-                "UPDATE tracks SET status = 'missing', status_since_ms = ?2, \
-                 status_reason = NULL, status_kind = NULL WHERE id = ?1",
-                params![id.0, now_ms],
-            )?;
+            mark_gone(&tx, *id, now_ms)?;
         }
         tx.commit()
     }
+}
+
+/// Track `id` is missing since `now_ms`: its file went to the bin.
+pub(super) fn mark_gone(conn: &Connection, id: TrackId, now_ms: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE tracks SET status = 'missing', status_since_ms = ?2, \
+         status_reason = NULL, status_kind = NULL, status_cause = NULL WHERE id = ?1",
+        params![id.0, now_ms],
+    )?;
+    Ok(())
 }
 
 /// The hashes of whole files a search uses (KAN-105): the one kept when
@@ -429,12 +435,7 @@ impl LibraryService {
     ) -> Result<TrashReport, LibraryError> {
         let _running = self.files().start(Work::Trash)?;
         let now_ms = store::now_ms();
-        let roots: Vec<String> = self
-            .index()
-            .libraries()?
-            .into_iter()
-            .map(|l| l.root)
-            .collect();
+        let roots = self.roots()?;
         let mut report = TrashReport::default();
         let mut sent = Vec::new();
         let trashed = self.trash_groups(groups, &roots, bin, now_ms, &mut report, &mut sent);
@@ -444,6 +445,12 @@ impl LibraryService {
         trashed?;
         kept?;
         Ok(report)
+    }
+
+    /// The roots of the libraries: no file outside them goes to the bin.
+    pub(super) fn roots(&self) -> Result<Vec<String>, LibraryError> {
+        let libraries = self.index().libraries()?;
+        Ok(libraries.into_iter().map(|l| l.root).collect())
     }
 
     /// The groups' files to the bin, the journal written after each group
@@ -482,7 +489,7 @@ impl LibraryService {
             }
             let mut gone = Vec::new();
             for id in trash {
-                match self.send_to_bin(id, roots, bin) {
+                match self.send_to_bin(id, |s| *s == TrackStatus::Present, roots, bin) {
                     Ok((path, size)) => {
                         gone.push(id);
                         sent.push(path);
@@ -502,7 +509,7 @@ impl LibraryService {
     }
 
     /// The files sent to the bin, as the last sending to undo.
-    fn keep_trash(&self, now_ms: i64, sent: &[PathBuf]) -> Result<(), LibraryError> {
+    pub(super) fn keep_trash(&self, now_ms: i64, sent: &[PathBuf]) -> Result<(), LibraryError> {
         if !sent.is_empty() {
             self.index().save_json(
                 JOURNAL,
@@ -515,10 +522,12 @@ impl LibraryService {
         Ok(())
     }
 
-    /// The file of track `id` to the bin, when it is still the one read.
-    fn send_to_bin(
+    /// The file of track `id` to the bin, when it is still the one read and
+    /// its track is as `wanted`.
+    pub(super) fn send_to_bin(
         &self,
         id: TrackId,
+        wanted: impl Fn(&TrackStatus) -> bool,
         roots: &[String],
         bin: &impl Bin,
     ) -> Result<(PathBuf, u64), TrashRefusal> {
@@ -527,7 +536,7 @@ impl LibraryService {
             .track(id)
             .ok()
             .flatten()
-            .filter(|t| t.status == TrackStatus::Present)
+            .filter(|t| wanted(&t.status))
             .ok_or(TrashRefusal::Gone)?;
         let path = PathBuf::from(&indexed.track.path);
         if !roots
@@ -597,4 +606,4 @@ impl LibraryService {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

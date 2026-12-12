@@ -11,26 +11,18 @@ import {
   KIND_TITLES,
   keeperOf,
   reasonText,
-  restoreText,
   tagsComplete,
-  trashLines,
-  trashQuestion,
   type DuplicateGroup,
   type LetGo,
-  type TrashReport,
 } from "../lib/duplicates";
-import { errorText, formatNumber, scanDate } from "../lib/libraries";
+import { errorText, formatNumber } from "../lib/libraries";
 import { formatDuration, formatSize, type Track } from "../lib/tracks";
 import { useDuplicates } from "../lib/useDuplicates";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
+import { TrashConfirm, TrashStatus } from "./Trash";
 
 /** Groups shown at once, then more on demand. */
 const PAGE = 30;
-
-interface Notice {
-  lines: string[];
-  error: boolean;
-}
 
 export function DuplicatesPage() {
   const d = useDuplicates();
@@ -38,30 +30,11 @@ export function DuplicatesPage() {
   const { libraryNames } = useLibraryContext(libraries);
   const [showIgnored, setShowIgnored] = useState(false);
   const [shown, setShown] = useState(PAGE);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const { setNotice } = d.trash;
 
   const groups = d.groups ?? [];
   const ignoredCount = groups.filter((g) => d.ignored.has(g.key)).length;
   const visible = groups.filter((g) => showIgnored === d.ignored.has(g.key));
-
-  async function trash(group: LetGo, titles: Map<number, string>) {
-    setNotice(null);
-    try {
-      const report: TrashReport = await d.trash([group]);
-      setNotice({ lines: trashLines(report, titles), error: report.trashed === 0 });
-    } catch (e) {
-      setNotice({ lines: [errorText(e)], error: true });
-    }
-  }
-
-  async function undo() {
-    setNotice(null);
-    try {
-      setNotice({ lines: [restoreText(await d.undo())], error: false });
-    } catch (e) {
-      setNotice({ lines: [errorText(e)], error: true });
-    }
-  }
 
   async function play(track: Track) {
     setNotice(null);
@@ -94,22 +67,7 @@ export function DuplicatesPage() {
           {d.error}
         </p>
       )}
-      {d.last && (
-        <p className="dup-undo">
-          Dernière mise à la corbeille, le {scanDate(d.last.doneMs)} :{" "}
-          {d.last.files > 1 ? `${formatNumber(d.last.files)} fichiers` : "1 fichier"}.{" "}
-          <button className="btn" onClick={() => void undo()}>
-            Annuler la dernière mise à la corbeille
-          </button>
-        </p>
-      )}
-      {notice && (
-        <div className={`status${notice.error ? " status-error" : ""}`} role="status">
-          {notice.lines.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      )}
+      <TrashStatus trash={d.trash} />
       {!d.groups ? (
         <p className="hint">Recherche des doublons…</p>
       ) : (
@@ -149,7 +107,7 @@ export function DuplicatesPage() {
               libraryNames={libraryNames}
               ignored={d.ignored.has(group.key)}
               onIgnore={() => void d.toggleIgnored(group.key)}
-              onTrash={(letGo, titles) => void trash(letGo, titles)}
+              onTrash={(letGo) => void d.trash.letGo(letGo, group.tracks)}
               onPlay={(track) => void play(track)}
             />
           ))}
@@ -174,7 +132,7 @@ function GroupCard(props: {
   libraryNames: Map<number, string>;
   ignored: boolean;
   onIgnore: () => void;
-  onTrash: (letGo: LetGo, titles: Map<number, string>) => void;
+  onTrash: (letGo: LetGo) => void;
   onPlay: (track: Track) => void;
 }) {
   const { group } = props;
@@ -295,34 +253,18 @@ function GroupCard(props: {
         </button>
       </div>
       {asking && going.length > 0 && (
-        <div className="dup-confirm" role="group" aria-label="Confirmer la mise à la corbeille">
-          <p>{trashQuestion(going)}</p>
-          <p className="hint">
-            Leur favori, leur note et leurs listes passent sur « {kept.title} » ({kept.format}). Tu
-            peux annuler ensuite, ou les reprendre dans la corbeille.
-          </p>
-          <button
-            className="btn btn-danger"
-            onClick={() => {
-              setAsking(false);
-              setChosen(new Set());
-              props.onTrash(
-                { keep, trash: going.map((t) => t.id) },
-                new Map(group.tracks.map((t) => [t.id, t.title])),
-              );
-            }}
-          >
-            Envoyer à la corbeille
-          </button>
-          <button
-            className="btn"
-            onClick={() => {
-              setAsking(false);
-            }}
-          >
-            Annuler
-          </button>
-        </div>
+        <TrashConfirm
+          tracks={going}
+          hint={`Leur favori, leur note et leurs listes passent sur « ${kept.title} » (${kept.format}). Tu peux annuler ensuite, ou les reprendre dans la corbeille.`}
+          onSend={() => {
+            setAsking(false);
+            setChosen(new Set());
+            props.onTrash({ keep, trash: going.map((t) => t.id) });
+          }}
+          onCancel={() => {
+            setAsking(false);
+          }}
+        />
       )}
     </article>
   );

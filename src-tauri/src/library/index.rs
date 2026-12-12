@@ -17,6 +17,7 @@ use crate::store::{self, StoreError};
 
 use super::paths;
 use super::track::{FileStamp, READ_VERSION, ReadErrorKind, Track};
+use super::unreadable::ReadCause;
 
 /// The file's columns, in the order of `indexed_from_row` and `file_values`.
 const FILE_COLUMNS: &str = "path, size, modified_ms, format, title, artist, album_artist, album, \
@@ -43,8 +44,12 @@ pub enum TrackStatus {
     /// waits for the file to change (damaged, `Content` or `Panic`).
     Unreadable {
         since_ms: i64,
+        /// What Windows or the reader said.
         reason: String,
         kind: ReadErrorKind,
+        /// What the user is told (KAN-102). None for a track marked by an
+        /// older Kanade: the next scan reads its file once more.
+        cause: Option<ReadCause>,
     },
     /// The file is gone: the track is kept for a while, so a move done in
     /// two steps (cut, scan, paste) finds it again.
@@ -184,12 +189,12 @@ impl Index {
     /// index on `lower(path)` (KAN-85); `is_under` decides.
     pub fn known_under(&self, root: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         let root = root.to_string_lossy();
-        let mut stmt = self.conn.prepare(
-            "SELECT id, path, size, modified_ms, status, status_since_ms, status_reason, \
-             status_kind, excluded_ms, \
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT id, path, size, modified_ms, excluded_ms, \
              EXISTS (SELECT 1 FROM playlist_tracks p WHERE p.track_id = tracks.id), \
-             read_version, lrc FROM tracks WHERE lower(path) >= ?1 AND lower(path) < ?2",
-        )?;
+             read_version, lrc, {STATUS_COLUMNS} \
+             FROM tracks WHERE lower(path) >= ?1 AND lower(path) < ?2"
+        ))?;
         let (from, to) = paths::lower_range_under(&root);
         let rows = stmt.query_map([from, to], |r| {
             Ok(Known {
@@ -199,11 +204,11 @@ impl Index {
                     size: r.get::<_, i64>(2)?.try_into().unwrap_or(0),
                     modified_ms: r.get(3)?,
                 },
-                status: status_from_row(r, 4)?,
-                excluded_ms: r.get(8)?,
-                kept: r.get(9)?,
-                read_version: r.get(10)?,
-                lrc: r.get(11)?,
+                excluded_ms: r.get(4)?,
+                kept: r.get(5)?,
+                read_version: r.get(6)?,
+                lrc: r.get(7)?,
+                status: status_from_row(r, 8)?,
             })
         })?;
         let mut known = HashMap::new();
@@ -245,12 +250,12 @@ impl Index {
     }
 
     pub fn same_content(&self, track: &Track) -> rusqlite::Result<Vec<Candidate>> {
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT id, path, status, status_since_ms, status_reason, status_kind FROM tracks \
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT id, path, {STATUS_COLUMNS} FROM tracks \
              WHERE size = ?1 AND format = ?2 AND duration_ms IS ?3 AND title IS ?4 \
              AND artist IS ?5 AND album_artist IS ?6 AND album IS ?7 \
-             AND track_number IS ?8 AND disc_number IS ?9",
-        )?;
+             AND track_number IS ?8 AND disc_number IS ?9"
+        ))?;
         stmt.query_map(
             params![
                 size_column(track.stamp.size),
@@ -290,11 +295,11 @@ impl Index {
         {
             let mut mark = tx.prepare(
                 "UPDATE tracks SET status = ?2, status_since_ms = ?3, status_reason = ?4, \
-                 status_kind = ?5 WHERE id = ?1",
+                 status_kind = ?5, status_cause = ?6 WHERE id = ?1",
             )?;
             let mut mark_one = |id: i64, status: &TrackStatus| {
-                let (name, since, reason, kind) = status_columns(status);
-                mark.execute(params![id, name, since, reason, kind])
+                let values = status_values(status);
+                mark.execute(params_from_iter([id.into()].into_iter().chain(values)))
             };
             for (id, status) in &changes.mark {
                 mark_one(id.0, status)?;
@@ -350,8 +355,7 @@ impl Index {
         // Prepared once per connection: the player reads a track at a time.
         self.conn
             .prepare_cached(&format!(
-                "SELECT id, status, status_since_ms, status_reason, status_kind, \
-                 {FILE_COLUMNS} FROM tracks WHERE {condition}"
+                "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks WHERE {condition}"
             ))?
             .query_row([value], indexed_from_row)
             .optional()
@@ -360,8 +364,7 @@ impl Index {
     /// Every indexed track, by path.
     pub fn tracks(&self) -> rusqlite::Result<Vec<IndexedTrack>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
-             FROM tracks ORDER BY path"
+            "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks ORDER BY path"
         ))?;
         stmt.query_map([], indexed_from_row)?.collect()
     }
@@ -373,8 +376,7 @@ impl Index {
         let mut found = Vec::with_capacity(ids.len());
         for some in ids.chunks(IDS_AT_ONCE) {
             let mut stmt = self.conn.prepare_cached(&format!(
-                "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
-                 FROM tracks WHERE id IN ({})",
+                "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks WHERE id IN ({})",
                 vec!["?"; some.len()].join(",")
             ))?;
             let rows = stmt.query_map(
@@ -392,8 +394,7 @@ impl Index {
     /// discs, whose numbers say the disc (`2-03`).
     pub fn tracks_past_disc_one(&self) -> rusqlite::Result<Vec<IndexedTrack>> {
         let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT id, status, status_since_ms, status_reason, status_kind, {FILE_COLUMNS} \
-             FROM tracks WHERE disc_number > 1"
+            "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks WHERE disc_number > 1"
         ))?;
         stmt.query_map([], indexed_from_row)?.collect()
     }
@@ -577,7 +578,8 @@ pub(super) fn update_tracks(
     // SQLite reads `rating` and `details` as they were before this update.
     let mut update = tx.prepare(&format!(
         "UPDATE tracks SET {}, status = 'present', status_since_ms = NULL, \
-         status_reason = NULL, status_kind = NULL, excluded_ms = NULL{print}, \
+         status_reason = NULL, status_kind = NULL, status_cause = NULL, \
+         excluded_ms = NULL{print}, \
          rating = CASE WHEN rating = 0 AND ?{rating} > 0 \
          AND ?{rating} IS NOT json_extract(details, '$.rating') \
          THEN ?{rating} ELSE rating END WHERE id = ?{}",
@@ -632,28 +634,30 @@ fn size_column(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-/// The columns `status`, `status_since_ms`, `status_reason`, `status_kind`.
-pub(super) fn status_columns(
-    status: &TrackStatus,
-) -> (
-    &'static str,
-    Option<i64>,
-    Option<&str>,
-    Option<&'static str>,
-) {
+/// The values of `STATUS_COLUMNS`, in order.
+fn status_values(status: &TrackStatus) -> [Value; STATUS_COLUMN_COUNT] {
+    let text = |text: &str| Value::from(text.to_owned());
     match status {
-        TrackStatus::Present => ("present", None, None, None),
+        TrackStatus::Present => {
+            let none = || Value::Null;
+            [text("present"), none(), none(), none(), none()]
+        }
         TrackStatus::Unreadable {
             since_ms,
             reason,
             kind,
-        } => (
-            "unreadable",
-            Some(*since_ms),
-            Some(reason.as_str()),
-            Some(kind_name(*kind)),
-        ),
-        TrackStatus::Missing { since_ms } => ("missing", Some(*since_ms), None, None),
+            cause,
+        } => [
+            text("unreadable"),
+            (*since_ms).into(),
+            text(reason),
+            text(kind_name(*kind)),
+            cause.map_or(Value::Null, |cause| text(cause.code())),
+        ],
+        TrackStatus::Missing { since_ms } => {
+            let none = || Value::Null;
+            [text("missing"), (*since_ms).into(), none(), none(), none()]
+        }
     }
 }
 
@@ -665,8 +669,13 @@ fn kind_name(kind: ReadErrorKind) -> &'static str {
     }
 }
 
-/// The status stored in columns `first` (name), `first + 1` (since),
-/// `first + 2` (reason) and `first + 3` (kind).
+/// The columns of a track's status, as `status_from_row` reads them.
+pub(super) const STATUS_COLUMNS: &str =
+    "status, status_since_ms, status_reason, status_kind, status_cause";
+/// How many they are.
+pub(super) const STATUS_COLUMN_COUNT: usize = 5;
+
+/// The status stored in the `STATUS_COLUMNS`, from column `first`.
 pub(super) fn status_from_row(r: &Row<'_>, first: usize) -> rusqlite::Result<TrackStatus> {
     let name: String = r.get(first)?;
     let since: Option<i64> = r.get(first + 1)?;
@@ -679,6 +688,9 @@ pub(super) fn status_from_row(r: &Row<'_>, first: usize) -> rusqlite::Result<Tra
                 Some("panic") => ReadErrorKind::Panic,
                 _ => ReadErrorKind::Access,
             },
+            cause: r
+                .get::<_, Option<String>>(first + 4)?
+                .and_then(|code| ReadCause::from_code(&code)),
         },
         "missing" => TrackStatus::Missing {
             since_ms: since.unwrap_or(0),
@@ -687,10 +699,9 @@ pub(super) fn status_from_row(r: &Row<'_>, first: usize) -> rusqlite::Result<Tra
     })
 }
 
-/// A row of `id, status, status_since_ms, status_reason, status_kind,
-/// FILE_COLUMNS`.
+/// A row of `id, STATUS_COLUMNS, FILE_COLUMNS`.
 fn indexed_from_row(r: &Row<'_>) -> rusqlite::Result<IndexedTrack> {
-    const FILE: usize = 5;
+    const FILE: usize = 1 + STATUS_COLUMN_COUNT;
     Ok(IndexedTrack {
         id: TrackId(r.get(0)?),
         status: status_from_row(r, 1)?,
@@ -931,6 +942,7 @@ mod tests {
             since_ms: 1_800_000_000_000,
             reason: "used by another process".to_owned(),
             kind: ReadErrorKind::Access,
+            cause: Some(ReadCause::Locked),
         };
         let gone = TrackStatus::Missing {
             since_ms: 1_800_000_000_000,
@@ -964,6 +976,7 @@ mod tests {
             since_ms: 1_800_000_000_000,
             reason: "failed to parse Mpeg file".to_owned(),
             kind: ReadErrorKind::Content,
+            cause: Some(ReadCause::WebPage),
         };
         let bare = Track::bare(r"C:\Music\broken.mp3".to_owned(), sample("x").stamp);
         index

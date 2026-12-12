@@ -24,9 +24,18 @@ export type DetailRow = [
   trackTotal: number | null,
 ];
 
+/**
+ * Why a track is unreadable (health.rs, `UnreadableRow`, KAN-102): its id,
+ * the reason in a sentence, null for one an older Kanade marked, until the
+ * next scan; and whether its file may go to the bin.
+ */
+export type UnreadableRow = [id: number, reason: string | null, disposable: boolean];
+
 export interface HealthDetails {
   /** The present tracks with a cover, a flag or a track total. */
   tracks: DetailRow[];
+  /** The unreadable tracks. */
+  unreadable: UnreadableRow[];
   /** The template of the last tidying (KAN-29); null before the first. */
   template: string | null;
   /** The tracks not where that template puts them, and the path it gives. */
@@ -48,7 +57,12 @@ export const DETAIL_CHECKS: CheckId[] = [
 ];
 
 /** What the checks get when the Rust side could not answer: nothing to say. */
-export const NO_DETAILS: HealthDetails = { tracks: [], template: null, misnamed: [] };
+export const NO_DETAILS: HealthDetails = {
+  tracks: [],
+  unreadable: [],
+  template: null,
+  misnamed: [],
+};
 
 /** Flags of `DetailRow`: the file's only block of tags is an ID3v1. */
 export const ONLY_ID3V1 = 1;

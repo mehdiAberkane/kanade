@@ -2,11 +2,13 @@
 // (KAN-9). The fake tracks hold a few copies, named like the file before
 // them: « … (1).flac » the same file, « … (copie).flac » the same sound
 // retagged (src/dev/mockTracks.ts). The bin is a mark: a track sent there
-// is missing, and comes back with the undo.
+// is missing, and comes back as it was with the undo. The unreadable files
+// of the Santé page go to the same bin (KAN-102).
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { Found, LetGo, TrashReport } from "../lib/duplicates";
 import type { LibraryError } from "../lib/libraries";
 import type { TrackRow } from "../lib/tracks";
+import { mockUnreadable } from "./mockHealth";
 
 /** Commands this fake answers, or NOT_MINE. */
 export const NOT_MINE = Symbol("not a duplicates command");
@@ -26,7 +28,35 @@ export function createMockDuplicates(
   mark: (id: number, favorite: boolean, rating: number) => void,
   changed: () => void,
 ) {
-  let last: { doneMs: number; rows: TrackRow[] } | null = null;
+  /** Each track sent, and its status and date before. */
+  type Sent = [row: TrackRow, status: number, sinceMs: number | null];
+  let last: { doneMs: number; sent: Sent[] } | null = null;
+
+  /** The file of `row` to the bin: the track is missing. */
+  function bin(row: TrackRow, sent: Sent[], report: TrashReport) {
+    sent.push([row, row[2], row[3]]);
+    row[2] = 2;
+    row[3] = Date.now();
+    report.trashed += 1;
+    report.freed += row[16];
+  }
+
+  function done(sent: Sent[], report: TrashReport): TrashReport {
+    if (sent.length > 0) last = { doneMs: Date.now(), sent };
+    changed();
+    return report;
+  }
+
+  function trashUnreadable(ids: number[]): TrashReport {
+    const report: TrashReport = { trashed: 0, freed: 0, refused: [] };
+    const sent: Sent[] = [];
+    for (const id of ids) {
+      const row = rowById(id);
+      if (row?.[2] === 1 && mockUnreadable(row)[2]) bin(row, sent, report);
+      else report.refused.push({ id, refusal: { code: "gone" } });
+    }
+    return done(sent, report);
+  }
 
   function find(): Found {
     const present = rows().filter((r) => r[2] === 0);
@@ -46,7 +76,7 @@ export function createMockDuplicates(
 
   function trash(groups: LetGo[]): TrashReport {
     const report: TrashReport = { trashed: 0, freed: 0, refused: [] };
-    const sent: TrackRow[] = [];
+    const sent: Sent[] = [];
     // The rows as listed: with the marks the user gave since.
     const listed = new Map(rows().map((r) => [r[0], r]));
     for (const group of groups) {
@@ -62,17 +92,11 @@ export function createMockDuplicates(
           // Its marks go to the track kept, then it is missing.
           const [k, r] = [listed.get(kept[0]) ?? kept, listed.get(id) ?? row];
           mark(kept[0], k[21] || r[21], k[22] || r[22]);
-          row[2] = 2;
-          row[3] = Date.now();
-          sent.push(row);
-          report.trashed += 1;
-          report.freed += row[16];
+          bin(row, sent, report);
         }
       }
     }
-    if (sent.length > 0) last = { doneMs: Date.now(), rows: sent };
-    changed();
-    return report;
+    return done(sent, report);
   }
 
   function handle(cmd: string, args: InvokeArgs | undefined): unknown {
@@ -82,14 +106,16 @@ export function createMockDuplicates(
       case "duplicates_trash":
         return trash((args as { groups?: LetGo[] } | undefined)?.groups ?? []);
       case "duplicates_last":
-        return last && { doneMs: last.doneMs, files: last.rows.length };
+        return last && { doneMs: last.doneMs, files: last.sent.length };
+      case "unreadable_trash":
+        return trashUnreadable((args as { ids: number[] }).ids);
       case "duplicates_undo": {
         if (!last) return refuse({ code: "no_trash_change" });
-        for (const row of last.rows) {
-          row[2] = 0;
-          row[3] = null;
+        for (const [row, status, sinceMs] of last.sent) {
+          row[2] = status;
+          row[3] = sinceMs;
         }
-        const restored = last.rows.length;
+        const restored = last.sent.length;
         last = null;
         changed();
         return { restored, missing: 0 };

@@ -246,6 +246,7 @@ fn says_which_files_it_could_not_write_and_why() {
             since_ms: 0,
             reason: String::new(),
             kind: crate::library::track::ReadErrorKind::Content,
+            cause: None,
         },
         ..s.service.index().track(ids[0]).unwrap().unwrap()
     };

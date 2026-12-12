@@ -25,6 +25,7 @@ use lofty::tag::{ItemKey, Tag, TagType};
 use serde::{Deserialize, Serialize};
 
 use super::rating::Rated;
+use super::unreadable::ReadCause;
 
 /// What a reading of a file gives (KAN-26): a file indexed by a Kanade
 /// that read less is read again at the next scan, its print kept (the
@@ -284,21 +285,38 @@ impl ReadErrorKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadError {
     pub kind: ReadErrorKind,
+    /// What the user is told (KAN-102).
+    pub cause: ReadCause,
+    /// What Windows or the reader said, kept for whoever looks for a bug.
     pub message: String,
 }
 
 impl ReadError {
-    pub fn access(message: impl Into<String>) -> Self {
+    pub fn access(error: &io::Error) -> Self {
         Self {
             kind: ReadErrorKind::Access,
-            message: message.into(),
+            cause: ReadCause::of_access(error),
+            message: error.to_string(),
         }
     }
 
     pub fn content(message: impl Into<String>) -> Self {
         Self {
             kind: ReadErrorKind::Content,
+            cause: ReadCause::Damaged,
             message: message.into(),
+        }
+    }
+
+    /// The reason in a sentence, and what the reader said when it tells
+    /// more: the errors of a scan show it.
+    pub fn for_user(&self) -> String {
+        let sentence = self.cause.sentence();
+        match self.cause {
+            ReadCause::Unreachable | ReadCause::Damaged => {
+                format!("{sentence} ({})", self.message)
+            }
+            _ => sentence.to_owned(),
         }
     }
 }
@@ -334,8 +352,15 @@ pub(super) fn configure_lofty() {
 
 /// Reads the tags and audio properties of one file. A damaged or hostile
 /// file gives an error, never a panic nor an unbounded allocation.
+///
+/// An error on its content says what the file looks like (KAN-102).
 pub fn read_track(path: &Path, stamp: FileStamp) -> Result<Track, ReadError> {
-    read_track_at(path, path, stamp)
+    read_track_at(path, path, stamp).map_err(|mut error| {
+        if error.kind != ReadErrorKind::Access && error.cause != ReadCause::TooLarge {
+            error.cause = ReadCause::of_content(path, error.cause == ReadCause::CutShort);
+        }
+        error
+    })
 }
 
 /// The track of the file at `path`, read from the bytes at `from`: a copy
@@ -353,10 +378,10 @@ pub(super) fn read_track_at(
         .to_owned();
     let mut track = Track::bare(path_str, stamp);
     if stamp.size > MAX_FILE_SIZE {
-        return Err(ReadError::content(format!(
-            "file too large to be audio ({} bytes)",
-            stamp.size
-        )));
+        return Err(ReadError {
+            cause: ReadCause::TooLarge,
+            ..ReadError::content(format!("file too large to be audio ({} bytes)", stamp.size))
+        });
     }
 
     configure_lofty();
@@ -566,7 +591,7 @@ fn parse_at(path: &Path, from: &Path, read_covers: bool) -> Result<Opened, Parse
     // problem. Past it, what goes wrong is in the file. The \\?\ form
     // reaches long paths and names such as "NUL.mp3" or "song. ".
     let access = |e: io::Error| ParseFailure {
-        error: ReadError::access(e.to_string()),
+        error: ReadError::access(&e),
         allocation: false,
     };
     let mut file = fs::File::open(super::paths::for_io(from)).map_err(access)?;
@@ -665,7 +690,11 @@ fn read_wma(file: fs::File, pictures: bool) -> Result<super::asf::Asf, ParseFail
     }));
     let error = match read {
         Ok(Ok(asf)) => return Ok(asf),
-        Ok(Err(Error::Io(e))) if is_access(e.kind()) => ReadError::access(e.to_string()),
+        Ok(Err(Error::Io(e))) if is_access(e.kind()) => ReadError::access(&e),
+        Ok(Err(e @ Error::Truncated)) => ReadError {
+            cause: ReadCause::CutShort,
+            ..ReadError::content(e.to_string())
+        },
         Ok(Err(e)) => ReadError::content(e.to_string()),
         Err(payload) => return Err(panicked("the ASF reader", payload.as_ref())),
     };
@@ -680,7 +709,7 @@ fn panicked(reader: &str, payload: &(dyn std::any::Any + Send)) -> ParseFailure 
     ParseFailure {
         error: ReadError {
             kind: ReadErrorKind::Panic,
-            message: format!("{reader} panicked: {}", panic_message(payload)),
+            ..ReadError::content(format!("{reader} panicked: {}", panic_message(payload)))
         },
         allocation: false,
     }
@@ -786,22 +815,32 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 /// network failed while reading (a share that dropped, a drive unplugged).
 pub(super) fn classify(error: &dyn std::error::Error) -> ParseFailure {
     let mut kind = ReadErrorKind::Content;
+    let mut cause = ReadCause::Damaged;
     let mut allocation = false;
     let mut message = error.to_string();
     let mut source = error.source();
-    while let Some(cause) = source {
-        if let Some(io_error) = cause.downcast_ref::<io::Error>()
-            && is_access(io_error.kind())
-        {
-            kind = ReadErrorKind::Access;
+    while let Some(under) = source {
+        if let Some(io_error) = under.downcast_ref::<io::Error>() {
+            if is_access(io_error.kind()) {
+                kind = ReadErrorKind::Access;
+                cause = ReadCause::of_access(io_error);
+            } else if io_error.kind() == io::ErrorKind::UnexpectedEof {
+                // The file ended too soon: `ReadCause::of_content` says
+                // whether it is music cut short.
+                cause = ReadCause::CutShort;
+            }
         }
-        allocation |= cause.is::<AllocationError>();
+        allocation |= under.is::<AllocationError>();
         message.push_str(": ");
-        message.push_str(&cause.to_string());
-        source = cause.source();
+        message.push_str(&under.to_string());
+        source = under.source();
     }
     ParseFailure {
-        error: ReadError { kind, message },
+        error: ReadError {
+            kind,
+            cause,
+            message,
+        },
         allocation,
     }
 }

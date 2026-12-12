@@ -4031,6 +4031,12 @@ fieldset.settings-section legend + * {
   margin-right: 8px;
 }
 
+/* Under the report it is about, over the whole line. */
+.health-issue .dup-confirm {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
 .health-duplicates {
   margin-top: 16px;
 }
@@ -5082,6 +5088,10 @@ fieldset.settings-section legend + * {
 
 .app-library .btn-primary {
   background: var(--accent);
+}
+
+.app-library .btn-danger {
+  background: var(--error);
 }
 
 .app-library .playlists-toolbar .side-actions {

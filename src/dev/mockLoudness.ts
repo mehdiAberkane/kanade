@@ -12,13 +12,14 @@ import {
   type LoudnessReport,
   type LoudnessRequest,
 } from "../lib/loudness";
+import { PLAYED_FORMATS } from "../lib/search";
 import type { TrackRow } from "../lib/tracks";
 
 /** Commands this fake answers, or NOT_MINE. */
 export const NOT_MINE = Symbol("not a loudness command");
 
 /** The formats whose sound Kanade decodes (audio::reads). */
-const DECODED = new Set(["MP3", "FLAC", "MP4", "Ogg Vorbis", "WAV", "AIFF"]);
+const DECODED = new Set(PLAYED_FORMATS);
 
 function refuse(error: LibraryError): Promise<never> {
   // The Rust side rejects with the error itself, not an Error.

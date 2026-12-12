@@ -89,6 +89,29 @@ describe("the tabs of a page", () => {
   });
 });
 
+describe("a button that deletes", () => {
+  const modes = LOOKS.flatMap((look) => look.modes.map((theme) => ({ ...look, theme })));
+
+  // KAN-102: the médiathèque's outline took its red surface, and left its
+  // dark text on the dark panel.
+  it.each(modes)("keeps its surface under its text: $palette, $theme, $layout", (look) => {
+    show(
+      `<div class="${look.layout === "library" ? "app app-library" : "app"}">
+        <button class="btn btn-danger">Envoyer</button>
+      </div>`,
+      [app, themes],
+      look.appearance,
+      look.theme,
+    );
+    // Read before the page changes: what jsdom gives follows its element.
+    const { backgroundColor, color } = styleOf(".btn-danger");
+    const colour = (name: string) => styleOf(":root").getPropertyValue(name).trim();
+    document.body.innerHTML = `<p style="background: ${colour("--error")}; color: ${colour("--danger-text")}"></p>`;
+    const wanted = styleOf("p");
+    expect([backgroundColor, color]).toEqual([wanted.backgroundColor, wanted.color]);
+  });
+});
+
 describe("the tabs over an image", () => {
   const TABS = `<div class="app"><main>
     <div class="view-tabs" role="tablist">
