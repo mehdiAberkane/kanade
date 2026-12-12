@@ -735,11 +735,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `library/passing.rs`, `src/lib/handed.ts`, `DropZone.tsx`) :
   - Ouverts depuis l'Explorateur (double clic, « Ouvrir avec ») : les arguments de la
     ligne de commande. Une seule instance (`tauri-plugin-single-instance`, le premier
-    plugin) : un deuxième lancement passe ses fichiers à la fenêtre ouverte, qui revient
-    devant. Ils jouent à la place de la file ; l'Explorateur lance Kanade une fois par
-    fichier d'une sélection, donc ceux ouverts moins de 2 s après les précédents
-    (`TOGETHER`) s'ajoutent à la file, et l'avis les dit ensemble. Ceux du lancement
-    attendent que la fenêtre les demande (`handed_unseen`).
+    plugin) : un deuxième lancement passe ses fichiers au Kanade ouvert. Ils jouent à
+    la place de la file ; l'Explorateur lance Kanade une fois par fichier d'une
+    sélection, donc ceux ouverts moins de 2 s après les précédents (`TOGETHER`)
+    s'ajoutent à la file (la remplacent, si aucun des précédents ne joue), et l'avis
+    les dit ensemble. Ceux du lancement attendent que la fenêtre les demande
+    (`handed_unseen`).
+  - La fenêtre ouverte reste où elle est (KAN-121) : derrière, réduite, ou cachée par
+    le mini-lecteur. Un fichier qui ne joue pas (Opus, abîmé, base absente) fait
+    clignoter le bouton de Kanade dans la barre des tâches : l'avis attend dans la
+    fenêtre. Seul un lancement sans fichier la ramène devant. La fenêtre est derrière le
+    trait `Attention` (`window.rs`) : celles des tests de Tauri ne disent rien. Kanade
+    fermé, un fichier l'ouvre normalement.
   - Déposés sur la fenêtre : là où ils tombent dit ce qu'ils deviennent (`targetAt`,
     attribut `data-drop` de l'élément). La barre du lecteur, la colonne « En cours » et
     le bandeau du bas (`.drop-strip`, montré pendant le glisser) les jouent ; une liste
