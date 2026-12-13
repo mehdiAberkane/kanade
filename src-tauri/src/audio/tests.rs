@@ -391,3 +391,58 @@ fn the_window_and_windows_both_hear_the_player() {
         assert_eq!(*heard.positions.lock().unwrap(), [42]);
     }
 }
+
+/// The fake library, with more tracks for an endless queue.
+#[derive(Clone)]
+struct Endless(Shelf, Arc<Mutex<Vec<(TrackId, usize)>>>);
+
+impl Library for Endless {
+    fn playable(&self, id: TrackId) -> Option<Playable> {
+        self.0.playable(id)
+    }
+    fn remember(&self, moment: &Moment, queue: Option<&Queue>) {
+        self.0.remember(moment, queue);
+    }
+    fn recall(&self) -> Option<Memory> {
+        self.0.recall()
+    }
+    fn more_like(&self, last: TrackId, queued: &[TrackId]) -> Vec<TrackId> {
+        self.1.lock().unwrap().push((last, queued.len()));
+        vec![TrackId(8), TrackId(9)]
+    }
+}
+
+/// KAN-95: an endless queue that runs out goes on by itself, the window
+/// told, what it added kept.
+#[test]
+fn an_endless_queue_is_filled_while_it_plays() {
+    // A library that has none to give: the queue ends as before.
+    assert!(Shelf::default().more_like(TrackId(1), &[]).is_empty());
+
+    let heard = Arc::new(Heard::default());
+    let library = Endless(Shelf::default(), Arc::default());
+    let engine = Engine::new(Fake::default(), library.clone(), 1);
+    let playback = Playback::start(engine, Arc::clone(&heard), Duration::from_millis(5));
+    playback.with(|e| {
+        e.set_endless(true);
+        e.play(vec![TrackId(1), TrackId(2), TrackId(3)], 0);
+    });
+    let filled = [1, 2, 3, 8, 9].map(TrackId);
+    let done = || {
+        let last = heard.states.lock().unwrap().last().cloned();
+        last.is_some_and(|state| state.queue_length == filled.len())
+    };
+    for _ in 0..400 {
+        if done() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(done());
+    assert_eq!(playback.read(|e| e.queue().to_vec()), filled);
+    assert_eq!(*library.1.lock().unwrap(), [(TrackId(3), 3)]);
+    drop(playback);
+    let kept = library.recall().unwrap();
+    assert_eq!(kept.queue.tracks(), filled);
+    assert!(kept.moment.endless);
+}

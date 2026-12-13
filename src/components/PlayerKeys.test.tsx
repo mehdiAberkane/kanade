@@ -293,6 +293,8 @@ describe("Winamp's keys", () => {
       crossfade: { seconds: 2, albumsGapless: true },
       equalizer: FLAT_EQUALIZER,
       sleep: null,
+      endless: false,
+      ended: false,
     });
     const track = {
       id: 1,

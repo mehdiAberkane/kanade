@@ -20,7 +20,8 @@ pub enum Repeat {
     One,
 }
 
-/// A small random source (xorshift): shuffling a queue needs no more.
+/// A small random source (xorshift): shuffling a queue, or drawing a mix
+/// (KAN-95), needs no more.
 #[derive(Debug, Clone)]
 pub struct Shuffler(u64);
 
@@ -38,7 +39,7 @@ impl Shuffler {
     }
 
     /// Fisher–Yates.
-    fn shuffle<T>(&mut self, items: &mut [T]) {
+    pub fn shuffle<T>(&mut self, items: &mut [T]) {
         for i in (1..items.len()).rev() {
             items.swap(i, self.below(i + 1));
         }
@@ -102,6 +103,16 @@ impl Queue {
     /// ends, a queue shuffled and repeated is shuffled anew.
     pub fn at_last(&self) -> bool {
         self.at.is_some_and(|at| at + 1 == self.order.len())
+    }
+
+    /// How many tracks play after the one playing, until the queue ends.
+    pub fn left(&self) -> usize {
+        self.at.map_or(0, |at| self.order.len() - at - 1)
+    }
+
+    /// The track that plays last.
+    pub fn last(&self) -> Option<TrackId> {
+        self.order.last().map(|&p| self.tracks[p])
     }
 
     /// A queue read back from the settings that does not hold together

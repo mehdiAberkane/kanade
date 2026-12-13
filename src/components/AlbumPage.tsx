@@ -18,6 +18,7 @@ import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
+import { MixButton } from "./MixButton";
 import { PlayAll } from "./PlayAll";
 import { PlayingMark } from "./PlayingMark";
 import { AddToPlaylist } from "./PlaylistChooser";
@@ -137,6 +138,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
             </p>
             <div className="settings-row">
               <PlayAll ids={album.tracks.map((t) => t.track.id)} />
+              <MixButton ids={album.tracks.map((t) => t.track.id)} name={title} />
               <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
               {covers && (
                 <button

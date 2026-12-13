@@ -1346,3 +1346,162 @@ fn a_track_removed_or_cleared_ends_its_playback() {
 }
 
 mod blend;
+
+/// KAN-95: an endless queue asks for more once two tracks or fewer are
+/// left, for the last one of the play order, once for each queue; what is
+/// found is added at its end, and plays on.
+#[test]
+fn an_endless_queue_asks_for_more_before_it_ends() {
+    let (mut e, _) = engine(Shelf::default());
+    e.play(ids(&[1, 2, 3, 4]), 0);
+    assert_eq!(e.wants_more(), None, "off by default");
+    e.set_endless(true);
+    assert!(e.state().endless);
+    assert_eq!(e.wants_more(), None, "three are left");
+    e.next();
+    let wanted = e.wants_more().unwrap();
+    assert_eq!(
+        (wanted.last, wanted.queued),
+        (TrackId(4), ids(&[1, 2, 3, 4]))
+    );
+    assert_eq!(e.wants_more(), None, "asked once");
+    assert!(!e.extend(wanted.version, &[]), "none found");
+    assert_eq!(e.wants_more(), None, "not asked again for the same queue");
+
+    // Found for a queue changed since: left, and asked for this one.
+    e.enqueue(&ids(&[5]), true);
+    assert!(!e.extend(wanted.version, &ids(&[9])));
+    assert_eq!(e.state().queue_length, 5);
+    e.next();
+    let wanted = e.wants_more().unwrap();
+    assert!(e.extend(wanted.version, &ids(&[6, 7, 8])));
+    assert_eq!(e.queue(), ids(&[1, 2, 5, 3, 4, 6, 7, 8]));
+    assert_eq!(current(&e), Some(5), "it plays on");
+    assert!(e.playing());
+    assert_eq!(e.wants_more(), None, "enough again");
+    // Kept with the player's settings.
+    assert!(e.moment().endless);
+    e.set_endless(false);
+    assert!(!e.state().endless);
+}
+
+#[test]
+fn shuffled_an_endless_queue_goes_on_from_the_last_played() {
+    let (mut e, _) = engine(Shelf::default());
+    e.set_endless(true);
+    e.set_shuffle(true);
+    e.play(ids(&[1, 2, 3]), 1);
+    let last = *e.coming(9).last().unwrap();
+    let wanted = e.wants_more().unwrap();
+    assert_eq!(wanted.last, last);
+    assert!(e.extend(wanted.version, &ids(&[7])));
+    // Last in the play order too, however the queue is shuffled.
+    assert_eq!(e.coming(9).last(), Some(&TrackId(7)));
+}
+
+/// Nothing is added to a queue that will not play to its end: paused,
+/// repeated, stopped after this track, or by the sleep timer.
+#[test]
+fn an_endless_queue_that_stops_anyway_asks_for_nothing() {
+    let (mut e, _) = engine(Shelf::default());
+    e.set_endless(true);
+    assert_eq!(e.wants_more(), None, "nothing plays");
+    e.play(ids(&[1, 2]), 0);
+    for (stop, go) in [
+        (
+            (|e| e.pause()) as fn(&mut Engine<Fake, Shelf>),
+            (|e| e.resume()) as fn(&mut Engine<Fake, Shelf>),
+        ),
+        (|e| e.set_repeat(Repeat::All), |e| e.set_repeat(Repeat::Off)),
+        (|e| e.set_stop_after(true), |e| e.set_stop_after(false)),
+        (|e| e.set_sleep(Some(Sleep::Track)), |e| e.set_sleep(None)),
+        (|e| e.set_sleep(Some(Sleep::Album)), |e| e.set_sleep(None)),
+        (|e| e.set_sleep(Some(Sleep::Queue)), |e| e.set_sleep(None)),
+    ] {
+        stop(&mut e);
+        assert_eq!(e.wants_more(), None);
+        go(&mut e);
+        // It plays on: asked for, then stopped before the answer, which is
+        // left, and asked for again.
+        let wanted = e.wants_more().unwrap();
+        stop(&mut e);
+        assert!(!e.extend(wanted.version, &ids(&[7])));
+        go(&mut e);
+        assert_eq!(e.wants_more(), Some(wanted.clone()));
+        assert!(!e.extend(wanted.version + 1, &ids(&[7])));
+        // For the next round: as if never asked.
+        e.set_endless(true);
+    }
+    // A timer of minutes pauses wherever it is: the queue goes on till then.
+    e.set_sleep(Some(Sleep::Minutes { minutes: 30 }));
+    assert!(e.wants_more().is_some());
+}
+
+/// KAN-95: at the end of the queue, « Continuer dans le même esprit » adds
+/// what was found close to its last track, and plays it.
+#[test]
+fn a_queue_that_ended_goes_on_with_what_is_close() {
+    let (mut e, out) = engine(Shelf::default());
+    assert!(!e.state().ended);
+    assert_eq!(e.after_the_end(), None);
+    e.play(ids(&[1, 2]), 1);
+    assert_eq!(e.after_the_end(), None, "it plays");
+    out.at(180_000);
+    out.finish();
+    assert!(e.tick());
+    assert!(e.state().ended && !e.state().playing);
+    let wanted = e.after_the_end().unwrap();
+    assert_eq!((wanted.last, &wanted.queued), (TrackId(2), &ids(&[1, 2])));
+
+    // Nothing found, or another queue: it waits.
+    e.go_on(wanted.version, &[]);
+    e.go_on(wanted.version + 1, &ids(&[3]));
+    assert!(e.state().ended);
+    e.take_heard();
+    e.go_on(wanted.version, &ids(&[3, 4]));
+    assert_eq!(current(&e), Some(3));
+    assert!(e.playing() && !e.state().ended);
+    assert_eq!(e.queue(), ids(&[1, 2, 3, 4]));
+    // The last track had ended: going on skips nothing.
+    assert!(!e.take_heard().contains(&Heard::Skipped(TrackId(2))));
+
+    // « Suivant » on the last track ends the queue too.
+    e.next();
+    e.next();
+    assert!(e.state().ended);
+    // Played again, paused: it no longer waits at its end.
+    e.toggle();
+    assert!(!e.state().ended);
+    e.pause();
+    assert!(!e.state().ended);
+    assert_eq!(e.after_the_end(), None);
+    // Ended, then a track added: there is one to play.
+    e.resume();
+    e.next();
+    assert!(e.state().ended);
+    e.enqueue(&ids(&[5]), false);
+    assert!(!e.state().ended);
+    // Stopped, or emptied: it did not end.
+    e.play(ids(&[1]), 0);
+    e.stop();
+    assert!(!e.state().ended);
+    e.resume();
+    e.next();
+    e.clear();
+    assert!(!e.state().ended);
+}
+
+/// A mix goes from the closest track on: shuffling is turned off.
+#[test]
+fn a_mix_plays_in_its_order() {
+    let (mut e, _) = engine(Shelf::default());
+    e.set_shuffle(true);
+    let origin = Origin::Mix {
+        name: "Track 4".into(),
+    };
+    e.play_in_order(ids(&[4, 2, 7, 1, 9]), 0, Some(origin.clone()));
+    assert_eq!(e.coming(9), ids(&[2, 7, 1, 9]));
+    let state = e.state();
+    assert!(!state.shuffle && state.playing);
+    assert_eq!(state.origin, Some(origin));
+}

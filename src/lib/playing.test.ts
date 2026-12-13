@@ -31,6 +31,8 @@ const state = (over: Partial<PlayerState>): PlayerState => ({
   crossfade: { seconds: 2, albumsGapless: true },
   equalizer: FLAT_EQUALIZER,
   sleep: null,
+  endless: false,
+  ended: false,
   ...over,
 });
 
@@ -73,6 +75,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(originKey({ kind: "artist", name: "Nina" })).toBe("artist:Nina");
     expect(originKey({ kind: "genre", name: "Jazz" })).toBe("genre:Jazz");
     expect(originKey({ kind: "directory", name: "Blue" })).toBe("directory:Blue");
+    expect(originKey({ kind: "mix", name: "Blue" })).toBe("mix:Blue");
     // An album by its title and artist: one without artist is another one.
     const album = (artist: string | null): PlayOrigin => ({ kind: "album", title: "Blue", artist });
     expect(originKey(album("Joni"))).toBe(originKey(album("Joni")));
@@ -100,6 +103,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(said({ kind: "artist", name: "Nina" }, UNREAD)).toBe("l'artiste « Nina »");
     expect(said({ kind: "genre", name: "Jazz" }, UNREAD)).toBe("le genre « Jazz »");
     expect(said({ kind: "directory", name: "Blue" }, UNREAD)).toBe("le dossier « Blue »");
+    expect(said({ kind: "mix", name: "Blue" }, UNREAD)).toBe("le mix de « Blue »");
     // Removed since, or not read yet: nothing to say.
     for (const gone of [
       { kind: "library", id: 9 },
@@ -128,5 +132,6 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(originPlace({ kind: "artist", name: "Nina" })).toBeNull();
     expect(originPlace({ kind: "genre", name: "Jazz" })).toBeNull();
     expect(originPlace({ kind: "directory", name: "Blue" })).toBeNull();
+    expect(originPlace({ kind: "mix", name: "Blue" })).toBeNull();
   });
 });

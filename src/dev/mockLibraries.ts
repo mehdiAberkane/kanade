@@ -27,6 +27,7 @@ import { createMockHanded, NOT_MINE as NOT_HANDED } from "./mockHanded";
 import { createMockListening, NOT_MINE as NOT_LISTENING } from "./mockListening";
 import { mockHealthDetails } from "./mockHealth";
 import { mockLyrics } from "./mockLyrics";
+import { closeTo, mixFrom } from "./mockMix";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
 import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
 import { createMockSend, NOT_MINE as NOT_SENT } from "./mockSend";
@@ -400,7 +401,13 @@ export function createMockLibraries({
   }
   const players = createMockPlayers(rowById);
   const history = createMockListening(() => listed(), now, { none: noListens });
-  const audio = createMockAudio(rowById, stepMs / 2, wavesMs, history.listener);
+  const audio = createMockAudio(
+    rowById,
+    stepMs / 2,
+    wavesMs,
+    history.listener,
+    (seeds, without, size) => closeTo(listed(), seeds, without, size),
+  );
   const tags = createMockTags(rowById, stepMs, {
     of: (row) => marked(row)[22],
     all: () => listed().filter((row) => row[22] > 0),
@@ -731,6 +738,8 @@ export function createMockLibraries({
         const row = rowById(idOf(args));
         return row ? mockLyrics(row) : refuse({ code: "track_not_found" });
       }
+      case "tracks_mix":
+        return mixFrom(listed(), (args as { ids: number[] }).ids);
       case "health_ignored_get":
         return [...healthIgnored];
       case "health_ignored_set":

@@ -222,6 +222,8 @@ pub fn run() {
             commands::player_icon,
             commands::tracks_play,
             commands::audio_add,
+            commands::tracks_mix,
+            commands::audio_continue,
             commands::audio_control,
             commands::audio_state,
             commands::audio_queue,

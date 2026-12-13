@@ -443,4 +443,59 @@ describe("the fake built-in player", () => {
     expect(player.handle("audio_queue_ids")).toEqual([]);
     expect(player.handle("audio_coming")).toEqual([]);
   });
+
+  it("goes on by itself with an endless queue, or once asked as it ended (KAN-95)", async () => {
+    const rows = [1, 2, 3, 4, 5, 6].map((id) => row(id));
+    const { player, control, state } = await setup(rows);
+    const close = vi.fn((_: number[], without: number[], size: number) =>
+      [4, 5, 6].filter((id) => !without.includes(id)).slice(0, size),
+    );
+    audio = createMockAudio((id) => rows.find((r) => r[0] === id), 1, 0, {}, close);
+    const fake = audio;
+    const send = (c: Control) => fake.handle("audio_control", { control: c }) as PlayerState;
+    const now = () => fake.handle("audio_state") as PlayerState;
+
+    // Off: the queue ends, and says so.
+    fake.handle("audio_add", { ids: [1, 2], start: 1, mode: "play" });
+    expect(fake.handle("audio_continue")).toBe(0);
+    expect(send({ action: "next" })).toMatchObject({ playing: false, ended: true });
+    expect(close).not.toHaveBeenCalled();
+    expect(fake.handle("audio_continue")).toBe(3);
+    expect(close).toHaveBeenCalledWith([2], [1, 2, 4, 5, 6], 50);
+    expect(now()).toMatchObject({ at: 2, playing: true, ended: false, queueLength: 5 });
+    // Everything is in the queue: nothing to add.
+    send({ action: "jump", position: 4 });
+    send({ action: "next" });
+    expect(fake.handle("audio_continue")).toBe(0);
+
+    // On: more tracks before its end, but for a queue that stops anyway.
+    expect(send({ action: "endless", on: true }).endless).toBe(true);
+    for (const stop of [
+      { action: "repeat", repeat: "all" },
+      { action: "stopAfter", on: true },
+      { action: "sleep", sleep: { kind: "queue" } },
+    ] satisfies Control[]) {
+      fake.handle("audio_add", { ids: [1, 2, 3], start: 0, mode: "mix" });
+      send(stop);
+      await wait(8);
+      send({ action: "toggle" });
+      expect(now().queueLength).toBe(3);
+      send({ action: "repeat", repeat: "off" });
+      send({ action: "stopAfter", on: false });
+      send({ action: "sleep", sleep: null });
+    }
+    fake.handle("audio_add", { ids: [1, 2, 3], start: 0, mode: "mix" });
+    send({ action: "sleep", sleep: { kind: "minutes", minutes: 30 } });
+    await vi.waitFor(() => {
+      expect(now().queueLength).toBe(6);
+    });
+    expect(close).toHaveBeenLastCalledWith([3], expect.anything(), 10);
+
+    // Without a library to look in: the queue ends as before.
+    player.handle("audio_add", { ids: [1], start: 0, mode: "play" });
+    control({ action: "endless", on: true });
+    await wait(5);
+    expect(state().queueLength).toBe(1);
+    player.dispose();
+  });
 });

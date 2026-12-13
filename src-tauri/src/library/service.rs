@@ -28,6 +28,7 @@ use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
 use super::lyrics::{self, TrackLyrics};
 use super::m3u::{self, ExportOptions};
 use super::marks;
+use super::mix::ENDLESS_BATCH;
 use super::passing::Passing;
 use super::paths;
 use super::playback::PlayerChoice;
@@ -867,6 +868,10 @@ impl audio::Library for std::sync::Arc<LibraryService> {
             memory.moment.position_ms = 0;
         }
         Some(memory)
+    }
+
+    fn more_like(&self, last: TrackId, queued: &[TrackId]) -> Vec<TrackId> {
+        LibraryService::more_like(self, last, queued, ENDLESS_BATCH, true).unwrap_or_default()
     }
 }
 

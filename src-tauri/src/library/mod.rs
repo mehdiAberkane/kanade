@@ -27,6 +27,7 @@ pub mod loudness;
 pub mod lyrics;
 pub mod m3u;
 pub mod marks;
+pub mod mix;
 pub mod musicbrainz;
 pub mod naming;
 pub mod ongaku;

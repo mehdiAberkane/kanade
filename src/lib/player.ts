@@ -131,6 +131,11 @@ export interface Playback {
   playFrom: (ids: number[], start: number, origin?: PlayOrigin | null) => void;
   /** Kanade's own: after the track playing. */
   playNext: (ids: number[]) => void;
+  /**
+   * « Lancer un mix » (KAN-95): one of these tracks, then those of the
+   * library close to them; `name`, what it is the mix of.
+   */
+  mix: (ids: number[], name: string) => void;
   /** With Kanade's own: what Windows opens a file with, and plays these. */
   other: string | null;
   playWith: (ids: number[]) => void;

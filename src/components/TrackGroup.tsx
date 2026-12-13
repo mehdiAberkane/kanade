@@ -10,6 +10,7 @@ import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
+import { MixButton } from "./MixButton";
 import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
 
@@ -97,7 +98,7 @@ export function ShowMore({
   );
 }
 
-/** Play, add to a playlist, send, analyse, lighten the covers, write the ratings. */
+/** Play, start a mix, add to a playlist, send, analyse, lighten the covers, write the ratings. */
 export function GroupActions({ tracks, title }: { tracks: Track[]; title: string }) {
   const sending = useSending();
   const analysing = useAnalysing();
@@ -106,6 +107,7 @@ export function GroupActions({ tracks, title }: { tracks: Track[]; title: string
   return (
     <div className="settings-row">
       <PlayAll ids={tracks.map((t) => t.id)} />
+      <MixButton ids={tracks.map((t) => t.id)} name={title} />
       <AddToPlaylist tracks={tracks.map((t) => t.id)} />
       {sending && (
         <button

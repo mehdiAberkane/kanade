@@ -59,7 +59,7 @@ export function sampleBackup(): BackupPreview {
     },
     settings: {
       replaced: ["appearance", "trackView", "leveling", "crossfade"],
-      same: ["general", "albumView", "equalizer", "tidyTemplate"],
+      same: ["general", "albumView", "equalizer", "endless", "tidyTemplate"],
       refused: ["player"],
       ignored: 12,
     },

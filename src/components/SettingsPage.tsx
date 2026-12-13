@@ -3,6 +3,7 @@ import { useSettings } from "../lib/useSettings";
 import { useUpdater } from "../lib/useUpdater";
 import { BackupSettings } from "./BackupSettings";
 import { CrossfadeSettings } from "./CrossfadeSettings";
+import { EndlessSettings } from "./EndlessSettings";
 import { EqualizerSettings } from "./EqualizerSettings";
 import { KeysSettings } from "./KeysSettings";
 import { LevelingSettings } from "./LevelingSettings";
@@ -43,6 +44,8 @@ export function SettingsPage({ version, onInstall }: Props) {
       <CrossfadeSettings />
 
       <EqualizerSettings />
+
+      <EndlessSettings />
 
       <KeysSettings />
 

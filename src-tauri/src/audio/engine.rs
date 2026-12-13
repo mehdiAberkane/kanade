@@ -193,6 +193,9 @@ pub struct Moment {
     pub crossfade: Crossfade,
     /// Settings › Lecture › Égaliseur (KAN-92).
     pub equalizer: Equalizer,
+    /// Settings › Lecture › File sans fin (KAN-95): off by default, as in
+    /// Ongaku.
+    pub endless: bool,
 }
 
 /// Where the player finds the tracks, and keeps what it remembers.
@@ -204,7 +207,28 @@ pub trait Library: Send {
     /// its own thread, never with the engine held (KAN-87).
     fn remember(&self, moment: &Moment, queue: Option<&Queue>);
     fn recall(&self) -> Option<Memory>;
+    /// Tracks close to `last`, none of `queued`, for an endless queue to go
+    /// on with (KAN-95): none to add, the queue ends. Called on a thread of
+    /// its own, never with the engine held.
+    fn more_like(&self, _last: TrackId, _queued: &[TrackId]) -> Vec<TrackId> {
+        Vec::new()
+    }
 }
+
+/// What an endless queue that runs out asks its library for (KAN-95).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoreWanted {
+    /// The queue's version it is asked for: another by the time the tracks
+    /// are found, they are not added.
+    pub version: u64,
+    /// The last track of the queue, the one to be close to.
+    pub last: TrackId,
+    pub queued: Vec<TrackId>,
+}
+
+/// An endless queue asks for more once this many tracks or fewer are left
+/// after the one playing: Ongaku's.
+const ENDLESS_WHEN_LEFT: usize = 2;
 
 /// What the last problem was, for the player's bar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -262,6 +286,10 @@ pub struct PlayerState {
     pub equalizer: Equalizer,
     /// The sleep timer set (KAN-92).
     pub sleep: Option<Sleeping>,
+    pub endless: bool,
+    /// The queue played to its end, and waits there: « Continuer dans le
+    /// même esprit » (KAN-95).
+    pub ended: bool,
 }
 
 /// A track in the sink, and the gain it plays with.
@@ -385,6 +413,14 @@ pub struct Engine<O: Output, L: Library> {
     /// The volume as the sleep timer lowers it: 1 but in its last minute,
     /// and 0 once it paused the player, until it plays again.
     sleep_level: f32,
+    /// Tracks close to the last ones are added as the queue runs out
+    /// (KAN-95).
+    endless: bool,
+    /// The queue's version more tracks were last asked for: not asked again
+    /// while the library had none to give.
+    asked: Option<u64>,
+    /// The queue ended by itself, or by « Suivant » on its last track.
+    ended: bool,
 }
 
 impl<O: Output, L: Library> Engine<O, L> {
@@ -432,6 +468,9 @@ impl<O: Output, L: Library> Engine<O, L> {
             leaving: Vec::new(),
             sleep: None,
             sleep_level: 1.0,
+            endless: moment.endless,
+            asked: None,
+            ended: false,
         };
         engine.current = engine
             .queue
@@ -460,6 +499,8 @@ impl<O: Output, L: Library> Engine<O, L> {
             crossfade: self.crossfade,
             equalizer: self.equalizer,
             sleep: self.sleep.clone(),
+            endless: self.endless,
+            ended: self.ended(),
         }
     }
 
@@ -503,6 +544,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             origin: self.origin.clone(),
             crossfade: self.crossfade,
             equalizer: self.equalizer,
+            endless: self.endless,
         }
     }
 
@@ -520,6 +562,13 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.queue_version += 1;
         self.failures = 0;
         self.start_current(Duration::ZERO);
+    }
+
+    /// As `play_from`, in the order given: a mix (KAN-95) goes from the
+    /// closest on, so that shuffling is turned off, as in Ongaku.
+    pub fn play_in_order(&mut self, ids: Vec<TrackId>, start: usize, origin: Option<Origin>) {
+        self.queue.set_shuffle(false, &mut self.rng);
+        self.play_from(ids, start, origin);
     }
 
     /// `ids` played after the current track, or at the end of the queue.
@@ -669,6 +718,80 @@ impl<O: Output, L: Library> Engine<O, L> {
     pub fn set_equalizer(&mut self, equalizer: Equalizer) {
         self.equalizer = equalizer.checked();
         self.output.equalize(&self.equalizer);
+    }
+
+    /// Settings › Lecture › File sans fin (KAN-95).
+    pub fn set_endless(&mut self, on: bool) {
+        self.endless = on;
+        self.asked = None;
+    }
+
+    /// Whether an endless queue needs more tracks (KAN-95): it plays, few
+    /// are left, and nothing stops the player before its end. Ongaku's
+    /// `EndlessQueueRules`.
+    fn runs_out(&self) -> bool {
+        self.endless
+            && self.playing
+            && self.repeat == Repeat::Off
+            && !self.stop_after
+            && self
+                .sleep
+                .as_ref()
+                .is_none_or(|sleeping| matches!(sleeping.sleep, Sleep::Minutes { .. }))
+            && self.queue.left() <= ENDLESS_WHEN_LEFT
+    }
+
+    /// What an endless queue that runs out asks for, once for each queue.
+    pub fn wants_more(&mut self) -> Option<MoreWanted> {
+        if self.asked == Some(self.queue_version) || !self.runs_out() {
+            return None;
+        }
+        let last = self.queue.last()?;
+        self.asked = Some(self.queue_version);
+        Some(MoreWanted {
+            version: self.queue_version,
+            last,
+            queued: self.queue.tracks().to_vec(),
+        })
+    }
+
+    /// The tracks found for `version` of the queue, added at its end if it
+    /// still needs them; true then.
+    pub fn extend(&mut self, version: u64, ids: &[TrackId]) -> bool {
+        if !self.runs_out() {
+            // Paused, or repeated, meanwhile: asked again once it needs more.
+            self.asked = None;
+            return false;
+        }
+        if version != self.queue_version || ids.is_empty() {
+            return false;
+        }
+        self.enqueue(ids, false);
+        true
+    }
+
+    /// Whether the queue ended, and waits on its last track (KAN-95).
+    fn ended(&self) -> bool {
+        self.ended && !self.playing && self.queue.current().is_some() && self.queue.left() == 0
+    }
+
+    /// The last track of a queue that ended, its version and its tracks:
+    /// what « Continuer dans le même esprit » looks for tracks with.
+    pub fn after_the_end(&self) -> Option<MoreWanted> {
+        Some(MoreWanted {
+            version: self.queue_version,
+            last: self.queue.last().filter(|_| self.ended())?,
+            queued: self.queue.tracks().to_vec(),
+        })
+    }
+
+    /// « Continuer dans le même esprit »: `ids` added to the queue that
+    /// ended, and played. Nothing when it changed or plays again meanwhile.
+    pub fn go_on(&mut self, version: u64, ids: &[TrackId]) {
+        if version == self.queue_version && self.ended() && !ids.is_empty() {
+            self.enqueue(ids, false);
+            self.next();
+        }
     }
 
     /// Moves `by` in the current track, back or `forward`, never past its
@@ -1008,6 +1131,7 @@ impl<O: Output, L: Library> Engine<O, L> {
     fn load_current(&mut self, at: Duration, play: bool) {
         self.let_out();
         if play {
+            self.ended = false;
             self.fading_out = 0;
             if self.sleep.is_none() {
                 // Paused by the sleep timer, then played: at full volume.
@@ -1060,6 +1184,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         } else {
             // The end of the queue: back to the start of its last track, paused.
             self.halt();
+            self.ended = true;
         }
     }
 
