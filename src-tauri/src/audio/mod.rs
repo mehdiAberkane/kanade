@@ -58,7 +58,7 @@ pub use engine::{
     PlayerState, Sink, Skip,
 };
 pub use gain::{Level, Leveling};
-pub use listening::Heard;
+pub use listening::{COUNT_AFTER, Heard};
 pub use origin::Origin;
 pub use queue::{Queue, Repeat};
 

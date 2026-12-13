@@ -52,6 +52,7 @@ impl Server {
             https: false,
             hosts: &["127.0.0.1"],
             nodes: &[],
+            tokens: &[],
             paced: &["127.0.0.1"],
             port: Some(self.port),
         };
@@ -63,12 +64,20 @@ impl Server {
     }
 }
 
+/// The request: its headers, then its body when it says its length.
 fn read_request(stream: &mut TcpStream) -> String {
     let mut request = Vec::new();
     let mut byte = [0; 1];
     while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
         request.push(byte[0]);
     }
+    let headers = String::from_utf8_lossy(&request).to_ascii_lowercase();
+    let length = headers
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length: ")?.parse().ok());
+    let mut body = vec![0; length.unwrap_or(0)];
+    let _ = stream.read_exact(&mut body);
+    request.extend_from_slice(&body);
     String::from_utf8_lossy(&request).into_owned()
 }
 
@@ -116,6 +125,8 @@ fn only_https_to_the_hosts_listed() {
         "https://archive.org/download/mbid-a/index.json",
         "https://ia801503.us.archive.org/6/items/mbid-a/index.json",
         "https://DN711301.ca.archive.org/0/items/mbid-a/1_thumb250.jpg",
+        // ListenBrainz, for the listens the user sends (KAN-95).
+        "https://api.listenbrainz.org/1/submit-listens",
     ] {
         assert!(allowed(&Url::parse(url).unwrap()), "{url}");
     }
@@ -130,6 +141,9 @@ fn only_https_to_the_hosts_listed() {
         "https://user:secret@musicbrainz.org/",
         "https://127.0.0.1/",
         "http://coverartarchive.org/release/a",
+        "http://api.listenbrainz.org/1/submit-listens",
+        "https://listenbrainz.org/",
+        "https://beta-api.listenbrainz.org/1/submit-listens",
         "https://beta.coverartarchive.org/",
         "https://us.archive.org/",
         "https://.us.archive.org/",
@@ -270,6 +284,7 @@ fn nobody_answering_is_offline() {
         https: false,
         hosts: &["127.0.0.1"],
         nodes: &[],
+        tokens: &[],
         paced: &["127.0.0.1"],
         port: Some(port),
     };
@@ -299,9 +314,10 @@ fn requests_wait_their_turn() {
     get(&web, server.url("/1")).unwrap();
     get(&web, server.url("/2")).unwrap();
     assert!(started.elapsed() < pace);
-    // Only MusicBrainz is.
+    // Only MusicBrainz and ListenBrainz are.
     let paced = |url: &str| LIVE.paced(&Url::parse(url).unwrap());
     assert!(paced("https://musicbrainz.org/ws/2/release"));
+    assert!(paced("https://api.listenbrainz.org/1/submit-listens"));
     assert!(!paced("https://coverartarchive.org/release/a"));
     assert!(!paced("https://ia801503.us.archive.org/a"));
 }
@@ -323,6 +339,118 @@ fn one_request_a_second_at_most() {
     assert_eq!(PACE, Duration::from_secs(1));
 }
 
+/// KAN-95: `server` may be given the user's token.
+fn trusted(server: &Server) -> Web {
+    let rules = Rules {
+        tokens: &["127.0.0.1"],
+        ..server.web().rules
+    };
+    Web::with(rules, Duration::from_secs(5), Duration::ZERO)
+}
+
+fn ask(web: &Web, url: Url, token: &str, json: Option<&[u8]>) -> Result<Vec<u8>, NetError> {
+    tauri::async_runtime::block_on(web.ask(url, token, json.map(<[u8]>::to_vec)))
+}
+
+#[test]
+fn a_token_goes_in_a_header_to_its_own_host_only() {
+    let server = Server::start(|_| now(ok(b"{}")));
+    let web = trusted(&server);
+    let url = || server.url("/1/submit-listens");
+    assert_eq!(
+        ask(&web, url(), "a-token", Some(b"{\"a\":1}")).unwrap(),
+        b"{}"
+    );
+    assert!(ask(&web, url(), "a-token", None).is_ok());
+    let asked = server.asked();
+    assert!(
+        asked[0].starts_with("POST /1/submit-listens "),
+        "{}",
+        asked[0]
+    );
+    assert!(asked[0].ends_with("{\"a\":1}"), "{}", asked[0]);
+    assert!(
+        asked[1].starts_with("GET /1/submit-listens "),
+        "{}",
+        asked[1]
+    );
+    for request in &asked {
+        let request = request.to_ascii_lowercase();
+        assert!(
+            request.contains("authorization: token a-token\r\n"),
+            "{request}"
+        );
+    }
+    assert!(
+        asked[0]
+            .to_ascii_lowercase()
+            .contains("content-type: application/json\r\n")
+    );
+
+    // Not the host that gave it: never sent there.
+    assert_eq!(
+        ask(&server.web(), url(), "a-token", None),
+        Err(NetError::NotAllowed)
+    );
+    let may = |url: &str| LIVE.takes_token(&Url::parse(url).unwrap());
+    assert!(may("https://api.listenbrainz.org/1/submit-listens"));
+    assert!(!may("https://musicbrainz.org/ws/2/release"));
+    assert!(!may("http://api.listenbrainz.org/1/submit-listens"));
+    // What a header does not take.
+    assert_eq!(ask(&web, url(), "a\r\nb", None), Err(NetError::BadResponse));
+    assert!(server.asked().is_empty());
+}
+
+#[test]
+fn a_request_with_a_token_is_never_redirected() {
+    let server = Server::start(|path| {
+        now(match path {
+            "/moved" => redirect("/here"),
+            _ => ok(b"here"),
+        })
+    });
+    let web = trusted(&server);
+    assert_eq!(
+        ask(&web, server.url("/moved"), "a-token", None),
+        Err(NetError::NotAllowed)
+    );
+    assert_eq!(server.asked().len(), 1, "« /here » never asked");
+}
+
+#[test]
+fn too_many_requests_says_how_long_to_wait() {
+    let server = Server::start(|path| {
+        let headers = match path {
+            "/said" => "X-RateLimit-Reset-In: 12\r\n",
+            "/after" => "Retry-After: 34\r\n",
+            "/long" => "X-RateLimit-Reset-In: 99999999\r\n",
+            "/none" => "X-RateLimit-Reset-In: 0\r\n",
+            "/date" => "Retry-After: Sun, 13 Dec 2026 12:00:00 GMT\r\n",
+            _ => "",
+        };
+        now(response(
+            "429 Too Many Requests",
+            &format!("{headers}Content-Length: 0\r\n"),
+            b"",
+        ))
+    });
+    let web = server.web();
+    for (path, wait_s) in [
+        ("/said", 12),
+        ("/after", 34),
+        ("/long", MAX_REST),
+        ("/none", 1),
+        ("/date", REST),
+        ("/unsaid", REST),
+    ] {
+        assert_eq!(
+            get(&web, server.url(path)),
+            Err(NetError::RateLimited { wait_s }),
+            "{path}"
+        );
+    }
+}
+
 #[test]
 fn errors_have_stable_names() {
     assert_eq!(
@@ -332,5 +460,9 @@ fn errors_have_stable_names() {
     assert_eq!(
         serde_json::to_value(NetError::TimedOut).unwrap(),
         serde_json::json!({ "kind": "timed_out" })
+    );
+    assert_eq!(
+        serde_json::to_value(NetError::RateLimited { wait_s: 12 }).unwrap(),
+        serde_json::json!({ "kind": "rate_limited", "waitS": 12 })
     );
 }

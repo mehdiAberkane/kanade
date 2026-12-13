@@ -30,7 +30,8 @@ export function OnlineSettings({ settings, save }: Props) {
       </p>
       <p className="hint">
         Kanade ne se connecte à rien d'autre, ni au lancement ni en arrière-plan, sauf pour chercher
-        une nouvelle version.
+        une nouvelle version, et pour envoyer tes écoutes si tu connectes un compte ListenBrainz
+        (plus bas).
       </p>
     </div>
   );

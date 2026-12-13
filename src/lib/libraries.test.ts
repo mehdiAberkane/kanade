@@ -201,6 +201,22 @@ describe("errorText", () => {
       { code: "online", error: { kind: "bad_response" } },
       "Kanade n'a pas compris la réponse de MusicBrainz.",
     ],
+    [
+      { code: "listenbrainz", error: { kind: "rate_limited", waitS: 1 } },
+      "ListenBrainz reçoit trop de demandes : réessaie dans 1 seconde.",
+    ],
+    [
+      { code: "listenbrainz", error: { kind: "bad_response" } },
+      "Kanade n'a pas compris la réponse de ListenBrainz.",
+    ],
+    [
+      { code: "listenbrainz_token" },
+      "ListenBrainz ne connaît pas ce jeton : copie-le de nouveau depuis listenbrainz.org/settings.",
+    ],
+    [
+      { code: "secret_not_kept", message: "denied" },
+      "Le gestionnaire d'identifiants de Windows a refusé : denied",
+    ],
     [{ code: "io", message: "denied" }, "Erreur de fichier : denied"],
     [{ code: "database", message: "locked" }, "Erreur de la base de Kanade : locked"],
   ])("tells %o in French", (error, text) => {

@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 22;
+pub const LATEST_VERSION: i32 = 23;
 
 struct Migration {
     version: i32,
@@ -329,6 +329,16 @@ ALTER TABLE tracks ADD COLUMN whole_ms INTEGER;",
     Migration {
         version: 22,
         sql: "ALTER TABLE tracks ADD COLUMN status_cause TEXT;",
+    },
+    // KAN-95: where each listen is on its way to ListenBrainz
+    // (library/listenbrainz.rs, `sending`). NULL, as the listens of before:
+    // kept here, sent only if the user asks for the history to be. An index
+    // of those that wait, read before each request.
+    Migration {
+        version: 23,
+        sql: "
+ALTER TABLE listens ADD COLUMN sending INTEGER;
+CREATE INDEX listens_waiting ON listens (at_ms) WHERE sending = 1;",
     },
 ];
 
@@ -932,6 +942,31 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kept, ("failed".to_owned(), "content".to_owned(), None));
+    }
+
+    #[test]
+    fn step_23_leaves_the_listens_of_before_unsent_and_reads_the_waiting_through_an_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 22).unwrap();
+        conn.execute_batch(
+            "INSERT INTO listens (at_ms, title, artist) VALUES (1000, 'Un', 'Artiste');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let kept: (i64, String, Option<i64>) = conn
+            .query_row("SELECT at_ms, title, sending FROM listens", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(kept, (1000, "Un".to_owned(), None));
+        let plan: String = conn
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT title FROM listens WHERE sending = 1 ORDER BY at_ms",
+                [],
+                |r| r.get(3),
+            )
+            .unwrap();
+        assert!(plan.contains("INDEX listens_waiting"), "{plan}");
     }
 
     #[test]

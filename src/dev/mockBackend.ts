@@ -24,6 +24,7 @@ import {
 } from "./mockAppearance";
 import { onlineScenario } from "./mockOnline";
 import { openedAtLaunch } from "./mockHanded";
+import { listenBrainzScenario } from "./mockListenBrainz";
 import { noListens } from "./mockListening";
 import { createMockMini, type MockMini } from "./mockMini";
 import type { TrackRow } from "../lib/tracks";
@@ -191,6 +192,7 @@ export function installMockBackend({
     online: onlineScenario(window.location.search),
     openedAtLaunch: openedAtLaunch(window.location.search),
     noListens: noListens(window.location.search),
+    listenBrainz: listenBrainzScenario(window.location.search),
     // The waves behind the player's bar (KAN-79), 30 times a second.
     wavesMs: 33,
   });

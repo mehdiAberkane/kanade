@@ -5361,3 +5361,19 @@ fieldset.settings-section legend + * {
 .queue-panel .playing-from {
   margin-bottom: 0.5rem;
 }
+
+/* Réglages › Envoi des écoutes (KAN-95): the ListenBrainz token. */
+.listenbrainz-token {
+  margin-bottom: 0;
+}
+
+.listenbrainz-token input {
+  width: 22rem;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}

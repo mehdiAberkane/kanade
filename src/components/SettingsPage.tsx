@@ -7,6 +7,7 @@ import { EndlessSettings } from "./EndlessSettings";
 import { EqualizerSettings } from "./EqualizerSettings";
 import { KeysSettings } from "./KeysSettings";
 import { LevelingSettings } from "./LevelingSettings";
+import { ListenBrainzSettings } from "./ListenBrainzSettings";
 import { LibrarySettings } from "./LibrarySettings";
 import { MarksSettings } from "./MarksSettings";
 import { OnlineSettings } from "./OnlineSettings";
@@ -54,6 +55,8 @@ export function SettingsPage({ version, onInstall }: Props) {
       <PlaylistSettings settings={settings} save={save} />
 
       <OnlineSettings settings={settings} save={save} />
+
+      <ListenBrainzSettings />
 
       <BackupSettings />
 

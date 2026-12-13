@@ -15,6 +15,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::index::{Index, TrackId};
+use super::listenbrainz::SHORT;
 use super::passing::Passing;
 use super::scan::LibraryError;
 use super::service::LibraryService;
@@ -122,10 +123,11 @@ impl Index {
              played_ms = max(coalesce(played_ms, ?2), ?2) WHERE id = ?1",
             params![id.0, at_ms],
         )?;
+        // Not yet heard as far as ListenBrainz asks (KAN-95, `heard_half`).
         tx.execute(
-            "INSERT INTO listens (at_ms, track_id, title, artist, album_artist, album) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![at_ms, id.0, title, artist, album_artist, album],
+            "INSERT INTO listens (at_ms, track_id, title, artist, album_artist, album, sending) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![at_ms, id.0, title, artist, album_artist, album, SHORT],
         )?;
         tx.commit()?;
         self.counts(id)
@@ -243,8 +245,14 @@ impl LibraryService {
     pub fn hear(&self, heard: Heard, at_ms: i64) -> Result<Option<Counts>, LibraryError> {
         let mut index = self.index();
         Ok(match heard {
-            Heard::Played(id) | Heard::Skipped(id) if Passing::is_passing(id) => None,
+            Heard::Played(id) | Heard::Skipped(id) | Heard::Half(id) if Passing::is_passing(id) => {
+                None
+            }
             Heard::Played(id) => index.record_play(id, at_ms)?,
+            Heard::Half(id) => {
+                index.heard_half(id)?;
+                None
+            }
             Heard::Skipped(id) => index.record_skip(id)?,
             Heard::Listened(played) => {
                 index.add_listened(at_ms, played)?;
