@@ -4,7 +4,7 @@ use super::*;
 use crate::library::fingerprint;
 use crate::library::loudness;
 use crate::library::track::read_track;
-use crate::library::track::tests::{FIXTURES, Rng, fixture, stamp_of};
+use crate::library::track::tests::{Rng, fixture, stamp_of};
 
 /// A RIFF chunk: its name, the length it says, its bytes.
 fn chunk(id: &[u8; 4], size: u32, body: &[u8]) -> Vec<u8> {
@@ -149,6 +149,35 @@ fn an_mp3_behind_a_damaged_tag_or_in_a_wav_is_read() {
     }
 }
 
+/// KAN-101: an Opus plays, and has a print and a loudness, those of the same
+/// tone in another format but for what the encoder changed.
+#[test]
+fn an_opus_is_read_by_libopus() {
+    let path = fixture("tone.opus");
+    let file = || fs::File::open(&path).unwrap();
+    let len = file().metadata().unwrap().len();
+    let alone = decoder(&file(), 0..len, Some("opus"), Seeking::Always);
+    assert!(alone.is_err(), "Symphonia reads it: libopus is not needed");
+    let mut heard_by = Vec::new();
+    for seeking in [Seeking::Always, Seeking::IfNeeded] {
+        let sound = open(&path, file(), seeking).unwrap();
+        assert_eq!(sound.channels().get(), 1);
+        let lasts = sound.total_duration().unwrap();
+        assert!((900..=1_000).contains(&lasts.as_millis()), "{lasts:?}");
+        heard_by.push(heard(sound));
+    }
+    assert!(heard_by[0] > 40_000 && heard_by[0] == heard_by[1]);
+
+    assert!(fingerprint::print(&path).is_some());
+    let measure = |name| {
+        let measured = loudness::measure(&fixture(name), &|| false).unwrap();
+        measured.unwrap_or_else(|why| panic!("{name}: {why:?}"))
+    };
+    let (opus, wav) = (measure("tone.opus"), measure("tone.wav"));
+    let apart = (opus.loudness - wav.loudness).abs();
+    assert!(apart < 0.5, "{} and {}", opus.loudness, wav.loudness);
+}
+
 #[test]
 fn what_holds_no_mp3_is_still_refused_with_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -166,9 +195,8 @@ fn what_holds_no_mp3_is_still_refused_with_why() {
     // GSM 6.10: a codec of a WAV that nothing here decodes.
     refused("gsm.wav", &riff(&[0x55; 4_000], 0x31, 4_000));
     refused("noise.wav", &riff(&[0; 4_000], MPEG_LAYER_3, 4_000));
-    for (name, _) in FIXTURES.iter().filter(|(_, format)| *format == "Opus") {
-        refused(name, &fs::read(fixture(name)).unwrap());
-    }
+    // Nothing decodes WMA.
+    refused("tone.wma", &fs::read(fixture("tone.wma")).unwrap());
 
     // Where the sound is, by itself.
     let at = |bytes: &[u8]| mpeg_sound(&mut Cursor::new(bytes), bytes.len() as u64);

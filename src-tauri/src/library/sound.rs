@@ -5,7 +5,8 @@
 //! ordinary MP3 may still be in there, behind what Symphonia stops at: an
 //! ID3v2 tag with a damaged frame, or a RIFF (a WAV whose codec is 0x55,
 //! where Symphonia reads only PCM, or a file of the form `RMP3`). The sound
-//! is then looked for, and given alone.
+//! is then looked for, and given alone. And it decodes no Opus, which
+//! libopus does (KAN-101, `opus.rs`).
 
 use std::fs;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
@@ -13,10 +14,12 @@ use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use rodio::Decoder;
+use rodio::{Decoder, Source};
+
+mod opus;
 
 /// The sound of a file, decoded as it is asked for.
-pub type Sound = Decoder<BufReader<Part>>;
+pub type Sound = Box<dyn Source + Send>;
 
 /// Whether Symphonia may seek in the file it opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +54,9 @@ pub fn open(path: &Path, mut file: fs::File, seeking: Seeking) -> Result<Sound, 
         Ok(sound) => return Ok(sound),
         Err(refused) => refused,
     };
+    if let Some(sound) = opus_sound(&file, len) {
+        return Ok(Box::new(sound));
+    }
     mpeg_sound(&mut file, len)
         .and_then(|sound| decoder(&file, sound, Some("mp3"), seeking).ok())
         .ok_or(refused)
@@ -81,11 +87,22 @@ fn decoder(
         }))
         .unwrap_or_else(|_| Err("the decoder panicked".to_owned()));
         match built {
-            Ok(sound) => return Ok(sound),
+            Ok(sound) => return Ok(Box::new(sound)),
             Err(error) => first.get_or_insert(error),
         };
     }
     Err(first.unwrap_or_default())
+}
+
+/// The sound of `file`, `len` bytes long, if it is Opus.
+fn opus_sound(file: &fs::File, len: u64) -> Option<opus::Opus> {
+    let mut data = Part::of(file, 0..len).ok()?;
+    let head: [u8; 4] = read_at(&mut data, 0)?;
+    if &head != b"OggS" {
+        return None;
+    }
+    data.rewind().ok()?;
+    catch_unwind(AssertUnwindSafe(|| opus::Opus::open(data))).ok()?
 }
 
 /// Some bytes of a file, read as if they were the whole of one.
