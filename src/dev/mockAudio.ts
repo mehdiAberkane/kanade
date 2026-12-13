@@ -315,9 +315,21 @@ export function createMockAudio(
     fresh();
   }
 
+  /**
+   * Where « Lire » of a whole list starts, as in commands.rs (KAN-123): at
+   * the first of `rows`, or shuffled at one drawn among those present, one
+   * kept online only when there is no other.
+   */
+  function startOf(rows: TrackRow[]): number {
+    const present = rows.flatMap((row, i) => (row[2] === 0 ? [i] : []));
+    const here = present.filter((i) => rows[i][1] !== 2);
+    const drawn = here.length > 0 ? here : present;
+    return shuffle && drawn.length > 0 ? drawn[Math.floor(Math.random() * drawn.length)] : 0;
+  }
+
   function add(args: {
     ids?: number[];
-    start?: number;
+    start?: number | null;
     mode?: AddMode;
     allowOnline?: boolean;
     origin?: PlayOrigin | null;
@@ -331,8 +343,10 @@ export function createMockAudio(
     const left = found.filter((row) => !plays(row)).map((row) => row[0]);
     if (rows.length === 0 && left.length > 0) return { ...outcome, windows: { launched: true } };
     outcome.leftOut = left;
-    const before = found.slice(0, args.start ?? 0).filter(plays).length;
-    const first = before < rows.length ? before : 0;
+    const from = args.start ?? null;
+    const before = found.slice(0, from ?? 0).filter(plays).length;
+    const chosen = before < rows.length ? before : 0;
+    const first = from === null && args.mode === "play" ? startOf(rows) : chosen;
     // Only the track that starts is asked about.
     const start = rows[first] as TrackRow | undefined;
     const instead = args.mode === "play" || args.mode === "mix";

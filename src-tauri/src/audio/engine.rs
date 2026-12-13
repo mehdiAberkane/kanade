@@ -130,6 +130,10 @@ pub struct Playable {
     /// Why the player cannot play it, if it cannot: its file is gone, or its
     /// format is one the decoder does not read.
     pub skip: Option<Skip>,
+    /// The last scan could not read its file: the player still tries it in
+    /// its turn, but never draws it to start a list (KAN-123).
+    #[serde(skip)]
+    pub unreadable: bool,
     /// Its ReplayGain tags (KAN-63).
     #[serde(skip)]
     pub gain: Tags,
@@ -565,6 +569,16 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.queue_version += 1;
         self.failures = 0;
         self.start_current(Duration::ZERO);
+    }
+
+    /// Shuffled, `items` in a random order, and true; as they were, and
+    /// false, when the queue plays in order.
+    pub fn shuffle_as_played<T>(&mut self, items: &mut [T]) -> bool {
+        let shuffled = self.queue.shuffled();
+        if shuffled {
+            self.rng.shuffle(items);
+        }
+        shuffled
     }
 
     /// As `play_from`, in the order given: a mix (KAN-95) goes from the

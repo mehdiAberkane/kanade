@@ -124,7 +124,8 @@ export interface Playback {
   builtin: boolean;
   /**
    * Plays these tracks, in this order, or adds them to what it plays;
-   * `origin`, the list they come from, for Kanade's own (KAN-96).
+   * shuffled, Kanade's own starts with any of them (KAN-123). `origin`, the
+   * list they come from, for Kanade's own (KAN-96).
    */
   play: (ids: number[], enqueue: boolean, origin?: PlayOrigin | null) => void;
   /** Kanade's own: these tracks from the one at `start`, instead of its queue. */

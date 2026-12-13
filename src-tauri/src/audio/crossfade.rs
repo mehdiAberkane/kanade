@@ -109,6 +109,7 @@ mod tests {
             duration_ms: Some(180_000),
             has_cover: false,
             skip: None,
+            unreadable: false,
             gain: Tags::default(),
             album_key: album.map(str::to_lowercase),
             disc,

@@ -777,6 +777,11 @@ describe("Playing with Kanade's own player", () => {
     expect(added()[3]).toMatchObject({ start: 3, mode: "play" });
     await app.user.keyboard("{Shift>}{ArrowDown}{/Shift}{Enter}");
     expect((added()[4] as { ids: number[] }).ids).toHaveLength(2);
+    // Several have no track to start with, where a row double clicked is it
+    // (KAN-123).
+    expect(added()[4]).toMatchObject({ start: null, mode: "play" });
+    await app.user.dblClick(list[1]);
+    expect(added()[5]).toMatchObject({ start: 1, mode: "play" });
   });
 
   it("asks before a track only on OneDrive, and says what was left out", async () => {

@@ -122,6 +122,7 @@ impl Passing {
             duration_ms: track.duration_ms,
             has_cover: track.has_cover,
             skip,
+            unreadable: false,
             gain,
             album_key,
             disc: track.disc_number,

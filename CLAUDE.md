@@ -714,6 +714,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     évènement. Sinon un morceau lancé pendant l'ouverture de la fenêtre (un fichier
     de l'Explorateur) n'est jamais vu. De même, `handed_unseen` n'est demandé qu'une
     fois `files-opened` écouté.
+  - « Lire » d'une liste entière (KAN-123 : `PlayAll`, ou plusieurs morceaux choisis)
+    n'envoie pas de morceau de départ (`start` absent) : Rust part du premier, ou en
+    aléatoire d'un morceau tiré au hasard (`start_of`, `commands.rs`). Ni un introuvable
+    ni un illisible ; un fichier seulement sur OneDrive ou disparu depuis, seulement
+    faute d'un autre (200 regardés au plus). Un double clic envoie le sien, qui joue
+    d'abord.
   - Double clic : la liste depuis la ligne ; seule la piste de départ, si elle n'est que
     sur OneDrive, fait poser la question. Un autre lecteur lancé met Kanade en pause.
   - File, position, volume, répétition et volume égalisé gardés dans `settings`,

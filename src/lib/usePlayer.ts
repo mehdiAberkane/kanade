@@ -11,11 +11,13 @@ import { outcomeText, playerInUse, type Outcome, type Playback, type Players } f
 
 /**
  * Where a play goes: another player, or Kanade's own, with the list the
- * tracks come from (KAN-96).
+ * tracks come from (KAN-96). `start`, the place of the track to start with:
+ * none for a whole list, whose start the Rust side draws when the player is
+ * shuffled (KAN-123).
  */
 type Play =
   | { to: "other"; enqueue: boolean }
-  | { to: "kanade"; start: number; mode: AddMode; origin?: PlayOrigin | null };
+  | { to: "kanade"; start?: number; mode: AddMode; origin?: PlayOrigin | null };
 
 /** A play waiting for the go-ahead: these files would be downloaded. */
 interface Asking {
@@ -52,7 +54,7 @@ export function usePlayer() {
       if (play.to === "kanade") {
         const outcome = await invoke<AudioOutcome>("audio_add", {
           ids,
-          start: play.start,
+          start: play.start ?? null,
           mode: play.mode,
           allowOnline,
           origin: play.origin ?? null,
@@ -113,18 +115,18 @@ export function usePlayer() {
         void run(
           ids,
           builtin
-            ? { to: "kanade", start: 0, mode: more ? "last" : "play", origin }
+            ? { to: "kanade", mode: more ? "last" : "play", origin }
             : { to: "other", enqueue: more },
           false,
         ),
       playFrom: (ids, start, origin) =>
         void run(ids, { to: "kanade", start, mode: "play", origin }, false),
-      playNext: (ids) => void run(ids, { to: "kanade", start: 0, mode: "next" }, false),
+      playNext: (ids) => void run(ids, { to: "kanade", mode: "next" }, false),
       mix: (ids, of) =>
         void mix(
           ids,
           builtin
-            ? { to: "kanade", start: 0, mode: "mix", origin: { kind: "mix", name: of } }
+            ? { to: "kanade", mode: "mix", origin: { kind: "mix", name: of } }
             : { to: "other", enqueue: false },
         ),
       other,

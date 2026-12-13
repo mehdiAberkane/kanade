@@ -794,7 +794,7 @@ fn play_tracks(
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AddMode {
-    /// Instead of the queue, from the track at `start`.
+    /// Instead of the queue, from the track at `start`, or the whole list.
     Play,
     /// After the track playing.
     Next,
@@ -819,11 +819,40 @@ pub struct AudioOutcome {
     pub windows: Option<Outcome>,
 }
 
+/// Files looked at to find where a list starts: a library kept online only
+/// is not looked at whole.
+const STARTS_LOOKED_AT: usize = 200;
+
+/// Where « Lire » of a whole list starts, in `read` (KAN-123): at its first
+/// track, or shuffled at one drawn at random. Neither one known to be gone
+/// or unreadable, nor, as long as another is found, one whose file is not
+/// there or is only online: the list then starts without a question.
+fn start_of(player: &Playback<Speakers, Arc<LibraryService>>, read: &[Playable]) -> usize {
+    let mut drawn: Vec<usize> = (0..read.len())
+        .filter(|&i| read[i].skip.is_none() && !read[i].unreadable)
+        .collect();
+    if !player.shuffle_as_played(&mut drawn) {
+        return 0;
+    }
+    let mut online = None;
+    for &i in drawn.iter().take(STARTS_LOOKED_AT) {
+        let file = TrackFile::of(read[i].path.to_string_lossy().into_owned());
+        if file.online_only {
+            online.get_or_insert(i);
+        } else if file.exists {
+            return i;
+        }
+    }
+    online.or(drawn.first().copied()).unwrap_or(0)
+}
+
+/// `start`: the place in `ids` of the track to start with, as a row double
+/// clicked; none for the whole list (« Lire »), see `start_of`.
 fn add_to_player(
     libraries: &Libraries,
     audio: &Audio,
     env: &Environment<'_, impl Registry, impl Launcher>,
-    (ids, start): (&[TrackId], usize),
+    (ids, start): (&[TrackId], Option<usize>),
     mode: AddMode,
     allow_online: bool,
     origin: Option<Origin>,
@@ -838,7 +867,7 @@ fn add_to_player(
         match found {
             Some(track) if track.skip == Some(Skip::Format) => outcome.left_out.push(track.id),
             Some(track) => {
-                if i >= start {
+                if start.is_some_and(|start| i >= start) {
                     from.get_or_insert(read.len());
                 }
                 read.push(track);
@@ -861,7 +890,10 @@ fn add_to_player(
         }
         return Ok(outcome);
     }
-    let from = from.unwrap_or(0);
+    let from = match (start, mode) {
+        (None, AddMode::Play) => start_of(player, &read),
+        _ => from.unwrap_or(0),
+    };
     // Only the track that starts is asked about: the others of a list are
     // fetched from the cloud as their turn comes, as in any player.
     if !allow_online && matches!(mode, AddMode::Play | AddMode::Mix) {
@@ -1593,7 +1625,7 @@ pub fn tracks_mix(
 )]
 pub fn audio_add(
     ids: Vec<TrackId>,
-    start: usize,
+    start: Option<usize>,
     mode: AddMode,
     allow_online: bool,
     origin: Option<Origin>,
@@ -4095,7 +4127,7 @@ pub(crate) mod tests {
             &libraries,
             &audio,
             &env,
-            (&ids, start),
+            (&ids, Some(start)),
             AddMode::Play,
             false,
             Some(album),
@@ -4119,7 +4151,7 @@ pub(crate) mod tests {
             &libraries,
             &audio,
             &env,
-            (&ids[..1], 0),
+            (&ids[..1], None),
             AddMode::Next,
             false,
             Some(Origin::Favorites),
@@ -4130,7 +4162,7 @@ pub(crate) mod tests {
             &libraries,
             &audio,
             &env,
-            (&ids[..1], 0),
+            (&ids[..1], None),
             AddMode::Last,
             false,
             None,
@@ -4147,7 +4179,7 @@ pub(crate) mod tests {
             &libraries,
             &audio,
             &env,
-            (&[wma], 0),
+            (&[wma], None),
             AddMode::Play,
             false,
             None,
@@ -4160,7 +4192,7 @@ pub(crate) mod tests {
             &libraries,
             &audio,
             &env,
-            (&[TrackId(9999)], 0),
+            (&[TrackId(9999)], None),
             AddMode::Play,
             false,
             None,
@@ -4171,7 +4203,7 @@ pub(crate) mod tests {
                 &Libraries(None),
                 &audio,
                 &env,
-                (&ids, 0),
+                (&ids, None),
                 AddMode::Play,
                 false,
                 None
@@ -4240,6 +4272,93 @@ pub(crate) mod tests {
         assert!(!app.state::<Audio>().get().unwrap().state().playing);
     }
 
+    /// KAN-123: « Lire » of a whole list starts at random when shuffled, and
+    /// at its first track otherwise; a row double clicked plays first either
+    /// way. Never drawn: a track gone or unreadable; nor one whose file is
+    /// not there or only online, as long as another is found.
+    #[cfg(windows)]
+    #[test]
+    fn a_whole_list_starts_at_random_when_shuffled() {
+        use crate::player::registry::tests::{finder, sample};
+        use crate::player::tests::Recorder as Launches;
+        use std::collections::BTreeSet;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (libraries, audio, tracks) = with_player(dir.path(), Quiet);
+        let reg = sample();
+        let launcher = Launches::default();
+        let env = Environment {
+            finder: finder(&reg),
+            launcher: &launcher,
+            playlists: dir.path(),
+            windows: None,
+        };
+        let ids: Vec<TrackId> = tracks
+            .iter()
+            .filter(|(_, f)| crate::audio::reads(f))
+            .map(|(id, _)| *id)
+            .collect();
+        let player = audio.get().unwrap();
+        let play = |start, allow_online| {
+            let list = (&ids[..], start);
+            let mode = AddMode::Play;
+            add_to_player(&libraries, &audio, &env, list, mode, allow_online, None).unwrap()
+        };
+        let current = || player.state().current.unwrap().id;
+        // Where « Lire » starts, over and over.
+        let starts = || -> BTreeSet<TrackId> {
+            (0..200)
+                .map(|_| {
+                    assert_eq!(play(None, false).online, 0);
+                    current()
+                })
+                .collect()
+        };
+
+        assert_eq!(starts(), BTreeSet::from([ids[0]]), "in order");
+        player.with(|e| e.set_shuffle(true));
+        assert_eq!(starts(), ids.iter().copied().collect(), "shuffled");
+        // The list as shown, each track once.
+        assert_eq!(player.read(|e| e.queue().to_vec()), ids);
+        let mut round = player.read(|e| e.coming(ids.len()));
+        round.push(current());
+        round.sort_unstable();
+        assert_eq!(round, ids);
+        // A row double clicked.
+        play(Some(2), false);
+        assert_eq!(current(), ids[2]);
+
+        // One damaged, one gone, both known from a scan; one gone since.
+        let service = libraries.get().unwrap();
+        let files = service.track_paths(&ids).unwrap();
+        fs::write(&files[0], [0; 4096]).unwrap();
+        fs::remove_file(&files[1]).unwrap();
+        let library = service.list().unwrap()[0].library.id;
+        service.scan(library, false).unwrap();
+        service.wait_idle();
+        fs::remove_file(&files[2]).unwrap();
+        assert_eq!(starts(), ids[3..].iter().copied().collect());
+
+        // All but one only online: that one, without a question; then all
+        // of them: asked, and one of them plays once the user agrees.
+        let online_only = |files: &[String]| {
+            for file in files {
+                let status = std::process::Command::new("attrib")
+                    .arg("+O")
+                    .arg(file)
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+            }
+        };
+        online_only(&files[4..]);
+        assert_eq!(starts(), BTreeSet::from([ids[3]]));
+        online_only(&files[3..4]);
+        assert_eq!(play(None, false).online, 1);
+        assert_eq!(play(None, true).online, 0);
+        assert!(ids[3..].contains(&current()));
+    }
+
     /// A file kept online only (OneDrive) is played once the user agrees.
     #[cfg(windows)]
     #[test]
@@ -4274,7 +4393,7 @@ pub(crate) mod tests {
             &libraries,
             &audio,
             &env,
-            (&[*flac], 0),
+            (&[*flac], None),
             AddMode::Play,
             false,
             None,
@@ -4286,7 +4405,7 @@ pub(crate) mod tests {
             &libraries,
             &audio,
             &env,
-            (&[*flac], 0),
+            (&[*flac], None),
             AddMode::Play,
             true,
             None,

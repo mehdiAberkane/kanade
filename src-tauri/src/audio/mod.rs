@@ -581,6 +581,12 @@ impl<O: Output + 'static, L: Library + Clone + 'static> Playback<O, L> {
         lock(&self.engine).state()
     }
 
+    /// `Engine::shuffle_as_played`: nothing of the player changes, so that
+    /// nothing is told.
+    pub fn shuffle_as_played<T>(&self, items: &mut [T]) -> bool {
+        lock(&self.engine).shuffle_as_played(items)
+    }
+
     /// Reads the engine, as it is.
     pub fn read<T>(&self, read: impl FnOnce(&Engine<O, L>) -> T) -> T {
         read(&lock(&self.engine))
