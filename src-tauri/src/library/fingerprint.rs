@@ -9,15 +9,15 @@
 //! and are followed by their size, duration and tags as before.
 
 use std::fs;
-use std::io::{BufReader, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use rodio::{Decoder, Source};
+use rodio::Source;
 use rusqlite::params;
 
 use super::index::{Candidate, Index, STATUS_COLUMNS, TrackId, status_from_row};
 use super::paths;
+use super::sound::{self, Seeking, Sound};
 use super::track::{FileStamp, Track};
 
 /// The sound decoded for a print, from the start: enough to tell two
@@ -79,46 +79,12 @@ pub(super) fn fnv1a_of(mut reader: impl std::io::Read) -> std::io::Result<u64> {
 /// (a format Symphonia does not read, a damaged file, a hostile one).
 pub fn print(path: &Path) -> Option<Print> {
     let file = fs::File::open(paths::for_io(path)).ok()?;
-    let len = file.metadata().ok()?.len();
+    let sound = sound::open(path, file, Seeking::IfNeeded).ok()?;
     // A panic of the decoder is a file without a print, not Kanade down.
-    catch_unwind(AssertUnwindSafe(|| Some(hashed(decoder(path, file, len)?))))
-        .ok()
-        .flatten()
+    catch_unwind(AssertUnwindSafe(|| hashed(sound))).ok()
 }
 
-/// A decoder of `file`, `len` bytes long, at `path` (its extension is a
-/// hint); none when Symphonia cannot read it. Opened without seeking first:
-/// a seekable MP3 or Ogg gets a duration an unseekable one has not, which
-/// would change the prints made before (KAN-98). Then seekable, for an MP4
-/// whose index (`moov`) comes after its sound: ffmpeg's default layout,
-/// which Symphonia cannot reach without seeking.
-pub(super) fn decoder(
-    path: &Path,
-    file: fs::File,
-    len: u64,
-) -> Option<Decoder<BufReader<fs::File>>> {
-    let hint = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase());
-    let build = |file: fs::File, seekable: bool| {
-        let mut builder = Decoder::builder()
-            .with_data(BufReader::new(file))
-            .with_byte_len(len)
-            .with_seekable(seekable);
-        if let Some(hint) = &hint {
-            builder = builder.with_hint(hint);
-        }
-        builder.build().ok()
-    };
-    let again = file.try_clone();
-    build(file, false).or_else(|| {
-        let mut file = again.ok()?;
-        file.rewind().ok()?;
-        build(file, true)
-    })
-}
-
-fn hashed(decoder: Decoder<BufReader<fs::File>>) -> Print {
+fn hashed(decoder: Sound) -> Print {
     let rate = decoder.sample_rate().get();
     let channels = decoder.channels().get();
     let duration_ms = decoder
