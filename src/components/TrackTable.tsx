@@ -17,9 +17,11 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { ColumnsMenu } from "./ColumnsMenu";
+import { JumpTo } from "./JumpTo";
 import { ListExport } from "./ListExport";
 import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
+import { trackStarts } from "../lib/jump";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { usePlayback } from "../lib/player";
 import type { Reveal } from "../lib/navigation";
@@ -249,10 +251,12 @@ export function TrackTable({
   });
 
   function scrollTo(value: number) {
-    const next = Math.max(0, value);
-    setScrollTop(next);
     // The grid is always drawn: its element is there once mounted.
-    (scroller.current as HTMLDivElement).scrollTop = next;
+    const element = scroller.current as HTMLDivElement;
+    element.scrollTop = Math.max(0, value);
+    // As it went: no further than the end of the list, where nothing
+    // scrolled says nothing (onScroll).
+    setScrollTop(element.scrollTop);
   }
 
   /** The row at `index` on screen, scrolling as little as needed. */
@@ -261,6 +265,13 @@ export function TrackTable({
     const visible = height - rowHeight; // under the header
     if (rowTop < scrollTop) scrollTo(rowTop);
     else if (rowTop + rowHeight > scrollTop + visible) scrollTo(rowTop + rowHeight - visible);
+  }
+
+  /** The row at `index` in the middle of the list. */
+  function center(index: number) {
+    // A list just drawn has not had its height measured yet: read it.
+    const seen = (scroller.current as HTMLDivElement).clientHeight || height;
+    scrollTo(index * rowHeight - Math.floor((seen - 2 * rowHeight) / 2));
   }
 
   const indexOf = useMemo(() => new Map(tracks.map((t, i) => [t.id, i])), [tracks]);
@@ -280,11 +291,8 @@ export function TrackTable({
     if (index === undefined) return;
     shown.current = show;
     setSelection({ ids: new Set([show.track]), anchor: show.track, focus: show.track });
-    // A list just drawn has not had its height measured yet: read it.
-    const element = scroller.current as HTMLDivElement;
-    const seen = element.clientHeight || height;
-    scrollTo(index * rowHeight - Math.floor((seen - 2 * rowHeight) / 2));
-    element.focus({ preventScroll: true });
+    center(index);
+    (scroller.current as HTMLDivElement).focus({ preventScroll: true });
     // Once per track given: the list's height changing later moves nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
   }, [show, indexOf]);
@@ -440,7 +448,8 @@ export function TrackTable({
           { rating: Number(event.code.slice(-1)) },
         );
     }
-    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys).
+    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
+    // first, they go to a title (JumpTo).
   }
 
   /** Where rows dragged to `clientY` over `body` would go: before the row at this index. */
@@ -678,6 +687,18 @@ export function TrackTable({
           })}
         </div>
       </div>
+      <JumpTo
+        label="Aller au titre"
+        count={tracks.length}
+        at={focusIndex}
+        starts={(index, wanted) => trackStarts(tracks[index], wanted)}
+        nameOf={(index) => tracks[index].title}
+        onJump={(index) => {
+          setSelection(moveTo(selection, tracks, index, false));
+          center(index);
+        }}
+        list={scroller}
+      />
       <p className="status-line">
         {statusLine(list, selected.length > 1 ? totals(selected) : null)}
       </p>

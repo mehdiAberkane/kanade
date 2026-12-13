@@ -93,6 +93,7 @@ export function GenresView({
     <CoverList
       entries={entries}
       label={label}
+      jumpLabel="Aller au genre"
       count={`${formatNumber(count)} ${count > 1 ? "genres" : "genre"}`}
       prefix="genre"
       start={position.current}

@@ -132,6 +132,21 @@ describe("keyAction", () => {
     expect(SHORTCUTS.some((s) => s.keys === "Maj+J")).toBe(true);
   });
 
+  it("goes to a row of the list with « / », whatever the player (KAN-115)", () => {
+    for (const focus of ["other", "list", "slider"] as const) {
+      expect(act(press("/", { code: "Slash" }), focus)).toEqual({ kind: "jump" });
+    }
+    // On an AZERTY keyboard, with Maj; on the keypad; another player chosen.
+    expect(act(press("/", { code: "Period", shiftKey: true }))).toEqual({ kind: "jump" });
+    expect(act(press("/", { code: "NumpadDivide" }))).toEqual({ kind: "jump" });
+    expect(keyAction(press("/"), "list", null, false)).toEqual({ kind: "jump" });
+    // A character of a field, or with Ctrl or Alt: none.
+    expect(act(press("/"), "text")).toBeNull();
+    expect(act(press("/", { ctrlKey: true }))).toBeNull();
+    expect(act(press("/", { altKey: true }))).toBeNull();
+    expect(SHORTCUTS.some((s) => s.keys === "/")).toBe(true);
+  });
+
   it("moves in the track and sets the volume, held or not", () => {
     expect(sent(press("ArrowLeft"))).toEqual({ action: "seekBy", ms: -5000 });
     expect(sent(press("ArrowRight", { repeat: true }))).toEqual({ action: "seekBy", ms: 5000 });

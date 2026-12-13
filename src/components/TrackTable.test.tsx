@@ -3,9 +3,10 @@
 // gives them in the ordinary course: an empty list, a list that changes
 // under the focus, a column this version does not know.
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Reveal } from "../lib/navigation";
+import { askJump } from "../lib/jump";
 import { defaultView, type Context, type Track, type TrackView } from "../lib/tracks";
 import { ColumnsMenu } from "./ColumnsMenu";
 import { TrackTable } from "./TrackTable";
@@ -140,6 +141,46 @@ describe("TrackTable", () => {
     rerender(table(many(201), defaultView(), { kind: "track", track: 120 }));
     expect(grid.scrollTop).toBe(119 * height - Math.floor((600 - 2 * height) / 2));
     expect(screen.getAllByRole("row", { selected: true }).map((r) => r.id)).toEqual(["track-120"]);
+  });
+
+  it("draws the rows on screen after two jumps to the end of the list (KAN-115)", async () => {
+    render(table(many(200)));
+    const grid = screen.getByRole("grid");
+    const height = Number.parseFloat(
+      (grid.closest(".track-table") as HTMLElement).style.getPropertyValue("--track-row-height"),
+    );
+    // As a browser does: no further than the end, and a scroll said only
+    // when it moved. 400 pixels high, the header of one row in them.
+    const end = 201 * height - 400;
+    let top = 0;
+    Object.defineProperty(grid, "clientHeight", { value: 400 });
+    Object.defineProperty(grid, "scrollTop", {
+      get: () => top,
+      set: (value: number) => {
+        const next = Math.min(end, value);
+        if (next === top) return;
+        top = next;
+        act(() => {
+          grid.dispatchEvent(new Event("scroll"));
+        });
+      },
+    });
+    act(askJump);
+    await userEvent.keyboard("titre 199");
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}200");
+    expect(screen.getAllByRole("row", { selected: true }).map((r) => r.id)).toEqual(["track-200"]);
+    // The first row on screen is drawn, with the ones kept above it.
+    const drawn = screen.getAllByRole("row").slice(1);
+    expect(Number(drawn[0].dataset.index)).toBe(Math.floor(end / height) - 8);
+  });
+
+  it("opens the box of « / » on a list that has rows (KAN-115)", () => {
+    const { rerender } = render(table([]));
+    act(askJump);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    rerender(table([track(1, "A")]));
+    act(askJump);
+    expect(screen.getByRole("textbox", { name: "Aller au titre" })).toBe(document.activeElement);
   });
 
   it("opens the menu on the focused track even once unselected", async () => {

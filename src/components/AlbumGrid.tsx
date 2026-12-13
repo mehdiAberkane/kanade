@@ -10,7 +10,12 @@ import {
   type AlbumView,
 } from "../lib/albums";
 import { useCover } from "../lib/covers";
+import { nameStarts } from "../lib/jump";
 import { formatNumber } from "../lib/libraries";
+import { JumpTo } from "./JumpTo";
+
+/** The title an album is shown by. */
+const titleOf = (album: Album) => album.title || NO_ALBUM;
 
 /** Space between tiles, in pixels (also in App.css, .album-grid). */
 const GAP = 16;
@@ -82,9 +87,10 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
   }, []);
 
   function scrollTo(value: number) {
-    const next = Math.max(0, value);
-    setScrollTop(next);
-    (scroller.current as HTMLDivElement).scrollTop = next;
+    const element = scroller.current as HTMLDivElement;
+    element.scrollTop = Math.max(0, value);
+    // As it went: no further than the end of the list.
+    setScrollTop(element.scrollTop);
   }
 
   /** The tile `index` focused and on screen, scrolling as little as needed. */
@@ -123,7 +129,8 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
       event.preventDefault();
       onOpen(albums[current], scrollTop);
     }
-    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys).
+    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
+    // first, they go to a title (JumpTo).
   }
 
   const shown = albums.slice(firstRow * columns, lastRow * columns);
@@ -204,7 +211,7 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
             const dim = album.tracks.every(
               (t) => t.track.status !== "present" || offline.has(t.track.libraryId),
             );
-            const title = album.title || NO_ALBUM;
+            const title = titleOf(album);
             return (
               <div
                 key={album.key}
@@ -236,6 +243,20 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
           })}
         </div>
       </div>
+      <JumpTo
+        label="Aller à l'album"
+        count={count}
+        at={current}
+        starts={(index, wanted) => nameStarts(titleOf(albums[index]), wanted)}
+        nameOf={(index) => titleOf(albums[index])}
+        onJump={(index) => {
+          setFocus(index);
+          // In the middle of the grid.
+          const top = Math.floor(index / columns) * rowHeight;
+          scrollTo(top - Math.floor((size.height - rowHeight) / 2));
+        }}
+        list={scroller}
+      />
     </div>
   );
 }

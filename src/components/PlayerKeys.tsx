@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { clock, useAudio } from "../lib/audio";
+import { askJump } from "../lib/jump";
 import {
   focusOf,
   HOTKEY_SEARCH,
@@ -43,6 +44,9 @@ export function PlayerKeys() {
           break;
         case "search":
           goToSearch(navigation);
+          break;
+        case "jump":
+          askJump();
           break;
         case "open":
           // The picker opens on the Rust side; the files chosen are told
