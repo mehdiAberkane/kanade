@@ -17,6 +17,7 @@ mod mini;
 pub mod online;
 mod pins;
 mod player;
+pub mod secrets;
 pub mod store;
 mod summary;
 mod thumbs;
@@ -142,6 +143,18 @@ pub fn run() {
             // keys and flyout (KAN-55); the waves behind its bar (KAN-79).
             let speakers = audio::Speakers::default();
             app.manage(commands::SoundScope::start(app.handle(), speakers.scope()));
+            // The listens sent to ListenBrainz, off until the user turns it
+            // on (KAN-95): before the player, which says them.
+            app.manage(commands::ListenBrainz(libraries.0.as_ref().map(
+                |service| {
+                    commands::start_sending(
+                        app.handle(),
+                        service,
+                        secrets::Windows("listenbrainz"),
+                        online::Web::default(),
+                    )
+                },
+            )));
             app.manage(commands::Audio(libraries.0.as_ref().map(|service| {
                 commands::start_player(app.handle(), service, speakers, &cache.join("cache"))
             })));
@@ -259,6 +272,9 @@ pub fn run() {
             commands::tracks_merge_counts,
             commands::listening_history,
             commands::favorites_count,
+            commands::listenbrainz_get,
+            commands::listenbrainz_connect,
+            commands::listenbrainz_control,
             commands::tags_write,
             commands::tags_write_each,
             commands::tags_write_ratings,

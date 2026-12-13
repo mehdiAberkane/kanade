@@ -1073,15 +1073,15 @@ impl<O: Output, L: Library> Engine<O, L> {
             return;
         };
         let (played, counted) = listening.hear(position, Instant::now());
-        let id = listening.id;
-        self.note(played, counted.then_some(id));
+        let (id, half) = (listening.id, listening.half());
+        self.note(played, counted.then_some(id), half.then_some(id));
     }
 
-    /// `played` was heard, and the playback of `counted` counted.
-    fn note(&mut self, played: Duration, counted: Option<TrackId>) {
-        if let Some(id) = counted {
-            self.heard.push(Heard::Played(id));
-        }
+    /// `played` was heard, the playback of `counted` counted, and that of
+    /// `half` was heard as far as ListenBrainz asks (KAN-95).
+    fn note(&mut self, played: Duration, counted: Option<TrackId>, half: Option<TrackId>) {
+        self.heard.extend(counted.map(Heard::Played));
+        self.heard.extend(half.map(Heard::Half));
         self.listened += played;
         if self.listened >= TELL_EVERY {
             self.tell_listened();
@@ -1095,7 +1095,8 @@ impl<O: Output, L: Library> Engine<O, L> {
             let ended = self.loaded.len() > self.sink.as_ref().map_or(0, Sink::len);
             if ended && self.loaded.first().is_some_and(|l| l.id == listening.id) {
                 let (played, counted) = listening.end(Instant::now());
-                self.note(played, counted.then_some(listening.id));
+                let (id, half) = (listening.id, listening.half());
+                self.note(played, counted.then_some(id), half.then_some(id));
             }
         }
         self.tell_listened();

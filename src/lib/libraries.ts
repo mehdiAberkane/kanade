@@ -128,36 +128,42 @@ export type LibraryError =
   | { code: "online"; error: NetError }
   | { code: "nothing_to_search" }
   | { code: "unknown_edition" }
+  | { code: "listenbrainz"; error: NetError }
+  | { code: "listenbrainz_token" }
+  | { code: "secret_not_kept"; message: string }
   | { code: "not_handed" }
   | { code: "io"; message: string }
   | { code: "database"; message: string };
 
-/** Why MusicBrainz gave nothing back (online.rs, KAN-30). */
-type NetError =
+/** Why a service online gave nothing back (online.rs, KAN-30). */
+export type NetError =
   | { kind: "offline" }
   | { kind: "timed_out" }
   | { kind: "too_big" }
   | { kind: "not_allowed" }
   | { kind: "status"; code: number }
+  | { kind: "rate_limited"; waitS: number }
   | { kind: "bad_response" };
 
-/** What went wrong with MusicBrainz, in words. */
-function netErrorText(error: NetError): string {
+/** What went wrong with `service`, in words. */
+export function netErrorText(error: NetError, service = "MusicBrainz"): string {
   switch (error.kind) {
     case "offline":
-      return "MusicBrainz ne répond pas : vérifie la connexion à Internet, puis réessaie.";
+      return `${service} ne répond pas : vérifie la connexion à Internet, puis réessaie.`;
     case "timed_out":
-      return "MusicBrainz a mis trop de temps à répondre : réessaie dans un moment.";
+      return `${service} a mis trop de temps à répondre : réessaie dans un moment.`;
     case "too_big":
-      return "La réponse de MusicBrainz était trop grande : Kanade l'a laissée de côté.";
+      return `La réponse de ${service} était trop grande : Kanade l'a laissée de côté.`;
     case "not_allowed":
-      return "MusicBrainz a renvoyé vers une autre adresse : Kanade ne l'a pas suivie.";
+      return `${service} a renvoyé vers une autre adresse : Kanade ne l'a pas suivie.`;
     case "status":
       return error.code === 503
-        ? "MusicBrainz est très demandé en ce moment : réessaie dans un moment."
-        : `MusicBrainz a répondu par une erreur (${String(error.code)}).`;
+        ? `${service} est très demandé en ce moment : réessaie dans un moment.`
+        : `${service} a répondu par une erreur (${String(error.code)}).`;
+    case "rate_limited":
+      return `${service} reçoit trop de demandes : réessaie dans ${count(error.waitS, "seconde", "secondes")}.`;
     case "bad_response":
-      return "Kanade n'a pas compris la réponse de MusicBrainz.";
+      return `Kanade n'a pas compris la réponse de ${service}.`;
   }
 }
 
@@ -381,6 +387,12 @@ export function errorText(error: unknown): string {
       return "La recherche en ligne est désactivée : active-la dans Réglages › Recherche en ligne.";
     case "online":
       return netErrorText(error.error);
+    case "listenbrainz":
+      return netErrorText(error.error, "ListenBrainz");
+    case "listenbrainz_token":
+      return "ListenBrainz ne connaît pas ce jeton : copie-le de nouveau depuis listenbrainz.org/settings.";
+    case "secret_not_kept":
+      return `Le gestionnaire d'identifiants de Windows a refusé : ${error.message}`;
     case "nothing_to_search":
       return "Ces morceaux n'ont pas de titre d'album : Kanade ne sait pas quoi chercher.";
     case "unknown_edition":

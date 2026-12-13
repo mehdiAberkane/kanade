@@ -1599,7 +1599,11 @@ mod tests {
             assert_eq!(unknown, Err(LibraryError::TrackNotFound));
         }
         // Heard: neither a play nor a pass counted.
-        for heard in [Heard::Played(passing), Heard::Skipped(passing)] {
+        for heard in [
+            Heard::Played(passing),
+            Heard::Skipped(passing),
+            Heard::Half(passing),
+        ] {
             assert_eq!(s.service.hear(heard, store::now_ms()).unwrap(), None);
         }
 

@@ -1146,11 +1146,12 @@ fn play_on(e: &mut Engine<Fake, Shelf>, out: &Fake, ms: u64) {
     }
 }
 
-/// What the engine heard since the last look, without the time played.
+/// What the engine heard since the last look, without the time played nor
+/// what ListenBrainz asks for (KAN-95).
 fn counted(e: &mut Engine<Fake, Shelf>) -> Vec<Heard> {
     e.take_heard()
         .into_iter()
-        .filter(|heard| !matches!(heard, Heard::Listened(_)))
+        .filter(|heard| !matches!(heard, Heard::Listened(_) | Heard::Half(_)))
         .collect()
 }
 
@@ -1185,6 +1186,23 @@ fn a_playback_counts_once_heard_30_s() {
         e.tick();
     }
     assert_eq!(counted(&mut e), []);
+}
+
+#[test]
+fn half_of_the_track_heard_is_said_once_for_listenbrainz() {
+    let half = |e: &mut Engine<Fake, Shelf>| {
+        let heard = e.take_heard();
+        heard.contains(&Heard::Half(TrackId(1)))
+    };
+    let (mut e, out) = engine(Shelf::default());
+    e.play(ids(&[1, 2]), 0);
+    // Of 3 minutes: counted at 30 s, said at 1 min 30.
+    play_on(&mut e, &out, 89_750);
+    assert!(!half(&mut e));
+    play_on(&mut e, &out, 250);
+    assert!(half(&mut e));
+    play_on(&mut e, &out, 60_000);
+    assert!(!half(&mut e));
 }
 
 #[test]
@@ -1262,6 +1280,7 @@ fn the_end_of_a_track_that_ends_is_heard() {
         [
             Heard::Played(TrackId(2)),
             Heard::Listened(Duration::from_secs(60)),
+            Heard::Half(TrackId(2)),
             Heard::Listened(Duration::from_secs(60)),
             Heard::Listened(Duration::from_secs(60)),
         ]

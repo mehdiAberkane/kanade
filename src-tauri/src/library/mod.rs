@@ -21,6 +21,7 @@ pub mod health;
 mod id3v2_year;
 pub mod index;
 pub mod libraries;
+pub mod listenbrainz;
 pub mod listens;
 pub mod listing;
 pub mod lookup;

@@ -85,11 +85,16 @@ bibliothèque par son identifiant, et un test le vérifie pour chaque commande. 
 touche qu'aux fichiers de tes bibliothèques, et à ceux que tu enregistres toi-même
 (exports). Les tags et les pochettes sont écrits sur une copie, vérifiée avant de
 remplacer l'original. Kanade ne se connecte à rien, sauf aux Releases GitHub pour les
-mises à jour, et à MusicBrainz (musicbrainz.org) quand tu cherches les tags d'un album en
-ligne. Cette recherche est désactivée tant que tu ne l'actives pas (Réglages › Recherche
-en ligne) : elle envoie le titre de l'album et son artiste, en HTTPS, à ce seul site, une
-question par seconde au plus, et rien n'est écrit avant que tu choisisses l'édition et
-les champs.
+mises à jour, et aux deux services que tu peux activer, en HTTPS :
+
+- MusicBrainz (musicbrainz.org), quand tu cherches les tags d'un album en ligne, et Cover
+  Art Archive pour sa pochette (Réglages › Recherche en ligne). Kanade envoie le titre de
+  l'album et son artiste, une question par seconde au plus, et rien n'est écrit avant que
+  tu choisisses l'édition et les champs.
+- ListenBrainz (listenbrainz.org), si tu y connectes ton compte (Réglages › Envoi des
+  écoutes à ListenBrainz) : l'artiste, le titre, l'album et l'heure de chaque morceau
+  écouté, publics sur ce site. Le jeton de ton compte est gardé par le gestionnaire
+  d'identifiants de Windows, jamais dans la base de Kanade ni dans ses sauvegardes.
 
 ## Mises à jour
 

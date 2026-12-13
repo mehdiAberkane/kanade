@@ -24,7 +24,8 @@ use crate::audio::equalizer::Equalizer;
 use crate::audio::scope::Scope;
 use crate::audio::sleep::Sleep;
 use crate::audio::{
-    Engine, Leveling, Origin, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
+    Engine, Heard, Leveling, Origin, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip,
+    Speakers,
 };
 use crate::background;
 use crate::handed;
@@ -38,6 +39,7 @@ use crate::library::coverart::OnlineImage;
 use crate::library::covers;
 use crate::library::duplicates::{Duplicates, LetGo};
 use crate::library::health::HealthDetails;
+use crate::library::listenbrainz::{Sender, Sending};
 use crate::library::listens::{Counts, History, ListenLog};
 use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
@@ -66,6 +68,7 @@ use crate::online::{Fetch, Web};
 use crate::player::launch::{Launcher, System};
 use crate::player::registry::{Finder, Registry, WindowsRegistry};
 use crate::player::{self, Environment, Outcome, Players, TrackFile};
+use crate::secrets::Secrets;
 use crate::store;
 use crate::summary;
 use crate::thumbs::{self, Thumbs};
@@ -291,6 +294,9 @@ const PLAYER_POSITION: &str = "player-position";
 const PLAYER_SCOPE: &str = "player-scope";
 /// The listens of a track changed (KAN-48): its plays, last play and skips.
 const TRACK_HEARD: &str = "track-heard";
+/// Where the sending of the listens to ListenBrainz is, each time it
+/// changes (KAN-95).
+pub const LISTENBRAINZ: &str = "listenbrainz";
 
 /// The libraries, absent when the database did not open (the interface
 /// already says so).
@@ -326,6 +332,41 @@ impl Audio {
         if let Some(playback) = &self.0 {
             playback.with(|engine| media::press(engine, event));
         }
+    }
+}
+
+/// The listens sent to ListenBrainz (KAN-95); absent when the database did
+/// not open.
+pub struct ListenBrainz(pub Option<Sender>);
+
+/// Starts what sends the listens (KAN-95); each state told as `listenbrainz`.
+pub fn start_sending<R: Runtime>(
+    app: &AppHandle<R>,
+    service: &Arc<LibraryService>,
+    secrets: impl Secrets + 'static,
+    web: impl Fetch + Send + 'static,
+) -> Sender {
+    let told = app.clone();
+    Sender::start(Arc::clone(service), secrets, web, move |state| {
+        let _ = told.emit(LISTENBRAINZ, state);
+    })
+}
+
+/// A track heard as far as ListenBrainz asks: sent, if the user wants.
+fn wake_sending<R: Runtime>(app: &AppHandle<R>, heard: Heard) {
+    if matches!(heard, Heard::Half(_))
+        && let Some(sending) = app.try_state::<ListenBrainz>()
+        && let Some(sender) = &sending.0
+    {
+        sender.listen();
+    }
+}
+
+impl ListenBrainz {
+    fn get(&self) -> Result<&Sender, LibraryError> {
+        self.0.as_ref().ok_or_else(|| LibraryError::Database {
+            message: "the database is not open".to_owned(),
+        })
     }
 }
 
@@ -390,6 +431,7 @@ pub fn start_player<R: Runtime>(
         if let Ok(Some(counts)) = written.hear(heard, at_ms) {
             let _ = told.emit(TRACK_HEARD, counts);
         }
+        wake_sending(&told, heard);
     });
     let thumbs = Thumbs::new(thumbs::Windows(app.clone()));
     let events = (
@@ -2225,6 +2267,53 @@ pub fn cover_lighten<R: Runtime>(
         .lighten_covers(&ids, options, &lightening, &journal.0, |progress| {
             let _ = app.emit(COVERS_PROGRESS, progress);
         })
+}
+
+/// Where the sending of the listens to ListenBrainz is (KAN-95).
+#[tauri::command(async)]
+pub fn listenbrainz_get(listenbrainz: State<'_, ListenBrainz>) -> Result<Sending, LibraryError> {
+    listenbrainz.get()?.state()
+}
+
+/// The user gives the token of their ListenBrainz account: checked there,
+/// then kept by Windows' credential manager, never given back to the
+/// interface. The listens go from now on.
+#[tauri::command]
+pub async fn listenbrainz_connect(
+    token: String,
+    listenbrainz: State<'_, ListenBrainz>,
+    web: State<'_, Web>,
+) -> Result<Sending, LibraryError> {
+    listenbrainz.get()?.connect(web.inner(), &token).await
+}
+
+/// What the buttons of Réglages › ListenBrainz do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum SendingControl {
+    On,
+    Off,
+    /// The listens kept here go too.
+    History,
+    /// What went wrong is tried again now.
+    Again,
+    /// The token forgotten.
+    Disconnect,
+}
+
+#[tauri::command(async)]
+pub fn listenbrainz_control(
+    control: SendingControl,
+    listenbrainz: State<'_, ListenBrainz>,
+) -> Result<Sending, LibraryError> {
+    let sender = listenbrainz.get()?;
+    match control {
+        SendingControl::On => sender.turn(true),
+        SendingControl::Off => sender.turn(false),
+        SendingControl::History => sender.send_history(),
+        SendingControl::Again => sender.again(),
+        SendingControl::Disconnect => sender.disconnect(),
+    }
 }
 
 /// « Chercher en ligne… » of the cover window (KAN-69): the editions of the
@@ -5332,6 +5421,114 @@ pub(crate) mod tests {
             invoke(&webview, "loudness_cancel", serde_json::json!({})).unwrap(),
             serde_json::Value::Null
         );
+    }
+
+    /// KAN-95: the listens sent to ListenBrainz, through Tauri, with a fake
+    /// network and a fake credential manager.
+    #[test]
+    fn the_sending_to_listenbrainz_goes_through_tauri() {
+        use crate::online::fake::FakeWeb;
+        use crate::secrets::fake::Drawer;
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                listenbrainz_get,
+                listenbrainz_connect,
+                listenbrainz_control
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (told, states) = mpsc::channel();
+        app.listen_any(LISTENBRAINZ, move |event| {
+            let state: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            let _ = told.send(state);
+        });
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music))).unwrap();
+        let service = Arc::clone(libraries.0.as_ref().unwrap());
+        service.wait_idle();
+        let id = TrackId(service.tracks().unwrap()[0].0);
+        // Before the sending is there, what is heard wakes nothing.
+        wake_sending(app.handle(), Heard::Half(id));
+
+        let web =
+            FakeWeb::default().answer("submit-listens", &serde_json::json!({ "status": "ok" }));
+        let secrets = Drawer::default();
+        let sender = start_sending(app.handle(), &service, secrets.clone(), web);
+        let account = FakeWeb::default().answer(
+            "validate-token",
+            &serde_json::json!({ "valid": true, "user_name": "melomane" }),
+        );
+        tauri::async_runtime::block_on(sender.connect(&account, "a-token")).unwrap();
+        app.manage(ListenBrainz(Some(sender)));
+        app.manage(Web::default());
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let wait_for = |sent: u64| loop {
+            let state = states.recv_timeout(Duration::from_secs(20)).unwrap();
+            if state["sent"] == sent {
+                return state;
+            }
+        };
+        let state = invoke(&webview, "listenbrainz_get", serde_json::json!({})).unwrap();
+        assert_eq!(
+            state,
+            serde_json::json!({
+                "user": "melomane", "on": true, "problem": null,
+                "waiting": 0, "sent": 0, "refused": 0, "history": 0,
+            })
+        );
+        let control = |what: &str| {
+            let control = serde_json::json!({ "control": { "do": what } });
+            invoke(&webview, "listenbrainz_control", control).unwrap()
+        };
+        // The playback counts, then is heard enough: it goes.
+        let heard = |heard: Heard| {
+            service.hear(heard, store::now_ms()).unwrap();
+            wake_sending(app.handle(), heard);
+        };
+        heard(Heard::Played(id));
+        heard(Heard::Half(id));
+        wait_for(1);
+        // Off, it stays here; then it goes with the history, when asked.
+        assert_eq!(control("off")["on"], false);
+        heard(Heard::Played(id));
+        heard(Heard::Half(id));
+        let state = control("on");
+        assert_eq!(
+            (&state["on"], &state["history"]),
+            (&true.into(), &1.into()),
+            "{state}"
+        );
+        control("history");
+        wait_for(2);
+        assert_eq!(control("again")["problem"], serde_json::Value::Null);
+        // What is no token is refused before any network.
+        assert_eq!(
+            invoke(
+                &webview,
+                "listenbrainz_connect",
+                serde_json::json!({ "token": "pas un jeton" })
+            ),
+            Err(serde_json::json!({ "code": "listenbrainz_token" }))
+        );
+        assert_eq!(control("disconnect")["user"], serde_json::Value::Null);
+        assert_eq!(*secrets.kept.lock().unwrap(), None);
+    }
+
+    /// Without its database, Kanade sends nothing and says why.
+    #[test]
+    fn nothing_is_sent_to_listenbrainz_without_the_database() {
+        let refused = ListenBrainz(None).get().map(|_| ()).unwrap_err();
+        assert!(matches!(refused, LibraryError::Database { .. }));
     }
 
     /// The duplicates through Tauri (KAN-9): the same file twice is found;

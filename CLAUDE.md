@@ -70,6 +70,10 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   `?mica=unsupported` (un Windows 10 ; ailleurs la page imite Mica par un dégradé), et la
   surveillance des dossiers : `?watch=live` (12 fichiers arrivent dans « Musique » toutes
   les 8 s), et les écoutes : `?listens=none` (aucune ; 400 jours d'exemple sinon), et
+  l'envoi à ListenBrainz : `?listenbrainz=connected` (compte connecté),
+  `?listenbrainz=offline` (injoignable) ou `?listenbrainz=refused` (jeton refusé) (aucun
+  compte sinon ; n'importe quel jeton en
+  connecte un sauf « faux »), et
   les listes de lecture : `?playlists=empty` (six d'exemple sinon, dont deux par
   règle ; « Importer… » donne tour à tour une liste M3U et une sauvegarde d'Ongaku avec
   trois listes par règle, dont une refusée ; « Choisir un dossier… » de Réglages ›
@@ -186,13 +190,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Une PR qui l'élargit dit pourquoi.
   - Le réseau passe par Rust (`online.rs`, KAN-30), jamais par `connect-src` : HTTPS
     seulement, vers les seuls hôtes de `HOSTS` (musicbrainz.org, coverartarchive.org,
-    archive.org) et les serveurs de fichiers d'Internet Archive (`ARCHIVE_NODES` : un
-    seul nom de lettres et chiffres devant `us.archive.org` ou `ca.archive.org`), chaque
-    redirection vérifiée (3 au plus), réponse bornée (4 Mo), délais, une requête par
-    seconde vers MusicBrainz (`PACED`), User-Agent de Kanade avec l'adresse du dépôt
-    (jamais une adresse personnelle).
+    archive.org, api.listenbrainz.org) et les serveurs de fichiers d'Internet Archive
+    (`ARCHIVE_NODES` : un seul nom de lettres et chiffres devant `us.archive.org` ou
+    `ca.archive.org`), chaque redirection vérifiée (3 au plus), réponse bornée (4 Mo),
+    délais, une requête par seconde vers MusicBrainz et ListenBrainz (`PACED`),
+    User-Agent de Kanade avec l'adresse du dépôt (jamais une adresse personnelle).
+  - Une requête au nom de l'utilisateur, avec son jeton (`Fetch::ask`, KAN-95), ne va
+    qu'aux hôtes de `TOKEN_HOSTS` (api.listenbrainz.org), jamais redirigée.
+  - Un secret de l'utilisateur va dans le gestionnaire d'identifiants de Windows
+    (`secrets.rs`), jamais dans `kanade.db`, la sauvegarde des données, une erreur ni un
+    `Debug`. L'interface le donne une fois à Rust, qui ne le lui rend jamais.
   - Un nouvel hôte s'ajoute à `HOSTS`, et la PR dit pourquoi. Rien ne part sans un
-    geste de l'utilisateur et un réglage activé.
+    geste de l'utilisateur et un réglage activé (les écoutes, une fois son compte
+    ListenBrainz connecté).
 - Deux fenêtres (KAN-78), chacune avec ses commandes :
   - `build.rs` déclare à Tauri les commandes de `generate_handler!` (`lib.rs`,
     `AppManifest::commands`) : une fenêtre n'atteint plus que celles que ses capacités
@@ -1625,6 +1635,25 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     regardés au plus, `LOOKED_AT`) ; après un geste, il passe comme dans toute liste.
   - Mesuré en release, 50 000 morceaux et 100 000 écoutes (`mix_cost`) : tout lu en 160 ms,
     le choix en 18 ms.
+- Envoi des écoutes à ListenBrainz (KAN-95, `library/listenbrainz.rs`,
+  `listenbrainz/sender.rs`, `secrets.rs`, `src/lib/listenbrainz.ts`,
+  `ListenBrainzSettings.tsx`) : règles et ce qui part dans `docs/ecoutes.md`. Désactivé
+  tant qu'un compte n'est pas connecté.
+  - Le moteur dit `Heard::Half` une fois par lecture, à la moitié ou à 4 minutes
+    (`listening::worth_sending`), après `Heard::Played`. `hear` met alors la dernière
+    écoute du morceau en attente (`heard_half`), puis `wake_sending` réveille l'envoi.
+  - La file d'envoi est la colonne `sending` de `listens` (étape 23, `way`) : une écoute
+    écrite ailleurs (import d'une sauvegarde) y reste vide, donc gardée ici.
+  - `Sender` : un fil à lui, qui ne tient aucun verrou pendant qu'il attend le réseau
+    (`Worker::step`, une requête à la fois) et dit chaque état (`listenbrainz`, `Sending`). Un état dit
+    après la question passe avant la réponse (`useListenBrainz`).
+  - Compte (`Account`, clé `listenbrainz` de `settings`) : le nom et l'interrupteur
+    seulement, hors de la sauvegarde des données. Le jeton, par `Secrets` : crates
+    `windows-native-keyring-store` et `keyring-core` (MIT ou Apache-2.0, sans leurs
+    options), relues avant d'être prises ; leur code `unsafe` reste dans la crate.
+  - Tests : `FakeWeb` et `Drawer`, jamais le vrai réseau ni le vrai gestionnaire
+    d'identifiants. Un seul l'essaie, à la main, avec une entrée de test :
+    `cargo test --lib -- --ignored windows_keeps_and_gives_back`.
 - Paroles (KAN-37, `library/lyrics.rs`, `src/lib/lyrics.ts`, `LyricsPanel.tsx`) : règles
   communes avec Ongaku (ONG-29) dans `docs/paroles.md`, à garder pareilles.
   - Le `.lrc` du même nom à côté du morceau (`scan::lyrics_path`), sinon les paroles du

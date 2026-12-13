@@ -8,13 +8,18 @@
 //! (the project's page, never a personal address), one request a second at
 //! most to MusicBrainz, an answer of `MAX_BODY` at most, and a time limit.
 //! What each service receives is said where it is asked
-//! (library/musicbrainz.rs, library/coverart.rs).
+//! (library/musicbrainz.rs, library/coverart.rs, library/listenbrainz.rs).
+//!
+//! A request that carries the user's token (KAN-95, `ask`) goes to
+//! `TOKEN_HOSTS` only, and follows no redirect.
 
 use std::future::Future;
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use reqwest::StatusCode;
 pub use reqwest::Url;
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
 use serde::Serialize;
 
 /// Who asks: MusicBrainz turns away clients that do not say it.
@@ -25,18 +30,27 @@ pub const USER_AGENT: &str = concat!(
 );
 
 /// The only hosts Kanade reaches: MusicBrainz for the tags (KAN-30), Cover
-/// Art Archive for the covers (KAN-69), and the Internet Archive, where Cover
-/// Art Archive keeps its files and sends each request.
-pub const HOSTS: &[&str] = &["musicbrainz.org", "coverartarchive.org", "archive.org"];
+/// Art Archive for the covers (KAN-69), the Internet Archive, where Cover
+/// Art Archive keeps its files and sends each request, and ListenBrainz for
+/// the listens the user has Kanade send (KAN-95).
+pub const HOSTS: &[&str] = &[
+    "musicbrainz.org",
+    "coverartarchive.org",
+    "archive.org",
+    "api.listenbrainz.org",
+];
+
+/// The hosts the user's token may go to: the one that gave it.
+const TOKEN_HOSTS: &[&str] = &["api.listenbrainz.org"];
 
 /// The Internet Archive's data servers, where `archive.org` sends a request
 /// for a file: `ia801503.us.archive.org`, `dn711301.ca.archive.org`. One
 /// name of letters and digits before one of these, nothing else.
 pub const ARCHIVE_NODES: &[&str] = &["us.archive.org", "ca.archive.org"];
 
-/// MusicBrainz asks for one request a second at most; the Internet Archive
-/// does not.
-const PACED: &[&str] = &["musicbrainz.org"];
+/// MusicBrainz and ListenBrainz ask for one request a second at most; the
+/// Internet Archive does not.
+const PACED: &[&str] = &["musicbrainz.org", "api.listenbrainz.org"];
 
 /// The largest answer read: far more than an album's editions.
 pub const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -45,10 +59,18 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// MusicBrainz asks each client for one request a second at most.
 const PACE: Duration = Duration::from_secs(1);
+/// How long a service that says « too many requests » is left alone, when
+/// it does not say; and at most, whatever it says.
+const REST: u64 = 60;
+const MAX_REST: u64 = 3_600;
 
 /// Why nothing came back. The interface says each in its own words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum NetError {
     /// No connection, or the host is out of reach (name, proxy, firewall).
     Offline,
@@ -61,6 +83,10 @@ pub enum NetError {
     Status {
         code: u16,
     },
+    /// Too many requests: the next one in `wait_s` seconds at the earliest.
+    RateLimited {
+        wait_s: u64,
+    },
     /// An answer Kanade cannot read.
     BadResponse,
 }
@@ -69,6 +95,16 @@ pub enum NetError {
 pub trait Fetch: Sync {
     /// The body of the answer to a GET of `url`.
     fn get(&self, url: Url) -> impl Future<Output = Result<Vec<u8>, NetError>> + Send;
+
+    /// The body of the answer to a request made in the user's name, by
+    /// `token`: a POST of `json`, or a GET without it. Only to
+    /// `TOKEN_HOSTS`, and never redirected.
+    fn ask(
+        &self,
+        url: Url,
+        token: &str,
+        json: Option<Vec<u8>>,
+    ) -> impl Future<Output = Result<Vec<u8>, NetError>> + Send;
 }
 
 /// Where requests may go.
@@ -78,6 +114,8 @@ struct Rules {
     hosts: &'static [&'static str],
     /// Domains whose servers are reached by one name (`ARCHIVE_NODES`).
     nodes: &'static [&'static str],
+    /// The hosts a token may go to (`TOKEN_HOSTS`), never redirected.
+    tokens: &'static [&'static str],
     /// The hosts asked one request a second at most.
     paced: &'static [&'static str],
     /// The port, none for the scheme's own.
@@ -88,6 +126,7 @@ const LIVE: Rules = Rules {
     https: true,
     hosts: HOSTS,
     nodes: ARCHIVE_NODES,
+    tokens: TOKEN_HOSTS,
     paced: PACED,
     port: None,
 };
@@ -106,6 +145,14 @@ impl Rules {
     fn paced(&self, url: &Url) -> bool {
         url.host_str()
             .is_some_and(|host| self.paced.contains(&host))
+    }
+
+    /// Whether the user's token may go to `url`.
+    fn takes_token(&self, url: &Url) -> bool {
+        self.allow(url)
+            && url
+                .host_str()
+                .is_some_and(|host| self.tokens.contains(&host))
     }
 }
 
@@ -174,6 +221,8 @@ impl Web {
             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
                 if attempt.previous().len() > MAX_REDIRECTS {
                     attempt.error("too many redirects")
+                } else if attempt.previous().iter().any(|url| rules.takes_token(url)) {
+                    attempt.error("a request with a token is not redirected")
                 } else if rules.allow(attempt.url()) {
                     attempt.follow()
                 } else {
@@ -206,16 +255,47 @@ impl Fetch for Web {
         if !self.rules.allow(&url) {
             return Err(NetError::NotAllowed);
         }
+        let request = self.client()?.get(url.clone());
+        self.send(&url, request).await
+    }
+
+    async fn ask(&self, url: Url, token: &str, json: Option<Vec<u8>>) -> Result<Vec<u8>, NetError> {
+        if !self.rules.takes_token(&url) {
+            return Err(NetError::NotAllowed);
+        }
+        let mut header =
+            HeaderValue::from_str(&format!("Token {token}")).map_err(|_| NetError::BadResponse)?;
+        // Left out of whatever prints a request.
+        header.set_sensitive(true);
         let client = self.client()?;
-        if self.rules.paced(&url) {
+        let request = match json {
+            Some(json) => client
+                .post(url.clone())
+                .header(CONTENT_TYPE, "application/json")
+                .body(json),
+            None => client.get(url.clone()),
+        };
+        self.send(&url, request.header(AUTHORIZATION, header)).await
+    }
+}
+
+impl Web {
+    /// Sends `request`, to `url`, once its turn comes, and reads the answer.
+    async fn send(&self, url: &Url, request: reqwest::RequestBuilder) -> Result<Vec<u8>, NetError> {
+        if self.rules.paced(url) {
             tokio::time::sleep(self.wait()).await;
         }
-        let mut response = client.get(url).send().await.map_err(|e| net_error(&e))?;
+        let mut response = request.send().await.map_err(|e| net_error(&e))?;
         // Where the redirects led: checked by the policy, and once more.
         if !self.rules.allow(response.url()) {
             return Err(NetError::NotAllowed);
         }
         let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(NetError::RateLimited {
+                wait_s: rest(response.headers()),
+            });
+        }
         if !status.is_success() {
             return Err(NetError::Status {
                 code: status.as_u16(),
@@ -237,6 +317,16 @@ impl Fetch for Web {
         }
         Ok(body)
     }
+}
+
+/// How long a service that had too many requests asks to be left alone:
+/// ListenBrainz says it in a header of its own, others in `Retry-After`.
+fn rest(headers: &HeaderMap) -> u64 {
+    ["x-ratelimit-reset-in", "retry-after"]
+        .iter()
+        .find_map(|name| headers.get(*name)?.to_str().ok()?.trim().parse().ok())
+        .unwrap_or(REST)
+        .clamp(1, MAX_REST)
 }
 
 fn net_error(error: &reqwest::Error) -> NetError {
