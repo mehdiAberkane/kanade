@@ -459,6 +459,17 @@ export function createMockPlaylists(
     };
   }
 
+  /** These tracks, their files in the bin, leave the playlists (KAN-94); the answer puts them back. */
+  function leave(ids: number[]): () => void {
+    seed();
+    const gone = new Set(ids);
+    const before = new Map(playlists.map((p) => [p.id, p.tracks]));
+    for (const p of playlists) p.tracks = p.tracks.filter((id) => !gone.has(id));
+    return () => {
+      for (const p of playlists) p.tracks = before.get(p.id) ?? p.tracks;
+    };
+  }
+
   /** Answers a playlist command, or NOT_MINE. */
   function handle(cmd: string, args?: InvokeArgs): unknown {
     switch (cmd) {
@@ -508,5 +519,5 @@ export function createMockPlaylists(
     }
   }
 
-  return { handle };
+  return { handle, leave };
 }

@@ -17,6 +17,7 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { ColumnsMenu } from "./ColumnsMenu";
+import { ListExport } from "./ListExport";
 import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
@@ -526,6 +527,7 @@ export function TrackTable({
       style={{ "--track-row-height": `${String(rowHeight)}px` } as CSSProperties}
     >
       <div className="track-toolbar">
+        <ListExport tracks={tracks} view={view} context={context} />
         <ColumnsMenu view={view} onView={onView} />
       </div>
       {/* The grid takes the keyboard; clicks on rows reach it from them. */}

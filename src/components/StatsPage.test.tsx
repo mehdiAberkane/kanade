@@ -346,7 +346,7 @@ describe("Statistiques page", () => {
     await summary(app);
     await app.user.click(app.screen.getByRole("button", { name: "Enregistrer en texte…" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
-      "Ce résumé ne peut pas être enregistré.",
+      "Kanade ne peut pas enregistrer ce contenu : il n'est pas celui qu'il attend.",
     );
   });
 

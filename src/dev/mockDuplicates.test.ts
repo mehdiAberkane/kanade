@@ -106,6 +106,37 @@ describe("the fake duplicates", () => {
     expect([rows[0][2], rows[0][3]]).toEqual([1, 5]);
   });
 
+  it("sends the tracks picked, out of the list and its playlists until the undo (KAN-94)", () => {
+    const rows = [row(1, "D:\\Musique\\a.flac"), row(2, "D:\\Musique\\b.flac")];
+    rows[1][2] = 2;
+    const left: number[][] = [];
+    let rejoined = 0;
+    const fake = createMockDuplicates(
+      () => rows,
+      (id) => rows.find((r) => r[0] === id),
+      () => undefined,
+      () => undefined,
+      (ids) => {
+        left.push(ids);
+        return () => {
+          rejoined += 1;
+        };
+      },
+    );
+    // 2 is missing already.
+    expect(fake.handle("tracks_trash", { ids: [1, 2] })).toEqual({
+      trashed: 1,
+      freed: 1000,
+      refused: [{ id: 2, refusal: { code: "gone" } }],
+    } satisfies TrashReport);
+    expect([...fake.binned]).toEqual([1]);
+    expect(left).toEqual([[1]]);
+    expect(rejoined).toBe(0);
+    expect(fake.handle("duplicates_undo", undefined)).toEqual({ restored: 1, missing: 0 });
+    expect(fake.binned.size).toBe(0);
+    expect(rejoined).toBe(1);
+  });
+
   it("takes the marks of a track hidden from the list from its row", () => {
     const { fake, marks } = setup();
     fake.handle("duplicates_trash", {

@@ -15,6 +15,7 @@ use std::path::Path;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use super::bin::SHOWN;
 use super::index::{Index, TrackId};
 use super::ongaku;
 use super::scan::LibraryError;
@@ -197,11 +198,10 @@ impl Index {
             .map(|favorite| favorite.unwrap_or(false))
     }
 
-    /// How many favourites the list shows (KAN-52): not the tracks their
-    /// library leaves out.
+    /// How many favourites the list shows (KAN-52).
     pub fn favorite_count(&self) -> rusqlite::Result<u64> {
         let n: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM tracks WHERE favorite <> 0 AND excluded_ms IS NULL",
+            &format!("SELECT COUNT(*) FROM tracks WHERE favorite <> 0 AND {SHOWN}"),
             [],
             |r| r.get(0),
         )?;

@@ -31,7 +31,7 @@ export interface LetGo {
 }
 
 type Refusal =
-  | { code: "gone" | "changed" | "outside" | "trimmed" | "kept_gone" }
+  | { code: "gone" | "changed" | "outside" | "trimmed" | "online_only" | "kept_gone" }
   | { code: "failed"; message: string };
 
 export interface TrashReport {
@@ -238,6 +238,7 @@ const REFUSALS: Record<Refusal["code"], string> = {
   outside: "hors de tes bibliothèques",
   trimmed:
     "un dossier ou son nom finit par un point ou une espace, que la corbeille de Windows ne suit pas : à supprimer à la main",
+  online_only: "seulement sur OneDrive : Kanade ne pourrait pas le remettre",
   kept_gone: "le morceau gardé n'est plus là",
   failed: "refusé par Windows",
 };

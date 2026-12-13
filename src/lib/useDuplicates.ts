@@ -12,7 +12,7 @@ import { useTracks } from "./useTracks";
 import { useTrash } from "./useTrash";
 
 export function useDuplicates() {
-  const { tracks, error, refresh } = useTracks();
+  const { tracks, error } = useTracks();
   const [found, setFound] = useState<Found | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -33,7 +33,7 @@ export function useDuplicates() {
   /** « Ce ne sont pas des doublons », or shown again; kept in the database. */
   const { ignored, toggle: toggleIgnored } = useIgnored(setFailure);
 
-  const trash = useTrash(refresh);
+  const trash = useTrash();
 
   return {
     tracks,

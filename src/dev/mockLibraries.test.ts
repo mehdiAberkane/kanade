@@ -20,6 +20,7 @@ import type { Mark, Marked } from "../lib/marks";
 import type { PlayerState } from "../lib/audio";
 import type { TrackLyrics } from "../lib/lyrics";
 import type { Players } from "../lib/player";
+import type { Playlists } from "../lib/playlists";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -469,6 +470,7 @@ describe("the fake statistics", () => {
   it("saves the summary, as text or as a picture (KAN-36)", async () => {
     setup();
     expect(await invoke("stats_save_text", { text: "Kanade" })).toBe(true);
+    expect(await invoke("tracks_save_csv", { text: "Titre" })).toBe(true);
     expect(await invoke("stats_save_image", new Uint8Array([0x89]))).toBe(true);
   });
 });
@@ -525,7 +527,22 @@ describe("the fake duplicates of the sample libraries", () => {
     expect(report.trashed).toBe(1);
     const rows = await invoke<TrackRow[]>("tracks_list");
     expect(rows.find((r) => r[0] === keep)?.[21]).toBe(true);
-    expect(rows.find((r) => r[0] === copy)?.[2]).toBe(2);
+    // In the bin: out of the list, until the undo (KAN-94).
+    expect(rows.some((r) => r[0] === copy)).toBe(false);
     expect(await invoke("duplicates_undo")).toEqual({ restored: 1, missing: 0 });
+    const back = await invoke<TrackRow[]>("tracks_list");
+    expect(back.find((r) => r[0] === copy)?.[2]).toBe(0);
+  });
+
+  it("takes the tracks binned out of the playlists, and puts them back (KAN-94)", async () => {
+    setup();
+    const listOf = async () =>
+      (await invoke<Playlists>("playlists_get")).playlists.find((p) => p.name === "Voiture")
+        ?.tracks ?? [];
+    const before = await listOf();
+    await invoke("tracks_trash", { ids: before.slice(0, 2) });
+    expect(await listOf()).toEqual(before.slice(2));
+    await invoke("duplicates_undo");
+    expect(await listOf()).toEqual(before);
   });
 });

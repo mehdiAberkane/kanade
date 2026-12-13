@@ -8,6 +8,7 @@ import {
   findM3uTracks,
   findOngakuTracks,
   importedText,
+  leavingText,
   leftOutSummary,
   leftOutText,
   MAX_TRACKS,
@@ -259,6 +260,31 @@ describe("the tracks of a playlist of Ongaku's", () => {
     expect(found.ids).toEqual([2, 1, 4]);
     expect(found.duplicates).toBe(1);
     expect(found.missing).toEqual(["Personne - Inconnu", "Sans artiste"]);
+  });
+});
+
+describe("the playlists left by files going to the bin (KAN-94)", () => {
+  const all = (...playlists: Playlist[]) => ({ folders: [], playlists, auto: [] });
+
+  it("names them by name, those by rule left out", () => {
+    const lists = all(
+      playlist(1, "Voiture", null, [1, 2]),
+      playlist(2, "Dîner", null, [2]),
+      playlist(3, "Vide", null, []),
+      { ...playlist(4, "Rock", null, [1, 2]), rule: { genre: "Rock", order: "library" } },
+    );
+    expect(leavingText(lists, [1])).toBe("Il sort de la liste « Voiture ».");
+    expect(leavingText(lists, [2])).toBe("Il sort de 2 listes : « Dîner » et « Voiture ».");
+    expect(leavingText(lists, [1, 9])).toBe("Ils sortent de la liste « Voiture ».");
+    expect(leavingText(lists, [9])).toBeNull();
+  });
+
+  it("counts those past the first five", () => {
+    const lists = (n: number) =>
+      all(...Array.from({ length: n }, (_, i) => playlist(i + 1, `L${String(i + 1)}`, null, [1])));
+    const named = "« L1 », « L2 », « L3 », « L4 », « L5 »";
+    expect(leavingText(lists(6), [1])).toBe(`Il sort de 6 listes : ${named} et une autre.`);
+    expect(leavingText(lists(8), [1, 2])).toBe(`Ils sortent de 8 listes : ${named} et 3 autres.`);
   });
 });
 

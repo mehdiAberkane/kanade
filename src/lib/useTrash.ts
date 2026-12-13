@@ -1,6 +1,8 @@
 // Windows' recycle bin as the pages that send files to it use it: the
-// Doublons page (KAN-9), the unreadable files of the Santé page (KAN-102).
-// One sending at a time can be undone, the last, whichever page made it.
+// Doublons page (KAN-9), the unreadable files of the Santé page (KAN-102),
+// the tracks picked in a list (KAN-94). One sending at a time can be
+// undone, the last, whichever page made it. The Rust side tells each
+// sending and each undo (`libraries-changed`): the lists read it there.
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -29,11 +31,12 @@ export interface Trash {
   letGo: (group: LetGo, tracks: Track[]) => Promise<void>;
   /** Sends a file Kanade could not read. */
   unreadable: (track: Track) => Promise<void>;
+  /** Sends the files of tracks picked in a list. */
+  tracks: (tracks: Track[]) => Promise<void>;
   undo: () => Promise<void>;
 }
 
-/** `refresh` reads the list again, after each sending and each undo. */
-export function useTrash(refresh: () => Promise<void>): Trash {
+export function useTrash(): Trash {
   const [last, setLast] = useState<TrashChange | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const readLast = useCallback(() => {
@@ -52,10 +55,9 @@ export function useTrash(refresh: () => Promise<void>): Trash {
         setNotice({ lines: [errorText(e)], error: true });
       } finally {
         readLast();
-        void refresh();
       }
     },
-    [readLast, refresh],
+    [readLast],
   );
 
   const send = useCallback(
@@ -77,6 +79,11 @@ export function useTrash(refresh: () => Promise<void>): Trash {
       send([track], () => invoke<TrashReport>("unreadable_trash", { ids: [track.id] })),
     [send],
   );
+  const tracks = useCallback(
+    (chosen: Track[]) =>
+      send(chosen, () => invoke<TrashReport>("tracks_trash", { ids: chosen.map((t) => t.id) })),
+    [send],
+  );
   const undo = useCallback(
     () =>
       run(async () => ({
@@ -86,5 +93,5 @@ export function useTrash(refresh: () => Promise<void>): Trash {
     [run],
   );
 
-  return { last, notice, setNotice, letGo, unreadable, undo };
+  return { last, notice, setNotice, letGo, unreadable, tracks, undo };
 }

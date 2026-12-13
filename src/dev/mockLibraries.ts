@@ -369,12 +369,15 @@ export function createMockLibraries({
     copy[22] = mark.rating;
     return copy;
   }
-  /** The rows as the list gets them: none left out, the marks changed since. */
+  /** The rows as the list gets them: none left out nor in the bin, the marks changed since. */
   function listed(): TrackRow[] {
+    const { binned } = duplicates;
     return entries
       .flatMap((entry) => {
         const out = new Set(hidden(entry));
-        return out.size === 0 ? tracksOf(entry) : tracksOf(entry).filter((row) => !out.has(row));
+        return out.size === 0 && binned.size === 0
+          ? tracksOf(entry)
+          : tracksOf(entry).filter((row) => !out.has(row) && !binned.has(row[0]));
       })
       .map(marked);
   }
@@ -482,6 +485,7 @@ export function createMockLibraries({
       mark({ ids: [id], favorite, rating });
     },
     changed,
+    (ids) => lists.leave(ids),
   );
   // A tenth of a step per album: a whole library takes its time, as it would.
   const loudness = createMockLoudness(rowById, changed, stepMs / 10);
@@ -701,6 +705,7 @@ export function createMockLibraries({
         return exclude(entry, { folders: [...entry.view.exclusions.folders, folder] });
       }
       case "stats_save_text":
+      case "tracks_save_csv":
       case "stats_save_image":
         // The save dialog: saved.
         return true;

@@ -54,7 +54,7 @@ export function HealthPage(props: {
 }) {
   const h = useHealth();
   const { tracks, health, pending, template, ignored, toggleIgnored, refresh, error } = h;
-  const trash = useTrash(refresh);
+  const trash = useTrash();
   const [open, setOpen] = useState<CheckId | null>(null);
   const reread = useCallback(() => void refresh(), [refresh]);
   const tagEditor = useTagEditor(reread);
