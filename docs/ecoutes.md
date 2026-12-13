@@ -84,6 +84,42 @@ Onglet « Écoutes » de la page Statistiques. Les définitions sont celles d'On
 - Export : texte (copier ou enregistrer) et image de la carte du bilan, comme le résumé
   de la collection (KAN-36).
 
+## L'envoi vers ListenBrainz (KAN-95)
+
+Réglages › Envoi des écoutes à ListenBrainz, désactivé tant qu'aucun compte n'est
+connecté. Kanade seulement ; si Ongaku le fait un jour, avec ces règles. Le code est dans
+`src-tauri/src/library/listenbrainz.rs` (ce qui part, la file) et
+`library/listenbrainz/sender.rs` (le fil qui envoie), chaque règle avec son test.
+
+- **Ce qui part**, vers `api.listenbrainz.org` seulement : l'artiste du morceau (celui de
+  l'album sans lui), le titre, l'album quand il est connu, l'heure de début de l'écoute,
+  le nom et la version de Kanade. Ni chemin, ni identifiant, ni durée. Un texte est coupé
+  comme un tag (1 024 caractères), ses caractères de contrôle retirés : un seul caractère
+  nul fait refuser toute la requête.
+- **Ce qui compte** : la règle de ListenBrainz, la moitié du morceau ou 4 minutes
+  entendues. Elle s'ajoute à la nôtre (30 s) : une écoute comptée ici, mais coupée avant
+  la moitié, ne part pas, même avec l'historique.
+- **Heure de l'écoute** : celle où elle a compté, moins 30 s, en secondes. Toujours la
+  même pour une même écoute : ListenBrainz reconnaît celle qu'il a déjà, envoyée deux
+  fois (lu dans son code, pas dans sa documentation).
+- **File d'envoi** : l'historique lui-même, colonne `sending` de `listens` (étape 23).
+  Vide : gardée ici seulement ; 0 : pas entendue assez ; 1 : en attente ; 2 : envoyée ;
+  3 : refusée par ListenBrainz. Elle survit à une relance.
+- **Sans réponse** : nouvel essai après 1, 5, 15, puis toutes les 30 minutes, au lancement,
+  ou tout de suite par « Réessayer maintenant ». Trop de demandes (429) : l'attente que
+  ListenBrainz donne, une heure au plus. Jeton refusé (401) ou disparu de Windows : plus
+  rien ne part, l'utilisateur en donne un autre.
+- **Écoute refusée** (400) : la requête entière l'est. Kanade la coupe en deux jusqu'à
+  trouver l'écoute en cause, la laisse de côté (3) et envoie les autres.
+- **Historique** : il ne part que par « Envoyer l'historique existant », les plus
+  anciennes d'abord, 500 par requête, une requête par seconde au plus.
+- **Jeton** : donné par l'utilisateur (listenbrainz.org/settings), vérifié auprès de
+  ListenBrainz, puis confié au gestionnaire d'identifiants de Windows, sur ce PC
+  seulement. Jamais dans la base, la sauvegarde des données ni un message.
+- **Déconnecter** : le jeton est effacé de Windows, ce qui attendait reste ici. Un autre
+  compte n'a encore rien reçu : tout l'historique peut lui être envoyé. Les écoutes
+  importées d'une sauvegarde sont gardées ici, jamais envoyées d'elles-mêmes.
+
 ## L'échange avec Ongaku
 
 Réglages › Favoris, notes et écoutes : un fichier JSON lisible, `kanade-marks`, où chaque

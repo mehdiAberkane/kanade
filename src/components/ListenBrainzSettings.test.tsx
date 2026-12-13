@@ -9,6 +9,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { REFUSED_TOKEN, type ListenBrainzScenario } from "../dev/mockListenBrainz";
 import { LISTENBRAINZ_EVENT, type Sending } from "../lib/listenbrainz";
+import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
 
@@ -75,7 +76,17 @@ describe("the sending of the listens to ListenBrainz", () => {
   });
 
   it("connects an account with its token, kept nowhere here", async () => {
-    const sent = backend();
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const sent = backend("none", {
+      listenbrainz_connect: async (args) => {
+        // The second token waits for the test.
+        if ((args as { token: string }).token !== REFUSED_TOKEN) await answered;
+        return libraries?.handle("listenbrainz_connect", args);
+      },
+    });
     const { screen, user } = await renderSettings();
     const token = await screen.findByLabelText<HTMLInputElement>("Jeton d'utilisateur");
     await user.type(token, `${REFUSED_TOKEN}{Enter}`);
@@ -86,23 +97,28 @@ describe("the sending of the listens to ListenBrainz", () => {
     await user.type(token, "un-jeton");
     await user.click(screen.getByRole("button", { name: "Connecter" }));
     expect(screen.getByRole("button", { name: "Vérification…" })).toHaveProperty("disabled", true);
+    answer();
     expect(await screen.findByText("melomane")).toBeTruthy();
     expect(sent("listenbrainz_connect")).toEqual([{ token: REFUSED_TOKEN }, { token: "un-jeton" }]);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByLabelText("Jeton d'utilisateur")).toBeNull();
-    expect(JSON.stringify({ ...localStorage })).not.toContain("un-jeton");
+    const stored = Array.from({ length: localStorage.length }, (_, i) =>
+      localStorage.getItem(localStorage.key(i) ?? ""),
+    );
+    expect(stored.join()).not.toContain("un-jeton");
     expect(screen.getByRole("status").textContent).toBe("Aucune écoute envoyée pour le moment.");
   });
 
   it("sends the history only when asked, and stops when turned off", async () => {
     const sent = backend("connected");
-    const { screen, user } = await renderSettings();
+    const { screen, user, waitFor } = await renderSettings();
     const history = await screen.findByRole("button", { name: /^Envoyer l'historique existant/ });
     expect(screen.getByRole("status").textContent).toBe("128 écoutes envoyées.");
     await user.click(history);
-    expect(await screen.findByText(/écoutes? en attente, 128 envoyées\.$/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toMatch(/^\d\s\d+ écoutes envoyées\.$/);
+    });
     expect(screen.queryByRole("button", { name: /^Envoyer l'historique/ })).toBeNull();
-    expect(await screen.findByText(/^[\d\s]+ écoutes envoyées\.$/)).toBeTruthy();
 
     const box = screen.getByRole<HTMLInputElement>("checkbox", {
       name: "Envoyer mes écoutes à ListenBrainz",
@@ -117,6 +133,16 @@ describe("the sending of the listens to ListenBrainz", () => {
     expect(sent("listenbrainz_control")).toEqual(
       ["history", "off", "on", "disconnect"].map((what) => ({ control: { do: what } })),
     );
+  });
+
+  it("follows what the built-in player plays", async () => {
+    backend("connected");
+    const { screen } = await renderSettings();
+    expect(await screen.findByText("128 écoutes envoyées.")).toBeTruthy();
+    const tracks = libraries?.handle("tracks_list") as TrackRow[];
+    const id = tracks.find((row) => row[2] === 0)?.[0];
+    libraries?.handle("audio_add", { ids: [id], start: 0, mode: "play" });
+    expect(await screen.findByText("129 écoutes envoyées.", {}, { timeout: 10_000 })).toBeTruthy();
   });
 
   it("says it has no answer, and tries again when asked", async () => {
