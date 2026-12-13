@@ -66,7 +66,11 @@ const MAX_REST: u64 = 3_600;
 
 /// Why nothing came back. The interface says each in its own words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum NetError {
     /// No connection, or the host is out of reach (name, proxy, firewall).
     Offline,

@@ -461,4 +461,8 @@ fn errors_have_stable_names() {
         serde_json::to_value(NetError::TimedOut).unwrap(),
         serde_json::json!({ "kind": "timed_out" })
     );
+    assert_eq!(
+        serde_json::to_value(NetError::RateLimited { wait_s: 12 }).unwrap(),
+        serde_json::json!({ "kind": "rate_limited", "waitS": 12 })
+    );
 }

@@ -17,6 +17,7 @@ import {
 import type { AlbumView } from "../lib/albums";
 import { AUDIO_EXTENSIONS, folderUnder, leftOut, type Exclusions } from "../lib/exclusions";
 import type { ListenCounts } from "../lib/audio";
+import type { History } from "../lib/listening";
 import type { Mark } from "../lib/marks";
 import type { TrackRow, TrackView } from "../lib/tracks";
 import { createMockAudio, NOT_MINE as NOT_AUDIO } from "./mockAudio";
@@ -25,6 +26,11 @@ import { createMockPlayers, NOT_MINE as NOT_A_PLAYER } from "./mockPlayers";
 import { createMockCovers, NOT_MINE as NOT_A_COVER } from "./mockCovers";
 import { createMockHanded, NOT_MINE as NOT_HANDED } from "./mockHanded";
 import { createMockListening, NOT_MINE as NOT_LISTENING } from "./mockListening";
+import {
+  createMockListenBrainz,
+  NOT_MINE as NOT_LISTENBRAINZ,
+  type ListenBrainzScenario,
+} from "./mockListenBrainz";
 import { mockHealthDetails } from "./mockHealth";
 import { mockLyrics } from "./mockLyrics";
 import { closeTo, mixFrom } from "./mockMix";
@@ -283,6 +289,8 @@ export interface MockLibraryOptions {
   wavesMs?: number;
   /** Nothing in the listening history (KAN-50). */
   noListens?: boolean;
+  /** Where the sending of the listens starts (KAN-95): no account at first. */
+  listenBrainz?: ListenBrainzScenario;
 }
 
 export type MockLibraries = ReturnType<typeof createMockLibraries>;
@@ -296,6 +304,7 @@ export function createMockLibraries({
   openedAtLaunch = false,
   wavesMs = 0,
   noListens = false,
+  listenBrainz = "none",
 }: MockLibraryOptions = {}) {
   const entries: Entry[] = scenario === "empty" ? [] : sample(Date.now());
   let nextId = entries.length + 1;
@@ -401,11 +410,22 @@ export function createMockLibraries({
   }
   const players = createMockPlayers(rowById);
   const history = createMockListening(() => listed(), now, { none: noListens });
+  const listenBrainzSending = createMockListenBrainz(
+    () => (history.handle("listening_history") as History).listens.length,
+    stepMs,
+    listenBrainz,
+  );
   const audio = createMockAudio(
     rowById,
     stepMs / 2,
     wavesMs,
-    history.listener,
+    {
+      ...history.listener,
+      played: (row, atMs) => {
+        history.listener.played(row, atMs);
+        listenBrainzSending.played();
+      },
+    },
     (seeds, without, size) => closeTo(listed(), seeds, without, size),
   );
   const tags = createMockTags(rowById, stepMs, {
@@ -611,6 +631,8 @@ export function createMockLibraries({
     if (heard !== NOT_AUDIO) return heard;
     const listens = history.handle(cmd);
     if (listens !== NOT_LISTENING) return listens;
+    const sending = listenBrainzSending.handle(cmd, args);
+    if (sending !== NOT_LISTENBRAINZ) return sending;
     const tagged = tags.handle(cmd, args);
     if (tagged !== NOT_A_TAG) return tagged;
     const looked = online.handle(cmd, args);

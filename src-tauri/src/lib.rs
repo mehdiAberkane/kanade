@@ -147,14 +147,11 @@ pub fn run() {
             // on (KAN-95): before the player, which says them.
             app.manage(commands::ListenBrainz(libraries.0.as_ref().map(
                 |service| {
-                    let handle = app.handle().clone();
-                    library::listenbrainz::Sender::start(
-                        Arc::clone(service),
+                    commands::start_sending(
+                        app.handle(),
+                        service,
                         secrets::Windows("listenbrainz"),
                         online::Web::default(),
-                        move |state| {
-                            let _ = handle.emit(commands::LISTENBRAINZ, state);
-                        },
                     )
                 },
             )));
