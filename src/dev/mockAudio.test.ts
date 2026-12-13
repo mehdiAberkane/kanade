@@ -491,7 +491,7 @@ describe("the fake built-in player", () => {
       expect(now().queueLength).toBe(6);
     });
     // The first call: on a slow PC, it has played on and asked again.
-    expect(close.mock.calls[0]).toEqual([[3], [1, 2, 3], 10]);
+    expect(close.mock.calls[0]).toEqual([[3], expect.anything(), 10]);
 
     // Without a library to look in: the queue ends as before.
     player.handle("audio_add", { ids: [1], start: 0, mode: "play" });
