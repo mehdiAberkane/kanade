@@ -43,6 +43,8 @@ const playing: PlayerState = {
   crossfade: { seconds: 2, albumsGapless: true },
   equalizer: FLAT_EQUALIZER,
   sleep: null,
+  endless: false,
+  ended: false,
 };
 
 /** A key: a letter by its label, else by its name; `code` its place. */

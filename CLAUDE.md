@@ -1570,6 +1570,28 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     avec un numéro de version (`Tone`), filtres refaits au début d'une trame quand il
     change (`Shaper`). Les préréglages existent des deux côtés (`PRESET_IDS`) : un test
     Rust les compare.
+- Mix et file sans fin (KAN-95, `library/mix.rs`, `audio/engine.rs`, `MixButton.tsx`,
+  `EndlessSettings.tsx`) : des morceaux proches d'un autre, calculés sur place. Règles
+  d'Ongaku (ONG-57) dans `docs/mix.md`, à garder pareilles.
+  - `close_to` est pure : les morceaux et les écoutes en entrée, les identifiants en
+    sortie. Plusieurs départs possibles (un album, un artiste) ; un genre ou une décennie
+    compte s'il est celui d'un départ sur quatre (`ONE_IN`).
+  - « Lancer un mix » : `tracks_mix` donne les identifiants, que l'interface joue avec le
+    lecteur choisi (`Playback::mix`) ; avec Kanade, `audio_add` en mode `mix` éteint
+    l'aléatoire (`play_in_order`) et garde l'origine `Origin::Mix` (dite, sans page où
+    aller).
+  - File sans fin (`endless` de `Moment`, désactivée par défaut) : le moteur dit ce qu'il
+    lui faut (`wants_more`, une fois par version de la file), un fil à lui le cherche
+    (`Library::more_like`, jamais le verrou du moteur tenu : toute la bibliothèque est
+    lue), puis `extend` l'ajoute si la file n'a pas changé. Le réglage suit la sauvegarde
+    des données, comme le fondu.
+  - « Continuer dans le même esprit » : `PlayerState::ended`, vrai quand la file est
+    arrivée au bout seule ou par « Suivant », jamais par la minuterie ni « Arrêt après ce
+    morceau » ; `audio_continue` ajoute et lit.
+  - Ajouté sans geste, un fichier seulement sur OneDrive ou disparu est laissé (200
+    regardés au plus, `LOOKED_AT`) ; après un geste, il passe comme dans toute liste.
+  - Mesuré en release, 50 000 morceaux et 100 000 écoutes (`mix_cost`) : tout lu en 160 ms,
+    le choix en 18 ms.
 - Paroles (KAN-37, `library/lyrics.rs`, `src/lib/lyrics.ts`, `LyricsPanel.tsx`) : règles
   communes avec Ongaku (ONG-29) dans `docs/paroles.md`, à garder pareilles.
   - Le `.lrc` du même nom à côté du morceau (`scan::lyrics_path`), sinon les paroles du

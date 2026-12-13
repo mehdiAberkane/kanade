@@ -288,6 +288,8 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
       leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
       gain: null,
       stopAfter: false,
+      endless: false,
+      ended: false,
       origin: null,
       crossfade: { seconds: 2, albumsGapless: true },
       equalizer: FLAT_EQUALIZER,

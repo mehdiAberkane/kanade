@@ -75,7 +75,9 @@ export type PlayOrigin =
   /** A genre's page (KAN-111). */
   | { kind: "genre"; name: string }
   /** A folder of a library (KAN-112): its name only, never its path. */
-  | { kind: "directory"; name: string };
+  | { kind: "directory"; name: string }
+  /** A mix (KAN-95), by what it started from: a track, an album, an artist. */
+  | { kind: "mix"; name: string };
 
 export interface PlayerState {
   current: Playable | null;
@@ -105,6 +107,10 @@ export interface PlayerState {
   equalizer: Equalizer;
   /** The sleep timer set (KAN-92), none when off. */
   sleep: Sleeping | null;
+  /** Settings › Lecture › File sans fin (KAN-95). */
+  endless: boolean;
+  /** The queue played to its end: « Continuer dans le même esprit » (KAN-95). */
+  ended: boolean;
 }
 
 /** Settings › Lecture › Fondu enchaîné (KAN-92; audio/crossfade.rs). */
@@ -246,10 +252,15 @@ export type Control =
   | { action: "crossfade"; crossfade: Crossfade }
   | { action: "equalizer"; equalizer: Equalizer }
   /** The sleep timer, null to turn it off (KAN-92). */
-  | { action: "sleep"; sleep: Sleep | null };
+  | { action: "sleep"; sleep: Sleep | null }
+  /** Tracks added as the queue runs out (KAN-95). */
+  | { action: "endless"; on: boolean };
 
-/** Where tracks go: instead of the queue, after the track playing, at its end. */
-export type AddMode = "play" | "next" | "last";
+/**
+ * Where tracks go: instead of the queue, after the track playing, at its
+ * end; a mix (KAN-95), instead of the queue too, its order kept.
+ */
+export type AddMode = "play" | "next" | "last" | "mix";
 
 /** 3:07, or 1:02:03 past an hour. */
 export function clock(ms: number): string {

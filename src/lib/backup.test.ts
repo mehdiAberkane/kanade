@@ -48,7 +48,7 @@ describe("the texts of a backup (KAN-42)", () => {
     const all = sampleBackup();
     expect(sectionLines(all, "settings")).toEqual([
       "Remplacés : l'apparence, les colonnes de la liste des morceaux, le volume égalisé et le fondu enchaîné.",
-      "Déjà pareils : les réglages de la bibliothèque et des mises à jour, l'affichage des albums, l'égaliseur et le modèle de rangement.",
+      "Déjà pareils : les réglages de la bibliothèque et des mises à jour, l'affichage des albums, l'égaliseur, la file sans fin et le modèle de rangement.",
       "Le lecteur de la sauvegarde n'est pas installé sur ce PC : celui d'ici reste.",
       "12 signalements ignorés de la page Santé ajoutés.",
     ]);

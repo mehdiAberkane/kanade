@@ -189,6 +189,7 @@ fn source(dir: &Path) -> (Index, String, Vec<TrackId>) {
                     preset: Preset::Bass,
                     ..Equalizer::default()
                 },
+                endless: true,
                 ..Moment::default()
             },
             None,
@@ -264,6 +265,7 @@ fn by_path(mut backup: Backup) -> Backup {
     backup.settings.leveling = None;
     backup.settings.crossfade = None;
     backup.settings.equalizer = None;
+    backup.settings.endless = None;
     backup
 }
 
@@ -563,6 +565,7 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
                 SettingId::Leveling,
                 SettingId::Crossfade,
                 SettingId::Equalizer,
+                SettingId::Endless,
                 SettingId::TidyTemplate,
                 SettingId::SendTemplate,
             ],
@@ -574,6 +577,7 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
     assert_eq!(plan.leveling.map(|l| l.mode), Some(Mode::Album));
     assert_eq!(plan.crossfade.map(|c| c.seconds), Some(6.0));
     assert_eq!(plan.equalizer.map(|e| e.preset), Some(Preset::Bass));
+    assert_eq!(plan.endless, Some(true));
     assert_eq!(
         preview.listens,
         ListensPreview {
@@ -635,7 +639,8 @@ fn everything_comes_back_in_an_empty_index_its_tracks_missing_until_scanned() {
         vec![
             SettingId::Leveling,
             SettingId::Crossfade,
-            SettingId::Equalizer
+            SettingId::Equalizer,
+            SettingId::Endless
         ]
     );
     assert_eq!(preview.settings.ignored, 0);

@@ -43,6 +43,7 @@ use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest}
 use crate::library::lyrics::TrackLyrics;
 use crate::library::m3u::ExportOptions;
 use crate::library::marks;
+use crate::library::mix::MIX_SIZE;
 use crate::library::paths as library_paths;
 use crate::library::playback::PlayerChoice;
 use crate::library::playlist_folder::{FolderState, Keeper};
@@ -743,6 +744,9 @@ pub enum AddMode {
     Next,
     /// At the end.
     Last,
+    /// A mix (KAN-95): as `Play`, from the closest track on, so that
+    /// shuffling is turned off.
+    Mix,
 }
 
 /// What adding tracks to the built-in player did.
@@ -801,7 +805,7 @@ fn add_to_player(
     }
     // Only the track that starts is asked about: the others of a list are
     // fetched from the cloud as their turn comes, as in any player.
-    if !allow_online && matches!(mode, AddMode::Play) {
+    if !allow_online && matches!(mode, AddMode::Play | AddMode::Mix) {
         let first = TrackFile::of(read[from].path.to_string_lossy().into_owned());
         outcome.online = usize::from(first.online_only);
         if outcome.online > 0 {
@@ -813,8 +817,23 @@ fn add_to_player(
         AddMode::Play => engine.play_from(ids, from, origin.map(Origin::bounded)),
         AddMode::Next => engine.enqueue(&ids, true),
         AddMode::Last => engine.enqueue(&ids, false),
+        AddMode::Mix => engine.play_in_order(ids, from, origin.map(Origin::bounded)),
     });
     Ok(outcome)
+}
+
+/// Tracks close to the last one of the queue that ended, added and played.
+fn go_on(libraries: &Libraries, audio: &Audio) -> Result<usize, LibraryError> {
+    let player = audio.get()?;
+    let Some(wanted) = player.read(Engine::after_the_end) else {
+        return Ok(0);
+    };
+    // The whole library is read: never with the player held.
+    let close = libraries
+        .get()?
+        .more_like(wanted.last, &wanted.queued, MIX_SIZE, false)?;
+    player.with(|engine| engine.go_on(wanted.version, &close));
+    Ok(close.len())
 }
 
 /// A button of the built-in player.
@@ -889,6 +908,10 @@ pub enum Control {
     Sleep {
         sleep: Option<Sleep>,
     },
+    /// Settings › Lecture › File sans fin (KAN-95).
+    Endless {
+        on: bool,
+    },
 }
 
 /// Whether the queue has `id` at `position`, when the row named it.
@@ -926,6 +949,7 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::Crossfade { crossfade } => engine.set_crossfade(crossfade),
         Control::Equalizer { equalizer } => engine.set_equalizer(equalizer),
         Control::Sleep { sleep } => engine.set_sleep(sleep),
+        Control::Endless { on } => engine.set_endless(on),
     }
 }
 
@@ -1111,8 +1135,8 @@ fn preview_backup(
 }
 
 /// Brings in these parts of the backup read, all or nothing; the built-in
-/// player takes its leveling, crossfade and equalizer through `tune`. What
-/// was done.
+/// player takes its leveling, crossfade, equalizer and endless queue through
+/// `tune`. What was done.
 fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
     libraries: &Libraries,
     env: &Environment<'_, impl Registry, impl Launcher>,
@@ -1124,7 +1148,11 @@ fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
     let read = staged.slot().take().ok_or(LibraryError::NoBackupRead)?;
     match service.import_backup(&read, sections, &|p| player_found(env, p)) {
         Ok(plan) => {
-            if plan.leveling.is_some() || plan.crossfade.is_some() || plan.equalizer.is_some() {
+            if plan.leveling.is_some()
+                || plan.crossfade.is_some()
+                || plan.equalizer.is_some()
+                || plan.endless.is_some()
+            {
                 tune(&|engine| {
                     if let Some(leveling) = plan.leveling {
                         engine.set_leveling(leveling);
@@ -1134,6 +1162,9 @@ fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
                     }
                     if let Some(equalizer) = plan.equalizer {
                         engine.set_equalizer(equalizer);
+                    }
+                    if let Some(endless) = plan.endless {
+                        engine.set_endless(endless);
                     }
                 });
             }
@@ -1469,6 +1500,17 @@ pub fn track_open_with(
     open_track_with(&libraries, &windows_players(&playlists.0), id)
 }
 
+/// A mix started from `ids` (KAN-95), a track, an album's or an artist's:
+/// one of them first, then the tracks close to them, the closest first.
+/// The window plays them with the player chosen.
+#[tauri::command(async)]
+pub fn tracks_mix(
+    ids: Vec<TrackId>,
+    libraries: State<'_, Libraries>,
+) -> Result<Vec<TrackId>, LibraryError> {
+    libraries.get()?.mix(&ids)
+}
+
 /// Tracks to the built-in player (KAN-8): played from the one at `start`
 /// instead of the queue, or added after the track playing, or at its end.
 /// The ones in a format it does not read are left out; when none is read,
@@ -1508,6 +1550,18 @@ pub fn audio_control(
 ) -> Result<PlayerState, LibraryError> {
     let command = control;
     Ok(audio.get()?.with(|engine| self::control(engine, command)))
+}
+
+/// « Continuer dans le même esprit » (KAN-95): tracks close to the last one
+/// of the queue that ended are added to it, and played. How many: none when
+/// the whole library is in the queue, or the queue no longer waits at its
+/// end.
+#[tauri::command(async)]
+pub fn audio_continue(
+    libraries: State<'_, Libraries>,
+    audio: State<'_, Audio>,
+) -> Result<usize, LibraryError> {
+    go_on(&libraries, &audio)
 }
 
 /// The built-in player as it is: the window asks at its start, then hears
@@ -3047,7 +3101,8 @@ pub(crate) mod tests {
     /// A track of the backup under a library already here, its file not
     /// there yet: it comes in missing while the scans of that library wait,
     /// and its file put back is found under the same id. The leveling, the
-    /// crossfade and the equalizer go to the built-in player.
+    /// crossfade, the equalizer and the endless queue go to the built-in
+    /// player.
     #[test]
     fn a_track_not_there_yet_comes_in_missing_under_a_library_already_here() {
         let dir = tempfile::tempdir().unwrap();
@@ -3080,6 +3135,7 @@ pub(crate) mod tests {
                 leveling,
                 crossfade,
                 equalizer,
+                endless: true,
                 ..crate::audio::Moment::default()
             },
             None,
@@ -3112,6 +3168,7 @@ pub(crate) mod tests {
             (state.leveling, state.crossfade, state.equalizer),
             (leveling, crossfade, equalizer)
         );
+        assert!(state.endless);
         let rows = service.tracks().unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].2 != 0 && rows[0].21, "missing, a favourite");
@@ -4134,6 +4191,73 @@ pub(crate) mod tests {
             let state = answer.expect("the player waited for the database").unwrap();
             assert_eq!(state["current"]["id"], readable[1]);
         });
+    }
+
+    /// KAN-95: a mix of a track, played in its order by the built-in player,
+    /// then more tracks close to the last one once the queue ended.
+    #[test]
+    fn a_mix_plays_and_goes_on_once_it_ended() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                tracks_mix,
+                audio_add,
+                audio_control,
+                audio_continue,
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (libraries, audio, tracks) = with_player(dir.path(), Quiet);
+        app.manage(libraries);
+        app.manage(audio);
+        app.manage(Playlists(dir.path().join("playlists")));
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let call = |cmd, args| invoke(&webview, cmd, args).unwrap();
+        let control = |control| call("audio_control", serde_json::json!({ "control": control }));
+        let readable: Vec<i64> = tracks
+            .iter()
+            .filter(|(_, format)| crate::audio::reads(format))
+            .map(|(id, _)| id.0)
+            .collect();
+
+        let mix = call("tracks_mix", serde_json::json!({ "ids": [readable[0]] }));
+        assert_eq!(mix[0], readable[0]);
+        assert_eq!(mix.as_array().unwrap().len(), readable.len());
+        assert_eq!(call("audio_continue", serde_json::json!({})), 0, "no queue");
+        control(serde_json::json!({ "action": "shuffle", "shuffle": true }));
+        call(
+            "audio_add",
+            serde_json::json!({
+                "ids": readable[..2], "start": 0, "mode": "mix", "allowOnline": false,
+                "origin": { "kind": "mix", "name": "é".repeat(2_000) },
+            }),
+        );
+        let state = control(serde_json::json!({ "action": "endless", "on": true }));
+        assert_eq!(state["shuffle"], false);
+        assert_eq!(state["endless"], true);
+        let name = state["origin"]["name"].as_str().unwrap();
+        assert_eq!(name.chars().count(), crate::library::track::MAX_TAG_CHARS);
+        assert_eq!(call("audio_continue", serde_json::json!({})), 0, "it plays");
+
+        control(serde_json::json!({ "action": "endless", "on": false }));
+        control(serde_json::json!({ "action": "clear" }));
+        call(
+            "audio_add",
+            serde_json::json!({
+                "ids": readable[..2], "start": 1, "mode": "play", "allowOnline": false,
+            }),
+        );
+        let ended = control(serde_json::json!({ "action": "next" }));
+        assert_eq!(ended["ended"], true);
+        let left = readable.len() - 2;
+        assert_eq!(call("audio_continue", serde_json::json!({})), left);
+        let state = control(serde_json::json!({ "action": "stopAfter", "on": false }));
+        assert_eq!(state["ended"], false);
+        assert_eq!(state["playing"], true);
+        assert_eq!(state["queueLength"], readable.len());
+        assert_eq!(state["at"], 2);
     }
 
     /// KAN-8: the built-in player's commands through Tauri, and its state

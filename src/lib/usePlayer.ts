@@ -78,6 +78,21 @@ export function usePlayer() {
     }
   }, []);
 
+  /** A mix of `ids` (KAN-95), worked out by the Rust side, then played. */
+  const mix = useCallback(
+    async (ids: number[], play: Play) => {
+      setStatus(null);
+      try {
+        const close = await invoke<number[]>("tracks_mix", { ids });
+        if (close.length > 0) await run(close, play, false);
+        else setStatus({ text: "Aucun morceau à lire pour ce mix.", error: false });
+      } catch (e) {
+        setStatus({ text: errorText(e), error: true });
+      }
+    },
+    [run],
+  );
+
   const { name, enqueue, builtin, other } = playerInUse(players);
   const playback = useMemo<Playback>(
     () => ({
@@ -95,11 +110,18 @@ export function usePlayer() {
       playFrom: (ids, start, origin) =>
         void run(ids, { to: "kanade", start, mode: "play", origin }, false),
       playNext: (ids) => void run(ids, { to: "kanade", start: 0, mode: "next" }, false),
+      mix: (ids, of) =>
+        void mix(
+          ids,
+          builtin
+            ? { to: "kanade", start: 0, mode: "mix", origin: { kind: "mix", name: of } }
+            : { to: "other", enqueue: false },
+        ),
       other,
       playWith: (ids) => void run(ids, { to: "other", enqueue: false }, false),
       openWith: (id) => void openWith(id),
     }),
-    [name, enqueue, builtin, other, run, openWith],
+    [name, enqueue, builtin, other, run, mix, openWith],
   );
 
   return {

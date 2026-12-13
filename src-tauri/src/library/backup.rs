@@ -145,6 +145,9 @@ pub struct SettingsEntry {
     pub crossfade: Option<Crossfade>,
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub equalizer: Option<Equalizer>,
+    /// Its endless queue (KAN-95): an older Kanade passes it by.
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub endless: Option<bool>,
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub tidy_template: Option<String>,
     #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
@@ -377,6 +380,7 @@ impl Backup {
                 || s.leveling.is_some()
                 || s.crossfade.is_some()
                 || s.equalizer.is_some()
+                || s.endless.is_some()
                 || s.tidy_template.is_some()
                 || s.send_template.is_some()
                 || s.health_ignored.as_ref().is_some_and(|i| !i.is_empty()),
@@ -450,6 +454,7 @@ impl SettingsEntry {
             leveling: self.leveling.map(Leveling::checked),
             crossfade: self.crossfade.map(Crossfade::checked),
             equalizer: self.equalizer.map(Equalizer::checked),
+            endless: self.endless,
             tidy_template: template(self.tidy_template),
             send_template: template(self.send_template),
             health_ignored: self.health_ignored.map(health::sanitized),
@@ -588,6 +593,7 @@ pub enum SettingId {
     Leveling,
     Crossfade,
     Equalizer,
+    Endless,
     TidyTemplate,
     SendTemplate,
 }
@@ -764,11 +770,12 @@ enum Ignored {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Plan {
     pub preview: Preview,
-    /// The built-in player's leveling, crossfade and equalizer: the player
-    /// keeps them itself.
+    /// The built-in player's leveling, crossfade, equalizer and endless
+    /// queue: the player keeps them itself.
     pub leveling: Option<Leveling>,
     pub crossfade: Option<Crossfade>,
     pub equalizer: Option<Equalizer>,
+    pub endless: Option<bool>,
     libraries: Vec<NewLibrary>,
     /// Rows of `settings` to write.
     settings: Vec<(&'static str, String)>,
@@ -1037,6 +1044,7 @@ impl Index {
                 leveling: memory.as_ref().map(|m| m.leveling),
                 crossfade: memory.as_ref().map(|m| m.crossfade),
                 equalizer: memory.as_ref().map(|m| m.equalizer),
+                endless: memory.as_ref().map(|m| m.endless),
                 tidy_template: self.json(tidy_journal::TEMPLATE)?,
                 send_template: self.json(send::TEMPLATE)?,
                 health_ignored: Some(health_ignored),
@@ -1516,6 +1524,14 @@ impl Index {
                 plan.equalizer = Some(equalizer);
             }
         }
+        if let Some(endless) = s.endless {
+            if endless == memory.endless {
+                plan.preview.settings.same.push(SettingId::Endless);
+            } else {
+                plan.preview.settings.replaced.push(SettingId::Endless);
+                plan.endless = Some(endless);
+            }
+        }
         for (id, key, template) in [
             (
                 SettingId::TidyTemplate,
@@ -1957,7 +1973,8 @@ impl LibraryService {
 
     /// Brings in the `sections` of `backup`, all or nothing, then scans the
     /// libraries it added. The plan done: what the interface says, and the
-    /// leveling, crossfade and equalizer for the built-in player to take.
+    /// leveling, crossfade, equalizer and endless queue for the built-in
+    /// player to take.
     pub fn import_backup(
         &self,
         backup: &Backup,

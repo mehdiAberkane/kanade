@@ -49,6 +49,11 @@ pub enum Origin {
     Directory {
         name: String,
     },
+    /// A mix (KAN-95), by what it started from: a track's title, an
+    /// album's, an artist's name.
+    Mix {
+        name: String,
+    },
 }
 
 impl Origin {
@@ -64,6 +69,7 @@ impl Origin {
             Self::Artist { name } => Self::Artist { name: cut(name) },
             Self::Genre { name } => Self::Genre { name: cut(name) },
             Self::Directory { name } => Self::Directory { name: cut(name) },
+            Self::Mix { name } => Self::Mix { name: cut(name) },
             other => other,
         }
     }

@@ -45,6 +45,8 @@ export function NowPlaying({
 } = {}) {
   const { state, control, error } = useAudio();
   const [queueOpen, setQueueOpen] = useState(false);
+  /** « Continuer dans le même esprit » found nothing, for this queue. */
+  const [notFound, setNotFound] = useState<{ version: number; text: string } | null>(null);
   const lyrics = useLyrics();
   // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
   const icons = useLibraryLayout();
@@ -56,7 +58,22 @@ export function NowPlaying({
   // « Montrer le morceau en cours » (KAN-93), Maj+J too.
   const { showPlaying } = useGoTo();
   if (!state || (state.current === null && state.queueLength === 0)) return null;
-  const { current } = state;
+  const { current, queueVersion: version } = state;
+  // Said of the queue it was asked for only.
+  const unchanged = notFound?.version === version && state.ended;
+  const problem = error ?? (unchanged ? notFound.text : null);
+
+  function goOn() {
+    setNotFound(null);
+    invoke<number>("audio_continue").then(
+      (added) => {
+        if (added === 0) setNotFound({ version, text: "Aucun autre morceau à ajouter." });
+      },
+      (e: unknown) => {
+        setNotFound({ version, text: errorText(e) });
+      },
+    );
+  }
 
   return (
     // Files dropped on it play at once (KAN-74, DropZone).
@@ -162,6 +179,17 @@ export function NowPlaying({
             </button>
           )}
           {state.sleep && <SleepLeft sleep={state.sleep} control={control} />}
+          {state.ended && (
+            // KAN-95: the queue is over; tracks close to its last one go on.
+            <button
+              type="button"
+              className="now-stop-after"
+              title="Ajouter des morceaux proches du dernier, et les lire"
+              onClick={goOn}
+            >
+              Continuer dans le même esprit
+            </button>
+          )}
         </div>
         <Progress state={state} control={control} />
       </div>
@@ -246,9 +274,9 @@ export function NowPlaying({
           <span className="now-count">{formatNumber(state.queueLength)}</span>
         </button>
       </div>
-      {(error ?? state.notice) && (
+      {(problem ?? state.notice) && (
         <p className="now-notice" role="status">
-          {error ?? (state.notice && noticeText(state.notice))}
+          {problem ?? (state.notice && noticeText(state.notice))}
         </p>
       )}
       {queueOpen && (

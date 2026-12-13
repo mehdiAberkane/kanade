@@ -38,7 +38,7 @@ use std::io::BufReader;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use rodio::cpal::{
@@ -54,8 +54,8 @@ use keeper::Keeper;
 use scope::{Scope, Tap};
 
 pub use engine::{
-    AudioError, Change, Engine, Library, Memory, Moment, Opening, Output, Playable, PlayerState,
-    Sink, Skip,
+    AudioError, Change, Engine, Library, Memory, Moment, MoreWanted, Opening, Output, Playable,
+    PlayerState, Sink, Skip,
 };
 pub use gain::{Level, Leveling};
 pub use listening::Heard;
@@ -495,8 +495,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl<O: Output + 'static, L: Library + Clone + 'static> Playback<O, L> {
-    /// Starts the thread that moves `engine` on every `tick`, and the one
-    /// that writes what it keeps in its library.
+    /// Starts the thread that moves `engine` on every `tick`, the one that
+    /// writes what it keeps in its library, and the one that looks there for
+    /// the tracks an endless queue goes on with (KAN-95).
     pub fn start(engine: Engine<O, L>, events: impl PlayerEvents, tick: Duration) -> Self {
         Self::keeping(engine, events, tick, keeper::EVERY)
     }
@@ -513,10 +514,28 @@ impl<O: Output + 'static, L: Library + Clone + 'static> Playback<O, L> {
             engine: Arc::new(Mutex::new(engine)),
             events: Arc::new(events),
             stop: Arc::new(AtomicBool::new(false)),
-            keeper: Arc::new(Keeper::start(every, move |keep| {
-                library.remember(&keep.moment, keep.queue.as_ref());
+            keeper: Arc::new(Keeper::start(every, {
+                let library = library.clone();
+                move |keep| library.remember(&keep.moment, keep.queue.as_ref())
             })),
         };
+        let (more, wanted) = mpsc::channel::<MoreWanted>();
+        {
+            let engine = Arc::clone(&playback.engine);
+            let events = Arc::clone(&playback.events);
+            let keeper = Arc::clone(&playback.keeper);
+            std::thread::spawn(move || {
+                for wanted in wanted {
+                    // The whole library is read: off the engine's lock.
+                    let close = library.more_like(wanted.last, &wanted.queued);
+                    let mut engine = lock(&engine);
+                    if engine.extend(wanted.version, &close) {
+                        events.state(&engine.state());
+                        keeper.keep(engine.keep());
+                    }
+                }
+            });
+        }
         let engine = Arc::clone(&playback.engine);
         let events = Arc::clone(&playback.events);
         let stop = Arc::clone(&playback.stop);
@@ -538,6 +557,10 @@ impl<O: Output + 'static, L: Library + Clone + 'static> Playback<O, L> {
                     }
                 }
                 tell(&*events, &mut engine);
+                if let Some(wanted) = engine.wants_more() {
+                    // Its thread ends only with this one.
+                    let _ = more.send(wanted);
+                }
             }
         });
         playback

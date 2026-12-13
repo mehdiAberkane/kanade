@@ -14,6 +14,7 @@ import { useSending } from "../lib/useSend";
 import { usePlaylists } from "../lib/usePlaylists";
 import { useTagEditing } from "../lib/useTagEditor";
 import { useTidying } from "../lib/useTidy";
+import { MIX_HINT } from "./MixButton";
 import { PlaylistChooser } from "./PlaylistChooser";
 
 interface Props {
@@ -226,6 +227,21 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
                 </button>
               )}
             </>
+          )}
+          {playback && (
+            <button
+              type="button"
+              role="menuitem"
+              title={MIX_HINT}
+              onClick={() => {
+                const others = ids.length - 1;
+                const more = others > 1 ? `${String(others)} autres` : "un autre";
+                playback.mix(ids, others > 0 ? `${focus.title} et ${more}` : focus.title);
+                onClose();
+              }}
+            >
+              Lancer un mix
+            </button>
           )}
           {playlists && (
             <button

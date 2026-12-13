@@ -39,6 +39,8 @@ export function originKey(origin: PlayOrigin | null): string {
       return `genre:${origin.name}`;
     case "directory":
       return `directory:${origin.name}`;
+    case "mix":
+      return `mix:${origin.name}`;
     default:
       return `${origin.kind}:${String(origin.id)}`;
   }
@@ -119,10 +121,12 @@ export function originText(origin: PlayOrigin, names: OriginNames): string | nul
       return named("le genre", origin.name);
     case "directory":
       return named("le dossier", origin.name);
+    case "mix":
+      return named("le mix de", origin.name);
   }
 }
 
-/** Where a click on the origin goes: its page; none for an album, an artist, a genre or a folder. */
+/** Where a click on the origin goes: its page; none for an album, an artist, a genre, a folder or a mix. */
 export function originPlace(origin: PlayOrigin): Destination | null {
   switch (origin.kind) {
     case "library":
@@ -137,6 +141,7 @@ export function originPlace(origin: PlayOrigin): Destination | null {
     case "artist":
     case "genre":
     case "directory":
+    case "mix":
       return null;
   }
 }

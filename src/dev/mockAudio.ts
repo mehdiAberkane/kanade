@@ -102,16 +102,26 @@ export interface Listener {
   listened?: (atMs: number, ms: number) => void;
 }
 
+/** `size` tracks close to these, but for those `without` (mockMix.ts). */
+type CloseTo = (seeds: number[], without: number[], size: number) => number[];
+
+/** As engine.rs: an endless queue asks for this many, with this many left. */
+const ENDLESS = { batch: 10, left: 2 };
+/** As mix.rs: what « Continuer dans le même esprit » adds. */
+const MIX_SIZE = 50;
+
 /**
  * `rowById` finds a track of the fake libraries; the position moves on by
  * `TICK_MS` every `tickMs` of real time while it plays. Its bands are told
  * every `wavesMs` while it plays (KAN-79): never with 0, the tests.
+ * `closeTo` finds what an endless queue goes on with (KAN-95).
  */
 export function createMockAudio(
   rowById: (id: unknown) => TrackRow | undefined,
   tickMs: number,
   wavesMs = 0,
   listener: Listener = {},
+  closeTo: CloseTo = () => [],
 ) {
   let queue: number[] = [];
   let at: number | null = null;
@@ -135,6 +145,9 @@ export function createMockAudio(
   let crossfade: Crossfade = { seconds: 2, albumsGapless: true };
   let equalizer: Equalizer = FLAT_EQUALIZER;
   let sleep: Sleeping | null = null;
+  /** Settings › Lecture › File sans fin, and a queue that ended (KAN-95). */
+  let endless = false;
+  let ended = false;
   /** The clock of the bands while the window looks (KAN-79), and the flat frame told. */
   let waves: ReturnType<typeof setInterval> | null = null;
   let flatTold = false;
@@ -162,12 +175,26 @@ export function createMockAudio(
       crossfade,
       equalizer,
       sleep,
+      endless,
+      ended: ended && !playing && at !== null && at === queue.length - 1,
     };
   }
 
   const told = () => {
     void emit(PLAYER_EVENTS.state, state());
   };
+
+  /** An endless queue that runs out gets more, as engine.rs says (KAN-95). */
+  function goOnEndless() {
+    if (!endless || !playing || at === null || repeat !== "off" || stopAfter) return;
+    if (sleep && sleep.kind !== "minutes") return;
+    if (queue.length - at - 1 > ENDLESS.left) return;
+    const more = closeTo([queue[queue.length - 1]], queue, ENDLESS.batch);
+    if (more.length === 0) return;
+    queue.push(...more);
+    version += 1;
+    told();
+  }
 
   /** The track playing, a new playback of it. */
   function fresh() {
@@ -207,6 +234,7 @@ export function createMockAudio(
 
   function run(on: boolean) {
     playing = on && at !== null;
+    if (playing) ended = false;
     if (playing && timer === null) {
       timer = setInterval(() => {
         positionMs += TICK_MS;
@@ -242,6 +270,7 @@ export function createMockAudio(
         } else {
           void emit(PLAYER_EVENTS.position, positionMs);
         }
+        goOnEndless();
       }, tickMs);
     } else if (!playing && timer !== null) {
       clearInterval(timer);
@@ -278,6 +307,7 @@ export function createMockAudio(
       at = next < 0 ? queue.length - 1 : 0;
     } else if (next >= queue.length) {
       run(false);
+      ended = true;
       if (!byUser) fresh();
       return;
     }
@@ -295,7 +325,8 @@ export function createMockAudio(
     const outcome: AudioOutcome = { online: 0, leftOut: 0, windows: null };
     // As on the Rust side: only the track that starts is asked about.
     const start = rows[Math.min(args.start ?? 0, rows.length - 1)] as TrackRow | undefined;
-    if (args.allowOnline !== true && args.mode === "play" && start?.[1] === 2) {
+    const instead = args.mode === "play" || args.mode === "mix";
+    if (args.allowOnline !== true && instead && start?.[1] === 2) {
       outcome.online = 1;
       return outcome;
     }
@@ -303,7 +334,8 @@ export function createMockAudio(
     version += 1;
     if (args.mode === "next" && at !== null) {
       queue.splice(at + 1, 0, ...ids);
-    } else if (args.mode === "play") {
+    } else if (instead) {
+      if (args.mode === "mix") shuffle = false;
       queue = ids;
       origin = args.origin ?? null;
       at = ids.length > 0 ? Math.min(args.start ?? 0, ids.length - 1) : null;
@@ -449,6 +481,9 @@ export function createMockAudio(
         } else sleep = { kind: wanted.kind, endsAtMs: null };
         break;
       }
+      case "endless":
+        endless = sent.on;
+        break;
     }
     told();
     return state();
@@ -470,6 +505,17 @@ export function createMockAudio(
           };
           // Only tracks found are queued (add): each one is there.
           return queue.slice(from, from + count).map((id) => playable(rowById(id) as TrackRow));
+        }
+        case "audio_continue": {
+          if (!state().ended) return 0;
+          const more = closeTo([queue[queue.length - 1]], queue, MIX_SIZE);
+          if (more.length === 0) return 0;
+          queue.push(...more);
+          version += 1;
+          step(1, false);
+          run(true);
+          told();
+          return more.length;
         }
         case "audio_queue_ids":
           return [...queue];
