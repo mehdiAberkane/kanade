@@ -101,6 +101,27 @@ fn a_speaker_plays_each_format_it_reads_one_after_the_other() {
     ));
 }
 
+/// KAN-99: an MP3 in a WAV, or behind a damaged tag, plays as another, and
+/// goes where it is asked to.
+#[test]
+fn a_speaker_plays_an_mp3_symphonia_does_not_find() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, bytes, cut) in crate::library::sound::tests::hidden_mp3s() {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let (mut speaker, mut output) = Speaker::detached();
+        speaker
+            .append(&path, &Level::new(1.0))
+            .unwrap_or_else(|why| panic!("{name}: {why:?}"));
+        speaker.play();
+        assert!(pull(&mut output, 200) > 100.0, "{name}");
+        let to = if cut { 300 } else { 600 };
+        seek_while_pulled(&speaker, &mut output, to);
+        assert!(speaker.position() >= Duration::from_millis(to), "{name}");
+        assert!(pull(&mut output, 100) > 50.0, "{name}");
+    }
+}
+
 /// How loud `b` is beside `a`, over the next `ms` of their sound.
 fn loudness_ratio(a: &mut impl Source, b: &mut impl Source, ms: u64) -> f32 {
     let (mut sum_a, mut sum_b) = (0.0, 0.0);

@@ -32,11 +32,11 @@ use rusqlite::params_from_iter;
 use serde::{Deserialize, Serialize};
 
 use super::file_job::Work;
-use super::fingerprint;
 use super::index::{Index, TrackId};
 use super::paths;
 use super::scan::LibraryError;
 use super::service::LibraryService;
+use super::sound::{self, Seeking};
 use super::tag_changes::MAX_REFUSED;
 use super::tag_write::{self, Change, Key, Refusal, Values};
 use super::track::FileStamp;
@@ -523,14 +523,12 @@ pub(super) fn measure(
     let Ok(file) = fs::File::open(&io) else {
         return Some(Err(Unmeasured::Gone));
     };
+    let Ok(sound) = sound::open(path, file, Seeking::IfNeeded) else {
+        return Some(Err(Unmeasured::Undecodable));
+    };
     // A panic of the decoder is a file left, not Kanade down.
-    catch_unwind(AssertUnwindSafe(|| {
-        match fingerprint::decoder(path, file, metadata.len()) {
-            Some(decoder) => loudness_of(decoder, stop),
-            None => Some(Err(Unmeasured::Undecodable)),
-        }
-    }))
-    .unwrap_or(Some(Err(Unmeasured::Undecodable)))
+    catch_unwind(AssertUnwindSafe(|| loudness_of(sound, stop)))
+        .unwrap_or(Some(Err(Unmeasured::Undecodable)))
 }
 
 /// The loudness and peak of the sound `source` gives.

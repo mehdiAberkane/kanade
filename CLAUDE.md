@@ -291,12 +291,26 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (index partiel `tracks_sound`) ; deux candidats égaux ne sont pas devinés.
   - Les tests attendent aussi la fin des empreintes (`wait_idle`) : Windows ne renomme
     pas le dossier d'un fichier ouvert.
-  - Le fichier s'ouvre sans retour en arrière, puis avec si Symphonia n'a pas pu
-    (`fingerprint::decoder`, KAN-98, aussi pour l'analyse du volume). Un MP4 dont
-    l'index (`moov`) suit le son, la disposition de ffmpeg par défaut, ne s'ouvre
-    qu'ainsi (`tests/fixtures/tone-moov-last.m4a`). Ouvert avec retour en arrière, un
-    MP3 ou un Ogg aurait une autre durée, donc une autre empreinte :
+  - Le fichier s'ouvre par `sound::open` (`Seeking::IfNeeded`, plus bas) : sans retour
+    en arrière, puis avec si Symphonia n'a pas pu (KAN-98). Un MP4 dont l'index
+    (`moov`) suit le son, la disposition de ffmpeg par défaut, ne s'ouvre qu'ainsi
+    (`tests/fixtures/tone-moov-last.m4a`). Ouvert avec retour en arrière, un MP3 ou un
+    Ogg aurait une autre durée, donc une autre empreinte :
     `the_prints_made_before_stay_the_same` fige celles des fichiers d'exemple.
+- Ouvrir le son d'un fichier (KAN-99, `library/sound.rs`) : une seule fonction,
+  `sound::open`, pour le lecteur intégré, l'empreinte et l'analyse du volume. Un
+  nouveau format décodé s'ajoute là.
+  - Le lecteur demande un fichier où l'on peut aller partout (`Seeking::Always`), les
+    deux autres non (`IfNeeded`, pour garder les mêmes empreintes).
+  - Quand Symphonia refuse le fichier, un MP3 ordinaire y est peut-être caché
+    (`mpeg_sound`) : après un tag ID3v2 abîmé, ou dans un RIFF (un WAV au codec 0x55,
+    ou la forme `RMP3`, qui ne dit pas son codec). Kanade saute ces en-têtes et donne
+    le reste seul (`Part`), borné à la taille du fichier.
+  - Les en-têtes sont bornés (8 tags, 64 blocs), les paniques rattrapées, et leur
+    lecture est fuzzée (`fuzzed_headers_never_lead_outside_the_file`). Les fichiers des
+    tests sont faits depuis `tone.mp3` (`hidden_mp3s`).
+  - Essayé sur les 22 fichiers de l'audit du 07/12/2026 : tous lus. Leurs empreintes
+    manquantes sont refaites (étape 24).
 - Bibliothèques (`library/libraries.rs`) : un morceau appartient à la bibliothèque dont la
   racine contient son chemin ; deux racines ne se chevauchent jamais (même dossier, l'un
   dans l'autre), et le disque système ou le profil entier sont refusés.

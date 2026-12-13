@@ -34,8 +34,6 @@ pub mod scope;
 pub mod sleep;
 
 use std::fs;
-use std::io::BufReader;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
@@ -45,13 +43,16 @@ use rodio::cpal::{
     self,
     traits::{DeviceTrait, HostTrait},
 };
-use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
 use equalizer::{Equalizer, Shaper, Tone};
 use fade::{Fading, Switch};
 use keeper::Keeper;
 use scope::{Scope, Tap};
+
+use crate::library::paths;
+use crate::library::sound::{self, Seeking, Sound};
 
 pub use engine::{
     AudioError, Change, Engine, Library, Memory, Moment, MoreWanted, Opening, Output, Playable,
@@ -370,12 +371,9 @@ fn open_sound(path: &Path) -> Result<Ahead, AudioError> {
     Ahead::new(open_decoder(path)?).map_err(unreadable)
 }
 
-fn open_decoder(path: &Path) -> Result<Decoder<BufReader<fs::File>>, AudioError> {
-    let file = fs::File::open(crate::library::paths::for_io(path)).map_err(unreadable)?;
-    // A hostile file must not take Kanade down: a panic is a file not read.
-    catch_unwind(AssertUnwindSafe(|| Decoder::try_from(file)))
-        .map_err(|_| unreadable("the decoder panicked"))?
-        .map_err(unreadable)
+fn open_decoder(path: &Path) -> Result<Sound, AudioError> {
+    let file = fs::File::open(paths::for_io(path)).map_err(unreadable)?;
+    sound::open(path, file, Seeking::Always).map_err(unreadable)
 }
 
 impl Sink for Speaker {

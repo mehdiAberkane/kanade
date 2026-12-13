@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 23;
+pub const LATEST_VERSION: i32 = 24;
 
 struct Migration {
     version: i32,
@@ -339,6 +339,14 @@ ALTER TABLE tracks ADD COLUMN whole_ms INTEGER;",
         sql: "
 ALTER TABLE listens ADD COLUMN sending INTEGER;
 CREATE INDEX listens_waiting ON listens (at_ms) WHERE sending = 1;",
+    },
+    // KAN-99: an MP3 in a WAV, and a sound behind a damaged ID3 tag, were
+    // not decoded, and got no print (0). Printed again in the background,
+    // with the few files of these formats that still have none.
+    Migration {
+        version: 24,
+        sql: "UPDATE tracks SET print = NULL \
+              WHERE print = 0 AND format IN ('MP3', 'WAV', 'FLAC');",
     },
 ];
 
@@ -967,6 +975,29 @@ mod tests {
             )
             .unwrap();
         assert!(plan.contains("INDEX listens_waiting"), "{plan}");
+    }
+
+    #[test]
+    fn step_24_prints_again_what_was_behind_a_tag_or_in_a_wav() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 23).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, print) VALUES
+                 ('D:\Musique\a.mp3', 1, 1, 'WAV', 0, 0),
+                 ('D:\Musique\b.mp3', 1, 1, 'MP3', 0, 0),
+                 ('D:\Musique\c.mp3', 1, 1, 'MP3', 0, 77),
+                 ('D:\Musique\d.opus', 1, 1, 'Opus', 0, 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let prints: Vec<Option<i64>> = conn
+            .prepare("SELECT print FROM tracks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(prints, [None, None, Some(77), Some(0)]);
     }
 
     #[test]
