@@ -291,6 +291,16 @@ pub enum LibraryError {
     Online {
         error: NetError,
     },
+    /// ListenBrainz did not answer, or not as it should (KAN-95).
+    Listenbrainz {
+        error: NetError,
+    },
+    /// What the user gave is not the token of an account of ListenBrainz.
+    ListenbrainzToken,
+    /// Windows' credential manager refused to keep, or to forget, a secret.
+    SecretNotKept {
+        message: String,
+    },
     /// None of the tracks names its album: nothing to search.
     NothingToSearch,
     /// An edition the last search did not find (or no search made).
@@ -370,6 +380,11 @@ impl fmt::Display for LibraryError {
             Self::InvalidLighten => f.write_str("nothing to make the covers lighter with"),
             Self::OnlineOff => f.write_str("the search of tags online is off"),
             Self::Online { error } => write!(f, "MusicBrainz: {error:?}"),
+            Self::Listenbrainz { error } => write!(f, "ListenBrainz: {error:?}"),
+            Self::ListenbrainzToken => f.write_str("not the token of an account of ListenBrainz"),
+            Self::SecretNotKept { message } => {
+                write!(f, "Windows' credential manager: {message}")
+            }
             Self::NothingToSearch => f.write_str("no album title to search"),
             Self::UnknownEdition => f.write_str("no such edition in the last search"),
             Self::NotHanded => f.write_str("no such files dropped or opened"),

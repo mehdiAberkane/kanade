@@ -91,7 +91,7 @@ fn a_blend_counts_the_time_heard_once() {
     // fades out is not counted again, and is no skip.
     let counts: Vec<&Heard> = heard
         .iter()
-        .filter(|heard| !matches!(heard, Heard::Listened(_)))
+        .filter(|heard| !matches!(heard, Heard::Listened(_) | Heard::Half(_)))
         .collect();
     assert_eq!(counts, [&Heard::Played(TrackId(1))]);
     let listened: Duration = heard

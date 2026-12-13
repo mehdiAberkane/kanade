@@ -9,6 +9,7 @@ use super::{Fetch, NetError, Url};
 pub struct FakeWeb {
     answers: Vec<(String, Result<Vec<u8>, NetError>)>,
     asked: Mutex<Vec<Url>>,
+    sent: Mutex<Vec<(String, serde_json::Value)>>,
 }
 
 impl FakeWeb {
@@ -30,6 +31,12 @@ impl FakeWeb {
         self
     }
 
+    /// The requests made with a token: the token, and what was sent (null
+    /// for nothing).
+    pub fn sent(&self) -> Vec<(String, serde_json::Value)> {
+        self.sent.lock().unwrap().clone()
+    }
+
     /// The addresses asked, in order.
     pub fn asked(&self) -> Vec<Url> {
         self.asked.lock().unwrap().clone()
@@ -45,5 +52,13 @@ impl Fetch for FakeWeb {
             .map_or(Err(NetError::Status { code: 404 }), |(_, answer)| {
                 answer.clone()
             })
+    }
+
+    async fn ask(&self, url: Url, token: &str, json: Option<Vec<u8>>) -> Result<Vec<u8>, NetError> {
+        let sent = json.map_or(serde_json::Value::Null, |json| {
+            serde_json::from_slice(&json).unwrap()
+        });
+        self.sent.lock().unwrap().push((token.to_owned(), sent));
+        self.get(url).await
     }
 }

@@ -11,6 +11,9 @@ use crate::library::TrackId;
 /// A playback counts once this much of it was heard, or half of a shorter
 /// track (Ongaku's `COUNT_PLAY_AFTER_MS`).
 pub const COUNT_AFTER: Duration = Duration::from_secs(30);
+/// A playback is one ListenBrainz asks for (KAN-95) once half of the track
+/// was heard, or this much of a long one.
+const SEND_AFTER: Duration = Duration::from_secs(4 * 60);
 /// The position moved on more than this past the time between two looks (a
 /// few times a second): a seek, not heard. A look that comes late (a PC
 /// busy, a tick that waited) loses nothing of what played meanwhile
@@ -25,6 +28,9 @@ pub const TELL_EVERY: Duration = Duration::from_secs(60);
 pub enum Heard {
     /// A playback of the track counted: heard long enough.
     Played(TrackId),
+    /// The same playback, heard as far as ListenBrainz asks (KAN-95): half
+    /// of the track, or 4 minutes. Never before it counted.
+    Half(TrackId),
     /// « Suivant » before it counted.
     Skipped(TrackId),
     /// Time the player played, for the time listened per hour.
@@ -39,6 +45,12 @@ fn needed(duration: Option<Duration>) -> Duration {
 /// Whether a playback that heard `heard` of a track of `duration` counts.
 pub fn counts(heard: Duration, duration: Option<Duration>) -> bool {
     heard >= needed(duration)
+}
+
+/// Whether a playback that heard `heard` of a track of `duration` is one
+/// ListenBrainz asks for: 4 minutes when the duration is unknown.
+fn worth_sending(heard: Duration, duration: Option<Duration>) -> bool {
+    heard >= duration.map_or(SEND_AFTER, |whole| SEND_AFTER.min(whole / 2))
 }
 
 /// What played between two looks at the position, `elapsed` apart: nothing
@@ -62,6 +74,7 @@ pub struct Listening {
     /// When that look was, while it plays: none after a pause.
     looked: Option<Instant>,
     counted: bool,
+    half: bool,
 }
 
 impl Listening {
@@ -74,6 +87,7 @@ impl Listening {
             at,
             looked: None,
             counted: false,
+            half: false,
         }
     }
 
@@ -113,6 +127,14 @@ impl Listening {
 
     pub fn counted(&self) -> bool {
         self.counted
+    }
+
+    /// Whether the playback was heard as far as ListenBrainz asks, for the
+    /// first time: asked after each look.
+    pub fn half(&mut self) -> bool {
+        let now = !self.half && self.counted && worth_sending(self.heard, self.duration);
+        self.half |= now;
+        now
     }
 
     fn count(&mut self) -> bool {
@@ -222,6 +244,29 @@ mod tests {
         // Jumped on without a seek the engine saw: not heard either.
         let mut listening = Listening::new(TrackId(4), Some(secs(240)), Duration::ZERO);
         assert_eq!(listening.hear(secs(200), now), (Duration::ZERO, false));
+    }
+
+    #[test]
+    fn listenbrainz_asks_for_half_a_track_or_four_minutes() {
+        let heard_of = |heard: u64, duration: Option<u64>| {
+            let start = Instant::now();
+            let mut listening = Listening::new(TrackId(1), duration.map(secs), Duration::ZERO);
+            listening.hear(Duration::ZERO, start);
+            let (_, counted) = listening.hear(secs(heard), start + secs(heard));
+            (counted, listening.half(), listening.half())
+        };
+        // Counted at 30 s, asked for at half: said once.
+        assert_eq!(heard_of(30, Some(200)), (true, false, false));
+        assert_eq!(heard_of(99, Some(200)), (true, false, false));
+        assert_eq!(heard_of(100, Some(200)), (true, true, false));
+        // A long one: 4 minutes. Its duration unknown: the same.
+        assert_eq!(heard_of(239, Some(3_600)), (true, false, false));
+        assert_eq!(heard_of(240, Some(3_600)), (true, true, false));
+        assert_eq!(heard_of(239, None), (true, false, false));
+        assert_eq!(heard_of(240, None), (true, true, false));
+        // A short one counts at half: both at once.
+        assert_eq!(heard_of(9, Some(20)), (false, false, false));
+        assert_eq!(heard_of(10, Some(20)), (true, true, false));
     }
 
     #[test]

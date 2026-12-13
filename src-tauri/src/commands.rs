@@ -24,7 +24,8 @@ use crate::audio::equalizer::Equalizer;
 use crate::audio::scope::Scope;
 use crate::audio::sleep::Sleep;
 use crate::audio::{
-    Engine, Leveling, Origin, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip, Speakers,
+    Engine, Heard, Leveling, Origin, Playable, Playback, PlayerEvents, PlayerState, Repeat, Skip,
+    Speakers,
 };
 use crate::background;
 use crate::handed;
@@ -37,6 +38,7 @@ use crate::library::coverart::OnlineImage;
 use crate::library::covers;
 use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
 use crate::library::health::HealthDetails;
+use crate::library::listenbrainz::{Sender, Sending};
 use crate::library::listens::{Counts, History, ListenLog};
 use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
@@ -290,6 +292,9 @@ const PLAYER_POSITION: &str = "player-position";
 const PLAYER_SCOPE: &str = "player-scope";
 /// The listens of a track changed (KAN-48): its plays, last play and skips.
 const TRACK_HEARD: &str = "track-heard";
+/// Where the sending of the listens to ListenBrainz is, each time it
+/// changes (KAN-95).
+pub const LISTENBRAINZ: &str = "listenbrainz";
 
 /// The libraries, absent when the database did not open (the interface
 /// already says so).
@@ -325,6 +330,18 @@ impl Audio {
         if let Some(playback) = &self.0 {
             playback.with(|engine| media::press(engine, event));
         }
+    }
+}
+
+/// The listens sent to ListenBrainz (KAN-95); absent when the database did
+/// not open.
+pub struct ListenBrainz(pub Option<Sender>);
+
+impl ListenBrainz {
+    fn get(&self) -> Result<&Sender, LibraryError> {
+        self.0.as_ref().ok_or_else(|| LibraryError::Database {
+            message: "the database is not open".to_owned(),
+        })
     }
 }
 
@@ -388,6 +405,13 @@ pub fn start_player<R: Runtime>(
     let listens = ListenLog::start(move |heard, at_ms| {
         if let Ok(Some(counts)) = written.hear(heard, at_ms) {
             let _ = told.emit(TRACK_HEARD, counts);
+        }
+        // Heard as far as ListenBrainz asks: sent, if the user wants.
+        if matches!(heard, Heard::Half(_))
+            && let Some(sending) = told.try_state::<ListenBrainz>()
+            && let Some(sender) = &sending.0
+        {
+            sender.listen();
         }
     });
     let thumbs = Thumbs::new(thumbs::Windows(app.clone()));
@@ -2192,6 +2216,53 @@ pub fn cover_lighten<R: Runtime>(
         .lighten_covers(&ids, options, &lightening, &journal.0, |progress| {
             let _ = app.emit(COVERS_PROGRESS, progress);
         })
+}
+
+/// Where the sending of the listens to ListenBrainz is (KAN-95).
+#[tauri::command(async)]
+pub fn listenbrainz_get(listenbrainz: State<'_, ListenBrainz>) -> Result<Sending, LibraryError> {
+    listenbrainz.get()?.state()
+}
+
+/// The user gives the token of their ListenBrainz account: checked there,
+/// then kept by Windows' credential manager, never given back to the
+/// interface. The listens go from now on.
+#[tauri::command]
+pub async fn listenbrainz_connect(
+    token: String,
+    listenbrainz: State<'_, ListenBrainz>,
+    web: State<'_, Web>,
+) -> Result<Sending, LibraryError> {
+    listenbrainz.get()?.connect(web.inner(), &token).await
+}
+
+/// What the buttons of Réglages › ListenBrainz do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum SendingControl {
+    On,
+    Off,
+    /// The listens kept here go too.
+    History,
+    /// What went wrong is tried again now.
+    Again,
+    /// The token forgotten.
+    Disconnect,
+}
+
+#[tauri::command(async)]
+pub fn listenbrainz_control(
+    control: SendingControl,
+    listenbrainz: State<'_, ListenBrainz>,
+) -> Result<Sending, LibraryError> {
+    let sender = listenbrainz.get()?;
+    match control {
+        SendingControl::On => sender.turn(true),
+        SendingControl::Off => sender.turn(false),
+        SendingControl::History => sender.send_history(),
+        SendingControl::Again => sender.again(),
+        SendingControl::Disconnect => sender.disconnect(),
+    }
 }
 
 /// « Chercher en ligne… » of the cover window (KAN-69): the editions of the
