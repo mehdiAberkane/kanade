@@ -90,6 +90,13 @@ export function usePlayer() {
     }
   }, []);
 
+  /** The state after it comes by its event, as from the player's bar. */
+  const toggle = useCallback(() => {
+    invoke("audio_control", { control: { action: "toggle" } }).catch((e: unknown) => {
+      setStatus({ text: errorText(e), error: true });
+    });
+  }, []);
+
   /** A mix of `ids` (KAN-95), worked out by the Rust side, then played. */
   const mix = useCallback(
     async (ids: number[], play: Play) => {
@@ -121,6 +128,7 @@ export function usePlayer() {
         ),
       playFrom: (ids, start, origin) =>
         void run(ids, { to: "kanade", start, mode: "play", origin }, false),
+      toggle,
       playNext: (ids) => void run(ids, { to: "kanade", mode: "next" }, false),
       mix: (ids, of) =>
         void mix(
@@ -133,7 +141,7 @@ export function usePlayer() {
       playWith: (ids) => void run(ids, { to: "other", enqueue: false }, false),
       openWith: (id) => void openWith(id),
     }),
-    [name, enqueue, builtin, other, run, mix, openWith],
+    [name, enqueue, builtin, other, run, toggle, mix, openWith],
   );
 
   return {

@@ -772,13 +772,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Chaque page dit la liste qu'elle montre (`OriginContext`, par `TrackContexts`,
     `AlbumPage`, `ArtistPage`) ; `usePlayback` l'ajoute à `play` et `playFrom`.
   - `App` suit le lecteur une seule fois (`useFollowPlaying`, `PlayingContext`) : un
-    nouvel état seulement quand le morceau, la lecture ou l'origine changent.
+    nouvel état seulement quand le morceau, la lecture, l'origine ou la fin de la file
+    changent.
   - Marques : le haut-parleur (`PlayingMark`, « En lecture » ou « En pause » pour un
     lecteur d'écran) sur la ligne du morceau, partout où il est listé (titre en couleur
     d'accent, sauf ligne choisie), sur la pochette d'une liste illustrée, dans les
     pistes d'un album ; et sur l'entrée de la liste d'où vient la file (médiathèque,
     colonnes de la disposition classique, bouton « Favoris »). Dans le DOM après le
     titre (les tests lisent le premier enfant de la cellule), dessiné avant (`order`).
+  - « Lire » de la liste qui joue (KAN-124, `PlayAll.tsx`, `playAllDoes`) : « Pause »,
+    puis « Reprendre » là où la musique s'était arrêtée (`toggle` de `Playback`).
+    Seulement quand la file vient de cette page et que le morceau en cours est parmi
+    ceux qu'elle montre : deux dossiers « CD1 » ont la même origine, et une recherche
+    garde celle de sa page. Une file finie : « Lire », toute la liste de nouveau.
+    Avec un autre lecteur, toujours « Lire ».
   - « Depuis la liste « Rock » » dans la colonne « En cours » et la file d'attente :
     un clic y mène ; un album ou un artiste est seulement dit ; une liste supprimée
     depuis, rien.

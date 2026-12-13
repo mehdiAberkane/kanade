@@ -130,6 +130,8 @@ export interface Playback {
   play: (ids: number[], enqueue: boolean, origin?: PlayOrigin | null) => void;
   /** Kanade's own: these tracks from the one at `start`, instead of its queue. */
   playFrom: (ids: number[], start: number, origin?: PlayOrigin | null) => void;
+  /** Kanade's own: pauses, or plays on from where it is (KAN-124). */
+  toggle: () => void;
   /** Kanade's own: after the track playing. */
   playNext: (ids: number[]) => void;
   /**
