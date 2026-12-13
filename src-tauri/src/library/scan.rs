@@ -3,12 +3,13 @@
 //! marked for a while before they leave the index.
 
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Receiver;
 use walkdir::WalkDir;
 
 use super::exclusions::Excluded;
@@ -16,11 +17,10 @@ use super::fingerprint::{self, Print};
 use super::index::{Candidate, Changes, Index, Known, TrackId, TrackStatus};
 use super::naming::TemplateError;
 use super::paths;
+use super::readers::{AHEAD, Read, Readers};
 use super::rules::RuleProblem;
 use super::tag_write::TagField;
-use super::track::{
-    FileStamp, READ_VERSION, ReadError, ReadErrorKind, Track, is_audio_file, read_track,
-};
+use super::track::{FileStamp, READ_VERSION, ReadError, ReadErrorKind, Track, is_audio_file};
 use crate::online::NetError;
 use crate::store::{self, StoreError};
 
@@ -101,7 +101,7 @@ pub struct ScanError {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanProgress {
-    /// Audio files met so far.
+    /// Audio files met so far, once settled: those being read come later.
     pub seen: usize,
     pub added: usize,
     /// Files read again, and moved files.
@@ -454,23 +454,7 @@ pub fn scan_folder_with(
     }
     let root = root.as_path();
 
-    let mut scan = Scan {
-        known: index.known_under(root)?,
-        now_ms,
-        read_online_only: control.read_online_only,
-        report: ScanReport::default(),
-        changes: Changes {
-            added_ms: now_ms,
-            ..Changes::default()
-        },
-        seen: HashSet::new(),
-        unreadable_dirs: Vec::new(),
-        maybe_moved: Vec::new(),
-        maybe_retagged: Vec::new(),
-        lrc_files: HashSet::new(),
-        beside: Vec::new(),
-        progress: ScanProgress::default(),
-    };
+    let mut scan = Scan::new(index.known_under(root)?, now_ms, control.read_online_only);
 
     let excluded = control.excluded;
     // A folder left out is not walked at all; a file left out by its
@@ -481,49 +465,44 @@ pub fn scan_folder_with(
         .filter_entry(|entry| {
             !(entry.file_type().is_dir() && excluded.folder(&entry.path().to_string_lossy()))
         });
-    for entry in walk {
-        if control.cancel.load(Ordering::Relaxed) {
-            scan.report.cancelled = true;
-            break;
-        }
-        match entry {
-            Ok(entry) if entry.file_type().is_dir() => {
-                scan.progress.folder = entry.path().display().to_string();
+    let cancel = control.cancel;
+    std::thread::scope(|scope| {
+        let mut readers = Readers::new(scope, cancel);
+        for entry in walk {
+            if scan.stopped(cancel) {
+                return Ok(());
             }
-            Ok(entry)
-                if entry.file_type().is_file()
-                    && is_audio_file(entry.path())
-                    && !excluded.file(&entry.path().to_string_lossy()) =>
-            {
-                scan.progress.seen += 1;
-                scan.file(index, &entry)?;
-            }
-            Ok(entry) if entry.file_type().is_file() && is_lyrics_file(entry.path()) => {
-                scan.lrc_files
-                    .insert(paths::compare_key(&entry.path().to_string_lossy()));
-            }
-            Ok(_) => {}
-            Err(e) => {
-                // Its files are not gone: the folder could not be listed.
-                if let Some(path) = e.path() {
-                    scan.unreadable_dirs.push(path.to_path_buf());
+            match entry {
+                Ok(entry) if entry.file_type().is_dir() => {
+                    scan.progress.folder = entry.path().display().to_string();
                 }
-                scan.report.error(
-                    e.path()
-                        .map_or_else(String::new, |p| p.display().to_string()),
-                    e.io_error().map_or_else(
-                        || e.to_string(),
-                        |windows| format!("Dossier illisible ({windows})"),
-                    ),
-                );
+                Ok(entry)
+                    if entry.file_type().is_file()
+                        && is_audio_file(entry.path())
+                        && !excluded.file(&entry.path().to_string_lossy()) =>
+                {
+                    scan.walked += 1;
+                    scan.file(&entry, &mut readers);
+                    if scan.reading.len() >= AHEAD {
+                        scan.settle(index)?;
+                    }
+                }
+                Ok(entry) if entry.file_type().is_file() && is_lyrics_file(entry.path()) => {
+                    scan.lrc_files
+                        .insert(paths::compare_key(&entry.path().to_string_lossy()));
+                }
+                Ok(_) => {}
+                Err(e) => scan.unlisted(&e),
             }
+            scan.save(index, control)?;
         }
-        if scan.changes.len() >= BATCH_SIZE {
-            index.apply(&scan.changes)?;
-            scan.changes.clear();
+        // The folder walked, the files still being read.
+        while !scan.reading.is_empty() && !scan.stopped(cancel) {
+            scan.settle(index)?;
+            scan.save(index, control)?;
         }
-        scan.tell(control);
-    }
+        Ok::<(), LibraryError>(())
+    })?;
 
     // Stopped halfway, the scan has not seen every file: none is taken for
     // gone, the possible moves wait for the next scan, and so do the `.lrc`
@@ -557,7 +536,26 @@ struct Scan {
     /// The audio files walked, to see once the folder is walked whether a
     /// `.lrc` is beside each: it may come after its track.
     beside: Vec<Beside>,
+    /// The files being read (KAN-107), in the order they were walked:
+    /// settled in that order.
+    reading: VecDeque<Reading>,
+    /// The audio files walked, those being read included.
+    walked: usize,
     progress: ScanProgress,
+}
+
+/// An audio file being read, and what the scan knows of it.
+struct Reading {
+    path: String,
+    stamp: FileStamp,
+    /// `paths::compare_key` of its `.lrc`.
+    lrc: String,
+    known: Option<Known>,
+    /// Unchanged, but read by an older Kanade, which read less of it
+    /// (KAN-26): read once more, its print kept, since its sound did not
+    /// change.
+    again: bool,
+    read: Receiver<Read>,
 }
 
 /// An audio file walked, and the `.lrc` it would have.
@@ -588,9 +586,32 @@ pub fn lyrics_path(path: &Path) -> PathBuf {
 }
 
 impl Scan {
+    fn new(known: HashMap<String, Known>, now_ms: i64, read_online_only: bool) -> Self {
+        Self {
+            known,
+            now_ms,
+            read_online_only,
+            report: ScanReport::default(),
+            changes: Changes {
+                added_ms: now_ms,
+                ..Changes::default()
+            },
+            seen: HashSet::new(),
+            unreadable_dirs: Vec::new(),
+            maybe_moved: Vec::new(),
+            maybe_retagged: Vec::new(),
+            lrc_files: HashSet::new(),
+            beside: Vec::new(),
+            reading: VecDeque::new(),
+            walked: 0,
+            progress: ScanProgress::default(),
+        }
+    }
+
     /// Passes where the scan stands to `control`.
     fn tell(&mut self, control: &mut ScanControl<'_>) {
         let report = &self.report;
+        self.progress.seen = self.walked - self.reading.len();
         self.progress.added = report.added;
         self.progress.updated = report.updated + report.moved;
         self.progress.removed = report.missing + report.removed;
@@ -598,7 +619,46 @@ impl Scan {
         (control.progress)(&self.progress);
     }
 
-    fn file(&mut self, index: &Index, entry: &walkdir::DirEntry) -> Result<(), LibraryError> {
+    /// Whether the scan ends here: asked to, or a file left unread.
+    fn stopped(&mut self, cancel: &AtomicBool) -> bool {
+        self.report.cancelled |= cancel.load(Ordering::Relaxed);
+        self.report.cancelled
+    }
+
+    /// Writes the changes once there are enough of them, and tells where
+    /// the scan stands.
+    fn save(
+        &mut self,
+        index: &mut Index,
+        control: &mut ScanControl<'_>,
+    ) -> Result<(), LibraryError> {
+        if self.changes.len() >= BATCH_SIZE {
+            index.apply(&self.changes)?;
+            self.changes.clear();
+        }
+        self.tell(control);
+        Ok(())
+    }
+
+    /// A folder, or an entry of one, that could not be listed: its files
+    /// are not gone.
+    fn unlisted(&mut self, e: &walkdir::Error) {
+        if let Some(path) = e.path() {
+            self.unreadable_dirs.push(path.to_path_buf());
+        }
+        self.report.error(
+            e.path()
+                .map_or_else(String::new, |p| p.display().to_string()),
+            e.io_error().map_or_else(
+                || e.to_string(),
+                |windows| format!("Dossier illisible ({windows})"),
+            ),
+        );
+    }
+
+    /// An audio file walked: left as it is when nothing changed, else asked
+    /// of `readers`, and settled once it is read (`settle`).
+    fn file(&mut self, entry: &walkdir::DirEntry, readers: &mut Readers<'_, '_>) {
         let Some(path) = entry.path().to_str().map(str::to_owned) else {
             // Windows allows names that are not valid Unicode (a lone
             // surrogate); the index stores text: the file is only reported.
@@ -607,7 +667,7 @@ impl Scan {
                 "Son nom contient des caractères invalides : renomme-le pour que Kanade le lise"
                     .to_owned(),
             );
-            return Ok(());
+            return;
         };
         let key = paths::compare_key(&path);
         self.seen.insert(key.clone());
@@ -624,7 +684,7 @@ impl Scan {
                 // Reading it would download it from the cloud: only when the
                 // user asks.
                 self.report.online_only += 1;
-                return Ok(());
+                return;
             }
             Ok(m) => FileStamp::of(&m),
             Err(e) => {
@@ -633,42 +693,59 @@ impl Scan {
                     self.unreadable(&known, &error, None);
                 }
                 self.report.error(path, error.for_user());
-                return Ok(());
+                return;
             }
         };
         let lrc = paths::compare_key(&lyrics_path(entry.path()).to_string_lossy());
-        let beside = |of| Beside {
-            lrc: lrc.clone(),
-            of,
-        };
+        let mut again = false;
         if let Some(known) = &known {
-            self.beside
-                .push(beside(BesideOf::Known(known.id, known.lrc)));
-        }
-
-        if let Some(known) = &known
-            && known.stamp == stamp
-            && !retry(&known.status)
-        {
-            // Read by an older Kanade, which read less of it (KAN-26): read
-            // once more, its print kept, since its sound did not change.
-            if known.read_version < READ_VERSION && known.status == TrackStatus::Present {
-                match read_track(entry.path(), stamp) {
-                    Ok(track) => {
-                        self.changes.refresh.push((known.id, track));
-                        self.report.reread += 1;
-                    }
-                    Err(error) => {
-                        self.unreadable(known, &error, Some(stamp));
-                        self.report.error(path, error.for_user());
-                    }
+            self.beside.push(Beside {
+                lrc: lrc.clone(),
+                of: BesideOf::Known(known.id, known.lrc),
+            });
+            if known.stamp == stamp && !retry(&known.status) {
+                again = known.read_version < READ_VERSION && known.status == TrackStatus::Present;
+                if !again {
+                    self.report.unchanged += 1;
+                    return;
                 }
-                return Ok(());
             }
-            self.report.unchanged += 1;
-            return Ok(());
         }
-        match (read_track(entry.path(), stamp), known) {
+        let read = readers.read(entry.path().to_path_buf(), stamp, self.reading.len());
+        self.reading.push_back(Reading {
+            path,
+            stamp,
+            lrc,
+            known,
+            again,
+            read,
+        });
+    }
+
+    /// Takes the file asked first, once it is read, and says what becomes
+    /// of it. Without an answer, the scan was stopped: the next one reads
+    /// it.
+    fn settle(&mut self, index: &Index) -> Result<(), LibraryError> {
+        let Some(Reading {
+            path,
+            stamp,
+            lrc,
+            known,
+            again,
+            read,
+        }) = self.reading.pop_front()
+        else {
+            return Ok(());
+        };
+        let Ok(read) = read.recv() else {
+            self.report.cancelled = true;
+            return Ok(());
+        };
+        match (read, known) {
+            (Ok(track), Some(known)) if again => {
+                self.changes.refresh.push((known.id, track));
+                self.report.reread += 1;
+            }
             (Ok(track), Some(known)) => {
                 self.changes.update.push((known.id, track));
                 self.report.updated += 1;
@@ -687,7 +764,10 @@ impl Scan {
                     self.report.added += 1;
                     false
                 };
-                self.beside.push(beside(BesideOf::New { path, moved }));
+                self.beside.push(Beside {
+                    lrc,
+                    of: BesideOf::New { path, moved },
+                });
             }
             (Err(error), Some(known)) => {
                 self.unreadable(&known, &error, Some(stamp));
@@ -701,10 +781,13 @@ impl Scan {
                         Track::bare(path.clone(), stamp),
                         self.unreadable_status(&error),
                     ));
-                    self.beside.push(beside(BesideOf::New {
-                        path: path.clone(),
-                        moved: false,
-                    }));
+                    self.beside.push(Beside {
+                        lrc,
+                        of: BesideOf::New {
+                            path: path.clone(),
+                            moved: false,
+                        },
+                    });
                     self.report.marked += 1;
                 }
                 self.report.unreadable += 1;
@@ -1334,9 +1417,20 @@ mod tests {
     /// The cost of a first scan, then of the prints after it, on
     /// `KANADE_SCAN_FILES` copies of the fixtures, in release:
     /// `cargo test --release --lib scan_cost -- --ignored --nocapture`.
+    /// With `KANADE_SCAN_DIR`, the first scan of that folder instead, which
+    /// is only read: thousands of copies are of a few sizes, so each is
+    /// compared with many (`has_same_content`), unlike real files.
     #[test]
     #[ignore = "a measure, a few minutes"]
     fn scan_cost() {
+        if let Ok(folder) = std::env::var("KANADE_SCAN_DIR") {
+            let data = tempfile::tempdir().unwrap();
+            let mut index = store::open(data.path(), NOW).unwrap().index;
+            let start = std::time::Instant::now();
+            let report = scan(&mut index, Path::new(&folder));
+            eprintln!("SCAN {} files: scan {:?}", report.added, start.elapsed());
+            return;
+        }
         let count: usize = std::env::var("KANADE_SCAN_FILES").map_or(2000, |n| n.parse().unwrap());
         let dir = tempfile::tempdir().unwrap();
         for i in 0..count {
@@ -2192,6 +2286,57 @@ mod tests {
         let report = scan(&mut index, dir.path());
         assert_eq!(report.reread, count - BATCH_SIZE);
         assert_eq!(read_again(&index), count);
+    }
+
+    /// Several threads read (KAN-107), each file as long as it takes: the
+    /// tracks still come into the index in the order of the folder.
+    #[test]
+    fn the_tracks_take_their_ids_in_the_order_of_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..AHEAD * 2 {
+            let (name, _) = FIXTURES[i % FIXTURES.len()];
+            fs::copy(fixture(name), dir.path().join(format!("{i:04}-{name}"))).unwrap();
+        }
+        let mut index = Index::open_in_memory().unwrap();
+        assert_eq!(scan(&mut index, dir.path()).added, AHEAD * 2);
+        let mut tracks = index.tracks().unwrap();
+        tracks.sort_by_key(|t| t.id.0);
+        let paths: Vec<&str> = tracks.iter().map(|t| t.track.path.as_str()).collect();
+        assert!(paths.is_sorted(), "{paths:?}");
+    }
+
+    /// Stopped while the last file was being read: nothing is said of it,
+    /// nor of the files not walked.
+    #[test]
+    fn a_file_left_by_the_stop_cancels_the_scan() {
+        let index = Index::open_in_memory().unwrap();
+        let mut scan = Scan::new(HashMap::new(), NOW, false);
+        let (answer, read) = std::sync::mpsc::sync_channel::<Read>(1);
+        drop(answer);
+        scan.walked = 1;
+        scan.reading.push_back(Reading {
+            path: r"D:\Musique\a.mp3".to_owned(),
+            stamp: FileStamp {
+                size: 1,
+                modified_ms: 1,
+            },
+            lrc: r"d:\musique\a.lrc".to_owned(),
+            known: None,
+            again: false,
+            read,
+        });
+        scan.settle(&index).unwrap();
+        assert_eq!(
+            scan.report,
+            ScanReport {
+                cancelled: true,
+                ..ScanReport::default()
+            }
+        );
+        // Nothing left to take, and nothing more is asked.
+        scan.settle(&index).unwrap();
+        assert!(scan.changes.is_empty());
+        assert!(scan.stopped(&AtomicBool::new(false)));
     }
 
     /// A scan stopped before it walked every folder takes no file for gone.

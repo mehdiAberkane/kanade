@@ -2071,8 +2071,13 @@ pub fn playlist_rule_preview(
 pub fn playlists_edit(
     edit: PlaylistEdit,
     libraries: State<'_, Libraries>,
+    folder: State<'_, PlaylistFolder>,
 ) -> Result<EditOutcome, LibraryError> {
-    libraries.get()?.edit_playlists(edit)
+    let outcome = libraries.get()?.edit_playlists(edit)?;
+    if let Some(keeper) = &folder.0 {
+        keeper.edited();
+    }
+    Ok(outcome)
 }
 
 /// Told when the folder of playlists kept up to date changes (KAN-57):
@@ -5221,6 +5226,22 @@ pub(crate) mod tests {
         service.add(&music).unwrap();
         service.wait_idle();
         let ids: Vec<i64> = service.tracks().unwrap().iter().map(|r| r.0).collect();
+        // A folder of playlists, up to date.
+        let lists = dir.path().join("Listes");
+        fs::create_dir(&lists).unwrap();
+        let (kept, folder_state) = mpsc::channel();
+        let keeper = Keeper::start(&data, move |state: &FolderState| {
+            let _ = kept.send(state.clone());
+        });
+        keeper.set_folder(Some(lists.clone())).unwrap();
+        let until = |files: usize| loop {
+            let state = folder_state.recv_timeout(Duration::from_secs(20)).unwrap();
+            if state.updated_ms.is_some() && state.files == files {
+                break;
+            }
+        };
+        until(0);
+        app.manage(PlaylistFolder(Some(keeper)));
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
             .build()
             .unwrap();
@@ -5232,6 +5253,9 @@ pub(crate) mod tests {
         )
         .unwrap();
         assert_eq!(made["added"], 2);
+        // Its file follows within seconds, not within the minute (KAN-107).
+        until(1);
+        assert!(lists.join("Soir.m3u8").is_file());
         let all = invoke(&webview, "playlists_get", serde_json::json!({})).unwrap();
         assert_eq!(all["playlists"][0]["tracks"], serde_json::json!(ids));
         assert_eq!(all["auto"][0]["name"], "Ajouts récents");

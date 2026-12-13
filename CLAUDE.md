@@ -368,6 +368,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Les scans tournent sur un fil à part (`library/scanner.rs`), un à la fois, avec
     progression (événements Tauri) et annulation. Retirer ou déplacer une bibliothèque
     passe par `Scanner::without_scan_of`, pour qu'aucun scan ne réécrive ses morceaux.
+  - Tags lus sur plusieurs fils (KAN-107, `library/readers.rs`) : la moitié de ceux du
+    processeur, 8 au plus, lancés à mesure que des fichiers sont à lire. Le fil du scan
+    parcourt, écrit seul, et prend les morceaux dans l'ordre du parcours
+    (`Scan::reading`, 128 d'avance, `AHEAD`) : mêmes identifiants qu'avec un seul fil.
+    Un scan arrêté laisse ceux qu'il n'a pas encore pris : le suivant les relit.
+    - Mesuré en release sur un SSD, fichiers hors du cache de Windows : 20 369 vrais
+      morceaux en 7 à 8 s (38 à 60 s avant), 50 000 fichiers d'essai en 48 s (349 s
+      avant), 200 000 en 5 min 44. Sur un disque dur, aucun gain ni perte, quel que
+      soit le nombre de fils : le disque décide.
+    - Mesurer : `scan_cost`, avec `KANADE_SCAN_DIR` pour un vrai dossier (seulement lu).
   - Surveillance des dossiers (KAN-27, `library/watcher.rs`) : chaque bibliothèque est
     surveillée pendant que Kanade est ouvert (réglage `watch`, activé par défaut). Les
     changements sont regroupés (2 s de calme, 30 s au plus pendant une longue copie), puis
@@ -1137,9 +1147,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Dossier de listes tenu à jour (Réglages › Listes de lecture) : choisi par le
     sélecteur côté Rust (`playlist_folder_pick`), gardé dans `playlist-folder.json` à
     côté de `kanade.db` (propre à ce PC, hors de la sauvegarde). Un fil à lui
-    (`Keeper`) récrit les M3U8 des listes changées quelques secondes après un
-    changement de la base (`PRAGMA data_version`), au moins tous les quarts d'heure, et
-    dit `playlist-folder` (`FolderState`). Jamais par-dessus un fichier qu'il n'a pas
+    (`Keeper`) récrit les M3U8 des listes changées : quelques secondes après
+    `playlists_edit` (`Keeper::edited`), une minute au plus après un autre changement
+    de la base (`PRAGMA data_version`, `BETWEEN`), au moins tous les quarts d'heure. Il
+    dit `playlist-folder` (`FolderState`). Cette minute compte (KAN-107) : le lecteur
+    écrit sa place toutes les 10 s, et chaque fois toutes les règles sont recalculées
+    (210 ms pour cinq sur 50 000 morceaux, 270 avec les listes automatiques, que le
+    dossier n'écrit pas : `every_playlist`). Jamais par-dessus un fichier qu'il n'a pas
     écrit ou modifié depuis (nom et FNV-1a gardés) : `conflicts`, montrés dans
     Réglages. Un fichier vide, ce que laisse une écriture coupée, n'est pas un
     conflit. Le même dossier rechoisi garde ce que Kanade y a écrit (KAN-109).
@@ -1155,6 +1169,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     disparus ou modifiés purgés au lancement ;
   - une image est bornée avant décodage (32 Mo, 8 000 px) et une panique est rattrapée ;
   - l'interface demande 6 pochettes à la fois et en garde 400 ;
+  - pas de cache des albums sans pochette ni de limite aux décodages côté Rust (KAN-107) :
+    une demande sans pochette coûte 0,2 ms (5 ms au pire, dans un dossier de 1 000
+    fichiers), et un cache tairait un `cover.jpg` ajouté depuis ;
   - une pochette demandée sans version (lecteur, colonne « En cours », listes, fond)
     est redemandée après une écriture de pochette et à `libraries-changed`
     (`forgetCovers`, KAN-89) ; les autres suivent la date du fichier ;

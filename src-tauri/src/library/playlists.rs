@@ -364,19 +364,31 @@ impl Index {
     /// are computed, and no automatic playlist (KAN-90).
     pub fn playlists_of(&self, ids: &[PlaylistId], now_ms: i64) -> rusqlite::Result<Vec<Playlist>> {
         let all = self.playlists()?.playlists;
-        let mut asked: Vec<Playlist> = ids
+        let asked = ids
             .iter()
             .filter_map(|id| all.iter().find(|p| p.id == *id).cloned())
             .collect();
-        if asked.iter().any(|p| p.rule.is_some()) {
+        self.ruled(asked, now_ms)
+    }
+
+    /// Every playlist as `playlists_at` shows it at `now_ms`, without the
+    /// automatic ones: without a playlist by rule, no track is read
+    /// (KAN-107).
+    pub fn every_playlist(&self, now_ms: i64) -> rusqlite::Result<Vec<Playlist>> {
+        self.ruled(self.playlists()?.playlists, now_ms)
+    }
+
+    /// `lists`, those by rule holding what their rule holds at `now_ms`.
+    fn ruled(&self, mut lists: Vec<Playlist>, now_ms: i64) -> rusqlite::Result<Vec<Playlist>> {
+        if lists.iter().any(|p| p.rule.is_some()) {
             let tracks = rules::rule_tracks(&self.conn)?;
-            for list in &mut asked {
+            for list in &mut lists {
                 if let Some(rule) = &list.rule {
                     list.tracks = rules::select(rule, &tracks, now_ms);
                 }
             }
         }
-        Ok(asked)
+        Ok(lists)
     }
 
     /// Makes `edit`, all or nothing, at `now_ms`.

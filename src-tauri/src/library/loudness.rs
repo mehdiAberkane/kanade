@@ -493,8 +493,8 @@ impl LibraryService {
 }
 
 /// Half the processor's threads, at least one, at most `MAX_THREADS`, and
-/// never more than the files.
-fn threads(files: usize) -> usize {
+/// never more than the files. The scan reads its files on as many (KAN-107).
+pub(super) fn threads(files: usize) -> usize {
     let half = std::thread::available_parallelism().map_or(1, |n| n.get() / 2);
     half.clamp(1, MAX_THREADS).min(files.max(1))
 }
