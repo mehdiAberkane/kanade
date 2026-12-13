@@ -66,6 +66,21 @@ function track(fields: Partial<Track> = {}): Track {
 const found = (tracks: Track[], query: string, filters: Filters = NO_FILTERS) =>
   tracks.filter(matcher(query, filters, NOW)).map((t) => t.title);
 
+describe("tracks that lack a value", () => {
+  it("leaves out a track of unknown bitrate, and lists those without a year last", () => {
+    const known = track({ title: "Connu", bitrateKbps: 320, year: 1994 });
+    const unknown = track({ title: "Inconnu", bitrateKbps: null, year: null });
+    expect(found([unknown, known], "", { ...NO_FILTERS, minBitrate: 128 })).toEqual(["Connu"]);
+    for (const tracks of [
+      [unknown, known],
+      [known, unknown],
+    ]) {
+      const { decades } = facets(tracks, "", NO_FILTERS, NOW);
+      expect(decades.map((d) => d.label)).toEqual(["Années 1990", "Sans année"]);
+    }
+  });
+});
+
 describe("searchText", () => {
   it("drops case, accents, punctuation and symbols, as the sort does for the first two", () => {
     expect(searchText("Été  Indien!")).toBe("ete indien");
