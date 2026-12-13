@@ -6,7 +6,8 @@
 //! Archive's `ARCHIVE_NODES` and nowhere else (a redirect elsewhere is
 //! refused), with a User-Agent that says what asks, as MusicBrainz requires
 //! (the project's page, never a personal address), one request a second at
-//! most to MusicBrainz, an answer of `MAX_BODY` at most, and a time limit.
+//! most to MusicBrainz (a redirect is a request like another, KAN-91), an
+//! answer of `MAX_BODY` at most, and a time limit.
 //! What each service receives is said where it is asked
 //! (library/musicbrainz.rs, library/coverart.rs, library/listenbrainz.rs).
 //!
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use reqwest::StatusCode;
 pub use reqwest::Url;
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, LOCATION};
 use serde::Serialize;
 
 /// Who asks: MusicBrainz turns away clients that do not say it.
@@ -211,24 +212,13 @@ impl Web {
             )]
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
-        let rules = self.rules;
         let client = reqwest::Client::builder()
             .user_agent(USER_AGENT)
-            .https_only(rules.https)
-            .timeout(self.timeout)
+            .https_only(self.rules.https)
             .connect_timeout(CONNECT_TIMEOUT.min(self.timeout))
             .referer(false)
-            .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-                if attempt.previous().len() > MAX_REDIRECTS {
-                    attempt.error("too many redirects")
-                } else if attempt.previous().iter().any(|url| rules.takes_token(url)) {
-                    attempt.error("a request with a token is not redirected")
-                } else if rules.allow(attempt.url()) {
-                    attempt.follow()
-                } else {
-                    attempt.error("redirected outside the hosts allowed")
-                }
-            }))
+            // Followed by `get`, one request at a time.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| NetError::Offline)?;
         Ok(self.client.get_or_init(|| client))
@@ -251,12 +241,19 @@ fn next_turn(last: Option<Instant>, now: Instant, pace: Duration) -> (Duration, 
 }
 
 impl Fetch for Web {
-    async fn get(&self, url: Url) -> Result<Vec<u8>, NetError> {
-        if !self.rules.allow(&url) {
-            return Err(NetError::NotAllowed);
+    async fn get(&self, mut url: Url) -> Result<Vec<u8>, NetError> {
+        let mut left = self.timeout;
+        for _ in 0..=MAX_REDIRECTS {
+            if !self.rules.allow(&url) {
+                return Err(NetError::NotAllowed);
+            }
+            let request = self.client()?.get(url.clone());
+            match self.send(&url, request, &mut left).await? {
+                Reply::Body(body) => return Ok(body),
+                Reply::Moved(to) => url = to,
+            }
         }
-        let request = self.client()?.get(url.clone());
-        self.send(&url, request).await
+        Err(NetError::NotAllowed)
     }
 
     async fn ask(&self, url: Url, token: &str, json: Option<Vec<u8>>) -> Result<Vec<u8>, NetError> {
@@ -275,26 +272,55 @@ impl Fetch for Web {
                 .body(json),
             None => client.get(url.clone()),
         };
-        self.send(&url, request.header(AUTHORIZATION, header)).await
+        let request = request.header(AUTHORIZATION, header);
+        let mut left = self.timeout;
+        match self.send(&url, request, &mut left).await? {
+            Reply::Body(body) => Ok(body),
+            // The token goes nowhere else.
+            Reply::Moved(_) => Err(NetError::NotAllowed),
+        }
     }
+}
+
+/// What one request brought back.
+enum Reply {
+    Body(Vec<u8>),
+    /// A redirect, and where to: to be checked before it is asked.
+    Moved(Url),
 }
 
 impl Web {
     /// Sends `request`, to `url`, once its turn comes, and reads the answer.
-    async fn send(&self, url: &Url, request: reqwest::RequestBuilder) -> Result<Vec<u8>, NetError> {
+    /// `left` is the time it may take, then what is left of it: waiting for
+    /// its turn does not count.
+    async fn send(
+        &self,
+        url: &Url,
+        request: reqwest::RequestBuilder,
+        left: &mut Duration,
+    ) -> Result<Reply, NetError> {
         if self.rules.paced(url) {
             tokio::time::sleep(self.wait()).await;
         }
+        let sent = Instant::now();
+        let request = request.timeout(*left);
         let mut response = request.send().await.map_err(|e| net_error(&e))?;
-        // Where the redirects led: checked by the policy, and once more.
-        if !self.rules.allow(response.url()) {
-            return Err(NetError::NotAllowed);
-        }
+        *left = left.saturating_sub(sent.elapsed());
         let status = response.status();
         if status == StatusCode::TOO_MANY_REQUESTS {
             return Err(NetError::RateLimited {
                 wait_s: rest(response.headers()),
             });
+        }
+        if status.is_redirection()
+            && let Some(to) = response.headers().get(LOCATION)
+        {
+            return to
+                .to_str()
+                .ok()
+                .and_then(|to| url.join(to).ok())
+                .map(Reply::Moved)
+                .ok_or(NetError::BadResponse);
         }
         if !status.is_success() {
             return Err(NetError::Status {
@@ -315,7 +341,7 @@ impl Web {
             }
             body.extend_from_slice(&chunk);
         }
-        Ok(body)
+        Ok(Reply::Body(body))
     }
 }
 
@@ -330,9 +356,7 @@ fn rest(headers: &HeaderMap) -> u64 {
 }
 
 fn net_error(error: &reqwest::Error) -> NetError {
-    if error.is_redirect() {
-        NetError::NotAllowed
-    } else if error.is_timeout() {
+    if error.is_timeout() {
         NetError::TimedOut
     } else if error.is_connect() {
         NetError::Offline

@@ -41,8 +41,7 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   `npm run format:check`), puis dans `src-tauri` : `cargo fmt` et
   `cargo clippy --locked --all-targets -- -D warnings`.
   - ESLint lit les types (`strictTypeChecked`) et vérifie l'accessibilité
-    (`eslint-plugin-jsx-a11y-x`, le fork : l'original ne supporte pas encore ESLint 10 ;
-    son minimatch est forcé en version corrigée par `overrides` dans `package.json`).
+    (`eslint-plugin-jsx-a11y-x`, le fork : l'original ne supporte pas encore ESLint 10).
     Pas de `eslint-disable` sans un commentaire qui dit pourquoi.
   - Clippy ajoute quelques règles `pedantic` choisies, dans `[lints.clippy]` de
     `src-tauri/Cargo.toml` (conversions de nombres, copies inutiles, lisibilité).
@@ -194,6 +193,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`ARCHIVE_NODES` : un seul nom de lettres et chiffres devant `us.archive.org` ou
     `ca.archive.org`), chaque redirection vérifiée (3 au plus), réponse bornée (4 Mo),
     délais, une requête par seconde vers MusicBrainz et ListenBrainz (`PACED`),
+    redirections comprises (KAN-91 : Kanade les suit lui-même, une requête à la fois),
     User-Agent de Kanade avec l'adresse du dépôt (jamais une adresse personnelle).
   - Une requête au nom de l'utilisateur, avec son jeton (`Fetch::ask`, KAN-95), ne va
     qu'aux hôtes de `TOKEN_HOSTS` (api.listenbrainz.org), jamais redirigée.
@@ -593,6 +593,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     « Ouvrir avec » des extensions audio, et le choix de Windows (`UserChoice`) ;
   - le registre et le lancement passent par des traits (`Registry`, `Launcher`),
     simulés dans les tests ; aucun vrai lecteur ne démarre en test ;
+  - toujours un programme par son chemin complet (KAN-91) : un nom seul se chercherait
+    dans le dossier courant, puis dans le `PATH`. Un lecteur dont le registre ne donne
+    que le nom est laissé de côté ; ceux de Windows (`explorer.exe`, `rundll32.exe`)
+    passent par `windows_program`, dans le dossier que donne l'API de Windows
+    (`windows_folder`), jamais dans `%SystemRoot%` ni un `C:\Windows` écrit en dur ;
+  - jamais proposé comme lecteur : un programme qui exécuterait le fichier (interpréteurs
+    de scripts, `msiexec`…), la liste `NOT_PLAYERS` ;
   - Rust lance le programme lui-même, chaque fichier en argument séparé : jamais de
     `cmd /c`. Au-delà de 32 000 caractères, une liste M3U8 dans `cache\playlists` ;
   - les options des lecteurs connus (VLC, foobar2000, AIMP, MusicBee, Winamp) sont
