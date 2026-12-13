@@ -72,14 +72,38 @@ pub const AUDIO: &[&str] = &["mp3", "flac", "m4a", "ogg", "opus", "wav", "wma", 
 const FILE_EXTS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts";
 
 /// Programs that open files but play nothing: never offered as players.
+/// Those that would run what they are given least of all (KAN-91).
 const NOT_PLAYERS: &[&str] = &[
     "explorer.exe",
     "rundll32.exe",
     "dllhost.exe",
-    "cmd.exe",
     "openwith.exe",
     "notepad.exe",
     "kanade.exe",
+    // Shells and script hosts.
+    "cmd.exe",
+    "powershell.exe",
+    "powershell_ise.exe",
+    "pwsh.exe",
+    "wscript.exe",
+    "cscript.exe",
+    "mshta.exe",
+    "bash.exe",
+    "wsl.exe",
+    "wt.exe",
+    "conhost.exe",
+    "python.exe",
+    "pythonw.exe",
+    "py.exe",
+    "pyw.exe",
+    "node.exe",
+    "java.exe",
+    "javaw.exe",
+    // Those that install or register.
+    "msiexec.exe",
+    "regsvr32.exe",
+    "regedit.exe",
+    "reg.exe",
 ];
 
 /// `%SystemRoot%` and the like replaced by their value; one unknown is
@@ -107,7 +131,9 @@ pub fn expand(text: &str, var: impl Fn(&str) -> Option<String>) -> String {
 
 /// The program of a command as the registry writes it
 /// (`"C:\Program Files\VLC\vlc.exe" --started-from-file "%1"`): the .exe,
-/// quoted or not, without its arguments.
+/// quoted or not, without its arguments. By its full path only (KAN-91):
+/// a bare `vlc.exe` would be looked for in the current folder, then run
+/// from wherever the `PATH` finds one.
 pub fn parse_program(command: &str) -> Option<PathBuf> {
     let command = command.trim();
     let program = if let Some(quoted) = command.strip_prefix('"') {
@@ -122,6 +148,7 @@ pub fn parse_program(command: &str) -> Option<PathBuf> {
         .to_ascii_lowercase()
         .ends_with(".exe")
         .then(|| PathBuf::from(program))
+        .filter(|path| path.is_absolute())
 }
 
 /// A player the registry tells of.
@@ -515,10 +542,58 @@ pub(crate) mod tests {
         assert_eq!(parse_program(r#""C:\Tools\run.bat" "%1""#), None);
         assert_eq!(parse_program(r#""C:\unclosed.exe"#), None);
         assert_eq!(parse_program("rundll32 shell32.dll"), None);
+        // Not by its full path: whatever the current folder holds would do.
+        for bare in [
+            r#"vlc.exe "%1""#,
+            r#""vlc.exe" "%1""#,
+            r"VLC\vlc.exe %1",
+            r"\VLC\vlc.exe %1",
+            r"C:vlc.exe %1",
+        ] {
+            assert_eq!(parse_program(bare), None, "{bare}");
+        }
         assert_eq!(
             expand(r"%ProgramFiles%\x %1 100% %Nope%", var),
             r"C:\Program Files\x %1 100% %Nope%"
         );
+    }
+
+    /// KAN-91: what would run a file it is given is no player, whatever the
+    /// registry says.
+    #[test]
+    fn a_script_host_is_no_player() {
+        let command = |exe: &str| format!(r#""C:\Windows\System32\{exe}" "%1""#);
+        for exe in [
+            "powershell.exe",
+            "PwSh.exe",
+            "wscript.exe",
+            "cscript.exe",
+            "mshta.exe",
+            "msiexec.exe",
+            "python.exe",
+        ] {
+            let mut reg = FakeRegistry::default();
+            reg.set(Root::Classes, r".mp3\OpenWithProgids", "Odd.mp3", "")
+                .set(
+                    Root::Classes,
+                    r"Odd.mp3\shell\open\command",
+                    "",
+                    &command(exe),
+                )
+                .set(
+                    Root::User,
+                    &format!(r"{FILE_EXTS}\.mp3\UserChoice"),
+                    "ProgId",
+                    "Odd.mp3",
+                );
+            let finder = Finder {
+                registry: &reg,
+                exists: &|_: &Path| true,
+                var: &var,
+            };
+            assert_eq!(finder.players(), [], "{exe}");
+            assert_eq!(finder.default_program("mp3"), None, "{exe}");
+        }
     }
 
     #[test]

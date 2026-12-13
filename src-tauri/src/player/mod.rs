@@ -178,8 +178,8 @@ pub struct Environment<'a, R: Registry, L: Launcher> {
     pub launcher: &'a L,
     /// Where a playlist for a long selection is written.
     pub playlists: &'a Path,
-    /// `%SystemRoot%`, for Windows' own programs.
-    pub system_root: Option<String>,
+    /// Windows' folder (`windows_folder`), for its own programs.
+    pub windows: Option<PathBuf>,
 }
 
 fn file_name(path: &str) -> String {
@@ -296,9 +296,11 @@ impl<R: Registry, L: Launcher> Environment<'_, R, L> {
 
         let Some(program) = program else {
             // An app of the Store: opened by the Explorer, one file only.
-            let explorer = windows_program("explorer.exe", self.system_root.clone());
-            self.launcher
-                .spawn(&explorer, &[OsString::from(&first.path)])
+            windows_program("explorer.exe", self.windows.as_deref())
+                .and_then(|explorer| {
+                    self.launcher
+                        .spawn(&explorer, &[OsString::from(&first.path)])
+                })
                 .map_err(|e| launch_failed(&e))?;
             outcome.launched = true;
             outcome.only_first = files.len() > 1;
@@ -350,15 +352,16 @@ impl<R: Registry, L: Launcher> Environment<'_, R, L> {
                 name: file_name(&file.path),
             });
         }
-        let rundll = windows_program(r"System32\rundll32.exe", self.system_root.clone());
-        self.launcher
-            .spawn(
-                &rundll,
-                &[
-                    OsString::from("shell32.dll,OpenAs_RunDLL"),
-                    OsString::from(&file.path),
-                ],
-            )
+        windows_program(r"System32\rundll32.exe", self.windows.as_deref())
+            .and_then(|rundll| {
+                self.launcher.spawn(
+                    &rundll,
+                    &[
+                        OsString::from("shell32.dll,OpenAs_RunDLL"),
+                        OsString::from(&file.path),
+                    ],
+                )
+            })
             .map_err(|e| launch_failed(&e))
     }
 }
@@ -424,7 +427,7 @@ pub(crate) mod tests {
             finder: finder(reg),
             launcher,
             playlists,
-            system_root: Some(r"C:\Windows".into()),
+            windows: Some(r"C:\Windows".into()),
         }
     }
 
@@ -697,7 +700,8 @@ pub(crate) mod tests {
         assert!(found.exists && !found.online_only);
         assert!(!TrackFile::of(dir.path().join("b.mp3").to_string_lossy().into_owned()).exists);
         // Every Windows has an Explorer with an icon.
-        let explorer = windows_program("explorer.exe", std::env::var("SystemRoot").ok());
+        let explorer =
+            windows_program("explorer.exe", launch::windows_folder().as_deref()).unwrap();
         let png = icon_png(&explorer).unwrap();
         assert!(png.starts_with(b"\x89PNG"));
         assert_eq!(icon_png(Path::new(r"C:\Absent\nothing.exe")), None);

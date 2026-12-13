@@ -64,7 +64,7 @@ use crate::library::{
 };
 use crate::media;
 use crate::online::{Fetch, Web};
-use crate::player::launch::{Launcher, System};
+use crate::player::launch::{Launcher, System, windows_folder, windows_program};
 use crate::player::registry::{Finder, Registry, WindowsRegistry};
 use crate::player::{self, Environment, Outcome, Players, TrackFile};
 use crate::secrets::Secrets;
@@ -678,8 +678,10 @@ fn relocate(
     service.relocate(id, &folder).map(Some)
 }
 
+/// A player by its full path (KAN-91): one kept without it, by a Kanade of
+/// before, would be looked for in the current folder.
 fn on_disk(path: &Path) -> bool {
-    path.is_file()
+    path.is_absolute() && path.is_file()
 }
 
 fn env_var(name: &str) -> Option<String> {
@@ -696,7 +698,7 @@ pub(crate) fn windows_players(playlists: &Path) -> Environment<'_, WindowsRegist
         },
         launcher: &System,
         playlists,
-        system_root: env_var("SystemRoot"),
+        windows: windows_folder(),
     }
 }
 
@@ -2891,15 +2893,11 @@ pub fn track_reveal(id: TrackId, libraries: State<'_, Libraries>) -> Result<(), 
 }
 
 fn open_explorer(target: &RevealTarget) -> Result<(), LibraryError> {
-    let mut explorer = std::process::Command::new("explorer.exe");
+    let program = windows_program("explorer.exe", windows_folder().as_deref()).map_err(io_error)?;
+    let mut explorer = std::process::Command::new(program);
     // explorer.exe reads its command line itself: /select,"path" as is.
-    #[cfg(windows)]
     std::os::windows::process::CommandExt::raw_arg(&mut explorer, target.explorer_argument());
-    #[cfg(not(windows))]
-    explorer.arg(target.explorer_argument());
-    explorer.spawn().map(drop).map_err(|e| LibraryError::Io {
-        message: e.to_string(),
-    })
+    explorer.spawn().map(drop).map_err(io_error)
 }
 
 /// The list's columns as last left; `None` for the default ones.
@@ -3565,7 +3563,7 @@ pub(crate) mod tests {
             finder: finder(&reg),
             launcher: &launcher,
             playlists: dir.path(),
-            system_root: Some(r"C:\Windows".into()),
+            windows: Some(r"C:\Windows".into()),
         };
         let players = players_of(&libraries, &env).unwrap();
         assert_eq!(players.detected.len(), 3);
@@ -4017,7 +4015,7 @@ pub(crate) mod tests {
             finder: finder(&reg),
             launcher: &launcher,
             playlists: dir.path(),
-            system_root: Some(r"C:\Windows".into()),
+            windows: Some(r"C:\Windows".into()),
         };
         let ids: Vec<TrackId> = tracks.iter().map(|(id, _)| *id).collect();
         let opus = tracks.iter().find(|(_, f)| f == "Opus").unwrap().0;
@@ -4192,7 +4190,7 @@ pub(crate) mod tests {
             finder: finder(&reg),
             launcher: &launcher,
             playlists: dir.path(),
-            system_root: None,
+            windows: None,
         };
         let (flac, _) = tracks.iter().find(|(_, f)| f == "FLAC").unwrap();
         let path = libraries

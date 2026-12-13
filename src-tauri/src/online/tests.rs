@@ -216,6 +216,43 @@ fn a_redirect_stays_with_the_hosts_allowed() {
     assert_eq!(server.asked().len(), 1 + MAX_REDIRECTS);
 }
 
+/// KAN-91: each redirect waits its turn, and the time limit is the whole
+/// way's, not each step's.
+#[test]
+fn a_redirect_is_a_request_like_another() {
+    let server = Server::start(|path| {
+        now(match path {
+            "/moved" => redirect("/moved again"),
+            "/moved%20again" => redirect("/here"),
+            "/nowhere" => redirect("http://["),
+            "/unsaid" => response("302 Found", "Content-Length: 0\r\n", b""),
+            _ => ok(b"here"),
+        })
+    });
+    let pace = Duration::from_millis(200);
+    let web = server.web_with(Duration::from_secs(5), pace);
+    let started = Instant::now();
+    assert_eq!(get(&web, server.url("/moved")).unwrap(), b"here");
+    assert!(started.elapsed() >= pace * 2, "{:?}", started.elapsed());
+    let web = server.web();
+    assert_eq!(
+        get(&web, server.url("/nowhere")),
+        Err(NetError::BadResponse)
+    );
+    assert_eq!(
+        get(&web, server.url("/unsaid")),
+        Err(NetError::Status { code: 302 })
+    );
+
+    let slow = Server::start(|path| Answer {
+        bytes: redirect(&format!("{path}x")),
+        after: Duration::from_millis(400),
+    });
+    let web = slow.web_with(Duration::from_millis(700), Duration::ZERO);
+    assert_eq!(get(&web, slow.url("/")), Err(NetError::TimedOut));
+    assert_eq!(slow.asked().len(), 2);
+}
+
 #[test]
 fn an_error_of_the_service_is_said() {
     let server = Server::start(|_| {

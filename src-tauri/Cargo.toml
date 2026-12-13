@@ -52,7 +52,7 @@ file_icon_provider = "1.0.3"
 # Kanade's taskbar pins given the icon of its exe, which an update does not
 # remove (KAN-68, pins.rs): Windows' shell link (IShellLink, IPersistFile) in
 # safe Rust, its unsafe code kept in the crate. MIT, without dependencies
-# (chosen on 03/12/2026).
+# (chosen on 03/12/2026). Also Windows' own folder (KAN-91, player/launch.rs).
 winsafe = { version = "0.0.29", features = ["shell"] }
 # The built-in player (KAN-8, audio/): the sound decoded by Symphonia (MPL-2.0)
 # and sent to Windows by cpal (WASAPI), both through rodio (MIT or

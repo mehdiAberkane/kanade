@@ -29,10 +29,26 @@ impl Launcher for System {
     }
 }
 
+/// Windows' own folder (`C:\Windows`), as Windows itself says it: not read
+/// in `%SystemRoot%`, which whatever starts Kanade can set (KAN-91).
+pub fn windows_folder() -> Option<PathBuf> {
+    let system = winsafe::GetSystemDirectory().ok()?;
+    Path::new(&system).parent().map(Path::to_path_buf)
+}
+
 /// A program of Windows by its full path (`C:\Windows\explorer.exe`), so
-/// that one of the same name elsewhere on the `PATH` is never run.
-pub fn windows_program(relative: &str, root: Option<String>) -> PathBuf {
-    Path::new(&root.unwrap_or_else(|| r"C:\Windows".to_owned())).join(relative)
+/// that one of the same name in the current folder or on the `PATH` is
+/// never run: with no folder to look in, none is.
+pub fn windows_program(relative: &str, windows: Option<&Path>) -> io::Result<PathBuf> {
+    windows
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(relative))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "le dossier de Windows est introuvable",
+            )
+        })
 }
 
 /// Windows' command lines hold 32,767 UTF-16 units; a margin for the
@@ -87,14 +103,22 @@ mod tests {
             fs::read_to_string(&file).unwrap(),
             "#EXTM3U\r\nD:\\Musique\\Été & co.flac\r\nD:\\Musique\\50%.mp3\r\n"
         );
+    }
+
+    /// KAN-91: by a full path, or not at all.
+    #[test]
+    fn windows_programs_are_in_windows_folder() {
         assert_eq!(
-            windows_program("explorer.exe", Some(r"D:\Win".into())),
+            windows_program("explorer.exe", Some(Path::new(r"D:\Win"))).unwrap(),
             PathBuf::from(r"D:\Win\explorer.exe")
         );
-        assert_eq!(
-            windows_program(r"System32\rundll32.exe", None),
-            PathBuf::from(r"C:\Windows\System32\rundll32.exe")
-        );
+        assert!(windows_program("explorer.exe", None).is_err());
+        assert!(windows_program("explorer.exe", Some(Path::new(""))).is_err());
+        let folder = windows_folder().unwrap();
+        for program in ["explorer.exe", r"System32\rundll32.exe"] {
+            let path = windows_program(program, Some(&folder)).unwrap();
+            assert!(path.is_absolute() && path.is_file(), "{path:?}");
+        }
     }
 
     /// A real program, run with a name that a shell would read as two
@@ -112,8 +136,9 @@ mod tests {
         .unwrap();
         let program = windows_program(
             r"System32\WindowsPowerShell\v1.0\powershell.exe",
-            std::env::var("SystemRoot").ok(),
-        );
+            windows_folder().as_deref(),
+        )
+        .unwrap();
         let args: Vec<OsString> = vec![
             "-NoProfile".into(),
             "-ExecutionPolicy".into(),

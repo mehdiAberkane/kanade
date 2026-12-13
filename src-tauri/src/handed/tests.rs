@@ -489,7 +489,7 @@ fn the_files_the_player_does_not_read_open_in_windows_player() {
         finder: finder(&reg),
         launcher: &launcher,
         playlists: s.dir.path(),
-        system_root: Some(r"C:\Windows".into()),
+        windows: Some(r"C:\Windows".into()),
     };
     let outcome = open_unread(&s.app.state::<Libraries>(), &env, &[s.outside()]).unwrap();
     assert!(outcome.launched);
