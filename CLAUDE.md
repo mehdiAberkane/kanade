@@ -373,10 +373,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     parcourt, écrit seul, et prend les morceaux dans l'ordre du parcours
     (`Scan::reading`, 128 d'avance, `AHEAD`) : mêmes identifiants qu'avec un seul fil.
     Un scan arrêté laisse ceux qu'il n'a pas encore pris : le suivant les relit.
-    - Mesuré en release sur un SSD, fichiers hors du cache de Windows : 20 369 vrais
-      morceaux en 7 à 8 s (38 à 60 s avant), 50 000 fichiers d'essai en 48 s (349 s
-      avant), 200 000 en 5 min 44. Sur un disque dur, aucun gain ni perte, quel que
-      soit le nombre de fils : le disque décide.
+    - Mesuré en release sur un SSD, fichiers hors du cache de Windows : 20 367 vrais
+      morceaux en 7 à 8 s (30 à 60 s avant), 50 000 fichiers d'essai en 48 s (349 s
+      avant). 200 000, cache laissé tel quel : 5 min 44 (avant : pas mesuré). Sur un
+      disque dur, la lecture ne gagne ni ne perd, quel que soit le nombre de fils : le
+      disque décide.
     - Mesurer : `scan_cost`, avec `KANADE_SCAN_DIR` pour un vrai dossier (seulement lu).
   - Surveillance des dossiers (KAN-27, `library/watcher.rs`) : chaque bibliothèque est
     surveillée pendant que Kanade est ouvert (réglage `watch`, activé par défaut). Les
@@ -1170,8 +1171,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - une image est bornée avant décodage (32 Mo, 8 000 px) et une panique est rattrapée ;
   - l'interface demande 6 pochettes à la fois et en garde 400 ;
   - pas de cache des albums sans pochette ni de limite aux décodages côté Rust (KAN-107) :
-    une demande sans pochette coûte 0,2 ms (5 ms au pire, dans un dossier de 1 000
-    fichiers), et un cache tairait un `cover.jpg` ajouté depuis ;
+    redemander un album sans pochette coûte 0,2 ms (5 ms au pire, sur 1 660 vrais
+    albums), et un cache tairait un `cover.jpg` ajouté depuis ;
   - une pochette demandée sans version (lecteur, colonne « En cours », listes, fond)
     est redemandée après une écriture de pochette et à `libraries-changed`
     (`forgetCovers`, KAN-89) ; les autres suivent la date du fichier ;
