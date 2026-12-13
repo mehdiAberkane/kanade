@@ -847,10 +847,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     place (`code`), quel que soit Verr. num. Une touche tenue ne rebascule rien
     (`repeat`) ; Alt reste à l'historique.
   - Les chiffres du haut notent (KAN-32, par `event.code`), ceux du pavé sont au
-    lecteur. La recherche par lettres des listes est retirée : les lettres sont au
-    lecteur.
-  - Avec un autre lecteur choisi (« Lire avec VLC »), seuls J, Ctrl+F, Ctrl+T et F1
-    répondent. Le choix est relu à `PLAYER_CHOSEN` (évènement de la fenêtre, dit par
+    lecteur. Les lettres d'une liste aussi : « / » d'abord, elles vont à un titre
+    (KAN-115, plus bas).
+  - Avec un autre lecteur choisi (« Lire avec VLC »), seuls J, Ctrl+F, « / », Ctrl+T et
+    F1 répondent. Le choix est relu à `PLAYER_CHOSEN` (évènement de la fenêtre, dit par
     Réglages › Lecture) et à `DATA_IMPORTED` (`useBuiltinChosen`).
   - J et Ctrl+F : `goToSearch` dit `kanade:search` (`SEARCH_KEY`) ; la barre de
     recherche le prend, sinon la page Musique s'ouvre, son champ pris.
@@ -879,6 +879,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       sélecteur sur un autre fil.
   - La liste des touches (`SHORTCUTS`, `GLOBAL_SHORTCUTS`) est montrée par F1 et dans
     Réglages › Lecture : une touche de plus s'ajoute à `keyAction` et à `SHORTCUTS`.
+- Aller à une ligne par ses premières lettres (KAN-115, `src/lib/jump.ts`, `JumpTo.tsx`) :
+  « / », d'où que l'on soit sur la page hors d'un champ, ouvre une petite saisie sur la
+  liste montrée (`TrackTable`, `AlbumGrid`, `CoverList`), choisi par l'utilisateur le
+  13/12/2026 plutôt qu'un réglage.
+  - `keyAction` dit `jump`, `PlayerKeys` l'évènement `JUMP_KEY`, que la liste montée
+    prend. La saisie s'ouvre avant la fin de la touche (`flushSync`) : sinon la lettre
+    tapée juste après irait au lecteur.
+  - Chaque lettre : la première ligne qui commence ainsi, choisie et au milieu de la
+    liste ; ↓ et ↑ : la suivante, la précédente, en boucle. Entrée, Échap : fermée, la
+    ligne gardée, la liste reprend le clavier. Cliquer ailleurs la ferme aussi.
+  - Le titre d'un morceau ou d'un album, le nom d'un artiste ou d'un genre, quel que soit
+    le tri, comparés comme la recherche (`searchText`), avec ou sans leur article.
+    Mesuré sur 50 000 morceaux : 7 ms au plus par lettre.
+  - `scrollTo` des trois listes garde la place où le défilement s'est vraiment arrêté :
+    en fin de liste, le navigateur ne dit rien quand rien n'a bougé.
 - Fichiers remis par Windows (KAN-74, `src-tauri/src/handed.rs`, `library/handed.rs`,
   `library/passing.rs`, `src/lib/handed.ts`, `DropZone.tsx`) :
   - Ouverts depuis l'Explorateur (double clic, « Ouvrir avec ») : les arguments de la

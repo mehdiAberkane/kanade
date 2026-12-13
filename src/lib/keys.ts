@@ -14,6 +14,8 @@ export type KeyAction =
   | { kind: "control"; control: Control }
   /** J and Ctrl+F: the music's search. */
   | { kind: "search" }
+  /** « / »: a row of the list, by its first letters (KAN-115). */
+  | { kind: "jump" }
   /** L: audio files chosen in Windows' picker, played at once. */
   | { kind: "open" }
   /** Ctrl+J: a time of the track to go to. */
@@ -119,7 +121,7 @@ function once(press: Press, state: PlayerState): KeyAction | null {
 /**
  * What a key pressed in the window does; nothing for one that is not the
  * player's. `builtin`: Kanade's own player is the one chosen; with another
- * (« Lire avec VLC »), only the search and the lists answer.
+ * (« Lire avec VLC »), only the search, « / » and the lists answer.
  */
 export function keyAction(
   press: Press,
@@ -144,6 +146,8 @@ export function keyAction(
     return null;
   }
   if (letter === "j" && !press.shiftKey) return { kind: "search" };
+  // By its label: with Shift on an AZERTY keyboard, or the keypad's.
+  if (press.key === "/") return { kind: "jump" };
   if (!builtin || !state) return null;
   if (press.shiftKey) {
     if (press.repeat) return null;
@@ -176,6 +180,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "R", does: "Répéter : la file, le morceau, non" },
   { keys: "L · pavé 0", does: "Ouvrir des fichiers à lire" },
   { keys: "J · Ctrl+F", does: "Aller à un morceau : la recherche" },
+  { keys: "/", does: "Aller à une ligne de la liste, par ses premières lettres" },
   { keys: "Maj+J", does: "Montrer le morceau en cours, dans la liste d'où il est lu" },
   { keys: "Ctrl+J", does: "Aller à un temps du morceau" },
   { keys: "Ctrl+T", does: "Temps restant ou durée du morceau" },

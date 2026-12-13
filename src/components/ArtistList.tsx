@@ -33,6 +33,7 @@ export function ArtistList({ artists, showAll, onShowAll, label, start, onOpen }
     <CoverList
       entries={entries}
       label={label}
+      jumpLabel="Aller à l'artiste"
       count={`${formatNumber(count)} ${count > 1 ? "artistes" : "artiste"}`}
       toolbar={
         <label>

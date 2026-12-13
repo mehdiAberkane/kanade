@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import type { Album } from "../lib/albums";
 import { Cover } from "./AlbumGrid";
+import { JumpTo } from "./JumpTo";
+import { nameStarts } from "../lib/jump";
 import { useRowHeight } from "../lib/useAppearance";
 
 /** Every row has this height: the list draws only the rows on screen. */
@@ -27,6 +29,8 @@ interface Props {
   entries: CoverEntry[];
   /** Name of the list, for screen readers. */
   label: string;
+  /** What « / » goes to: « Aller à l'artiste » (KAN-115). */
+  jumpLabel: string;
   /** Above the list: « 12 artistes », and what goes with it. */
   count: string;
   toolbar?: ReactNode;
@@ -37,7 +41,16 @@ interface Props {
   onOpen: (index: number, scrollTop: number) => void;
 }
 
-export function CoverList({ entries, label, count, toolbar, prefix, start, onOpen }: Props) {
+export function CoverList({
+  entries,
+  label,
+  jumpLabel,
+  count,
+  toolbar,
+  prefix,
+  start,
+  onOpen,
+}: Props) {
   const rowHeight = useRowHeight("artist");
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(start.scrollTop);
@@ -77,9 +90,10 @@ export function CoverList({ entries, label, count, toolbar, prefix, start, onOpe
   }, []);
 
   function scrollTo(value: number) {
-    const next = Math.max(0, value);
-    setScrollTop(next);
-    (scroller.current as HTMLDivElement).scrollTop = next;
+    const element = scroller.current as HTMLDivElement;
+    element.scrollTop = Math.max(0, value);
+    // As it went: no further than the end of the list.
+    setScrollTop(element.scrollTop);
   }
 
   /** The row `index` focused and on screen, scrolling as little as needed. */
@@ -116,7 +130,8 @@ export function CoverList({ entries, label, count, toolbar, prefix, start, onOpe
       event.preventDefault();
       onOpen(current, scrollTop);
     }
-    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys).
+    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
+    // first, they go to a name (JumpTo).
   }
 
   return (
@@ -168,6 +183,19 @@ export function CoverList({ entries, label, count, toolbar, prefix, start, onOpe
           })}
         </div>
       </div>
+      <JumpTo
+        label={jumpLabel}
+        count={entries.length}
+        at={current}
+        starts={(index, wanted) => nameStarts(entries[index].name, wanted)}
+        nameOf={(index) => entries[index].name}
+        onJump={(index) => {
+          setFocus(index);
+          // In the middle of the list.
+          scrollTo(index * rowHeight - Math.floor((height - rowHeight) / 2));
+        }}
+        list={scroller}
+      />
     </div>
   );
 }
