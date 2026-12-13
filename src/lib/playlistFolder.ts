@@ -28,7 +28,7 @@ export const PLAYLIST_FOLDER_EVENT = "playlist-folder";
 export function folderLine(state: FolderState): string | null {
   if (state.folder === null) return null;
   if (state.error !== null) {
-    return `Impossible d'écrire dans ce dossier (${state.error}) : Kanade réessaie toutes les quelques secondes.`;
+    return `Impossible d'écrire dans ce dossier (${state.error}) : Kanade réessaie toutes les minutes.`;
   }
   if (state.updatedMs === null) return "Mise à jour en cours…";
   return `${count(state.files, "liste à jour", "listes à jour")}, le ${scanDate(state.updatedMs)}.`;

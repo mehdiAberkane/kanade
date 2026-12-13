@@ -210,6 +210,38 @@ fn update_says_where_the_folder_stands() {
     let state = update(&index, &gone, &mut kept, 10);
     assert!(state.error.is_some());
     assert_eq!(state.updated_ms, None);
+    // A folder gone is said without the playlists being worked out.
+    index.conn.execute_batch("DROP TABLE playlists").unwrap();
+    assert_eq!(
+        update(&index, &gone, &mut kept, 11).error.as_deref(),
+        Some("folder not found")
+    );
+}
+
+/// KAN-107: while the player plays, the database changes every 10 seconds;
+/// the playlists are worked out once a minute at most, an edit aside.
+#[test]
+fn the_folder_waits_a_minute_unless_a_playlist_was_edited() {
+    let folder = Path::new(r"D:\Listes");
+    let last = |failed| Last {
+        version: 3,
+        folder: folder.to_path_buf(),
+        failed,
+    };
+    let soon = Duration::from_secs(9);
+    let due =
+        |failed, version, edited, since| last(failed).outdated(version, folder, edited, since);
+    // Changed: not yet, then a minute after.
+    assert!(!due(false, 4, false, soon));
+    assert!(due(false, 4, false, BETWEEN));
+    // Edited, or another folder: at once.
+    assert!(due(false, 4, true, soon));
+    assert!(last(false).outdated(3, Path::new(r"D:\Autres"), false, soon));
+    // Nothing changed: only after a quarter of an hour, unless it failed.
+    assert!(!due(false, 3, false, BETWEEN));
+    assert!(due(false, 3, false, AT_LEAST));
+    assert!(!due(true, 3, false, soon));
+    assert!(due(true, 3, false, BETWEEN));
 }
 
 /// KAN-109: a playlist's file cut short while created leaves nothing, and
@@ -303,7 +335,8 @@ fn the_keeper_follows_the_database_and_the_folder_chosen() {
     let first = until(&|s| s.updated_ms.is_some());
     assert_eq!((first.files, first.error), (0, None));
 
-    // A playlist made: its file comes within a tick or two.
+    // A playlist made: its file comes within a tick or two, although the
+    // folder was just brought up to date.
     writer
         .edit_playlists(
             PlaylistEdit::Create {
@@ -314,6 +347,7 @@ fn the_keeper_follows_the_database_and_the_folder_chosen() {
             2,
         )
         .unwrap();
+    keeper.edited();
     until(&|s| s.files == 1);
     assert_eq!(keeper.state().files, 1);
     assert!(lists.path().join("Soir.m3u8").exists());

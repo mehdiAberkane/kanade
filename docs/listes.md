@@ -143,8 +143,10 @@ d'« Exporter » : chemins relatifs au dossier, `\` entre les noms. Le fichier d
 liste porte son nom, comme celui que propose « Exporter » (`playlists::file_name` :
 les caractères que Windows refuse deviennent `_`).
 
-- Récrit quelques secondes après un changement de la base, et au moins tous les quarts
-  d'heure (une règle « ajoutés depuis N jours » change avec les jours).
+- Récrit quelques secondes après une modification d'une liste, une minute au plus après
+  un autre changement (une écoute, une note, un tag, un scan), et au moins tous les
+  quarts d'heure (une règle « ajoutés depuis N jours » change avec les jours).
+- Dossier absent ou refusé : Kanade le dit, et réessaie toutes les minutes.
 - Jamais par-dessus un fichier que Kanade n'a pas écrit, ou modifié depuis : il est
   laissé, et Réglages le dit. Une liste supprimée ou renommée emporte son ancien
   fichier, sauf s'il a été modifié.

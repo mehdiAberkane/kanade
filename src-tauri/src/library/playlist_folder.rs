@@ -5,9 +5,10 @@
 //! `playlist-folder.json` beside `kanade.db`: a folder of this PC, neither
 //! in the database nor in the backup of the data. A thread of its own
 //! (`Keeper`) reads the database by a connection of its own, and writes
-//! again the files of the playlists that changed, seconds after a change
-//! (`PRAGMA data_version`), and at least every 15 minutes: a rule of the
-//! tracks added these last days changes with the days.
+//! again the files of the playlists that changed: seconds after a playlist
+//! was edited, within a minute of any other change (`PRAGMA data_version`),
+//! and at least every 15 minutes: a rule of the tracks added these last
+//! days changes with the days.
 //!
 //! Kanade never writes over a file it did not write: it keeps the name and
 //! the hash (FNV-1a) of each file it wrote, and leaves alone, and says, a
@@ -36,6 +37,11 @@ use crate::store;
 pub const KEPT_FILE: &str = "playlist-folder.json";
 /// How often the keeper looks whether the database changed.
 const TICK: Duration = Duration::from_secs(3);
+/// How long it waits at least between two updates, unless a playlist was
+/// edited: the player writes its position every 10 seconds, a scan its
+/// tracks, and each update works out every playlist again (KAN-107: 270 ms
+/// for five rules over 50,000 tracks).
+const BETWEEN: Duration = Duration::from_secs(60);
 /// How long it goes at most without writing the playlists again.
 const AT_LEAST: Duration = Duration::from_secs(15 * 60);
 /// The paths in the files: relative to the folder, as « Exporter » writes
@@ -88,8 +94,7 @@ pub fn list_files(index: &Index, folder: &Path, now_ms: i64) -> rusqlite::Result
     // than needed (service.rs, `export_playlist`).
     let folder = paths::normalize_root(folder).unwrap_or_else(|_| folder.to_path_buf());
     index
-        .playlists_at(now_ms)?
-        .playlists
+        .every_playlist(now_ms)?
         .into_iter()
         .map(|list| {
             let tracks = index.export_tracks(&list.tracks)?;
@@ -100,6 +105,15 @@ pub fn list_files(index: &Index, folder: &Path, now_ms: i64) -> rusqlite::Result
             })
         })
         .collect()
+}
+
+/// Refused when `folder` is not on the disk (a key taken out).
+fn here(folder: &Path) -> io::Result<()> {
+    if paths::for_io(folder).is_dir() {
+        Ok(())
+    } else {
+        Err(io::Error::new(io::ErrorKind::NotFound, "folder not found"))
+    }
 }
 
 /// The hash of a file there, if it is there.
@@ -118,9 +132,7 @@ pub fn keep(
     files: &[ListFile],
     written: &mut BTreeMap<String, u64>,
 ) -> io::Result<Vec<String>> {
-    if !paths::for_io(folder).is_dir() {
-        return Err(io::Error::new(io::ErrorKind::NotFound, "folder not found"));
-    }
+    here(folder)?;
     let mut conflicts = Vec::new();
     let mut wanted = HashSet::new();
     for file in files {
@@ -180,7 +192,8 @@ struct Shared {
     data: PathBuf,
     kept: Mutex<Kept>,
     state: Mutex<FolderState>,
-    /// Rung to bring the folder up to date now; `stop` ends the thread.
+    /// Rung to bring the folder up to date now, or at the next tick;
+    /// `stop` ends the thread.
     bell: Mutex<Bell>,
     rung: Condvar,
 }
@@ -188,6 +201,8 @@ struct Shared {
 #[derive(Default)]
 struct Bell {
     now: bool,
+    /// A playlist was edited: at the next tick, without waiting `BETWEEN`.
+    edited: bool,
     stop: bool,
 }
 
@@ -210,7 +225,7 @@ impl Keeper {
             kept: Mutex::new(kept),
             bell: Mutex::new(Bell {
                 now: true,
-                stop: false,
+                ..Bell::default()
             }),
             rung: Condvar::new(),
         });
@@ -261,6 +276,12 @@ impl Keeper {
         lock(&self.shared.bell).now = true;
         self.shared.rung.notify_one();
     }
+
+    /// A playlist was edited: its file follows at the next tick, so that
+    /// several edits in a row are written once.
+    pub fn edited(&self) {
+        lock(&self.shared.bell).edited = true;
+    }
 }
 
 impl Drop for Keeper {
@@ -287,13 +308,30 @@ fn save(data: &Path, kept: &Kept) -> io::Result<()> {
     whole_file::write(&data.join(KEPT_FILE), &json, Over::Replace)
 }
 
+/// The last update: what it saw of the database, and how it went.
+struct Last {
+    version: i64,
+    folder: PathBuf,
+    failed: bool,
+}
+
+impl Last {
+    /// Whether `folder` is to be brought up to date again, `since` this
+    /// update, the database being at `version`; `edited` when a playlist
+    /// was. One that failed is tried again, the database changed or not.
+    fn outdated(&self, version: i64, folder: &Path, edited: bool, since: Duration) -> bool {
+        let changed = self.version != version || self.failed;
+        edited || self.folder != folder || since >= AT_LEAST || (changed && since >= BETWEEN)
+    }
+}
+
 /// The keeper's thread: wakes at each tick or when rung, and brings the
-/// folder up to date when the database changed since, or long ago.
+/// folder up to date when it is due (`Last::outdated`).
 fn run(shared: &Shared, told: &impl Fn(&FolderState)) {
     let mut reader: Option<Index> = None;
-    let mut last: Option<(i64, PathBuf, Instant)> = None;
+    let mut last: Option<(Last, Instant)> = None;
     loop {
-        let rung = {
+        let (rung, edited) = {
             let bell = lock(&shared.bell);
             let (mut bell, _) = shared
                 .rung
@@ -302,7 +340,8 @@ fn run(shared: &Shared, told: &impl Fn(&FolderState)) {
             if bell.stop {
                 return;
             }
-            std::mem::take(&mut bell.now)
+            let Bell { now, edited, .. } = std::mem::take(&mut *bell);
+            (now, edited)
         };
         let mut kept = lock(&shared.kept);
         let Some(folder) = kept.folder.clone() else {
@@ -319,16 +358,24 @@ fn run(shared: &Shared, told: &impl Fn(&FolderState)) {
             .conn
             .query_row("PRAGMA data_version", [], |r| r.get(0))
             .unwrap_or(0);
-        let fresh = last
+        let due = last
             .as_ref()
-            .is_some_and(|(v, f, at)| *v == version && *f == folder && at.elapsed() < AT_LEAST);
-        if fresh && !rung {
+            .is_none_or(|(last, at)| last.outdated(version, &folder, edited, at.elapsed()));
+        if !due && !rung {
             continue;
         }
         let state = update(index, &folder, &mut kept, store::now_ms());
         let _ = save(&shared.data, &kept);
         drop(kept);
-        last = Some((version, folder, Instant::now()));
+        let failed = state.error.is_some();
+        last = Some((
+            Last {
+                version,
+                folder,
+                failed,
+            },
+            Instant::now(),
+        ));
         let changed = {
             let mut shown = lock(&shared.state);
             let changed = shown.files != state.files
@@ -347,8 +394,10 @@ fn run(shared: &Shared, told: &impl Fn(&FolderState)) {
 /// there.
 fn update(index: &Index, folder: &Path, kept: &mut Kept, now_ms: i64) -> FolderState {
     let mut state = state_of(kept);
-    let done = list_files(index, folder, now_ms)
+    // Without its folder, no playlist is worked out for nothing.
+    let done = here(folder)
         .map_err(|e| e.to_string())
+        .and_then(|()| list_files(index, folder, now_ms).map_err(|e| e.to_string()))
         .and_then(|files| keep(folder, &files, &mut kept.written).map_err(|e| e.to_string()));
     match done {
         Ok(conflicts) => {

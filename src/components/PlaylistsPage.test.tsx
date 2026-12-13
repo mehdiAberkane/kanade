@@ -1455,7 +1455,7 @@ describe("Réglages › Listes de lecture (KAN-57)", () => {
     await emit(PLAYLIST_FOLDER_EVENT, { ...told, error: "accès refusé" });
     await app.waitFor(() => {
       expect(section.getByRole("status").textContent).toBe(
-        "Impossible d'écrire dans ce dossier (accès refusé) : Kanade réessaie toutes les quelques secondes.",
+        "Impossible d'écrire dans ce dossier (accès refusé) : Kanade réessaie toutes les minutes.",
       );
     });
     expect(section.queryByRole("listitem")).toBeNull();

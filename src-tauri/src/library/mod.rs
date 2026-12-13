@@ -39,6 +39,7 @@ pub mod playback;
 pub mod playlist_folder;
 pub mod playlists;
 pub mod rating;
+mod readers;
 pub mod rules;
 pub mod scan;
 pub mod scanner;
