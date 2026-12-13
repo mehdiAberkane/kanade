@@ -220,7 +220,7 @@ describe("Analyser le volume", () => {
         done: 0,
         left: Array.from({ length: 105 }, (_, i) => ({
           id: 900 + i,
-          name: `${String(i)}.opus`,
+          name: `${String(i)}.wma`,
           kind: "unsupported",
         })),
         moreLeft: 2,
@@ -230,7 +230,7 @@ describe("Analyser le volume", () => {
     const analyse = await openAlbum(app);
     expect(await analyse.findByText("107 fichiers laissés :")).toBeTruthy();
     expect(analyse.getByText("… et 7 autres")).toBeTruthy();
-    expect(analyse.getByText(/^« 0\.opus » : format/)).toBeTruthy();
+    expect(analyse.getByText(/^« 0\.wma » : format/)).toBeTruthy();
   });
 
   it("says an analysis refused, then forgets it", async () => {

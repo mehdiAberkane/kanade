@@ -139,11 +139,14 @@ export function mockTracks(
     const numbered = pick(6) === 0;
     const length = Math.min(8 + pick(9), count - rows.length);
     const drawn = libraryId === 2 ? (pick(2) ? "MP4" : "MP3") : pick(3) ? "FLAC" : "MP3";
-    // Now and then an album the built-in player passes over (KAN-102). By
-    // its rank, not from the generator.
-    const rare = rows.length % 17 === 7 ? "Opus" : rows.length % 23 === 11 ? "WMA" : null;
+    // Now and then an album the built-in player passes over (KAN-102), or
+    // one it reads by libopus (KAN-101). By its rank, not from the generator.
+    const rank = rows.length;
+    const rare =
+      rank % 17 === 7 ? "Musepack" : rank % 23 === 11 ? "WMA" : rank % 11 === 5 ? "Opus" : null;
     const format = drawn === "MP3" && rare ? rare : drawn;
-    const extension = format === "MP4" ? "m4a" : format.toLowerCase();
+    const extension =
+      format === "MP4" ? "m4a" : format === "Musepack" ? "mpc" : format.toLowerCase();
     const bitrate = format === "FLAC" ? 800 + pick(300) : 192 + pick(129);
     // Most albums have a cover in their tags; some only a cover.jpg, some none.
     const covered = pick(6) !== 0;

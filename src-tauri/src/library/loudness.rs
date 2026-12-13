@@ -8,7 +8,7 @@
 //! gets the album's gain and peak beside its own. A track without an album
 //! gets its own only. An album whose tracks all have their gains is left as
 //! it is, unless asked to measure it again. Formats whose sound Kanade does
-//! not decode (Opus, APE, WavPack, Musepack, WMA) are left, and said.
+//! not decode (APE, WavPack, Musepack, WMA) are left, and said.
 //!
 //! The values go into the files by the safe path of the tag editor (KAN-7):
 //! a copy written, read back and checked, then renamed, each file into the
@@ -590,7 +590,11 @@ fn album_texts<'a>(tracks: impl Iterator<Item = &'a Measured> + Clone) -> Option
 
 /// The gain to `REFERENCE_LUFS`, as ReplayGain writes it: « -6.20 dB ».
 pub(super) fn gain_text(loudness: f64) -> String {
-    let gain = REFERENCE_LUFS - loudness;
+    gain_db_text(REFERENCE_LUFS - loudness)
+}
+
+/// A gain in dB as ReplayGain writes it: « -6.20 dB ».
+pub(super) fn gain_db_text(gain: f64) -> String {
     // Not « -0.00 dB ».
     let gain = if gain.abs() < 0.005 { 0.0 } else { gain };
     format!("{gain:.2} dB")

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use super::*;
+use crate::library::asf::tests::tagged_wma;
 use crate::library::bin::RestoreReport;
 use crate::library::bin::tests::FolderBin;
 use crate::library::libraries::TooBroad;
@@ -20,7 +21,7 @@ struct Setup {
 /// A library holding:
 /// - `x.mp3` and `x (1).mp3`: the same file;
 /// - `y.ogg` and `y2.ogg`: the same sound, tagged apart;
-/// - `z.opus` and `z (1).opus`: the same file of a format without print;
+/// - `z.wma` and `z (1).wma`: the same file of a format without print;
 /// - `w.wav`, alone.
 fn setup() -> Setup {
     let dir = tempfile::tempdir().unwrap();
@@ -37,8 +38,8 @@ fn setup() -> Setup {
     fs::copy(root.join("x.mp3"), root.join("x (1).mp3")).unwrap();
     tagged_copy("tone.ogg", &root.join("y.ogg"), "Y");
     tagged_copy("tone.ogg", &root.join("y2.ogg"), "Y, une copie retaguée");
-    tagged_copy("tone.opus", &root.join("z.opus"), "Z");
-    fs::copy(root.join("z.opus"), root.join("z (1).opus")).unwrap();
+    tagged_wma(&root.join("z.wma"), "Z");
+    fs::copy(root.join("z.wma"), root.join("z (1).wma")).unwrap();
     tagged_copy("tone.wav", &root.join("w.wav"), "W");
     service.add(&root).unwrap();
     service.wait_idle();
@@ -97,7 +98,7 @@ fn a_second_search_reads_no_file_unchanged() {
     let first = s.service.find_duplicates().unwrap();
     // Kept by the scan thread.
     s.service.wait_idle();
-    // x.mp3 and its copy, z.opus and its copy, and y.ogg and y2.ogg: the
+    // x.mp3 and its copy, z.wma and its copy, and y.ogg and y2.ogg: the
     // same sound and the same size, compared byte for byte.
     assert_eq!(reads.get(), 6);
     let again = s.service.find_duplicates().unwrap();
@@ -184,7 +185,7 @@ fn finds_the_same_file_and_the_same_sound() {
         },
         DuplicateGroup {
             kind: DuplicateKind::Identical,
-            ids: named(&["z.opus", "z (1).opus"]),
+            ids: named(&["z.wma", "z (1).wma"]),
         },
         DuplicateGroup {
             kind: DuplicateKind::Sound,
@@ -483,7 +484,7 @@ fn keeps_the_twin_of_a_file_deleted_since_the_scan() {
 #[test]
 fn an_undo_says_the_files_the_bin_no_longer_has() {
     let s = setup();
-    let (keep, copy) = (s.id("z.opus"), s.id("z (1).opus"));
+    let (keep, copy) = (s.id("z.wma"), s.id("z (1).wma"));
     s.service
         .trash_duplicates(
             &[LetGo {
@@ -494,7 +495,7 @@ fn an_undo_says_the_files_the_bin_no_longer_has() {
         )
         .unwrap();
     // The bin emptied meanwhile.
-    fs::remove_file(s.bin.dir.join("z (1).opus")).unwrap();
+    fs::remove_file(s.bin.dir.join("z (1).wma")).unwrap();
     let restored = s.service.undo_trash(&s.bin).unwrap();
     assert_eq!(
         restored,

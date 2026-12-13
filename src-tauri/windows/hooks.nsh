@@ -22,6 +22,7 @@
   !insertmacro ${DO} "m4a"
   !insertmacro ${DO} "ogg"
   !insertmacro ${DO} "oga"
+  !insertmacro ${DO} "opus"
   !insertmacro ${DO} "wav"
   !insertmacro ${DO} "aif"
   !insertmacro ${DO} "aiff"

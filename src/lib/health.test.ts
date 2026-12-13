@@ -14,6 +14,7 @@ import {
   type CheckId,
   type Health,
 } from "./health";
+import { PLAYED_FORMATS } from "./search";
 import type { Track } from "./tracks";
 
 let nextId = 1;
@@ -92,18 +93,16 @@ describe("track by track", () => {
   });
 
   it("counts the formats the built-in player passes over, without a fault (KAN-102)", () => {
-    const opus = [track({ format: "Opus" }), track({ format: "Opus" })];
+    const ape = [track({ format: "APE" }), track({ format: "APE" })];
     const wma = track({ format: "WMA" });
-    const played = ["MP3", "FLAC", "MP4", "Ogg Vorbis", "WAV", "AIFF"].map((format) =>
-      track({ format }),
-    );
-    const unread = track({ format: "Opus", status: "unreadable" });
+    const played = PLAYED_FORMATS.map((format) => track({ format }));
+    const unread = track({ format: "APE", status: "unreadable" });
     const gone = track({ format: "APE", status: "missing" });
-    const tracks = [wma, ...opus, ...played, unread, gone];
+    const tracks = [wma, ...ape, ...played, unread, gone];
     const found = issues(check(tracks), "not-played");
     // The most frequent first.
     expect(found.map((i) => [i.key, i.title, i.detail, i.trackIds, i.faulty])).toEqual([
-      ["format:Opus", "Opus", "2 morceaux", opus.map((t) => t.id), []],
+      ["format:APE", "APE", "2 morceaux", ape.map((t) => t.id), []],
       ["format:WMA", "WMA", "1 morceau", [wma.id], []],
     ]);
   });

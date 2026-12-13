@@ -612,6 +612,46 @@ impl Rng {
     }
 }
 
+/// KAN-101: the gains an Opus says its own way (R128, in 1/256 dB to
+/// -23 LUFS), kept as ReplayGain's, which win when both are there. Those of
+/// another format are not read: docs/volume.md.
+#[test]
+fn the_gains_of_an_opus_are_read_as_replay_gain() {
+    use lofty::ogg::tag::VorbisComments;
+
+    let dir = tempfile::tempdir().unwrap();
+    let gains = |fixture_name: &str, fields: &[(&str, &str)]| {
+        let path = dir.path().join(fixture_name);
+        fs::copy(fixture(fixture_name), &path).unwrap();
+        let mut tag = VorbisComments::new();
+        for (key, value) in fields {
+            tag.push((*key).to_owned(), (*value).to_owned());
+        }
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+        let details = read(&path).unwrap().details;
+        (details.replay_gain_track, details.replay_gain_album)
+    };
+    let text = |gain: &str| Some(gain.to_owned());
+    let both = [("R128_TRACK_GAIN", "-2867"), ("R128_ALBUM_GAIN", "0")];
+    assert_eq!(
+        gains("tone.opus", &both),
+        (text("-6.20 dB"), text("5.00 dB"))
+    );
+    let same = [("R128_TRACK_GAIN", " -1280 ")];
+    assert_eq!(gains("tone.opus", &same), (text("0.00 dB"), None));
+    let analysed = [both[0], both[1], ("REPLAYGAIN_TRACK_GAIN", "-7.00 dB")];
+    assert_eq!(
+        gains("tone.opus", &analysed),
+        (text("-7.00 dB"), text("5.00 dB"))
+    );
+    // Written wrong: missing, never a guess.
+    for bad in ["", "loud", "-6.20 dB", "40000", "1e3"] {
+        let bad = [("R128_TRACK_GAIN", bad)];
+        assert_eq!(gains("tone.opus", &bad), (None, None), "{bad:?}");
+    }
+    assert_eq!(gains("tone.ogg", &both), (None, None));
+}
+
 /// Short fuzzing: random bytes changed, inserted or cut in tagged fixtures.
 /// 300 files per run; `KANADE_FUZZ_ITERATIONS` asks for more (the weekly
 /// fuzz workflow), `KANADE_FUZZ_SEED` replays a run.

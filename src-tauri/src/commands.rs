@@ -812,8 +812,9 @@ pub struct AudioOutcome {
     /// The track to start is kept online only (OneDrive), and not allowed
     /// to download: nothing was added, the interface asks first.
     pub online: usize,
-    /// Tracks in a format the player does not read, left out.
-    pub left_out: usize,
+    /// Tracks in a format the player does not read, left out: the window
+    /// offers them to Windows' own player (KAN-101).
+    pub left_out: Vec<TrackId>,
     /// None of them read by the player: given to Windows' own player.
     pub windows: Option<Outcome>,
 }
@@ -831,13 +832,14 @@ fn add_to_player(
     let player = audio.get()?;
     let mut read = Vec::new();
     let mut outcome = AudioOutcome::default();
-    let mut from = 0;
+    // The track at `start`, or the first read after it.
+    let mut from = None;
     for (i, found) in service.playables(ids)?.into_iter().enumerate() {
         match found {
-            Some(track) if track.skip == Some(Skip::Format) => outcome.left_out += 1,
+            Some(track) if track.skip == Some(Skip::Format) => outcome.left_out.push(track.id),
             Some(track) => {
-                if i == start {
-                    from = read.len();
+                if i >= start {
+                    from.get_or_insert(read.len());
                 }
                 read.push(track);
             }
@@ -845,8 +847,8 @@ fn add_to_player(
         }
     }
     if read.is_empty() {
-        if outcome.left_out > 0 {
-            // Opus, APE…: Windows' own player reads them.
+        if !outcome.left_out.is_empty() {
+            // WMA, APE…: Windows' own player reads them.
             let files: Vec<TrackFile> = service
                 .track_paths(ids)?
                 .into_iter()
@@ -854,11 +856,12 @@ fn add_to_player(
                 .collect();
             let played = env.play(&PlayerChoice::Default, &files, false, allow_online)?;
             outcome.online = played.online;
-            outcome.left_out = 0;
+            outcome.left_out.clear();
             outcome.windows = Some(played);
         }
         return Ok(outcome);
     }
+    let from = from.unwrap_or(0);
     // Only the track that starts is asked about: the others of a list are
     // fetched from the cloud as their turn comes, as in any player.
     if !allow_online && matches!(mode, AddMode::Play | AddMode::Mix) {
@@ -3950,6 +3953,8 @@ pub(crate) mod tests {
         for (file, _) in crate::library::track::tests::FIXTURES {
             crate::library::track::tests::tagged_copy(file, &music.join(file), file);
         }
+        // A format the player does not read.
+        crate::library::asf::tests::tagged_wma(&music.join("tone.wma"), "tone.wma");
         let libraries = libraries(dir);
         add(&libraries, &Answer(Some(music))).unwrap();
         let service = Arc::clone(libraries.0.as_ref().unwrap());
@@ -4074,11 +4079,13 @@ pub(crate) mod tests {
             playlists: dir.path(),
             windows: Some(r"C:\Windows".into()),
         };
-        let ids: Vec<TrackId> = tracks.iter().map(|(id, _)| *id).collect();
-        let opus = tracks.iter().find(|(_, f)| f == "Opus").unwrap().0;
-        let start = ids.iter().position(|id| *id == opus).unwrap();
+        let mut ids: Vec<TrackId> = tracks.iter().map(|(id, _)| *id).collect();
+        let wma = tracks.iter().find(|(_, f)| f == "WMA").unwrap().0;
+        ids.retain(|id| *id != wma);
+        let start = 3;
+        ids.insert(start, wma);
 
-        // From the Opus: left out, the player starts with the track after it.
+        // From the WMA: left out, the player starts with the track after it.
         // The album they come from is kept, its name cut as a tag's (KAN-96).
         let album = Origin::Album {
             title: "é".repeat(2_000),
@@ -4094,12 +4101,13 @@ pub(crate) mod tests {
             Some(album),
         )
         .unwrap();
-        assert_eq!(outcome.left_out, 1);
+        assert_eq!(outcome.left_out, [wma]);
         let state = audio.get().unwrap().state();
         let queue = |audio: &Audio| audio.get().unwrap().read(|e| e.queue().to_vec());
         assert_eq!(state.queue_length, ids.len() - 1);
         assert!(state.playing);
-        assert!(!queue(&audio).contains(&opus));
+        assert_eq!(state.current.unwrap().id, ids[start + 1]);
+        assert!(!queue(&audio).contains(&wma));
         let origin_title = |audio: &Audio| match audio.get().unwrap().state().origin {
             Some(Origin::Album { title, .. }) => title.chars().count(),
             _ => 0,
@@ -4134,12 +4142,12 @@ pub(crate) mod tests {
         assert_eq!(after[at + 1], ids[0]);
         assert_eq!(after.last(), Some(&ids[0]));
 
-        // Only an Opus: Windows' own player.
+        // Only a WMA: Windows' own player.
         let outcome = add_to_player(
             &libraries,
             &audio,
             &env,
-            (&[opus], 0),
+            (&[wma], 0),
             AddMode::Play,
             false,
             None,
@@ -4452,7 +4460,7 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(
             added,
-            serde_json::json!({ "online": 0, "leftOut": 0, "windows": null })
+            serde_json::json!({ "online": 0, "leftOut": [], "windows": null })
         );
         let state = invoke(&webview, "audio_state", serde_json::json!({})).unwrap();
         assert_eq!(state["current"]["id"], readable[1]);

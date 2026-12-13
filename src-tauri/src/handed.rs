@@ -159,8 +159,8 @@ pub struct Played {
     pub played: usize,
     /// Of them, files out of every library: played in passing.
     pub passing: usize,
-    /// Audio files in a format the built-in player does not read (Opus,
-    /// APE, WMA…), left out: Windows' own player can open them.
+    /// Audio files in a format the built-in player does not read (APE,
+    /// WMA…), left out: Windows' own player can open them.
     pub unread: usize,
     /// The first of them, by its title, for the window to name.
     pub first_unread: Option<String>,

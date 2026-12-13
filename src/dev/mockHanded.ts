@@ -1,7 +1,7 @@
 // The fake files Windows hands to Kanade (KAN-74), for the browser preview
 // and the component tests. Every batch holds two tracks of the first
 // library, a file out of every library (played in passing, below zero) and
-// an Opus the built-in player does not read. `?handed=opened`: such files
+// a WMA the built-in player does not read. `?handed=opened`: such files
 // opened from the Explorer at launch.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";

@@ -5,7 +5,18 @@ fichiers MP3, FLAC, MP4/M4A, OGG…, parcourir ses bibliothèques, albums et art
 
 ## Installer et lancer
 
-Il faut Node 22 et Rust (rustup).
+Il faut Node 22, Rust (rustup), les Build Tools de Visual Studio (C++) et CMake, qui
+compile libopus, le décodeur de l'Opus. CMake vient avec les Build Tools (composant
+« Outils CMake C++ pour Windows »), ou seul (`winget install Kitware.CMake`).
+
+Si le build dit « is `cmake` not installed? », CMake n'est pas dans le `PATH`. Le plus
+simple est de dire où il est dans `.cargo/config.toml`, à la racine du dépôt (ignoré par
+git, car le chemin dépend du PC) :
+
+```toml
+[env]
+CMAKE = 'C:\Program Files\CMake\bin\cmake.exe'
+```
 
 ```bash
 npm install

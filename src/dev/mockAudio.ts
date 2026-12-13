@@ -29,6 +29,7 @@ import {
 } from "../lib/audio";
 import { EQ_MAX_DB, FLAT_EQUALIZER, PRESET_IDS, type Equalizer } from "../lib/equalizer";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
+import { PLAYED_FORMATS } from "../lib/search";
 import type { TrackRow } from "../lib/tracks";
 
 /** Commands this fake answers, or NOT_MINE. */
@@ -321,10 +322,19 @@ export function createMockAudio(
     allowOnline?: boolean;
     origin?: PlayOrigin | null;
   }) {
-    const rows = (args.ids ?? []).map(rowById).filter((row) => row !== undefined);
-    const outcome: AudioOutcome = { online: 0, leftOut: 0, windows: null };
-    // As on the Rust side: only the track that starts is asked about.
-    const start = rows[Math.min(args.start ?? 0, rows.length - 1)] as TrackRow | undefined;
+    const found = (args.ids ?? []).map(rowById).filter((row) => row !== undefined);
+    const outcome: AudioOutcome = { online: 0, leftOut: [], windows: null };
+    // As on the Rust side (KAN-101): the formats it does not read left out,
+    // the player starting with the track after; only those, Windows' player.
+    const plays = (row: TrackRow) => PLAYED_FORMATS.includes(row[13]);
+    const rows = found.filter(plays);
+    const left = found.filter((row) => !plays(row)).map((row) => row[0]);
+    if (rows.length === 0 && left.length > 0) return { ...outcome, windows: { launched: true } };
+    outcome.leftOut = left;
+    const before = found.slice(0, args.start ?? 0).filter(plays).length;
+    const first = before < rows.length ? before : 0;
+    // Only the track that starts is asked about.
+    const start = rows[first] as TrackRow | undefined;
     const instead = args.mode === "play" || args.mode === "mix";
     if (args.allowOnline !== true && instead && start?.[1] === 2) {
       outcome.online = 1;
@@ -338,7 +348,7 @@ export function createMockAudio(
       if (args.mode === "mix") shuffle = false;
       queue = ids;
       origin = args.origin ?? null;
-      at = ids.length > 0 ? Math.min(args.start ?? 0, ids.length - 1) : null;
+      at = ids.length > 0 ? first : null;
       fresh();
       run(true);
     } else {

@@ -1,12 +1,12 @@
-//! The fingerprint of a file's sound (KAN-41): the first seconds decoded by
-//! Symphonia, hashed with the sample rate, the channels and the length the
+//! The fingerprint of a file's sound (KAN-41): the first seconds decoded
+//! (`sound.rs`), hashed with the sample rate, the channels and the length the
 //! file gives. The tags and the covers are not in it: a file moved, then
 //! retagged by another program, is found again by its sound.
 //!
 //! The same recording gives the same print; another encoding of it does not
 //! (an acoustic print for that is KAN-9's, for the duplicates). Formats that
-//! Symphonia does not decode (Opus, APE, WavPack, Musepack, WMA) have none,
-//! and are followed by their size, duration and tags as before.
+//! Kanade does not decode (APE, WavPack, Musepack, WMA) have none, and are
+//! followed by their size, duration and tags as before.
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -226,22 +226,18 @@ mod tests {
     #[test]
     fn the_same_sound_has_the_same_print_whatever_its_tags() {
         let dir = tempfile::tempdir().unwrap();
-        for (name, format) in FIXTURES {
-            let bare = print(&fixture(name));
+        for (name, _) in FIXTURES {
+            let bare = print(&fixture(name)).unwrap_or_else(|| panic!("{name}: no print"));
             let tagged = dir.path().join(name);
             tagged_copy(name, &tagged, "So What");
             let retagged = dir.path().join(format!("again-{name}"));
             tagged_copy(name, &retagged, "A much longer title, with another cover");
-            if *format == "Opus" {
-                // Symphonia does not decode Opus.
-                assert_eq!(bare, None, "{name}");
-                continue;
-            }
-            let bare = bare.unwrap_or_else(|| panic!("{name}: no print"));
             assert_ne!(bare.0, 0, "{name}");
             assert_eq!(print(&tagged), Some(bare), "{name}");
             assert_eq!(print(&retagged), Some(bare), "{name}");
         }
+        // Nothing decodes WMA.
+        assert_eq!(print(&fixture("tone.wma")), None);
     }
 
     #[test]
@@ -325,20 +321,21 @@ mod tests {
         // Opened unseekable first: a seekable MP3 or Ogg would get another
         // duration, and every print made before would change (KAN-98).
         // Changing them is changing PRINT_VERSION, with a step that empties
-        // them.
+        // them. Not the Opus's (KAN-101): libopus computes in floats with
+        // what the processor has, and another may round a sample apart.
         let prints: Vec<(&str, Option<i64>)> = FIXTURES
             .iter()
+            .filter(|(_, format)| *format != "Opus")
             .map(|(name, _)| (*name, print(&fixture(name)).map(|p| p.0)))
             .collect();
         assert_eq!(prints, PRINTS_BEFORE);
     }
 
-    const PRINTS_BEFORE: [(&str, Option<i64>); 6] = [
+    const PRINTS_BEFORE: [(&str, Option<i64>); 5] = [
         ("tone.mp3", Some(-2_269_167_387_418_136_465)),
         ("tone.flac", Some(6_871_168_763_959_321_115)),
         ("tone.m4a", Some(-2_826_349_887_372_762_901)),
         ("tone.ogg", Some(8_128_552_480_912_220_477)),
-        ("tone.opus", None),
         ("tone.wav", Some(-4_207_326_663_235_664_235)),
     ];
 
@@ -348,9 +345,9 @@ mod tests {
             .iter()
             .filter_map(|(name, _)| print(&fixture(name)))
             .collect();
-        // Five formats decoded, five different prints (the same tone, encoded
+        // Six formats decoded, six different prints (the same tone, encoded
         // differently: their samples differ).
-        assert_eq!(prints.len(), 5);
+        assert_eq!(prints.len(), 6);
     }
 
     /// The cost of a print, on the files of `KANADE_PRINT_DIR`, in release:

@@ -25,7 +25,7 @@ describe("The fake mix (KAN-95)", () => {
     row(3, "Camille feat. Zoé", { year: 1999 }),
     row(4, "Zoé", { genre: "Pop; rock", year: 1990 }),
     row(5, "Yann", { genre: "Rock" }),
-    row(6, null, { by: "Camille", format: "Opus" }),
+    row(6, null, { by: "Camille", format: "WMA" }),
     row(7, "Camille", { status: 1 }),
   ];
 
@@ -42,7 +42,7 @@ describe("The fake mix (KAN-95)", () => {
 
   it("starts with a track that plays", () => {
     expect(mixFrom(rows, [7, 3])).toEqual([3, 4, 1, 2, 5]);
-    // An Opus, which does not play: what is close to it, by its album's artist.
+    // A WMA, which does not play: what is close to it, by its album's artist.
     expect(mixFrom(rows, [6])).toEqual([2, 1, 4, 3, 5]);
     expect(mixFrom(rows, [99])).toEqual([]);
   });

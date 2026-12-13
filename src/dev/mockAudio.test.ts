@@ -17,7 +17,12 @@ import { createMockAudio, NOT_MINE } from "./mockAudio";
 
 function row(
   id: number,
-  fields: { library?: number; status?: number; durationMs?: number | null } = {},
+  fields: {
+    library?: number;
+    status?: number;
+    durationMs?: number | null;
+    format?: string;
+  } = {},
 ) {
   const r: TrackRow = [
     id,
@@ -33,7 +38,7 @@ function row(
     1,
     1959,
     "Jazz",
-    "FLAC",
+    fields.format ?? "FLAC",
     fields.durationMs === undefined ? 1000 : fields.durationMs,
     900,
     1,
@@ -146,7 +151,7 @@ describe("the fake built-in player", () => {
 
     expect(player.handle("audio_add", { ids: [1, 2, 3, 9], start: 1, mode: "play" })).toEqual({
       online: 0,
-      leftOut: 0,
+      leftOut: [],
       windows: null,
     });
     expect(state()).toMatchObject({ queueLength: 3, at: 1, playing: true });
@@ -162,6 +167,23 @@ describe("the fake built-in player", () => {
     // The end of the queue: paused on its last.
     for (let i = 0; i < 200 && state().playing; i++) await wait(2);
     expect(state()).toMatchObject({ at: 2, playing: false, positionMs: 0 });
+  });
+
+  it("leaves out the formats it does not read, as the Rust side does (KAN-101)", async () => {
+    const wma = { format: "WMA" };
+    const { player, state } = await setup([row(1), row(2, wma), row(3), row(4, wma)]);
+    const add = (ids: number[], start: number) =>
+      player.handle("audio_add", { ids, start, mode: "play" });
+    // From a WMA: the track after it.
+    expect(add([1, 2, 3, 4], 1)).toEqual({ online: 0, leftOut: [2, 4], windows: null });
+    expect(state()).toMatchObject({ at: 1, queueLength: 2 });
+    expect(state().current?.id).toBe(3);
+    // Nothing read after it: from the first.
+    add([1, 3, 4], 2);
+    expect(state().current?.id).toBe(1);
+    // Only those: Windows' own player, the queue as it was.
+    expect(add([2, 4], 0)).toEqual({ online: 0, leftOut: [], windows: { launched: true } });
+    expect(state().queueLength).toBe(2);
   });
 
   it("keeps where its queue was played from, as the Rust side does (KAN-96)", async () => {

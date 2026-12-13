@@ -193,6 +193,7 @@ fn another_mix_each_time() {
 mod in_a_library {
     use super::*;
     use crate::library::TooBroad;
+    use crate::library::asf::tests::tagged_wma;
     use crate::library::scanner::Recorder;
     use crate::library::track::tests::tagged_copy;
     use crate::library::watcher::Timing;
@@ -203,15 +204,16 @@ mod in_a_library {
         _dir: tempfile::TempDir,
     }
 
-    /// A library of five files: MP3, FLAC, M4A, Ogg Vorbis and Opus, which
+    /// A library of five files: MP3, FLAC, M4A, Ogg Vorbis and WMA, which
     /// the player does not read.
     fn setup() -> Setup {
         let dir = tempfile::tempdir().unwrap();
         let music = dir.path().join("Musique");
         fs::create_dir(&music).unwrap();
-        for file in ["tone.mp3", "tone.flac", "tone.m4a", "tone.ogg", "tone.opus"] {
+        for file in ["tone.mp3", "tone.flac", "tone.m4a", "tone.ogg"] {
             tagged_copy(file, &music.join(file), file);
         }
+        tagged_wma(&music.join("tone.wma"), "tone.wma");
         let data = dir.path().join("data");
         let opened = store::open(&data, store::now_ms()).unwrap();
         let service = LibraryService::with_timing(
@@ -245,22 +247,22 @@ mod in_a_library {
     #[test]
     fn a_mix_starts_with_one_of_its_tracks_then_those_the_player_reads() {
         let s = setup();
-        let (mp3, opus) = (s.id("MP3"), s.id("Opus"));
+        let (mp3, wma) = (s.id("MP3"), s.id("WMA"));
         let mix = s.service.mix(&[mp3]).unwrap();
         assert_eq!(mix.len(), 4);
         assert_eq!(mix[0], mp3);
-        assert!(!mix.contains(&opus));
+        assert!(!mix.contains(&wma));
         // From a track the player does not read: those close to it.
-        let mix = s.service.mix(&[opus]).unwrap();
+        let mix = s.service.mix(&[wma]).unwrap();
         assert_eq!(mix.len(), 4);
-        assert!(!mix.contains(&opus));
+        assert!(!mix.contains(&wma));
         // From both: the one that plays first.
-        assert_eq!(s.service.mix(&[opus, mp3]).unwrap()[0], mp3);
+        assert_eq!(s.service.mix(&[wma, mp3]).unwrap()[0], mp3);
         // Another player may read it.
         s.service
             .save_player_choice(&PlayerChoice::Default)
             .unwrap();
-        assert_eq!(s.service.mix(&[opus]).unwrap().len(), 5);
+        assert_eq!(s.service.mix(&[wma]).unwrap().len(), 5);
         assert!(s.service.mix(&[TrackId(99)]).unwrap().is_empty());
         assert!(s.service.mix(&[]).unwrap().is_empty());
     }

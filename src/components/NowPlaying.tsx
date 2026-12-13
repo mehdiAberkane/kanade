@@ -27,6 +27,7 @@ import { useGoTo } from "../lib/reveal";
 import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
+import { PlayElsewhere } from "./PlayElsewhere";
 import { PlayingFrom } from "./PlayingFrom";
 import { SleepLeft, SleepMenu } from "./SleepMenu";
 import { DRAG_EDGE, DRAG_START } from "./TrackTable";
@@ -277,6 +278,9 @@ export function NowPlaying({
       {(problem ?? state.notice) && (
         <p className="now-notice" role="status">
           {problem ?? (state.notice && noticeText(state.notice))}
+          {!problem && state.notice?.kind === "skipped" && state.notice.reason === "format" && (
+            <PlayElsewhere key={state.notice.id} ids={[state.notice.id]} />
+          )}
         </p>
       )}
       {queueOpen && (

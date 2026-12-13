@@ -144,7 +144,7 @@ describe("Files dropped on the window", () => {
     const bar = await app.screen.findByRole("region", { name: "Lecteur" });
     expect(await app.within(bar).findByText(PASSING.title)).toBeTruthy();
 
-    // The Opus, to Windows' own player.
+    // The WMA, to Windows' own player.
     const box = app.within(notice() as HTMLElement);
     await app.user.click(box.getByRole("button", { name: "Ouvrir avec le lecteur de Windows" }));
     await app.waitFor(() => {

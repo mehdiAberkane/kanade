@@ -30,11 +30,15 @@ describe("the built-in player's texts", () => {
   });
 
   it("says why a track was skipped, or the player stopped", () => {
-    expect(noticeText({ kind: "skipped", title: "So What", reason: "gone" })).toBe(
+    expect(noticeText({ kind: "skipped", id: 1, title: "So What", reason: "gone" })).toBe(
       "« So What » passé : fichier introuvable.",
     );
-    expect(noticeText({ kind: "skipped", title: "A", reason: "format" })).toMatch(/format non lu/);
-    expect(noticeText({ kind: "skipped", title: "A", reason: "unreadable" })).toMatch(/illisible/);
+    expect(noticeText({ kind: "skipped", id: 1, title: "A", reason: "format" })).toMatch(
+      /format non lu/,
+    );
+    expect(noticeText({ kind: "skipped", id: 1, title: "A", reason: "unreadable" })).toMatch(
+      /illisible/,
+    );
     expect(noticeText({ kind: "stopped" })).toMatch(/^Lecture arrêtée/);
     expect(noticeText({ kind: "no_output", message: "no device" })).toBe(
       "Aucune sortie audio : no device",
@@ -60,11 +64,11 @@ describe("the built-in player's texts", () => {
   });
 
   it("says what adding tracks did, when there is something to say", () => {
-    expect(addedText({ online: 0, leftOut: 0, windows: null })).toBeNull();
-    expect(addedText({ online: 0, leftOut: 2, windows: null })).toBe(
-      "2 morceaux laissés de côté : le lecteur intégré ne lit pas leur format (Opus, APE, WavPack…).",
+    expect(addedText({ online: 0, leftOut: [], windows: null })).toBeNull();
+    expect(addedText({ online: 0, leftOut: [4, 5], windows: null })).toBe(
+      "2 morceaux laissés de côté : le lecteur intégré ne lit pas leur format (WMA, APE, WavPack…).",
     );
-    expect(addedText({ online: 0, leftOut: 0, windows: { launched: true } })).toMatch(
+    expect(addedText({ online: 0, leftOut: [], windows: { launched: true } })).toMatch(
       /lecteur de Windows s'en charge/,
     );
   });
