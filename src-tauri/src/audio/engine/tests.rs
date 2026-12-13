@@ -368,6 +368,7 @@ impl Library for Shelf {
             duration_ms: self.lengths.get(&id.0).copied().unwrap_or(Some(180_000)),
             has_cover: false,
             skip: self.skip.get(&id.0).copied(),
+            unreadable: false,
             gain: Tags::read(gains.map(|g| g.0), None, gains.map(|g| g.1), None),
             album_key: album_key(album, Some("Artist")),
             disc: self.numbers.get(&id.0).and_then(|n| n.0),

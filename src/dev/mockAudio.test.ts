@@ -186,6 +186,33 @@ describe("the fake built-in player", () => {
     expect(state().queueLength).toBe(2);
   });
 
+  it("starts a whole list at random when shuffled, as the Rust side does (KAN-123)", async () => {
+    const rows = [1, 2, 3, 4, 5, 6].map((id) => row(id));
+    rows[0][2] = 1; // Unreadable.
+    rows[1][2] = 2; // Gone.
+    rows[2][1] = 2; // Only on OneDrive.
+    const { player, control, state } = await setup(rows);
+    const starts = (ids: number[], more = {}) => {
+      const seen = new Set<number | undefined>();
+      for (let i = 0; i < 200; i++) {
+        expect(player.handle("audio_add", { ids, mode: "play", ...more })).toMatchObject({
+          online: 0,
+        });
+        seen.add(state().current?.id);
+      }
+      return [...seen].sort();
+    };
+    expect(starts([1, 2, 3, 4, 5, 6])).toEqual([1]);
+    control({ action: "shuffle", shuffle: true });
+    expect(starts([1, 2, 3, 4, 5, 6])).toEqual([4, 5, 6]);
+    // A row double clicked plays first; a mix, its closest track.
+    expect(starts([4, 5, 6], { start: 1 })).toEqual([5]);
+    // Only one on OneDrive to play: asked. None known to play: the first.
+    expect(player.handle("audio_add", { ids: [1, 3], mode: "play" })).toMatchObject({ online: 1 });
+    expect(starts([1, 2])).toEqual([1]);
+    expect(starts([4, 5, 6], { mode: "mix" })).toEqual([4]);
+  });
+
   it("keeps where its queue was played from, as the Rust side does (KAN-96)", async () => {
     const { player, control, state } = await setup([row(1), row(2)]);
     const list = { kind: "playlist", id: 4 };

@@ -963,7 +963,8 @@ describe("« Lire » of the page (KAN-77)", () => {
     expect(sent(calls, "audio_add")).toEqual([
       {
         ids: ["Bravo", "Alpha", "Golf"].map((t) => idOf(tracks, t)),
-        start: 0,
+        // No track to start with: the player draws one when shuffled (KAN-123).
+        start: null,
         mode: "play",
         allowOnline: false,
         origin: { kind: "library", id: null },
