@@ -6,6 +6,7 @@ pub mod album_covers;
 pub mod appearance;
 pub mod asf;
 pub mod backup;
+pub mod bin;
 pub mod cover_changes;
 pub mod cover_lighten;
 pub mod cover_write;

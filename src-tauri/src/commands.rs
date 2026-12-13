@@ -31,11 +31,12 @@ use crate::handed;
 use crate::hotkeys::{GlobalKeys, Hotkey};
 use crate::library::album_covers::{self, AlbumPictures};
 use crate::library::backup::{self, Backup, Preview, Saved, Sections};
+use crate::library::bin::{Bin, RestoreReport, TrashChange, TrashReport};
 use crate::library::cover_changes::{CoverChange, ExtractReport, LightenPreview, LightenReport};
 use crate::library::cover_lighten::{LightenOptions, Lightening};
 use crate::library::coverart::OnlineImage;
 use crate::library::covers;
-use crate::library::duplicates::{Bin, Duplicates, LetGo, RestoreReport, TrashChange, TrashReport};
+use crate::library::duplicates::{Duplicates, LetGo};
 use crate::library::health::HealthDetails;
 use crate::library::listens::{Counts, History, ListenLog};
 use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
@@ -477,6 +478,8 @@ trait Dialogs {
     fn pick_program(&self, title: &str) -> Option<PathBuf>;
     fn save_text(&self, title: &str, file_name: &str) -> Option<PathBuf>;
     fn save_png(&self, title: &str, file_name: &str) -> Option<PathBuf>;
+    /// A table for a spreadsheet (KAN-94).
+    fn save_csv(&self, title: &str, file_name: &str) -> Option<PathBuf>;
     /// A JSON file to save (`save`) or to open.
     fn json_file(&self, title: &str, save: Option<&str>) -> Option<PathBuf>;
     /// An image, to make a cover of (KAN-33).
@@ -581,6 +584,15 @@ impl<R: Runtime> Dialogs for WindowDialogs<R> {
             .set_title(title)
             .set_file_name(file_name)
             .add_filter("Image PNG", &["png"])
+            .set_parent(&self.0)
+            .save_file()
+    }
+
+    fn save_csv(&self, title: &str, file_name: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(title)
+            .set_file_name(file_name)
+            .add_filter("Tableau CSV", &["csv"])
             .set_parent(&self.0)
             .save_file()
     }
@@ -984,9 +996,20 @@ fn player_icon_of(
 /// Saves the statistics' summary as text where the user chooses (KAN-36);
 /// false when the dialog is closed.
 fn save_summary_text(dialogs: &impl Dialogs, text: &str) -> Result<bool, LibraryError> {
-    summary::check_text(text)?;
+    summary::check_text(text, summary::MAX_TEXT_BYTES)?;
     let Some(path) = dialogs.save_text("Enregistrer le résumé", "Kanade - statistiques.txt")
     else {
+        return Ok(false);
+    };
+    summary::write(&path, text.as_bytes())?;
+    Ok(true)
+}
+
+/// Saves the list shown, the CSV the interface made (KAN-94); false when
+/// the dialog is closed.
+fn save_list(dialogs: &impl Dialogs, text: &str) -> Result<bool, LibraryError> {
+    summary::check_text(text, summary::MAX_LIST_BYTES)?;
+    let Some(path) = dialogs.save_csv("Exporter la liste", "Kanade - morceaux.csv") else {
         return Ok(false);
     };
     summary::write(&path, text.as_bytes())?;
@@ -1696,6 +1719,16 @@ pub fn stats_save_image<R: Runtime>(
     save_summary_image(&WindowDialogs(window), png)
 }
 
+/// The list shown, as the CSV the interface made of it (KAN-94), saved
+/// where the user chooses; false when the dialog is closed.
+#[tauri::command(async)]
+pub fn tracks_save_csv<R: Runtime>(
+    text: String,
+    window: WebviewWindow<R>,
+) -> Result<bool, LibraryError> {
+    save_list(&WindowDialogs(window), &text)
+}
+
 /// Asks which of its folders the library leaves out (KAN-43): its tracks
 /// are hidden at once. `None` when the user closed the picker.
 #[tauri::command(async)]
@@ -2334,6 +2367,16 @@ pub fn unreadable_trash(
     libraries.get()?.trash_unreadable(&ids, &RecycleBin)
 }
 
+/// Sends the files of these tracks to the recycle bin (KAN-94): they leave
+/// the lists and the playlists, until `duplicates_undo`.
+#[tauri::command(async)]
+pub fn tracks_trash(
+    ids: Vec<TrackId>,
+    libraries: State<'_, Libraries>,
+) -> Result<TrashReport, LibraryError> {
+    libraries.get()?.trash_tracks(&ids, &RecycleBin)
+}
+
 /// The health reports the user chose to ignore (KAN-28).
 #[tauri::command(async)]
 pub fn health_ignored_get(libraries: State<'_, Libraries>) -> Result<Vec<String>, LibraryError> {
@@ -2902,6 +2945,9 @@ pub(crate) mod tests {
         fn save_png(&self, _: &str, _: &str) -> Option<PathBuf> {
             self.0.clone()
         }
+        fn save_csv(&self, _: &str, _: &str) -> Option<PathBuf> {
+            self.0.clone()
+        }
         fn json_file(&self, _: &str, _: Option<&str>) -> Option<PathBuf> {
             self.0.clone()
         }
@@ -3451,6 +3497,17 @@ pub(crate) mod tests {
             save_summary_image(&Answer(Some(png)), b"GIF89a").unwrap_err(),
             LibraryError::NotASummary
         );
+    }
+
+    /// KAN-94: the list goes where the user chose, as the interface made it.
+    #[test]
+    fn the_list_is_saved_where_the_user_chose() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("morceaux.csv");
+        let csv = "\u{feff}Titre;Durée\r\nÉté;0:03:07\r\n";
+        assert!(!save_list(&Answer(None), csv).unwrap());
+        assert!(save_list(&Answer(Some(to.clone())), csv).unwrap());
+        assert_eq!(fs::read_to_string(&to).unwrap(), csv);
     }
 
     /// KAN-45: the player chosen, picked, tried; tracks played by id, and
@@ -5288,7 +5345,12 @@ pub(crate) mod tests {
         crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
         fs::copy(music.join("a.mp3"), music.join("a (1).mp3")).unwrap();
         let app = tauri::test::mock_builder()
-            .invoke_handler(tauri::generate_handler![duplicates_find, duplicates_last])
+            .invoke_handler(tauri::generate_handler![
+                duplicates_find,
+                duplicates_last,
+                duplicates_undo,
+                tracks_trash
+            ])
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
         let libraries = libraries(dir.path());
@@ -5305,6 +5367,20 @@ pub(crate) mod tests {
         assert_eq!(
             invoke(&webview, "duplicates_last", serde_json::json!({})).unwrap(),
             serde_json::Value::Null
+        );
+        // KAN-94: by id; one unknown never reaches the PC's recycle bin,
+        // nor does an undo of nothing.
+        let sent = invoke(
+            &webview,
+            "tracks_trash",
+            serde_json::json!({ "ids": [999] }),
+        )
+        .unwrap();
+        assert_eq!(sent["trashed"], 0);
+        assert_eq!(sent["refused"][0]["refusal"]["code"], "gone");
+        assert_eq!(
+            invoke(&webview, "duplicates_undo", serde_json::json!({})).unwrap_err()["code"],
+            "no_trash_change"
         );
     }
 

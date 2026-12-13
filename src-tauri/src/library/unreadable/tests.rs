@@ -1,10 +1,13 @@
+use std::path::PathBuf;
+
 use super::*;
-use crate::library::duplicates::tests::FolderBin;
-use crate::library::duplicates::{RestoreReport, TrashRefusal};
+use crate::library::bin::tests::FolderBin;
+use crate::library::bin::{Refused, RestoreReport, TrashRefusal};
 use crate::library::libraries::TooBroad;
 use crate::library::scanner::Recorder;
 use crate::library::track::read_track;
 use crate::library::track::tests::{fixture, stamp_of, tagged_copy};
+use crate::store;
 
 const PAGE: &[u8] =
     b"\n<!-- proxy -->\n<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\"><html><body>404</body></html>";

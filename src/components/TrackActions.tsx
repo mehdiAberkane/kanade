@@ -1,7 +1,8 @@
 // What a page of tracks offers on them, the same on « Musique » and on
 // « Listes » (KAN-31): play them, mark them, edit their tags, tidy their
-// files. The lists and their menus reach these through the contexts.
+// files, send them to the bin. The lists and their menus reach these through the contexts.
 import { useCallback, type ReactNode } from "react";
+import { BinningContext, useBin } from "../lib/useBinning";
 import { CoverEditingContext, useCoverEditor } from "../lib/useCoverEditor";
 import { SendingContext, useSender } from "../lib/useSend";
 import type { PlayOrigin } from "../lib/audio";
@@ -10,6 +11,7 @@ import { onlineQuestion, OriginContext, PlayerContext } from "../lib/player";
 import { usePlayer } from "../lib/usePlayer";
 import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
 import { TidyingContext, useTidy } from "../lib/useTidy";
+import { BinDialog } from "./BinDialog";
 import { CoverWindow } from "./CoverWindow";
 import { SendDialog } from "./SendDialog";
 import { TagEditor } from "./TagEditor";
@@ -27,6 +29,7 @@ export function useTrackActions(refresh: () => Promise<void>) {
     tidy: useTidy(reread),
     covers: useCoverEditor(),
     send: useSender(),
+    bin: useBin(),
     reread,
   };
 }
@@ -54,7 +57,9 @@ export function TrackContexts({
             <TidyingContext.Provider value={actions.tidy.tidying}>
               <CoverEditingContext.Provider value={actions.covers.editing}>
                 <SendingContext.Provider value={actions.send.sending}>
-                  {children}
+                  <BinningContext.Provider value={actions.bin.binning}>
+                    {children}
+                  </BinningContext.Provider>
                 </SendingContext.Provider>
               </CoverEditingContext.Provider>
             </TidyingContext.Provider>
@@ -93,9 +98,9 @@ export function PlayerNotices({ actions }: { actions: TrackActions }) {
   );
 }
 
-/** The tag editor's, the tidying's and the cover's windows, when open. */
+/** The windows of what is done to the files, when open. */
 export function TrackDialogs({ actions }: { actions: TrackActions }) {
-  const { tagEditor, tidy, covers, send } = actions;
+  const { tagEditor, tidy, covers, send, bin } = actions;
   return (
     <>
       {tagEditor.open && (
@@ -139,6 +144,7 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
         />
       )}
       {send.target && <SendDialog what={send.target} onClose={send.close} />}
+      {bin.target && <BinDialog bin={bin} tracks={bin.target} />}
     </>
   );
 }

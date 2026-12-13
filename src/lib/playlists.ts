@@ -104,6 +104,26 @@ export function playlistsByName(all: Playlists): Playlist[] {
   return all.playlists.filter((p) => p.rule === null).sort(byName);
 }
 
+/** Playlists that `leavingText` names; past them, only their count. */
+const NAMED_LEFT = 5;
+
+/**
+ * The playlists by hand that these tracks leave when their files go to the
+ * bin (KAN-94): « Ils sortent de 2 listes : « Dîner » et « Voiture ». »;
+ * null when none holds them. One by rule works its tracks out anew.
+ */
+export function leavingText(all: Playlists, tracks: number[]): string | null {
+  const going = new Set(tracks);
+  const left = playlistsByName(all).filter((p) => p.tracks.some((id) => going.has(id)));
+  if (left.length === 0) return null;
+  const who = tracks.length > 1 ? "Ils sortent" : "Il sort";
+  if (left.length === 1) return `${who} de la liste « ${left[0].name} ».`;
+  const names = left.slice(0, NAMED_LEFT).map((p) => `« ${p.name} »`);
+  const more = left.length - names.length;
+  const last = more > 0 ? (more > 1 ? `${formatNumber(more)} autres` : "une autre") : names.pop();
+  return `${who} de ${formatNumber(left.length)} listes : ${names.join(", ")} et ${String(last)}.`;
+}
+
 /** Whether another playlist (or folder) than `own` has this name, without case. */
 export function nameTaken(names: { id: number; name: string }[], name: string, own?: number) {
   const key = name.trim().toLowerCase();

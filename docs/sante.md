@@ -178,7 +178,8 @@ morceau est un autre groupe.
 
 **Corbeille** : rien n'est coché d'avance. Un fichier part à la corbeille de Windows,
 jamais supprimé, seulement s'il est sous une bibliothèque et tel que Kanade l'a lu
-(taille et date). Son favori, sa note et ses listes passent sur le morceau gardé. La
-dernière mise à la corbeille s'annule : les fichiers reviennent à leur place, et leurs
-morceaux avec, mêmes identifiants (leurs favoris et leurs listes restent au morceau
-gardé).
+(taille et date). Son favori, sa note et ses listes passent sur le morceau gardé. Il
+n'est plus listé, ni compté comme introuvable. La dernière mise à la corbeille
+s'annule : les fichiers reviennent à leur place, et leurs morceaux avec, mêmes
+identifiants (leurs favoris et leurs listes restent au morceau gardé ; un fichier
+illisible, qui n'en a pas, retrouve les siens).

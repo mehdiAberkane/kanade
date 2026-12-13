@@ -2,8 +2,9 @@
 // (KAN-9). The fake tracks hold a few copies, named like the file before
 // them: « … (1).flac » the same file, « … (copie).flac » the same sound
 // retagged (src/dev/mockTracks.ts). The bin is a mark: a track sent there
-// is missing, and comes back as it was with the undo. The unreadable files
-// of the Santé page go to the same bin (KAN-102).
+// is missing and out of the lists, and comes back as it was with the undo.
+// The unreadable files of the Santé page go to the same bin (KAN-102), and
+// the tracks picked in a list (KAN-94).
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { Found, LetGo, TrashReport } from "../lib/duplicates";
 import type { LibraryError } from "../lib/libraries";
@@ -27,35 +28,41 @@ export function createMockDuplicates(
   /** The marks of the track kept, as tracks_mark sets them. */
   mark: (id: number, favorite: boolean, rating: number) => void,
   changed: () => void,
+  /** These tracks leave the playlists; what it answers puts them back. */
+  leave: (ids: number[]) => () => void = () => () => undefined,
 ) {
   /** Each track sent, and its status and date before. */
   type Sent = [row: TrackRow, status: number, sinceMs: number | null];
-  let last: { doneMs: number; sent: Sent[] } | null = null;
+  let last: { doneMs: number; sent: Sent[]; rejoin: () => void } | null = null;
+  /** The tracks in the bin: the lists do not show them. */
+  const binned = new Set<number>();
 
   /** The file of `row` to the bin: the track is missing. */
   function bin(row: TrackRow, sent: Sent[], report: TrashReport) {
     sent.push([row, row[2], row[3]]);
     row[2] = 2;
     row[3] = Date.now();
+    binned.add(row[0]);
     report.trashed += 1;
     report.freed += row[16];
   }
 
-  function done(sent: Sent[], report: TrashReport): TrashReport {
-    if (sent.length > 0) last = { doneMs: Date.now(), sent };
+  function done(sent: Sent[], report: TrashReport, rejoin: () => void): TrashReport {
+    if (sent.length > 0) last = { doneMs: Date.now(), sent, rejoin };
     changed();
     return report;
   }
 
-  function trashUnreadable(ids: number[]): TrashReport {
+  /** The files of the tracks of `ids` that are as `wanted`. */
+  function trashAll(ids: number[], wanted: (row: TrackRow) => boolean): TrashReport {
     const report: TrashReport = { trashed: 0, freed: 0, refused: [] };
     const sent: Sent[] = [];
     for (const id of ids) {
       const row = rowById(id);
-      if (row?.[2] === 1 && mockUnreadable(row)[2]) bin(row, sent, report);
+      if (row && wanted(row)) bin(row, sent, report);
       else report.refused.push({ id, refusal: { code: "gone" } });
     }
-    return done(sent, report);
+    return done(sent, report, leave(sent.map(([row]) => row[0])));
   }
 
   function find(): Found {
@@ -96,7 +103,7 @@ export function createMockDuplicates(
         }
       }
     }
-    return done(sent, report);
+    return done(sent, report, () => undefined);
   }
 
   function handle(cmd: string, args: InvokeArgs | undefined): unknown {
@@ -108,13 +115,20 @@ export function createMockDuplicates(
       case "duplicates_last":
         return last && { doneMs: last.doneMs, files: last.sent.length };
       case "unreadable_trash":
-        return trashUnreadable((args as { ids: number[] }).ids);
+        return trashAll(
+          (args as { ids: number[] }).ids,
+          (row) => row[2] === 1 && mockUnreadable(row)[2],
+        );
+      case "tracks_trash":
+        return trashAll((args as { ids: number[] }).ids, (row) => row[2] !== 2);
       case "duplicates_undo": {
         if (!last) return refuse({ code: "no_trash_change" });
         for (const [row, status, sinceMs] of last.sent) {
           row[2] = status;
           row[3] = sinceMs;
+          binned.delete(row[0]);
         }
+        last.rejoin();
         const restored = last.sent.length;
         last = null;
         changed();
@@ -125,5 +139,5 @@ export function createMockDuplicates(
     }
   }
 
-  return { handle };
+  return { handle, binned };
 }

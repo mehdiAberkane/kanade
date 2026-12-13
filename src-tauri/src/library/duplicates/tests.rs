@@ -1,42 +1,13 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
 use super::*;
+use crate::library::bin::RestoreReport;
+use crate::library::bin::tests::FolderBin;
 use crate::library::libraries::TooBroad;
 use crate::library::playlists::PlaylistEdit;
 use crate::library::scanner::Recorder;
 use crate::library::track::tests::{fixture, tagged_copy};
-
-/// A folder for a bin: the tests never touch the user's recycle bin.
-pub(crate) struct FolderBin {
-    dir: PathBuf,
-    /// A file name the bin refuses.
-    pub(crate) refuse: Option<&'static str>,
-}
-
-impl FolderBin {
-    pub(crate) fn at(dir: PathBuf) -> Self {
-        Self { dir, refuse: None }
-    }
-}
-
-impl Bin for FolderBin {
-    fn delete(&self, path: &Path) -> io::Result<()> {
-        if self.refuse.is_some_and(|name| path.ends_with(name)) {
-            return Err(io::Error::other("refusé par Windows"));
-        }
-        fs::rename(path, self.dir.join(path.file_name().unwrap()))
-    }
-
-    fn restore(&self, paths: &[PathBuf], _since_ms: i64) -> io::Result<Vec<PathBuf>> {
-        let mut back = Vec::new();
-        for path in paths {
-            let kept = self.dir.join(path.file_name().unwrap());
-            if kept.exists() && !path.exists() {
-                fs::rename(kept, path)?;
-                back.push(path.clone());
-            }
-        }
-        Ok(back)
-    }
-}
 
 struct Setup {
     root: PathBuf,
