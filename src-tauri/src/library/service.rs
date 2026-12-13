@@ -47,7 +47,8 @@ use crate::store::{self, Connections};
 pub struct LibraryView {
     #[serde(flatten)]
     pub library: Library,
-    /// Tracks in the index under its folder, whatever their status.
+    /// Tracks in the index under its folder that the lists show, whatever
+    /// their status.
     pub tracks: usize,
     pub scan: ScanState,
     /// Whether its folder is watched (KAN-27).

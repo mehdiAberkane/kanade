@@ -14,39 +14,22 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
+use super::bin::{Bin, Refused, SAVE_EVERY, Sending, TrashRefusal, TrashReport, mark_gone};
 use super::file_job::Work;
 use super::fingerprint;
 use super::index::{Index, TrackId, TrackStatus};
-use super::libraries::LibraryId;
 use super::paths;
 use super::scan::LibraryError;
 use super::service::LibraryService;
 use super::track::FileStamp;
 use crate::store;
-
-/// The last sending to the recycle bin, in `settings`.
-const JOURNAL: &str = "trash_journal";
-/// How often the journal is written while files go to the bin: past a
-/// crash, at most this much of the sending cannot be undone.
-pub(super) const SAVE_EVERY: Duration = Duration::from_secs(2);
-
-/// Windows' recycle bin; a folder in the tests, which never touch the
-/// user's.
-pub trait Bin {
-    /// Sends the file at `path` to the bin.
-    fn delete(&self, path: &Path) -> io::Result<()>;
-    /// Puts back, at their place, the files of `paths` sent to the bin
-    /// since `since_ms`; answers the ones put back.
-    fn restore(&self, paths: &[PathBuf], since_ms: i64) -> io::Result<Vec<PathBuf>>;
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,69 +62,6 @@ pub struct Duplicates {
 pub struct LetGo {
     pub keep: TrackId,
     pub trash: Vec<TrackId>,
-}
-
-/// Why a file was not sent to the bin.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "code", rename_all = "snake_case")]
-pub enum TrashRefusal {
-    /// The track is gone, or its file.
-    Gone,
-    /// The file changed since it was read: not what the user looked at.
-    Changed,
-    /// The file is not under a library (KAN-23): never touched.
-    Outside,
-    /// A folder or the name of the file ends with a dot or a space: the
-    /// bin, which goes through Windows' shell, would reach another file
-    /// (KAN-108).
-    Trimmed,
-    /// The track kept is no longer there: nothing is let go for it.
-    KeptGone,
-    /// Windows refused.
-    Failed { message: String },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Refused {
-    pub id: TrackId,
-    pub refusal: TrashRefusal,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct TrashReport {
-    pub trashed: usize,
-    /// Bytes freed on the disk.
-    pub freed: u64,
-    pub refused: Vec<Refused>,
-}
-
-/// The last sending to the bin, as the interface offers to undo it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TrashChange {
-    pub done_ms: i64,
-    pub files: usize,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct RestoreReport {
-    pub restored: usize,
-    /// Files not found in the bin any more (emptied), or whose place is
-    /// taken.
-    pub missing: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Journal {
-    done_ms: i64,
-    paths: Vec<PathBuf>,
-}
-
-/// The journal as it is written: the files sent so far.
-#[derive(Serialize)]
-struct Sent<'a> {
-    done_ms: i64,
-    paths: &'a [PathBuf],
 }
 
 /// An indexed file that may have a twin.
@@ -208,24 +128,6 @@ impl Index {
         tx.commit()
     }
 
-    fn load_journal(&self) -> rusqlite::Result<Option<Journal>> {
-        let json: Option<String> = self
-            .conn
-            .query_row(
-                "SELECT value FROM settings WHERE key = ?1",
-                [JOURNAL],
-                |r| r.get(0),
-            )
-            .optional()?;
-        Ok(json.and_then(|json| serde_json::from_str(&json).ok()))
-    }
-
-    fn clear_journal(&self) -> rusqlite::Result<()> {
-        self.conn
-            .execute("DELETE FROM settings WHERE key = ?1", [JOURNAL])?;
-        Ok(())
-    }
-
     /// The marks, the playlists and the listens of the tracks of `gone` go
     /// to `keep` (KAN-32, KAN-31, KAN-48), and they are marked missing:
     /// their files are in the bin. One transaction.
@@ -281,16 +183,6 @@ impl Index {
         }
         tx.commit()
     }
-}
-
-/// Track `id` is missing since `now_ms`: its file went to the bin.
-pub(super) fn mark_gone(conn: &Connection, id: TrackId, now_ms: i64) -> rusqlite::Result<()> {
-    conn.execute(
-        "UPDATE tracks SET status = 'missing', status_since_ms = ?2, \
-         status_reason = NULL, status_kind = NULL, status_cause = NULL WHERE id = ?1",
-        params![id.0, now_ms],
-    )?;
-    Ok(())
 }
 
 /// The hashes of whole files a search uses (KAN-105): the one kept when
@@ -437,20 +329,15 @@ impl LibraryService {
         let now_ms = store::now_ms();
         let roots = self.roots()?;
         let mut report = TrashReport::default();
-        let mut sent = Vec::new();
-        let trashed = self.trash_groups(groups, &roots, bin, now_ms, &mut report, &mut sent);
+        let mut sending = Sending::new(now_ms);
+        let trashed = self.trash_groups(groups, &roots, bin, now_ms, &mut report, &mut sending);
         // However it ended, the files sent to the bin can be put back
         // (KAN-83).
-        let kept = self.keep_trash(now_ms, &sent);
+        let kept = self.index().keep_sending(&mut sending);
+        self.scanner().changed();
         trashed?;
         kept?;
         Ok(report)
-    }
-
-    /// The roots of the libraries: no file outside them goes to the bin.
-    pub(super) fn roots(&self) -> Result<Vec<String>, LibraryError> {
-        let libraries = self.index().libraries()?;
-        Ok(libraries.into_iter().map(|l| l.root).collect())
     }
 
     /// The groups' files to the bin, the journal written after each group
@@ -462,7 +349,7 @@ impl LibraryService {
         bin: &impl Bin,
         now_ms: i64,
         report: &mut TrashReport,
-        sent: &mut Vec<PathBuf>,
+        sending: &mut Sending,
     ) -> Result<(), LibraryError> {
         let mut saved = Instant::now();
         for group in groups {
@@ -492,7 +379,7 @@ impl LibraryService {
                 match self.send_to_bin(id, |s| *s == TrackStatus::Present, roots, bin) {
                     Ok((path, size)) => {
                         gone.push(id);
-                        sent.push(path);
+                        sending.sent(path);
                         report.trashed += 1;
                         report.freed += size;
                     }
@@ -500,110 +387,14 @@ impl LibraryService {
                 }
             }
             if !gone.is_empty() && saved.elapsed() >= SAVE_EVERY {
-                self.keep_trash(now_ms, sent)?;
+                self.index().keep_sending(sending)?;
                 saved = Instant::now();
             }
             self.index().let_go(group.keep, &gone, now_ms)?;
         }
         Ok(())
     }
-
-    /// The files sent to the bin, as the last sending to undo.
-    pub(super) fn keep_trash(&self, now_ms: i64, sent: &[PathBuf]) -> Result<(), LibraryError> {
-        if !sent.is_empty() {
-            self.index().save_json(
-                JOURNAL,
-                &Sent {
-                    done_ms: now_ms,
-                    paths: sent,
-                },
-            )?;
-        }
-        Ok(())
-    }
-
-    /// The file of track `id` to the bin, when it is still the one read and
-    /// its track is as `wanted`.
-    pub(super) fn send_to_bin(
-        &self,
-        id: TrackId,
-        wanted: impl Fn(&TrackStatus) -> bool,
-        roots: &[String],
-        bin: &impl Bin,
-    ) -> Result<(PathBuf, u64), TrashRefusal> {
-        let indexed = self
-            .index()
-            .track(id)
-            .ok()
-            .flatten()
-            .filter(|t| wanted(&t.status))
-            .ok_or(TrashRefusal::Gone)?;
-        let path = PathBuf::from(&indexed.track.path);
-        if !roots
-            .iter()
-            .any(|root| paths::is_under(&indexed.track.path, root))
-        {
-            return Err(TrashRefusal::Outside);
-        }
-        if paths::trimmed_by_windows(&path) {
-            return Err(TrashRefusal::Trimmed);
-        }
-        let metadata =
-            fs::symlink_metadata(paths::for_io(&path)).map_err(|_| TrashRefusal::Gone)?;
-        if !metadata.is_file() || FileStamp::of(&metadata) != indexed.track.stamp {
-            return Err(TrashRefusal::Changed);
-        }
-        bin.delete(&path).map_err(|e| TrashRefusal::Failed {
-            message: e.to_string(),
-        })?;
-        Ok((path, indexed.track.stamp.size))
-    }
-
-    /// The last sending to the bin, if it is not undone yet.
-    pub fn last_trash(&self) -> Result<Option<TrashChange>, LibraryError> {
-        Ok(self.index().load_journal()?.map(|j| TrashChange {
-            done_ms: j.done_ms,
-            files: j.paths.len(),
-        }))
-    }
-
-    /// Puts back the files of the last sending to the bin; their folders
-    /// are read again, and their tracks are present again, same ids.
-    pub fn undo_trash(&self, bin: &impl Bin) -> Result<RestoreReport, LibraryError> {
-        let _running = self.files().start(Work::Trash)?;
-        let journal = self
-            .index()
-            .load_journal()?
-            .ok_or(LibraryError::NoTrashChange)?;
-        // The bin keeps the date to the second.
-        let restored = bin
-            .restore(&journal.paths, journal.done_ms - 1000)
-            .map_err(|e| LibraryError::Io {
-                message: e.to_string(),
-            })?;
-        let libraries = self.index().libraries()?;
-        let mut folders: HashMap<LibraryId, Vec<PathBuf>> = HashMap::new();
-        for path in &restored {
-            let library = libraries
-                .iter()
-                .find(|l| paths::is_under(&path.to_string_lossy(), &l.root));
-            if let (Some(library), Some(folder)) = (library, path.parent()) {
-                folders
-                    .entry(library.id)
-                    .or_default()
-                    .push(folder.to_path_buf());
-            }
-        }
-        for (library, folders) in folders {
-            self.scanner().enqueue_folders(library, folders);
-        }
-        self.index().clear_journal()?;
-        Ok(RestoreReport {
-            restored: restored.len(),
-            missing: journal.paths.len() - restored.len(),
-        })
-    }
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

@@ -295,7 +295,7 @@ export function errorText(error: unknown): string {
         "Kanade, ou une sauvegarde d'Ongaku."
       );
     case "not_a_summary":
-      return "Ce résumé ne peut pas être enregistré.";
+      return "Kanade ne peut pas enregistrer ce contenu : il n'est pas celui qu'il attend.";
     case "file_gone":
       return `Ce fichier n'est plus sur le disque : ${error.name}. Rien n'a été lancé.`;
     case "path_too_long":

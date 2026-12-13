@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::store::{self, StoreError};
 
+use super::bin::SHOWN;
 use super::paths;
 use super::track::{FileStamp, READ_VERSION, ReadErrorKind, Track};
 use super::unreadable::ReadCause;
@@ -293,9 +294,12 @@ impl Index {
         update_tracks(&tx, &changes.refresh, Print::Keep)?;
         insert_tracks(&tx, &changes.insert, changes.added_ms)?;
         {
+            // One missing already stays as it is: its file went to the bin
+            // while this scan walked its folder (KAN-94).
             let mut mark = tx.prepare(
                 "UPDATE tracks SET status = ?2, status_since_ms = ?3, status_reason = ?4, \
-                 status_kind = ?5, status_cause = ?6 WHERE id = ?1",
+                 status_kind = ?5, status_cause = ?6 WHERE id = ?1 \
+                 AND (status <> 'missing' OR ?2 <> 'missing')",
             )?;
             let mut mark_one = |id: i64, status: &TrackStatus| {
                 let values = status_values(status);
@@ -501,12 +505,12 @@ impl Index {
     }
 
     /// How many tracks are under `root`, as `known_under` sees it, but
-    /// the ones left out by their library (KAN-43).
+    /// the ones hidden: left out by their library (KAN-43), or in the bin.
     pub fn count_under(&self, root: &str) -> rusqlite::Result<usize> {
-        let mut stmt = self.conn.prepare_cached(
+        let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT path FROM tracks \
-             WHERE lower(path) >= ?1 AND lower(path) < ?2 AND excluded_ms IS NULL",
-        )?;
+             WHERE lower(path) >= ?1 AND lower(path) < ?2 AND {SHOWN}"
+        ))?;
         let (from, to) = paths::lower_range_under(root);
         let mut rows = stmt.query([from, to])?;
         let mut count = 0;

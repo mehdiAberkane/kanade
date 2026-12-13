@@ -7,19 +7,15 @@
 //! bytes of the file do, with the size it announces. The message stays in
 //! the index too (`status_reason`), for whoever looks for a bug.
 
-use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::path::Path;
 
-use super::duplicates::{Bin, Refused, SAVE_EVERY, TrashReport, mark_gone};
-use super::file_job::Work;
+use super::bin::{Bin, TrashReport};
 use super::index::{TrackId, TrackStatus};
 use super::scan::LibraryError;
 use super::service::LibraryService;
 use super::{asf, paths};
-use crate::store;
 
 /// Why a file was not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,60 +232,17 @@ fn of_text(head: &[u8]) -> ReadCause {
 impl LibraryService {
     /// Sends to the recycle bin the files of `ids` that Kanade could not
     /// read, each once it is still the file it tried to read, under a
-    /// library, and at fault itself (`ReadCause::disposable`). The last
-    /// sending to the bin, undone as the duplicates' (`undo_trash`).
+    /// library, and at fault itself (`ReadCause::disposable`).
     pub fn trash_unreadable(
         &self,
         ids: &[TrackId],
         bin: &impl Bin,
     ) -> Result<TrashReport, LibraryError> {
-        let _running = self.files().start(Work::Trash)?;
-        let now_ms = store::now_ms();
-        let roots = self.roots()?;
-        let mut report = TrashReport::default();
-        let mut sent = Vec::new();
-        let trashed = self.trash_each(ids, &roots, bin, now_ms, &mut report, &mut sent);
-        // However it ended, the files sent can be put back (KAN-83).
-        let kept = self.keep_trash(now_ms, &sent);
-        trashed?;
-        kept?;
-        Ok(report)
-    }
-
-    /// The files of `ids` to the bin, one by one, the journal written every
-    /// `SAVE_EVERY` at most.
-    fn trash_each(
-        &self,
-        ids: &[TrackId],
-        roots: &[String],
-        bin: &impl Bin,
-        now_ms: i64,
-        report: &mut TrashReport,
-        sent: &mut Vec<PathBuf>,
-    ) -> Result<(), LibraryError> {
-        let mut saved = Instant::now();
-        let mut seen = HashSet::new();
-        for id in ids.iter().copied().filter(|id| seen.insert(*id)) {
-            let at_fault = |status: &TrackStatus| {
-                matches!(status, TrackStatus::Unreadable { cause: Some(cause), .. }
-                    if cause.disposable())
-            };
-            match self.send_to_bin(id, at_fault, roots, bin) {
-                Ok((path, size)) => {
-                    sent.push(path);
-                    report.trashed += 1;
-                    report.freed += size;
-                    if saved.elapsed() >= SAVE_EVERY {
-                        self.keep_trash(now_ms, sent)?;
-                        saved = Instant::now();
-                    }
-                    // Missing from now on, with its marks and its playlists.
-                    mark_gone(&self.index().conn, id, now_ms)?;
-                }
-                Err(refusal) => report.refused.push(Refused { id, refusal }),
-            }
-        }
-        Ok(())
+        let at_fault = |status: &TrackStatus| {
+            matches!(status, TrackStatus::Unreadable { cause: Some(cause), .. }
+                if cause.disposable())
+        };
+        self.trash_all(ids, at_fault, bin)
     }
 }
 

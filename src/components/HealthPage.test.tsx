@@ -4,12 +4,14 @@
 // knows what the checks find.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockDuplicates } from "../dev/mockDuplicates";
 import { mockHealthDetails } from "../dev/mockHealth";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { ONLY_ID3V1, type HealthDetails } from "../lib/healthDetails";
+import { LIBRARY_EVENTS } from "../lib/libraries";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -475,7 +477,8 @@ describe("the Santé page", () => {
       () => tracks,
       (id) => tracks.find((t) => t[0] === id),
       () => undefined,
-      () => undefined,
+      // Told to the window, as the Rust side does.
+      () => void emit(LIBRARY_EVENTS.changed),
     );
     const answers = (cmd: string): Override => {
       return (args) => bin.handle(cmd, args);

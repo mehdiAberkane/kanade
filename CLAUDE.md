@@ -171,9 +171,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     commande avec syn. Il échoue sur un `PathBuf`, `Path`, `OsString` ou `OsStr`, même
     au fond d'un type reçu, ou sur un argument nommé « path ».
 - Ce que Kanade écrit reste sous la racine d'une bibliothèque : le scan ne suit ni liens
-  ni jonctions (`follow_links(false)`), le rangement vérifie le chemin final. Une
-  commande à venir (mettre à la corbeille, copier vers un appareil) prendra elle aussi
-  des identifiants.
+  ni jonctions (`follow_links(false)`), le rangement vérifie le chemin final. La mise à
+  la corbeille (KAN-94) prend des identifiants, comme toute commande à venir (copier
+  vers un appareil).
 - Pas de protocole `asset:`, pas d'extension « système de fichiers » de Tauri :
   pochettes, images et son passent par des commandes.
 - Un texte lu dans un fichier est une donnée :
@@ -501,9 +501,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       Santé (`health_details`, `unreadable`), les erreurs d'un scan et leur export ;
     - les colonnes d'un état se lisent par `STATUS_COLUMNS` et `status_from_row`
       (`index.rs`), jamais recopiées ;
-    - corbeille : `unreadable_trash` (des identifiants), même `Bin` et même journal que
-      les doublons, seulement pour une raison `disposable`. Côté interface, `useTrash`
-      et `Trash.tsx` sont communs aux pages Doublons et Santé ;
+    - corbeille : `unreadable_trash` (des identifiants), seulement pour une raison
+      `disposable`, par le module commun (KAN-94, plus bas) ;
     - un fichier devenu illisible, ou pour une autre raison, compte dans `updated` de la
       surveillance (`ScanReport::marked`) : la liste est relue après une annulation ;
     - « Non joués par le lecteur intégré » : `PLAYED_FORMATS` (`search.ts`), comparé à
@@ -525,19 +524,53 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     compteur) : elle ne lit plus de fichier et répond `duplicates_outdated`, que
     l'interface ignore (`whileLive`, page Doublons et lien de la Santé).
   - « Ce ne sont pas des doublons » va avec les signalements ignorés (`doublons|12,40`).
+  - Un doublon ne part que si le morceau gardé est sur le disque (KAN-83). Favori, note
+    et listes passent au morceau gardé. Le reste est dans le module commun, ci-dessous.
+  - Mesuré sur 50 000 morceaux : les probables en 160 à 220 ms dans l'interface.
+- Corbeille (KAN-94, `library/bin.rs`, `src/lib/useTrash.ts`) : un seul chemin pour les
+  doublons (`duplicates_trash`), les fichiers illisibles (`unreadable_trash`) et les
+  morceaux choisis dans une liste (`tracks_trash`, « Mettre à la corbeille… » du menu d'un
+  morceau ou d'une sélection).
   - Corbeille de Windows par la crate `trash`, derrière le trait `Bin` : les tests
-    utilisent un dossier, jamais la corbeille du PC.
-  - Un fichier ne part que s'il est sous une bibliothèque et tel que l'index l'a lu,
-    et que le morceau gardé est sur le disque (KAN-83). Favori, note et listes passent
-    au morceau gardé, le morceau envoyé devient manquant.
+    utilisent un dossier (`bin/tests.rs`, `FolderBin`), jamais la corbeille du PC. Sur
+    un disque sans corbeille (clé, réseau), Windows refuse : rien n'est supprimé.
+  - Des identifiants seulement. Un fichier ne part que s'il est sous une bibliothèque,
+    tel que l'index l'a lu, et pas seulement sur OneDrive (`online_only`) : il ne
+    passerait pas par la corbeille du PC, donc l'annulation ne le retrouverait pas.
   - Un chemin dont un dossier ou le nom finit par un point ou une espace est refusé
     (`trimmed`, `paths::trimmed_by_windows`, KAN-108) : la crate `trash` passe par le
     shell sans `\\?\`, qui les retire, et `Album.\x` deviendrait `Album\x`.
+  - Un morceau envoyé sort des listes tout de suite : `status_cause` à `binned`, que
+    `SHOWN` (`bin.rs`) cache de la liste, du nombre de favoris et de celui des
+    bibliothèques. Toute lecture qui montre des morceaux non présents passe par `SHOWN`.
+    Il reste `KEEP_GONE_MS` dans l'index, puis en sort. Son fichier revenu (annulation,
+    ou restauré à la main), le scan le remontre, même identifiant.
+  - Choisi dans une liste ou illisible, il sort aussi de ses listes faites à la main ;
+    sa place dans chacune va dans le journal (`Place`), et l'annulation l'y remet. Une
+    liste supprimée ou devenue « par règle » depuis est laissée.
   - « Annuler » remet les fichiers de la dernière mise à la corbeille (`trash_journal`
-    dans `settings`) et relit leurs dossiers : mêmes identifiants. Le journal est
-    écrit pendant l'envoi (toutes les 2 s au plus, `SAVE_EVERY`) et quelle que soit
-    sa fin, une erreur comprise (KAN-83).
-  - Mesuré sur 50 000 morceaux : les probables en 160 à 220 ms dans l'interface.
+    dans `settings`) et relit leurs dossiers. Le journal est écrit pendant l'envoi
+    (toutes les 2 s au plus, `SAVE_EVERY`) et quelle que soit sa fin, une erreur
+    comprise (KAN-83), dans la transaction qui change l'index et les listes.
+  - Chaque envoi et chaque annulation dit `libraries-changed` : les listes se relisent
+    là, aucune page ne le demande.
+  - Un `.lrc` reste à côté : seul le fichier du morceau part.
+  - Interface : `useBinning.ts` et `BinDialog.tsx`, montés par `TrackActions.tsx` comme le
+    rangement ; `Trash.tsx` est commun aux pages Doublons et Santé. La fenêtre nomme les
+    listes faites à la main que les morceaux quittent (`leavingText`).
+- Liste en CSV (KAN-94, `src/lib/csv.ts`, `ListExport.tsx`, `tracks_save_csv`) :
+  « Exporter en CSV… » à côté de « Colonnes », donc aussi dans Favoris et Listes.
+  - Ce que le tableau montre : ses colonnes visibles, dans leur ordre, ses morceaux
+    filtrés et triés. Pour un tableur en français : UTF-8 avec sa marque, `;`, virgule
+    décimale, guillemets de la RFC 4180.
+  - Une colonne dessinée, ou dont le texte a une unité, est donnée en nombre, l'unité
+    dans l'en-tête (`FIELDS`). Une nouvelle colonne de ce genre s'y ajoute ; les autres
+    donnent leur `text`.
+  - Une cellule de texte qui commence par `=`, `+`, `-`, `@`, une tabulation ou un retour
+    (pleine chasse comprise) reçoit une apostrophe : un titre vient de n'importe où, et un
+    tableur l'exécuterait. Jamais un nombre fait par Kanade (un gain est négatif).
+  - Rust ouvre le dialogue et écrit (`whole_file`), 256 Mo au plus. Mesuré sur 50 000
+    morceaux, toutes les colonnes : 400 ms et 13 Mo.
 - Lire avec un lecteur installé (KAN-45, `src-tauri/src/player/`, `src/lib/player.ts`) :
   - les lecteurs sont lus dans le registre (`player/registry.rs`, crate
     `windows-registry` en 0.101 ; le module de mise à jour amène aussi la 0.6, gardée

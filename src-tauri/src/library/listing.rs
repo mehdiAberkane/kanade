@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use super::bin::SHOWN;
 use super::covers::CoverSource;
 use super::index::{Index, TrackId, TrackStatus};
 use super::loudness::{ALBUM_GAIN_SQL, TRACK_GAIN_SQL, gain_after};
@@ -239,7 +240,7 @@ impl Index {
              track_number, disc_number, year, genre, format, duration_ms, bitrate_kbps, size, \
              added_ms, modified_ms, has_cover, favorite, rating, composer, sample_rate, \
              bit_depth, codec, lossless, {TRACK_GAIN_SQL}, {ALBUM_GAIN_SQL}, {LYRICS_SQL}, \
-             plays, played_ms, skips FROM tracks WHERE excluded_ms IS NULL"
+             plays, played_ms, skips FROM tracks WHERE {SHOWN}"
         ))?;
         let mut rows = stmt.query([])?;
         let mut list = Vec::new();

@@ -7,6 +7,7 @@ import { MAX_RATING, ratingText, useMarks } from "../lib/marks";
 import { usePlayback } from "../lib/player";
 import { useGoTo } from "../lib/reveal";
 import type { Track } from "../lib/tracks";
+import { useBinning, withFile } from "../lib/useBinning";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
 import { useLyrics } from "../lib/useLyrics";
@@ -66,6 +67,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
   const analysing = useAnalysing();
   const lyrics = useLyrics();
   const goTo = useGoTo();
+  const binning = useBinning();
   const ids = tracks.map((t) => t.id);
   const allFavorite = tracks.every((t) => t.favorite);
   const several = tracks.length > 1 ? `les ${tracks.length} morceaux ` : "";
@@ -532,6 +534,33 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               }}
             >
               Exclure le dossier « {folderName(folder)} »…
+            </button>
+          )}
+          {binning && withFile(tracks).length > 0 && (
+            <button
+              type="button"
+              role="menuitem"
+              className="danger"
+              onClick={() => {
+                binning.open(tracks);
+                onClose();
+              }}
+            >
+              {tracks.length > 1
+                ? `Mettre les ${tracks.length} morceaux à la corbeille…`
+                : "Mettre à la corbeille…"}
+            </button>
+          )}
+          {binning?.last && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                binning.undo();
+                onClose();
+              }}
+            >
+              Annuler la dernière mise à la corbeille
             </button>
           )}
         </>

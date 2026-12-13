@@ -1095,15 +1095,17 @@ describe("Track menu", () => {
     expect(app.screen.getByRole("menu")).toBeTruthy();
     expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(1);
     await app.user.keyboard("{ArrowUp}");
+    expect(document.activeElement?.textContent).toBe("Mettre à la corbeille…");
+    await app.user.keyboard("{ArrowUp}");
     expect(document.activeElement?.textContent).toBe("Copier le chemin");
     await app.user.keyboard("{ArrowUp}");
     expect(document.activeElement?.textContent).toBe("Ouvrir avec…");
     await app.user.keyboard("{ArrowDown}");
     expect(document.activeElement?.textContent).toBe("Copier le chemin");
-    // Down past the player's four entries, the mix (KAN-95), « Ajouter à
+    // Down past the bin (KAN-94), the player's four entries, the mix (KAN-95), « Ajouter à
     // une liste… », the album and the artist (KAN-93) and the favourite,
     // then right, along the stars.
-    await app.user.keyboard(`${"{ArrowDown}".repeat(10)}{ArrowRight}`);
+    await app.user.keyboard(`${"{ArrowDown}".repeat(11)}{ArrowRight}`);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("2 étoiles");
     await app.user.keyboard("{ArrowLeft}");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("1 étoile");
