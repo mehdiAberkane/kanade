@@ -173,8 +173,9 @@ fn after_id3v2(file: &mut (impl Read + Seek), len: u64) -> Option<u64> {
 }
 
 /// Where the `data` of a RIFF is in `file`, its chunks from `at`, if it is
-/// an MP3: known to be (`mpeg`), or what its `fmt ` says. A length that goes past the file (a file cut short), or is not
-/// written (0), is up to the end of the file.
+/// an MP3: known to be (`mpeg`), or what its `fmt ` says. A length that goes
+/// past the file (a file cut short), or is not written (0), is up to the end
+/// of the file.
 fn mpeg_data(
     file: &mut (impl Read + Seek),
     mut at: u64,
