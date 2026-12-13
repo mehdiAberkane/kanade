@@ -5,6 +5,7 @@ import {
   originKey,
   originPlace,
   originText,
+  playAllDoes,
   playingFrom,
   playingOf,
   type OriginNames,
@@ -64,6 +65,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
       id: 7,
       playing: true,
       origin: LIST,
+      ended: false,
     });
   });
 
@@ -84,11 +86,28 @@ describe("what the lists mark of the player (KAN-96)", () => {
   });
 
   it("says whether the queue plays from a list, and how", () => {
-    const paused = { id: 7, playing: false, origin: LIST };
+    const paused = { id: 7, playing: false, origin: LIST, ended: false };
     expect(playingFrom(NOTHING_PLAYING, LIST)).toBeNull();
     expect(playingFrom(paused, { kind: "playlist", id: 4 })).toBeNull();
     expect(playingFrom(paused, { kind: "playlist", id: 3 })).toBe("paused");
     expect(playingFrom({ ...paused, playing: true }, LIST)).toBe("playing");
+  });
+
+  it("says what « Lire » of a list does (KAN-124)", () => {
+    const playing = { id: 7, playing: true, origin: LIST, ended: false };
+    expect(playAllDoes(playing, LIST, [5, 7])).toBe("pause");
+    expect(playAllDoes({ ...playing, playing: false }, LIST, [5, 7])).toBe("resume");
+    // Nothing plays, or from elsewhere.
+    expect(playAllDoes(NOTHING_PLAYING, LIST, [7])).toBe("play");
+    expect(playAllDoes(playing, { kind: "playlist", id: 4 }, [7])).toBe("play");
+    expect(playAllDoes(playing, null, [7])).toBe("play");
+    // A search that leaves the track out, or another folder of the same name.
+    expect(playAllDoes(playing, LIST, [5, 6])).toBe("play");
+    const cd1: PlayOrigin = { kind: "directory", name: "CD1" };
+    expect(playAllDoes({ ...playing, origin: cd1 }, { ...cd1 }, [1, 2])).toBe("play");
+    expect(playAllDoes({ ...playing, origin: cd1 }, { ...cd1 }, [6, 7])).toBe("pause");
+    // The queue ended: the list again, not its last track alone.
+    expect(playAllDoes({ ...playing, playing: false, ended: true }, LIST, [5, 7])).toBe("play");
   });
 
   it("names the list, once known", () => {

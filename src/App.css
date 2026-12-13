@@ -4969,6 +4969,11 @@ fieldset.settings-section legend + * {
   cursor: pointer;
 }
 
+/* The triangle is moved to look centred; the two bars are (KAN-124). */
+.play-big.pauses {
+  padding: 0;
+}
+
 .play-big:hover:not(:disabled) {
   filter: brightness(1.08);
 }

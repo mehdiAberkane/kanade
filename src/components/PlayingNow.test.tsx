@@ -8,12 +8,13 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import type { PlayerState } from "../lib/audio";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 
 let libraries: MockLibraries | undefined;
 
-/** The fake Rust side, the appearance in `layout`. */
-function backend(layout: Layout = "library") {
+/** The fake Rust side, the appearance in `layout`; `refused`, a command that fails. */
+function backend(layout: Layout = "library", refused = { cmd: "" }) {
   const calls: { cmd: string; args: InvokeArgs | undefined }[] = [];
   libraries = createMockLibraries({ scenario: "sample", stepMs: 400, trackScale: 0.0002 });
   const mock = libraries;
@@ -24,6 +25,10 @@ function backend(layout: Layout = "library") {
     (cmd, args) => {
       calls.push({ cmd, args });
       if (cmd === "appearance_get") return appearance;
+      if (cmd === refused.cmd) {
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- as Tauri rejects: a plain object
+        return Promise.reject({ code: "database", message: "gone" });
+      }
       return handleMockCommand(cmd, args, { libraries: mock });
     },
     { shouldMockEvents: true },
@@ -31,7 +36,9 @@ function backend(layout: Layout = "library") {
   /** Where each play said its tracks come from. */
   const origins = () =>
     calls.filter((c) => c.cmd === "audio_add").map((c) => (c.args as { origin: unknown }).origin);
-  return { origins };
+  /** What the player has, and where it is in its track. */
+  const player = () => mock.handle("audio_state", {}) as PlayerState;
+  return { origins, player, mock };
 }
 
 async function renderApp() {
@@ -226,5 +233,101 @@ describe("What plays, marked (KAN-96)", () => {
       app.within(app.screen.getByRole("dialog", { name: "File d'attente" })).getByText(/^Depuis/)
         .textContent,
     ).toBe("Depuis « Toute la musique »");
+  });
+});
+
+describe("« Lire » of the list that plays (KAN-124)", () => {
+  it("pauses the list playing, resumes it, and still plays another", async () => {
+    const { origins, player } = backend();
+    const app = await renderApp();
+    const lists = await sideRead(app, "Listes de lecture");
+    await app.user.click(await lists.findByRole("button", { name: /^Apéro jazz/ }));
+    await rows(app, "Liste Apéro jazz");
+    const page = app.within(app.screen.getByRole("main"));
+    const button = page.getByRole("button", { name: "Lire" });
+    await app.user.click(button);
+    // The same button, so that the keyboard stays on it.
+    await page.findByRole("button", { name: "Pause" });
+    expect(button.getAttribute("aria-label")).toBe("Pause");
+    expect(button.className).toBe("play-big pauses");
+
+    // Further in the list: paused, then resumed there.
+    await app.user.click(bar(app).getByRole("button", { name: "Suivant" }));
+    await app.user.click(button);
+    await page.findByRole("button", { name: "Reprendre" });
+    expect(button.className).toBe("play-big");
+    const paused = player();
+    expect(paused).toMatchObject({ playing: false, at: 1 });
+    await app.user.click(button);
+    await page.findByRole("button", { name: "Pause" });
+    expect(player()).toMatchObject({ playing: true, at: 1 });
+    expect(player().queueVersion).toBe(paused.queueVersion);
+    expect(origins()).toHaveLength(1);
+
+    // It follows the player's bar, and its keys.
+    await app.user.click(bar(app).getByRole("button", { name: "Pause" }));
+    await page.findByRole("button", { name: "Reprendre" });
+    await app.user.keyboard("c");
+    await page.findByRole("button", { name: "Pause" });
+
+    // Another list, with the same tracks: it plays, and the first one is
+    // « Lire » again.
+    await app.user.click(lists.getByRole("button", { name: /^Ajouts récents/ }));
+    await app.screen.findByRole("heading", { level: 1, name: "Ajouts récents" });
+    await app.user.click(page.getByRole("button", { name: "Lire" }));
+    await page.findByRole("button", { name: "Pause" });
+    expect(origins()).toHaveLength(2);
+    await app.user.click(lists.getByRole("button", { name: /^Apéro jazz/ }));
+    expect(await page.findByRole("button", { name: "Lire" })).toBeTruthy();
+  });
+
+  it("plays what a search found, unless it holds the track playing", async () => {
+    const { origins, player } = backend();
+    const app = await renderApp();
+    const list = await rows(app, "Toute la musique");
+    await app.user.dblClick(list[0]);
+    const page = app.within(app.screen.getByRole("main"));
+    await page.findByRole("button", { name: "Pause" });
+    const title = player().current?.title ?? "";
+    const search = app.screen.getByRole("searchbox", { name: /^Rechercher/ });
+    // The fake titles end with a number: another one's leaves it out.
+    const other = app.within(list[2]).getAllByRole("gridcell")[0].firstChild?.textContent ?? "";
+    expect(other).not.toBe(title);
+    await app.user.type(search, `"${other}"`);
+    const found = await page.findByRole("button", { name: "Lire les morceaux trouvés" });
+    await app.user.click(found);
+    await page.findByRole("button", { name: "Pause" });
+    expect(origins()).toHaveLength(2);
+  });
+
+  it("says its word in the classic layout, and a failure where plays are said", async () => {
+    const refused = { cmd: "" };
+    const { mock } = backend("classic", refused);
+    const app = await renderApp();
+    const list = await rows(app, "Toute la musique");
+    const page = app.within(app.screen.getByRole("main"));
+    expect(page.getByRole("button", { name: "Lire « Toute la musique »" }).textContent).toBe(
+      "Lire",
+    );
+    await app.user.dblClick(list[0]);
+    const button = await page.findByRole("button", { name: "Pause" });
+    expect(button.textContent).toBe("Pause");
+    await app.user.click(button);
+    await app.waitFor(() => {
+      expect(button.textContent).toBe("Reprendre");
+    });
+    refused.cmd = "audio_control";
+    await app.user.click(button);
+    expect(await app.screen.findByText(/gone/)).toBeTruthy();
+    expect(button.textContent).toBe("Reprendre");
+    app.cleanup();
+
+    // Another player chosen: what it plays is not known.
+    mock.handle("player_set", { id: null });
+    const again = await renderApp();
+    await rows(again, "Toute la musique");
+    expect(
+      again.screen.getByRole("button", { name: "Lire « Toute la musique »" }).textContent,
+    ).toBe("Lire");
   });
 });

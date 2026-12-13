@@ -15,14 +15,17 @@ export interface Playing {
   playing: boolean;
   /** Where its queue was played from, while it has a track. */
   origin: PlayOrigin | null;
+  /** Its queue played to its end, and waits on its last track. */
+  ended: boolean;
 }
 
-export const NOTHING_PLAYING: Playing = { id: null, playing: false, origin: null };
+export const NOTHING_PLAYING: Playing = { id: null, playing: false, origin: null, ended: false };
 
 /** What the lists mark of the player's state. */
 export function playingOf(state: PlayerState): Playing {
   const id = state.current?.id ?? null;
-  return id === null ? NOTHING_PLAYING : { id, playing: state.playing, origin: state.origin };
+  if (id === null) return NOTHING_PLAYING;
+  return { id, playing: state.playing, origin: state.origin, ended: state.ended };
 }
 
 /** An origin as a text, equal for the same list: null for none. */
@@ -47,7 +50,10 @@ export function originKey(origin: PlayOrigin | null): string {
 }
 
 const samePlaying = (a: Playing, b: Playing) =>
-  a.id === b.id && a.playing === b.playing && originKey(a.origin) === originKey(b.origin);
+  a.id === b.id &&
+  a.playing === b.playing &&
+  a.ended === b.ended &&
+  originKey(a.origin) === originKey(b.origin);
 
 /** Outside App (a component tested alone): nothing plays. */
 export const PlayingContext = createContext<Playing>(NOTHING_PLAYING);
@@ -58,7 +64,7 @@ export function usePlaying(): Playing {
 
 /**
  * The player followed, for PlayingContext: a new value only when the track,
- * its playing or the queue's origin changes.
+ * its playing, the queue's origin or its end changes.
  */
 export function useFollowPlaying(): Playing {
   const [playing, setPlaying] = useState(NOTHING_PLAYING);
@@ -80,6 +86,23 @@ export function useFollowPlaying(): Playing {
 export function playingFrom(playing: Playing, origin: PlayOrigin): "playing" | "paused" | null {
   if (playing.origin === null || originKey(playing.origin) !== originKey(origin)) return null;
   return playing.playing ? "playing" : "paused";
+}
+
+/**
+ * What « Lire » of a list does (KAN-124): pauses or resumes the player when
+ * it plays from `origin` a track of `ids`, what the page shows; plays the
+ * list otherwise, and again once its queue ended. The origin alone would not
+ * do: two folders « CD1 » have the same, and a search keeps its page's.
+ */
+export function playAllDoes(
+  playing: Playing,
+  origin: PlayOrigin | null,
+  ids: number[],
+): "play" | "pause" | "resume" {
+  const { id, ended } = playing;
+  const how = origin && playingFrom(playing, origin);
+  if (!how || ended || id === null || !ids.includes(id)) return "play";
+  return how === "playing" ? "pause" : "resume";
 }
 
 /** The names the origins are said with: the libraries and the playlists, once read. */
