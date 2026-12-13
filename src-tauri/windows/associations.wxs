@@ -32,6 +32,7 @@
         <RegistryValue Root="HKLM" Key="Software\Classes\.m4a\OpenWithProgids" Name="Kanade.Audio" Type="string" Value="" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.ogg\OpenWithProgids" Name="Kanade.Audio" Type="string" Value="" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.oga\OpenWithProgids" Name="Kanade.Audio" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.opus\OpenWithProgids" Name="Kanade.Audio" Type="string" Value="" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.wav\OpenWithProgids" Name="Kanade.Audio" Type="string" Value="" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.aif\OpenWithProgids" Name="Kanade.Audio" Type="string" Value="" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.aiff\OpenWithProgids" Name="Kanade.Audio" Type="string" Value="" />
@@ -45,6 +46,7 @@
             <RegistryValue Name=".m4a" Type="string" Value="Kanade.Audio" />
             <RegistryValue Name=".ogg" Type="string" Value="Kanade.Audio" />
             <RegistryValue Name=".oga" Type="string" Value="Kanade.Audio" />
+            <RegistryValue Name=".opus" Type="string" Value="Kanade.Audio" />
             <RegistryValue Name=".wav" Type="string" Value="Kanade.Audio" />
             <RegistryValue Name=".aif" Type="string" Value="Kanade.Audio" />
             <RegistryValue Name=".aiff" Type="string" Value="Kanade.Audio" />

@@ -423,6 +423,9 @@ pub(super) fn read_track_at(
     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
         fill_from_tag(&mut track, tag);
         details_from_tag(&mut track.details, tag);
+        if file_type == FileType::Opus {
+            r128_gains(&mut track.details, tag);
+        }
     }
     match parsed.tags {
         // lofty left out a date it could not parse: its year, when it
@@ -870,6 +873,24 @@ pub(super) fn fill_from_tag(track: &mut Track, tag: &Tag) {
     track.disc_number = bounded_number(tag.disk());
     track.year = bounded_year(tag.date().map(|d| u32::from(d.year)));
     track.composer = clean(tag.get_string(ItemKey::Composer));
+}
+
+/// An Opus file's own gains (RFC 7845, 5.2.1): 1/256 dB, to -23 LUFS, when
+/// it has no ReplayGain one, as docs/volume.md says. Kept as ReplayGain
+/// writes them: 5 dB louder, to -18 LUFS (KAN-101).
+fn r128_gains(details: &mut TrackDetails, tag: &Tag) {
+    let gain = |key: ItemKey| {
+        let steps: i16 = tag.get_string(key)?.trim().parse().ok()?;
+        Some(super::loudness::gain_db_text(
+            f64::from(steps) / 256.0 + 5.0,
+        ))
+    };
+    if details.replay_gain_track.is_none() {
+        details.replay_gain_track = gain(ItemKey::R128TrackGain);
+    }
+    if details.replay_gain_album.is_none() {
+        details.replay_gain_album = gain(ItemKey::R128AlbumGain);
+    }
 }
 
 /// What the main block of tags says beyond the list's fields (KAN-26).

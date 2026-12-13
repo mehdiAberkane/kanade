@@ -89,7 +89,7 @@ export function leftReason(left: Unmeasured): string {
     case "gone":
       return "introuvable ou illisible";
     case "unsupported":
-      return "format dont Kanade ne lit pas le son (Opus, APE, WavPack, Musepack, WMA)";
+      return "format dont Kanade ne lit pas le son (APE, WavPack, Musepack, WMA)";
     case "online_only":
       return "seulement sur OneDrive : l'analyser le téléchargerait";
     case "undecodable":

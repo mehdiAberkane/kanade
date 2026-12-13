@@ -5,6 +5,7 @@ use lofty::prelude::*;
 use rodio::buffer::SamplesBuffer;
 
 use super::*;
+use crate::library::asf::tests::tagged_wma;
 use crate::library::file_job::Work;
 use crate::library::fingerprint;
 use crate::library::libraries::TooBroad;
@@ -92,11 +93,6 @@ fn every_format_decoded_measures_the_same_tone() {
     let reference = measured(fixtures_tone());
     for (name, format) in FIXTURES {
         let found = measure(&fixture(name), &go_on).unwrap();
-        if !audio::reads(format) {
-            // Opus: Symphonia does not decode it, nor is it asked to.
-            assert!(found.is_err(), "{name}");
-            continue;
-        }
         let m = found.unwrap_or_else(|why| panic!("{name}: {why:?}"));
         // The WAV holds the samples themselves. The others lose a little,
         // and the MP3 more: it lasts 0.89 s and starts with its encoder's
@@ -120,6 +116,8 @@ fn every_format_decoded_measures_the_same_tone() {
             assert!((0.2..1.0).contains(&m.peak), "{name}: {}", m.peak);
         }
     }
+    // Nothing decodes WMA.
+    assert!(measure(&fixture("tone.wma"), &go_on).unwrap().is_err());
     // The WAV, sample for sample.
     let wav = measure(&fixture("tone.wav"), &go_on).unwrap().unwrap();
     assert!((wav.peak - 8000.0 / 32768.0).abs() < 0.0001, "{}", wav.peak);
@@ -269,6 +267,7 @@ fn setup() -> Setup {
     for (file, _) in FIXTURES {
         tagged_copy(file, &root.join(file), &format!("Titre {file}"));
     }
+    tagged_wma(&root.join("tone.wma"), "Titre tone.wma");
     service.add(&root).unwrap();
     service.wait_idle();
     Setup {
@@ -292,13 +291,9 @@ impl Setup {
             .id
     }
 
-    /// The fixtures Kanade decodes, as an album; Opus left out.
+    /// The files Kanade decodes, as an album; the WMA left out.
     fn decoded(&self) -> Vec<TrackId> {
-        FIXTURES
-            .iter()
-            .filter(|(_, format)| audio::reads(format))
-            .map(|(file, _)| self.id(file))
-            .collect()
+        decoded_files().map(|file| self.id(file)).collect()
     }
 
     fn album(&self, ids: Vec<TrackId>, redo: bool) -> LoudnessRequest {
@@ -328,10 +323,7 @@ impl Setup {
 
 /// The files Kanade decodes.
 fn decoded_files() -> impl Iterator<Item = &'static str> {
-    FIXTURES
-        .iter()
-        .filter(|(_, format)| audio::reads(format))
-        .map(|(file, _)| *file)
+    FIXTURES.iter().map(|(file, _)| *file)
 }
 
 #[test]
@@ -341,7 +333,7 @@ fn writes_the_gains_of_an_album_measured_whole() {
         .map(|f| fingerprint::print(&s.path(f)))
         .collect();
     let mut ids = s.decoded();
-    ids.push(s.id("tone.opus"));
+    ids.push(s.id("tone.wma"));
     let request = LoudnessRequest {
         groups: vec![
             LoudnessGroup {
@@ -359,7 +351,7 @@ fn writes_the_gains_of_an_album_measured_whole() {
     let preview = s.service.loudness_preview(&request).unwrap();
     assert_eq!(
         (preview.albums, preview.singles, preview.files, preview.done),
-        (1, 0, 5, 0)
+        (1, 0, 6, 0)
     );
     assert!(preview.duration_ms > 4_000, "{}", preview.duration_ms);
     let left: Vec<_> = preview
@@ -371,7 +363,7 @@ fn writes_the_gains_of_an_album_measured_whole() {
     assert_eq!(
         left,
         vec![
-            ("tone.opus", Unmeasured::Unsupported),
+            ("tone.wma", Unmeasured::Unsupported),
             ("", Unmeasured::Gone)
         ]
     );
@@ -388,11 +380,11 @@ fn writes_the_gains_of_an_album_measured_whole() {
             report.done,
             report.cancelled
         ),
-        (5, 0, 0, false)
+        (6, 0, 0, false)
     );
     assert_eq!(report.left.left.len(), 2);
-    assert_eq!(heard.first(), Some(&LoudnessProgress { done: 0, total: 5 }));
-    assert_eq!(heard.last(), Some(&LoudnessProgress { done: 5, total: 5 }));
+    assert_eq!(heard.first(), Some(&LoudnessProgress { done: 0, total: 6 }));
+    assert_eq!(heard.last(), Some(&LoudnessProgress { done: 6, total: 6 }));
 
     // Each file has its own gain and the album's, the same for all.
     let album = s.tags_of("tone.flac")[2].clone().unwrap();
@@ -436,22 +428,22 @@ fn writes_the_gains_of_an_album_measured_whole() {
             gain_of(&album)
         )
     );
-    let opus = s.id("tone.opus").0;
-    let row = rows.iter().find(|r| r.0 == opus).unwrap();
+    let wma = s.id("tone.wma").0;
+    let row = rows.iter().find(|r| r.0 == wma).unwrap();
     assert_eq!((row.28, row.29), (None, None));
 
     // Again: the album has its gains, nothing is measured.
     let again = s.service.loudness_preview(&request).unwrap();
-    assert_eq!((again.files, again.done), (0, 5));
+    assert_eq!((again.files, again.done), (0, 6));
     let report = s.analyse(&request);
-    assert_eq!((report.written, report.done), (0, 5));
+    assert_eq!((report.written, report.done), (0, 6));
     // Measured again on demand: the same values, the files left as they are.
     let report = s.analyse(&s.album(s.decoded(), true));
-    assert_eq!((report.written, report.unchanged, report.done), (0, 5, 0));
+    assert_eq!((report.written, report.unchanged, report.done), (0, 6, 0));
 
     // « Annuler la dernière modification des tags » takes them back out.
     let undone = s.service.undo_tags(|_| {}).unwrap();
-    assert_eq!(undone.written, 5);
+    assert_eq!(undone.written, 6);
     for file in decoded_files() {
         assert_eq!(s.tags_of(file), [None, None, None, None], "{file}");
     }
@@ -512,7 +504,7 @@ fn a_file_it_cannot_write_is_left_and_the_others_written() {
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(false);
     fs::set_permissions(&locked, permissions).unwrap();
-    assert_eq!(report.written, 4);
+    assert_eq!(report.written, 5);
     assert_eq!(
         report.left.left,
         vec![LoudnessLeft {

@@ -9,6 +9,7 @@ use super::*;
 use crate::audio::Engine;
 use crate::commands::tests::{Quiet, invoke, with_player};
 use crate::library::TrackId;
+use crate::library::asf::tests::tagged_wma;
 use crate::library::track::tests::tagged_copy;
 
 /// A library of the fixtures (« Musique ») with a built-in player whose
@@ -52,7 +53,7 @@ fn setup() -> Setup {
     let outside = dir.path().join("Ailleurs");
     fs::create_dir(&outside).unwrap();
     tagged_copy("tone.flac", &outside.join("1 - a.flac"), "A");
-    tagged_copy("tone.opus", &outside.join("2 - b.opus"), "B en Opus");
+    tagged_wma(&outside.join("2 - b.wma"), "B en WMA");
     fs::write(outside.join("pochette.txt"), "la").unwrap();
     fs::write(dir.path().join("notes.txt"), "la").unwrap();
     Setup {
@@ -196,7 +197,7 @@ fn a_file_that_cannot_play_blinks_the_button_of_the_taskbar() {
     // Its tags read, its sound cut off.
     let whole = fs::read(s.outside().join("1 - a.flac")).unwrap();
     fs::write(s.outside().join("4 - coupé.flac"), &whole[..40]).unwrap();
-    for file in ["2 - b.opus", "pochette.txt", "4 - coupé.flac"] {
+    for file in ["2 - b.wma", "pochette.txt", "4 - coupé.flac"] {
         s.later();
         assert_eq!(s.launch_again(&[file], &cwd), [Did::Blink], "{file}");
         assert!(!s.playing(), "{file}");
@@ -204,7 +205,7 @@ fn a_file_that_cannot_play_blinks_the_button_of_the_taskbar() {
     // Among others that play.
     s.later();
     assert_eq!(
-        s.launch_again(&["1 - a.flac", "2 - b.opus"], &cwd),
+        s.launch_again(&["1 - a.flac", "2 - b.wma"], &cwd),
         [Did::Blink]
     );
     assert!(s.playing());
@@ -223,7 +224,7 @@ fn the_first_file_of_a_selection_that_can_play_plays() {
     });
     let cwd = s.outside().to_str().unwrap().to_owned();
     tagged_copy("tone.flac", &s.outside().join("3 - c.flac"), "C");
-    assert_eq!(s.launch_again(&["2 - b.opus"], &cwd), [Did::Blink]);
+    assert_eq!(s.launch_again(&["2 - b.wma"], &cwd), [Did::Blink]);
     assert_eq!(s.queue(), [mp3]);
 
     assert_eq!(s.launch_again(&["1 - a.flac"], &cwd), []);
@@ -237,7 +238,7 @@ fn the_first_file_of_a_selection_that_can_play_plays() {
     assert_eq!(s.queue()[0], first[0]);
     let unseen = invoke(&s.webview, "handed_unseen", serde_json::json!({})).unwrap();
     assert_eq!(unseen["played"], 2);
-    assert_eq!(unseen["firstUnread"], "B en Opus");
+    assert_eq!(unseen["firstUnread"], "B en WMA");
 }
 
 /// KAN-74: files dropped on the player's bar play at once, instead of its
@@ -260,7 +261,7 @@ fn files_dropped_on_the_player_play_instead_of_its_queue() {
             "played": 2,
             "passing": 1,
             "unread": 1,
-            "firstUnread": "B en Opus",
+            "firstUnread": "B en WMA",
             "ignored": 1,
             "added": false,
         })
@@ -283,12 +284,12 @@ fn files_dropped_on_the_player_play_instead_of_its_queue() {
     assert_eq!(s.queue(), queue);
 
     // Only files the player does not read: the queue stays as it was.
-    dropped(s.app.handle(), vec![s.outside().join("2 - b.opus")]);
-    let opus = s.next(FILES_DROPPED)["batch"].clone();
+    dropped(s.app.handle(), vec![s.outside().join("2 - b.wma")]);
+    let wma = s.next(FILES_DROPPED)["batch"].clone();
     let played = invoke(
         &s.webview,
         "handed_play",
-        serde_json::json!({ "batch": opus }),
+        serde_json::json!({ "batch": wma }),
     )
     .unwrap();
     assert_eq!(played["played"], 0);
@@ -370,7 +371,7 @@ fn files_opened_at_launch_are_played_and_told_once_the_window_asks() {
     // A selection the Explorer opens one Kanade per file: the next files
     // join the queue, and the window hears of them all at once.
     let first = handed.lock().last;
-    opened(s.app.handle(), vec![s.outside().join("2 - b.opus")]);
+    opened(s.app.handle(), vec![s.outside().join("2 - b.wma")]);
     let (mp3, mp3_file) = s.library_file("MP3");
     opened(s.app.handle(), vec![mp3_file.clone()]);
     assert_eq!(s.queue(), [queue[0], mp3]);
@@ -384,7 +385,7 @@ fn files_opened_at_launch_are_played_and_told_once_the_window_asks() {
             "played": 2,
             "passing": 1,
             "unread": 1,
-            "firstUnread": "B en Opus",
+            "firstUnread": "B en WMA",
             "ignored": 0,
             "added": false,
         })
@@ -496,7 +497,7 @@ fn the_files_the_player_does_not_read_open_in_windows_player() {
     let started = launcher.started.borrow();
     assert_eq!(started.len(), 1);
     assert!(
-        started[0].1.iter().any(|arg| arg.ends_with("2 - b.opus")),
+        started[0].1.iter().any(|arg| arg.ends_with("2 - b.wma")),
         "{started:?}"
     );
 }

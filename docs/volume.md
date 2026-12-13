@@ -29,8 +29,11 @@ jamais devinée.
 - **Pic** : un nombre strictement positif, au plus 10 (au-delà, il a été écrit sur une
   autre échelle, comme 32767) ; une virgule vaut un point.
 - **Opus** : ses tags `R128_TRACK_GAIN` et `R128_ALBUM_GAIN` sont des entiers en 1/256
-  de dB, par rapport à −23 LUFS : le gain ReplayGain vaut `R128 / 256 + 5` dB. Kanade ne
-  lit pas l'Opus dans son lecteur ; la règle est là pour Ongaku.
+  de dB, par rapport à −23 LUFS : le gain ReplayGain vaut `R128 / 256 + 5` dB. Un tag
+  `REPLAYGAIN_*` présent passe avant, chacun des deux gains pour lui-même. Le gain de
+  l'en-tête du fichier (« output gain », RFC 7845) n'est pas un ReplayGain : il fait
+  partie du son, donc il est toujours appliqué, même en mode *Désactivé*, et l'analyse
+  mesure le son qui en sort.
 
 ## Le gain appliqué
 

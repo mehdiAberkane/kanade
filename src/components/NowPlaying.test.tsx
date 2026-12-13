@@ -786,8 +786,8 @@ describe("Playing with Kanade's own player", () => {
         const { allowOnline } = args as { allowOnline: boolean };
         allowed = allowOnline;
         return allowOnline
-          ? { online: 0, leftOut: 2, windows: null }
-          : { online: 1, leftOut: 0, windows: null };
+          ? { online: 0, leftOut: [4, 5], windows: null }
+          : { online: 1, leftOut: [], windows: null };
       },
     });
     const app = await renderApp();
@@ -799,14 +799,122 @@ describe("Playing with Kanade's own player", () => {
     expect(allowed).toBe(true);
     expect(
       await app.screen.findByText(
-        "2 morceaux laissés de côté : le lecteur intégré ne lit pas leur format (Opus, APE, WavPack…).",
+        "2 morceaux laissés de côté : le lecteur intégré ne lit pas leur format (WMA, APE, WavPack…).",
+        { exact: false },
       ),
+    ).toBeTruthy();
+  });
+
+  it("offers the tracks left out to the program Windows opens them with (KAN-101)", async () => {
+    let online = 1;
+    const { calls } = backend({
+      audio_add: () => ({ online: 0, leftOut: [4, 5], windows: null }),
+      tracks_play: () => ({
+        launched: online === 0,
+        player: "",
+        online,
+        playlist: false,
+        onlyFirst: online === 0,
+        fellBack: false,
+      }),
+    });
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    const said = await app.screen.findByText(/^2 morceaux laissés de côté/);
+    await app.user.click(await app.within(said).findByRole("button", { name: "Lire avec VLC" }));
+    // Only on OneDrive: asked first.
+    await app.waitFor(() => {
+      expect(said.textContent).toMatch(/1 morceau n'est que sur OneDrive/);
+    });
+    online = 0;
+    await app.user.click(app.within(said).getByRole("button", { name: "Les lire" }));
+    await app.waitFor(() => {
+      expect(said.textContent).toMatch(/seul le premier est parti/);
+    });
+    expect(app.within(said).queryByRole("button")).toBeNull();
+    expect(calls.filter((c) => c.cmd === "tracks_play").map((c) => c.args)).toEqual([
+      { ids: [4, 5], enqueue: false, allowOnline: false },
+      { ids: [4, 5], enqueue: false, allowOnline: true },
+    ]);
+  });
+
+  it("offers a track the queue passed for its format, and says what went wrong", async () => {
+    let gone = true;
+    const { calls } = backend({
+      players_list: refuse({ code: "database", message: "fermée" }),
+      tracks_play: () =>
+        gone
+          ? refuse({ code: "file_gone", name: "Andy.wma" })()
+          : {
+              launched: true,
+              player: "",
+              online: 0,
+              playlist: false,
+              onlyFirst: false,
+              fellBack: false,
+            },
+    });
+    const app = await renderApp();
+    await app.user.dblClick((await rows(app))[0]);
+    await app.waitFor(() => {
+      expect(bar(app).getByRole("button", { name: "Pause" })).toBeTruthy();
+    });
+    const mock = libraries as unknown as MockLibraries;
+    const passed = async (id: number, reason: "format" | "gone") => {
+      const state = mock.handle("audio_state") as PlayerState;
+      await app.act(() =>
+        emit<PlayerState>(PLAYER_EVENTS.state, {
+          ...state,
+          playing: false,
+          notice: { kind: "skipped", id, title: "Andy", reason },
+        }),
+      );
+    };
+    // A file gone is nothing another program plays.
+    await passed(7, "gone");
+    expect(await bar(app).findByText(/« Andy » passé : fichier introuvable/)).toBeTruthy();
+    expect(bar(app).queryByRole("button", { name: /^Lire avec/ })).toBeNull();
+
+    await passed(8, "format");
+    const name = "Lire avec le lecteur de Windows";
+    await app.user.click(await bar(app).findByRole("button", { name }));
+    expect(await bar(app).findByText(/Andy\.wma/)).toBeTruthy();
+    expect(calls.find((c) => c.cmd === "tracks_play")?.args).toEqual({
+      ids: [8],
+      enqueue: false,
+      allowOnline: false,
+    });
+    // Another track passed: offered in turn.
+    gone = false;
+    await passed(9, "format");
+    await app.user.click(await bar(app).findByRole("button", { name }));
+    expect(await bar(app).findByText(/C'est parti avec le lecteur de Windows\./)).toBeTruthy();
+  });
+
+  it("names the player chosen since in the settings, where the track would go", async () => {
+    const path = String.raw`C:\Program Files\foobar2000\foobar2000.exe`;
+    const foobar = { id: "foobar2000", name: "foobar2000", path, enqueue: true };
+    backend({
+      audio_add: () => ({ online: 0, leftOut: [4], windows: null }),
+      players_list: () => ({
+        chosen: { kind: chosen, player: foobar, available: true, opensWith: null },
+        detected: [foobar],
+      }),
+    });
+    let chosen = "builtin";
+    const app = await renderApp();
+    const list = await rows(app);
+    chosen = "program";
+    await app.user.dblClick(list[0]);
+    const said = await app.screen.findByText(/^1 morceau laissé de côté/);
+    expect(
+      await app.within(said).findByRole("button", { name: "Lire avec foobar2000" }),
     ).toBeTruthy();
   });
 
   it("gives Windows' player the formats Kanade's own does not read", async () => {
     backend({
-      audio_add: () => ({ online: 0, leftOut: 0, windows: { launched: true } }),
+      audio_add: () => ({ online: 0, leftOut: [], windows: { launched: true } }),
     });
     const app = await renderApp();
     const list = await rows(app);

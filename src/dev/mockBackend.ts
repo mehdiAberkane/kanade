@@ -27,6 +27,7 @@ import { openedAtLaunch } from "./mockHanded";
 import { listenBrainzScenario } from "./mockListenBrainz";
 import { noListens } from "./mockListening";
 import { createMockMini, type MockMini } from "./mockMini";
+import { PLAYED_FORMATS } from "../lib/search";
 import type { TrackRow } from "../lib/tracks";
 
 export const MOCK_VERSION = "0.0.0-dev";
@@ -220,7 +221,10 @@ export function installMockBackend({
   if (label === "mini") {
     // Once the IPC is there: the player tells what it plays.
     const rows = libraries.handle("tracks_list") as TrackRow[];
-    const ids = rows.slice(0, MINI_QUEUE).map((row) => row[0]);
+    const ids = rows
+      .filter((row) => PLAYED_FORMATS.includes(row[13]))
+      .slice(0, MINI_QUEUE)
+      .map((row) => row[0]);
     libraries.handle("audio_add", { ids, start: 0, mode: "play", allowOnline: true });
   }
 }

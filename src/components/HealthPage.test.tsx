@@ -580,18 +580,18 @@ describe("the Santé page", () => {
   });
 
   it("counts the tracks the built-in player passes over, and opens the list on them (KAN-102)", async () => {
-    // The preview's own tracks: some albums are in Opus, others in WMA.
+    // The preview's own tracks: some albums are in Musepack, others in WMA.
     const { mock } = backend(null, {}, 0.1);
     const rows = mock.handle("tracks_list", undefined) as TrackRow[];
     const present = (format: string) => rows.filter((r) => r[13] === format && r[2] === 0).length;
-    const [opus, wma] = [present("Opus"), present("WMA")];
-    expect(Math.min(opus, wma)).toBeGreaterThan(1);
+    const [musepack, wma] = [present("Musepack"), present("WMA")];
+    expect(Math.min(musepack, wma)).toBeGreaterThan(1);
 
     const app = await openHealth();
     const look = await line(app, "Non joués par le lecteur intégré");
     expect(look.textContent).toBe("À voirNon joués par le lecteur intégré2");
     await app.user.click(look);
-    expect(report(app, "Opus").getByText(`${String(opus)} morceaux`)).toBeTruthy();
+    expect(report(app, "Musepack").getByText(`${String(musepack)} morceaux`)).toBeTruthy();
     expect(report(app, "WMA").getByText(`${String(wma)} morceaux`)).toBeTruthy();
     expect(report(app, "WMA").queryByRole("button", { name: /Explorateur/ })).toBeNull();
     await app.user.click(report(app, "WMA").getByRole("button", { name: "Voir dans la liste" }));

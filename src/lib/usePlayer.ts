@@ -24,10 +24,18 @@ interface Asking {
   online: number;
 }
 
+/** What the last play did, when there is something to say. */
+interface Status {
+  text: string;
+  error: boolean;
+  /** Tracks Kanade's own player left out: offered to another (KAN-101). */
+  leftOut?: number[];
+}
+
 export function usePlayer() {
   const [players, setPlayers] = useState<Players | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
 
   useEffect(() => {
     invoke<Players>("players_list").then(setPlayers, () => {
@@ -40,6 +48,7 @@ export function usePlayer() {
     try {
       let online: number;
       let text: string | null;
+      let leftOut: number[] = [];
       if (play.to === "kanade") {
         const outcome = await invoke<AudioOutcome>("audio_add", {
           ids,
@@ -50,6 +59,7 @@ export function usePlayer() {
         });
         online = outcome.windows?.launched ? 0 : outcome.online;
         text = addedText(outcome);
+        leftOut = outcome.leftOut;
       } else {
         const outcome = await invoke<Outcome>("tracks_play", {
           ids,
@@ -63,7 +73,7 @@ export function usePlayer() {
         setAsking({ ids, play, online });
         return;
       }
-      if (text) setStatus({ text, error: false });
+      if (text) setStatus({ text, error: false, leftOut });
     } catch (e) {
       setStatus({ text: errorText(e), error: true });
     }

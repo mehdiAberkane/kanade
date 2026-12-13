@@ -730,6 +730,7 @@ fn skips_what_cannot_be_played_and_stops_after_several() {
     assert_eq!(
         e.state().notice,
         Some(Notice::Skipped {
+            id: TrackId(2),
             title: "Track 2".into(),
             reason: SkipReason::Gone
         })
@@ -738,7 +739,8 @@ fn skips_what_cannot_be_played_and_stops_after_several() {
     e.play(ids(&[42, 1]), 0);
     assert_eq!(current(&e), Some(1));
 
-    e.play(ids(&[2, 3, 4, 1]), 0);
+    // Three that fail, whatever comes between them.
+    e.play(ids(&[2, 3, 4, 42, 1]), 0);
     assert!(!e.playing());
     assert_eq!(e.state().notice, Some(Notice::Stopped));
 
@@ -753,6 +755,7 @@ fn skips_what_cannot_be_played_and_stops_after_several() {
     assert_eq!(
         e.state().notice,
         Some(Notice::Skipped {
+            id: TrackId(4),
             title: "Track 4".into(),
             reason: SkipReason::Unreadable
         })
@@ -760,6 +763,41 @@ fn skips_what_cannot_be_played_and_stops_after_several() {
     // Nothing left to play in the queue after a skip at its end.
     e.play(ids(&[1, 3]), 1);
     assert!(!e.playing());
+}
+
+/// KAN-101: however many tracks of a format not read follow each other, the
+/// queue goes on; nothing but those, it stops, once around.
+#[test]
+fn tracks_of_a_format_not_read_never_stop_the_queue() {
+    let (mut e, _) = engine(Shelf {
+        skip: (2..=9).map(|id| (id, Skip::Format)).collect(),
+        ..Shelf::default()
+    });
+    let passed = |id: i64| {
+        Some(Notice::Skipped {
+            id: TrackId(id),
+            title: format!("Track {id}"),
+            reason: SkipReason::Format,
+        })
+    };
+    let unread: Vec<i64> = (2..=9).collect();
+    e.play(ids(&[&unread[..], &[1]].concat()), 0);
+    assert!(e.playing());
+    assert_eq!(current(&e), Some(1));
+    assert_eq!(e.state().notice, passed(9));
+
+    // To the end of the queue: the last one says why.
+    e.play(ids(&[2, 3, 4]), 0);
+    assert!(!e.playing());
+    assert_eq!(e.state().notice, passed(4));
+    // Repeated, it would go around for ever.
+    e.set_repeat(Repeat::All);
+    for shuffle in [false, true] {
+        e.set_shuffle(shuffle);
+        e.play(ids(&[2, 3, 4]), 0);
+        assert!(!e.playing());
+        assert!(matches!(e.state().notice, Some(Notice::Skipped { .. })));
+    }
 }
 
 #[test]

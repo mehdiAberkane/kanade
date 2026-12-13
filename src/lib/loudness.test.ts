@@ -108,7 +108,7 @@ describe("texts", () => {
       "fichier en lecture seule",
     );
     const titles = new Map([[1, "So What"]]);
-    expect(leftLine({ id: 1, name: "a.opus", kind: "unsupported" }, titles)).toMatch(
+    expect(leftLine({ id: 1, name: "a.wma", kind: "unsupported" }, titles)).toMatch(
       /^« So What » : format/,
     );
     expect(leftLine({ id: 2, name: "b.wav", kind: "silent" }, titles)).toMatch(/^« b\.wav » :/);
@@ -134,7 +134,7 @@ describe("texts", () => {
           singles: 1,
           files: 1,
           done: 1,
-          left: [{ id: 1, name: "a.opus", kind: "unsupported" }],
+          left: [{ id: 1, name: "a.wma", kind: "unsupported" }],
         }),
       ),
     ).toEqual([

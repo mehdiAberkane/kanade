@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::asf::tests::tagged_wma;
 use crate::library::track::tests::{fixture, stamp_of, tagged_copy};
 
 const NOW: i64 = 1_800_000_000_000;
@@ -66,8 +67,8 @@ fn the_player_reads_it_as_a_track_of_the_index() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("tone.m4a");
     tagged_copy("tone.m4a", &file, "Titre");
-    let opus = dir.path().join("tone.opus");
-    tagged_copy("tone.opus", &opus, "Opus");
+    let wma = dir.path().join("tone.wma");
+    tagged_wma(&wma, "WMA");
     let passing = Passing::new(NOW);
 
     let id = passing.add(&file).unwrap();
@@ -83,8 +84,8 @@ fn the_player_reads_it_as_a_track_of_the_index() {
     assert_eq!(track.skip, None);
 
     // A format the player does not decode: said, for Windows' player.
-    let opus = passing.add(&opus).unwrap();
-    assert_eq!(passing.playable(opus).unwrap().skip, Some(Skip::Format));
+    let wma = passing.add(&wma).unwrap();
+    assert_eq!(passing.playable(wma).unwrap().skip, Some(Skip::Format));
 
     // Its cover, from its tags; the file gone, the player passes it.
     let cover = passing.cover_source(id).unwrap();
@@ -119,6 +120,7 @@ fn a_file_not_read_is_named_as_the_player_names_formats() {
         ("a.mp4", "MP4"),
         ("a.ogg", "Ogg Vorbis"),
         ("a.oga", "Ogg Vorbis"),
+        ("a.opus", "Opus"),
         ("a.aif", "AIFF"),
         ("a.aiff", "AIFF"),
         ("a.flac", "FLAC"),
@@ -128,7 +130,7 @@ fn a_file_not_read_is_named_as_the_player_names_formats() {
         assert_eq!(bare(name.to_owned(), stamp).format, format, "{name}");
     }
     // The player reads each of these as such.
-    for format in ["MP4", "Ogg Vorbis", "AIFF", "FLAC", "MP3", "WAV"] {
+    for format in ["MP4", "Ogg Vorbis", "Opus", "AIFF", "FLAC", "MP3", "WAV"] {
         assert!(audio::reads(format), "{format}");
     }
 }

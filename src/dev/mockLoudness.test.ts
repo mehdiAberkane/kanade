@@ -27,7 +27,7 @@ function setup() {
     [
       row(1),
       row(2),
-      row(3, { format: "Opus" }),
+      row(3, { format: "WMA" }),
       row(4, { status: 2 }),
       row(40),
       row(7, { gains: true }),

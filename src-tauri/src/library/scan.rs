@@ -928,6 +928,7 @@ fn is_gone(candidate: &Candidate, root: &Path, gone_under_root: &HashMap<String,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::asf::tests::tagged_wma;
     use crate::library::track::tests::{FIXTURES, fixture, tagged_copy};
     use crate::library::unreadable::ReadCause;
     use lofty::prelude::*;
@@ -1260,40 +1261,41 @@ mod tests {
     #[test]
     fn a_file_moved_and_retagged_keeps_its_id() {
         let dir = library();
+        let wma = dir.path().join("tone.wma");
+        tagged_wma(&wma, "tone.wma");
         let mut index = Index::open_in_memory().unwrap();
         scan(&mut index, dir.path());
         print_all(&mut index);
         let elsewhere = tempfile::tempdir().unwrap();
         let mut ids = Vec::new();
-        for (name, format) in FIXTURES {
+        for (name, _) in FIXTURES {
             let id = id_of(&index, &dir.path().join(name));
             let out = elsewhere.path().join(name);
             fs::rename(dir.path().join(name), &out).unwrap();
             retag(&out, &format!("Retagged {name}"));
-            ids.push((id, *format, name));
+            ids.push((id, name));
         }
+        let wma_id = id_of(&index, &wma);
+        fs::remove_file(&wma).unwrap();
         let sub = dir.path().join("Rangé");
         fs::create_dir(&sub).unwrap();
         for (name, _) in FIXTURES {
             fs::rename(elsewhere.path().join(name), sub.join(name)).unwrap();
         }
+        tagged_wma(&sub.join("tone.wma"), "Retagged, and a longer title");
 
         let report = scan(&mut index, dir.path());
-        // The Opus has no print: a new track, the old one missing.
-        assert_eq!((report.moved, report.added, report.missing), (5, 1, 1));
-        for (id, format, name) in ids {
-            let moved = sub.join(name);
-            if format == "Opus" {
-                assert_ne!(id_of(&index, &moved), id, "{name}");
-            } else {
-                assert_eq!(id_of(&index, &moved), id, "{name}");
-                let track = index.track(id).unwrap().unwrap();
-                assert_eq!(
-                    track.track.title.as_deref(),
-                    Some(format!("Retagged {name}").as_str())
-                );
-                assert_eq!(track.status, TrackStatus::Present);
-            }
+        // The WMA has no print: a new track, the old one missing.
+        assert_eq!((report.moved, report.added, report.missing), (6, 1, 1));
+        assert_ne!(id_of(&index, &sub.join("tone.wma")), wma_id);
+        for (id, name) in ids {
+            assert_eq!(id_of(&index, &sub.join(name)), id, "{name}");
+            let track = index.track(id).unwrap().unwrap();
+            assert_eq!(
+                track.track.title.as_deref(),
+                Some(format!("Retagged {name}").as_str())
+            );
+            assert_eq!(track.status, TrackStatus::Present);
         }
     }
 

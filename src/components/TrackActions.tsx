@@ -13,6 +13,7 @@ import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
 import { TidyingContext, useTidy } from "../lib/useTidy";
 import { BinDialog } from "./BinDialog";
 import { CoverWindow } from "./CoverWindow";
+import { PlayElsewhere } from "./PlayElsewhere";
 import { SendDialog } from "./SendDialog";
 import { TagEditor } from "./TagEditor";
 import { TagHistory } from "./TagHistory";
@@ -92,6 +93,9 @@ export function PlayerNotices({ actions }: { actions: TrackActions }) {
           role={player.status.error ? "alert" : "status"}
         >
           {player.status.text}
+          {player.status.leftOut && player.status.leftOut.length > 0 && (
+            <PlayElsewhere ids={player.status.leftOut} />
+          )}
         </p>
       )}
     </>

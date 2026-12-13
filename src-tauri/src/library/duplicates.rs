@@ -70,7 +70,7 @@ struct Candidate {
     path: String,
     size: u64,
     format: String,
-    /// None: not printed yet; 0: no print (Opus, APE…).
+    /// None: not printed yet; 0: no print (APE, WMA…).
     print: Option<i64>,
     /// The hash of the whole file, and the file it was made from.
     whole: Option<(u64, FileStamp)>,

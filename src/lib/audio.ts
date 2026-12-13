@@ -53,7 +53,7 @@ export interface Playable {
 }
 
 export type Notice =
-  | { kind: "skipped"; title: string; reason: "gone" | "format" | "unreadable" }
+  | { kind: "skipped"; id: number; title: string; reason: "gone" | "format" | "unreadable" }
   | { kind: "stopped" }
   | { kind: "no_output"; message: string }
   | { kind: "output_gone" };
@@ -308,8 +308,8 @@ export function noticeText(notice: Notice): string {
 export interface AudioOutcome {
   /** The track to start is kept online only: nothing was added, the user is asked first. */
   online: number;
-  /** In a format the player does not read: left out. */
-  leftOut: number;
+  /** In a format the player does not read: left out, offered to another (KAN-101). */
+  leftOut: number[];
   /** None read by the player: what Windows' own player did with them. */
   windows: { launched: boolean } | null;
 }
@@ -319,8 +319,9 @@ export function addedText(outcome: AudioOutcome): string | null {
   if (outcome.windows) {
     return "Le lecteur intégré ne lit pas ce format : le lecteur de Windows s'en charge.";
   }
-  if (outcome.leftOut > 0) {
-    return `${count(outcome.leftOut, "morceau laissé", "morceaux laissés")} de côté : le lecteur intégré ne lit pas leur format (Opus, APE, WavPack…).`;
+  const left = outcome.leftOut.length;
+  if (left > 0) {
+    return `${count(left, "morceau laissé", "morceaux laissés")} de côté : le lecteur intégré ne lit pas leur format (WMA, APE, WavPack…).`;
   }
   return null;
 }

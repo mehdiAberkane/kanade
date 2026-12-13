@@ -167,6 +167,7 @@ pub(crate) fn bare(path: String, stamp: FileStamp) -> Track {
     let format = match track.format.as_str() {
         "M4A" | "M4B" | "MP4" => "MP4",
         "OGG" | "OGA" => "Ogg Vorbis",
+        "OPUS" => "Opus",
         "AIF" => "AIFF",
         other => other,
     };

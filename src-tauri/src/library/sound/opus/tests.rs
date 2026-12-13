@@ -192,7 +192,7 @@ fn a_damaged_file_is_heard_around_what_is_lost() {
     let header = head(2, pre_skip, 0, &[0]);
     // Code 3 with no frame: refused by the decoder.
     packets[20] = vec![0xff, 0x00];
-    let whole = file(header.clone(), &packets, 10, last);
+    let whole = file(header, &packets, 10, last);
     let heard: Vec<f32> = opened(&whole).unwrap().collect();
     let lost = sound.len() - heard.len();
     assert!((1..=PACKET * 2).contains(&lost), "{lost}");

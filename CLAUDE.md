@@ -81,7 +81,7 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   sinon, dont une de deux disques et une pirate avec la moitié des pistes ; les deux
   premières ont des images sur Cover Art Archive), et les fichiers ouverts depuis
   l'Explorateur : `?handed=opened` (au lancement : deux morceaux, un fichier hors des
-  bibliothèques, un Opus). Les raccourcis globaux, une fois activés, disent
+  bibliothèques, un WMA). Les raccourcis globaux, une fois activés, disent
   Ctrl+Alt+Origine pris par un autre programme ; L (ouvrir des fichiers) joue trois
   morceaux comme s'ils venaient de l'Explorateur. Dans
   Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
@@ -225,6 +225,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Rust embarque l'interface construite : sur un clone neuf, lance `npm run build` avant
   `cargo clippy` ou `cargo test` (sinon `../dist` manque).
 - Cargo est dans `%USERPROFILE%\.cargo\bin` : l'ajouter au PATH du shell s'il n'y est pas.
+- Le build demande CMake, qui compile libopus (KAN-101, plus bas) : README.
 - Version de Rust (KAN-40) : fixée dans `rust-toolchain.toml`, à la racine, la même pour
   le PC et la CI (`rustc --version` dans le dépôt, et l'étape « Install Rust » de chaque
   job). rustup l'installe seul, avec Clippy, rustfmt et `llvm-tools-preview`. La changer
@@ -274,7 +275,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   décodées par Symphonia, hachées (FNV-1a, stable d'une version à l'autre) avec la
   fréquence, les canaux et la durée. Les tags n'y sont pas : un fichier déplacé puis
   retagué ailleurs garde son identifiant.
-  - Colonne `print` de `tracks` : NULL à faire, 0 sans empreinte (Opus, APE…), remise à
+  - Colonne `print` de `tracks` : NULL à faire, 0 sans empreinte (WMA, APE…), remise à
     NULL quand le fichier est relu. Changer la façon de la faire = monter `PRINT_VERSION`
     et une étape de migration qui les vide.
   - Faite en fond par le fil des scans quand aucun scan n'attend, 50 à la fois
@@ -311,6 +312,40 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests sont faits depuis `tone.mp3` (`hidden_mp3s`).
   - Essayé sur les 22 fichiers de l'audit du 07/12/2026 : tous lus. Leurs empreintes
     manquantes sont refaites (étape 24).
+- Opus (KAN-101, `library/sound/opus.rs`) : Symphonia ne le décode pas. Elle sort les
+  paquets du fichier Ogg, libopus (1.6.1) les décode.
+  - Crate `opus` 0.4 (MIT ou Apache-2.0), qui amène `opusic-sys` (le source de libopus,
+    BSD-3-Clause, pareil à celui de Xiph) ; leur code `unsafe` reste chez elles.
+    Aucun décodeur tout en Rust n'est prêt (étude sur la carte, 13/12/2026) ; à revoir
+    quand Symphonia lira l'Opus.
+  - Construire Kanade demande donc CMake (README). Sur ce PC, son chemin est dans
+    `.cargo/config.toml`, ignoré par git ; les runners de GitHub l'ont dans le `PATH`.
+  - Lu par tout ce qui passe par `sound::open` : le lecteur, l'empreinte, l'analyse du
+    volume. Mono et stéréo, un seul flux ; autre chose est refusé comme illisible.
+  - Le début à ne pas entendre (`pre-skip`) et la fin dite par la dernière page sont
+    coupés ; le gain de l'en-tête est appliqué (RFC 7845). Un paquet que
+    libopus refuse est sauté, sa durée comptée.
+  - Kanade compte lui-même les trames décodées : Symphonia date mal la première page
+    d'un fichier court. Un seek décode 240 ms avant la place demandée (`PRE_ROLL`) : à
+    80 ms, le minimum de la RFC, le volume était encore faux de 10 %.
+  - Son empreinte n'est pas figée par `the_prints_made_before_stay_the_same` : libopus
+    calcule en flottants, avec les instructions du processeur. Au pire, un autre PC ne
+    reconnaît pas un Opus à la fois déplacé et retagué.
+  - Gains propres à l'Opus (`R128_*`) lus avec les tags (`r128_gains` de `track.rs`),
+    règle dans `docs/volume.md`. Étape 25 : les Opus déjà là sont relus et reçoivent
+    leur empreinte.
+  - Fuzzing : `fuzzed_opus_never_takes_kanade_down`, aussi chaque semaine.
+  - Le WMA reste au lecteur de Windows : rien de prêt en Rust (décodeur inachevé, ou
+    LGPL), et Media Foundation ne se lit pas sans `unsafe`.
+- Formats non lus (KAN-101 : WMA, APE, WavPack, Musepack) : une file qui en tient les
+  passe sans compter vers les « trois de suite », qui restent aux fichiers introuvables
+  ou illisibles ; une file faite d'eux seuls s'arrête après un tour.
+  - « Lire avec le lecteur de Windows » (`PlayElsewhere.tsx`, au nom du programme que
+    Windows ouvre) : sur l'avis de la barre du lecteur (`Notice::Skipped`, raison
+    `format`, avec l'identifiant du morceau) et sur celui des morceaux laissés en
+    ajoutant une sélection (`leftOut`, leurs identifiants). Il passe par `tracks_play`,
+    qui met Kanade en pause. Le mini-lecteur dit seulement l'avis.
+  - Une lecture demandée sur l'un d'eux part du premier morceau lu après lui.
 - Bibliothèques (`library/libraries.rs`) : un morceau appartient à la bibliothèque dont la
   racine contient son chemin ; deux racines ne se chevauchent jamais (même dossier, l'un
   dans l'autre), et le disque système ou le profil entier sont refusés.
@@ -615,8 +650,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   le choix par défaut de « Lire avec » (Réglages › Lecture, id `builtin`).
   - Son décodé par Symphonia et joué par rodio (cpal, WASAPI), sur ses propres fils :
     la lecture continue fenêtre réduite. Formats lus : MP3, FLAC, MP4 (AAC, ALAC), Ogg
-    Vorbis, WAV, AIFF (`audio::reads`). L'Opus, l'APE, le WavPack, le Musepack et le
-    WMA sont laissés de côté ; s'il n'y a qu'eux, le lecteur de Windows les lit.
+    Vorbis, Opus (KAN-101), WAV, AIFF (`audio::reads`). L'APE, le WavPack, le Musepack
+    et le WMA sont laissés de côté ; s'il n'y a qu'eux, le lecteur de Windows les lit.
   - Décodé en avance (KAN-65, `audio/ahead.rs`) : rodio tire le son sur le fil de la
     carte son, qui n'en garde qu'environ 50 ms ; une lecture lente du disque y coupait
     le son. Chaque morceau est donc lu et décodé par un fil à lui, 3 s avant d'être
@@ -633,7 +668,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - `queue.rs` : la file par identifiant, aléatoire sans répétition avant d'avoir fait
     le tour, répéter (non, tout, un). `engine.rs` : la piste suivante est ajoutée à rodio
     5 s avant la fin de la courante, d'où l'enchaînement sans blanc ; un morceau
-    introuvable, illisible ou d'un format non lu est passé, trois de suite arrêtent.
+    introuvable ou illisible est passé, trois de suite arrêtent ; un format non lu est
+    passé sans compter (KAN-101).
   - Le fichier du suivant est ouvert sur un fil à lui (`Output::open_apart`, KAN-87),
     hors du verrou du moteur, puis mis en file (`Sink::queue`) à un tic suivant : un
     disque endormi ne retient aucune commande. Un morceau qui arrive avant que son
@@ -841,7 +877,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     les dit ensemble. Ceux du lancement attendent que la fenêtre les demande
     (`handed_unseen`).
   - La fenêtre ouverte reste où elle est (KAN-121) : derrière, réduite, ou cachée par
-    le mini-lecteur. Un fichier qui ne joue pas (Opus, abîmé, base absente) fait
+    le mini-lecteur. Un fichier qui ne joue pas (WMA, abîmé, base absente) fait
     clignoter le bouton de Kanade dans la barre des tâches : l'avis attend dans la
     fenêtre. Seul un lancement sans fichier la ramène devant. La fenêtre est derrière le
     trait `Attention` (`window.rs`) : celles des tests de Tauri ne disent rien. Kanade
@@ -858,7 +894,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un fichier hors de toute bibliothèque est lu de passage (`Passing`) : tags lus à la
     volée, jamais dans l'index, un identifiant négatif propre au lancement. Ni favori, ni
     note, ni écoute comptée ; il sort de la file à la relance (`Queue::retain`).
-  - Un format que le lecteur intégré ne lit pas (Opus…) est dit, avec « Ouvrir avec le
+  - Un format que le lecteur intégré ne lit pas (WMA…) est dit, avec « Ouvrir avec le
     lecteur de Windows » (`handed_open_windows`).
   - Installeurs : `src-tauri/windows/associations.wxs` (MSI, HKLM) et `hooks.nsh` (setup
     `.exe`) déclarent les formats de `audio::reads` : ProgId `Kanade.Audio`,
@@ -1583,7 +1619,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     reprend là.
   - En arrière-plan : l'état vit dans `App`, un avis en bas à droite dit où elle en est,
     et `libraries-changed` relit la liste à la fin.
-  - Opus, APE, WavPack, Musepack et WMA ne sont pas décodés : laissés, et dits.
+  - APE, WavPack, Musepack et WMA ne sont pas décodés : laissés, et dits.
   - La liste reçoit les gains en centièmes de dB (champs 28 et 29 de `TrackRow`),
     découpés par SQLite dans `details` (`TRACK_GAIN_SQL`). Mesuré sur 50 000 morceaux :
     120 ms, 150 ms quand tous en ont. Colonne « ReplayGain », filtre « Sans

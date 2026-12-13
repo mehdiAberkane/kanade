@@ -234,8 +234,11 @@ const ENDLESS_WHEN_LEFT: usize = 2;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Notice {
-    /// A track was skipped: gone, a format not read, or not decoded.
+    /// A track was skipped: gone, a format not read, or not decoded. By
+    /// its id, the window offers one of a format not read to Windows' own
+    /// player (KAN-101).
     Skipped {
+        id: TrackId,
         title: String,
         reason: SkipReason,
     },
@@ -1140,6 +1143,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             }
         }
         self.start_at = at;
+        let mut unread = 0;
         while let Some(id) = self.queue.current() {
             match self.load(id) {
                 Ok(()) => {
@@ -1156,13 +1160,20 @@ impl<O: Output, L: Library> Engine<O, L> {
                     self.start_at = Duration::ZERO;
                     return;
                 }
-                Err(Some(notice)) => {
-                    // No output: nothing will play, whatever the track.
+                Err(NotLoaded::NoOutput(notice)) => {
                     self.notice = Some(notice);
                     self.playing = false;
                     return;
                 }
-                Err(None) => {
+                // Nothing is wrong with it: the queue goes on, however many
+                // follow each other (KAN-101), but once around it.
+                Err(NotLoaded::Format) => {
+                    unread += 1;
+                    if unread >= self.queue.tracks().len() || self.advance_queue(true).is_none() {
+                        break;
+                    }
+                }
+                Err(NotLoaded::Failed) => {
                     self.failures += 1;
                     if self.failures >= MAX_FAILURES {
                         self.notice = Some(Notice::Stopped);
@@ -1203,23 +1214,27 @@ impl<O: Output, L: Library> Engine<O, L> {
             .and_then(|id| self.library.playable(id));
     }
 
-    /// Puts `id` in the sink, alone. Err(None) when the track cannot be
-    /// played (the notice says why), Err(Some) when nothing can.
-    fn load(&mut self, id: TrackId) -> Result<(), Option<Notice>> {
+    /// Puts `id` in the sink, alone. When the track cannot be played, the
+    /// notice says why.
+    fn load(&mut self, id: TrackId) -> Result<(), NotLoaded> {
         let track = self.library.playable(id);
         self.current.clone_from(&track);
         let Some(track) = track else {
-            return Err(None);
+            return Err(NotLoaded::Failed);
         };
         if let Some(skip) = track.skip {
-            self.skipped(&track, skip_reason(skip));
-            return Err(None);
+            let (reason, why) = match skip {
+                Skip::Gone => (SkipReason::Gone, NotLoaded::Failed),
+                Skip::Format => (SkipReason::Format, NotLoaded::Format),
+            };
+            self.skipped(&track, reason);
+            return Err(why);
         }
         if self.sink.is_none() {
             match self.output.sink() {
                 Ok(sink) => self.sink = Some(sink),
                 Err(AudioError::NoOutput { message } | AudioError::Unreadable { message }) => {
-                    return Err(Some(Notice::NoOutput { message }));
+                    return Err(NotLoaded::NoOutput(Notice::NoOutput { message }));
                 }
             }
         }
@@ -1232,9 +1247,10 @@ impl<O: Output, L: Library> Engine<O, L> {
         };
         let Ok(sound) = sound else {
             self.skipped(&track, SkipReason::Unreadable);
-            return Err(None);
+            return Err(NotLoaded::Failed);
         };
-        self.sink.as_mut().ok_or(None)?.queue(sound, &loaded.level);
+        let sink = self.sink.as_mut().ok_or(NotLoaded::Failed)?;
+        sink.queue(sound, &loaded.level);
         self.loaded = vec![loaded];
         Ok(())
     }
@@ -1272,6 +1288,7 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     fn skipped(&mut self, track: &Playable, reason: SkipReason) {
         self.notice = Some(Notice::Skipped {
+            id: track.id,
             title: track.title.clone(),
             reason,
         });
@@ -1507,11 +1524,14 @@ impl<O: Output, L: Library> Engine<O, L> {
     }
 }
 
-fn skip_reason(skip: Skip) -> SkipReason {
-    match skip {
-        Skip::Gone => SkipReason::Gone,
-        Skip::Format => SkipReason::Format,
-    }
+/// Why a track was not put in the sink (`load`).
+enum NotLoaded {
+    /// Nothing will play, whatever the track.
+    NoOutput(Notice),
+    /// In a format the player does not read.
+    Format,
+    /// Gone, or damaged: several in a row, and the player stops.
+    Failed,
 }
 
 fn duration_ms(d: Duration) -> u64 {

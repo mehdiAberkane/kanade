@@ -21,7 +21,7 @@ export interface Played {
   played: number;
   /** Of them, files out of every library: played in passing. */
   passing: number;
-  /** Audio files the built-in player does not read (Opus, APE, WMA…). */
+  /** Audio files the built-in player does not read (WMA, APE…). */
   unread: number;
   firstUnread: string | null;
   /** Neither an audio file nor a folder, or no longer there. */

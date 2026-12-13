@@ -54,7 +54,7 @@ deux apps disent la même chose de la même collection. Le code est dans
 | À corriger | Tags ID3v1 seulement | Le seul bloc de tags du fichier est un ID3v1. |
 | À corriger | Blocs de tags qui se contredisent | Deux blocs de tags du fichier donnent un titre, un artiste, un album, une année ou un numéro différents, à la casse et aux espaces près ; un ID3v1, qui garde 30 caractères, s'accorde avec une valeur plus longue qu'il commence. |
 | À corriger | Caractères cassés | Un titre, un artiste, un artiste de l'album, un album, un genre ou un compositeur qui, écrit en octets Windows-1252 puis lu en UTF-8, donne un autre texte (de l'UTF-8 lu comme du Windows-1252 : « Ã© » pour « é ») ; cette lecture est proposée. Ou un caractère de remplacement « � ». |
-| À voir | Non joués par le lecteur intégré | Propre à Kanade : les morceaux présents d'un format que son lecteur intégré ne décode pas (Opus, WMA, APE, WavPack, Musepack…), un signalement par format. « Voir dans la liste » ouvre la page Musique filtrée sur ce format. Aucun fichier n'est fautif. |
+| À voir | Non joués par le lecteur intégré | Propre à Kanade : les morceaux présents d'un format que son lecteur intégré ne décode pas (WMA, APE, WavPack, Musepack…), un signalement par format. « Voir dans la liste » ouvre la page Musique filtrée sur ce format. Aucun fichier n'est fautif. |
 | À voir | Formats mélangés dans un album | Plusieurs formats dans un album. |
 | À voir | Total de pistes différent | Sur un disque d'un album, le total de pistes que donnent les tags (le plus fréquent) n'est pas le nombre de ses fichiers présents ou illisibles. |
 | À voir | Débit bas | MP3, MP4 ou AAC sous 128 kb/s, Ogg Vorbis sous 112, Opus sous 64. Les formats sans perte ne sont pas concernés. |
@@ -156,7 +156,7 @@ plus sûr au plus douteux. Seuls les morceaux présents comptent.
    format. Un fichier seulement en ligne (OneDrive) n'est pas lu.
 2. **Même son, tags différents** : la même empreinte du son (les 10 premières secondes
    décodées, KAN-41), des tags ou une pochette différents. Un groupe dont tous les
-   fichiers ont les mêmes octets est dit identique. Les formats sans empreinte (Opus,
+   fichiers ont les mêmes octets est dit identique. Les formats sans empreinte (WMA,
    APE, WavPack…) ne passent que par le premier niveau.
 3. **Probablement le même morceau** : même titre et même artiste (à défaut, l'artiste de
    l'album), une fois normalisés (sans casse, sans accents, sans ponctuation), et des

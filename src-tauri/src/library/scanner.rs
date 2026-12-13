@@ -746,6 +746,7 @@ mod tests {
     use std::sync::mpsc;
 
     use super::*;
+    use crate::library::asf::tests::tagged_wma;
     use crate::library::libraries::{ScanOutcome, TooBroad};
     use crate::library::scan::scan_folder_at;
     use crate::library::track::tests::{FIXTURES, tagged_copy};
@@ -1196,6 +1197,8 @@ mod tests {
     #[test]
     fn the_tracks_are_printed_once_the_scans_are_done() {
         let mut s = setup();
+        // A format nothing here decodes: no print.
+        tagged_wma(&s.root.join("tone.wma"), "tone.wma");
         let library = s
             .index
             .add_library(&s.root, &TooBroad::default(), 0)
@@ -1228,10 +1231,10 @@ mod tests {
                 (t.track.format, print)
             })
             .collect();
-        assert_eq!(printed.len(), FIXTURES.len());
+        assert_eq!(printed.len(), FIXTURES.len() + 1);
         for (format, print) in printed {
             match format.as_str() {
-                "Opus" => assert_eq!(print, Some(0), "{format}"),
+                "WMA" => assert_eq!(print, Some(0), "{format}"),
                 "WAV" if cfg!(windows) => assert_eq!(print, None, "{format}"),
                 _ => assert!(print.is_some_and(|p| p != 0), "{format}: {print:?}"),
             }

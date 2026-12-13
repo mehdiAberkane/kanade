@@ -1,7 +1,7 @@
 // The fake analysis of the loudness of the browser preview and the
 // component tests (KAN-35): each album measured in a step, its gains written
 // into the fake rows. The gain of a track comes from its id: measured again,
-// it is the same. An Opus is left, a track gone too, and one file in 40 is
+// it is the same. A WMA is left, a track gone too, and one file in 40 is
 // read-only.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";

@@ -51,7 +51,7 @@ fn reads_the_formats_symphonia_decodes() {
     for format in ["MP3", "FLAC", "MP4", "Ogg Vorbis", "WAV", "AIFF"] {
         assert!(reads(format), "{format}");
     }
-    for format in ["Opus", "APE", "WavPack", "Musepack", "Speex", "WMA", "AAC"] {
+    for format in ["APE", "WavPack", "Musepack", "Speex", "WMA", "AAC"] {
         assert!(!reads(format), "{format}");
     }
 }
@@ -120,6 +120,20 @@ fn a_speaker_plays_an_mp3_symphonia_does_not_find() {
         assert!(speaker.position() >= Duration::from_millis(to), "{name}");
         assert!(pull(&mut output, 100) > 50.0, "{name}");
     }
+}
+
+/// KAN-101: an Opus, which Symphonia does not decode, plays as another, and
+/// goes where it is asked to.
+#[test]
+fn a_speaker_plays_an_opus() {
+    let (mut speaker, mut output) = Speaker::detached();
+    let path = fixture("tone.opus");
+    speaker.append(&path, &Level::new(1.0)).unwrap();
+    speaker.play();
+    assert!(pull(&mut output, 200) > 100.0);
+    seek_while_pulled(&speaker, &mut output, 600);
+    assert!(speaker.position() >= Duration::from_millis(600));
+    assert!(pull(&mut output, 100) > 50.0);
 }
 
 /// How loud `b` is beside `a`, over the next `ms` of their sound.

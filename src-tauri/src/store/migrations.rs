@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 24;
+pub const LATEST_VERSION: i32 = 25;
 
 struct Migration {
     version: i32,
@@ -347,6 +347,14 @@ CREATE INDEX listens_waiting ON listens (at_ms) WHERE sending = 1;",
         version: 24,
         sql: "UPDATE tracks SET print = NULL \
               WHERE print = 0 AND format IN ('MP3', 'WAV', 'FLAC');",
+    },
+    // KAN-101: Opus files are decoded now. Printed in the background; read
+    // again by the next scan too, for their own gains (R128), which nothing
+    // looked at before.
+    Migration {
+        version: 25,
+        sql: "UPDATE tracks SET print = NULL WHERE print = 0 AND format = 'Opus'; \
+              UPDATE tracks SET read_version = 0 WHERE format = 'Opus';",
     },
 ];
 
@@ -821,7 +829,7 @@ mod tests {
                  ('D:\Musique\d.m4a', 1, 1, 'MP4', 0, NULL);",
         )
         .unwrap();
-        migrate(&mut conn).unwrap();
+        migrate_to(&mut conn, 18).unwrap();
         let prints: Vec<Option<i64>> = conn
             .prepare("SELECT print FROM tracks ORDER BY id")
             .unwrap()
@@ -989,7 +997,7 @@ mod tests {
                  ('D:\Musique\d.opus', 1, 1, 'Opus', 0, 0);",
         )
         .unwrap();
-        migrate(&mut conn).unwrap();
+        migrate_to(&mut conn, 24).unwrap();
         let prints: Vec<Option<i64>> = conn
             .prepare("SELECT print FROM tracks ORDER BY id")
             .unwrap()
@@ -998,6 +1006,30 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(prints, [None, None, Some(77), Some(0)]);
+    }
+
+    #[test]
+    fn step_25_prints_and_reads_again_the_opus_files() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 24).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks
+                 (path, size, modified_ms, format, has_cover, print, read_version) VALUES
+                 ('D:\Musique\a.opus', 1, 1, 'Opus', 0, 0, 4),
+                 ('D:\Musique\b.ogg', 1, 1, 'Opus', 0, NULL, 4),
+                 ('D:\Musique\c.wma', 1, 1, 'WMA', 0, 0, 4),
+                 ('D:\Musique\d.mp3', 1, 1, 'MP3', 0, 77, 4);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let tracks: Vec<(Option<i64>, i64)> = conn
+            .prepare("SELECT print, read_version FROM tracks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(tracks, [(None, 0), (None, 0), (Some(0), 4), (Some(77), 4)]);
     }
 
     #[test]
