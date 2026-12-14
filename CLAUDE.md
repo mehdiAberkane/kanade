@@ -1320,9 +1320,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
-  Sakura, Océan.
-  - Une palette a ses modes : Néon et Terminal sombres seulement, Papier clair
-    seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
+  Sakura, Océan ; puis celles de Kanade (KAN-130, plus bas) : Momiji et Shibuya.
+  - Une palette a ses modes : Néon, Terminal, Momiji et Shibuya sombres seulement,
+    Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
     toujours sombre, prend Base à la place de Papier (`alwaysDark`).
   - Chaque mode a ses couleurs (`surfaces` : fond, panneau, bordure, texte, texte gris,
     erreurs, succès…), écrites deux fois : dans `PALETTES`, d'où les tests calculent
@@ -1337,8 +1337,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sa variante claire et sombre, `offeredAccent`), qui reste modifiable. Terminal
     propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
     si on ne l'a pas changée (`choosePalette`).
-  - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier et Forêt la
-    leur, les autres Base.
+  - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji
+    et Shibuya la leur, les autres Base.
   - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
     passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
     dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
@@ -1355,6 +1355,27 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - `data-font="mono"` sur `<html>` avec la chasse fixe : les noms des colonnes y sont
     resserrés pour tenir dans leur largeur. Une nouvelle colonne au nom trop long y
     fait échouer le même test.
+- Momiji et Shibuya (KAN-130, d'après deux maquettes de l'utilisateur) : la
+  disposition ne change pas, seulement couleurs, décor et détails. Les dessins sont
+  des SVG de `src/assets`, faits par `draw.py` (Python seul, sans hasard d'une fois à
+  l'autre) : `python src/assets/draw.py` après un changement.
+  - Momiji, l'automne au Japon : page bordeaux plus sombre que ses panneaux (`--panel`
+    de `.center-column`, vérifié par `appearance.test.ts`), branche d'érable en haut à
+    droite de la page (`--decor`, à 60 % : le texte gris garde 4,5:1 sur chaque
+    feuille, avec chaque couleur principale), la pochette en
+    étiquette d'un disque vinyle (`.now-column-frame`, et un disque qui sort de la
+    pochette de la barre du lecteur, `.now-cover-frame`).
+  - Shibuya, une nuit de pluie vue d'un café : la rue est le décor de la palette
+    (`scene` de `PALETTES`, `sceneOf`), montré comme une image de fond, voile et verre
+    compris, quand il n'y en a pas d'autre : une image choisie ou la pochette en fond
+    prennent sa place, et rien en contraste élevé. Le verre y prend sa teinte bleu
+    nuit (`tint`), juste assez pour la couleur la plus claire du dessin (`brightest`,
+    un gris) : 39 % sous le voile par défaut, contre 61 % de noir sur une image. Les
+    tests vérifient le texte sur chaque couleur du SVG, saturée, sous chaque voile.
+    Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
+    barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
+  - Les deux : un trait de la couleur principale devant la page ouverte et la liste
+    choisie, et les boutons de lecture qui luisent.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.

@@ -140,11 +140,16 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
 /** The cover of the track playing, as large as the column. */
 function BigCover({ track }: { track: Playable }) {
   const url = useCover(track.id, 0, "large");
-  return url ? (
-    <img className="now-column-cover" src={url} alt="" />
-  ) : (
-    <span className="now-column-cover now-cover-none" aria-hidden="true">
-      <Icon name="music" size={64} />
-    </span>
+  return (
+    // What a palette draws around it: Papier's tape, Momiji's record.
+    <div className="now-column-frame">
+      {url ? (
+        <img className="now-column-cover" src={url} alt="" />
+      ) : (
+        <span className="now-column-cover now-cover-none" aria-hidden="true">
+          <Icon name="music" size={64} />
+        </span>
+      )}
+    </div>
   );
 }

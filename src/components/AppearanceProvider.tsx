@@ -20,6 +20,7 @@ import {
   cachedAppearance,
   DEFAULT_APPEARANCE,
   glassOf,
+  sceneOf,
   shownPalette,
   stepZoom,
   themeOf,
@@ -169,7 +170,10 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   const background = useBackground();
   const cover = useLoadedCover(appearance.coverBackground);
-  const image = cover ?? background.url;
+  // The palette's own picture (KAN-130), when there is no other.
+  const own = cover ?? background.url;
+  const scene = own === null ? sceneOf(appearance) : null;
+  const image = own ?? scene?.url ?? null;
   const { supported: micaSupported, shown: micaShown } = useMica(appearance.mica, theme === "dark");
   // The page lets Mica through only once the Rust side has put it: else the
   // window, transparent, would show the desktop as it is.
@@ -179,8 +183,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const backdrop = image !== null || appearance.neon.enabled || mica;
   const hasImage = image !== null;
   const glass = useMemo(
-    () => (backdrop ? glassOf(appearance, theme, { image: hasImage, mica }) : null),
-    [backdrop, appearance, theme, hasImage, mica],
+    () => (backdrop ? glassOf(appearance, theme, { image: hasImage, mica, scene }) : null),
+    [backdrop, appearance, theme, hasImage, mica, scene],
   );
 
   useLayoutEffect(() => {

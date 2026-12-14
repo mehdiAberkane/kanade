@@ -2518,6 +2518,8 @@ fieldset.settings-section legend + * {
   margin-bottom: 0.25rem;
   border-radius: 5px;
   padding: 0.4rem 0.4rem 0;
+  background-position: center;
+  background-size: cover;
 }
 
 .palette-panel {
@@ -3218,6 +3220,12 @@ fieldset.settings-section legend + * {
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
+}
+
+.now-cover-frame {
+  position: relative;
+  display: flex;
+  flex: none;
 }
 
 .now-cover {
@@ -4877,8 +4885,13 @@ fieldset.settings-section legend + * {
   font-size: 1rem;
 }
 
-.now-column-cover {
+.now-column-frame {
+  position: relative;
+  display: flex;
   flex: none;
+}
+
+.now-column-cover {
   width: 100%;
   aspect-ratio: 1;
   border-radius: 8px;

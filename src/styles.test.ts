@@ -173,3 +173,23 @@ describe("the headers of the list", () => {
     expect(parseFloat(styleOf(".sort-btn").letterSpacing) || 0).toBe(0);
   });
 });
+
+describe("the cover playing", () => {
+  const COVER = `<div class="app app-library"><aside class="now-column">
+    <div class="now-column-frame"><img class="now-column-cover" alt=""></div>
+  </aside></div>`;
+
+  // KAN-130: Momiji shows it as the label of a record.
+  it("is a record's label in Momiji, and only there", () => {
+    for (const look of LOOKS.filter((l) => l.layout === "library")) {
+      show(COVER, [app, themes], look.appearance, "dark");
+      const round = [".now-column-frame", ".now-column-cover"].map(
+        (selector) => styleOf(selector).borderRadius === "50%",
+      );
+      expect([look.palette, round]).toEqual([
+        look.palette,
+        Array(2).fill(look.palette === "momiji"),
+      ]);
+    }
+  });
+});

@@ -1,0 +1,281 @@
+# Draws the pictures of two palettes (KAN-130), as SVG beside this file:
+# the maple branch of Momiji and the rainy street of Shibuya. Run it again
+# after a change: `python src/assets/draw.py`. Nothing random from one run to
+# the next (the seeds are fixed), so a change shows as itself in a diff.
+#
+# The street lies under text: no colour of it may be brighter than the grey
+# the interface counts on (`scene.brightest` of PALETTES, lib/appearance.ts;
+# appearance.test.ts reads the colours of the SVG).
+import math
+import random
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+
+def num(value):
+    """A coordinate, short: one decimal, no « .0 »."""
+    text = f"{value:.1f}"
+    return text[:-2] if text.endswith(".0") else text
+
+
+def write(name, width, height, body, defs=""):
+    svg = (
+        f"<svg xmlns='http://www.w3.org/2000/svg' width='{width}' height='{height}' "
+        f"viewBox='0 0 {width} {height}'>\n"
+    )
+    if defs:
+        svg += f"<defs>\n{defs}\n</defs>\n"
+    svg += body + "\n</svg>\n"
+    (HERE / name).write_text(svg, encoding="utf-8", newline="\n")
+    print(name, len(svg) // 1024 + 1, "KB")
+
+
+# --- Momiji: a branch of Japanese maple ----------------------------------
+
+# The seven lobes of a leaf: their angle from its tip, their length.
+LOBES = [(-132, 0.42), (-84, 0.72), (-42, 0.93), (0, 1.0), (42, 0.93), (84, 0.72), (132, 0.42)]
+
+
+def leaf_path(size=50):
+    """A leaf around its stem's end, its tip up."""
+
+    def at(angle, radius):
+        turn = math.radians(angle)
+        return f"{num(size * radius * math.sin(turn))} {num(-size * radius * math.cos(turn))}"
+
+    path = f"M{at(180, 0.08)}"
+    for i, (angle, length) in enumerate(LOBES):
+        wide = 13 if length > 0.5 else 15
+        # Out along one side of the lobe, its widest at half its length…
+        path += f"Q{at(angle - wide, length * 0.55)} {at(angle, length)}"
+        # …and back to the hollow before the next.
+        if i + 1 < len(LOBES):
+            hollow = (angle + LOBES[i + 1][0]) / 2
+            path += f"Q{at(angle + wide, length * 0.55)} {at(hollow, 0.24)}"
+        else:
+            path += f"Q{at(angle + wide, length * 0.55)} {at(180, 0.08)}"
+    return path + "Z"
+
+
+def veins(size=50):
+    path = ""
+    for angle, length in LOBES:
+        turn = math.radians(angle)
+        x, y = size * length * 0.8 * math.sin(turn), -size * length * 0.8 * math.cos(turn)
+        path += f"M0 0L{num(x)} {num(y)}"
+    # The stem.
+    return path + f"M0 0Q{num(size * 0.06)} {num(size * 0.3)} {num(-size * 0.04)} {num(size * 0.55)}"
+
+
+def momiji():
+    defs = (
+        f"<g id='l'><path d='{leaf_path()}'/>"
+        f"<path d='{veins()}' fill='none' stroke='#2a100c' stroke-opacity='.35' stroke-width='1.1'/></g>"
+    )
+    wood = "#5a2f22"
+    body = [
+        # Text passes over it: as one, dim enough for the grey text to read
+        # on its brightest leaf (appearance.test.ts).
+        "<g opacity='.6'>",
+        f"<g fill='none' stroke='{wood}' stroke-linecap='round'>"
+        "<path d='M420 8C352 30 306 34 250 62S150 92 96 88' stroke-width='5'/>"
+        "<path d='M330 34C318 62 300 86 270 112' stroke-width='3'/>"
+        "<path d='M236 68C214 92 204 116 176 136' stroke-width='2.4'/>"
+        "<path d='M392 16C390 60 380 96 356 132' stroke-width='3'/></g>"
+    ]
+    # x, y, turn, scale, colour: from the corner, deep red to orange.
+    leaves = [
+        (398, 52, 150, 0.92, "#8f2f16"),
+        (352, 30, -160, 0.86, "#a03a16"),
+        (366, 138, 186, 1.02, "#9c3616"),
+        (318, 82, 205, 0.96, "#8a2c18"),
+        (290, 46, 158, 0.74, "#a4431a"),
+        (266, 118, 196, 0.9, "#a03a16"),
+        (228, 70, 168, 0.8, "#8f2f16"),
+        (214, 108, 214, 0.62, "#a4431a"),
+        (172, 142, 190, 0.84, "#9c3616"),
+        (160, 84, 172, 0.66, "#8a2c18"),
+        (112, 92, 204, 0.72, "#a4431a"),
+        (78, 84, 242, 0.5, "#8f2f16"),
+        # Two that fall.
+        (308, 196, 248, 0.46, "#8f2f16"),
+        (206, 222, 130, 0.36, "#8a2c18"),
+    ]
+    for x, y, turn, scale, colour in leaves:
+        body.append(
+            f"<use href='#l' fill='{colour}' "
+            f"transform='translate({x} {y}) rotate({turn}) scale({num(scale * 10)[:4]}) scale(.1)'/>"
+        )
+    body.append("</g>")
+    write("momiji.svg", 420, 250, "\n".join(body), defs)
+
+
+# --- Shibuya: a street in the rain, seen from a café ---------------------
+
+WIDTH, HEIGHT = 1600, 900
+CYAN, PINK, AMBER, GREEN, RED, BLUE = (
+    "#48bcd4",
+    "#d65aa6",
+    "#dc9a48",
+    "#3fae7c",
+    "#cf4b4b",
+    "#4a86d8",
+)
+GROUND = 660
+
+
+def rect(x, y, w, h, fill, more=""):
+    return f"<rect x='{num(x)}' y='{num(y)}' width='{num(w)}' height='{num(h)}' fill='{fill}'{more}/>"
+
+
+def building(rng, x, w, top, fill, cell, lit, colours):
+    """A tower and its windows, those lit as one path per colour."""
+    out = [rect(x, top, w, GROUND - top, fill)]
+    paths = {}
+    cols, rows = int((w - cell) // cell), int((GROUND - top - cell) // (cell * 1.3))
+    for col in range(cols):
+        for row in range(rows):
+            if rng.random() < lit:
+                wx, wy = x + cell * (col + 0.75), top + cell * (1.3 * row + 0.8)
+                colour = rng.choice(colours)
+                paths[colour] = paths.get(colour, "") + f"M{num(wx)} {num(wy)}h{num(cell * 0.55)}v{num(cell * 0.7)}h{num(-cell * 0.55)}z"
+    for colour, path in paths.items():
+        out.append(f"<path d='{path}' fill='{colour}' opacity='.55'/>")
+    return "".join(out)
+
+
+def sign(x, y, w, h, colour, words, size):
+    """A neon sign, its words down it, and its glow."""
+    out = [
+        rect(x - 10, y - 10, w + 20, h + 20, colour, " opacity='.45' filter='url(#glow)'"),
+        rect(x, y, w, h, "#0c1a29", f" rx='6' stroke='{colour}' stroke-width='4'"),
+    ]
+    step = h / len(words)
+    for i, letter in enumerate(words):
+        middle = f"{num(x + w / 2)} {num(y + step * (i + 0.5))}"
+        # The long vowel's bar stands, in words written down.
+        turn = " rotate(90)" if letter == "ー" else ""
+        out.append(
+            f"<text transform='translate({middle}){turn}' y='{num(size * 0.36)}' "
+            f"font-size='{size}' fill='{colour}'>{letter}</text>"
+        )
+    return "".join(out)
+
+
+def umbrella(x, y, size, colour):
+    """Someone in the rain, under an umbrella: a shadow."""
+    s = size
+    return (
+        f"<path d='M{num(x - 0.16 * s)} {num(y)}L{num(x - 0.2 * s)} {num(y - 0.62 * s)}"
+        f"Q{num(x)} {num(y - 0.86 * s)} {num(x + 0.2 * s)} {num(y - 0.62 * s)}L{num(x + 0.16 * s)} {num(y)}Z' fill='#0a1420'/>"
+        f"<circle cx='{num(x)}' cy='{num(y - 0.86 * s)}' r='{num(0.12 * s)}' fill='#0a1420'/>"
+        f"<path d='M{num(x - 0.56 * s)} {num(y - 0.9 * s)}Q{num(x)} {num(y - 1.62 * s)} {num(x + 0.56 * s)} {num(y - 0.9 * s)}"
+        f"Q{num(x + 0.28 * s)} {num(y - 1.02 * s)} {num(x)} {num(y - 0.92 * s)}Q{num(x - 0.28 * s)} {num(y - 1.02 * s)} {num(x - 0.56 * s)} {num(y - 0.9 * s)}Z' fill='{colour}'/>"
+    )
+
+
+def shibuya():
+    rng = random.Random(130)
+    defs = "\n".join(
+        [
+            "<linearGradient id='sky' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#0a1526'/>"
+            "<stop offset='.55' stop-color='#15324c'/><stop offset='1' stop-color='#2c5f7c'/></linearGradient>",
+            "<linearGradient id='road' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#1d3d54'/>"
+            "<stop offset='1' stop-color='#0b1724'/></linearGradient>",
+            f"<linearGradient id='screen' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='{CYAN}'/>"
+            f"<stop offset='.55' stop-color='#6a6fd0'/><stop offset='1' stop-color='{PINK}'/></linearGradient>",
+            "<linearGradient id='wood' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#2a1a14'/>"
+            "<stop offset='.5' stop-color='#4a2e20'/><stop offset='1' stop-color='#20130f'/></linearGradient>",
+            "<linearGradient id='wall' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#2b1a15'/>"
+            "<stop offset='1' stop-color='#3a231a'/></linearGradient>",
+            f"<radialGradient id='lamp'><stop offset='0' stop-color='{AMBER}' stop-opacity='.75'/>"
+            f"<stop offset='.4' stop-color='{AMBER}' stop-opacity='.28'/><stop offset='1' stop-color='{AMBER}' stop-opacity='0'/></radialGradient>",
+            "<filter id='glow' x='-60%' y='-60%' width='220%' height='220%'><feGaussianBlur stdDeviation='22'/></filter>",
+            "<filter id='wet' x='-60%' y='-20%' width='220%' height='140%'><feGaussianBlur stdDeviation='9 26'/></filter>",
+        ]
+    )
+    body = [rect(0, 0, WIDTH, HEIGHT, "url(#sky)")]
+
+    # The towers far away, then nearer and darker.
+    cool = ["#3f7f9c", "#5a8fae", "#b98a4e"]
+    for x, w, top in [(380, 120, 210), (500, 90, 300), (590, 130, 150), (730, 100, 260), (840, 150, 90), (1000, 110, 230), (1110, 130, 160), (1250, 100, 280), (1350, 150, 120), (1500, 120, 220)]:
+        body.append(building(rng, x, w, top, "#16344c", 15, 0.3, cool))
+    for x, w, top in [(440, 170, 360), (690, 120, 400), (930, 130, 350), (1180, 110, 390), (1300, 310, 250)]:
+        body.append(building(rng, x, w, top, "#0f2233", 20, 0.34, ["#4d93ad", "#c08d4c", "#7a6bb8"]))
+
+    # A big screen, and the signs.
+    body.append(rect(1330, 290, 230, 150, CYAN, " opacity='.4' filter='url(#glow)'"))
+    body.append(rect(1330, 290, 230, 150, "url(#screen)", " rx='4'"))
+    body.append(
+        "<g fill='#0d1c2c' opacity='.55'>"
+        + "".join(rect(1352 + i * 21, 365 - h / 2, 10, h, "#0d1c2c", " rx='5'") for i, h in enumerate([22, 48, 84, 60, 104, 72, 40, 66, 28]))
+        + "</g>"
+    )
+    body.append(
+        "<g font-family=\"'Yu Gothic UI','Yu Gothic',Meiryo,sans-serif\" font-weight='700' text-anchor='middle'>"
+        + sign(612, 384, 60, 200, PINK, "喫茶店", 44)
+        + sign(828, 300, 66, 236, CYAN, "音楽堂", 52)
+        + sign(1084, 372, 56, 190, AMBER, "ラーメン", 38)
+        + sign(1236, 470, 48, 140, GREEN, "薬局", 36)
+        + sign(1470, 478, 62, 150, RED, "居酒屋", 38)
+        + "</g>"
+    )
+    # The shops' light along the pavement.
+    for x, w, colour in [(440, 160, AMBER), (700, 110, CYAN), (930, 130, AMBER), (1180, 110, PINK), (1310, 280, BLUE)]:
+        body.append(rect(x, 612, w, 48, colour, " opacity='.5'"))
+        body.append(rect(x, 600, w, 70, colour, " opacity='.3' filter='url(#glow)'"))
+
+    # The road, wet: every light again, upside down and drawn out.
+    body.append(rect(0, GROUND, WIDTH, HEIGHT - GROUND, "url(#road)"))
+    for x, w, colour in [(612, 60, PINK), (828, 66, CYAN), (1084, 56, AMBER), (1236, 48, GREEN), (1330, 120, "#6a6fd0"), (1470, 62, RED), (470, 90, AMBER), (950, 80, AMBER)]:
+        body.append(rect(x, GROUND + 4, w, 210, colour, " opacity='.42' filter='url(#wet)'"))
+    # The crossing.
+    stripes = ""
+    for i in range(11):
+        x = 470 + i * 118
+        stripes += f"M{num(x)} 735h64l{num((x - 900) * 0.16 + 26)} 110h-92z"
+    body.append(f"<path d='{stripes}' fill='#7c9db2' opacity='.42'/>")
+    for x, y, size, colour in [(560, 742, 92, "#b5485f"), (726, 716, 64, "#2f7f94"), (905, 752, 104, "#8a5a9c"), (1010, 712, 60, "#16283a"), (1170, 738, 86, "#b87a3c"), (1330, 716, 66, "#3a6cae"), (1500, 768, 118, "#2f8466")]:
+        body.append(umbrella(x, y, size, colour))
+
+    # The rain, slanted: nearer, longer and clearer.
+    for count, length, width, opacity in [(150, 34, 1, 0.22), (70, 70, 1.6, 0.26)]:
+        path = ""
+        for _ in range(count):
+            x, y = rng.uniform(360, WIDTH + 40), rng.uniform(-30, HEIGHT - 40)
+            path += f"M{num(x)} {num(y)}l{num(-length * 0.16)} {num(length)}"
+        body.append(f"<path d='{path}' fill='none' stroke='#8fb6c8' stroke-width='{num(width)}' opacity='{opacity}'/>")
+
+    # The café: its wall on the left, the frame of its window, its lamps.
+    body.append(rect(0, 0, 380, HEIGHT, "url(#wall)"))
+    for y in (90, 180, 270, 360, 450, 540, 630, 720):
+        body.append(rect(0, y, 380, 3, "#20130f", " opacity='.7'"))
+    for x, y, w, h, colour in [(60, 400, 110, 150, "#7d3f2a"), (206, 366, 96, 128, "#2f6474")]:
+        body.append(rect(x - 8, y - 8, w + 16, h + 16, "#1c110d"))
+        body.append(rect(x, y, w, h, colour))
+        body.append(f"<circle cx='{x + w / 2:g}' cy='{y + h / 2:g}' r='{w * 0.3:g}' fill='#c98f58' opacity='.6'/>")
+    body.append(rect(368, 0, 34, HEIGHT, "url(#wood)"))
+    body.append(rect(990, 0, 16, 900, "#1a2430", " opacity='.85'"))
+    body.append(rect(0, 0, WIDTH, 34, "#1c110d"))
+    body.append(rect(0, 846, WIDTH, 54, "#3b2419"))
+    body.append(rect(0, 842, WIDTH, 5, "#6a4330"))
+    for x, y in [(130, 210), (318, 150), (560, 190)]:
+        body.append(rect(x - 1.5, 30, 3, y - 30, "#140c09"))
+        body.append(f"<circle cx='{x}' cy='{y + 34}' r='190' fill='url(#lamp)'/>")
+        body.append(f"<path d='M{x - 34} {y + 26}Q{x} {y - 34} {x + 34} {y + 26}Z' fill='#1b100c'/>")
+        body.append(f"<ellipse cx='{x}' cy='{y + 30}' rx='25' ry='14' fill='#e0a860'/>")
+    # A cup on the sill.
+    body.append(
+        "<g><ellipse cx='700' cy='858' rx='74' ry='10' fill='#1c110d'/>"
+        "<path d='M650 800h92q-2 52-46 52t-46-52z' fill='#b9a894'/>"
+        "<path d='M740 808q34 2 24 24-8 14-34 10' fill='none' stroke='#b9a894' stroke-width='8'/>"
+        "<ellipse cx='696' cy='801' rx='46' ry='8' fill='#4a2a1a'/>"
+        "<path d='M680 786q-12-20 2-38t0-36M712 786q-12-20 2-38t0-36' fill='none' stroke='#a9b6bd' stroke-width='5' stroke-linecap='round' opacity='.25'/></g>"
+    )
+    write("shibuya.svg", WIDTH, HEIGHT, "\n".join(body), defs)
+
+
+if __name__ == "__main__":
+    momiji()
+    shibuya()

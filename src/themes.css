@@ -1,5 +1,6 @@
-/* The palettes besides the base one (KAN-117), as Todoom's (TOD-132 to
-   TOD-141): one block of variables per mode, then the rules and drawings
+/* The palettes besides the base one: Todoom's (KAN-117, TOD-132 to
+   TOD-141), then Kanade's own, Momiji and Shibuya (KAN-130), at the end.
+   One block of variables per mode, then the rules and drawings
    the variables cannot carry. A palette applies to <html> through
    data-palette (src/lib/appearance.ts, applyAppearance): never in high
    contrast, which comes first. Its light mode adds data-theme="light"; a
@@ -8,8 +9,8 @@
 
    The colours of each block are those of PALETTES (src/lib/appearance.ts),
    where their contrast is checked: a Rust test keeps the two the same
-   (library/appearance.rs). Nothing here is fetched (the drawings are
-   inline SVG) and nothing moves.
+   (library/appearance.rs). Nothing here is fetched from the Internet (the
+   drawings are SVG, inline or in src/assets) and nothing moves.
 
    What the palettes may set, past the colours:
    --frame-radius   the corners of the médiathèque's panels;
@@ -262,11 +263,7 @@
   font-weight: 700;
 }
 
-:root[data-palette="papier"] .now-column-cover {
-  position: relative;
-}
-
-:root[data-palette="papier"] .now-column-cover::before {
+:root[data-palette="papier"] .now-column-frame::before {
   content: "";
   position: absolute;
   top: -6px;
@@ -429,4 +426,179 @@
     right 0.75rem bottom 0.75rem / 13rem no-repeat;
 
   color-scheme: light;
+}
+
+/* Momiji (KAN-130): Japanese maples in autumn, dark only. A burgundy page
+   between panels of smoked wood, orange and a little gold; a branch over
+   the corner of the page (src/assets/draw.py, dim enough for the text that
+   passes over it); the cover playing as a record's label. */
+:root[data-palette="momiji"] {
+  --bg: #1c090b;
+  --panel: #2a1f1e;
+  --border: #4f3a35;
+  --text: #fdf3ec;
+  --muted: #d2bbb0;
+  --error: #ffa8a0;
+  --ok: #a9d98c;
+  --warning-bg: #4a3522;
+  --error-bg: #4d2724;
+  --danger-text: #230b05;
+  --gold: #e9b06a;
+  --frame-radius: 14px;
+  --page-pattern: radial-gradient(
+    ellipse 90% 60% at 50% 0%,
+    rgb(150 34 22 / 0.38),
+    transparent 72%
+  );
+  --decor: url("./assets/momiji.svg") right top / min(62%, 27rem) auto no-repeat;
+  --vinyl:
+    conic-gradient(
+      from 25deg,
+      transparent 4%,
+      rgb(255 220 170 / 0.26) 11%,
+      transparent 19% 53%,
+      rgb(255 220 170 / 0.2) 61%,
+      transparent 70%
+    ),
+    repeating-radial-gradient(circle, #0b0908 0 2px, #1d1817 2px 3.5px);
+
+  color-scheme: dark;
+}
+
+/* The page, darker than the panels beside it: what reads on them reads on it. */
+:root[data-palette="momiji"] .app-library > .center-column {
+  --panel: #1f0c0d;
+}
+
+/* The record: its grooves and their light, a gold edge, the cover as its
+   label, the hole in the middle. */
+:root[data-palette="momiji"] .now-column-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 3px solid var(--gold);
+  border-radius: 50%;
+  background: var(--vinyl);
+  box-shadow:
+    0 0 24px rgb(233 140 70 / 0.35),
+    0 8px 28px rgb(0 0 0 / 0.45);
+}
+
+:root[data-palette="momiji"] .now-column-cover {
+  width: 62%;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px #4a1612;
+}
+
+:root[data-palette="momiji"] .now-column-frame::after {
+  content: "";
+  position: absolute;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  background: #0b0908;
+}
+
+/* In the player's bar, the record comes half out of its sleeve. */
+:root[data-palette="momiji"] .now-cover-frame {
+  margin-right: 1.8rem;
+  isolation: isolate;
+}
+
+:root[data-palette="momiji"] .now-cover-frame::after {
+  content: "";
+  position: absolute;
+  top: 4%;
+  left: 62%;
+  z-index: -1;
+  height: 92%;
+  aspect-ratio: 1;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  background: radial-gradient(circle, #0b0908 0 8%, #c2401c 9% 30%, transparent 31%), var(--vinyl);
+}
+
+/* Shibuya (KAN-130): a rainy night in Tokyo, dark only. The street is its
+   scene (src/lib/appearance.ts), shown behind the panels as a background
+   image is: the panels are glass, edged with light, over more of it than
+   the other palettes leave, and blur it less. */
+:root[data-palette="shibuya"] {
+  --bg: #0c1624;
+  --panel: #142130;
+  --border: #3d5166;
+  --text: #f4f8fc;
+  --muted: #b9c6d3;
+  --error: #ffa3a3;
+  --ok: #8bf0b8;
+  --warning-bg: #3d3a30;
+  --error-bg: #402c38;
+  --danger-text: #06202a;
+  --glass-edge: rgb(200 228 255 / 0.22);
+  --frame-gap: 14px;
+  --frame-radius: 16px;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="shibuya"][data-backdrop][data-glass] {
+  --glass-filter: blur(7px) saturate(1.4);
+}
+
+:root[data-palette="shibuya"]
+  .app-library
+  > :is(.library-side, .center-column, .now-column, .now-playing),
+:root[data-palette="shibuya"] .app-library .search-pill,
+:root[data-palette="shibuya"]:not([data-layout="library"])
+  :is(.side-panel, .settings-section, .track-scroll) {
+  border: 1px solid var(--glass-edge);
+}
+
+/* The player's bar too. Its glass lies under its content, on a layer of its
+   own: on the bar itself, it would make a stacking context (App.css). */
+:root[data-palette="shibuya"][data-backdrop] .app-library .now-playing {
+  background: none;
+}
+
+:root[data-palette="shibuya"][data-backdrop] .app-library .now-playing::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+  backdrop-filter: var(--glass-filter);
+}
+
+/* Both: a stroke of the main colour before the page open and the list
+   chosen, and the light of the play buttons. */
+:root:is([data-palette="momiji"], [data-palette="shibuya"])
+  :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"]) {
+  position: relative;
+}
+
+:root:is([data-palette="momiji"], [data-palette="shibuya"])
+  :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"])::before {
+  content: "";
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+:root:is([data-palette="momiji"], [data-palette="shibuya"]) .play-big,
+:root:is([data-palette="momiji"], [data-palette="shibuya"]) .now-playing .now-play,
+:root:is([data-palette="momiji"], [data-palette="shibuya"])
+  .now-playing
+  .now-play:hover:not(:disabled) {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 72%, white),
+    var(--accent) 60%
+  );
+  color: var(--accent-text);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
 }

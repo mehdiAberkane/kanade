@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import momijiDrawing from "../assets/momiji.svg?raw";
+import shibuyaDrawing from "../assets/shibuya.svg?raw";
+import themes from "../themes.css?raw";
 import {
   ACCENTS,
   accentColors,
@@ -21,6 +24,7 @@ import {
   presetOf,
   PRESETS,
   resolveTheme,
+  sceneOf,
   shownPalette,
   surfacesOf,
   themeOf,
@@ -164,6 +168,29 @@ describe("over a background", () => {
   });
 });
 
+/** CSS saturate() in sRGB, as the Filter Effects spec writes it: the image under the glass. */
+function saturated(c: Rgb): string {
+  const s = GLASS_SATURATE;
+  const matrix = [
+    [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+    [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+    [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+  ];
+  return toHex(
+    matrix.map((row) =>
+      Math.min(255, Math.max(0, row[0] * c[0] + row[1] * c[1] + row[2] * c[2])),
+    ) as unknown as Rgb,
+  );
+}
+
+/**
+ * Every colour a drawing names. What it draws between them (gradients, blur,
+ * see-through shapes) is a mix of them: never brighter than the brightest.
+ */
+function coloursOf(svg: string): string[] {
+  return [...new Set(svg.match(/#[0-9a-f]{6}\b/gi) ?? [])].map((c) => c.toLowerCase());
+}
+
 describe("the glass of the panels (KAN-116)", () => {
   const DIMS = Array.from({ length: 19 }, (_, i) => i * 5);
   const ACCENT_CHOICES = [...ACCENTS.map((a) => a.light), ...FREE];
@@ -275,19 +302,6 @@ describe("the glass of the panels (KAN-116)", () => {
   });
 
   it("never lets a saturated image get brighter than a white one, or darker than a black one", () => {
-    // CSS saturate() in sRGB, as the Filter Effects spec writes it.
-    const s = GLASS_SATURATE;
-    const matrix = [
-      [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
-      [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
-      [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
-    ];
-    const saturated = (c: Rgb): string =>
-      toHex(
-        matrix.map((row) =>
-          Math.min(255, Math.max(0, row[0] * c[0] + row[1] * c[1] + row[2] * c[2])),
-        ) as unknown as Rgb,
-      );
     const steps = Array.from({ length: 18 }, (_, i) => i * 15);
     for (const dim of [0, 20, 40, 60, 90]) {
       // The veil laid on the image, in whole levels, as the page draws it.
@@ -333,7 +347,7 @@ describe("the palettes (KAN-117)", () => {
   /** Every colour the main colour may be: offered, the palettes' own, picked. */
   const CHOICES = [...ACCENTS.map((a) => a.light), ...PALETTES.map((p) => p.accent.light), ...FREE];
 
-  it("are Todoom's, but Verre and Contraste élevé, which Kanade has as settings", () => {
+  it("are Todoom's, but Verre and Contraste élevé, which Kanade has as settings, then Kanade's own", () => {
     expect(PALETTES.map((p) => p.id)).toEqual([
       "base",
       "foret",
@@ -343,6 +357,8 @@ describe("the palettes (KAN-117)", () => {
       "terminal",
       "sakura",
       "ocean",
+      "momiji",
+      "shibuya",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -352,6 +368,8 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("neon").modes).toEqual(["dark"]);
     expect(paletteOf("terminal").modes).toEqual(["dark"]);
     expect(paletteOf("papier").modes).toEqual(["light"]);
+    expect(paletteOf("momiji").modes).toEqual(["dark"]);
+    expect(paletteOf("shibuya").modes).toEqual(["dark"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -509,6 +527,138 @@ describe("the palettes (KAN-117)", () => {
     );
     expect(wavesOf({ palette: "terminal", highContrast: true })).toEqual(PALETTES[0].waves);
     expect(paletteOf("aurora").id).toBe("base");
+  });
+});
+
+describe("Momiji and Shibuya (KAN-130)", () => {
+  const CHOICES = [...ACCENTS.map((a) => a.light), ...PALETTES.map((p) => p.accent.light), ...FREE];
+  const momiji = surfacesOf({ palette: "momiji", highContrast: false }, "dark");
+  const shibuya = paletteOf("shibuya");
+  /** What the panels of a palette show: its text, grey text, errors and successes. */
+  const readable = (c: typeof momiji) => [c.text, c.muted, c.error, c.ok];
+  /** Momiji's page, darker than its panels (themes.css). */
+  const page = (() => {
+    const rule = themes.slice(
+      themes.indexOf(':root[data-palette="momiji"] .app-library > .center-column {'),
+    );
+    const found = /--panel: (#[0-9a-f]{6});/.exec(rule.slice(0, rule.indexOf("}")));
+    if (!found) throw new Error("Momiji's page has its own panel");
+    return found[1];
+  })();
+
+  it("keep the text readable on Momiji's page, darker than its panels", () => {
+    for (const colour of readable(momiji))
+      expect(contrast(colour, page), colour).toBeGreaterThanOrEqual(4.5);
+    for (const accent of CHOICES) {
+      const shown = accentColors({ accent, highContrast: false, palette: "momiji" }, "dark");
+      expect(contrast(shown.accent, page), accent).toBeGreaterThanOrEqual(4.5);
+      const band = mix(shown.accent, page, 0.14);
+      expect(contrast(momiji.muted, band), accent).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keep grey text readable over the maple leaves, in either layout", () => {
+    // The branch is drawn at two thirds (src/assets/draw.py).
+    const opacity = /<g opacity='([.\d]+)'>/.exec(momijiDrawing);
+    if (!opacity) throw new Error("the branch is drawn see-through");
+    const colours = coloursOf(momijiDrawing);
+    expect(colours.length).toBeGreaterThan(3);
+    for (const colour of colours) {
+      for (const accent of CHOICES) {
+        const shown = accentColors({ accent, highContrast: false, palette: "momiji" }, "dark");
+        // At the top of the médiathèque's page, on the band of the main
+        // colour; behind the classic one's panels.
+        for (const under of [mix(shown.accent, page, 0.14), momiji.bg]) {
+          const leaf = mix(colour, under, Number(opacity[1]));
+          expect(contrast(momiji.muted, leaf), `${colour} ${accent}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("show Shibuya's street behind the panels, not in high contrast", () => {
+    expect(sceneOf({ palette: "shibuya", highContrast: false })).toBe(shibuya.scene);
+    expect(sceneOf({ palette: "shibuya", highContrast: true })).toBeNull();
+    expect(sceneOf({ palette: "momiji", highContrast: false })).toBeNull();
+    expect(sceneOf({ highContrast: false })).toBeNull();
+  });
+
+  it("never draw the street brighter than the grey its glass counts on", () => {
+    if (!shibuya.scene) throw new Error("Shibuya has a scene");
+    const { brightest } = shibuya.scene;
+    const grey = luminance(toHex([brightest, brightest, brightest]));
+    for (const colour of coloursOf(shibuyaDrawing)) {
+      const rgb = [1, 3, 5].map((i) =>
+        Number.parseInt(colour.slice(i, i + 2), 16),
+      ) as unknown as Rgb;
+      expect(luminance(colour), colour).toBeLessThanOrEqual(grey);
+      expect(luminance(saturated(rgb)), colour).toBeLessThanOrEqual(grey);
+    }
+  });
+
+  it("keep the text of Shibuya's glass readable on every colour of the street, whatever the veil", () => {
+    const scene = shibuya.scene;
+    if (!scene) throw new Error("Shibuya has a scene");
+    const colours = coloursOf(shibuyaDrawing);
+    const c = surfacesOf({ palette: "shibuya", highContrast: false }, "dark");
+    for (let dim = 0; dim <= 90; dim += 5) {
+      const look = { ...DEFAULT_APPEARANCE, palette: "shibuya" as const, backgroundDim: dim };
+      const glass = glassOf(look, "dark", { image: true, mica: false, scene });
+      const strong = glassOf({ ...look, transparency: "high" }, "dark", {
+        image: true,
+        mica: false,
+        scene,
+      });
+      if (!glass || !strong) throw new Error("Verre and Forte have a glass");
+      expect(glass.tint).toBe(scene.tint);
+      expect(strong.opacity).toBeLessThanOrEqual(glass.opacity);
+      const accent = accentColors(
+        { accent: shibuya.accent.light, highContrast: false, palette: "shibuya" },
+        "dark",
+        glass,
+      ).accent;
+      for (const colour of colours) {
+        // The veil on the image, in whole levels, then saturated by the glass.
+        const veiled = [1, 3, 5].map((i) =>
+          Math.round(Number.parseInt(colour.slice(i, i + 2), 16) * (1 - dim / 100)),
+        ) as unknown as Rgb;
+        const under = saturated(veiled);
+        const at = `${String(dim)} % ${colour}`;
+        const panel = mix(glass.tint, under, glass.opacity);
+        for (const text of readable(c))
+          expect(contrast(text, panel), `${at} ${text}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(accent, panel), at).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrast(c.text, mix(strong.tint, under, strong.opacity)),
+          at,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("let more of the street through than of any image, under the default veil", () => {
+    const scene = shibuya.scene;
+    const look = { ...DEFAULT_APPEARANCE, palette: "shibuya" as const };
+    const own = glassOf(look, "dark", { image: true, mica: false, scene });
+    const image = glassOf(look, "dark", { image: true, mica: false });
+    expect(own).toMatchObject({ tint: "#071426", opacity: 0.39 });
+    expect(image?.tint).toBe("#000000");
+    expect(own?.opacity).toBeLessThan(image?.opacity ?? 0);
+    // The neon over it may be anything: the glass of any image.
+    const neon = glassOf({ ...look, neon: { ...look.neon, enabled: true } }, "dark", {
+      image: true,
+      mica: false,
+      scene,
+    });
+    expect(neon?.tint).toBe("#000000");
+  });
+
+  it("are made in one click from the ready-made themes", () => {
+    for (const id of ["momiji", "shibuya"] as const) {
+      const preset = PRESETS.find((p) => p.id === id);
+      expect(preset?.set.palette).toBe(id);
+      expect(preset?.set.accent).toBe(paletteOf(id).accent.light);
+    }
   });
 });
 

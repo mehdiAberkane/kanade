@@ -276,6 +276,63 @@ describe("the Appearance page", () => {
     expect(root().dataset.palette).toBe("neon");
   });
 
+  it("shows Shibuya's street behind glass panels, until an image takes its place (KAN-130)", async () => {
+    backend();
+    const { screen, user, waitFor, fireEvent, within } = await openAppearance(() =>
+      Promise.resolve(JPEG),
+    );
+    const group = screen.getByRole("radiogroup", { name: "Palette" });
+    const backdrop = () => document.querySelector<HTMLElement>(".backdrop-image");
+    const preview = () => document.querySelector<HTMLElement>(".background-preview");
+    const mica = () => screen.getByRole("checkbox", { name: /Effet Mica/ });
+    await waitFor(() => {
+      expect(mica()).toHaveProperty("disabled", false);
+    });
+    await user.click(within(group).getByRole("radio", { name: /^Shibuya/ }));
+    expect(root().dataset.palette).toBe("shibuya");
+    expect(root().dataset.backdrop).toBe("");
+    expect(backdrop()?.style.backgroundImage).toContain("shibuya.svg");
+    // Glass of night blue, less of it than over any image.
+    expect(variable("--glass-tint")).toBe("#071426");
+    expect(variable("--glass")).toBe("39%");
+    expect(preview()?.style.backgroundImage).toContain("shibuya.svg");
+    expect(screen.getByText(/Le décor vient de la palette Shibuya/)).toBeTruthy();
+    expect(screen.getByRole("slider")).toHaveProperty("disabled", false);
+    expect(mica()).toHaveProperty("disabled", true);
+    expect(screen.getByText("Pas avec cette palette, qui a son propre décor.")).toBeTruthy();
+
+    // An image of one's own takes its place, and the glass of any image.
+    fireEvent.change(screen.getByLabelText("Image de fond"), {
+      target: { files: [new File(["x"], "fond.png", { type: "image/png" })] },
+    });
+    await waitFor(() => {
+      expect(backdrop()?.style.backgroundImage).toContain("blob:fond-");
+    });
+    expect(variable("--glass-tint")).toBe("#000000");
+    expect(screen.queryByText(/Le décor vient de la palette/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
+    await waitFor(() => {
+      expect(backdrop()?.style.backgroundImage).toContain("shibuya.svg");
+    });
+
+    // High contrast first; then another palette: nothing behind.
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(backdrop()).toBeNull();
+    expect(root().dataset.backdrop).toBeUndefined();
+    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    expect(backdrop()).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Momiji/ }));
+    expect(root().dataset.palette).toBe("momiji");
+    expect(backdrop()).toBeNull();
+    expect(variable("--accent")).toBe("#ff7640");
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({
+        palette: "momiji",
+        accent: "#b3380f",
+      });
+    });
+  });
+
   it("lights the neon in the colour and at the speed chosen", async () => {
     backend();
     const { screen, user, fireEvent } = await openAppearance();

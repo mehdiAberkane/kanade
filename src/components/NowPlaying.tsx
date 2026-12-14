@@ -300,11 +300,16 @@ const titleOf = (track: Playable) => track.title || "Morceau introuvable";
 
 function NowCover({ track }: { track: Playable }) {
   const url = useCover(track.id, 0, "small");
-  return url ? (
-    <img className="now-cover" src={url} alt="" />
-  ) : (
-    <span className="now-cover now-cover-none" aria-hidden="true">
-      ♪
+  return (
+    // What a palette draws around it: Momiji's record.
+    <span className="now-cover-frame">
+      {url ? (
+        <img className="now-cover" src={url} alt="" />
+      ) : (
+        <span className="now-cover now-cover-none" aria-hidden="true">
+          ♪
+        </span>
+      )}
     </span>
   );
 }
