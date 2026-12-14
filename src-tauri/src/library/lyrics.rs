@@ -12,6 +12,7 @@ use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use serde::Serialize;
 
+use super::fingerprint::fnv1a;
 use super::paths;
 use super::scan::lyrics_path;
 use super::track::{self, MAX_FILE_SIZE};
@@ -49,51 +50,77 @@ pub struct TrackLyrics {
     pub lrc: Found,
     /// The lyrics in the file's tags.
     pub tags: Found,
+    /// What tells this `.lrc` from another (KAN-64), sent back to replace
+    /// it: none without a `.lrc`, or when it was not read.
+    pub lrc_version: Option<String>,
 }
 
 /// The lyrics of the audio file `path`: its `.lrc`, and its tags'.
 pub fn read(path: &Path) -> TrackLyrics {
+    let (lrc, lrc_version) = match lrc_bytes(&lyrics_path(path)) {
+        Ok(bytes) => (lrc_found(&bytes), Some(version_of(&bytes))),
+        Err(found) => (found, None),
+    };
     TrackLyrics {
-        lrc: read_lrc(&lyrics_path(path)),
+        lrc,
         tags: read_tags(path),
+        lrc_version,
     }
 }
 
-/// The `.lrc` at `path`, read up to the bound only, should it grow meanwhile.
-fn read_lrc(path: &Path) -> Found {
+/// The `.lrc` at `path`.
+pub(super) fn read_lrc(path: &Path) -> Found {
+    lrc_bytes(path).map_or_else(|found| found, |bytes| lrc_found(&bytes))
+}
+
+/// What tells the `.lrc` at `path` from another, when it can be read.
+pub(super) fn lrc_version(path: &Path) -> Option<String> {
+    lrc_bytes(path).ok().map(|bytes| version_of(&bytes))
+}
+
+fn version_of(bytes: &[u8]) -> String {
+    format!("{:016x}", fnv1a(bytes))
+}
+
+fn lrc_found(bytes: &[u8]) -> Found {
+    let (text, encoding) = decode(bytes);
+    text_found(text, encoding)
+}
+
+/// The bytes of the `.lrc` at `path`, read up to the bound only, should it
+/// grow meanwhile; else what keeps them from being read (`Found::None`
+/// when there is no such file).
+fn lrc_bytes(path: &Path) -> Result<Vec<u8>, Found> {
     let io_path = paths::for_io(path);
     let metadata = match fs::metadata(&io_path) {
         Ok(m) if m.is_file() => m,
-        Ok(_) => return Found::None,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Found::None,
-        Err(e) => return unreadable(&e),
+        Ok(_) => return Err(Found::None),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Err(Found::None),
+        Err(e) => return Err(unreadable(&e)),
     };
     if paths::is_online_only(&metadata) {
-        return Found::OnlineOnly;
+        return Err(Found::OnlineOnly);
     }
     if metadata.len() > MAX_LYRICS_BYTES {
-        return Found::TooLarge {
+        return Err(Found::TooLarge {
             bytes: metadata.len(),
-        };
+        });
     }
     let mut bytes = Vec::new();
-    let read = fs::File::open(&io_path)
-        .and_then(|file| file.take(MAX_LYRICS_BYTES + 1).read_to_end(&mut bytes));
-    match read {
-        Ok(read) if u64::try_from(read).unwrap_or(u64::MAX) > MAX_LYRICS_BYTES => Found::TooLarge {
+    fs::File::open(&io_path)
+        .and_then(|file| file.take(MAX_LYRICS_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| unreadable(&e))?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_LYRICS_BYTES {
+        return Err(Found::TooLarge {
             bytes: fs::metadata(&io_path).map_or(MAX_LYRICS_BYTES + 1, |m| m.len()),
-        },
-        Ok(_) => {
-            let (text, encoding) = decode(&bytes);
-            text_found(text, encoding)
-        }
-        Err(e) => unreadable(&e),
+        });
     }
+    Ok(bytes)
 }
 
 /// The lyrics in the tags of the audio file at `path`: not read from a
 /// file kept online only, nor from a file gone.
-fn read_tags(path: &Path) -> Found {
+pub(super) fn read_tags(path: &Path) -> Found {
     match fs::metadata(paths::for_io(path)) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Found::None,
         Err(e) => return unreadable(&e),
@@ -183,4 +210,4 @@ fn utf16_without_mark(bytes: &[u8]) -> Option<&'static Encoding> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

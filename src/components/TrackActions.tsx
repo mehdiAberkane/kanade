@@ -1,6 +1,6 @@
 // What a page of tracks offers on them, the same on « Musique » and on
-// « Listes » (KAN-31): play them, mark them, edit their tags, tidy their
-// files, send them to the bin. The lists and their menus reach these through the contexts.
+// « Listes » (KAN-31): play them, mark them, edit their tags, convert their
+// lyrics, tidy their files, send them to the bin. The lists and their menus reach these through the contexts.
 import { useCallback, type ReactNode } from "react";
 import { BinningContext, useBin } from "../lib/useBinning";
 import { CoverEditingContext, useCoverEditor } from "../lib/useCoverEditor";
@@ -9,10 +9,12 @@ import type { PlayOrigin } from "../lib/audio";
 import { MarksContext, type Marker } from "../lib/marks";
 import { onlineQuestion, OriginContext, PlayerContext } from "../lib/player";
 import { usePlayer } from "../lib/usePlayer";
+import { LyricsConvertingContext, useLyricsConverter } from "../lib/useLyricsConvert";
 import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
 import { TidyingContext, useTidy } from "../lib/useTidy";
 import { BinDialog } from "./BinDialog";
 import { CoverWindow } from "./CoverWindow";
+import { LyricsConvertDialog } from "./LyricsConvertDialog";
 import { PlayElsewhere } from "./PlayElsewhere";
 import { SendDialog } from "./SendDialog";
 import { TagEditor } from "./TagEditor";
@@ -30,6 +32,7 @@ export function useTrackActions(refresh: () => Promise<void>) {
     tidy: useTidy(reread),
     covers: useCoverEditor(),
     send: useSender(),
+    lyrics: useLyricsConverter(),
     bin: useBin(),
     reread,
   };
@@ -58,9 +61,11 @@ export function TrackContexts({
             <TidyingContext.Provider value={actions.tidy.tidying}>
               <CoverEditingContext.Provider value={actions.covers.editing}>
                 <SendingContext.Provider value={actions.send.sending}>
-                  <BinningContext.Provider value={actions.bin.binning}>
-                    {children}
-                  </BinningContext.Provider>
+                  <LyricsConvertingContext.Provider value={actions.lyrics.converting}>
+                    <BinningContext.Provider value={actions.bin.binning}>
+                      {children}
+                    </BinningContext.Provider>
+                  </LyricsConvertingContext.Provider>
                 </SendingContext.Provider>
               </CoverEditingContext.Provider>
             </TidyingContext.Provider>
@@ -104,7 +109,7 @@ export function PlayerNotices({ actions }: { actions: TrackActions }) {
 
 /** The windows of what is done to the files, when open. */
 export function TrackDialogs({ actions }: { actions: TrackActions }) {
-  const { tagEditor, tidy, covers, send, bin } = actions;
+  const { tagEditor, tidy, covers, send, lyrics, bin } = actions;
   return (
     <>
       {tagEditor.open && (
@@ -148,6 +153,16 @@ export function TrackDialogs({ actions }: { actions: TrackActions }) {
         />
       )}
       {send.target && <SendDialog what={send.target} onClose={send.close} />}
+      {lyrics.target && (
+        <LyricsConvertDialog
+          what={lyrics.target}
+          onUndo={(change) => {
+            lyrics.close();
+            tagEditor.undoChange(change);
+          }}
+          onClose={lyrics.close}
+        />
+      )}
       {bin.target && <BinDialog bin={bin} tracks={bin.target} />}
     </>
   );

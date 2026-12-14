@@ -1013,3 +1013,198 @@ fn a_file_whose_tags_read_only_leniently_is_not_written() {
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
 }
+
+/// Lyrics as the panel writes them (KAN-64).
+struct Lyrics<'a>(Option<&'a str>);
+
+impl Change for Lyrics<'_> {
+    fn values(&self, _: &Tag) -> Result<Values, Refusal> {
+        let text = self.0.iter().map(|t| (*t).to_owned()).collect();
+        Ok(Values([(Key::Lyrics, text)].into()))
+    }
+}
+
+/// Lyrics far past `MAX_TAG_CHARS`, with their times, accents and a line
+/// left blank.
+fn long_lyrics() -> String {
+    let lines: Vec<String> = (0..120)
+        .map(|n| {
+            format!(
+                "[{:02}:{:02}.50]Ça été là où l'été dérive, 夜に駆ける",
+                n / 60,
+                n % 60
+            )
+        })
+        .collect();
+    format!("{}\n\n[03:00.00]Fin\n", lines.join("\n"))
+}
+
+#[test]
+fn writes_long_lyrics_in_every_format_and_undoes_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let lyrics = long_lyrics();
+    assert!(lyrics.chars().count() > 3 * MAX_TAG_CHARS);
+    for (name, _) in FIXTURES {
+        let path = copy_in(dir.path(), name);
+        let kept = read(&path).unwrap();
+        let done = written(&path, &Lyrics(Some(&lyrics)));
+        assert_eq!(done.track, read(&path).unwrap(), "{name}");
+        assert!(done.track.details.lyrics, "{name}");
+        assert_eq!(done.track.title, kept.title, "{name}");
+        assert_eq!(
+            track::read_lyrics(&path).unwrap().as_ref(),
+            Some(&lyrics),
+            "{name}"
+        );
+
+        // Others in their place, then each undone, as the journal keeps it.
+        let other = written(&path, &Lyrics(Some("So what\n")));
+        for (undone, back) in [(other, Some(&lyrics)), (done, None)] {
+            let undo = Undo {
+                before: &undone.before,
+                after: &undone.after.marked(),
+            };
+            written(&path, &undo);
+            assert_eq!(track::read_lyrics(&path).unwrap().as_ref(), back, "{name}");
+            assert_eq!(write(&path, stamp_of(&path), &undo), Ok(None), "{name}");
+        }
+        assert!(!read(&path).unwrap().details.lyrics, "{name}");
+    }
+}
+
+#[test]
+fn lyrics_changed_since_are_not_undone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_in(dir.path(), "tone.flac");
+    let done = written(&path, &Lyrics(Some("Mine")));
+    written(&path, &Lyrics(Some("Yours")));
+    let undo = Undo {
+        before: &done.before,
+        after: &done.after.marked(),
+    };
+    assert_eq!(write(&path, stamp_of(&path), &undo), Err(Refusal::Changed));
+    assert_eq!(track::read_lyrics(&path).unwrap().as_deref(), Some("Yours"));
+}
+
+#[test]
+fn the_other_lyrics_of_a_file_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_in(dir.path(), "tone.mp3");
+    let frames = |path: &Path| -> Vec<(String, String, String)> {
+        let mut file = fs::File::open(path).unwrap();
+        let read = MpegFile::read_from(&mut file, parse_options(ParsingMode::BestAttempt));
+        read.unwrap()
+            .id3v2()
+            .unwrap()
+            .unsync_text()
+            .map(|f| {
+                let lang = String::from_utf8(f.language.to_vec()).unwrap();
+                (lang, f.description.to_string(), f.content.to_string())
+            })
+            .collect()
+    };
+    let mut file = MpegFile::read_from(
+        &mut fs::File::open(&path).unwrap(),
+        parse_options(ParsingMode::BestAttempt),
+    )
+    .unwrap();
+    for (lang, description, content) in [
+        (*b"eng", "Original", "So what"),
+        (*b"fra", "Traduction", "Et alors"),
+    ] {
+        file.id3v2_mut()
+            .unwrap()
+            .insert(Frame::UnsynchronizedText(UnsynchronizedTextFrame::new(
+                TextEncoding::UTF8,
+                lang,
+                description,
+                content,
+            )));
+    }
+    file.save_to_path(&path, WriteOptions::default()).unwrap();
+    assert_eq!(
+        track::read_lyrics(&path).unwrap().as_deref(),
+        Some("So what")
+    );
+
+    let kept = |lang: &str, description: &str, content: &str| {
+        (lang.to_owned(), description.to_owned(), content.to_owned())
+    };
+    let translation = kept("fra", "Traduction", "Et alors");
+    written(&path, &Lyrics(Some("So what\nSo what")));
+    let now = frames(&path);
+    assert!(
+        now.contains(&kept("eng", "Original", "So what\nSo what")),
+        "{now:?}"
+    );
+    assert!(now.contains(&translation), "{now:?}");
+    assert_eq!(now.len(), 2);
+
+    // Taken out: the translation is what is left, and read.
+    written(&path, &Lyrics(None));
+    assert_eq!(frames(&path), [translation]);
+    assert_eq!(
+        track::read_lyrics(&path).unwrap().as_deref(),
+        Some("Et alors")
+    );
+}
+
+#[test]
+fn a_block_that_holds_no_lyrics_stays_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_in(dir.path(), "tone.mp3");
+    let mut id3v1 = Id3v1Tag::new();
+    id3v1.set_title("So What".to_owned());
+    id3v1.save_to_path(&path, WriteOptions::default()).unwrap();
+    written(&path, &Lyrics(Some("So what")));
+    assert_eq!(
+        track::read_lyrics(&path).unwrap().as_deref(),
+        Some("So what")
+    );
+    let file = lofty::read_from_path(&path).unwrap();
+    let id3v1 = file.tag(TagType::Id3v1).unwrap();
+    assert_eq!(id3v1.title().as_deref(), Some("So What"));
+    assert_eq!(id3v1.item_count(), 1);
+}
+
+#[test]
+fn the_check_finds_other_lyrics_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_in(dir.path(), "tone.flac");
+    with_tag(&path, |tag| {
+        for text in ["So what", "Et alors"] {
+            tag.push(TagItem::new(
+                ItemKey::Lyrics,
+                ItemValue::Text(text.to_owned()),
+            ));
+        }
+    });
+    let before = tagged(&path);
+    with_tag(&path, |tag| {
+        tag.insert_text(ItemKey::Lyrics, "New".to_owned());
+    });
+    let new = Values([(Key::Lyrics, vec!["New".to_owned()])].into());
+    match check(&before, &tagged(&path), &new) {
+        Err(Refusal::Failed { message }) => assert!(message.ends_with("the lyrics"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// What the history says of lyrics is their length, not the whole of them.
+#[test]
+fn the_journal_marks_lyrics_and_the_history_counts_them() {
+    let values = Values(
+        [
+            (Key::Title, vec!["12:30".to_owned()]),
+            (Key::Lyrics, vec!["Été".to_owned()]),
+        ]
+        .into(),
+    );
+    let marked = values.marked();
+    assert_eq!(marked.0[&Key::Title], ["12:30"]);
+    assert!(marked.0[&Key::Lyrics][0].starts_with("3:"), "{marked:?}");
+    assert_eq!(marked.0[&Key::Lyrics][0].len(), 18);
+    let counted = marked.counted();
+    assert_eq!(counted.0[&Key::Title], ["12:30"]);
+    assert_eq!(counted.0[&Key::Lyrics], ["3"]);
+}

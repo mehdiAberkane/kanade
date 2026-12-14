@@ -94,6 +94,7 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
       {lyrics?.target ? (
         <LyricsPanel
           target={lyrics.target}
+          draft={lyrics.draft}
           onFollow={() => {
             lyrics.open({ follow: true });
           }}

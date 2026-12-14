@@ -32,7 +32,7 @@ import {
   type ListenBrainzScenario,
 } from "./mockListenBrainz";
 import { mockHealthDetails } from "./mockHealth";
-import { mockLyrics } from "./mockLyrics";
+import { createMockLyrics, createMockLyricsWriter, NOT_MINE as NOT_LYRICS } from "./mockLyrics";
 import { closeTo, mixFrom } from "./mockMix";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
 import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
@@ -431,10 +431,24 @@ export function createMockLibraries({
     },
     (seeds, without, size) => closeTo(listed(), seeds, without, size),
   );
-  const tags = createMockTags(rowById, stepMs, {
-    of: (row) => marked(row)[22],
-    all: () => listed().filter((row) => row[22] > 0),
-  });
+  const changed = () => void emit(LIBRARY_EVENTS.changed);
+  const lyrics = createMockLyrics();
+  const tags = createMockTags(
+    rowById,
+    stepMs,
+    {
+      of: (row) => marked(row)[22],
+      all: () => listed().filter((row) => row[22] > 0),
+    },
+    changed,
+  );
+  const lyricsWriter = createMockLyricsWriter(
+    lyrics,
+    rowById,
+    (edits) => tags.keepLyrics(edits),
+    changed,
+    stepMs,
+  );
   const online = createMockOnline(
     rowById,
     stepMs,
@@ -477,7 +491,6 @@ export function createMockLibraries({
   const queue: Job[] = [];
   let running: Running | null = null;
 
-  const changed = () => void emit(LIBRARY_EVENTS.changed);
   const duplicates = createMockDuplicates(
     () => listed(),
     rowById,
@@ -653,6 +666,8 @@ export function createMockLibraries({
     if (sentTo !== NOT_SENT) return sentTo;
     const measured = loudness.handle(cmd, args);
     if (measured !== NOT_LOUDNESS) return measured;
+    const sung = lyricsWriter.handle(cmd, args);
+    if (sung !== NOT_LYRICS) return sung;
     const restored = backup.handle(cmd, args);
     if (restored !== NOT_A_BACKUP) return restored;
     switch (cmd) {
@@ -760,10 +775,6 @@ export function createMockLibraries({
       case "health_details": {
         const rows = listed();
         return mockHealthDetails(rows, tidy.chosenTemplate(), tidy.misnamed(rows), covers.coverOf);
-      }
-      case "track_lyrics": {
-        const row = rowById(idOf(args));
-        return row ? mockLyrics(row) : refuse({ code: "track_not_found" });
       }
       case "tracks_mix":
         return mixFrom(listed(), (args as { ids: number[] }).ids);

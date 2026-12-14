@@ -41,6 +41,8 @@ pub enum Work {
     /// the files for the whole analysis, however long: an undo of the tags
     /// never runs half way through it.
     Loudness = 6,
+    /// A `.lrc` written, or lyrics converted (KAN-64).
+    Lyrics = 7,
 }
 
 /// Whether a change of the files runs, which, and whether it was asked to
@@ -77,6 +79,7 @@ impl FileJob {
             Err(running) if running == Work::Trash as u8 => Err(LibraryError::TrashBusy),
             Err(running) if running == Work::Send as u8 => Err(LibraryError::SendBusy),
             Err(running) if running == Work::Loudness as u8 => Err(LibraryError::LoudnessBusy),
+            Err(running) if running == Work::Lyrics as u8 => Err(LibraryError::LyricsBusy),
             Err(_) => Err(LibraryError::CoversBusy),
         }
     }
@@ -133,6 +136,10 @@ mod tests {
                 job.start(Work::Tags).err(),
                 Some(LibraryError::LoudnessBusy)
             );
+        }
+        {
+            let _lyrics = job.start(Work::Lyrics).unwrap();
+            assert_eq!(job.start(Work::Tags).err(), Some(LibraryError::LyricsBusy));
         }
         // Ended: the next one starts.
         drop(job.start(Work::Tags).unwrap());

@@ -117,13 +117,16 @@ describe("what the Rust side found", () => {
   const both: TrackLyrics = {
     lrc: { state: "text", text: "[00:01.00]A", encoding: "Shift_JIS" },
     tags: { state: "text", text: "A", encoding: null },
+    lrcVersion: "0f",
   };
 
   it("reads the .lrc first, else the tags", () => {
     expect(firstSource(both)).toBe("lrc");
     expect(textOf(both, "tags")).toBe("A");
     expect(firstSource({ ...both, lrc: { state: "none" } })).toBe("tags");
-    expect(firstSource({ lrc: { state: "onlineOnly" }, tags: { state: "none" } })).toBeNull();
+    expect(
+      firstSource({ lrc: { state: "onlineOnly" }, tags: { state: "none" }, lrcVersion: null }),
+    ).toBeNull();
   });
 
   it("says why lyrics are not read", () => {

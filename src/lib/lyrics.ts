@@ -104,6 +104,11 @@ export interface TrackLyrics {
   /** The `.lrc` beside the file, named like it: shown first. */
   lrc: Found;
   tags: Found;
+  /**
+   * What tells this `.lrc` from another, sent back to replace it (KAN-64);
+   * null without one, or when it was not read.
+   */
+  lrcVersion: string | null;
 }
 
 export type LyricsSource = "lrc" | "tags";
@@ -163,8 +168,13 @@ const ENCODINGS: Record<string, string> = {
   "UTF-16BE": "UTF-16",
 };
 
+/** « Shift-JIS (japonais) ». */
+export function encodingName(encoding: string): string {
+  return ENCODINGS[encoding] ?? encoding;
+}
+
 /** « Lu en Shift-JIS (japonais). » for a `.lrc` not in UTF-8; null otherwise. */
 export function encodingText(found: Found): string | null {
   if (found.state !== "text" || found.encoding === null) return null;
-  return `Lu en ${ENCODINGS[found.encoding] ?? found.encoding}.`;
+  return `Lu en ${encodingName(found.encoding)}.`;
 }

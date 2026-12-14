@@ -4,7 +4,8 @@
 // library 2 (OneDrive) are refused: their files are only online. The
 // ratings written into the files (KAN-49) are kept by track, as the files'.
 // The journal shows as the history of the changes (KAN-54), each of which
-// can be undone.
+// can be undone; the lyrics written into the tags (KAN-64, mockLyrics.ts)
+// are changes of it.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import type { LibraryError } from "../lib/libraries";
@@ -60,10 +61,26 @@ interface RatingEdit {
   stars: { before: number | null; after: number };
 }
 
+/** The lyrics in a track's tags, as the fake files hold them. */
+export interface MockTagLyrics {
+  of: (row: TrackRow) => string | null;
+  put: (row: TrackRow, text: string | null) => void;
+}
+
+/** Lyrics written into a file's tags; null for none. */
+export interface LyricsEdit {
+  row: TrackRow;
+  /** Where they are, to put back those before. */
+  held: MockTagLyrics;
+  lyrics: { before: string | null; after: string | null };
+}
+
+type AnyEdit = Edit | RatingEdit | LyricsEdit;
+
 interface Change {
   id: number;
   doneMs: number;
-  edits: (Edit | RatingEdit)[];
+  edits: AnyEdit[];
   undone: boolean;
   undoneMs?: number;
 }
@@ -93,15 +110,16 @@ function items(values: Kept, keys: TagKey[]): TagItems {
 }
 
 /** The items an edit changed. */
-function editKeys(edit: Edit | RatingEdit): TagKey[] {
+function editKeys(edit: AnyEdit): TagKey[] {
   if ("stars" in edit) return ["rating"];
+  if ("lyrics" in edit) return ["lyrics"];
   return KEYS.filter(
     (_, i) => edit.before[i] !== edit.after[i] || (i === 0 && edit.before[8] !== edit.after[8]),
   );
 }
 
 /** An edit as the history shows it. */
-function pastEdit(edit: Edit | RatingEdit): PastEdit {
+function pastEdit(edit: AnyEdit): PastEdit {
   const { row } = edit;
   const file = { id: row[0], name: fileName(row[4]), path: row[4] };
   if ("stars" in edit) {
@@ -111,6 +129,13 @@ function pastEdit(edit: Edit | RatingEdit): PastEdit {
       before: { rating: before === null ? [] : [String(before)] },
       after: { rating: [String(after)] },
     };
+  }
+  if ("lyrics" in edit) {
+    // Their length only, as the Rust side says them.
+    const length = (text: string | null) =>
+      text === null ? [] : [String(Array.from(text).length)];
+    const { before, after } = edit.lyrics;
+    return { ...file, before: { lyrics: length(before) }, after: { lyrics: length(after) } };
   }
   const keys = editKeys(edit);
   return { ...file, before: items(edit.before, keys), after: items(edit.after, keys) };
@@ -125,7 +150,7 @@ export interface MockRatings {
 const NO_RATINGS: MockRatings = { of: () => 0, all: () => [] };
 
 /** The file's name, without its folder. */
-const fileName = (path: string) => path.slice(path.lastIndexOf("\\") + 1);
+export const fileName = (path: string) => path.slice(path.lastIndexOf("\\") + 1);
 
 /** How many steps a change takes to write, whatever its size. */
 const STEPS = 10;
@@ -164,7 +189,7 @@ function written(row: TrackRow, values: TagValues): Kept {
   return KEPT.map((i) => copy[i]);
 }
 
-function refusalOf(row: TrackRow): Refusal | null {
+export function refusalOf(row: TrackRow): Refusal | null {
   if (row[1] === 2) return { kind: "online_only" };
   if (row[2] === 2) return { kind: "gone" };
   if (row[13] === "WMA") return { kind: "unsupported" };
@@ -175,6 +200,8 @@ export function createMockTags(
   rowById: (id: unknown) => TrackRow | undefined,
   stepMs: number,
   ratings: MockRatings = NO_RATINGS,
+  /** The list changed: read it again. */
+  changed: () => void = () => undefined,
 ) {
   const journal: Change[] = [];
   /** The stars each file holds, once Kanade wrote them. */
@@ -296,6 +323,16 @@ export function createMockTags(
     return report;
   }
 
+  /** Puts back the lyrics an edit found, unless they changed since. */
+  function undoLyrics({ row, held, lyrics }: LyricsEdit, report: TagReport) {
+    if (held.of(row) === lyrics.after) {
+      held.put(row, lyrics.before);
+      report.written += 1;
+    } else {
+      report.refused.push({ kind: "changed", id: row[0], name: fileName(row[4]) });
+    }
+  }
+
   /** Puts back the stars a rating edit found. */
   function undoRating({ row, stars }: RatingEdit, report: TagReport) {
     if (stars.before === null) fileStars.delete(row[0]);
@@ -315,7 +352,7 @@ export function createMockTags(
           doneMs: c.doneMs,
           undoneMs: c.undoneMs ?? null,
           files: c.edits.length,
-          keys: [...KEYS, "rating" as const].filter((key) => keys.has(key)),
+          keys: [...KEYS, "rating" as const, "lyrics" as const].filter((key) => keys.has(key)),
         };
       });
   }
@@ -340,6 +377,10 @@ export function createMockTags(
         undoRating(edit, report);
         return;
       }
+      if ("lyrics" in edit) {
+        undoLyrics(edit, report);
+        return;
+      }
       // Only the items it wrote: a later change may have written others.
       const { row } = edit;
       const now = kept(row);
@@ -362,11 +403,18 @@ export function createMockTags(
       change.undone = true;
       change.undoneMs = Date.now();
     }
+    if (report.written > 0) changed();
     return report;
   }
 
   return {
     writeEach,
+    /** Keeps a change of lyrics in the journal; its id, to undo it. */
+    keepLyrics(edits: LyricsEdit[]): number {
+      const id = nextChange++;
+      journal.push({ id, doneMs: Date.now(), edits, undone: false });
+      return id;
+    },
     /** Answers a tag command, or NOT_MINE. */
     handle(cmd: string, args?: InvokeArgs): unknown {
       const given = (args ?? {}) as {

@@ -112,7 +112,12 @@ impl Index {
         update_tracks(&tx, &[(id, written.track.clone())], Print::Reset)?;
         tx.execute(
             "INSERT INTO tag_edits (change_id, track_id, before, after) VALUES (?1, ?2, ?3, ?4)",
-            params![change, id.0, json(&written.before)?, json(&written.after)?],
+            params![
+                change,
+                id.0,
+                json(&written.before)?,
+                json(&written.after.marked())?
+            ],
         )?;
         tx.commit()
     }
@@ -253,8 +258,10 @@ impl Index {
                         .file_name()
                         .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
                     path,
-                    before: values(&r.get::<_, String>(2)?)?,
-                    after: values(&r.get::<_, String>(3)?)?,
+                    // Lyrics by their length: a page of them is too long
+                    // to show (KAN-64).
+                    before: values(&r.get::<_, String>(2)?)?.marked().counted(),
+                    after: values(&r.get::<_, String>(3)?)?.counted(),
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;

@@ -1773,7 +1773,25 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     menu d'un morceau ; état dans `App` (`LyricsContext`), à gauche au-dessus de la
     barre, la file d'attente étant à droite. Seule la liste synchronisée écoute la
     position.
-  - Modifier, coller, enregistrer et convertir en masse : KAN-64.
+  - Modifier, coller, enregistrer et convertir en masse : KAN-64, ci-dessous.
+- Écrire des paroles (KAN-64, `library/lyrics_write.rs`, `src/lib/lyricsEdit.ts`,
+  `LyricsEditor.tsx`, `LyricsConvertDialog.tsx`) : règles dans `docs/paroles.md`.
+  - `lyrics_save` (un morceau, un texte) vers le `.lrc` ou les tags ; `lyrics_convert` et
+    son aperçu (des identifiants) de l'un vers l'autre, sans rien écraser.
+  - `.lrc` : `whole_file::write_checked` (écrit à côté, relu, dernière vérification,
+    renommé). `track_lyrics` donne sa version (`lrcVersion`, FNV-1a de ses octets), que
+    l'interface renvoie (`seen`) : un `.lrc` changé depuis est laissé (`lrc_changed`).
+  - Tags : `Key::Lyrics` de `tag_write`, que l'éditeur de tags ne propose pas. Le journal
+    garde le texte d'avant en entier, celui d'après par sa longueur et son empreinte
+    (`Values::marked`) ; l'historique n'en dit que le nombre de caractères.
+  - Les paroles montrées se choisissent par description puis langue (`lyrics_item`),
+    jamais par l'ordre du fichier : lofty réécrit plusieurs `USLT` dans un ordre au
+    hasard.
+  - Le panneau garde ce qui est tapé (`DraftStore`, dans `App`) : fermé, rouvert, ou
+    ouvert sur un autre morceau, il montre encore l'éditeur. Un morceau lu de passage ne
+    se modifie pas.
+  - `tags_undo` dit `libraries-changed` : le panneau et les listes suivent une
+    annulation, d'où qu'elle vienne.
 - Place de la fenêtre (KAN-67, `src-tauri/src/window.rs`), comme Todoom : la fenêtre
   principale rouvre à sa taille, à sa place (donc sur son écran), agrandie ou non.
   - Plugin `tauri-plugin-window-state`, pour les fenêtres `main` et `mini` (`kept`) :

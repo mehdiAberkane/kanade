@@ -3,8 +3,8 @@
 Kanade montre les paroles d'un morceau (KAN-37) ; Ongaku les montre sur le téléphone
 (ONG-29). Ce document fixe les règles communes : des paroles préparées sur le PC
 s'affichent pareil sur le téléphone. Le code est dans `src-tauri/src/library/lyrics.rs`
-(trouver, borner, décoder) et `src/lib/lyrics.ts` (le format LRC), chaque règle avec son
-test.
+(trouver, borner, décoder), `lyrics_write.rs` à côté (écrire, KAN-64) et
+`src/lib/lyrics.ts` (le format LRC), chaque règle avec son test.
 
 ## Où sont les paroles
 
@@ -14,6 +14,9 @@ test.
 - **Sinon, les paroles des tags** : le bloc principal du fichier (celui où Kanade lit le
   titre), `LYRICS` en Vorbis Comments et en APE, `USLT` en ID3v2, `©lyr` en MP4. Les
   paroles synchronisées d'ID3v2 (`SYLT`) ne sont pas lues.
+- **Plusieurs paroles dans un même bloc** (des `USLT` de langues différentes) : celles
+  sans description d'abord, puis dans l'ordre des langues. Jamais l'ordre du fichier :
+  une écriture des tags peut le changer. Des paroles vides ne comptent pas.
 - **Le `.lrc` d'abord** : c'est celui qu'on prépare à la main. Quand les deux existent,
   Kanade montre le `.lrc` et laisse choisir les tags.
 - Un fichier seulement en ligne (OneDrive…) n'est pas lu : le lire le téléchargerait.
@@ -80,3 +83,37 @@ Les tags ont leur propre encodage, que la bibliothèque de lecture des tags conn
   nouveau nom (`01 - Aube.flac` → `01 - Aube.lrc`), là où Ongaku le cherche. Jamais par
   dessus un autre fichier : un `.lrc` déjà là et identique est laissé, un autre est
   signalé.
+
+## Écrire des paroles
+
+Depuis le panneau « Paroles » (tapées ou collées), au choix dans le `.lrc` ou dans les
+tags. Kanade seul écrit ; Ongaku lit.
+
+- **Le texte** : en UTF-8, sans marque d'ordre des octets, des fins de ligne `\n`, sans
+  caractères de commande (sauf la tabulation). 512 Ko au plus, comme à la lecture. Il
+  est écrit tel quel : Kanade ne corrige ni une heure ni une balise.
+- **Dans un `.lrc`** : à côté du morceau, du même nom.
+  - Écrit à côté, relu, comparé, puis renommé d'un coup : une écriture coupée laisse
+    l'ancien fichier.
+  - Un `.lrc` déjà là n'est remplacé que si c'est celui que Kanade a montré. Changé
+    depuis, il est laissé, et Kanade montre ce qu'il contient maintenant.
+  - L'ancien n'est pas gardé : ce remplacement ne s'annule pas.
+  - Laissés : un `.lrc` en lecture seule, seulement en ligne, trop gros ou illisible ;
+    un dossier atteint par un lien ; des paroles vides.
+- **Dans les tags** : par le chemin sûr des autres tags, dans chaque bloc du fichier qui
+  sait en tenir. Seules les paroles que Kanade montre changent ; celles d'une autre
+  langue restent. Un texte vide les retire. Tout s'annule, depuis le panneau ou
+  l'historique des tags.
+
+## Convertir en masse
+
+« Convertir les paroles… » d'une sélection, d'un album, d'un artiste, d'un genre ou d'un
+dossier : des tags vers un `.lrc`, ou d'un `.lrc` vers les tags.
+
+- **Rien n'est écrasé** : un morceau qui a déjà des paroles à l'arrivée (même illisibles)
+  est laissé. Celles de départ restent à leur place.
+- L'aperçu compte ce qui sera écrit, les morceaux sans paroles au départ, et nomme ceux
+  qui sont laissés, avec la raison. Chaque fichier est regardé de nouveau juste avant
+  d'être écrit.
+- Vers les tags, c'est une seule modification, annulée d'un coup. Les `.lrc` créés ne
+  s'annulent pas.

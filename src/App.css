@@ -3399,6 +3399,83 @@ fieldset.settings-section legend + * {
   margin: 0.4rem 0 0;
 }
 
+.lyrics-panel .status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0;
+}
+
+.lyrics-panel .status .btn {
+  color: var(--text);
+}
+
+/* The lyrics being written (KAN-64). */
+.lyrics-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.lyrics-editor > * {
+  flex: none;
+}
+
+/* It gives its height up first: the buttons and what went wrong stay in sight. */
+.lyrics-editor textarea {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 7rem;
+  margin-top: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.lyrics-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.6rem 0 0;
+  border: none;
+  padding: 0;
+}
+
+.lyrics-places legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.lyrics-actions,
+.lyrics-asking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.lyrics-theirs {
+  margin-top: 0.4rem;
+}
+
+.lyrics-theirs pre {
+  max-height: 10rem;
+  overflow: auto;
+  margin: 0.4rem 0 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .lyrics-lines {
   overflow-y: auto;
   margin: 0.6rem 0 0;
@@ -4100,7 +4177,8 @@ fieldset.settings-section legend + * {
 
 /* --- Envoyer vers un dossier (KAN-34) ------------------------------------ */
 
-.send-dialog {
+.send-dialog,
+.lyrics-dialog {
   width: min(44rem, 100%);
   max-height: 90vh;
   overflow-y: auto;
@@ -4110,12 +4188,15 @@ fieldset.settings-section legend + * {
   max-width: 100%;
 }
 
-.send-dialog progress {
+.send-dialog progress,
+.lyrics-dialog progress {
   width: 100%;
 }
 
 .send-left,
-.send-report {
+.send-report,
+.lyrics-left,
+.lyrics-names {
   max-height: 14rem;
   overflow-y: auto;
   margin: 8px 0;
