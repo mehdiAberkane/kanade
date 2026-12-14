@@ -3,7 +3,9 @@
 # the in-app updater reads (src-tauri/tauri.conf.json, plugins.updater).
 # `npm run release` pushes the tag. The notes list the titles of the pull
 # requests merged since the previous tag; the Release page adds the
-# installer's SHA-256, to check a download by hand (README).
+# installer's SHA-256, to check a download by hand (README). An attestation
+# (KAN-126) then proves, outside the Release page, which commit and which
+# workflow the installer and the SBOM come from.
 #
 # This workflow holds the update signing key: whoever runs code here can sign
 # an update every installed Kanade accepts. Hence:
@@ -21,6 +23,9 @@
 # - the checks of ci.yml (tests, Clippy, audits) must pass first;
 # - the SBOM is made by ci.yml, without the key; the release only attaches it
 #   (sbom job), with no third-party code next to its write token;
+# - the attestation is signed by a job of its own (provenance), which has
+#   neither the key nor the right to write the Release: it only receives the
+#   names and the SHA-256 of the files;
 # - only the repository admin can create, move or delete a v* tag (ruleset
 #   "Release tags").
 # Replacing a leaked key: docs/cle-de-signature.md.
@@ -49,6 +54,9 @@ jobs:
     environment: release
     permissions:
       contents: write # create the release and upload the installer
+    outputs:
+      # « <SHA-256>  <name> » of the published MSI, for the provenance job.
+      checksum: ${{ steps.sha256.outputs.checksum }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,6 +146,7 @@ jobs:
       # match the digest GitHub computed for the uploaded asset. Without the key;
       # latest.json keeps the plain notes.
       - name: Publish the installer's SHA-256
+        id: sha256
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -155,6 +164,7 @@ jobs:
             sleep 5
           done
           [ "$published" = "sha256:$hash" ] || { echo "::error::Empreinte publiée (${published:-aucune}) différente du MSI construit ($hash)"; exit 1; }
+          echo "checksum=$hash  $name" >> "$GITHUB_OUTPUT"
           {
             cat "$RUNNER_TEMP/notes.md"
             echo
@@ -179,6 +189,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # upload the SBOM to the release
+    outputs:
+      # « <SHA-256>  <name> » of the published SBOM, for the provenance job.
+      checksum: ${{ steps.attach.outputs.checksum }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -186,6 +199,7 @@ jobs:
           path: sbom
 
       - name: Attach the SBOM to the release
+        id: attach
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -196,3 +210,40 @@ jobs:
           [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "::error::SBOM introuvable dans l'artefact de la CI"; exit 1; }
           cp "$1" "$file"
           gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --clobber
+          hash=$(sha256sum "$file" | cut -d' ' -f1)
+          echo "checksum=$hash  $file" >> "$GITHUB_OUTPUT"
+
+  # Signs the provenance of the MSI and the SBOM (KAN-126): their SHA-256, the
+  # commit, the tag and this workflow, kept by GitHub and written for good in
+  # Sigstore's public log. `gh attestation verify` reads it (README). Someone
+  # able to replace a file of the Release, and the SHA-256 next to it, could not
+  # make one for this tag, which only the admin can create. Neither the key nor
+  # a write access to the Release here.
+  provenance:
+    needs: [build, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # prove to Sigstore which workflow run signs
+      attestations: write # keep the attestation in the repository
+    steps:
+      # Exactly two files, named as on the Release: the action would skip a
+      # malformed line, and attest one file less without saying so.
+      - name: List the published files
+        shell: bash
+        env:
+          MSI: ${{ needs.build.outputs.checksum }}
+          SBOM: ${{ needs.sbom.outputs.checksum }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          [[ "$MSI" =~ ^[0-9a-f]{64}"  Kanade_${version}_x64_en-US.msi"$ ]] \
+            || { echo "::error::Empreinte du MSI inattendue : ${MSI:-aucune}"; exit 1; }
+          [[ "$SBOM" =~ ^[0-9a-f]{64}"  Kanade_${version}_sbom.cdx.json"$ ]] \
+            || { echo "::error::Empreinte du SBOM inattendue : ${SBOM:-aucune}"; exit 1; }
+          printf '%s\n' "$MSI" "$SBOM" | tee "$RUNNER_TEMP/checksums.txt"
+
+      # With no predicate given, the action writes a SLSA build provenance.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/checksums.txt

@@ -110,8 +110,12 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   SHA-256 du MSI, et son SBOM CycloneDX (`Kanade_x.y.z_sbom.cdx.json`, KAN-73) : fait par
   le job `sbom` de `ci.yml` (Syft lit `package-lock.json`, `Cargo.lock` et les workflows,
   sans rien installer), puis joint par le job `sbom` de `release.yml`, sans la clé. Monter
-  `syft-version` quand Dependabot monte `anchore/sbom-action`. Clé de signature : secrets de l'environnement GitHub `release`, jamais
-  du dépôt (`docs/cle-de-signature.md`). Avant d'installer, l'app copie la base
+  `syft-version` quand Dependabot monte `anchore/sbom-action`. Le job `provenance` signe
+  ensuite l'attestation du MSI et du SBOM (KAN-126, `actions/attest`), sans la clé ni
+  droit d'écrire la Release : elle reste pour toujours dans le registre public de
+  Sigstore. Après une publication, vérifier que l'installeur a la sienne (commande dans
+  le README, « Vérifier l'installeur »). Clé de signature : secrets de l'environnement
+  GitHub `release`, jamais du dépôt (`docs/cle-de-signature.md`). Avant d'installer, l'app copie la base
   (`backup_before_update`). Quand publier :
   - **Une fois tous les tickets de « À faire » terminés** (colonne vide, tout fusionné et
     en « A verifier »), publie une nouvelle version sans attendre que je la demande :
