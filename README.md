@@ -137,12 +137,28 @@ quand on lance pour la première fois l'installeur téléchargé depuis GitHub (
 complémentaires », puis « Exécuter quand même »). Les mises à jour faites depuis Kanade
 n'ont pas cette alerte, et leur signature est vérifiée par Kanade.
 
-Pour s'assurer que le fichier téléchargé est bien celui que GitHub Actions a construit,
-compare son empreinte SHA-256 avec celle donnée dans les notes de la Release (GitHub
-l'affiche aussi à côté du fichier) :
+Deux façons de s'assurer que le fichier téléchargé est bien celui que GitHub Actions a
+construit. Dans les deux cas, remplace `0.18.0` par ta version, et n'installe pas le
+fichier si la vérification échoue.
+
+**Par son attestation de provenance**, la plus sûre, pour les versions publiées après la
+0.17.0. Elle prouve que le fichier a été construit par ce dépôt, depuis le tag de cette
+version : qui remplacerait l'installeur sur la page de la Release, et l'empreinte écrite à
+côté, ne pourrait pas en faire une. Elle est inscrite dans le registre public de Sigstore.
+Il faut [GitHub CLI](https://cli.github.com), connecté à un compte GitHub
+(`gh auth login`) :
 
 ```powershell
-(Get-FileHash "$env:USERPROFILE\Downloads\Kanade_0.3.0_x64_en-US.msi" -Algorithm SHA256).Hash.ToLower()
+gh attestation verify "$env:USERPROFILE\Downloads\Kanade_0.18.0_x64_en-US.msi" --repo mehdiAberkane/kanade --source-ref refs/tags/v0.18.0
 ```
 
-Les deux doivent être identiques. Sinon, n'installe pas ce fichier.
+Elle se vérifie de la même façon pour le SBOM (`Kanade_0.18.0_sbom.cdx.json`).
+
+**Par son empreinte SHA-256**, à comparer avec celle donnée dans les notes de la Release
+(GitHub l'affiche aussi à côté du fichier) :
+
+```powershell
+(Get-FileHash "$env:USERPROFILE\Downloads\Kanade_0.18.0_x64_en-US.msi" -Algorithm SHA256).Hash.ToLower()
+```
+
+Les deux doivent être identiques.
