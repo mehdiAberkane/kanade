@@ -690,18 +690,19 @@ fn read_rule(json: Option<&str>) -> Option<Rule> {
     })
 }
 
-/// `rule`, checked, with its library still there.
+/// `rule`, checked, with the libraries it names still there.
 fn checked_rule(tx: &Transaction<'_>, rule: Rule) -> Result<Rule, LibraryError> {
     let rule = rule.checked()?;
-    if let Some(library) = rule.library
-        && !tx
-            .prepare("SELECT 1 FROM libraries WHERE id = ?1")?
-            .exists([library])?
-    {
-        return Err(LibraryError::InvalidRule {
-            problem: RuleProblem::Library,
-        });
+    let mut there = tx.prepare("SELECT 1 FROM libraries WHERE id = ?1")?;
+    let of_folders = rule.folders.iter().filter_map(|f| f.library);
+    for library in rule.library.into_iter().chain(of_folders) {
+        if !there.exists([library])? {
+            return Err(LibraryError::InvalidRule {
+                problem: RuleProblem::Library,
+            });
+        }
     }
+    drop(there);
     Ok(rule)
 }
 

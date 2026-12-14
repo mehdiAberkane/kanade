@@ -10,6 +10,7 @@ fn track(id: i64) -> RuleTrack {
         id: TrackId(id),
         library: 1,
         folder: String::new(),
+        file: format!("{id}.flac"),
         title: format!("Titre {id}"),
         artist: Some("Artiste".to_owned()),
         album_artist: None,
@@ -27,6 +28,21 @@ fn track(id: i64) -> RuleTrack {
         lossless: Some(true),
         plays: 0,
         played_ms: None,
+    }
+}
+
+/// A folder of any library, as a rule of Ongaku's says it.
+fn anywhere(folder: &str) -> RuleFolder {
+    RuleFolder {
+        library: None,
+        folder: folder.to_owned(),
+    }
+}
+
+fn within(library: i64, folder: &str) -> RuleFolder {
+    RuleFolder {
+        library: Some(library),
+        folder: folder.to_owned(),
     }
 }
 
@@ -116,7 +132,13 @@ fn a_rule_is_kept_cleaned() {
     let rule = Rule {
         genre: "  Rock\n ".into(),
         artist: "x".repeat(MAX_TEXT_CHARS + 10),
-        folder: r"\Rock//Années 80\ ".into(),
+        folders: vec![
+            anywhere(r"\Rock//Années 80\ "),
+            anywhere("rock/ANNÉES 80"),
+            anywhere(r" \ "),
+            within(1, "Rock/Années 80"),
+            anywhere(&"x".repeat(MAX_FOLDER_CHARS + 10)),
+        ],
         formats: vec!["FLAC".into(), "flac".into(), " MP3 ".into(), String::new()],
         ..Rule::default()
     }
@@ -124,7 +146,15 @@ fn a_rule_is_kept_cleaned() {
     .unwrap();
     assert_eq!(rule.genre, "Rock");
     assert_eq!(rule.artist.chars().count(), MAX_TEXT_CHARS);
-    assert_eq!(rule.folder, "Rock/Années 80");
+    // Each once in a library, as first typed; a blank one is none.
+    assert_eq!(
+        rule.folders,
+        [
+            anywhere("Rock/Années 80"),
+            within(1, "Rock/Années 80"),
+            anywhere(&"x".repeat(MAX_FOLDER_CHARS)),
+        ]
+    );
     assert_eq!(rule.formats, ["FLAC", "MP3"]);
     let many = Rule {
         formats: (0..40).map(|i| format!("F{i}")).collect(),
@@ -133,6 +163,63 @@ fn a_rule_is_kept_cleaned() {
     .checked()
     .unwrap();
     assert_eq!(many.formats.len(), MAX_FORMATS);
+}
+
+#[test]
+fn a_rule_follows_a_hundred_folders_at_most() {
+    let following = |count: usize| {
+        Rule {
+            folders: (0..count).map(|i| anywhere(&format!("D{i}"))).collect(),
+            ..Rule::default()
+        }
+        .checked()
+    };
+    assert_eq!(following(MAX_FOLDERS).unwrap().folders.len(), MAX_FOLDERS);
+    assert_eq!(
+        following(MAX_FOLDERS + 1),
+        Err(LibraryError::InvalidRule {
+            problem: RuleProblem::Folders
+        })
+    );
+    // Blank ones only: no condition left.
+    let blank = Rule {
+        folders: vec![within(1, " / ")],
+        ..Rule::default()
+    };
+    assert_eq!(
+        blank.checked(),
+        Err(LibraryError::InvalidRule {
+            problem: RuleProblem::Empty
+        })
+    );
+}
+
+#[test]
+fn reads_the_single_folder_of_ongaku_and_of_the_rules_kept_before() {
+    let before: Rule = serde_json::from_str(r#"{"library":2,"folder":"Rock/Live"}"#).unwrap();
+    assert_eq!(
+        before,
+        Rule {
+            library: Some(2),
+            folders: vec![anywhere("Rock/Live")],
+            ..Rule::default()
+        }
+    );
+    let json = r#"{"library":2,"folders":[{"folder":"Rock/Live"}],"order":"library"}"#;
+    assert_eq!(serde_json::to_string(&before).unwrap(), json);
+    let several: Rule = serde_json::from_str(
+        r#"{"folders":[{"library":1,"folder":"A"},{"folder":"B"}],"order":"folder"}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        several,
+        Rule {
+            folders: vec![within(1, "A"), anywhere("B")],
+            order: Order::Folder,
+            ..Rule::default()
+        }
+    );
+    assert!(serde_json::from_str::<Rule>(r#"{"folder":3}"#).is_err());
 }
 
 #[test]
@@ -354,21 +441,93 @@ fn a_folder_holds_its_subfolders_not_its_namesakes() {
     tracks[4].folder = "rock".into();
     tracks[4].library = 2;
     let rule = Rule {
-        folder: "/Rock/".into(),
+        folders: vec![anywhere("/Rock/")],
         ..Rule::default()
     };
     assert_eq!(held(&rule, &tracks), [1, 2, 5]);
     let deeper = Rule {
-        folder: r"ROCK\Années 80".into(),
+        folders: vec![anywhere(r"ROCK\Années 80")],
         ..Rule::default()
     };
     assert_eq!(held(&deeper, &tracks), [2]);
     let in_library = Rule {
-        folder: "rock".into(),
+        folders: vec![anywhere("rock")],
         library: Some(1),
         ..Rule::default()
     };
     assert_eq!(held(&in_library, &tracks), [1, 2]);
+    // Each folder in its own library: not the other's of the same name.
+    let following = |folders: Vec<RuleFolder>| Rule {
+        folders,
+        ..Rule::default()
+    };
+    assert_eq!(held(&following(vec![within(2, "Rock")]), &tracks), [5]);
+    let both = following(vec![within(2, "Rock"), within(1, "Pop")]);
+    assert_eq!(held(&both, &tracks), [4, 5]);
+    assert!(held(&following(vec![within(3, "Rock")]), &tracks).is_empty());
+}
+
+#[test]
+fn the_folders_order_is_the_one_the_folders_view_plays() {
+    let at = |id: i64, library: i64, folder: &str, file: &str| RuleTrack {
+        library,
+        folder: folder.to_owned(),
+        file: file.to_owned(),
+        ..track(id)
+    };
+    let tracks = [
+        at(1, 1, r"rock\disque 10", "01.flac"),
+        at(2, 1, r"rock\disque 2", "10 - z.flac"),
+        at(3, 1, r"rock\disque 2", "9 - a.flac"),
+        at(4, 1, "rock", "zz.flac"),
+        at(5, 1, r"rock\disque 2\bonus", "1.flac"),
+        at(6, 1, "jazz", "b.flac"),
+        at(7, 1, r"rock\été", "1.flac"),
+        at(8, 1, r"rock\ete", "2.flac"),
+        at(9, 1, r"rock\été", "3.flac"),
+        at(10, 2, "rock", "a.flac"),
+    ];
+    let rule = |folders: Vec<RuleFolder>| Rule {
+        folders,
+        order: Order::Folder,
+        ..Rule::default()
+    };
+    // Its own files, then each folder's, numbers counted; « ete » and
+    // « été » sort alike without being mixed.
+    let rock = rule(vec![within(1, "Rock")]);
+    assert_eq!(held(&rock, &tracks), [4, 3, 2, 5, 1, 8, 7, 9]);
+    // Several folders: in the rule's order, a track with the first that
+    // holds it.
+    let several = rule(vec![
+        within(1, "Rock/Disque 2"),
+        within(1, "Jazz"),
+        anywhere("Rock"),
+    ]);
+    assert_eq!(held(&several, &tracks), [3, 2, 5, 6, 4, 1, 8, 7, 9, 10]);
+    // Without a folder: library by library.
+    let all = Rule {
+        artist: "Artiste".into(),
+        ..rule(Vec::new())
+    };
+    assert_eq!(held(&all, &tracks), [6, 4, 3, 2, 5, 1, 8, 7, 9, 10]);
+}
+
+#[test]
+fn names_sort_as_the_interfaces_collator_sorts_them() {
+    // Sorted by `Intl.Collator("fr", { numeric: true, sensitivity: "base" })`,
+    // the interface's (tracks.ts).
+    let sorted = [
+        "_intro", "- intro", "(live)", "[bonus]", "#1", "0", "1", "02", "3.mp3", "10", "010 b",
+        "a", "a b", "a_b", "a-b", "a1", "a2", "a10", "ab", "æon", "été", "ODE", "œuvre", "of", "ß",
+        "st", "z", "Ж",
+    ];
+    let mut names = sorted;
+    names.reverse();
+    names.sort_by_key(|name| natural_key(name));
+    assert_eq!(names, sorted);
+    for same in [("02", "2"), ("Été", "ete"), ("œ", "OE")] {
+        assert_eq!(natural_key(same.0), natural_key(same.1), "{same:?}");
+    }
 }
 
 #[test]
@@ -660,6 +819,8 @@ fn rules_see_the_tracks_present_under_a_library() {
         .unwrap();
     let mut seen = rule_tracks(&index.conn).unwrap();
     seen.sort_by_key(|t| t.folder.clone());
+    let files: Vec<&str> = seen.iter().map(|t| t.file.as_str()).collect();
+    assert_eq!(files, ["b.mp3", "e.m4a", "a.flac"]);
     let short: Vec<(i64, &str, &str, Option<bool>)> = seen
         .iter()
         .map(|t| (t.library, t.folder.as_str(), t.title.as_str(), t.lossless))

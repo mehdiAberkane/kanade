@@ -59,7 +59,7 @@ describe("a rule and its form", () => {
         formats: ["FLAC", "MP3"],
         lossless: true,
         library: 2,
-        folder: "Rock/Années 80",
+        folders: [{ library: 2, folder: "Rock/Années 80" }, { folder: "Pop" }],
         minRating: 4,
         minPlays: 3,
         addedDays: 30,
@@ -130,12 +130,20 @@ describe("a rule and its form", () => {
     expect(rule({ plays: "never", playsCount: "x" })).toEqual({ order: "library", maxPlays: 0 });
     expect(rule({ plays: "atMost", playsCount: "" })).toEqual({ order: "library", maxPlays: 0 });
     expect(rule({ plays: "atLeast", playsCount: "4" })).toEqual({ order: "library", minPlays: 4 });
-    expect(rule({ addedDays: "7", library: "1", folder: " Live ", minRating: 3 })).toEqual({
+    expect(rule({ addedDays: "7", library: "1", minRating: 3 })).toEqual({
       order: "library",
       addedDays: 7,
       library: 1,
-      folder: "Live",
       minRating: 3,
+    });
+    const folders = [
+      { library: "", folder: " Live " },
+      { library: "", folder: "  " },
+      { library: "2", folder: "Rock\\Années 80" },
+    ];
+    expect(rule({ folders, order: "folder" })).toEqual({
+      order: "folder",
+      folders: [{ folder: "Live" }, { library: 2, folder: "Rock\\Années 80" }],
     });
     expect(rule({ limited: true, limitValue: "2", limitUnit: "gigabytes" })?.limit).toEqual({
       unit: "megabytes",
@@ -166,6 +174,9 @@ describe("a rule and its form", () => {
       "Un nombre d'écoutes s'écrit en chiffres.",
     );
     expect(problem({ addedDays: "1.5" })).toBe("Un nombre de jours s'écrit en chiffres.");
+    expect(problem({ folders: [{ library: "2", folder: " " }] })).toBe(
+      "Écris le dossier à suivre dans cette bibliothèque, ou retire sa ligne.",
+    );
     const limit = "La limite s'écrit en chiffres, à partir de 1.";
     expect(problem({ limited: true, limitValue: "0" })).toBe(limit);
     expect(problem({ limited: true, limitValue: "dix" })).toBe(limit);
@@ -201,9 +212,21 @@ describe("a rule in words", () => {
     expect(summary({ formats: [], lossless: false })).toBe(
       "Avec perte · par artiste, album et piste",
     );
-    expect(summary({ library: 1, folder: "Live" })).toBe(
+    expect(summary({ library: 1, folders: [{ folder: "Live" }] })).toBe(
       "Bibliothèque « Musique », dossier « Live » · par artiste, album et piste",
     );
+    const folders = [
+      { library: 1, folder: "Rock/Live" },
+      { library: 9, folder: "Jazz" },
+      { folder: "Pop" },
+    ];
+    expect(summary({ folders, order: "folder" })).toBe(
+      "Dossiers « Rock/Live » (Musique) ou « Jazz » (bibliothèque retirée depuis) ou « Pop » · comme dans les dossiers",
+    );
+    const four = [...folders, { folder: "Soul" }];
+    expect(summary({ folders: four })).toMatch(/ou « Pop » ou un autre · /);
+    expect(summary({ folders: [...four, { folder: "Funk" }] })).toMatch(/ ou 2 autres · /);
+    expect(summary({ folders: [], genre: "Rock" })).toMatch(/^Genre « Rock » · /);
     expect(summary({ library: 9 })).toBe(
       "Bibliothèque « retirée depuis » · par artiste, album et piste",
     );
@@ -258,6 +281,7 @@ describe("a rule in words", () => {
     expect(problemText("limit")).toBe(`Une limite va de 1 à ${formatNumber(MAX_LIMIT)}.`);
     expect(problemText("rating")).toBe("Une note va de 0 à 5 étoiles.");
     expect(problemText("library")).toBe("Cette bibliothèque n'existe plus : choisis-en une autre.");
+    expect(problemText("folders")).toBe("Une liste suit 100 dossiers au plus.");
     // As the Rust side's errors say them.
     expect(errorText({ code: "invalid_rule", problem: "rating" })).toBe(problemText("rating"));
     expect(errorText({ code: "playlist_by_rule" })).toBe(

@@ -5,9 +5,10 @@
 //! so the playlist follows the tracks added, tagged anew, rated, played or
 //! gone. The rule speaks Ongaku's words (its `RuleList`: genre, years,
 //! durations, folder), with more conditions (artist, formats, lossless,
-//! library, rating, plays, added lately), all of them together, then an
-//! order and a limit. The automatic playlists are Ongaku's (ONG-32), and
-//! « Mieux notés ». The rules shared with Ongaku are in docs/listes.md.
+//! library, rating, plays, added lately) and several folders (KAN-129), all
+//! of them together, then an order and a limit. The automatic playlists are
+//! Ongaku's (ONG-32), and « Mieux notés ». The rules shared with Ongaku are in
+//! docs/listes.md.
 //!
 //! `select` and `automatic` are pure: the tracks in, their ids out, in the
 //! playlist's order.
@@ -16,14 +17,18 @@ use std::cmp::{Ordering, Reverse};
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
 use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::index::TrackId;
 use super::paths;
 use super::scan::LibraryError;
 
-/// Characters kept of a rule's text (a genre, an artist, a folder).
+/// Characters kept of a rule's text (a genre, an artist).
 pub const MAX_TEXT_CHARS: usize = 256;
+/// Characters kept of a folder, its names from its library's root.
+const MAX_FOLDER_CHARS: usize = 1024;
+/// Folders a rule may follow.
+pub const MAX_FOLDERS: usize = 100;
 /// Formats a rule may name.
 pub const MAX_FORMATS: usize = 16;
 /// The largest limit, whatever its unit.
@@ -84,11 +89,14 @@ pub struct Rule {
     /// In this library.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub library: Option<i64>,
-    /// In this folder, or one under it: relative to its library's root
-    /// (to any library's, without `library`), cut at « \ » or « / »,
-    /// without case. A text compared with the index's paths, never opened.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub folder: String,
+    /// In one of these folders, or under it (KAN-129). Ongaku's backup, and
+    /// the rules kept before, say a single one, by its text (`folder`).
+    #[serde(
+        alias = "folder",
+        deserialize_with = "one_or_more",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub folders: Vec<RuleFolder>,
     /// Rated this many stars or more.
     #[serde(skip_serializing_if = "is_zero_u8")]
     pub min_rating: u8,
@@ -110,6 +118,36 @@ pub struct Rule {
     pub seed: u32,
 }
 
+/// A folder a rule follows, with all those under it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RuleFolder {
+    /// The library it is in; any library's without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library: Option<i64>,
+    /// Its names from its library's root, cut at « \ » or « / », without
+    /// case. A text compared with the index's paths, never opened.
+    pub folder: String,
+}
+
+/// The folders of a rule: a list, or the text of a single one.
+fn one_or_more<'de, D: Deserializer<'de>>(said: D) -> Result<Vec<RuleFolder>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Said {
+        One(String),
+        More(Vec<RuleFolder>),
+    }
+    Ok(match Said::deserialize(said)? {
+        Said::One(folder) if folder.trim().is_empty() => Vec::new(),
+        Said::One(folder) => vec![RuleFolder {
+            library: None,
+            folder,
+        }],
+        Said::More(folders) => folders,
+    })
+}
+
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -129,6 +167,10 @@ pub enum Order {
     Added,
     /// The best rated first, then the most played.
     Rating,
+    /// As « Lire » of the folders' view plays them (KAN-129): folder after
+    /// folder, in the rule's order; in each, its own files by name, then
+    /// those of its folders.
+    Folder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +202,8 @@ pub enum RuleProblem {
     Rating,
     /// A library that is not there.
     Library,
+    /// More than `MAX_FOLDERS` folders.
+    Folders,
 }
 
 impl Rule {
@@ -167,12 +211,25 @@ impl Rule {
     /// every bound sound. The library is checked by the caller.
     pub fn checked(mut self) -> Result<Self, LibraryError> {
         let invalid = |problem| LibraryError::InvalidRule { problem };
-        self.genre = clean_text(&self.genre);
-        self.artist = clean_text(&self.artist);
-        // As typed, for the interface to show it; compared without case.
-        self.folder = folder_names(&clean_text(&self.folder)).join("/");
+        self.genre = clean_text(&self.genre, MAX_TEXT_CHARS);
+        self.artist = clean_text(&self.artist, MAX_TEXT_CHARS);
+        if self.folders.len() > MAX_FOLDERS {
+            return Err(invalid(RuleProblem::Folders));
+        }
+        let mut folders: Vec<RuleFolder> = Vec::new();
+        for RuleFolder { library, folder } in self.folders {
+            // As typed, for the interface to show it; compared without case.
+            let folder = folder_names(&clean_text(&folder, MAX_FOLDER_CHARS)).join("/");
+            let again = folders
+                .iter()
+                .any(|f| f.library == library && folder_key(&f.folder) == folder_key(&folder));
+            if !folder.is_empty() && !again {
+                folders.push(RuleFolder { library, folder });
+            }
+        }
+        self.folders = folders;
         let mut formats: Vec<String> = Vec::new();
-        for format in self.formats.iter().map(|f| clean_text(f)) {
+        for format in self.formats.iter().map(|f| clean_text(f, MAX_TEXT_CHARS)) {
             if !format.is_empty() && !formats.iter().any(|f| f.eq_ignore_ascii_case(&format)) {
                 formats.push(format);
             }
@@ -211,7 +268,7 @@ impl Rule {
             || !self.formats.is_empty()
             || self.lossless.is_some()
             || self.library.is_some()
-            || !self.folder.is_empty()
+            || !self.folders.is_empty()
             || self.min_rating > 0
             || self.min_plays > 0
             || self.max_plays.is_some()
@@ -219,15 +276,16 @@ impl Rule {
     }
 }
 
-/// A text of a rule: without control characters, trimmed, cut.
-fn clean_text(text: &str) -> String {
+/// A text of a rule: without control characters, trimmed, cut at `most`
+/// characters.
+fn clean_text(text: &str, most: usize) -> String {
     let kept: String = text
         .chars()
         .filter(|c| !c.is_control())
         .collect::<String>()
         .trim()
         .chars()
-        .take(MAX_TEXT_CHARS)
+        .take(most)
         .collect();
     kept.trim_end().to_owned()
 }
@@ -320,6 +378,8 @@ pub struct RuleTrack {
     /// Its folder, relative to its library's root, as `folder_key` makes
     /// them; empty at the root.
     pub folder: String,
+    /// Its file's name, without case.
+    pub file: String,
     /// The title shown: the tag, else the file's name.
     pub title: String,
     pub artist: Option<String>,
@@ -381,9 +441,7 @@ pub fn rule_tracks(conn: &Connection) -> rusqlite::Result<Vec<RuleTrack>> {
             continue;
         };
         let relative = &key[prefix.len()..];
-        let folder = relative
-            .rfind('\\')
-            .map_or_else(String::new, |at| folder_key(&relative[..at]));
+        let (folder, file) = relative.rsplit_once('\\').unwrap_or(("", relative));
         let title = r.get::<_, Option<String>>(2)?.unwrap_or_else(|| {
             std::path::Path::new(&path)
                 .file_stem()
@@ -397,7 +455,8 @@ pub fn rule_tracks(conn: &Connection) -> rusqlite::Result<Vec<RuleTrack>> {
         tracks.push(RuleTrack {
             id: TrackId(r.get(0)?),
             library: *library,
-            folder,
+            folder: folder_key(folder),
+            file: file.to_owned(),
             title,
             artist: r.get(3)?,
             album_artist: r.get(4)?,
@@ -425,7 +484,7 @@ struct Test<'a> {
     rule: &'a Rule,
     genre: String,
     artist: String,
-    folder: String,
+    folders: Vec<(Option<i64>, String)>,
     added_since: Option<i64>,
 }
 
@@ -435,7 +494,11 @@ impl<'a> Test<'a> {
             rule,
             genre: rule.genre.to_lowercase(),
             artist: fold(&rule.artist),
-            folder: folder_key(&rule.folder),
+            folders: rule
+                .folders
+                .iter()
+                .map(|f| (f.library, folder_key(&f.folder)))
+                .collect(),
             added_since: (rule.added_days > 0)
                 .then(|| now_ms - i64::from(rule.added_days) * DAY_MS),
         }
@@ -459,13 +522,20 @@ impl<'a> Test<'a> {
                     .any(|f| f.eq_ignore_ascii_case(&t.format)))
             && rule.lossless.is_none_or(|want| t.lossless == Some(want))
             && rule.library.is_none_or(|id| t.library == id)
-            && (self.folder.is_empty() || in_folder(&t.folder, &self.folder))
+            && (self.folders.is_empty() || self.followed(t).is_some())
             && t.rating >= rule.min_rating
             && t.plays >= rule.min_plays
             && rule.max_plays.is_none_or(|max| t.plays <= max)
             && self
                 .added_since
                 .is_none_or(|since| t.added_ms.is_some_and(|added| added >= since))
+    }
+
+    /// Which of the rule's folders holds the track: the first that does.
+    fn followed(&self, t: &RuleTrack) -> Option<usize> {
+        self.folders.iter().position(|(library, folder)| {
+            library.is_none_or(|id| t.library == id) && in_folder(&t.folder, folder)
+        })
     }
 
     /// Ongaku's: one of the genres, whole, without case (accents count).
@@ -507,6 +577,9 @@ pub fn select(rule: &Rule, tracks: &[RuleTrack], now_ms: i64) -> Vec<TrackId> {
         Order::Random => chosen.sort_by_key(|t| (shuffled(rule.seed, t.id), t.id)),
         Order::Added => sort_then_title(&mut chosen, |t| Reverse(t.added_ms)),
         Order::Rating => sort_then_title(&mut chosen, |t| (Reverse(t.rating), Reverse(t.plays))),
+        Order::Folder => {
+            chosen.sort_by_cached_key(|t| (test.followed(t), t.library, path_key(t), t.id));
+        }
     }
     limited(&chosen, rule.limit)
 }
@@ -548,6 +621,75 @@ fn library_key(t: &RuleTrack) -> (String, String, u32, u32, String, TrackId) {
         fold(&t.title),
         t.id,
     )
+}
+
+/// ASCII's symbols in the order of the interface's collator, all before the
+/// digits, themselves before the letters.
+const SYMBOLS: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+
+/// A name as the folders' view sorts it (`collator` of the interface:
+/// without case nor accents, « Disque 2 » before « Disque 10 »), as a text
+/// whose plain order is that one.
+fn natural_key(name: &str) -> String {
+    /// Below every letter, above the symbols' places (from 16).
+    const OTHER_SYMBOL: char = '\u{3e}';
+    const NUMBER: char = '\u{3f}';
+    let folded = fold(name);
+    let mut key = String::with_capacity(folded.len() + 4);
+    let mut rest = folded.as_str();
+    while let Some(c) = rest.chars().next() {
+        if c.is_ascii_digit() {
+            let end = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            let number = rest[..end].trim_start_matches('0');
+            // A longer number is larger: its length goes first.
+            let length = u32::try_from(number.len())
+                .ok()
+                .and_then(|n| char::from_u32(0x100 + n));
+            key.push(NUMBER);
+            key.push(length.unwrap_or(char::MAX));
+            key.push_str(number);
+            rest = &rest[end..];
+            continue;
+        }
+        match c {
+            'œ' => key.push_str("oe"),
+            'æ' => key.push_str("ae"),
+            'ß' => key.push_str("ss"),
+            _ if c.is_alphanumeric() => key.push(c),
+            _ => key.push(
+                SYMBOLS
+                    .bytes()
+                    .zip(16_u8..)
+                    .find(|(symbol, _)| char::from(*symbol) == c)
+                    .map_or(OTHER_SYMBOL, |(_, place)| char::from(place)),
+            ),
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    key
+}
+
+/// Where a track goes under its library's root: in a folder, its own files
+/// by name, then its folders one after the other.
+fn path_key(t: &RuleTrack) -> String {
+    const FILE: char = '\u{1}';
+    const FOLDER: char = '\u{2}';
+    let mut key = String::new();
+    let mut push = |kind: char, name: &str| {
+        key.push(kind);
+        key.push_str(&natural_key(name));
+        key.push('\0');
+        // « Été » and « Ete » sort alike: told apart, never mixed.
+        key.push_str(name);
+        key.push('\0');
+    };
+    for name in t.folder.split('\\').filter(|name| !name.is_empty()) {
+        push(FOLDER, name);
+    }
+    push(FILE, &t.file);
+    key
 }
 
 /// Sorts by `key`, then by title, without case nor accents.

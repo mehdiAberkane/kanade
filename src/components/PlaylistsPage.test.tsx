@@ -1181,7 +1181,27 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     expect(first).toHaveProperty("checked", false);
     await app.user.type(form.getByRole("combobox", { name: "Genre" }), "Jazz");
     await app.user.type(form.getByRole("textbox", { name: "Artiste (ou invité)" }), "Nina");
-    await app.user.type(form.getByRole("textbox", { name: /^Dossier/ }), "Live");
+    // Its folders: one blank row, then as many as wanted (KAN-129).
+    expect(form.queryByRole("button", { name: /^Retirer le dossier/ })).toBeNull();
+    await app.user.type(form.getByRole("textbox", { name: /^Dossier,/ }), "Rock");
+    await app.user.click(form.getByRole("button", { name: "Ajouter un dossier" }));
+    await app.user.type(form.getByRole("textbox", { name: /^Dossier 2,/ }), "Live");
+    await app.user.selectOptions(
+      form.getByRole("combobox", { name: "Bibliothèque du dossier 2" }),
+      "OneDrive",
+    );
+    await app.user.click(form.getByRole("button", { name: "Retirer le dossier 1" }));
+    expect(form.getByRole("textbox", { name: /^Dossier,/ })).toHaveProperty("value", "Live");
+    await app.user.click(form.getByRole("button", { name: "Retirer le dossier" }));
+    expect(form.getByRole("textbox", { name: /^Dossier,/ })).toHaveProperty("value", "");
+    await app.user.selectOptions(
+      form.getByRole("combobox", { name: "Bibliothèque du dossier" }),
+      "OneDrive",
+    );
+    expect(form.getByRole("status").textContent).toBe(
+      "Écris le dossier à suivre dans cette bibliothèque, ou retire sa ligne.",
+    );
+    await app.user.type(form.getByRole("textbox", { name: /^Dossier,/ }), "Live");
     await app.user.type(form.getByRole("textbox", { name: "Ajoutés depuis (jours)" }), "30");
     await app.user.selectOptions(form.getByRole("combobox", { name: "Bibliothèque" }), "Musique");
     await app.user.selectOptions(form.getByRole("combobox", { name: "Écoutes" }), "Au moins…");
@@ -1216,7 +1236,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
           yearTo: 1969,
           maxSeconds: 480,
           library: 1,
-          folder: "Live",
+          folders: [{ library: 2, folder: "Live" }],
           minPlays: 2,
           addedDays: 30,
           limit: { unit: "tracks", value: 20 },

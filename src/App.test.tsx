@@ -433,7 +433,7 @@ describe("A backup of everything (KAN-42)", () => {
     // The fake reads, turn by turn, a backup of another PC and of a newer Kanade.
     await app.user.click(backup.getByRole("button", { name: "Importer…" }));
     expect((await backup.findByRole("alert")).textContent).toBe(
-      "Cette sauvegarde vient d'une version plus récente de Kanade (format 2) : mets Kanade à jour pour l'importer.",
+      "Cette sauvegarde vient d'une version plus récente de Kanade (format 3) : mets Kanade à jour pour l'importer.",
     );
   });
 

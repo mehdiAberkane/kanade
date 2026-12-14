@@ -9,10 +9,12 @@ import {
   EMPTY_FORM,
   FORM_UNITS,
   formOf,
+  MAX_FOLDERS,
   newSeed,
   ORDERS,
   previewText,
   ruleOf,
+  type FolderRow,
   type FormUnit,
   type Order,
   type PlaysChoice,
@@ -93,6 +95,14 @@ export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel 
   function change(next: Partial<RuleForm>) {
     setForm((current) => ({ ...current, ...next }));
     setError(null);
+  }
+
+  /** The folder at `index` changed, or taken away (the last one: blank again). */
+  function changeFolder(index: number, next: Partial<FolderRow> | null) {
+    const rows = next
+      ? form.folders.map((row, i) => (i === index ? { ...row, ...next } : row))
+      : form.folders.filter((_, i) => i !== index);
+    change({ folders: rows.length > 0 ? rows : EMPTY_FORM.folders });
   }
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
@@ -303,16 +313,6 @@ export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel 
           </select>
         </label>
         <label>
-          <span>Dossier (depuis la racine de la bibliothèque, sous-dossiers compris)</span>
-          <input
-            placeholder="Rock\Années 80"
-            value={form.folder}
-            onChange={(event) => {
-              change({ folder: event.target.value });
-            }}
-          />
-        </label>
-        <label>
           <span>Note</span>
           <select
             value={form.minRating}
@@ -368,6 +368,68 @@ export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel 
             }}
           />
         </label>
+      </fieldset>
+      <fieldset className="rule-folders">
+        <legend>Dossiers (un de ceux-ci, sous-dossiers compris)</legend>
+        {form.folders.map((row, index) => {
+          const place = form.folders.length > 1 ? ` ${String(index + 1)}` : "";
+          return (
+            // The rows have no name of their own: their place tells them apart.
+            <div key={index} className="rule-folder">
+              <label>
+                <span>Dossier{place}, depuis la racine de sa bibliothèque</span>
+                <input
+                  placeholder="Rock\Années 80"
+                  value={row.folder}
+                  onChange={(event) => {
+                    changeFolder(index, { folder: event.target.value });
+                  }}
+                />
+              </label>
+              <label>
+                <span>Sa bibliothèque</span>
+                <select
+                  aria-label={`Bibliothèque du dossier${place}`}
+                  value={row.library}
+                  onChange={(event) => {
+                    changeFolder(index, { library: event.target.value });
+                  }}
+                >
+                  <option value="">N'importe laquelle</option>
+                  {libraries.map((l) => (
+                    <option key={l.id} value={String(l.id)}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(form.folders.length > 1 || row.folder !== "" || row.library !== "") && (
+                <button
+                  type="button"
+                  className="btn"
+                  aria-label={`Retirer le dossier${place}`}
+                  title="Retirer ce dossier"
+                  onClick={() => {
+                    changeFolder(index, null);
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {form.folders.length < MAX_FOLDERS && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              change({ folders: [...form.folders, ...EMPTY_FORM.folders] });
+            }}
+          >
+            Ajouter un dossier
+          </button>
+        )}
       </fieldset>
       <fieldset className="rule-order">
         <legend>Ordre et limite</legend>

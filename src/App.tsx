@@ -17,6 +17,7 @@ import { Mediatheque } from "./components/Mediatheque";
 import { NowSide } from "./components/NowSide";
 import { PlayerKeys } from "./components/PlayerKeys";
 import { PlayingMark } from "./components/PlayingMark";
+import { PlaylistNotice } from "./components/PlaylistNotice";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { StatsPage, type TracksStart } from "./components/StatsPage";
@@ -341,11 +342,7 @@ function Frame() {
                 {/* Winamp's keys, F1 and Ctrl+J (KAN-75). */}
                 <PlayerKeys />
                 {/* What was added to a playlist, said for a moment. */}
-                {playlists.notice && (
-                  <p className="playlist-notice" role="status">
-                    {playlists.notice}
-                  </p>
-                )}
+                <PlaylistNotice api={playlists} />
                 {loudness.run && !loudness.shown && (
                   <LoudnessNotice run={loudness.run} onShow={loudness.show} />
                 )}

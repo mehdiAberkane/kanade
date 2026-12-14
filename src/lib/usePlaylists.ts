@@ -38,8 +38,16 @@ import { useTauriEvents } from "./useLibraries";
 
 /** A message at the bottom of the window stays this long. */
 const NOTICE_MS = 4000;
+/** One with a playlist to open: the time to go there. */
+const OPEN_NOTICE_MS = 8000;
 /** Changes of the tracks this close together read the playlists once. */
 const CALM_MS = 500;
+
+interface PlaylistNotice {
+  text: string;
+  /** The playlist it offers to open. */
+  list: number | null;
+}
 
 export interface PlaylistsApi {
   /** null until the first answer. */
@@ -48,8 +56,11 @@ export interface PlaylistsApi {
   /** Makes an edit; refused, rejects with the Rust side's error (messageOf tells it). */
   edit: (edit: PlaylistEdit) => Promise<EditOutcome>;
   /** A short message at the bottom of the window (« ajoutés à… »). */
-  notice: string | null;
-  say: (text: string) => void;
+  notice: PlaylistNotice | null;
+  /** Says it; with the id of a playlist, offers to open it. */
+  say: (text: string, list?: number) => void;
+  /** Takes the message away: its playlist was opened. */
+  hush: () => void;
   /** Reads them again: the size of the automatic playlists changed. */
   refresh: () => Promise<void>;
 }
@@ -65,7 +76,7 @@ export function usePlaylists(): PlaylistsApi | null {
 export function usePlaylistsState(): PlaylistsApi {
   const [playlists, setPlaylists] = useState<Playlists | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<PlaylistNotice | null>(null);
   const timer = useRef<number | null>(null);
   const calm = useRef<number | null>(null);
   /**
@@ -122,18 +133,24 @@ export function usePlaylistsState(): PlaylistsApi {
     return outcome;
   }, []);
 
-  const say = useCallback((text: string) => {
-    setNotice(text);
+  const hush = useCallback(() => {
+    setNotice(null);
     if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      setNotice(null);
-      timer.current = null;
-    }, NOTICE_MS);
+    timer.current = null;
   }, []);
 
+  const say = useCallback(
+    (text: string, list?: number) => {
+      hush();
+      setNotice({ text, list: list ?? null });
+      timer.current = window.setTimeout(hush, list === undefined ? NOTICE_MS : OPEN_NOTICE_MS);
+    },
+    [hush],
+  );
+
   return useMemo(
-    () => ({ playlists, error, edit, notice, say, refresh }),
-    [playlists, error, edit, notice, say, refresh],
+    () => ({ playlists, error, edit, notice, say, hush, refresh }),
+    [playlists, error, edit, notice, say, hush, refresh],
   );
 }
 
@@ -198,7 +215,8 @@ async function importRule(
   list: { name: string; rule: Rule },
   edit: PlaylistsApi["edit"],
 ): Promise<ImportedRule> {
-  const folder = list.rule.folder ?? null;
+  // Ongaku's rules name one folder at most.
+  const folder = list.rule.folders?.[0]?.folder ?? null;
   try {
     const outcome = await edit({ kind: "importRule", name: list.name, rule: list.rule });
     const id = createdId(outcome);

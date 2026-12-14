@@ -140,7 +140,7 @@ export function createMockBackup(saved: () => Saved, changed: () => void) {
       case "backup_open":
         // The open dialog: another PC's backup, then a newer Kanade's.
         reads += 1;
-        if (reads % 2 === 0) return refuse({ code: "backup_too_new", version: 2 });
+        if (reads % 2 === 0) return refuse({ code: "backup_too_new", version: 3 });
         staged = true;
         return previewOf(ALL);
       case "backup_preview":

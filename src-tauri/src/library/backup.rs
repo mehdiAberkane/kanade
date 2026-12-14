@@ -54,8 +54,9 @@ use crate::store;
 
 /// The format's name, as the file says it.
 pub const FORMAT: &str = "kanade-data";
-/// The version of the format written; a file of a later one is refused.
-pub const VERSION: u64 = 1;
+/// The version of the format written; a file of a later one is refused. 2:
+/// the folders of a rule (KAN-129), that an older Kanade would leave out.
+pub const VERSION: u64 = 2;
 /// A file to import is read only below this size.
 pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 /// Characters kept of a tag, a name or a template read.
@@ -104,6 +105,9 @@ pub struct Backup {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LibraryEntry {
+    /// Its id on the PC that wrote the file: the folders of a rule name
+    /// their library by it. 0 in a file of version 1, where none does.
+    pub id: i64,
     pub name: String,
     pub root: String,
     pub watch: bool,
@@ -113,6 +117,7 @@ pub struct LibraryEntry {
 impl Default for LibraryEntry {
     fn default() -> Self {
         Self {
+            id: 0,
             name: String::new(),
             root: String::new(),
             watch: true,
@@ -791,6 +796,8 @@ pub struct Plan {
     hours: Vec<(i64, i64)>,
     folders: Vec<String>,
     playlists: Vec<NewPlaylist>,
+    /// The root of each library of the file, by its id there.
+    roots: HashMap<i64, String>,
     /// The ignored reports here, and the file's to add to them.
     ignored: Option<(Vec<String>, Vec<Ignored>)>,
 }
@@ -1029,6 +1036,7 @@ impl Index {
             libraries: libraries
                 .iter()
                 .map(|l| LibraryEntry {
+                    id: l.id.0,
                     name: l.name.clone(),
                     root: l.root.clone(),
                     watch: l.watch,
@@ -1404,12 +1412,18 @@ impl Index {
         for name in &backup.playlist_folders {
             folder(plan, name);
         }
+        plan.roots = backup
+            .libraries
+            .iter()
+            .map(|l| (l.id, l.root.clone()))
+            .collect();
         let mut seen = HashSet::new();
         for entry in &backup.playlists {
             let Ok(name) = playlists::clean_name(&entry.name) else {
                 continue;
             };
             // A rule this Kanade would refuse is left out with its playlist.
+            // Its folders keep the file's libraries until they are written.
             let rule = match entry.rule.clone().map(|mut rule| {
                 rule.library = None;
                 rule.checked()
@@ -1596,21 +1610,31 @@ impl Index {
     }
 }
 
-/// A rule of the file as this PC keeps it (JSON): its library found by its
-/// root, among those here and those the import adds; none when it is not
-/// there.
-fn rule_here(tx: &Transaction<'_>, rule: &Rule, root: Option<&str>) -> rusqlite::Result<String> {
-    let mut rule = rule.clone();
-    rule.library = match root {
+/// A rule of the file as this PC keeps it (JSON): its library, and those of
+/// its folders (`roots`, by the file's ids), found by their root, among
+/// those here and those the import adds; none when it is not there.
+fn rule_here(
+    tx: &Transaction<'_>,
+    rule: &Rule,
+    root: Option<&str>,
+    roots: &HashMap<i64, String>,
+) -> rusqlite::Result<String> {
+    let here = |root: Option<&str>| match root {
         Some(root) => tx
             .query_row(
                 "SELECT id FROM libraries WHERE root_key = ?1",
                 [paths::compare_key(root)],
                 |r| r.get(0),
             )
-            .optional()?,
-        None => None,
+            .optional(),
+        None => Ok(None),
     };
+    let mut rule = rule.clone();
+    rule.library = here(root)?;
+    for followed in &mut rule.folders {
+        let root = followed.library.and_then(|id| roots.get(&id));
+        followed.library = here(root.map(String::as_str))?;
+    }
     Ok(serde_json::to_string(&rule).unwrap_or_default())
 }
 
@@ -1720,7 +1744,7 @@ impl Index {
             let rule = list
                 .rule
                 .as_ref()
-                .map(|(rule, root)| rule_here(&tx, rule, root.as_deref()))
+                .map(|(rule, root)| rule_here(&tx, rule, root.as_deref(), &plan.roots))
                 .transpose()?;
             let id = if let Some(id) = list.replaces {
                 tx.execute(

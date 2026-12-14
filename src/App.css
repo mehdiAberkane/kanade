@@ -2006,14 +2006,51 @@ main {
   list-style: none;
 }
 
+/* A folder, then « Suivre dans une liste » at its right (KAN-129). */
+.folder-item {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.folder-follow {
+  height: 100%;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0 7px 7px 0;
+  padding: 0 0.6rem;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.folder-follow:hover,
+.folder-follow[aria-expanded="true"] {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.folder-follow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Under its button, from the card's right side, no wider than the narrowest card. */
+.folder-item .chooser-popover {
+  right: 0;
+  left: auto;
+  width: 16rem;
+}
+
 .folder-row {
   display: grid;
+  flex: 1;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   column-gap: 0.6rem;
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  min-width: 0;
+  border: 0;
+  border-radius: 7px;
   padding: 0.5rem 0.75rem;
   background: none;
   color: inherit;
@@ -3778,6 +3815,26 @@ fieldset.settings-section legend + * {
   align-items: center;
 }
 
+/* The folders a rule follows, one a line (KAN-129). */
+.rule-editor .rule-folders {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.rule-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem 1rem;
+  width: 100%;
+}
+
+.rule-folder label:first-child {
+  flex: 1 1 16rem;
+  max-width: 32rem;
+}
+
 .rule-editor .rule-formats {
   display: flex;
   flex-wrap: wrap;
@@ -3920,7 +3977,7 @@ fieldset.settings-section legend + * {
   padding: 0 0.5rem;
 }
 
-.add-to-playlist {
+.popover-button {
   position: relative;
 }
 
@@ -3959,6 +4016,10 @@ fieldset.settings-section legend + * {
   background: var(--panel);
   box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
   font-size: 0.9rem;
+}
+
+.playlist-notice .btn {
+  margin-left: 0.75rem;
 }
 
 /* --- The cover window (KAN-33) ------------------------------------------- */

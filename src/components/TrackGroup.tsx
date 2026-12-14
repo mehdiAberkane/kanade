@@ -1,7 +1,7 @@
 // What the page of an artist, a genre (KAN-111) and a folder (KAN-112)
 // share: their albums as tiles, a long list shown a part at a time, and what
 // can be done with all their tracks.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { albumLine, NO_ALBUM, type Album } from "../lib/albums";
 import { formatNumber } from "../lib/libraries";
 import type { Track } from "../lib/tracks";
@@ -101,9 +101,18 @@ export function ShowMore({
 
 /**
  * Play, start a mix, add to a playlist, send, analyse, convert the lyrics,
- * lighten the covers, write the ratings.
+ * lighten the covers, write the ratings; `children`, what only this group
+ * can do, beside the playlists.
  */
-export function GroupActions({ tracks, title }: { tracks: Track[]; title: string }) {
+export function GroupActions({
+  tracks,
+  title,
+  children,
+}: {
+  tracks: Track[];
+  title: string;
+  children?: ReactNode;
+}) {
   const sending = useSending();
   const analysing = useAnalysing();
   const tagging = useTagEditing();
@@ -114,6 +123,7 @@ export function GroupActions({ tracks, title }: { tracks: Track[]; title: string
       <PlayAll ids={tracks.map((t) => t.id)} />
       <MixButton ids={tracks.map((t) => t.id)} name={title} />
       <AddToPlaylist tracks={tracks.map((t) => t.id)} />
+      {children}
       {sending && (
         <button
           type="button"
