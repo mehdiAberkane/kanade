@@ -8,6 +8,8 @@ describe("the history of the changes of tags (KAN-54)", () => {
       "Volume analysé (ReplayGain)",
     );
     expect(changeKind(["title", "musicBrainzRelease"])).toBe("Tags trouvés sur MusicBrainz");
+    expect(changeKind(["lyrics"])).toBe("Paroles enregistrées dans les tags");
+    expect(changeKind(["lyrics", "title"])).toBe("Tags modifiés");
     expect(changeKind(["rating", "title"])).toBe("Tags modifiés");
     expect(changeKind(["replayGainTrackGain", "genre"])).toBe("Tags modifiés");
     // An old change whose items are not known.
@@ -58,5 +60,18 @@ describe("the history of the changes of tags (KAN-54)", () => {
       after: { rating: ["2"] },
     });
     expect([stars.before, stars.after]).toEqual(["4 étoiles", "2 étoiles"]);
+    // Lyrics: their length, as the Rust side gives it (KAN-64).
+    const [lyrics] = editLines({
+      id: 3,
+      name: "b.mp3",
+      path: "b.mp3",
+      before: { lyrics: [] },
+      after: { lyrics: ["3214"] },
+    });
+    expect([lyrics.label, lyrics.before, lyrics.after.replace(/\s/g, " ")]).toEqual([
+      "Paroles",
+      "",
+      "3 214 caractères",
+    ]);
   });
 });

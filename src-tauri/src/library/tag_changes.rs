@@ -111,13 +111,22 @@ impl LibraryService {
         files: &[(TrackId, C)],
         progress: impl FnMut(TagProgress),
     ) -> Result<TagReport, LibraryError> {
+        Ok(self.write_change(files, progress)?.1)
+    }
+
+    /// `write_each`, and the change it made, to undo that one.
+    pub(super) fn write_change<C: Change>(
+        &self,
+        files: &[(TrackId, C)],
+        progress: impl FnMut(TagProgress),
+    ) -> Result<(i64, TagReport), LibraryError> {
         let _running = self.files().start(Work::Tags)?;
         let change = self.index().start_tag_change(store::now_ms())?;
         let report = self.each_file(files, progress, |index, id, written| {
             index.record_tag_edit(change, id, written)
         });
         self.index().end_tag_change(change)?;
-        report
+        Ok((change, report?))
     }
 
     /// Writes the ratings Kanade holds into the files of `ids`, in this

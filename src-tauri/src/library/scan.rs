@@ -276,6 +276,8 @@ pub enum LibraryError {
     SendBusy,
     /// The loudness of tracks is already being analysed (KAN-35).
     LoudnessBusy,
+    /// Lyrics are already being written (KAN-64).
+    LyricsBusy,
     /// No folder was chosen to send the music to.
     NoSendFolder,
     /// The folder chosen to send to is a library's, or holds one: its files
@@ -374,6 +376,7 @@ impl fmt::Display for LibraryError {
             Self::DuplicatesOutdated => f.write_str("a newer search of the duplicates started"),
             Self::SendBusy => f.write_str("music is already being sent to a folder"),
             Self::LoudnessBusy => f.write_str("the loudness of tracks is already being analysed"),
+            Self::LyricsBusy => f.write_str("lyrics are already being written"),
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),
             Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),

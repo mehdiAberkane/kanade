@@ -71,6 +71,7 @@ const SYNCED =
 const synced: TrackLyrics = {
   lrc: { state: "text", text: SYNCED, encoding: null },
   tags: { state: "none" },
+  lrcVersion: "1",
 };
 
 /** jsdom draws nothing: nothing to scroll, the calls are counted. */
@@ -236,6 +237,7 @@ describe("Lyrics", () => {
     let answer: TrackLyrics = {
       lrc: { state: "text", text: "[00:01.00]夜の街", encoding: "Shift_JIS" },
       tags: { state: "text", text: "Tag verse\n\nTag chorus", encoding: null },
+      lrcVersion: "1",
     };
     const { calls } = backend({ track_lyrics: () => answer });
     const app = await renderApp();
@@ -253,7 +255,11 @@ describe("Lyrics", () => {
     expect(on.queryByText(/Lu en/)).toBeNull();
 
     // A library changed: read again.
-    answer = { lrc: { state: "tooLarge", bytes: 5 * 1024 * 1024 }, tags: { state: "onlineOnly" } };
+    answer = {
+      lrc: { state: "tooLarge", bytes: 5 * 1024 * 1024 },
+      tags: { state: "onlineOnly" },
+      lrcVersion: null,
+    };
     const asked = calls.filter((c) => c.cmd === "track_lyrics").length;
     await app.act(() =>
       emit(LIBRARY_EVENTS.updated, { library: 1, update: { added: 0, updated: 1, removed: 0 } }),

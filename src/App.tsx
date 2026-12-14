@@ -327,6 +327,7 @@ function Frame() {
                       {lyrics.target && (
                         <LyricsPanel
                           target={lyrics.target}
+                          draft={lyrics.draft}
                           onFollow={() => {
                             lyrics.open({ follow: true });
                           }}

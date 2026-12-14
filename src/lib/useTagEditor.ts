@@ -8,7 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { errorText } from "./libraries";
+import { errorText, LIBRARY_EVENTS } from "./libraries";
 import type { OnlineField } from "./online";
 import {
   TAGS_PROGRESS,
@@ -90,8 +90,11 @@ export function useTagEditor(onWritten: () => void) {
         listen<TagProgress>(TAGS_PROGRESS, (event) => {
           setRun((current) => current && { ...current, progress: event.payload });
         }),
+        // Lyrics written into the tags (KAN-64), or a change undone, from
+        // elsewhere: the last change is another one.
+        listen(LIBRARY_EVENTS.changed, readLast),
       ],
-      [],
+      [readLast],
     ),
   );
 
@@ -105,7 +108,8 @@ export function useTagEditor(onWritten: () => void) {
       try {
         const report = await invoke<TagReport>(command, args);
         setRun({ ...kind, progress: null, report, error: null });
-        if (report.written > 0) onWritten();
+        // An undo says it to the whole window: `libraries-changed`.
+        if (report.written > 0 && !kind.undo) onWritten();
       } catch (e) {
         setRun({ ...kind, progress: null, report: null, error: errorText(e) });
       }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useAudio, usePosition, type Control, type PlayerState } from "../lib/audio";
@@ -16,15 +16,36 @@ import {
   type TimedLine,
   type TrackLyrics,
 } from "../lib/lyrics";
+import {
+  editable,
+  newDraft,
+  savedText,
+  type DraftStore,
+  type LyricsDraft,
+  type LyricsSaved,
+} from "../lib/lyricsEdit";
+import { refusalText, type TagReport } from "../lib/tags";
 import { useTauriEvents } from "../lib/useLibraries";
 import type { LyricsTarget, LyricsTrack } from "../lib/useLyrics";
+import { LyricsEditor } from "./LyricsEditor";
 
 /** Once the user scrolls the lyrics, they stay where they were put this long. */
 const LEFT_ALONE_MS = 4000;
 const SOURCES: LyricsSource[] = ["lrc", "tags"];
 
+/** What the panel says once lyrics were written, or their writing undone. */
+interface Status {
+  id: number;
+  text: string;
+  error?: boolean;
+  /** The change of tags to undo. */
+  change?: number | null;
+}
+
 interface Props {
   target: LyricsTarget;
+  /** The lyrics being written (KAN-64): the panel shows their editor. */
+  draft: DraftStore;
   /** Shows the track playing instead, and follows it. */
   onFollow: () => void;
   onClose: () => void;
@@ -33,9 +54,10 @@ interface Props {
 /**
  * The lyrics of the track playing, or of a track chosen in the list
  * (KAN-37): the `.lrc` beside it first, else its tags'. Synced lyrics of
- * the track playing follow it, and a click on a line goes there.
+ * the track playing follow it, and a click on a line goes there. They are
+ * written here too (KAN-64): while they are, the panel is their editor.
  */
-export function LyricsPanel({ target, onFollow, onClose }: Props) {
+export function LyricsPanel({ target, draft, onFollow, onClose }: Props) {
   const { state, control } = useAudio();
   const current = state?.current ?? null;
   const track: LyricsTrack | null = target.follow
@@ -49,6 +71,10 @@ export function LyricsPanel({ target, onFollow, onClose }: Props) {
   /** Read again when the libraries change: a `.lrc` put beside the track. */
   const [version, setVersion] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
+  const writing = useSyncExternalStore(draft.subscribe, draft.get);
+  const editing = writing !== null;
+  const [status, setStatus] = useState<Status | null>(null);
+  const [undoing, setUndoing] = useState(false);
 
   useTauriEvents(
     useCallback(() => {
@@ -76,6 +102,8 @@ export function LyricsPanel({ target, onFollow, onClose }: Props) {
   }, [id, version]);
 
   useEffect(() => {
+    // The editor takes the focus and Escape.
+    if (editing) return;
     panel.current?.focus();
     // Escape closes it when the focus is in it; the page under it does not
     // go back too.
@@ -89,11 +117,39 @@ export function LyricsPanel({ target, onFollow, onClose }: Props) {
     return () => {
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [onClose]);
+  }, [onClose, editing]);
+
+  function saved(done: LyricsDraft, result: LyricsSaved) {
+    const { id: written } = done.track;
+    draft.set(null);
+    if (done.text.trim() !== "") setChosen({ id: written, source: done.to });
+    setStatus({
+      id: written,
+      text: savedText(done.to, done.text, result),
+      change: result.state === "saved" ? result.change : null,
+    });
+  }
+
+  async function undo(of: number, change: number) {
+    setUndoing(true);
+    try {
+      const report = await invoke<TagReport>("tags_undo", { change });
+      setStatus(
+        report.refused.length > 0
+          ? { id: of, text: `Pas annulé : ${refusalText(report.refused[0], true)}.`, error: true }
+          : { id: of, text: "Annulé : les tags sont comme avant." },
+      );
+    } catch (e) {
+      setStatus({ id: of, text: errorText(e), error: true });
+    } finally {
+      setUndoing(false);
+    }
+  }
 
   const lyrics = found !== null && found.id === id ? found.lyrics : null;
-  const source =
-    chosen !== null && chosen.id === id ? chosen.source : lyrics && firstSource(lyrics);
+  // The place chosen, while it has lyrics: those of the tags may be undone.
+  const picked = lyrics && chosen?.id === id && textOf(lyrics, chosen.source) !== null;
+  const source = picked ? chosen.source : lyrics && firstSource(lyrics);
   const text = lyrics && source ? textOf(lyrics, source) : null;
   const parsed = useMemo(() => (text === null ? null : parseLrc(text)), [text]);
   const both = lyrics !== null && SOURCES.every((s) => textOf(lyrics, s) !== null);
@@ -106,6 +162,25 @@ export function LyricsPanel({ target, onFollow, onClose }: Props) {
     : [];
   const playingIt = id !== null && current?.id === id;
 
+  if (writing) {
+    return (
+      <div className="lyrics-panel" role="dialog" aria-label="Paroles">
+        <div className="queue-head">
+          <h2>{writing.start === "" ? "Ajouter des paroles" : "Modifier les paroles"}</h2>
+        </div>
+        <TrackNames track={writing.track} />
+        <LyricsEditor
+          key={writing.track.id}
+          draft={writing}
+          onChange={draft.set}
+          onSaved={saved}
+          onLeave={() => {
+            draft.set(null);
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div ref={panel} className="lyrics-panel" role="dialog" aria-label="Paroles" tabIndex={-1}>
       <div className="queue-head">
@@ -119,14 +194,7 @@ export function LyricsPanel({ target, onFollow, onClose }: Props) {
           Fermer
         </button>
       </div>
-      {track ? (
-        <p className="lyrics-track">
-          <span className="lyrics-title">{track.title}</span>
-          {track.artist && <span className="lyrics-artist">{track.artist}</span>}
-        </p>
-      ) : (
-        <p className="hint">Rien en cours de lecture.</p>
-      )}
+      {track ? <TrackNames track={track} /> : <p className="hint">Rien en cours de lecture.</p>}
       {both && id !== null && (
         <div className="lyrics-sources" role="radiogroup" aria-label="Paroles à lire">
           {SOURCES.map((s) => (
@@ -142,6 +210,38 @@ export function LyricsPanel({ target, onFollow, onClose }: Props) {
               {SOURCE_LABELS[s]}
             </label>
           ))}
+        </div>
+      )}
+      {status !== null && status.id === id && (
+        <p
+          className={`status ${status.error ? "status-error" : "status-info"}`}
+          role={status.error ? "alert" : "status"}
+        >
+          {status.text}
+          {typeof status.change === "number" && (
+            <button
+              type="button"
+              className="btn"
+              disabled={undoing}
+              onClick={() => void undo(status.id, status.change as number)}
+            >
+              Annuler
+            </button>
+          )}
+        </p>
+      )}
+      {track && lyrics && editable(track, lyrics) && (
+        <div className="lyrics-actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setStatus(null);
+              draft.set(newDraft(track, lyrics, source));
+            }}
+          >
+            {source ? "Modifier…" : "Ajouter des paroles…"}
+          </button>
         </div>
       )}
       {error !== null && error.id === id && (
@@ -174,6 +274,16 @@ export function LyricsPanel({ target, onFollow, onClose }: Props) {
           </>
         ))}
     </div>
+  );
+}
+
+/** The track whose lyrics these are. */
+function TrackNames({ track }: { track: LyricsTrack }) {
+  return (
+    <p className="lyrics-track">
+      <span className="lyrics-title">{track.title}</span>
+      {track.artist && <span className="lyrics-artist">{track.artist}</span>}
+    </p>
   );
 }
 

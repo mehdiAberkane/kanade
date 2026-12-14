@@ -21,7 +21,7 @@ use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::picture::PictureType;
 use lofty::prelude::*;
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, Tag, TagType};
+use lofty::tag::{ItemKey, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
 
 use super::rating::Rated;
@@ -465,13 +465,30 @@ pub fn read_lyrics(path: &Path) -> Result<Option<String>, ReadError> {
     Ok(tagged
         .primary_tag()
         .or_else(|| tagged.first_tag())
-        .and_then(|tag| {
-            [ItemKey::Lyrics, ItemKey::UnsyncLyrics]
-                .into_iter()
-                .filter_map(|key| tag.get_string(key))
-                .find(|text| !text.trim().is_empty())
-                .map(str::to_owned)
-        }))
+        .and_then(|tag| lyrics_item(tag)?.value().text())
+        .map(str::to_owned))
+}
+
+/// The items a block of tags keeps lyrics in: the first is read first.
+pub(super) const LYRICS_ITEMS: [ItemKey; 2] = [ItemKey::Lyrics, ItemKey::UnsyncLyrics];
+
+/// The lyrics Kanade reads in a block of tags, when they are not blank. An
+/// ID3v2 one may hold others (a translation), which are not shown: those
+/// without a description come first, then by language. Not in the file's
+/// order, which lofty changes each time it writes them.
+pub(super) fn lyrics_item(tag: &Tag) -> Option<&TagItem> {
+    LYRICS_ITEMS.into_iter().find_map(|key| {
+        tag.get_items(key)
+            .filter(|item| !blank_lyrics(item))
+            .min_by_key(|item| (item.description(), item.lang()))
+    })
+}
+
+/// Whether an item of lyrics says nothing.
+pub(super) fn blank_lyrics(item: &TagItem) -> bool {
+    item.value()
+        .text()
+        .is_none_or(|text| text.trim().is_empty())
 }
 
 /// The cover in a file's tags: the front cover, or else the first picture.
@@ -917,9 +934,7 @@ fn details_from_tag(details: &mut TrackDetails, tag: &Tag) {
     details.musicbrainz_recording = text(ItemKey::MusicBrainzRecordingId);
     details.musicbrainz_release = text(ItemKey::MusicBrainzReleaseId);
     details.musicbrainz_artist = text(ItemKey::MusicBrainzArtistId);
-    details.lyrics = text(ItemKey::Lyrics)
-        .or_else(|| text(ItemKey::UnsyncLyrics))
-        .is_some();
+    details.lyrics = lyrics_item(tag).is_some();
 }
 
 /// A block of tags as the health checks name it; an ID3v2 one with its

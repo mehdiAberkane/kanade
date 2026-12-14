@@ -7,6 +7,7 @@ import { formatNumber } from "../lib/libraries";
 import type { Track } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
+import { useLyricsConverting } from "../lib/useLyricsConvert";
 import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
@@ -98,12 +99,16 @@ export function ShowMore({
   );
 }
 
-/** Play, start a mix, add to a playlist, send, analyse, lighten the covers, write the ratings. */
+/**
+ * Play, start a mix, add to a playlist, send, analyse, convert the lyrics,
+ * lighten the covers, write the ratings.
+ */
 export function GroupActions({ tracks, title }: { tracks: Track[]; title: string }) {
   const sending = useSending();
   const analysing = useAnalysing();
   const tagging = useTagEditing();
   const covers = useCoverEditing();
+  const converting = useLyricsConverting(tracks);
   return (
     <div className="settings-row">
       <PlayAll ids={tracks.map((t) => t.id)} />
@@ -129,6 +134,17 @@ export function GroupActions({ tracks, title }: { tracks: Track[]; title: string
           }}
         >
           Analyser le volume…
+        </button>
+      )}
+      {converting && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            converting.open({ tracks, title });
+          }}
+        >
+          Convertir les paroles…
         </button>
       )}
       {covers && (

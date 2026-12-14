@@ -11,7 +11,7 @@ use crate::library::track::tests::{FIXTURES, fixture, tagged_copy};
 const SYNCED: &str = "[ti:So What]\n[00:12.00]So what\n[00:15.50]So what, so what\n";
 
 /// A copy of the fixture `name` at `dest`, its lyrics in its tags.
-fn with_lyrics(name: &str, dest: &Path, lyrics: &str) {
+pub(crate) fn with_lyrics(name: &str, dest: &Path, lyrics: &str) {
     tagged_copy(name, dest, "So What");
     let mut file = lofty::read_from_path(dest).unwrap();
     let tag = file.primary_tag_mut().unwrap();
@@ -105,6 +105,27 @@ fn the_lrc_beside_a_track_is_read_first_named_like_it() {
     assert_eq!(text(&found.tags), ("So what (from the tags)", None));
 }
 
+/// KAN-64: a `.lrc` is told from another by its bytes, even when both read
+/// the same; one not read has nothing to tell it by.
+#[test]
+fn a_lrc_has_a_version_that_changes_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = dir.path().join("song.mp3");
+    let lrc = dir.path().join("song.lrc");
+    assert_eq!(read(&song).lrc_version, None);
+    fs::write(&lrc, SYNCED).unwrap();
+    let version = read(&song).lrc_version.unwrap();
+    assert_eq!(version.len(), 16);
+    assert_eq!(lrc_version(&lrc), Some(version.clone()));
+    fs::write(&lrc, SYNCED.replace('\n', "\r\n")).unwrap();
+    assert_ne!(read(&song).lrc_version.unwrap(), version);
+    // Blank, it is a file all the same.
+    fs::write(&lrc, " ").unwrap();
+    assert!(read(&song).lrc_version.is_some());
+    fs::write(&lrc, "a".repeat(600 * 1024)).unwrap();
+    assert_eq!(read(&song).lrc_version, None);
+}
+
 #[test]
 fn lyrics_in_the_tags_of_every_format_are_read_whole() {
     // Longer than the 1,024 characters a tag value is cut to in the list.
@@ -130,7 +151,8 @@ fn a_track_without_lyrics_has_none_anywhere() {
         read(&song),
         TrackLyrics {
             lrc: Found::None,
-            tags: Found::None
+            tags: Found::None,
+            lrc_version: None,
         }
     );
     fs::remove_dir(dir.path().join("song.lrc")).unwrap();
@@ -184,6 +206,7 @@ fn what_was_found_reads_as_the_interface_expects() {
             encoding: Some("Shift_JIS"),
         },
         tags: Found::TooLarge { bytes: 9 },
+        lrc_version: Some("0f".to_owned()),
     })
     .unwrap();
     assert_eq!(
@@ -191,6 +214,7 @@ fn what_was_found_reads_as_the_interface_expects() {
         serde_json::json!({
             "lrc": { "state": "text", "text": "So what", "encoding": "Shift_JIS" },
             "tags": { "state": "tooLarge", "bytes": 9 },
+            "lrcVersion": "0f",
         })
     );
     for (found, state) in [
