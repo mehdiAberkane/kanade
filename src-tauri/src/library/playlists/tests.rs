@@ -3,7 +3,8 @@ use std::path::Path;
 
 use super::*;
 use crate::library::index::{Changes, TrackStatus};
-use crate::library::rules::AutoKind;
+use crate::library::libraries::TooBroad;
+use crate::library::rules::{AutoKind, Order, RuleFolder};
 use crate::library::scan::{KEEP_GONE_MS, scan_folder_at};
 use crate::library::track::tests::tagged_copy;
 use crate::library::track::{FileStamp, Track};
@@ -756,6 +757,65 @@ fn a_playlist_by_rule_takes_no_track_by_hand() {
     assert_eq!(index.playlists().unwrap().playlists.len(), 1);
 }
 
+/// KAN-129: the folder of one library only, on real files.
+#[test]
+fn a_playlist_that_follows_a_folder_takes_its_files_as_they_come_and_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut index = Index::open_in_memory().unwrap();
+    let roots = ["Musique", "Autre"].map(|name| {
+        let root = dir.path().join(name);
+        fs::create_dir_all(root.join(r"Rock\Live")).unwrap();
+        tagged_copy("tone.mp3", &root.join(r"Rock\02.mp3"), name);
+        tagged_copy("tone.mp3", &root.join("Ailleurs.mp3"), name);
+        let library = index.add_library(&root, &TooBroad::default(), 1).unwrap();
+        scan_folder_at(&mut index, &root, 1).unwrap();
+        (root, library.id.0)
+    });
+    let (root, library) = &roots[0];
+    let rule = Rule {
+        folders: vec![RuleFolder {
+            library: Some(*library),
+            folder: "rock".into(),
+        }],
+        order: Order::Folder,
+        ..Rule::default()
+    };
+    let list = create_rule(&mut index, "Rock", rule);
+    let held = |index: &Index| -> Vec<String> {
+        resolved(index, list)
+            .tracks
+            .iter()
+            .map(|id| {
+                let path: String = index
+                    .conn
+                    .query_row("SELECT path FROM tracks WHERE id = ?1", [id.0], |r| {
+                        r.get(0)
+                    })
+                    .unwrap();
+                let (_, inside) = path.split_once(r"\Musique\").expect("in this library");
+                inside.to_owned()
+            })
+            .collect()
+    };
+    assert_eq!(held(&index), [r"Rock\02.mp3"]);
+    // Added, at any depth: in the list, where the folder has them.
+    tagged_copy("tone.mp3", &root.join(r"Rock\Live\01.mp3"), "Live");
+    tagged_copy("tone.mp3", &root.join(r"Rock\10.mp3"), "Dix");
+    tagged_copy("tone.mp3", &root.join(r"Rock\1.mp3"), "Un");
+    scan_folder_at(&mut index, root, 2).unwrap();
+    let all = [
+        r"Rock\1.mp3",
+        r"Rock\02.mp3",
+        r"Rock\10.mp3",
+        r"Rock\Live\01.mp3",
+    ];
+    assert_eq!(held(&index), all);
+    // Taken away: out of it.
+    fs::remove_file(root.join(r"Rock\02.mp3")).unwrap();
+    scan_folder_at(&mut index, root, 3).unwrap();
+    assert_eq!(held(&index), [all[0], all[2], all[3]]);
+}
+
 #[test]
 fn a_rule_is_checked_before_it_is_kept() {
     let (mut index, _) = library_of(1);
@@ -785,6 +845,20 @@ fn a_rule_is_checked_before_it_is_kept() {
             problem: RuleProblem::Library
         })
     );
+    let followed = |library: i64| Rule {
+        folders: vec![RuleFolder {
+            library: Some(library),
+            folder: "Rock".into(),
+        }],
+        ..Rule::default()
+    };
+    assert_eq!(
+        refused(&mut index, followed(42)),
+        Err(LibraryError::InvalidRule {
+            problem: RuleProblem::Library
+        })
+    );
+    create_rule(&mut index, "Rock", followed(1));
     let here = Rule {
         library: Some(1),
         ..Rule::default()
@@ -901,7 +975,9 @@ fn playlists_cost() {
     index
         .conn
         .execute_batch(
-            "UPDATE tracks SET
+            r"UPDATE tracks SET
+               path = 'D:\Musique\Artiste ' || (id / 60) || '\Album ' || (id / 12)
+                 || '\' || (id % 12 + 1) || ' - Titre ' || id || '.flac',
                genre = CASE id % 4 WHEN 0 THEN 'Jazz' WHEN 1 THEN 'Rock; Pop' ELSE 'Électro' END,
                year = 1960 + id % 60,
                album = 'Album ' || (id / 12),
@@ -955,6 +1031,12 @@ fn playlists_cost() {
             }),
             ..Rule::default()
         },
+        // Every track, as the folders' view plays them (KAN-129).
+        Rule {
+            library: Some(1),
+            order: Order::Folder,
+            ..Rule::default()
+        },
     ];
     for (i, rule) in rules.into_iter().enumerate() {
         create_rule(&mut index, &format!("Règle {i}"), rule);
@@ -972,7 +1054,7 @@ fn playlists_cost() {
             .map(|p| p.tracks.len())
             .collect::<Vec<_>>()
     );
-    assert_eq!(lists.playlists.len(), 5);
+    assert_eq!(lists.playlists.len(), 6);
     assert_eq!(lists.auto.len(), AUTO_KINDS.len());
     assert_eq!(lists.playlists[0].tracks.len(), 50.min(count.div_ceil(4)));
 }

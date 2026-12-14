@@ -33,7 +33,7 @@ describe("the fake backup (KAN-42)", () => {
     const first = handle("backup_open") as BackupPreview;
     expect(first.holds).toEqual(ALL);
     expect(first.libraries.added).toHaveLength(2);
-    await expect(handle("backup_open")).rejects.toEqual({ code: "backup_too_new", version: 2 });
+    await expect(handle("backup_open")).rejects.toEqual({ code: "backup_too_new", version: 3 });
     expect((handle("backup_open") as BackupPreview).app).toBe("0.9.0");
   });
 

@@ -8,6 +8,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import type { PlaylistEdit } from "../lib/playlists";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -174,7 +175,21 @@ const trail = (app: App) =>
     .getAllByRole("listitem")
     .map((li) => li.textContent);
 
+/** A command the Rust side refuses. */
+const refuse = (error: unknown) => () =>
+  // The Rust side rejects with a plain object, not an Error.
+  // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+  Promise.reject(error);
+
+/** The popover of « Suivre « name » dans une liste… », from its row of the list. */
+async function follow(app: App, name: string) {
+  const label = `Suivre « ${name} » dans une liste`;
+  await app.user.click(app.screen.getByRole("button", { name: label }));
+  return app.within(app.screen.getByRole("dialog", { name: label }));
+}
+
 afterEach(async () => {
+  vi.useRealTimers();
   const { cleanup } = await import("@testing-library/react");
   cleanup();
   libraries?.dispose();
@@ -344,5 +359,161 @@ describe("Folders", () => {
     await app.waitFor(() => {
       expect(listed(app)).toEqual(["OneDrive1 dossier · 1 morceau"]);
     });
+  });
+});
+
+describe("a playlist that follows a folder (KAN-129)", () => {
+  const edits = (calls: { cmd: string; args: InvokeArgs | undefined }[]) =>
+    calls
+      .filter((c) => c.cmd === "playlists_edit")
+      .map((c) => (c.args as { edit: PlaylistEdit }).edit);
+
+  it("is made from the folder's row, said, opened; then opened rather than made twice", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { calls } = backend();
+    const app = await renderApp();
+    await folders(app);
+    // A library is followed whole by its own page: not from here.
+    expect(app.screen.queryByRole("button", { name: /^Suivre/ })).toBeNull();
+    await open(app, "Musique");
+    expect(app.screen.queryByRole("button", { name: "Suivre dans une liste…" })).toBeNull();
+    let chooser = await follow(app, "Air");
+    expect(chooser.getByText(/^La liste suit « Air » et ses sous-dossiers/)).toBeTruthy();
+    await app.user.click(chooser.getByRole("button", { name: "Nouvelle liste…" }));
+    await app.user.click(chooser.getByRole("button", { name: "Annuler" }));
+    await app.user.click(chooser.getByRole("button", { name: "Nouvelle liste…" }));
+    const name = chooser.getByRole("textbox", { name: "Nom de la nouvelle liste" });
+    expect(name).toHaveProperty("value", "Air");
+    await app.user.clear(name);
+    await app.user.type(name, "voiture{Enter}");
+    expect(chooser.getByRole("alert").textContent).toMatch(/« voiture »/);
+    await app.user.clear(name);
+    await app.user.type(name, "Mon Air{Enter}");
+    const said = await app.screen.findByText(
+      "Liste « Mon Air » créée : elle suit le dossier « Air ».",
+    );
+    expect(edits(calls)).toEqual([
+      {
+        kind: "createRule",
+        name: "Mon Air",
+        folder: null,
+        rule: { folders: [{ library: 1, folder: "Air" }], order: "folder" },
+      },
+    ]);
+    // The keyboard is back on the button.
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Suivre « Air » dans une liste",
+    );
+    // Said longer than the others: time to go there.
+    await app.act(() => vi.advanceTimersByTimeAsync(5_000));
+    await app.user.click(app.within(said).getByRole("button", { name: "Ouvrir la liste" }));
+    expect(await app.screen.findByRole("heading", { level: 1, name: "Mon Air" })).toBeTruthy();
+    expect(app.screen.queryByText(/^Liste « Mon Air » créée/)).toBeNull();
+    expect(app.screen.getByText(/^Dossier « Air »/).textContent).toBe(
+      "Dossier « Air » (Musique) · comme dans les dossiers",
+    );
+
+    // Back on the folder: followed already.
+    const pages = app.within(app.screen.getByRole("navigation", { name: "Pages" }));
+    await app.user.click(pages.getByRole("button", { name: "Musique" }));
+    await folders(app);
+    await open(app, "Musique");
+    chooser = await follow(app, "Air");
+    expect(chooser.queryByRole("button", { name: "Nouvelle liste…" })).toBeNull();
+    await app.user.click(chooser.getByRole("button", { name: "Mon Airle suit déjà, ouvrir" }));
+    expect(await app.screen.findByRole("heading", { level: 1, name: "Mon Air" })).toBeTruthy();
+    expect(edits(calls)).toHaveLength(1);
+  });
+
+  it("takes one more folder, from the page of the folder open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let refused = true;
+    const { calls } = backend({
+      overrides: {
+        playlists_edit: (args) => {
+          const { edit } = args as { edit: PlaylistEdit };
+          if (edit.kind === "setRule" && refused) {
+            return refuse({ code: "invalid_rule", problem: "folders" })();
+          }
+          return handleMockCommand("playlists_edit", args, { libraries });
+        },
+      },
+    });
+    const app = await renderApp();
+    await folders(app);
+    await open(app, "Musique");
+    let chooser = await follow(app, "Air");
+    await app.user.click(chooser.getByRole("button", { name: "Nouvelle liste…" }));
+    await app.user.keyboard("{Enter}");
+    await app.screen.findByText(/^Liste « Air » créée/);
+
+    await open(app, "Miles Davis");
+    await open(app, "1958 - Milestones");
+    await app.user.click(app.screen.getByRole("button", { name: "Suivre dans une liste…" }));
+    expect(app.screen.getByRole("dialog")).toBeTruthy();
+    // Escape closes it, not the folder.
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(app.screen.getByRole("article", { name: "1958 - Milestones" })).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Suivre dans une liste…" }));
+    chooser = app.within(app.screen.getByRole("dialog"));
+    // The playlists by hand, or whose rule asks something else, are not there.
+    const offered = chooser.getAllByRole("button").map((b) => b.textContent);
+    expect(offered).toEqual(["Nouvelle liste…", "Air1 dossier"]);
+    await app.user.click(chooser.getByRole("button", { name: /^Air/ }));
+    expect((await chooser.findByRole("alert")).textContent).toBe(
+      "Une liste suit 100 dossiers au plus.",
+    );
+    refused = false;
+    await app.user.click(chooser.getByRole("button", { name: /^Air/ }));
+    await app.screen.findByText("« Air » suit maintenant le dossier « 1958 - Milestones ».");
+    expect(edits(calls).slice(-1)[0]).toEqual({
+      kind: "setRule",
+      id: expect.any(Number) as number,
+      rule: {
+        folders: [
+          { library: 1, folder: "Air" },
+          { library: 1, folder: "Miles Davis/1958 - Milestones" },
+        ],
+        order: "folder",
+      },
+    });
+    // Said for a while, then gone.
+    await app.act(() => vi.advanceTimersByTimeAsync(8_000));
+    expect(app.screen.queryByText(/suit maintenant/)).toBeNull();
+  });
+
+  it("can be made when the playlists could not be read, and says why it was not", async () => {
+    const { calls } = backend({
+      overrides: {
+        playlists_get: refuse({ code: "database", message: "locked" }),
+        playlists_edit: refuse({ code: "invalid_rule", problem: "library" }),
+      },
+    });
+    const app = await renderApp();
+    await folders(app);
+    await open(app, "Musique");
+    const chooser = await follow(app, "Air");
+    await app.user.click(chooser.getByRole("button", { name: "Nouvelle liste…" }));
+    await app.user.keyboard("{Enter}");
+    expect((await chooser.findByRole("alert")).textContent).toBe(
+      "Cette bibliothèque n'existe plus : choisis-en une autre.",
+    );
+    expect(edits(calls)).toHaveLength(1);
+  });
+
+  it("is not offered outside the app, which gives the playlists", async () => {
+    backend();
+    vi.resetModules();
+    const rtl = await import("@testing-library/react");
+    const { FollowFolder } = await import("./FollowFolder");
+    const { folderTree } = await import("../lib/folders");
+    const { fromRow } = await import("../lib/tracks");
+    const tree = folderTree(SAMPLE().map(fromRow), [{ id: 1, name: "Musique", root: M }]);
+    const air = tree.byKey.get(`${M}\\Air`.toLowerCase());
+    if (!air) throw new Error("no folder");
+    const { container } = rtl.render(<FollowFolder folder={air} />);
+    expect(container.innerHTML).toBe("");
   });
 });

@@ -1,0 +1,142 @@
+import { useState } from "react";
+import type { Folder } from "../lib/folders";
+import {
+  followable,
+  followers,
+  followingRule,
+  freeName,
+  withFolder,
+  type Followed,
+  type Follower,
+} from "../lib/following";
+import { count, messageOf } from "../lib/libraries";
+import { useNavigation } from "../lib/navigation";
+import { createdId, nameTaken } from "../lib/playlists";
+import { usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
+import { Icon } from "./Icon";
+import { NameForm } from "./NameForm";
+import { PopoverButton } from "./PopoverButton";
+
+/**
+ * « Suivre dans une liste… » (KAN-129): a playlist that follows a folder of
+ * the « Dossiers » tab, a new one or one that already follows others.
+ * Nothing for a library's root, or where there are no playlists.
+ */
+export function FollowFolder({ folder, compact }: { folder: Folder; compact?: boolean }) {
+  const api = usePlaylists();
+  const wanted = followable(folder);
+  if (!api || !wanted) return null;
+  const label = `Suivre « ${folder.name} » dans une liste`;
+  return (
+    <PopoverButton
+      className={compact ? "folder-follow" : "btn"}
+      content={compact ? <Icon name="playlists" /> : "Suivre dans une liste…"}
+      name={compact ? label : undefined}
+      label={label}
+    >
+      {(close) => <FollowChooser api={api} name={folder.name} wanted={wanted} onDone={close} />}
+    </PopoverButton>
+  );
+}
+
+interface ChooserProps {
+  api: PlaylistsApi;
+  /** The folder's own name. */
+  name: string;
+  wanted: Followed;
+  onDone: () => void;
+}
+
+function FollowChooser({ api, name, wanted, onDone }: ChooserProps) {
+  const { go } = useNavigation();
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Not read yet: a new one can still be made.
+  const all = api.playlists?.playlists ?? [];
+  const following = followers(all, wanted);
+  // One that follows just this folder is opened rather than made twice.
+  const own = following.some((f) => f.alone);
+
+  async function addTo(follower: Follower) {
+    const { id, name: list } = follower.playlist;
+    try {
+      await api.edit({ kind: "setRule", id, rule: withFolder(follower, wanted) });
+      api.say(`« ${list} » suit maintenant le dossier « ${name} ».`, id);
+      onDone();
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
+
+  return (
+    <div className="chooser">
+      <p className="chooser-title">
+        La liste suit « {name} » et ses sous-dossiers : elle change avec leurs fichiers.
+      </p>
+      {creating && (
+        <NameForm
+          label="Nom de la nouvelle liste"
+          initial={freeName(all, name)}
+          submitLabel="Créer"
+          taken={(given) => nameTaken(all, given)}
+          onSubmit={async (given) => {
+            const outcome = await api.edit({
+              kind: "createRule",
+              name: given,
+              folder: null,
+              rule: followingRule(wanted),
+            });
+            api.say(
+              `Liste « ${given} » créée : elle suit le dossier « ${name} ».`,
+              createdId(outcome),
+            );
+            onDone();
+          }}
+          onCancel={() => {
+            setCreating(false);
+          }}
+        />
+      )}
+      {!creating && !own && (
+        <button
+          type="button"
+          className="chooser-new"
+          onClick={() => {
+            setError(null);
+            setCreating(true);
+          }}
+        >
+          Nouvelle liste…
+        </button>
+      )}
+      {following.length > 0 && (
+        <div className="chooser-list">
+          <p className="chooser-title">Ou une liste qui suit déjà des dossiers :</p>
+          {following.map((follower) => {
+            const { playlist, folders, has } = follower;
+            return (
+              <button
+                key={playlist.id}
+                type="button"
+                onClick={() => {
+                  if (has) go({ page: "playlists", list: { kind: "playlist", id: playlist.id } });
+                  else void addTo(follower);
+                }}
+              >
+                <span className="chooser-name">{playlist.name}</span>
+                <span className="count">
+                  {has ? "le suit déjà, ouvrir" : count(folders.length, "dossier", "dossiers")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {error && (
+        <p className="status status-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

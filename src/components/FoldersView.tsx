@@ -18,6 +18,7 @@ import {
   type Track,
   type TrackView,
 } from "../lib/tracks";
+import { FollowFolder } from "./FollowFolder";
 import { Icon } from "./Icon";
 import { GroupActions, ShowMore, type MoreWords } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
@@ -241,7 +242,9 @@ function FolderPage({
             <p className="hint">
               {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
             </p>
-            <GroupActions tracks={all} title={folder.name} />
+            <GroupActions tracks={all} title={folder.name}>
+              <FollowFolder folder={folder} />
+            </GroupActions>
           </div>
         </header>
       )}
@@ -250,7 +253,7 @@ function FolderPage({
           <h3 id="folder-folders">Dossiers</h3>
           <ul ref={list} className="folder-list">
             {folder.folders.slice(0, shown).map((child) => (
-              <li key={child.key}>
+              <li key={child.key} className="folder-item">
                 <button
                   type="button"
                   className="folder-row"
@@ -263,6 +266,7 @@ function FolderPage({
                   <span className="folder-name">{child.name}</span>
                   <span className="folder-line">{folderLine(child)}</span>
                 </button>
+                <FollowFolder folder={child} compact />
               </li>
             ))}
           </ul>

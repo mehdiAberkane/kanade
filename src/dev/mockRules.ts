@@ -3,8 +3,8 @@
 // preview and the component tests show the tracks a rule holds.
 import { splitFeaturing } from "../lib/featuring";
 import type { AutoKind, AutoList, Rule, RulePreview, RuleProblem } from "../lib/rules";
-import { MAX_LIMIT } from "../lib/rules";
-import type { TrackRow } from "../lib/tracks";
+import { MAX_FOLDERS, MAX_LIMIT } from "../lib/rules";
+import { byCode, collator, type TrackRow } from "../lib/tracks";
 
 const DAY_MS = 86_400_000;
 const MEGABYTE = 1024 * 1024;
@@ -26,11 +26,36 @@ const folderKey = (folder: string) =>
     .join("\\")
     .toLowerCase();
 
-/** The folder of a track, relative to its library's root. */
-function folderOf(row: TrackRow, roots: Map<number, string>): string {
+/** The names of a track's path under its library's root: its folders, then its file. */
+function namesOf(row: TrackRow, roots: Map<number, string>): string[] {
   const root = roots.get(row[1]) ?? "";
-  const relative = row[4].slice(root.length + 1);
-  return folderKey(relative.slice(0, Math.max(0, relative.lastIndexOf("\\"))));
+  return row[4].slice(root.length + 1).split("\\");
+}
+
+/** The folder of a track, relative to its library's root. */
+const folderOf = (row: TrackRow, roots: Map<number, string>) =>
+  folderKey(namesOf(row, roots).slice(0, -1).join("\\"));
+
+/** Which of the rule's folders holds the track: the first that does, else -1. */
+function followed(rule: Rule, row: TrackRow, roots: Map<number, string>): number {
+  const at = folderOf(row, roots);
+  return (rule.folders ?? []).findIndex(({ library, folder }) => {
+    const wanted = folderKey(folder);
+    return (
+      (library === undefined || row[1] === library) &&
+      (at === wanted || at.startsWith(`${wanted}\\`))
+    );
+  });
+}
+
+/** Two paths of a library as « Lire » of the folders' view plays them. */
+function byPath(a: string[], b: string[]): number {
+  let i = 0;
+  while (i < a.length - 1 && i < b.length - 1 && a[i].toLowerCase() === b[i].toLowerCase()) i += 1;
+  // A file right here goes before the folders beside it.
+  const inside = Number(a.length - 1 > i) - Number(b.length - 1 > i);
+  // « Été » and « Ete » sort alike: told apart, never mixed.
+  return inside || collator.compare(a[i], b[i]) || byCode(a[i].toLowerCase(), b[i].toLowerCase());
 }
 
 function within(value: number, from: number | undefined, to: number | undefined): boolean {
@@ -61,11 +86,7 @@ function meets(rule: Rule, row: TrackRow, roots: Map<number, string>, now: numbe
   const lossless = row[27] ?? LOSSLESS.includes(row[13]);
   if (rule.lossless !== undefined && lossless !== rule.lossless) return false;
   if (rule.library !== undefined && row[1] !== rule.library) return false;
-  if (rule.folder) {
-    const wanted = folderKey(rule.folder);
-    const folder = folderOf(row, roots);
-    if (folder !== wanted && !folder.startsWith(`${wanted}\\`)) return false;
-  }
+  if (rule.folders?.length && followed(rule, row, roots) < 0) return false;
   if (rule.minRating && row[22] < rule.minRating) return false;
   if (!within(row[31], rule.minPlays, undefined)) return false;
   if (rule.maxPlays !== undefined && row[31] > rule.maxPlays) return false;
@@ -84,7 +105,7 @@ function draw(seed: number, id: number): number {
 
 const byTitle = (a: TrackRow, b: TrackRow) => fold(a[5]).localeCompare(fold(b[5]));
 
-function ordered(rule: Rule, rows: TrackRow[]): TrackRow[] {
+function ordered(rule: Rule, rows: TrackRow[], roots: Map<number, string>): TrackRow[] {
   const sorted = [...rows];
   switch (rule.order) {
     case "library":
@@ -102,6 +123,13 @@ function ordered(rule: Rule, rows: TrackRow[]): TrackRow[] {
       return sorted.sort((a, b) => Number(b[17]) - Number(a[17]) || byTitle(a, b));
     case "rating":
       return sorted.sort((a, b) => b[22] - a[22] || b[31] - a[31] || byTitle(a, b));
+    case "folder":
+      return sorted.sort(
+        (a, b) =>
+          followed(rule, a, roots) - followed(rule, b, roots) ||
+          a[1] - b[1] ||
+          byPath(namesOf(a, roots), namesOf(b, roots)),
+      );
   }
 }
 
@@ -129,7 +157,7 @@ export function selectRows(
   now: number,
 ): TrackRow[] {
   const met = rows.filter((row) => row[2] === PRESENT && meets(rule, row, roots, now));
-  return limited(rule, ordered(rule, met));
+  return limited(rule, ordered(rule, met, roots));
 }
 
 export function preview(
@@ -160,7 +188,9 @@ export function problemOf(rule: Rule, libraries: number[]): RuleProblem | null {
   if (rule.limit && (rule.limit.value < 1 || rule.limit.value > MAX_LIMIT)) return "limit";
   const said = Object.keys(rule).filter((k) => !["order", "limit", "seed"].includes(k));
   if (said.length === 0 && !rule.limit) return "empty";
-  if (rule.library !== undefined && !libraries.includes(rule.library)) return "library";
+  if ((rule.folders?.length ?? 0) > MAX_FOLDERS) return "folders";
+  const named = [rule.library, ...(rule.folders ?? []).map((f) => f.library)];
+  if (named.some((id) => id !== undefined && !libraries.includes(id))) return "library";
   return null;
 }
 

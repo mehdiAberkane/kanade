@@ -1066,8 +1066,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     réglages, listes, favoris et notes, écoutes (KAN-48), et l'historique des tags et
     des rangements (pour mémoire, jamais importé). Un fichier d'une version plus récente
     est refusé (`backup_too_new`). Ni l'image de fond ni la file du lecteur. Un nouveau
-    contenu = monter `VERSION` si l'ancien Kanade le lirait mal (les écoutes n'ont pas
-    eu besoin : un ancien Kanade les ignore).
+    contenu = monter `VERSION` si l'ancien Kanade le lirait mal : 2 depuis les dossiers
+    d'une règle (KAN-129), qu'il laisserait de côté ; les écoutes n'en ont pas eu
+    besoin, il les ignore.
   - Un morceau y est décrit par son chemin, ses tags, sa durée, sa taille et son format,
     avec l'identifiant qu'il avait : seulement ceux qu'un favori, une note, une écoute,
     une liste ou un signalement ignoré nomment (leurs clés sont traduites à l'import).
@@ -1126,11 +1127,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Une liste par règle garde sa règle (colonne `rule` de `playlists`, en JSON, étape
     17), jamais ses morceaux : `Index::playlists_at` les calcule à chaque lecture des
     listes, parmi les morceaux présents (`rule_tracks`, puis `rules::select`, pure).
-    Le dossier d'une règle est gardé tel que tapé, `/` entre les noms, comparé sans
+    Ses dossiers (`folders`, KAN-129 : chacun avec sa bibliothèque ; l'ancien `folder`
+    se relit comme un seul) sont gardés tels que tapés, `/` entre les noms, comparés sans
     casse. Les listes automatiques (`rules::automatic`) sont calculées au même moment,
     à la taille du réglage `autoListSize` (25, 50, 100 ou 200).
   - Mesuré en release sur 50 000 morceaux, cinq règles et les sept listes
     automatiques (`playlists_cost`) : les listes lues en 120 à 160 ms, 149 Ko de JSON.
+    Avec une sixième, toute la bibliothèque dans l'ordre des dossiers (KAN-129) : 200 à
+    230 ms.
   - L'interface n'évalue jamais une règle : elle l'écrit (`ruleOf`, `formOf`), la dit
     (`ruleSummary`) et montre ce qui revient. L'aperçu de l'éditeur passe par
     `playlist_rule_preview` (250 ms de calme) ; le faux backend évalue les règles comme
@@ -1140,6 +1144,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     liste par règle refuse `add`, `remove`, `reorder` (`playlist_by_rule`) ; une règle
     refusée dit pourquoi (`invalid_rule`, `RuleProblem`). Ni dépôt de fichiers, ni
     glisser, ni tri : `fixedOrder` de `TrackTable`.
+  - Suivre un dossier (KAN-129, `src/lib/following.ts`, `FollowFolder.tsx`) : un bouton
+    sur chaque sous-dossier de l'onglet Dossiers, et « Suivre dans une liste… » sur la
+    page du dossier ouvert (pas sur la racine d'une bibliothèque). Une nouvelle liste,
+    ou un dossier de plus à une liste qui ne suit que des dossiers (`followedFolders`) :
+    ce sont `createRule` et `setRule`, l'interface lit les règles sans les évaluer.
+    - Ordre `folder` (`Order::Folder`) : celui de `folderTracks` (`folders.ts`), refait
+      en Rust par une clé de texte (`path_key`, `natural_key`) qui suit le collator de
+      l'interface. Comparée à lui sur 5 500 noms tirés au hasard : aucun écart ; un
+      test garde les cas qui comptent. Changer le collator = la changer aussi.
+    - Le message du bas peut proposer d'ouvrir la liste (`say(texte, id)`, 8 s).
   - Les listes sont relues à `libraries-changed`, et 500 ms après le calme de
     `library-updated`, `track-heard` et `tracks-marked` (`usePlaylistsState`).
   - Listes automatiques : dans la colonne (`PlaylistNav`) seulement quand elles

@@ -183,6 +183,7 @@ pub(crate) mod tests {
     use std::io::Write;
 
     use super::*;
+    use crate::library::rules::RuleFolder;
 
     /// A backup as Ongaku writes it: its JSON in a ZIP archive, with an
     /// image beside it.
@@ -252,7 +253,10 @@ pub(crate) mod tests {
                         name: "Courts".into(),
                         rule: Rule {
                             max_seconds: 120,
-                            folder: "Music/Rock".into(),
+                            folders: vec![RuleFolder {
+                                library: None,
+                                folder: "Music/Rock".into(),
+                            }],
                             ..Rule::default()
                         },
                     },

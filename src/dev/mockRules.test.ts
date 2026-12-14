@@ -102,8 +102,12 @@ describe("the fake rules", () => {
     expect(held({ lossless: false }, rows)).toEqual([1, 3]);
     expect(held({ lossless: true }, rows)).toEqual([2, 4, 5, 6, 7]);
     expect(held({ library: 2 }, rows)).toEqual([3]);
-    expect(held({ folder: "rock/années 80/" }, rows)).toEqual([4, 5]);
-    expect(held({ folder: " Live " }, rows)).toEqual([3]);
+    expect(held({ folders: [{ folder: "rock/années 80/" }] }, rows)).toEqual([4, 5]);
+    expect(held({ folders: [{ folder: " Live " }] }, rows)).toEqual([3]);
+    // Several, each in its own library.
+    const both = [{ folder: "Live" }, { library: 1, folder: "Rock/Années 800" }];
+    expect(held({ folders: both }, rows)).toEqual([3, 6]);
+    expect(held({ folders: [{ library: 1, folder: "Live" }] }, rows)).toEqual([]);
   });
 
   it("reads ratings, plays and arrivals", () => {
@@ -142,6 +146,27 @@ describe("the fake rules", () => {
     expect([...first].sort((a, b) => a - b)).toEqual(ids(many));
   });
 
+  it("orders as the folders' view plays them, folder after folder", () => {
+    const rows = [
+      row(1, { folder: "Rock\\Disque 10" }),
+      row(10, { folder: "Rock\\Disque 2" }),
+      row(9, { folder: "Rock\\Disque 2" }),
+      row(4, { folder: "Rock" }),
+      row(5, { folder: "Rock\\Disque 2\\Bonus" }),
+      row(6, { folder: "Jazz" }),
+      row(7, { folder: "Rock\\Été" }),
+      row(8, { folder: "Rock\\Ete" }),
+      row(11, { folder: "Rock\\été" }),
+      row(12, { folder: "Rock", library: 2 }),
+    ];
+    const folders = [{ folder: "Rock/Disque 2" }, { folder: "Jazz" }, { folder: "Rock" }];
+    expect(held({ folders: [folders[2]], order: "folder" }, rows)).toEqual([
+      4, 9, 10, 5, 1, 8, 7, 11, 12,
+    ]);
+    expect(held({ folders, order: "folder" }, rows)).toEqual([9, 10, 5, 6, 4, 1, 8, 7, 11, 12]);
+    expect(held({ artist: "artiste", order: "folder" }, rows)[0]).toBe(6);
+  });
+
   it("stops at the limit, and says what a rule holds", () => {
     const rows = [
       row(1, { durationMs: 60_000, size: 3 * 1024 * 1024 }),
@@ -178,6 +203,10 @@ describe("the fake rules", () => {
     expect(problem({ limit: { unit: "minutes", value: MAX_LIMIT } })).toBeNull();
     expect(problemOf({ order: "random", seed: 4 }, libraries)).toBe("empty");
     expect(problem({ library: 9 })).toBe("library");
+    expect(problem({ folders: [{ folder: "A" }, { library: 9, folder: "B" }] })).toBe("library");
+    const many = Array.from({ length: 101 }, (_, i) => ({ folder: String(i) }));
+    expect(problem({ folders: many })).toBe("folders");
+    expect(problem({ folders: many.slice(1) })).toBeNull();
     expect(problem({ library: 2, genre: "Jazz" })).toBeNull();
   });
 

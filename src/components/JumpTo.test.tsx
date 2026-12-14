@@ -177,7 +177,11 @@ describe("« / », then the first letters", () => {
 
   it("takes the letter typed right after it: opened before the key is done with", async () => {
     backend();
-    await renderApp();
+    const { act } = await renderApp();
+    // The list drawn may not listen to the key yet: its effects come after.
+    await act(async () => {
+      await Promise.resolve();
+    });
     // As the window sees it, without the test waiting for React.
     const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
     env.IS_REACT_ACT_ENVIRONMENT = false;

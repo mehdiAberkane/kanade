@@ -85,19 +85,25 @@ ses morceaux : ils sont calculés à chaque lecture des listes, parmi les morcea
 présents (ni manquants, ni illisibles). Elle suit donc les morceaux ajoutés, retagués,
 notés, écoutés ou partis.
 
-- **Les mots d'Ongaku** (son `RuleList`), mêmes clés dans la sauvegarde et dans Kanade :
+- **Les mots d'Ongaku** (son `RuleList`), mêmes clés dans la sauvegarde et dans Kanade,
+  sauf le dossier :
   - `genre` : un des genres du morceau (coupés à « ; »), sans casse ni accents ;
   - `yearFrom`, `yearTo` : années comprises ; un morceau sans année n'y répond pas ;
   - `minSeconds`, `maxSeconds` : durée en secondes entières, bornes comprises ; un
     morceau sans durée n'y répond pas ;
-  - `folder` : le dossier, ou un de ses sous-dossiers, depuis la racine de sa
-    bibliothèque (de n'importe laquelle sans `library`), `\` ou `/` entre les noms,
-    sans casse. Un texte comparé aux chemins de l'index, jamais ouvert.
+  - `folder` : un dossier, que Kanade lit comme le seul de ses `folders` (KAN-129,
+    ci-dessous). Il n'écrit que `folders`.
 - **Ceux de Kanade en plus** :
   - `artist` : l'artiste, celui de l'album, ou un invité après « feat. » (coupé
     comme ONG-21), sans casse ni accents ;
   - `formats` : un de ces formats (16 au plus) ;
   - `lossless` : sans perte ou avec, d'après l'index, sinon d'après le format ;
+  - `folders` : un de ces dossiers, ou un de leurs sous-dossiers (100 au plus, chacun
+    une fois). Chacun dit ses noms depuis la racine de sa bibliothèque (`folder`,
+    1 024 caractères au plus, `\` ou `/` entre les noms, sans casse) et cette
+    bibliothèque (`library`, sinon n'importe laquelle). Un texte comparé aux chemins
+    de l'index, jamais ouvert : un dossier renommé dans Windows vide la liste, sa règle
+    se corrige à la main ;
   - `library` : l'identifiant d'une bibliothèque ;
   - `minRating` : au moins tant d'étoiles (0 à 5) ;
   - `minPlays`, `maxPlays` : écoutes du lecteur intégré (KAN-48), `maxPlays: 0` pour
@@ -110,11 +116,22 @@ notés, écoutés ou partis.
   `random` (tiré de `seed` : le même tant que « Remélanger » n'en donne pas un autre),
   `added` (les derniers ajoutés d'abord), `rating` (les mieux notés, puis les plus
   écoutés). Égalité : le titre, sans casse ni accents.
+  - `folder` (Kanade seulement) : comme « Lire » de l'onglet Dossiers. Les dossiers de
+    la règle l'un après l'autre, un morceau avec le premier qui le tient ; dans
+    chacun, ses propres fichiers par nom, puis ceux de chaque sous-dossier. Les noms
+    se comparent comme dans l'interface : sans casse ni accents, les nombres par leur
+    valeur, les symboles avant les chiffres.
 - **Limite** (`limit`) : `tracks`, `minutes` ou `megabytes` (Mo de l'Explorateur,
   1 024 × 1 024 octets), de 1 à 1 000 000. Les morceaux sont pris dans l'ordre tant
   que le total ne dépasse pas la limite.
 - **Refusée** : ni condition ni limite (elle prendrait toute la musique), un début
-  après sa fin, plus de 5 étoiles, une limite hors bornes, une bibliothèque absente.
+  après sa fin, plus de 5 étoiles, une limite hors bornes, une bibliothèque absente
+  (la sienne ou celle d'un dossier), plus de 100 dossiers.
+- **Suivre un dossier** (KAN-129) : depuis l'onglet Dossiers, sans ouvrir l'éditeur.
+  Une nouvelle liste a pour règle ce seul dossier, dans l'ordre `folder`, et son nom,
+  numéroté s'il est pris. Seule une liste dont la règle n'a que des dossiers en reçoit
+  un de plus ; celle qui tient déjà le dossier (lui ou un dossier au-dessus) s'ouvre,
+  et une liste qui ne suit que lui n'est pas refaite.
 - **Figer** : la liste garde ses morceaux du moment et devient une liste ordinaire.
 
 ## Les listes automatiques

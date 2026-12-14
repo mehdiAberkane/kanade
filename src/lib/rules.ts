@@ -8,12 +8,20 @@ import { count, formatNumber } from "./libraries";
 import { MAX_RATING } from "./marks";
 import { formatSize, formatTotalDuration } from "./tracks";
 
-export type Order = "library" | "random" | "added" | "rating";
+export type Order = "library" | "random" | "added" | "rating" | "folder";
 export type LimitUnit = "tracks" | "minutes" | "megabytes";
 
 interface Limit {
   unit: LimitUnit;
   value: number;
+}
+
+/** A folder a rule follows, with all those under it (KAN-129). */
+export interface RuleFolder {
+  /** Its library; any library's when left out. */
+  library?: number;
+  /** Its names from its library's root, « / » between them: compared, never opened. */
+  folder: string;
 }
 
 /**
@@ -30,8 +38,8 @@ export interface Rule {
   formats?: string[];
   lossless?: boolean;
   library?: number;
-  /** Relative to the library's root, « / » between its folders. */
-  folder?: string;
+  /** In one of these folders. */
+  folders?: RuleFolder[];
   minRating?: number;
   minPlays?: number;
   /** 0 for the tracks never played. */
@@ -44,7 +52,7 @@ export interface Rule {
 }
 
 /** Why the Rust side refused a rule (`invalid_rule`). */
-export type RuleProblem = "empty" | "range" | "limit" | "rating" | "library";
+export type RuleProblem = "empty" | "range" | "limit" | "rating" | "library" | "folders";
 
 /** What a rule holds now, in all (`playlist_rule_preview`). */
 export interface RulePreview {
@@ -63,6 +71,8 @@ export interface AutoList {
   tracks: number[];
 }
 
+/** The folders a rule may follow (rules.rs). */
+export const MAX_FOLDERS = 100;
 /** The largest limit, whatever its unit (rules.rs). */
 export const MAX_LIMIT = 1_000_000;
 /** The sizes of the automatic playlists, as Ongaku offers them (rules.rs). */
@@ -80,6 +90,7 @@ export const ORDERS: { id: Order; label: string }[] = [
   { id: "random", label: "Au hasard" },
   { id: "added", label: "Les derniers ajoutés d'abord" },
   { id: "rating", label: "Les mieux notés d'abord" },
+  { id: "folder", label: "Comme dans les dossiers" },
 ];
 
 /** The limit's units in the form: those of the Rust side, and hours and Go. */
@@ -96,6 +107,14 @@ export const FORM_UNITS: { id: FormUnit; label: string; unit: LimitUnit; times: 
 /** How the form says the plays: any, never, at least or at most so many. */
 export type PlaysChoice = "" | "never" | "atLeast" | "atMost";
 
+/** A folder of the form: its library's id ("" for any), its text as typed. */
+export interface FolderRow {
+  library: string;
+  folder: string;
+}
+
+const NO_FOLDER: FolderRow = { library: "", folder: "" };
+
 /** The rule as the form edits it: what is typed, as typed. */
 export interface RuleForm {
   genre: string;
@@ -109,7 +128,8 @@ export interface RuleForm {
   lossless: "" | "yes" | "no";
   /** A library's id; "" for any. */
   library: string;
-  folder: string;
+  /** One at least, blank when the rule follows none. */
+  folders: FolderRow[];
   minRating: number;
   plays: PlaysChoice;
   playsCount: string;
@@ -132,7 +152,7 @@ export const EMPTY_FORM: RuleForm = {
   formats: [],
   lossless: "",
   library: "",
-  folder: "",
+  folders: [NO_FOLDER],
   minRating: 0,
   plays: "",
   playsCount: "",
@@ -178,7 +198,9 @@ export function formOf(rule: Rule): RuleForm {
     formats: rule.formats ?? [],
     lossless: rule.lossless === undefined ? "" : rule.lossless ? "yes" : "no",
     library: rule.library === undefined ? "" : String(rule.library),
-    folder: rule.folder ?? "",
+    folders: rule.folders?.map((f) => ({ library: shown(f.library), folder: f.folder })) ?? [
+      NO_FOLDER,
+    ],
     minRating: rule.minRating ?? 0,
     ...playsOf(rule),
     addedDays: shown(rule.addedDays),
@@ -223,6 +245,10 @@ export function ruleOf(form: RuleForm): { rule: Rule } | { problem: string } {
   const counted = form.plays === "atLeast" || form.plays === "atMost";
   const plays = counted ? whole(form.playsCount) : 0;
   if (plays === null) return { problem: "Un nombre d'écoutes s'écrit en chiffres." };
+  const rows = form.folders.map((row) => ({ ...row, folder: row.folder.trim() }));
+  if (rows.some((row) => row.folder === "" && row.library !== "")) {
+    return { problem: "Écris le dossier à suivre dans cette bibliothèque, ou retire sa ligne." };
+  }
   const addedDays = whole(form.addedDays);
   if (addedDays === null) return { problem: "Un nombre de jours s'écrit en chiffres." };
   const rule: Rule = { order: form.order };
@@ -236,7 +262,10 @@ export function ruleOf(form: RuleForm): { rule: Rule } | { problem: string } {
   if (form.formats.length > 0) rule.formats = form.formats;
   if (form.lossless !== "") rule.lossless = form.lossless === "yes";
   if (form.library !== "") rule.library = Number(form.library);
-  rule.folder = text(form.folder);
+  const folders = rows
+    .filter((row) => row.folder !== "")
+    .map(({ library, folder }) => (library ? { library: Number(library), folder } : { folder }));
+  if (folders.length > 0) rule.folders = folders;
   rule.minRating = form.minRating || undefined;
   if (form.plays === "never") rule.maxPlays = 0;
   if (form.plays === "atLeast") rule.minPlays = plays || undefined;
@@ -281,6 +310,8 @@ export function problemText(problem: RuleProblem): string {
       return `Une note va de 0 à ${String(MAX_RATING)} étoiles.`;
     case "library":
       return "Cette bibliothèque n'existe plus : choisis-en une autre.";
+    case "folders":
+      return `Une liste suit ${String(MAX_FOLDERS)} dossiers au plus.`;
   }
 }
 
@@ -311,6 +342,24 @@ function plays(min: number | undefined, max: number | undefined): string | null 
   return null;
 }
 
+/** Folders that the summary names; past them, only their count. */
+const NAMED_FOLDERS = 3;
+
+/** « dossiers « Rock/Live » (Musique) ou « Jazz » (Musique) ». */
+function foldersText(
+  folders: RuleFolder[],
+  libraryName: (id: number) => string | undefined,
+): string {
+  const said = folders.slice(0, NAMED_FOLDERS).map(({ library, folder }) => {
+    const where =
+      library === undefined ? "" : ` (${libraryName(library) ?? "bibliothèque retirée depuis"})`;
+    return `« ${folder} »${where}`;
+  });
+  const more = folders.length - said.length;
+  if (more > 0) said.push(more > 1 ? `${formatNumber(more)} autres` : "un autre");
+  return `${folders.length > 1 ? "dossiers" : "dossier"} ${said.join(" ou ")}`;
+}
+
 /** Each condition of a rule, in words; `libraryName` names a library by its id. */
 function conditions(rule: Rule, libraryName: (id: number) => string | undefined): string[] {
   const said = [
@@ -322,7 +371,7 @@ function conditions(rule: Rule, libraryName: (id: number) => string | undefined)
     rule.lossless !== undefined && (rule.lossless ? "sans perte" : "avec perte"),
     rule.library !== undefined &&
       `bibliothèque « ${libraryName(rule.library) ?? "retirée depuis"} »`,
-    rule.folder && `dossier « ${rule.folder} »`,
+    rule.folders?.length && foldersText(rule.folders, libraryName),
     rule.minRating && `${count(rule.minRating, "étoile", "étoiles")} ou plus`,
     plays(rule.minPlays, rule.maxPlays),
     rule.addedDays && `ajoutés depuis ${count(rule.addedDays, "jour", "jours")}`,
@@ -335,6 +384,7 @@ const ORDER_WORDS: Record<Order, string> = {
   random: "au hasard",
   added: "les derniers ajoutés d'abord",
   rating: "les mieux notés d'abord",
+  folder: "comme dans les dossiers",
 };
 
 function limitText(limit: Limit): string {

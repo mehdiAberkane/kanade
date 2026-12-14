@@ -8,7 +8,7 @@ use crate::audio::gain::Mode;
 use crate::library::index::{Changes, TrackStatus};
 use crate::library::naming;
 use crate::library::playlists::{FolderId, PlaylistEdit};
-use crate::library::rules::Rule;
+use crate::library::rules::{Rule, RuleFolder};
 
 const NOW: i64 = 1_800_000_000_000;
 
@@ -283,6 +283,7 @@ fn a_backup_holds_what_the_user_made_and_reads_back_as_written() {
     assert_eq!(
         backup.libraries,
         vec![LibraryEntry {
+            id: index.libraries().unwrap()[0].id.0,
             name: "Musique".into(),
             root: root.clone(),
             watch: true,
@@ -401,8 +402,8 @@ fn a_file_that_is_no_backup_or_of_a_newer_kanade_is_refused() {
         Err(LibraryError::NotBackupFile)
     );
     assert_eq!(
-        refused(r#"{"format": "kanade-data", "version": 2, "libraries": "?"}"#),
-        Err(LibraryError::BackupTooNew { version: 2 })
+        refused(r#"{"format": "kanade-data", "version": 3, "libraries": "?"}"#),
+        Err(LibraryError::BackupTooNew { version: 3 })
     );
     assert_eq!(
         refused(r#"{"format": "kanade-data", "version": 1, "libraries": "?"}"#),
@@ -1127,7 +1128,7 @@ fn a_rule_naming_a_library_not_here_holds_any_librarys() {
     backup.playlists = vec![PlaylistEntry {
         name: "Ailleurs".into(),
         rule: Some(Rule {
-            folder: "Rock".into(),
+            folders: vec![followed(None, "Rock"), followed(Some(99), "Jazz")],
             ..Rule::default()
         }),
         rule_library: Some(r"Z:\Nulle part".into()),
@@ -1147,9 +1148,69 @@ fn a_rule_naming_a_library_not_here_holds_any_librarys() {
     assert_eq!(
         lists[0].rule,
         Some(Rule {
-            folder: "Rock".into(),
+            folders: vec![followed(None, "Rock"), followed(None, "Jazz")],
             ..Rule::default()
         })
+    );
+}
+
+fn followed(library: Option<i64>, folder: &str) -> RuleFolder {
+    RuleFolder {
+        library,
+        folder: folder.to_owned(),
+    }
+}
+
+#[test]
+fn the_folders_of_a_rule_find_their_libraries_again() {
+    let too_broad = TooBroad::default();
+    let dir = tempfile::tempdir().unwrap();
+    let [music, other] = ["Musique", "Autre"].map(|name| {
+        let root = dir.path().join(name);
+        fs::create_dir(&root).unwrap();
+        root
+    });
+    // The same two libraries, added in another order: their ids swap.
+    let library_of = |roots: [&Path; 2]| {
+        let mut index = Index::open_in_memory().unwrap();
+        let ids = roots.map(|root| index.add_library(root, &too_broad, NOW).unwrap().id.0);
+        (index, ids)
+    };
+    let (mut source, [there_music, there_other]) = library_of([&music, &other]);
+    // The same folder of each: one is not taken for the other.
+    let rule = Rule {
+        folders: vec![
+            followed(Some(there_music), "Rock"),
+            followed(Some(there_other), "Rock"),
+        ],
+        ..Rule::default()
+    };
+    source
+        .edit_playlists(
+            PlaylistEdit::CreateRule {
+                name: "Rock".into(),
+                folder: None,
+                rule,
+            },
+            1,
+        )
+        .unwrap();
+    let written = to_json(&source.backup("1", NOW).unwrap());
+    let backup = from_bytes(written.as_bytes()).unwrap();
+
+    let (mut index, [here_other, here_music]) = library_of([&other, &music]);
+    assert_ne!((here_music, here_other), (there_music, there_other));
+    let plan = index
+        .import_plan(&backup, Sections::ALL, &cx(&too_broad))
+        .unwrap();
+    index.apply_import(&plan, NOW).unwrap();
+    let lists = index.playlists().unwrap().playlists;
+    assert_eq!(
+        lists[0].rule.as_ref().unwrap().folders,
+        [
+            followed(Some(here_music), "Rock"),
+            followed(Some(here_other), "Rock"),
+        ]
     );
 }
 

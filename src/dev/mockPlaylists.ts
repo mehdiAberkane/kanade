@@ -376,7 +376,7 @@ export function createMockPlaylists(
           { name: "Années 80", rule: { yearFrom: 1980, yearTo: 1989, order: "library" } },
           {
             name: "Rock de mon dossier",
-            rule: { genre: "rock", folder: "Rock", order: "library" },
+            rule: { genre: "rock", folders: [{ folder: "Rock" }], order: "library" },
           },
           // Ongaku's rule without a condition: refused.
           { name: "Tout", rule: { order: "library" } },

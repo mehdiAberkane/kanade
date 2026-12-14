@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { formatNumber, messageOf } from "../lib/libraries";
 import { addedText, nameTaken, playlistsByName, type Playlist } from "../lib/playlists";
 import { usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { NameForm } from "./NameForm";
+import { PopoverButton } from "./PopoverButton";
 
 interface Props {
   api: PlaylistsApi;
@@ -83,60 +84,13 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
   );
 }
 
-/**
- * A button that opens « Ajouter à une liste » under it: on an album's page,
- * an artist's, the queue. Escape or a click outside closes it.
- */
+/** « Ajouter à une liste… », the chooser under it: on an album's page, an artist's, the queue. */
 export function AddToPlaylist({ tracks }: { tracks: number[] }) {
   const api = usePlaylists();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    // In capture, the key marked handled: the page under it does not go back.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-    };
-    const outside = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("mousedown", outside);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("mousedown", outside);
-    };
-  }, [open]);
-
   if (!api) return null;
   return (
-    <span className="add-to-playlist" ref={box}>
-      <button
-        type="button"
-        className="btn"
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={() => {
-          setOpen(!open);
-        }}
-      >
-        Ajouter à une liste…
-      </button>
-      {open && (
-        <div className="chooser-popover" role="dialog" aria-label="Ajouter à une liste">
-          <PlaylistChooser
-            api={api}
-            tracks={tracks}
-            onDone={() => {
-              setOpen(false);
-            }}
-          />
-        </div>
-      )}
-    </span>
+    <PopoverButton className="btn" content="Ajouter à une liste…" label="Ajouter à une liste">
+      {(close) => <PlaylistChooser api={api} tracks={tracks} onDone={close} />}
+    </PopoverButton>
   );
 }
