@@ -777,7 +777,6 @@ pub(super) fn fill(track: &mut Track, asf: &Asf) {
     details.musicbrainz_recording = text("MusicBrainz/Track Id");
     details.musicbrainz_release = text("MusicBrainz/Album Id");
     details.musicbrainz_artist = text("MusicBrainz/Artist Id");
-    details.lyrics = text("WM/Lyrics").is_some();
     details.tag_types = if asf.fields.is_empty() && !track.has_cover {
         Vec::new()
     } else {

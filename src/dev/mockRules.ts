@@ -88,8 +88,8 @@ function meets(rule: Rule, row: TrackRow, roots: Map<number, string>, now: numbe
   if (rule.library !== undefined && row[1] !== rule.library) return false;
   if (rule.folders?.length && followed(rule, row, roots) < 0) return false;
   if (rule.minRating && row[22] < rule.minRating) return false;
-  if (!within(row[31], rule.minPlays, undefined)) return false;
-  if (rule.maxPlays !== undefined && row[31] > rule.maxPlays) return false;
+  if (!within(row[30], rule.minPlays, undefined)) return false;
+  if (rule.maxPlays !== undefined && row[30] > rule.maxPlays) return false;
   return !rule.addedDays || (row[17] !== null && row[17] >= now - rule.addedDays * DAY_MS);
 }
 
@@ -122,7 +122,7 @@ function ordered(rule: Rule, rows: TrackRow[], roots: Map<number, string>): Trac
     case "added":
       return sorted.sort((a, b) => Number(b[17]) - Number(a[17]) || byTitle(a, b));
     case "rating":
-      return sorted.sort((a, b) => b[22] - a[22] || b[31] - a[31] || byTitle(a, b));
+      return sorted.sort((a, b) => b[22] - a[22] || b[30] - a[30] || byTitle(a, b));
     case "folder":
       return sorted.sort(
         (a, b) =>
@@ -212,26 +212,26 @@ export function automatic(rows: TrackRow[], size: number, now: number): AutoList
     ["recent", present.filter((r) => r[17] !== null), (a, b) => Number(b[17]) - Number(a[17])],
     [
       "top",
-      present.filter((r) => r[31] > 0),
-      (a, b) => b[31] - a[31] || Number(b[32]) - Number(a[32]),
+      present.filter((r) => r[30] > 0),
+      (a, b) => b[30] - a[30] || Number(b[31]) - Number(a[31]),
     ],
     [
       "recentlyPlayed",
-      present.filter((r) => r[32] !== null),
-      (a, b) => Number(b[32]) - Number(a[32]),
+      present.filter((r) => r[31] !== null),
+      (a, b) => Number(b[31]) - Number(a[31]),
     ],
-    ["neverPlayed", present.filter((r) => r[31] === 0), (a, b) => Number(b[17]) - Number(a[17])],
+    ["neverPlayed", present.filter((r) => r[30] === 0), (a, b) => Number(b[17]) - Number(a[17])],
     [
       "leastPlayed",
-      present.filter((r) => r[31] > 0),
-      (a, b) => a[31] - b[31] || Number(a[32]) - Number(b[32]),
+      present.filter((r) => r[30] > 0),
+      (a, b) => a[30] - b[30] || Number(a[31]) - Number(b[31]),
     ],
     [
       "rediscover",
-      present.filter((r) => r[21] && Number(r[32]) <= forgotten),
-      (a, b) => Number(a[32]) - Number(b[32]),
+      present.filter((r) => r[21] && Number(r[31]) <= forgotten),
+      (a, b) => Number(a[31]) - Number(b[31]),
     ],
-    ["bestRated", present.filter((r) => r[22] > 0), (a, b) => b[22] - a[22] || b[31] - a[31]],
+    ["bestRated", present.filter((r) => r[22] > 0), (a, b) => b[22] - a[22] || b[30] - a[30]],
   ];
   return lists.map(([kind, held, order]) => ({
     kind,

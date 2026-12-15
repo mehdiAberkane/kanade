@@ -26,8 +26,6 @@ pub mod listens;
 pub mod listing;
 pub mod lookup;
 pub mod loudness;
-pub mod lyrics;
-pub mod lyrics_write;
 pub mod m3u;
 pub mod marks;
 pub mod mix;

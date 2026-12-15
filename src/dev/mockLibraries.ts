@@ -32,7 +32,6 @@ import {
   type ListenBrainzScenario,
 } from "./mockListenBrainz";
 import { mockHealthDetails } from "./mockHealth";
-import { createMockLyrics, createMockLyricsWriter, NOT_MINE as NOT_LYRICS } from "./mockLyrics";
 import { closeTo, mixFrom } from "./mockMix";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
 import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
@@ -402,11 +401,11 @@ export function createMockLibraries({
     for (const c of counts) {
       const row = rowById(c.id);
       if (!row) continue;
-      const played = c.playedMs === null ? row[32] : Math.max(row[32] ?? 0, c.playedMs);
-      if (c.plays <= row[31] && c.skips <= row[33] && played === row[32]) continue;
-      row[31] = Math.max(row[31], c.plays);
-      row[32] = played;
-      row[33] = Math.max(row[33], c.skips);
+      const played = c.playedMs === null ? row[31] : Math.max(row[31] ?? 0, c.playedMs);
+      if (c.plays <= row[30] && c.skips <= row[32] && played === row[31]) continue;
+      row[30] = Math.max(row[30], c.plays);
+      row[31] = played;
+      row[32] = Math.max(row[32], c.skips);
       changed += 1;
     }
     return changed;
@@ -432,7 +431,6 @@ export function createMockLibraries({
     (seeds, without, size) => closeTo(listed(), seeds, without, size),
   );
   const changed = () => void emit(LIBRARY_EVENTS.changed);
-  const lyrics = createMockLyrics();
   const tags = createMockTags(
     rowById,
     stepMs,
@@ -441,13 +439,6 @@ export function createMockLibraries({
       all: () => listed().filter((row) => row[22] > 0),
     },
     changed,
-  );
-  const lyricsWriter = createMockLyricsWriter(
-    lyrics,
-    rowById,
-    (edits) => tags.keepLyrics(edits),
-    changed,
-    stepMs,
   );
   const online = createMockOnline(
     rowById,
@@ -510,7 +501,7 @@ export function createMockLibraries({
       favorites: listed().filter((row) => row[21]).length,
       ratings: listed().filter((row) => row[22] > 0).length,
       // The history has a row per playback: its counts stand for it here.
-      listens: listed().reduce((sum, row) => sum + row[31], 0),
+      listens: listed().reduce((sum, row) => sum + row[30], 0),
     }),
     changed,
   );
@@ -666,8 +657,6 @@ export function createMockLibraries({
     if (sentTo !== NOT_SENT) return sentTo;
     const measured = loudness.handle(cmd, args);
     if (measured !== NOT_LOUDNESS) return measured;
-    const sung = lyricsWriter.handle(cmd, args);
-    if (sung !== NOT_LYRICS) return sung;
     const restored = backup.handle(cmd, args);
     if (restored !== NOT_A_BACKUP) return restored;
     switch (cmd) {
@@ -727,7 +716,7 @@ export function createMockLibraries({
       case "marks_export":
         // The save dialog: saved, with the tracks marked or listened to.
         return {
-          tracks: listed().filter((row) => row[21] || row[22] > 0 || row[31] > 0 || row[33] > 0)
+          tracks: listed().filter((row) => row[21] || row[22] > 0 || row[30] > 0 || row[32] > 0)
             .length,
         };
       case "marks_import":
@@ -743,7 +732,7 @@ export function createMockLibraries({
               album: row[8] ?? "",
               favorite: i === 0,
               rating: i + 3,
-              count: i === 1 ? row[31] + 25 : 0,
+              count: i === 1 ? row[30] + 25 : 0,
               last: i === 1 ? Date.now() - 3_600_000 : 0,
               skips: i === 1 ? 2 : 0,
             })),

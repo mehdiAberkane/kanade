@@ -56,7 +56,6 @@ function row(
     null,
     null,
     0,
-    0,
     null,
     0,
   ];
@@ -314,9 +313,9 @@ describe("the fake built-in player", () => {
     player.handle("audio_add", { ids: [1, 2], start: 0, mode: "play" });
     // Each time again is a playback of its own (KAN-48). Waited for, up to
     // a second: the timers run late on a busy machine.
-    for (let i = 0; i < 50 && rows[0][31] <= 1; i++) await wait(20);
+    for (let i = 0; i < 50 && rows[0][30] <= 1; i++) await wait(20);
     expect(state()).toMatchObject({ at: 0, playing: true });
-    expect(rows[0][31]).toBeGreaterThan(1);
+    expect(rows[0][30]).toBeGreaterThan(1);
   });
 
   it("counts a playback once, and a track passed before it counted (KAN-48)", async () => {
@@ -333,13 +332,13 @@ describe("the fake built-in player", () => {
     for (let i = 0; i < 50 && heard.length === 0; i++) await wait(2);
     expect(heard).toHaveLength(1);
     expect(heard[0]).toMatchObject({ id: 1, plays: 1, skips: 0 });
-    expect(heard[0].playedMs).toBe(rows[0][32]);
-    expect(rows[0][31]).toBe(1);
+    expect(heard[0].playedMs).toBe(rows[0][31]);
+    expect(rows[0][30]).toBe(1);
     // Passed long before 30 s: a skip, not a play.
     control({ action: "next" });
     for (let i = 0; i < 50 && heard.length === 1; i++) await wait(2);
     expect(heard[1]).toEqual({ id: 2, plays: 0, playedMs: null, skips: 1 });
-    expect(rows[1][33]).toBe(1);
+    expect(rows[1][32]).toBe(1);
   });
 
   it("plays each track at its gain, by the rules of the Rust side (KAN-63)", async () => {

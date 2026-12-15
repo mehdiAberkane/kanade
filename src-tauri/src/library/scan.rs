@@ -69,8 +69,6 @@ pub struct ScanReport {
     /// Unchanged files read again once, for what a newer Kanade reads of
     /// them (KAN-26).
     pub reread: usize,
-    /// Indexed tracks whose `.lrc` came or went (KAN-37).
-    pub lyrics: usize,
     /// The scan was stopped before the end: what it read is written, and no
     /// track was marked missing, since not every folder was walked.
     pub cancelled: bool,
@@ -276,8 +274,6 @@ pub enum LibraryError {
     SendBusy,
     /// The loudness of tracks is already being analysed (KAN-35).
     LoudnessBusy,
-    /// Lyrics are already being written (KAN-64).
-    LyricsBusy,
     /// No folder was chosen to send the music to.
     NoSendFolder,
     /// The folder chosen to send to is a library's, or holds one: its files
@@ -376,7 +372,6 @@ impl fmt::Display for LibraryError {
             Self::DuplicatesOutdated => f.write_str("a newer search of the duplicates started"),
             Self::SendBusy => f.write_str("music is already being sent to a folder"),
             Self::LoudnessBusy => f.write_str("the loudness of tracks is already being analysed"),
-            Self::LyricsBusy => f.write_str("lyrics are already being written"),
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),
             Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),
@@ -490,10 +485,6 @@ pub fn scan_folder_with(
                         scan.settle(index)?;
                     }
                 }
-                Ok(entry) if entry.file_type().is_file() && is_lyrics_file(entry.path()) => {
-                    scan.lrc_files
-                        .insert(paths::compare_key(&entry.path().to_string_lossy()));
-                }
                 Ok(_) => {}
                 Err(e) => scan.unlisted(&e),
             }
@@ -508,11 +499,9 @@ pub fn scan_folder_with(
     })?;
 
     // Stopped halfway, the scan has not seen every file: none is taken for
-    // gone, the possible moves wait for the next scan, and so do the `.lrc`
-    // files, which may come after their track.
+    // gone, and the possible moves wait for the next scan.
     if !scan.report.cancelled {
         scan.finish(index, root, excluded)?;
-        scan.lyrics_files();
     }
     index.apply(&scan.changes)?;
     scan.tell(control);
@@ -534,11 +523,6 @@ struct Scan {
     /// about the duration of a printed one: moved, then retagged (KAN-41)?
     /// Settled by their sound once the folder has been walked.
     maybe_retagged: Vec<Track>,
-    /// The `.lrc` files walked, by `paths::compare_key` (KAN-37).
-    lrc_files: HashSet<String>,
-    /// The audio files walked, to see once the folder is walked whether a
-    /// `.lrc` is beside each: it may come after its track.
-    beside: Vec<Beside>,
     /// The files being read (KAN-107), in the order they were walked:
     /// settled in that order.
     reading: VecDeque<Reading>,
@@ -551,8 +535,6 @@ struct Scan {
 struct Reading {
     path: String,
     stamp: FileStamp,
-    /// `paths::compare_key` of its `.lrc`.
-    lrc: String,
     known: Option<Known>,
     /// Unchanged, but read by an older Kanade, which read less of it
     /// (KAN-26): read once more, its print kept, since its sound did not
@@ -561,29 +543,9 @@ struct Reading {
     read: Receiver<Read>,
 }
 
-/// An audio file walked, and the `.lrc` it would have.
-struct Beside {
-    /// `paths::compare_key` of its `.lrc`: its name, extension `.lrc`.
-    lrc: String,
-    of: BesideOf,
-}
-
-enum BesideOf {
-    /// An indexed track, and whether it had one.
-    Known(TrackId, bool),
-    /// A new file, by its path; `moved` when it may be an indexed track
-    /// moved, which keeps whether it had one.
-    New { path: String, moved: bool },
-}
-
-/// A lyrics file (KAN-37): `.lrc`, in any case.
-pub fn is_lyrics_file(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("lrc"))
-}
-
 /// Where the `.lrc` of the audio file `path` would be: its name, extension
-/// `.lrc` (`01 Aube.flac` → `01 Aube.lrc`), as Ongaku looks for it.
+/// `.lrc` (`01 Aube.flac` → `01 Aube.lrc`), as Ongaku looks for it. Kanade
+/// shows no lyrics (KAN-130), but sends a track's along with it.
 pub fn lyrics_path(path: &Path) -> PathBuf {
     path.with_extension("lrc")
 }
@@ -603,8 +565,6 @@ impl Scan {
             unreadable_dirs: Vec::new(),
             maybe_moved: Vec::new(),
             maybe_retagged: Vec::new(),
-            lrc_files: HashSet::new(),
-            beside: Vec::new(),
             reading: VecDeque::new(),
             walked: 0,
             progress: ScanProgress::default(),
@@ -699,26 +659,21 @@ impl Scan {
                 return;
             }
         };
-        let lrc = paths::compare_key(&lyrics_path(entry.path()).to_string_lossy());
         let mut again = false;
-        if let Some(known) = &known {
-            self.beside.push(Beside {
-                lrc: lrc.clone(),
-                of: BesideOf::Known(known.id, known.lrc),
-            });
-            if known.stamp == stamp && !retry(&known.status) {
-                again = known.read_version < READ_VERSION && known.status == TrackStatus::Present;
-                if !again {
-                    self.report.unchanged += 1;
-                    return;
-                }
+        if let Some(known) = &known
+            && known.stamp == stamp
+            && !retry(&known.status)
+        {
+            again = known.read_version < READ_VERSION && known.status == TrackStatus::Present;
+            if !again {
+                self.report.unchanged += 1;
+                return;
             }
         }
         let read = readers.read(entry.path().to_path_buf(), stamp, self.reading.len());
         self.reading.push_back(Reading {
             path,
             stamp,
-            lrc,
             known,
             again,
             read,
@@ -732,7 +687,6 @@ impl Scan {
         let Some(Reading {
             path,
             stamp,
-            lrc,
             known,
             again,
             read,
@@ -756,21 +710,14 @@ impl Scan {
             (Ok(track), None) => {
                 // Whether one exists only: the candidates are read after
                 // the walk (KAN-85).
-                let moved = if index.has_same_content(&track)? {
+                if index.has_same_content(&track)? {
                     self.maybe_moved.push(track);
-                    true
                 } else if index.has_sounding_like(&track)? {
                     self.maybe_retagged.push(track);
-                    true
                 } else {
                     self.changes.insert.push(track);
                     self.report.added += 1;
-                    false
-                };
-                self.beside.push(Beside {
-                    lrc,
-                    of: BesideOf::New { path, moved },
-                });
+                }
             }
             (Err(error), Some(known)) => {
                 self.unreadable(&known, &error, Some(stamp));
@@ -784,13 +731,6 @@ impl Scan {
                         Track::bare(path.clone(), stamp),
                         self.unreadable_status(&error),
                     ));
-                    self.beside.push(Beside {
-                        lrc,
-                        of: BesideOf::New {
-                            path: path.clone(),
-                            moved: false,
-                        },
-                    });
                     self.report.marked += 1;
                 }
                 self.report.unreadable += 1;
@@ -961,25 +901,6 @@ impl Scan {
             }
         }
         Ok(())
-    }
-
-    /// Once the folder is walked: the tracks whose `.lrc` came or went, and
-    /// the new ones with one (KAN-37). A `.lrc` changes without its track
-    /// changing, so even an unchanged track is seen to.
-    fn lyrics_files(&mut self) {
-        for beside in std::mem::take(&mut self.beside) {
-            let has = self.lrc_files.contains(&beside.lrc);
-            match beside.of {
-                BesideOf::Known(id, had) if had != has => {
-                    self.changes.lrc.push((id, has));
-                    self.report.lyrics += 1;
-                }
-                BesideOf::New { path, moved } if has || moved => {
-                    self.changes.lrc_new.push((path, has));
-                }
-                BesideOf::Known(..) | BesideOf::New { .. } => {}
-            }
-        }
     }
 }
 
@@ -1474,75 +1395,6 @@ mod tests {
         assert_eq!(id_of(&index, &renamed), id);
         assert_eq!(status_of(&index, id), TrackStatus::Present);
         assert_eq!(index.count().unwrap(), indexed());
-    }
-
-    fn has_lrc(index: &Index, id: TrackId) -> bool {
-        index
-            .conn
-            .query_row("SELECT lrc FROM tracks WHERE id = ?1", [id.0], |r| r.get(0))
-            .unwrap()
-    }
-
-    #[test]
-    fn a_lyrics_file_named_like_a_track_is_seen_as_it_comes_and_goes() {
-        let dir = library();
-        let root = dir.path();
-        // Any case; it comes before most `tone.*` in the folder, after
-        // `tone.flac`. A damaged file has its own too.
-        fs::write(root.join("TONE.LRC"), "[00:01.00]So what").unwrap();
-        fs::write(root.join(r"Untagged\raw.lrc"), "So what").unwrap();
-        fs::write(root.join("broken.lrc"), "So what").unwrap();
-        let mut index = Index::open_in_memory().unwrap();
-        let first = scan(&mut index, root);
-        assert_eq!(first.lyrics, 0, "new tracks are added, not counted again");
-        let id = |index: &Index, name: &str| id_of(index, &root.join(name));
-        for (name, _) in FIXTURES {
-            assert!(has_lrc(&index, id(&index, name)), "{name}");
-        }
-        assert!(has_lrc(&index, id(&index, r"Untagged\raw.flac")));
-        assert!(has_lrc(&index, id(&index, "broken.mp3")));
-        assert!(!has_lrc(&index, id(&index, "old.wma")));
-
-        // Gone beside six tracks, come beside an unchanged one.
-        fs::remove_file(root.join("TONE.LRC")).unwrap();
-        fs::write(root.join("old.lrc"), "So what").unwrap();
-        let second = scan(&mut index, root);
-        assert_eq!((second.lyrics, second.updated), (FIXTURES.len() + 1, 0));
-        assert!(!has_lrc(&index, id(&index, "tone.mp3")));
-        assert!(has_lrc(&index, id(&index, "old.wma")));
-        assert_eq!(scan(&mut index, root).lyrics, 0);
-
-        // Moved without its `.lrc`: the track no longer has one.
-        let raw = id(&index, r"Untagged\raw.flac");
-        fs::rename(root.join(r"Untagged\raw.flac"), root.join("raw.flac")).unwrap();
-        let moved = scan(&mut index, root);
-        assert_eq!(moved.moved, 1);
-        assert_eq!(id(&index, "raw.flac"), raw);
-        assert!(!has_lrc(&index, raw));
-        // And back beside it.
-        fs::rename(root.join("raw.flac"), root.join(r"Untagged\raw.flac")).unwrap();
-        scan(&mut index, root);
-        assert!(has_lrc(&index, raw));
-    }
-
-    #[test]
-    fn a_stopped_scan_leaves_the_lyrics_files_as_they_were() {
-        let dir = library();
-        let root = dir.path();
-        let mut index = Index::open_in_memory().unwrap();
-        scan(&mut index, root);
-        fs::write(root.join("tone.lrc"), "So what").unwrap();
-        let cancel = AtomicBool::new(true);
-        let excluded = Excluded::default();
-        let mut control = ScanControl {
-            read_online_only: false,
-            cancel: &cancel,
-            progress: &mut |_| {},
-            excluded: &excluded,
-        };
-        let report = scan_folder_with(&mut index, root, NOW, &mut control).unwrap();
-        assert!(report.cancelled);
-        assert!(!has_lrc(&index, id_of(&index, &root.join("tone.mp3"))));
     }
 
     #[test]
@@ -2323,7 +2175,6 @@ mod tests {
                 size: 1,
                 modified_ms: 1,
             },
-            lrc: r"d:\musique\a.lrc".to_owned(),
             known: None,
             again: false,
             read,

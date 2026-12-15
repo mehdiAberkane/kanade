@@ -1,15 +1,12 @@
 // The médiathèque's right column (KAN-66): the track playing, large, the
-// list it is played from (KAN-96), its lyrics and what comes next. Hidden
-// by its « × » or the player's button; the lyrics panel opens there rather
-// than over the page.
+// list it is played from (KAN-96) and what comes next. Hidden by its « × »
+// or the player's button.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useAudio, type Playable } from "../lib/audio";
 import { useCover } from "../lib/covers";
-import { useLyrics } from "../lib/useLyrics";
 import { GoToLink } from "./GoToLink";
 import { Icon } from "./Icon";
-import { LyricsPanel } from "./LyricsPanel";
 import { PlayingFrom } from "./PlayingFrom";
 
 /** The tracks shown after the one playing. */
@@ -17,13 +14,9 @@ const NEXT = 3;
 
 const titleOf = (track: Playable) => track.title || "Morceau introuvable";
 
-/**
- * Shown while a track plays, unless hidden (`open`); and always while the
- * lyrics are open.
- */
+/** Shown while a track plays, unless hidden (`open`). */
 export function NowSide({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { state } = useAudio();
-  const lyrics = useLyrics();
   const current = state?.current ?? null;
   const origin = state?.origin ?? null;
   const at = state?.at ?? null;
@@ -46,80 +39,45 @@ export function NowSide({ open, onClose }: { open: boolean; onClose: () => void 
     );
   }, [at, asked]);
   const coming = next?.asked === asked ? next.tracks : [];
-  if (!lyrics?.target && !(open && current)) return null;
+  if (!open || !current) return null;
 
   return (
-    // Its lyrics keep it on screen in a narrow window too (App.css).
     <aside
-      className={`now-column${lyrics?.target ? " now-column-lyrics" : ""}`}
+      className="now-column"
       aria-label="En cours"
       // Files dropped on it play at once (KAN-74, DropZone).
       data-drop="play"
     >
-      {/* Nothing playing, the lyrics of a track have their own title. */}
-      {current && (
-        <>
-          <div className="now-column-head">
-            <h2>En cours</h2>
-            <button
-              type="button"
-              className="round-btn"
-              aria-label="Masquer la colonne En cours"
-              title="Masquer"
-              onClick={onClose}
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-          <BigCover track={current} />
-          <div className="now-column-titles">
-            {/* Each opens its album's or its artist's page (KAN-93). */}
-            <p className="now-column-title">
-              <GoToLink track={current} kind="album" text={titleOf(current)} />
-            </p>
-            {current.artist && (
-              <p className="now-column-artist">
-                <GoToLink track={current} kind="artist" text={current.artist} />
-              </p>
-            )}
-            {current.album && (
-              <p className="hint">
-                <GoToLink track={current} kind="album" text={current.album} />
-              </p>
-            )}
-          </div>
-          <PlayingFrom origin={origin} />
-        </>
-      )}
-      {lyrics?.target ? (
-        <LyricsPanel
-          target={lyrics.target}
-          draft={lyrics.draft}
-          onFollow={() => {
-            lyrics.open({ follow: true });
-          }}
-          onClose={lyrics.close}
-        />
-      ) : (
-        current &&
-        lyrics && (
-          <section className="now-card" aria-label="Paroles">
-            <h3>Paroles</h3>
-            <p className="hint">
-              Celles du morceau en cours, ligne par ligne quand elles sont synchronisées.
-            </p>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                lyrics.open({ follow: true });
-              }}
-            >
-              Afficher les paroles
-            </button>
-          </section>
-        )
-      )}
+      <div className="now-column-head">
+        <h2>En cours</h2>
+        <button
+          type="button"
+          className="round-btn"
+          aria-label="Masquer la colonne En cours"
+          title="Masquer"
+          onClick={onClose}
+        >
+          <Icon name="close" />
+        </button>
+      </div>
+      <BigCover track={current} />
+      <div className="now-column-titles">
+        {/* Each opens its album's or its artist's page (KAN-93). */}
+        <p className="now-column-title">
+          <GoToLink track={current} kind="album" text={titleOf(current)} />
+        </p>
+        {current.artist && (
+          <p className="now-column-artist">
+            <GoToLink track={current} kind="artist" text={current.artist} />
+          </p>
+        )}
+        {current.album && (
+          <p className="hint">
+            <GoToLink track={current} kind="album" text={current.album} />
+          </p>
+        )}
+      </div>
+      <PlayingFrom origin={origin} />
       {coming.length > 0 && (
         <section className="now-card" aria-label="Ensuite">
           <h3>Ensuite</h3>

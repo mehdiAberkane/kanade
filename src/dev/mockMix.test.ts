@@ -7,7 +7,7 @@ function row(
   artist: string | null,
   fields: { genre?: string; year?: number; format?: string; status?: number; by?: string } = {},
 ): TrackRow {
-  const r = new Array(34).fill(null) as unknown as TrackRow;
+  const r = new Array(33).fill(null) as unknown as TrackRow;
   r[0] = id;
   r[2] = fields.status ?? 0;
   r[6] = artist;

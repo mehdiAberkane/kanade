@@ -159,7 +159,6 @@ function row(fields: { title: string; artist: string | null; album: string | nul
     null,
     null,
     0,
-    0,
     null,
     0,
   ];

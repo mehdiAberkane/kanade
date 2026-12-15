@@ -62,8 +62,8 @@ export function createMockListening(
     if (made || none) return;
     made = true;
     const candidates = rows()
-      .filter((row) => row[2] === 0 && row[31] > 0)
-      .sort((a, b) => b[31] - a[31] || a[0] - b[0]);
+      .filter((row) => row[2] === 0 && row[30] > 0)
+      .sort((a, b) => b[30] - a[30] || a[0] - b[0]);
     if (candidates.length === 0) return;
     const next = sequence(candidates.length);
     const today = new Date(now);

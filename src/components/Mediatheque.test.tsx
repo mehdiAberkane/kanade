@@ -265,29 +265,12 @@ describe("the médiathèque", () => {
     const next = await inColumn.findByRole("region", { name: "Ensuite" });
     expect(app.within(next).getAllByRole("listitem")).toHaveLength(3);
 
-    // The lyrics open there, not over the page.
-    expect(column.className).toBe("now-column");
-    await app.user.click(inColumn.getByRole("button", { name: "Afficher les paroles" }));
-    expect(inColumn.getByRole("dialog", { name: "Paroles" })).toBeTruthy();
-    // Marked: a narrow window keeps it for them (App.css).
-    expect(column.className).toBe("now-column now-column-lyrics");
-
-    // Hidden: the lyrics close with it, and it stays hidden.
+    // Hidden, it stays hidden.
     await app.user.click(inColumn.getByRole("button", { name: "Masquer la colonne En cours" }));
     expect(app.screen.queryByRole("complementary", { name: "En cours" })).toBeNull();
     expect(localStorage.getItem("kanade.nowColumn")).toBe("hidden");
     const toggle = app.screen.getByRole("button", { name: "Colonne En cours" });
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
-
-    // The lyrics, from the player's bar, show it all the same.
-    await app.user.click(app.screen.getByRole("button", { name: "Paroles" }));
-    expect(await app.screen.findByRole("complementary", { name: "En cours" })).toBeTruthy();
-    await app.user.click(
-      app.within(app.screen.getByRole("dialog", { name: "Paroles" })).getByRole("button", {
-        name: "Fermer",
-      }),
-    );
-    expect(app.screen.queryByRole("complementary", { name: "En cours" })).toBeNull();
 
     await app.user.click(toggle);
     expect(await app.screen.findByRole("complementary", { name: "En cours" })).toBeTruthy();
@@ -322,16 +305,13 @@ describe("the médiathèque", () => {
     expect(app.screen.queryByRole("complementary", { name: "En cours" })).toBeNull();
   });
 
-  it("shows the lyrics of a track of the list, nothing playing", async () => {
+  it("says nothing of what comes next when the queue cannot be read", async () => {
     backend({ overrides: { audio_coming: () => Promise.reject(new Error("no queue")) } });
     const app = await renderApp();
     const list = await rows(app);
-    await app.user.pointer({ keys: "[MouseRight]", target: list[0] });
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Paroles" }));
+    await app.user.dblClick(list[0]);
     const column = await app.screen.findByRole("complementary", { name: "En cours" });
-    // Only the lyrics' own title: no track playing to show.
-    expect(app.within(column).getAllByRole("heading", { level: 2 })).toHaveLength(1);
-    expect(app.within(column).getByRole("heading", { level: 2, name: "Paroles" })).toBeTruthy();
+    expect(app.within(column).getByRole("heading", { level: 2, name: "En cours" })).toBeTruthy();
     expect(app.within(column).queryByRole("region", { name: "Ensuite" })).toBeNull();
   });
 });
@@ -466,17 +446,6 @@ describe("the classic layout", () => {
     expect(bar.getByRole("button", { name: "Lecture aléatoire" }).textContent).toBe("⤮");
     expect(bar.queryByRole("button", { name: "Colonne En cours" })).toBeNull();
     expect(app.screen.queryByRole("complementary", { name: "En cours" })).toBeNull();
-    await app.user.click(bar.getByRole("button", { name: "Paroles" }));
-    expect(app.screen.getByRole("dialog", { name: "Paroles" }).parentElement?.className).toBe(
-      "lyrics-dock",
-    );
-    // A track's own, from its menu, then back to the one playing.
-    const grid = await app.screen.findByRole("grid", { name: "Liste Apéro jazz" });
-    const other = app.within(grid).getAllByRole("row")[3];
-    await app.user.pointer({ keys: "[MouseRight]", target: other });
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Paroles" }));
-    await app.user.click(app.screen.getByRole("button", { name: "Morceau en cours" }));
-    expect(app.screen.queryByRole("button", { name: "Morceau en cours" })).toBeNull();
   });
 });
 

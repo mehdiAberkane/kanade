@@ -12,7 +12,6 @@ import { HealthPage } from "./components/HealthPage";
 import { Icon, type IconName } from "./components/Icon";
 import { LibrariesPage } from "./components/LibrariesPage";
 import { LoudnessDialog, LoudnessNotice } from "./components/LoudnessDialog";
-import { LyricsPanel } from "./components/LyricsPanel";
 import { Mediatheque } from "./components/Mediatheque";
 import { NowSide } from "./components/NowSide";
 import { PlayerKeys } from "./components/PlayerKeys";
@@ -40,7 +39,6 @@ import { formatNumber } from "./lib/libraries";
 import { statusLine } from "./lib/updater";
 import { useLibraryLayout } from "./lib/useAppearance";
 import { LoudnessContext, useLoudness } from "./lib/useLoudness";
-import { LyricsContext, useLyricsState } from "./lib/useLyrics";
 import { playingFrom, PlayingContext, useFollowPlaying } from "./lib/playing";
 import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useFavoriteCount } from "./lib/useTracks";
@@ -103,8 +101,6 @@ function Frame() {
   const playlists = usePlaylistsState();
   /** The analysis of the loudness, which goes on from page to page (KAN-35). */
   const loudness = useLoudness();
-  /** The lyrics panel, opened from the player or a track's menu (KAN-37). */
-  const lyrics = useLyricsState();
   /** The number beside « Favoris » (KAN-52). */
   const favorites = useFavoriteCount();
   /** The track the player has and where its queue comes from, marked in the lists (KAN-96). */
@@ -176,7 +172,6 @@ function Frame() {
 
   function showNowColumn(shown: boolean) {
     setNowColumn(shown);
-    if (!shown) lyrics.close();
     try {
       localStorage.setItem(NOW_COLUMN, shown ? "shown" : "hidden");
     } catch {
@@ -232,142 +227,127 @@ function Frame() {
       <PlayingContext.Provider value={playing}>
         <PlaylistsContext.Provider value={playlists}>
           <LoudnessContext.Provider value={loudness.analysing}>
-            <LyricsContext.Provider value={lyrics}>
-              <div className={`app${libraryLayout ? " app-library" : ""}`}>
-                {libraryLayout ? (
-                  <>
-                    <header className="topbar">
-                      <span className="brand">Kanade</span>
-                      <div className="history-btns">
-                        <button
-                          type="button"
-                          className="round-btn"
-                          aria-label="Page précédente"
-                          title="Page précédente (Alt+←)"
-                          disabled={!navigation.canBack}
-                          onClick={navigation.back}
-                        >
-                          <Icon name="back" />
-                        </button>
-                        <button
-                          type="button"
-                          className="round-btn"
-                          aria-label="Page suivante"
-                          title="Page suivante (Alt+→)"
-                          disabled={!navigation.canForward}
-                          onClick={navigation.forward}
-                        >
-                          <Icon name="forward" />
-                        </button>
-                      </div>
-                      <div className="top-center">
-                        <button
-                          type="button"
-                          className="round-btn home-btn"
-                          aria-label="Accueil : toute la musique"
-                          title="Accueil"
-                          onClick={() => {
-                            go(HOME);
-                          }}
-                        >
-                          <Icon name="home" size={22} />
-                        </button>
-                        {/* On the music's page or the favourites', its search field comes here. */}
-                        {page === "tracks" || page === "favorites" ? (
-                          <div ref={setSearchSlot} className="top-search" />
-                        ) : (
-                          <button
-                            type="button"
-                            className="search-pill"
-                            onClick={navigation.askSearch}
-                          >
-                            <Icon name="search" />
-                            <span className="search-pill-text">Rechercher dans la musique</span>
-                            <kbd>Ctrl+F</kbd>
-                          </button>
-                        )}
-                      </div>
-                      <UpdateButton onOpen={confirm} />
-                    </header>
-                    <aside className="library-side">
-                      <nav className="pages-nav" aria-label="Pages">
-                        {pageButtons}
-                      </nav>
-                      <Mediatheque />
-                    </aside>
-                    <div className="center-column">
-                      <DatabaseBanner />
-                      {main}
+            <div className={`app${libraryLayout ? " app-library" : ""}`}>
+              {libraryLayout ? (
+                <>
+                  <header className="topbar">
+                    <span className="brand">Kanade</span>
+                    <div className="history-btns">
+                      <button
+                        type="button"
+                        className="round-btn"
+                        aria-label="Page précédente"
+                        title="Page précédente (Alt+←)"
+                        disabled={!navigation.canBack}
+                        onClick={navigation.back}
+                      >
+                        <Icon name="back" />
+                      </button>
+                      <button
+                        type="button"
+                        className="round-btn"
+                        aria-label="Page suivante"
+                        title="Page suivante (Alt+→)"
+                        disabled={!navigation.canForward}
+                        onClick={navigation.forward}
+                      >
+                        <Icon name="forward" />
+                      </button>
                     </div>
-                    <NowSide
-                      open={nowColumn}
-                      onClose={() => {
-                        showNowColumn(false);
-                      }}
-                    />
-                    <NowPlaying
-                      column={{
-                        shown: nowColumn,
-                        toggle: () => {
-                          showNowColumn(!nowColumn);
-                        },
-                      }}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <header className="topbar">
-                      <span className="brand">Kanade</span>
-                      <nav className="nav">{pageButtons}</nav>
-                      <UpdateButton onOpen={confirm} />
-                    </header>
-                    <DatabaseBanner />
-                    {main}
-                    {/* Just above the player's bar, or the window's bottom without it. */}
-                    <div className="lyrics-dock">
-                      {lyrics.target && (
-                        <LyricsPanel
-                          target={lyrics.target}
-                          draft={lyrics.draft}
-                          onFollow={() => {
-                            lyrics.open({ follow: true });
-                          }}
-                          onClose={lyrics.close}
-                        />
+                    <div className="top-center">
+                      <button
+                        type="button"
+                        className="round-btn home-btn"
+                        aria-label="Accueil : toute la musique"
+                        title="Accueil"
+                        onClick={() => {
+                          go(HOME);
+                        }}
+                      >
+                        <Icon name="home" size={22} />
+                      </button>
+                      {/* On the music's page or the favourites', its search field comes here. */}
+                      {page === "tracks" || page === "favorites" ? (
+                        <div ref={setSearchSlot} className="top-search" />
+                      ) : (
+                        <button
+                          type="button"
+                          className="search-pill"
+                          onClick={navigation.askSearch}
+                        >
+                          <Icon name="search" />
+                          <span className="search-pill-text">Rechercher dans la musique</span>
+                          <kbd>Ctrl+F</kbd>
+                        </button>
                       )}
                     </div>
-                    <NowPlaying />
-                  </>
-                )}
-                {/* Winamp's keys, F1 and Ctrl+J (KAN-75). */}
-                <PlayerKeys />
-                {/* What was added to a playlist, said for a moment. */}
-                <PlaylistNotice api={playlists} />
-                {loudness.run && !loudness.shown && (
-                  <LoudnessNotice run={loudness.run} onShow={loudness.show} />
-                )}
-                {loudness.shown && loudness.target && (
-                  <LoudnessDialog
-                    target={loudness.target}
-                    run={loudness.run}
-                    titles={loudness.titles}
-                    onStart={(request, titles) => void loudness.start(request, titles)}
-                    onCancel={loudness.cancel}
-                    onClose={loudness.close}
-                  />
-                )}
-                <DropZone />
-                <UpdateNotice onOpen={confirm} />
-                {confirming && (
-                  <UpdateDialog
-                    version={version}
+                    <UpdateButton onOpen={confirm} />
+                  </header>
+                  <aside className="library-side">
+                    <nav className="pages-nav" aria-label="Pages">
+                      {pageButtons}
+                    </nav>
+                    <Mediatheque />
+                  </aside>
+                  <div className="center-column">
+                    <DatabaseBanner />
+                    {main}
+                  </div>
+                  <NowSide
+                    open={nowColumn}
                     onClose={() => {
-                      setConfirming(false);
+                      showNowColumn(false);
                     }}
                   />
-                )}
-              </div>
-            </LyricsContext.Provider>
+                  <NowPlaying
+                    column={{
+                      shown: nowColumn,
+                      toggle: () => {
+                        showNowColumn(!nowColumn);
+                      },
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <header className="topbar">
+                    <span className="brand">Kanade</span>
+                    <nav className="nav">{pageButtons}</nav>
+                    <UpdateButton onOpen={confirm} />
+                  </header>
+                  <DatabaseBanner />
+                  {main}
+                  <NowPlaying />
+                </>
+              )}
+              {/* Winamp's keys, F1 and Ctrl+J (KAN-75). */}
+              <PlayerKeys />
+              {/* What was added to a playlist, said for a moment. */}
+              <PlaylistNotice api={playlists} />
+              {loudness.run && !loudness.shown && (
+                <LoudnessNotice run={loudness.run} onShow={loudness.show} />
+              )}
+              {loudness.shown && loudness.target && (
+                <LoudnessDialog
+                  target={loudness.target}
+                  run={loudness.run}
+                  titles={loudness.titles}
+                  onStart={(request, titles) => void loudness.start(request, titles)}
+                  onCancel={loudness.cancel}
+                  onClose={loudness.close}
+                />
+              )}
+              <DropZone />
+              <UpdateNotice onOpen={confirm} />
+              {confirming && (
+                <UpdateDialog
+                  version={version}
+                  onClose={() => {
+                    setConfirming(false);
+                  }}
+                />
+              )}
+            </div>
           </LoudnessContext.Provider>
         </PlaylistsContext.Provider>
       </PlayingContext.Provider>

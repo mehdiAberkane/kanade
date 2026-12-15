@@ -83,6 +83,19 @@ fn read(path: &Path) -> Result<Track, ReadError> {
     read_track(path, stamp_of(path))
 }
 
+/// KAN-130: the details an older Kanade kept, with its lyrics, still read.
+#[test]
+fn details_kept_with_the_lyrics_still_read() {
+    let details: TrackDetails = serde_json::from_str(r#"{"channels":2,"lyrics":true}"#).unwrap();
+    assert_eq!(
+        details,
+        TrackDetails {
+            channels: Some(2),
+            ..TrackDetails::default()
+        }
+    );
+}
+
 #[test]
 fn recognises_audio_files_by_extension() {
     for name in ["a.mp3", "b.FLAC", "c.m4a", "d.opus", "e.wma", "f.Mp4"] {
@@ -257,6 +270,7 @@ fn reads_every_field_of_a_wma() {
                 ("MusicBrainz/Artist Id", Put::Text("art-1")),
                 ("WM/SharedUserRating", Put::Dword(75)),
             ]),
+            // Lyrics, which Kanade no longer reads (KAN-130): read past.
             library(&[("WM/Lyrics", Put::Text("Paroles\nsur deux lignes"))]),
         ],
     );
@@ -289,17 +303,12 @@ fn reads_every_field_of_a_wma() {
         musicbrainz_recording: Some("rec-1".into()),
         musicbrainz_release: Some("rel-1".into()),
         musicbrainz_artist: Some("art-1".into()),
-        lyrics: true,
         tag_types: vec!["ASF".into()],
         rating: Some(4),
         created_ms: track.details.created_ms,
         ..TrackDetails::default()
     };
     assert_eq!(track.details, expected);
-    assert_eq!(
-        read_lyrics(&path).unwrap().as_deref(),
-        Some("Paroles\nsur deux lignes")
-    );
 
     // The older WM/Track counts from 0; totals in fields of their own.
     let path = dir.path().join("old.wma");
@@ -323,7 +332,6 @@ fn reads_every_field_of_a_wma() {
         ),
         (Some(9), Some(3), true)
     );
-    assert_eq!(read_lyrics(&path).unwrap(), None);
 }
 
 /// The cover Kanade shows, and every picture, come from the WMA's header;
@@ -377,10 +385,6 @@ fn a_wma_gives_its_cover_and_its_pictures() {
     fs::write(&broken, &fs::read(fixture("tone.wma")).unwrap()[..100]).unwrap();
     assert_eq!(read_cover(&broken), None);
     assert_eq!(read_pictures(&broken), None);
-    assert_eq!(
-        read_lyrics(&broken).unwrap_err().kind,
-        ReadErrorKind::Content
-    );
 }
 
 /// A WMA whose header is cut, or a file named `.wma` that is nothing, is
@@ -753,7 +757,6 @@ fn reads_back_the_new_fields_of_every_format() {
             ItemKey::MusicBrainzArtistId,
             "561d854a-6a28-4aa7-8c99-323e6ce46c2a",
         ),
-        ("lyrics", ItemKey::Lyrics, "So what, so what"),
     ];
     let dir = tempfile::tempdir().unwrap();
     let mut holes = Vec::new();
@@ -763,10 +766,7 @@ fn reads_back_the_new_fields_of_every_format() {
         let mut file = lofty::read_from_path(&path).unwrap();
         let tag = file.primary_tag_mut().unwrap();
         for (_, key, value) in fields {
-            if !tag.insert_text(*key, (*value).to_owned()) && *key == ItemKey::Lyrics {
-                // ID3v2 keeps lyrics as USLT, which lofty names so.
-                tag.insert_text(ItemKey::UnsyncLyrics, (*value).to_owned());
-            }
+            tag.insert_text(*key, (*value).to_owned());
         }
         tag.set_track_total(9);
         tag.set_disk_total(2);
@@ -793,7 +793,6 @@ fn reads_back_the_new_fields_of_every_format() {
             d.musicbrainz_recording.clone(),
             d.musicbrainz_release.clone(),
             d.musicbrainz_artist.clone(),
-            flag(d.lyrics, "So what, so what"),
         ];
         for ((field, _, want), have) in fields.iter().zip(&read_back) {
             if have.as_deref() != Some(*want) {

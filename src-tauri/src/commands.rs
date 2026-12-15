@@ -43,8 +43,6 @@ use crate::library::listenbrainz::{Sender, Sending};
 use crate::library::listens::{Counts, History, ListenLog};
 use crate::library::lookup::{EditionSummary, Lookup, PreviewRow};
 use crate::library::loudness::{LoudnessPreview, LoudnessReport, LoudnessRequest};
-use crate::library::lyrics::TrackLyrics;
-use crate::library::lyrics_write::{LyricsPlace, LyricsPreview, LyricsReport, LyricsSaved};
 use crate::library::m3u::ExportOptions;
 use crate::library::marks;
 use crate::library::mix::MIX_SIZE;
@@ -285,8 +283,6 @@ const SEND_PROGRESS: &str = "send-progress";
 /// Where an analysis of the loudness stands (KAN-35), a few times a second.
 const LOUDNESS_PROGRESS: &str = "loudness-progress";
 
-/// Where a conversion of lyrics stands (KAN-64), a few times a second.
-const LYRICS_PROGRESS: &str = "lyrics-progress";
 /// An image dropped on the window, made into a cover (or why not).
 const COVER_DROPPED: &str = "cover-dropped";
 /// The built-in player's track, queue or settings changed (KAN-8).
@@ -2626,75 +2622,6 @@ pub fn track_cover(
     Ok(tauri::ipc::Response::new(jpeg))
 }
 
-/// The lyrics of track `id` (KAN-37): the `.lrc` beside its file, and the
-/// lyrics in its tags, each decoded and bounded (`library/lyrics.rs`).
-#[tauri::command(async)]
-pub fn track_lyrics(
-    id: TrackId,
-    libraries: State<'_, Libraries>,
-) -> Result<TrackLyrics, LibraryError> {
-    libraries.get()?.lyrics(id)
-}
-
-/// Writes `text` as the lyrics of track `id` (KAN-64), into the `.lrc`
-/// beside its file or into its tags. Over a `.lrc` only when it is still
-/// the one of version `seen` (`TrackLyrics`). The lists read the tracks
-/// again once written.
-#[tauri::command(async)]
-pub fn lyrics_save<R: Runtime>(
-    id: TrackId,
-    to: LyricsPlace,
-    text: String,
-    seen: Option<String>,
-    app: AppHandle<R>,
-    libraries: State<'_, Libraries>,
-) -> Result<LyricsSaved, LibraryError> {
-    let saved = libraries
-        .get()?
-        .save_lyrics(id, to, &text, seen.as_deref())?;
-    if matches!(saved, LyricsSaved::Saved { .. }) {
-        let _ = app.emit(LIBRARIES_CHANGED, ());
-    }
-    Ok(saved)
-}
-
-/// What converting the lyrics of `ids` would do (KAN-64): the files to
-/// write, and the tracks left with why.
-#[tauri::command(async)]
-pub fn lyrics_convert_preview(
-    ids: Vec<TrackId>,
-    to: LyricsPlace,
-    libraries: State<'_, Libraries>,
-) -> Result<LyricsPreview, LibraryError> {
-    libraries.get()?.lyrics_preview(&ids, to)
-}
-
-/// Converts the lyrics of `ids`: from their tags into a `.lrc`, or from
-/// the `.lrc` into the tags, never over lyrics already there. The report
-/// once every file is done; its progress comes as `lyrics-progress`.
-#[tauri::command(async)]
-pub fn lyrics_convert<R: Runtime>(
-    ids: Vec<TrackId>,
-    to: LyricsPlace,
-    app: AppHandle<R>,
-    libraries: State<'_, Libraries>,
-) -> Result<LyricsReport, LibraryError> {
-    let report = libraries.get()?.convert_lyrics(&ids, to, |progress| {
-        let _ = app.emit(LYRICS_PROGRESS, progress);
-    })?;
-    if report.written > 0 {
-        let _ = app.emit(LIBRARIES_CHANGED, ());
-    }
-    Ok(report)
-}
-
-/// Stops the conversion after the file it is writing.
-#[tauri::command(async)]
-pub fn lyrics_convert_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
-    libraries.get()?.cancel_lyrics();
-    Ok(())
-}
-
 /// Writes the tag editor's fields into the files of `ids` (KAN-7), an
 /// empty value removing its field; the report once every file is done.
 /// Its progress comes as `tags-progress`.
@@ -2753,7 +2680,7 @@ pub fn tags_write_ratings<R: Runtime>(
 
 /// « Annuler la dernière modification »: the last change of tags undone, or
 /// `change`, an older one, from the history (KAN-54). Wherever it is asked
-/// from (the lyrics panel, KAN-64), the lists read the tracks again.
+/// from, the lists read the tracks again.
 #[tauri::command(async)]
 pub fn tags_undo<R: Runtime>(
     change: Option<i64>,
@@ -3883,149 +3810,6 @@ pub(crate) mod tests {
             request(serde_json::json!({ "id": 9999, "size": "large" })).unwrap_err(),
             serde_json::json!({ "code": "track_not_found" })
         );
-    }
-
-    /// A track's lyrics, by its id (KAN-37): the `.lrc` beside it, decoded,
-    /// and its tags'. The list knows of the `.lrc` once scanned.
-    #[test]
-    fn the_lyrics_of_a_track_go_through_tauri() {
-        let dir = tempfile::tempdir().unwrap();
-        let music = dir.path().join("Musique");
-        fs::create_dir(&music).unwrap();
-        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
-        let (shift_jis, _, _) = encoding_rs::SHIFT_JIS.encode("[00:01.00]夜に駆ける\n");
-        fs::write(music.join("a.lrc"), &shift_jis).unwrap();
-        let libraries = libraries(dir.path());
-        add(&libraries, &Answer(Some(music))).unwrap();
-        libraries.get().unwrap().wait_idle();
-        let row = libraries.get().unwrap().tracks().unwrap().remove(0);
-        assert_eq!(row.30, 2, "a .lrc beside, nothing in the tags");
-
-        let app = tauri::test::mock_builder()
-            .invoke_handler(tauri::generate_handler![track_lyrics])
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
-        app.manage(libraries);
-        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build()
-            .unwrap();
-        let request = |id: i64| {
-            tauri::test::get_ipc_response(
-                &webview,
-                tauri::webview::InvokeRequest {
-                    cmd: "track_lyrics".into(),
-                    callback: tauri::ipc::CallbackFn(0),
-                    error: tauri::ipc::CallbackFn(1),
-                    url: "http://tauri.localhost".parse().unwrap(),
-                    body: tauri::ipc::InvokeBody::Json(serde_json::json!({ "id": id })),
-                    headers: tauri::http::HeaderMap::default(),
-                    invoke_key: tauri::test::INVOKE_KEY.to_owned(),
-                },
-            )
-            .map(|body| body.deserialize::<serde_json::Value>().unwrap())
-        };
-        assert_eq!(
-            request(row.0).unwrap(),
-            serde_json::json!({
-                "lrc": { "state": "text", "text": "[00:01.00]夜に駆ける\n", "encoding": "Shift_JIS" },
-                "tags": { "state": "none" },
-                "lrcVersion": "91eae9c54f8ceb33",
-            })
-        );
-        assert_eq!(
-            request(9999).unwrap_err(),
-            serde_json::json!({ "code": "track_not_found" })
-        );
-    }
-
-    /// Lyrics written through Tauri (KAN-64): into a `.lrc`, then taken
-    /// from it into the tags; the lists hear of each writing.
-    #[test]
-    fn lyrics_are_written_and_converted_through_tauri() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        use tauri::Listener;
-
-        let dir = tempfile::tempdir().unwrap();
-        let music = dir.path().join("Musique");
-        fs::create_dir(&music).unwrap();
-        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
-        let app = tauri::test::mock_builder()
-            .invoke_handler(tauri::generate_handler![
-                track_lyrics,
-                lyrics_save,
-                lyrics_convert_preview,
-                lyrics_convert,
-                lyrics_convert_cancel,
-                tags_undo,
-            ])
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
-        let libraries = libraries(dir.path());
-        add(&libraries, &Answer(Some(music.clone()))).unwrap();
-        libraries.get().unwrap().wait_idle();
-        let id = libraries.get().unwrap().tracks().unwrap()[0].0;
-        app.manage(libraries);
-        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build()
-            .unwrap();
-        let count = |name: &str| {
-            let heard = Arc::new(AtomicUsize::new(0));
-            let counted = Arc::clone(&heard);
-            app.listen_any(name, move |_| {
-                counted.fetch_add(1, Ordering::SeqCst);
-            });
-            heard
-        };
-        let (changed, progress) = (count(LIBRARIES_CHANGED), count(LYRICS_PROGRESS));
-
-        let typed = serde_json::json!({
-            "id": id, "to": "lrc", "text": "[00:01.00]Ça été\n", "seen": null,
-        });
-        assert_eq!(
-            invoke(&webview, "lyrics_save", typed.clone()).unwrap(),
-            serde_json::json!({ "state": "saved", "change": null })
-        );
-        assert_eq!(
-            fs::read_to_string(music.join("a.lrc")).unwrap(),
-            "[00:01.00]Ça été\n"
-        );
-        assert_eq!(changed.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            invoke(&webview, "lyrics_save", typed).unwrap(),
-            serde_json::json!({ "state": "refused", "why": { "kind": "has_lrc" } })
-        );
-        assert_eq!(changed.load(Ordering::SeqCst), 1);
-
-        let convert = serde_json::json!({ "ids": [id], "to": "tags" });
-        assert_eq!(
-            invoke(&webview, "lyrics_convert_preview", convert.clone()).unwrap(),
-            serde_json::json!({
-                "files": 1, "names": ["a.mp3"], "without": 0, "left": [], "moreLeft": 0,
-            })
-        );
-        let report = invoke(&webview, "lyrics_convert", convert.clone()).unwrap();
-        assert_eq!(report["written"], 1);
-        assert!(report["change"].is_i64());
-        assert_eq!(changed.load(Ordering::SeqCst), 2);
-        assert!(progress.load(Ordering::SeqCst) >= 2);
-        let read = invoke(&webview, "track_lyrics", serde_json::json!({ "id": id })).unwrap();
-        assert_eq!(read["tags"]["text"], "[00:01.00]Ça été\n");
-
-        // Nothing more to write: the lists are left alone.
-        let again = invoke(&webview, "lyrics_convert", convert).unwrap();
-        assert_eq!(again["left"][0]["kind"], "has_tags");
-        assert_eq!(changed.load(Ordering::SeqCst), 2);
-        assert_eq!(
-            invoke(&webview, "lyrics_convert_cancel", serde_json::json!({})).unwrap(),
-            serde_json::Value::Null
-        );
-
-        // Undone from the panel: the lists and the panel read them again.
-        let undo = serde_json::json!({ "change": report["change"] });
-        assert_eq!(invoke(&webview, "tags_undo", undo).unwrap()["written"], 1);
-        assert_eq!(changed.load(Ordering::SeqCst), 3);
-        let read = invoke(&webview, "track_lyrics", serde_json::json!({ "id": id })).unwrap();
-        assert_eq!(read["tags"], serde_json::json!({ "state": "none" }));
     }
 
     /// The Appearance page's commands: its settings as JSON, the background

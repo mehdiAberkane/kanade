@@ -2,8 +2,6 @@
 // (tag_journal.rs): the last changes, each with the tag items it wrote, and
 // the files of one with their values before and after, in words.
 
-import { count } from "./libraries";
-
 /** A tag item the journal names (tag_write::Key). */
 export type TagKey =
   | "title"
@@ -27,8 +25,7 @@ export type TagKey =
   | "musicBrainzRelease"
   | "musicBrainzReleaseGroup"
   | "musicBrainzArtist"
-  | "musicBrainzReleaseArtist"
-  | "lyrics";
+  | "musicBrainzReleaseArtist";
 
 /** A change of tags, the last one first. */
 export interface PastChange {
@@ -88,7 +85,6 @@ const KEYS: [TagKey, string][] = [
   ["musicBrainzReleaseGroup", "MusicBrainz : groupe d'éditions"],
   ["musicBrainzArtist", "MusicBrainz : artiste"],
   ["musicBrainzReleaseArtist", "MusicBrainz : artiste de l'édition"],
-  ["lyrics", "Paroles"],
 ];
 
 const LABELS = new Map(KEYS);
@@ -110,9 +106,6 @@ export function changeKind(keys: TagKey[]): string {
     return "Notes écrites dans les fichiers";
   }
   if (keys.length > 0 && keys.every(isReplayGain)) return "Volume analysé (ReplayGain)";
-  if (keys.length > 0 && keys.every((key) => key === "lyrics")) {
-    return "Paroles enregistrées dans les tags";
-  }
   if (keys.some(isMusicBrainz)) return "Tags trouvés sur MusicBrainz";
   return "Tags modifiés";
 }
@@ -132,8 +125,6 @@ export interface EditLine {
 
 function valueText(key: TagKey, values: string[] | undefined): string {
   const text = (values ?? []).join(" ; ");
-  // Their length only: the Rust side does not send them whole (KAN-64).
-  if (key === "lyrics" && text !== "") return count(Number(text), "caractère", "caractères");
   if (key !== "rating" || text === "") return text;
   return text === "1" ? "1 étoile" : `${text} étoiles`;
 }

@@ -57,7 +57,6 @@ function row(fields: {
     null,
     null,
     null,
-    0,
     fields.plays ?? 0,
     null,
     0,

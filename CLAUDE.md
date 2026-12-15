@@ -159,7 +159,7 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
 
 ## Sécurité
 
-Les tags, les noms de fichiers et les paroles viennent de n'importe où. L'interface est
+Les tags et les noms de fichiers viennent de n'importe où. L'interface est
 donc traitée comme si un script pouvait s'y glisser : ce qu'elle demande à Rust ne doit
 pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN-23) :
 
@@ -441,14 +441,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sans perte. Avec eux, mesuré sur 50 000 morceaux (`list_cost`) : 123 ms et
     14,8 Mo, contre 13,5 Mo sans ;
   - le reste est en JSON dans la colonne `details` (`TrackDetails`), sans les valeurs
-    vides : tags de tri, totaux, compilation, dates, ReplayGain, MusicBrainz, paroles
-    en tag, blocs de tags et leur désaccord, pochette (taille, poids, empreinte), date
-    de création. Il sert aux cartes à venir (KAN-30, 35, 37, 47) ;
+    vides : tags de tri, totaux, compilation, dates, ReplayGain, MusicBrainz, blocs de
+    tags et leur désaccord, pochette (taille, poids, empreinte), date de création. Il
+    sert aux cartes à venir (KAN-30, 35, 47) ;
   - lire plus d'un fichier = monter `READ_VERSION`. Le scan suivant relit alors une fois
     les fichiers inchangés, sans toucher à leur empreinte du son, et son résumé le dit
     (`reread`). Ils partent par lots de 500 comme le reste (`Changes::len`, KAN-85) ;
-  - un `.lrc` voisin n'est pas lu ici : il change sans que le fichier change. Le scan
-    note seulement s'il existe (colonne `lrc`, KAN-37) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
     pour un fichier pas encore relu (`isLossless`) ;
   - tags abîmés (KAN-97, `WAYS` de `track.rs`) : chaque lecture n'est tentée que si la
@@ -471,7 +469,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     Lecteur Windows Media met une pochette de plus de 64 Ko). Noms des champs dans
     `asf::fill` (`WM/AlbumTitle`, `WM/TrackNumber`, `WM/PartOfSet`…), comparés sans la
     casse. Bloc de tags : « ASF ». Note : `WM/SharedUserRating` (`docs/notes.md`).
-  - `read_cover`, `read_pictures` et `read_lyrics` (`WM/Lyrics`) lisent aussi l'ASF.
+  - `read_cover` et `read_pictures` lisent aussi l'ASF.
   - Bornes : chaque taille vérifiée dans l'objet qui la tient, rien d'alloué avant
     d'être lu, une valeur de plus de `ALLOCATION_LIMIT` sautée (une pochette sautée
     compte quand même), 64 Mo et 4 096 champs gardés au plus. Un objet qui dépasse
@@ -1011,7 +1009,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tic vers `PlayerEvents::heard`. `ListenLog` (un `PlayerEvents` de plus) l'envoie à
     son fil, qui écrit par `LibraryService::hear` et dit `track-heard` (`Counts`) :
     l'interface change la ligne (`useTracks`), sans relire la liste.
-  - Sur `tracks` (étape 15) : `plays`, `played_ms`, `skips`, champs 31 à 33 de
+  - Sur `tracks` (étape 15) : `plays`, `played_ms`, `skips`, champs 30 à 32 de
     `TrackRow`, colonnes « Écoutes », « Dernière écoute », « Passages » (cachées au
     départ). Historique : table `listens`, une ligne ajoutée par écoute avec les tags
     du moment, jamais réécrite ; `track_id` à NULL quand le morceau sort de l'index.
@@ -1389,11 +1387,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la liste des morceaux n'est lue que par les pages.
   - La recherche de la page Musique va dans la barre du haut (portail, `searchSlot`) ;
     ses filtres actifs restent sur la page. Ailleurs, la pilule y ramène, le champ pris.
-  - Colonne « En cours » (`NowSide.tsx`) : le morceau, ses paroles (le panneau de KAN-37
-    s'ouvre là) et les trois suivants, tels qu'ils joueront (`audio_coming`, redemandés
-    quand la file, l'aléatoire ou la répétition changent). Masquée par son ✕ ou le bouton du lecteur, gardé
-    dans le stockage du navigateur (`kanade.nowColumn`) ; sous 1 100 px, elle laisse la
-    place à la page.
+  - Colonne « En cours » (`NowSide.tsx`) : le morceau et les trois suivants, tels qu'ils
+    joueront (`audio_coming`, redemandés quand la file, l'aléatoire ou la répétition
+    changent). Masquée par son ✕ ou le bouton du lecteur, gardé dans le stockage du
+    navigateur (`kanade.nowColumn`) ; sous 1 100 px, elle laisse la place à la page.
   - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
     de la page : changer ces nombres = refaire les tests de contraste de
     `appearance.test.ts`.
@@ -1796,41 +1793,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Tests : `FakeWeb` et `Drawer`, jamais le vrai réseau ni le vrai gestionnaire
     d'identifiants. Un seul l'essaie, à la main, avec une entrée de test :
     `cargo test --lib -- --ignored windows_keeps_and_gives_back`.
-- Paroles (KAN-37, `library/lyrics.rs`, `src/lib/lyrics.ts`, `LyricsPanel.tsx`) : règles
-  communes avec Ongaku (ONG-29) dans `docs/paroles.md`, à garder pareilles.
-  - Le `.lrc` du même nom à côté du morceau (`scan::lyrics_path`), sinon les paroles du
-    bloc de tags principal. 512 Ko au plus chacun ; un `.lrc` est décodé quel que soit
-    son encodage (marque d'ordre des octets, UTF-16 sans marque, UTF-8, sinon la crate
-    `chardetng`, avec `encoding_rs`). `track_lyrics` les renvoie tous les deux, par
-    identifiant ; l'interface analyse le LRC et l'affiche comme du texte.
-  - Index : colonne `lrc` (étape 14), tenue par le scan après le parcours de chaque
-    dossier, car un `.lrc` arrive ou part sans que son morceau change. La surveillance
-    regarde aussi les `.lrc`. La liste reçoit où sont les paroles (champ 30 de
-    `TrackRow` : 1 tags, 2 `.lrc`, 3 les deux), d'où la colonne et le filtre
-    « Paroles ».
-  - Panneau : bouton « Paroles » de la barre du lecteur (suit le morceau en cours) ou
-    menu d'un morceau ; état dans `App` (`LyricsContext`), à gauche au-dessus de la
-    barre, la file d'attente étant à droite. Seule la liste synchronisée écoute la
-    position.
-  - Modifier, coller, enregistrer et convertir en masse : KAN-64, ci-dessous.
-- Écrire des paroles (KAN-64, `library/lyrics_write.rs`, `src/lib/lyricsEdit.ts`,
-  `LyricsEditor.tsx`, `LyricsConvertDialog.tsx`) : règles dans `docs/paroles.md`.
-  - `lyrics_save` (un morceau, un texte) vers le `.lrc` ou les tags ; `lyrics_convert` et
-    son aperçu (des identifiants) de l'un vers l'autre, sans rien écraser.
-  - `.lrc` : `whole_file::write_checked` (écrit à côté, relu, dernière vérification,
-    renommé). `track_lyrics` donne sa version (`lrcVersion`, FNV-1a de ses octets), que
-    l'interface renvoie (`seen`) : un `.lrc` changé depuis est laissé (`lrc_changed`).
-  - Tags : `Key::Lyrics` de `tag_write`, que l'éditeur de tags ne propose pas. Le journal
-    garde le texte d'avant en entier, celui d'après par sa longueur et son empreinte
-    (`Values::marked`) ; l'historique n'en dit que le nombre de caractères.
-  - Les paroles montrées se choisissent par description puis langue (`lyrics_item`),
-    jamais par l'ordre du fichier : lofty réécrit plusieurs `USLT` dans un ordre au
-    hasard.
-  - Le panneau garde ce qui est tapé (`DraftStore`, dans `App`) : fermé, rouvert, ou
-    ouvert sur un autre morceau, il montre encore l'éditeur. Un morceau lu de passage ne
-    se modifie pas.
-  - `tags_undo` dit `libraries-changed` : le panneau et les listes suivent une
-    annulation, d'où qu'elle vienne.
+- Paroles retirées (KAN-130, au choix de l'utilisateur, qui ne s'en servait pas) : Kanade
+  ne les montre, ne les filtre, ne les modifie ni ne les convertit plus (ni panneau, ni
+  colonne, ni filtre, ni commandes).
+  - Les fichiers ne changent pas : les paroles des tags et les `.lrc` restent. Un `.lrc`
+    suit toujours son morceau au rangement (KAN-29) et à l'envoi (KAN-34,
+    `scan::lyrics_path`) ; la corbeille le laisse.
+  - Le scan et la surveillance ne regardent plus les `.lrc`. La colonne `lrc` de
+    `tracks` (étape 14, publiée) reste, plus tenue ; `lyrics` des `details` déjà gardés
+    est ignoré à la lecture.
+  - Le journal des tags laisse de côté une clé qu'il ne connaît plus (`Key::named`) :
+    une modification de paroles faite par une version de développement s'affiche et
+    s'annule sans elles.
 - Place de la fenêtre (KAN-67, `src-tauri/src/window.rs`), comme Todoom : la fenêtre
   principale rouvre à sa taille, à sa place (donc sur son écran), agrandie ou non.
   - Plugin `tauri-plugin-window-state`, pour les fenêtres `main` et `mini` (`kept`) :

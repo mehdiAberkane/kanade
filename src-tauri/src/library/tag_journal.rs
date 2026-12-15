@@ -112,12 +112,7 @@ impl Index {
         update_tracks(&tx, &[(id, written.track.clone())], Print::Reset)?;
         tx.execute(
             "INSERT INTO tag_edits (change_id, track_id, before, after) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                change,
-                id.0,
-                json(&written.before)?,
-                json(&written.after.marked())?
-            ],
+            params![change, id.0, json(&written.before)?, json(&written.after)?],
         )?;
         tx.commit()
     }
@@ -220,7 +215,9 @@ impl Index {
              ORDER BY c.id DESC"
         ))?;
         stmt.query_map([], |r| {
-            let mut keys: Vec<Key> = from_json(&r.get::<_, String>(4)?)?;
+            // A key Kanade no longer writes is left aside (`Key::named`).
+            let names: Vec<String> = from_json(&r.get::<_, String>(4)?)?;
+            let mut keys: Vec<Key> = names.iter().filter_map(|name| Key::named(name)).collect();
             keys.sort_unstable();
             keys.dedup();
             Ok(PastChange {
@@ -258,10 +255,8 @@ impl Index {
                         .file_name()
                         .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
                     path,
-                    // Lyrics by their length: a page of them is too long
-                    // to show (KAN-64).
-                    before: values(&r.get::<_, String>(2)?)?.marked().counted(),
-                    after: values(&r.get::<_, String>(3)?)?.counted(),
+                    before: values(&r.get::<_, String>(2)?)?,
+                    after: values(&r.get::<_, String>(3)?)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -359,6 +354,38 @@ mod tests {
         assert_eq!(index.last_tag_change().unwrap().unwrap().id, first);
         let b = index.track(ids[1]).unwrap().unwrap();
         assert_eq!(b.track.title.as_deref(), Some("Old"));
+    }
+
+    /// KAN-130: lyrics written while Kanade wrote them (KAN-64) are left
+    /// aside, the rest of their change shown and undone as before.
+    #[test]
+    fn leaves_aside_the_items_kanade_no_longer_writes() {
+        let paths = [r"C:\Musique\a.mp3"];
+        let (mut index, ids) = index_with(&paths);
+        let change = index.start_tag_change(10).unwrap();
+        index
+            .record_tag_edit(change, ids[0], &written(paths[0], "New"))
+            .unwrap();
+        index.end_tag_change(change).unwrap();
+        index
+            .conn
+            .execute_batch(
+                r#"UPDATE tag_edits SET
+                     before = '{"lyrics":[],"title":["Old"]}',
+                     after = '{"lyrics":["So what"],"title":["New"]}';
+                   UPDATE tag_changes SET keys = '["lyrics","title"]';"#,
+            )
+            .unwrap();
+        assert_eq!(index.tag_history().unwrap()[0].keys, [Key::Title]);
+        let edits = index.tag_edits(change).unwrap();
+        assert_eq!(
+            (&edits[0].before, &edits[0].after),
+            (&title("Old"), &title("New"))
+        );
+        let files = index.tag_change_files(change, 0).unwrap();
+        assert_eq!(files.files[0].after, title("New"));
+        assert_eq!(Key::named("genre"), Some(Key::Genre));
+        assert_eq!(Key::named("lyrics"), None);
     }
 
     /// KAN-54: the history, the last change first, with the items each

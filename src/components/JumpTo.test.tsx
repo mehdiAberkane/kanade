@@ -32,7 +32,7 @@ function row(title: string, artist: string, album: string, genre: string): Track
       1_700_000_000_000,
     ] as const),
     ...([false, false, false, 0, null, null, null, null, null, null, null] as const),
-    ...([0, 0, null, 0] as const),
+    ...([0, null, 0] as const),
   ];
 }
 

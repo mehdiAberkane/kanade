@@ -10,7 +10,7 @@ import { createMockPlaylists, MOCK_LIST_FOLDER, NOT_MINE } from "./mockPlaylists
  */
 function rows(n: number): TrackRow[] {
   return Array.from({ length: n }, (_, i) => {
-    const row = new Array<unknown>(34).fill(null) as unknown as TrackRow;
+    const row = new Array<unknown>(33).fill(null) as unknown as TrackRow;
     row[0] = i + 1;
     row[1] = 1;
     row[2] = 0;
@@ -26,8 +26,8 @@ function rows(n: number): TrackRow[] {
     row[17] = i * 1000;
     row[21] = false;
     row[22] = 0;
-    row[31] = 0;
-    row[33] = 0;
+    row[30] = 0;
+    row[32] = 0;
     return row;
   });
 }

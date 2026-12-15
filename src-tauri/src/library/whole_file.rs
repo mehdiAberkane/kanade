@@ -25,33 +25,6 @@ pub enum Over {
 
 /// Writes `bytes` at `path`, whole.
 pub fn write(path: &Path, bytes: &[u8], over: Over) -> io::Result<()> {
-    write_once(path, bytes, over, |_| Ok(()))
-}
-
-/// `write`, the file written beside read back and compared, then `ready`
-/// asked just before the rename whether the file there may still be
-/// replaced (KAN-64): refused, it stays as it was.
-pub fn write_checked(
-    path: &Path,
-    bytes: &[u8],
-    over: Over,
-    ready: impl FnOnce() -> io::Result<()>,
-) -> io::Result<()> {
-    write_once(path, bytes, over, |beside| {
-        if fs::read(beside)? != bytes {
-            return Err(io::Error::other("the copy read back differs"));
-        }
-        ready()
-    })
-}
-
-/// Writes `bytes` beside `path`, runs `check` on that file, then renames it.
-fn write_once(
-    path: &Path,
-    bytes: &[u8],
-    over: Over,
-    check: impl FnOnce(&Path) -> io::Result<()>,
-) -> io::Result<()> {
     let target = paths::for_io(path);
     let mut reserved = false;
     if over == Over::Never {
@@ -65,12 +38,10 @@ fn write_once(
             Err(e) => return Err(e),
         }
     }
-    let beside = paths::for_io(&beside(path));
-    let written = put(&beside, bytes)
-        .and_then(|()| check(&beside))
-        .and_then(|()| fs::rename(&beside, &target));
+    let beside = beside(path);
+    let written = put(&beside, bytes).and_then(|()| fs::rename(paths::for_io(&beside), &target));
     if written.is_err() {
-        let _ = fs::remove_file(&beside);
+        let _ = fs::remove_file(paths::for_io(&beside));
         if reserved {
             let _ = fs::remove_file(&target);
         }
@@ -95,7 +66,7 @@ fn beside(path: &Path) -> PathBuf {
 }
 
 fn put(beside: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = fs::File::create(beside)?;
+    let mut file = fs::File::create(paths::for_io(beside))?;
     #[cfg(test)]
     if CUT_SHORT.get() {
         // As a write the disk refused halfway: half the bytes there.
@@ -184,30 +155,6 @@ mod tests {
         assert!(taken(&folder));
         assert!(write(&folder, b"mine", Over::Never).is_err());
         assert!(folder.is_dir());
-    }
-
-    /// KAN-64: the file there is asked for again just before the rename.
-    #[test]
-    fn a_checked_write_leaves_the_file_it_may_not_replace() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.lrc");
-        write(&path, b"theirs", Over::Replace).unwrap();
-        let refused = write_checked(&path, b"mine", Over::Replace, || {
-            // Written beside already, not over the file.
-            assert_eq!(names(dir.path()).len(), 2);
-            Err(io::Error::other("changed meanwhile"))
-        });
-        assert_eq!(refused.unwrap_err().to_string(), "changed meanwhile");
-        assert_eq!(fs::read(&path).unwrap(), b"theirs");
-        assert_eq!(names(dir.path()), ["a.lrc"]);
-        write_checked(&path, b"mine", Over::Replace, || Ok(())).unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"mine");
-
-        // A new one refused leaves no name taken.
-        let new = dir.path().join("b.lrc");
-        let refused = write_checked(&new, b"mine", Over::Never, || Err(io::Error::other("no")));
-        assert!(refused.is_err());
-        assert_eq!(names(dir.path()), ["a.lrc"]);
     }
 
     #[test]

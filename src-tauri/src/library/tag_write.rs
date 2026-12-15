@@ -39,15 +39,14 @@ use lofty::ogg::{OpusFile, SpeexFile, VorbisFile};
 use lofty::prelude::*;
 use lofty::tag::{ItemValue, Tag, TagItem, TagType};
 use lofty::wavpack::WavPackFile;
-use serde::{Deserialize, Serialize};
+use serde::de::IntoDeserializer;
+use serde::de::value::StrDeserializer;
+use serde::{Deserialize, Deserializer, Serialize};
 
-use super::fingerprint;
 use super::paths;
 use super::rating::{self, Rated};
 use super::scan::LibraryError;
-use super::track::{
-    self, FileStamp, LYRICS_ITEMS, MAX_FILE_SIZE, MAX_NUMBER, MAX_TAG_CHARS, Track,
-};
+use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_NUMBER, MAX_TAG_CHARS, Track};
 
 /// The copy being written, in the file's folder: one at a time, and not an
 /// audio file, so neither a scan nor the watcher lists it.
@@ -119,13 +118,17 @@ pub enum Key {
     MusicBrainzReleaseGroup,
     MusicBrainzArtist,
     MusicBrainzReleaseArtist,
-    /// The lyrics Kanade shows (KAN-64), one text: written from the lyrics
-    /// panel or from a `.lrc`, never by the editor. Others in the same
-    /// block (a translation) are left as they are.
-    Lyrics,
 }
 
 impl Key {
+    /// The key the journal names `name`; none for one Kanade no longer
+    /// writes, such as the lyrics, which it wrote for a while (KAN-64,
+    /// taken out by KAN-130, never in a version).
+    pub fn named(name: &str) -> Option<Self> {
+        let name: StrDeserializer<'_, serde::de::value::Error> = name.into_deserializer();
+        Self::deserialize(name).ok()
+    }
+
     fn item(self) -> ItemKey {
         match self {
             Self::Title => ItemKey::TrackTitle,
@@ -152,15 +155,12 @@ impl Key {
             Self::MusicBrainzReleaseGroup => ItemKey::MusicBrainzReleaseGroupId,
             Self::MusicBrainzArtist => ItemKey::MusicBrainzArtistId,
             Self::MusicBrainzReleaseArtist => ItemKey::MusicBrainzReleaseArtistId,
-            // ID3v2 names them otherwise (`apply_lyrics`).
-            Self::Lyrics => ItemKey::Lyrics,
         }
     }
 
     /// The editor's field it belongs to; none for the items only Kanade
     /// writes (ReplayGain, the rating, the totals, MusicBrainz's
-    /// identifiers, the lyrics): those read back exactly as written
-    /// (`check`).
+    /// identifiers): those read back exactly as written (`check`).
     fn field(self) -> Option<TagField> {
         match self {
             Self::Title => Some(TagField::Title),
@@ -183,17 +183,29 @@ impl Key {
             | Self::MusicBrainzRelease
             | Self::MusicBrainzReleaseGroup
             | Self::MusicBrainzArtist
-            | Self::MusicBrainzReleaseArtist
-            | Self::Lyrics => None,
+            | Self::MusicBrainzReleaseArtist => None,
         }
     }
 }
 
 /// Tag items and their values, an empty list for none: what a change
 /// writes, and what the file held before (kept to undo it).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct Values(pub BTreeMap<Key, Vec<String>>);
+
+/// Read from the journal: the items of a key Kanade no longer writes are
+/// left aside (`Key::named`), the change undone without them.
+impl<'de> Deserialize<'de> for Values {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let all = BTreeMap::<String, Vec<String>>::deserialize(deserializer)?;
+        Ok(Self(
+            all.into_iter()
+                .filter_map(|(name, list)| Some((Key::named(&name)?, list)))
+                .collect(),
+        ))
+    }
+}
 
 impl Values {
     /// The values of `keys` in `tag`.
@@ -215,11 +227,6 @@ impl Values {
         self.0.is_empty()
     }
 
-    /// The lyrics Kanade shows of `tag`: one text, or none.
-    pub(super) fn lyrics(tag: &Tag) -> Vec<String> {
-        values(tag, Key::Lyrics)
-    }
-
     /// What to do with the ratings of each block: left as they are when
     /// these values do not touch the rating.
     fn rating(&self) -> rating::Write {
@@ -237,63 +244,12 @@ impl Values {
                 key.field()
                     .map_or_else(|| vec![*key], |f| f.keys().to_vec())
             })
-            .flat_map(|key| match key {
-                Key::Lyrics => LYRICS_ITEMS.to_vec(),
-                _ => vec![key.item()],
-            })
+            .map(Key::item)
             .collect()
     }
-
-    /// What the journal keeps of the values written (KAN-64): the lyrics,
-    /// long, by their mark only, enough for an undo to tell whether the
-    /// file still has them.
-    pub(super) fn marked(&self) -> Self {
-        let mut marked = self.clone();
-        if let Some(list) = marked.0.get_mut(&Key::Lyrics) {
-            *list = list.iter().map(|text| mark_of(text)).collect();
-        }
-        marked
-    }
-
-    /// `marked` values as the history shows them (KAN-54): how many
-    /// characters the lyrics have, for their mark.
-    pub(super) fn counted(mut self) -> Self {
-        if let Some(list) = self.0.get_mut(&Key::Lyrics) {
-            for mark in list {
-                mark.truncate(mark.find(':').unwrap_or(mark.len()));
-            }
-        }
-        self
-    }
-
-    /// Whether a file whose tags read `current` still has these values, as
-    /// they were written or as the journal keeps them (`marked`).
-    fn still_in(&self, current: &Tag) -> bool {
-        self.0.iter().all(|(key, list)| {
-            let now = values(current, *key);
-            now == *list
-                || *key == Key::Lyrics && now.iter().map(|t| mark_of(t)).eq(list.iter().cloned())
-        })
-    }
-}
-
-/// The mark of lyrics: « 3214:0f3a… », their characters and their hash.
-fn mark_of(text: &str) -> String {
-    format!(
-        "{}:{:016x}",
-        text.chars().count(),
-        fingerprint::fnv1a(text.as_bytes())
-    )
 }
 
 fn values(tag: &Tag, key: Key) -> Vec<String> {
-    if key == Key::Lyrics {
-        return track::lyrics_item(tag)
-            .and_then(|item| item.value().text())
-            .map(str::to_owned)
-            .into_iter()
-            .collect();
-    }
     tag.get_strings(key.item()).map(str::to_owned).collect()
 }
 
@@ -323,7 +279,7 @@ pub struct Undo<'a> {
 impl Change for Undo<'_> {
     fn values(&self, current: &Tag) -> Result<Values, Refusal> {
         let undo = self.before.clone().differing(current);
-        if undo.is_empty() || self.after.still_in(current) {
+        if undo.is_empty() || self.after.clone().differing(current).is_empty() {
             Ok(undo)
         } else {
             Err(Refusal::Changed)
@@ -618,22 +574,6 @@ struct Opened {
 /// since the index read it (`stamp`), read-only, only in the cloud, too
 /// big, of a format Kanade does not write, or damaged.
 fn open(path: &Path, stamp: FileStamp) -> Result<Opened, Refusal> {
-    let (metadata, file_type) = writable(path, stamp)?;
-    let io_path = paths::for_io(path);
-    track::configure_lofty();
-    let (before, mode) = read_tagged(&io_path, file_type)?;
-    Ok(Opened {
-        io_path,
-        metadata,
-        file_type,
-        before,
-        mode,
-    })
-}
-
-/// What can be told of the file at `path` without reading its tags: it is
-/// the one the index read (`stamp`), and Kanade may write it.
-pub(super) fn writable(path: &Path, stamp: FileStamp) -> Result<(fs::Metadata, FileType), Refusal> {
     let io_path = paths::for_io(path);
     let metadata = fs::metadata(&io_path).map_err(|e| gone_or_failed(&e))?;
     if FileStamp::of(&metadata) != stamp {
@@ -649,7 +589,15 @@ pub(super) fn writable(path: &Path, stamp: FileStamp) -> Result<(fs::Metadata, F
         return Err(Refusal::TooBig);
     }
     let file_type = FileType::from_path(path).ok_or(Refusal::Unsupported)?;
-    Ok((metadata, file_type))
+    track::configure_lofty();
+    let (before, mode) = read_tagged(&io_path, file_type)?;
+    Ok(Opened {
+        io_path,
+        metadata,
+        file_type,
+        before,
+        mode,
+    })
 }
 
 /// Copies the file to `temp`, edits the copy as planned and checks it.
@@ -974,62 +922,12 @@ fn edited<T: Edit>(tag: T, values: &Values, main: bool) -> T {
 /// block puts it back in its own scale (`split_edited`).
 fn apply(tag: &mut Tag, values: &Values) {
     for (key, list) in values.0.iter().filter(|(key, _)| **key != Key::Rating) {
-        if *key == Key::Lyrics {
-            apply_lyrics(tag, list.first());
-            continue;
-        }
         let item = key.item();
         tag.remove_key(item);
         for value in list {
             tag.push(TagItem::new(item, ItemValue::Text(value.clone())));
         }
     }
-}
-
-/// Puts `text` in the place of the lyrics Kanade shows of `tag`, or takes
-/// them out (`None`): the same item, its language and its description
-/// kept. Other lyrics stay behind, but the blank ones: in ID3v2, two in
-/// the same language would be joined.
-fn apply_lyrics(tag: &mut Tag, text: Option<&String>) {
-    let shown = track::lyrics_item(tag).cloned();
-    let mut others = lyrics_items(tag);
-    if let Some(at) = others.iter().position(|item| Some(item) == shown.as_ref()) {
-        others.remove(at);
-    }
-    for key in LYRICS_ITEMS {
-        tag.remove_key(key);
-    }
-    if let Some(text) = text {
-        let written = ItemValue::Text(text.clone());
-        match shown {
-            Some(item) => {
-                let mut new = TagItem::new(item.key(), written);
-                new.set_lang(*item.lang());
-                new.set_description(item.description().to_owned());
-                tag.push(new);
-            }
-            // ID3v2 keeps them as USLT, which lofty names otherwise; a
-            // block that holds none (ID3v1) takes neither.
-            None => {
-                let _ = LYRICS_ITEMS
-                    .into_iter()
-                    .any(|key| tag.push(TagItem::new(key, written.clone())));
-            }
-        }
-    }
-    for item in others {
-        tag.push(item);
-    }
-}
-
-/// The lyrics of `tag` that are not blank, in the order they are read.
-fn lyrics_items(tag: &Tag) -> Vec<TagItem> {
-    LYRICS_ITEMS
-        .into_iter()
-        .flat_map(|key| tag.get_items(key))
-        .filter(|item| !track::blank_lyrics(item))
-        .cloned()
-        .collect()
 }
 
 pub(super) fn save<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
@@ -1108,14 +1006,6 @@ fn check(tagged: &Tagged, copy: &Tagged, values: &Values) -> Result<(), Refusal>
         ) {
             return differs("pictures");
         }
-        // The other lyrics of the block, which `touched` leaves aside.
-        if values.0.contains_key(&Key::Lyrics) {
-            let mut expected = retyped(tag.tag_type(), tag.items());
-            apply(&mut expected, values);
-            if !same(lyrics_items(&expected), lyrics_items(written)) {
-                return differs("the lyrics");
-            }
-        }
     }
     let primary = before.primary_tag_type();
     if after
@@ -1132,11 +1022,11 @@ fn check(tagged: &Tagged, copy: &Tagged, values: &Values) -> Result<(), Refusal>
         return differs("the new values");
     }
     // What Kanade does not show (ReplayGain, the rating) reads back as
-    // written. Not the lyrics taken out: others may be behind them.
+    // written.
     let exact = values
         .0
         .iter()
-        .filter(|(key, list)| key.field().is_none() && !(**key == Key::Lyrics && list.is_empty()))
+        .filter(|(key, _)| key.field().is_none())
         .all(|(key, list)| self::values(&read, *key) == *list);
     if !exact {
         return differs("the new values");
