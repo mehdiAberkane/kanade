@@ -13,6 +13,7 @@ import {
   PALETTES,
   presetOf,
   PRESETS,
+  sceneOf,
   shownPalette,
   surfacesOf,
   TEXT_SIZES,
@@ -53,6 +54,9 @@ export function AppearancePage() {
   const { accent } = accentColors(appearance, theme);
   const adjusted = !offered && accent !== appearance.accent;
   const { neon } = appearance;
+  // What lies behind the panels: the image chosen, else the palette's own.
+  const scene = sceneOf(appearance);
+  const image = background.url ?? scene?.url ?? null;
   const zoomMin = appearance.zoom <= ZOOM_LEVELS[0];
   const zoomMax = appearance.zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
 
@@ -94,8 +98,8 @@ export function AppearancePage() {
 
       <Section title="Palette" disabled={!loaded}>
         <p className="hint">
-          Les couleurs, la forme et les dessins de la fenêtre, repris de Todoom. Une palette propose
-          sa couleur principale, que tu peux changer ensuite.
+          Les couleurs, la forme et les dessins de la fenêtre. Une palette propose sa couleur
+          principale, que tu peux changer ensuite.
         </p>
         <div className="palette-grid" role="radiogroup" aria-label="Palette">
           {PALETTES.map((p) => (
@@ -280,13 +284,9 @@ export function AppearancePage() {
         <div className="background-row">
           <div
             className="background-preview"
-            style={background.url ? { backgroundImage: `url("${background.url}")` } : undefined}
+            style={image ? { backgroundImage: `url("${image}")` } : undefined}
           >
-            {background.url ? (
-              <div className="backdrop-veil" />
-            ) : (
-              <span className="hint">Aucune image</span>
-            )}
+            {image ? <div className="backdrop-veil" /> : <span className="hint">Aucune image</span>}
           </div>
           <div className="background-actions">
             <button
@@ -339,7 +339,7 @@ export function AppearancePage() {
             max={90}
             step={5}
             value={appearance.backgroundDim}
-            disabled={!background.url}
+            disabled={!image}
             onChange={(event) => {
               update({ backgroundDim: Number(event.target.value) });
             }}
@@ -350,6 +350,11 @@ export function AppearancePage() {
           Un voile {theme === "dark" ? "sombre" : "clair"} sur l'image, pour que le texte reste
           lisible. L'image est réduite à 2 560 pixels et gardée à part de ta base.
         </p>
+        {scene && !background.url && (
+          <p className="hint">
+            Le décor vient de la palette {palette.label}. Une image choisie ici prend sa place.
+          </p>
+        )}
         <h3 id="transparency-title">Transparence des panneaux</h3>
         <div className="font-list" role="radiogroup" aria-labelledby="transparency-title">
           {TRANSPARENCIES.map((t) => (
@@ -385,14 +390,14 @@ export function AppearancePage() {
         </p>
         <Check
           checked={appearance.mica}
-          disabled={micaSupported !== true || background.url !== null}
+          disabled={micaSupported !== true || image !== null}
           onChange={(mica) => {
             update({ mica });
           }}
         >
           Effet Mica de Windows 11 derrière la fenêtre
         </Check>
-        <p className="hint">{micaHint(micaSupported, background.url !== null)}</p>
+        <p className="hint">{micaHint(micaSupported, background.url !== null, scene !== null)}</p>
       </Section>
 
       <Section title="Effet néon" disabled={!loaded}>
@@ -575,7 +580,14 @@ function PaletteChoice(props: {
         checked={appearance.palette === palette.id}
         onChange={props.onChoose}
       />
-      <span className="palette-picture" style={{ background: colours.bg }} aria-hidden="true">
+      <span
+        className="palette-picture"
+        style={{
+          backgroundColor: colours.bg,
+          backgroundImage: palette.scene && `url("${palette.scene.url}")`,
+        }}
+        aria-hidden="true"
+      >
         <span
           className="palette-panel"
           style={{ background: colours.panel, borderColor: colours.border }}
@@ -603,8 +615,9 @@ function Section(props: { title: string; disabled: boolean; children: ReactNode 
 }
 
 /** What the Mica box says: why it cannot be ticked, or what it does. */
-function micaHint(supported: boolean | null, image: boolean): string {
+function micaHint(supported: boolean | null, image: boolean, scene: boolean): string {
   if (supported === false) return "Seulement sous Windows 11.";
+  if (scene) return "Pas avec cette palette, qui a son propre décor.";
   if (image) return "Sans image de fond : retire l'image pour le voir.";
   return "Les couleurs de ton bureau, floutées, derrière les panneaux, quand il n'y a pas d'image.";
 }

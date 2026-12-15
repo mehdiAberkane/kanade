@@ -2,6 +2,7 @@
 // page changes, the choices it offers, and how they apply to <html> (data-*
 // attributes and CSS variables that App.css reads). Kept by the Rust side
 // (`library/appearance.rs`), which knows the same lists.
+import shibuya from "../assets/shibuya.svg";
 import { contrast, mix, readableOn, toHex } from "./color";
 
 export type ThemeChoice = "system" | "light" | "dark";
@@ -12,9 +13,21 @@ export type NeonSpeed = "slow" | "medium" | "fast";
 export type Layout = "library" | "classic";
 /** How much of a background the panels let through (KAN-116). */
 export type Transparency = "low" | "glass" | "high";
-/** A set of colours and patterns (KAN-117, src/themes.css), as Todoom's. */
+/**
+ * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
+ * Kanade's own, Momiji and Shibuya (KAN-130).
+ */
 export type PaletteId =
-  "base" | "foret" | "neon" | "manga" | "papier" | "terminal" | "sakura" | "ocean";
+  | "base"
+  | "foret"
+  | "neon"
+  | "manga"
+  | "papier"
+  | "terminal"
+  | "sakura"
+  | "ocean"
+  | "momiji"
+  | "shibuya";
 
 export interface Neon {
   enabled: boolean;
@@ -209,9 +222,26 @@ export interface Surfaces {
 }
 
 /**
+ * A picture behind the panels, a palette's own (KAN-130): shown as a
+ * background image is, veil and glass included, when no other one is.
+ */
+export interface Scene {
+  url: string;
+  /**
+   * The grey, from 0 to 255, no colour of it is brighter than: the glass
+   * takes less tint than on any image (appearance.test.ts checks the text
+   * on each colour of the drawing).
+   */
+  brightest: number;
+  /** The colour of the glass over it, very dark. */
+  tint: string;
+}
+
+/**
  * A palette (KAN-117): the colours and patterns of the page, in the modes it
- * has, after Todoom's (same ids; colours held to Kanade's contrast). Its
- * own rules and drawings are in src/themes.css, under data-palette on <html>.
+ * has, after Todoom's (same ids; colours held to Kanade's contrast), but
+ * Momiji and Shibuya. Its own rules and drawings are in src/themes.css,
+ * under data-palette on <html>.
  */
 export interface Palette {
   id: PaletteId;
@@ -226,6 +256,7 @@ export interface Palette {
   surfaces: Partial<Record<Theme, Surfaces>>;
   /** The colours of the sound's waves (KAN-79), from left to right. */
   waves: readonly [string, string, string];
+  scene?: Scene;
 }
 
 /** The palettes, in the order the Appearance page shows them; the first is the default. */
@@ -481,6 +512,55 @@ export const PALETTES: Palette[] = [
     },
     waves: ["#0ea5e9", "#2de2e6", "#66c0ff"],
   },
+  {
+    id: "momiji",
+    label: "Momiji",
+    detail:
+      "Les érables d'automne au Japon : bordeaux, orange et or, la pochette en disque vinyle. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#b3380f", dark: "#ff7640" },
+    surfaces: {
+      dark: {
+        bg: "#1c090b",
+        panel: "#2a1f1e",
+        border: "#4f3a35",
+        text: "#fdf3ec",
+        muted: "#d2bbb0",
+        error: "#ffa8a0",
+        ok: "#a9d98c",
+        warningBg: "#4a3522",
+        errorBg: "#4d2724",
+        dangerText: "#230b05",
+        onAccent: "#230b05",
+      },
+    },
+    waves: ["#e8481c", "#f2a24a", "#f7c873"],
+  },
+  {
+    id: "shibuya",
+    label: "Shibuya",
+    detail:
+      "Une nuit de pluie vue d'un café de Tokyo : enseignes au néon derrière des panneaux de verre. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#0b6b82", dark: "#4fdcf5" },
+    surfaces: {
+      dark: {
+        bg: "#0c1624",
+        panel: "#142130",
+        border: "#3d5166",
+        text: "#f4f8fc",
+        muted: "#b9c6d3",
+        error: "#ffa3a3",
+        ok: "#8bf0b8",
+        warningBg: "#3d3a30",
+        errorBg: "#402c38",
+        dangerText: "#06202a",
+        onAccent: "#06202a",
+      },
+    },
+    waves: ["#4fdcf5", "#a78bfa", "#f472d0"],
+    scene: { url: shibuya, brightest: 186, tint: "#071426" },
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -574,6 +654,11 @@ export function alwaysDark(appearance: Appearance): Appearance {
     : { ...appearance, palette: "base" };
 }
 
+/** The picture behind the panels when there is no other image (KAN-130), if the palette has one. */
+export function sceneOf(appearance: { palette?: PaletteId; highContrast: boolean }): Scene | null {
+  return shownPalette(appearance).scene ?? null;
+}
+
 /** The colours of the sound's waves (KAN-79): the palette's. */
 export function wavesOf(appearance: {
   palette?: PaletteId;
@@ -655,6 +740,32 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "foret",
+    },
+  },
+  {
+    id: "momiji",
+    name: "Momiji",
+    detail: "La palette Momiji, l'automne au Japon",
+    set: {
+      theme: "dark",
+      accent: "#b3380f",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "momiji",
+    },
+  },
+  {
+    id: "shibuya",
+    name: "Shibuya",
+    detail: "La palette Shibuya, une nuit de pluie à Tokyo",
+    set: {
+      theme: "dark",
+      accent: "#0b6b82",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "shibuya",
     },
   },
   {
@@ -787,8 +898,10 @@ export function selectedRow(
 
 /** What shows behind the panels (AppearanceProvider); the neon is the appearance's. */
 export interface Behind {
-  /** The background image, or the cover in its place. */
+  /** The background image, the cover in its place, or the palette's scene. */
   image: boolean;
+  /** The palette's scene, when it is the image. */
+  scene?: Scene | null;
   /** Windows 11's Mica, shown only without an image. */
   mica: boolean;
 }
@@ -796,12 +909,12 @@ export interface Behind {
 /** The panels over a background, on Verre or Forte (KAN-116). */
 export interface Glass {
   level: "glass" | "high";
-  /** Black on the dark theme, white on the light one. */
+  /** Black on the dark theme, white on the light one; a scene's own colour. */
   tint: string;
   /** How much of the tint, from 0 to 1, in hundredths. */
   opacity: number;
   /**
-   * The worst the glass can look, the grey the text is sure to read on: a
+   * The worst the glass can look, the colour the text is sure to read on: a
    * white image under the panel on the dark theme, a black one on the light.
    */
   worst: string;
@@ -835,13 +948,14 @@ export function glassOf(
   const colours = surfacesOf(appearance, theme);
   const readable =
     level === "glass" ? [colours.text, colours.muted, colours.error, colours.ok] : [colours.text];
-  const limit = greyLimit(readable, dark);
-  // The worst under the panel, as a grey: a white image under the dark
-  // veil, a black one under the light veil. The neon and Mica may be any
-  // colour, as bright or as dark as can be. Saturated, an image never gets
-  // past them (appearance.test.ts).
   const anything = appearance.neon.enabled || behind.mica;
   const dim = appearance.backgroundDim / 100;
+  if (behind.scene && !anything) return sceneGlass(behind.scene, level, dim, readable);
+  const limit = greyLimit(readable, dark);
+  // The worst under the panel, as a grey: a white image under the dark veil,
+  // a black one under the light veil. The neon and Mica may be any colour,
+  // as bright or as dark as can be. Saturated, an image never gets past them
+  // (appearance.test.ts).
   // In whole levels, as the page lays the veil on the image.
   const under = anything ? (dark ? 255 : 0) : Math.round(255 * (dark ? 1 - dim : dim));
   const tint = dark ? 0 : 255;
@@ -855,6 +969,19 @@ export function glassOf(
     opacity,
     worst: toHex([worst, worst, worst]),
   };
+}
+
+/**
+ * The glass over a palette's scene (KAN-130), a dark one: in the scene's own
+ * tint, just enough for its brightest colour under the veil.
+ */
+function sceneGlass(scene: Scene, level: Glass["level"], dim: number, readable: string[]): Glass {
+  const grey = scene.brightest * (1 - dim);
+  const under = toHex([grey, grey, grey]);
+  let percent = LEAST_TINT[level] * 100;
+  const worst = () => mix(scene.tint, under, percent / 100);
+  while (readable.some((colour) => contrast(colour, worst()) < 4.5)) percent++;
+  return { level, tint: scene.tint, opacity: percent / 100, worst: worst() };
 }
 
 /**

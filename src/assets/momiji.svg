@@ -1,0 +1,22 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='420' height='250' viewBox='0 0 420 250'>
+<defs>
+<g id='l'><path d='M0 4Q-6.3 9.7 -15.6 14.1Q-10.3 5.2 -11.4 3.7Q-19.7 2.4 -35.8 -3.8Q-18.7 -6.4 -10.7 -5.4Q-20.9 -14.7 -31.1 -34.6Q-12.4 -22.4 -4.3 -11.2Q-6.2 -26.8 0 -50Q6.2 -26.8 4.3 -11.2Q12.4 -22.4 31.1 -34.6Q20.9 -14.7 10.7 -5.4Q18.7 -6.4 35.8 -3.8Q19.7 2.4 11.4 3.7Q10.3 5.2 15.6 14.1Q6.3 9.7 0 4Z'/><path d='M0 0L-12.5 11.2M0 0L-28.6 -3M0 0L-24.9 -27.6M0 0L0 -40M0 0L24.9 -27.6M0 0L28.6 -3M0 0L12.5 11.2M0 0Q3 15 -2 27.5' fill='none' stroke='#2a100c' stroke-opacity='.35' stroke-width='1.1'/></g>
+</defs>
+<g opacity='.6'>
+<g fill='none' stroke='#5a2f22' stroke-linecap='round'><path d='M420 8C352 30 306 34 250 62S150 92 96 88' stroke-width='5'/><path d='M330 34C318 62 300 86 270 112' stroke-width='3'/><path d='M236 68C214 92 204 116 176 136' stroke-width='2.4'/><path d='M392 16C390 60 380 96 356 132' stroke-width='3'/></g>
+<use href='#l' fill='#8f2f16' transform='translate(398 52) rotate(150) scale(9.2) scale(.1)'/>
+<use href='#l' fill='#a03a16' transform='translate(352 30) rotate(-160) scale(8.6) scale(.1)'/>
+<use href='#l' fill='#9c3616' transform='translate(366 138) rotate(186) scale(10.2) scale(.1)'/>
+<use href='#l' fill='#8a2c18' transform='translate(318 82) rotate(205) scale(9.6) scale(.1)'/>
+<use href='#l' fill='#a4431a' transform='translate(290 46) rotate(158) scale(7.4) scale(.1)'/>
+<use href='#l' fill='#a03a16' transform='translate(266 118) rotate(196) scale(9) scale(.1)'/>
+<use href='#l' fill='#8f2f16' transform='translate(228 70) rotate(168) scale(8) scale(.1)'/>
+<use href='#l' fill='#a4431a' transform='translate(214 108) rotate(214) scale(6.2) scale(.1)'/>
+<use href='#l' fill='#9c3616' transform='translate(172 142) rotate(190) scale(8.4) scale(.1)'/>
+<use href='#l' fill='#8a2c18' transform='translate(160 84) rotate(172) scale(6.6) scale(.1)'/>
+<use href='#l' fill='#a4431a' transform='translate(112 92) rotate(204) scale(7.2) scale(.1)'/>
+<use href='#l' fill='#8f2f16' transform='translate(78 84) rotate(242) scale(5) scale(.1)'/>
+<use href='#l' fill='#8f2f16' transform='translate(308 196) rotate(248) scale(4.6) scale(.1)'/>
+<use href='#l' fill='#8a2c18' transform='translate(206 222) rotate(130) scale(3.6) scale(.1)'/>
+</g>
+</svg>
