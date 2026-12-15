@@ -3,6 +3,7 @@ use crate::library::asf::tests::tagged_wma;
 use crate::library::sound::tests::{id3v1, mp3_in_wav, riff_info, wav};
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
+use lofty::tag::{ItemValue, TagItem};
 use std::path::PathBuf;
 
 /// A 1×1 PNG, used as cover art in the tests.
@@ -80,6 +81,17 @@ pub(crate) fn tagged_copy_with(fixture_name: &str, dest: &Path, title: &str, cov
     file.save_to_path(dest, WriteOptions::default()).unwrap();
 }
 
+/// Gives `key` these values, one by one, in the main block of `path`.
+pub(crate) fn set_values(path: &Path, key: ItemKey, values: &[&str], options: WriteOptions) {
+    let mut file = lofty::read_from_path(path).unwrap();
+    let tag = file.primary_tag_mut().unwrap();
+    tag.remove_key(key);
+    for value in values {
+        assert!(tag.push(TagItem::new(key, ItemValue::Text((*value).to_owned()))));
+    }
+    file.save_to_path(path, options).unwrap();
+}
+
 fn read(path: &Path) -> Result<Track, ReadError> {
     read_track(path, stamp_of(path))
 }
@@ -152,6 +164,69 @@ fn reads_the_tags_of_every_format() {
         assert!(track.has_cover, "{name}: cover");
         assert!(track.bitrate_kbps.is_some(), "{name}: bitrate");
     }
+}
+
+/// KAN-59: several artists, album artists and genres, in each format and
+/// in both versions of ID3v2 an MP3 may have.
+#[test]
+fn reads_every_artist_and_genre_of_every_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let formats = FIXTURES
+        .iter()
+        .flat_map(|(name, _)| [(name, false), (name, true)]);
+    for (name, id3v23) in formats {
+        let path = dir.path().join(name);
+        tagged_copy(name, &path, "So What");
+        let alone = read(&path).unwrap();
+        assert_eq!(alone.more, MoreNames::default(), "{name}");
+        assert_eq!(alone.artist_text().as_deref(), Some("Kanade Test Artist"));
+
+        let options = WriteOptions::default().use_id3v23(id3v23);
+        let set = |key, values: &[&str]| set_values(&path, key, values, options);
+        set(ItemKey::TrackArtist, &["Camille", "AC/DC", "Zoé & Léo"]);
+        set(ItemKey::AlbumArtist, &["Camille", "camille", "Zoé"]);
+        set(ItemKey::Genre, &["Rock", "Électro", "rock", "Anime"]);
+        let track = read(&path).unwrap();
+        let said = format!("{name}, ID3v2.3: {id3v23}");
+        assert_eq!(track.artist.as_deref(), Some("Camille"), "{said}");
+        assert_eq!(track.album_artist.as_deref(), Some("Camille"), "{said}");
+        assert_eq!(track.genre.as_deref(), Some("Rock"), "{said}");
+        let more = |field| track.more.of(field).collect::<Vec<_>>();
+        assert_eq!(more(NameField::Artist), ["AC/DC", "Zoé & Léo"], "{said}");
+        assert_eq!(more(NameField::AlbumArtist), ["Zoé"], "{said}");
+        assert_eq!(more(NameField::Genre), ["Électro", "Anime"], "{said}");
+        assert_eq!(
+            track.artist_text().as_deref(),
+            Some("Camille; AC/DC; Zoé & Léo"),
+            "{said}"
+        );
+    }
+}
+
+/// KAN-59: a WMA has a field of the same name for each artist.
+#[test]
+fn reads_every_artist_and_genre_of_a_wma() {
+    use crate::library::asf::tests::{Put, content_description, extended, with_objects};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("several.wma");
+    let file = with_objects(
+        &fs::read(fixture("tone.wma")).unwrap(),
+        &[
+            content_description(["Duo", "Camille", "", "", ""]),
+            extended(&[
+                ("Author", Put::Text("Camille")),
+                ("Author", Put::Text("Zoé")),
+                ("WM/Genre", Put::Text("Rock")),
+                ("WM/Genre", Put::Dword(17)),
+                ("WM/Genre", Put::Text("Pop")),
+            ]),
+        ],
+    );
+    fs::write(&path, file).unwrap();
+    let track = read(&path).unwrap();
+    assert_eq!(track.artist_text().as_deref(), Some("Camille; Zoé"));
+    assert_eq!(track.genre.as_deref(), Some("Rock"));
+    assert_eq!(track.more.of(NameField::Genre).collect::<Vec<_>>(), ["Pop"]);
 }
 
 #[test]

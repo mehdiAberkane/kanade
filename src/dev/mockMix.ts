@@ -1,6 +1,7 @@
 // A mix of the fake tracks (KAN-95), by the rules of library/mix.rs but for
 // the history, and without its draw: always the same, the closest first.
 import { splitFeaturing } from "../lib/featuring";
+import { firstName, namesOf } from "../lib/names";
 import { PLAYED_FORMATS } from "../lib/search";
 import type { TrackRow } from "../lib/tracks";
 
@@ -9,15 +10,11 @@ const MIX_SIZE = 50;
 
 const artistOf = (row: TrackRow) => {
   const artist = row[6] ?? row[7];
-  return artist === null ? null : splitFeaturing(artist).main.toLowerCase();
+  return artist === null ? null : splitFeaturing(firstName(artist)).main.toLowerCase();
 };
 /** Kanade's player reads it, and it is there. */
 const plays = (row: TrackRow) => row[2] === 0 && PLAYED_FORMATS.includes(row[13]);
-const genresOf = (row: TrackRow) =>
-  (row[12] ?? "")
-    .split(";")
-    .map((genre) => genre.trim().toLowerCase())
-    .filter(Boolean);
+const genresOf = (row: TrackRow) => namesOf(row[12]).map((genre) => genre.toLowerCase());
 const decadeOf = (row: TrackRow) => (row[11] === null ? null : Math.floor(row[11] / 10));
 
 /** `size` tracks of `rows` close to the `seeds`, but for those `without`. */

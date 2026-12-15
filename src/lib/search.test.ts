@@ -4,6 +4,7 @@ import {
   chips,
   facets,
   filterCount,
+  genreLabels,
   haystack,
   isActive,
   isLossless,
@@ -252,6 +253,28 @@ describe("facets", () => {
       plays: 1,
     }),
   ];
+
+  it("filters and counts by each genre of a tag (KAN-59)", () => {
+    const several = [
+      track({ title: "deux", genre: "Rock; Électro" }),
+      track({ title: "un", genre: "rock" }),
+      track({ title: "aucun", genre: " " }),
+    ];
+    expect(found(several, "", { ...NO_FILTERS, genres: ["rock"] })).toEqual(["deux", "un"]);
+    expect(found(several, "", { ...NO_FILTERS, genres: ["electro"] })).toEqual(["deux"]);
+    expect(found(several, "", { ...NO_FILTERS, genres: [""] })).toEqual(["aucun"]);
+    expect(facets(several, "", NO_FILTERS, NOW).genres).toEqual([
+      { value: "rock", label: "Rock", count: 2 },
+      { value: "electro", label: "Électro", count: 1 },
+      { value: "", label: "Sans genre", count: 1 },
+    ]);
+    expect(genreLabels(several)).toEqual(
+      new Map([
+        ["rock", "Rock"],
+        ["electro", "Électro"],
+      ]),
+    );
+  });
 
   it("counts what each choice would leave, its own group aside", () => {
     const all = facets(tracks, "", NO_FILTERS, NOW);

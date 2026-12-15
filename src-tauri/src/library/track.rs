@@ -24,6 +24,7 @@ use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag, TagType};
 use serde::{Deserialize, Serialize};
 
+use super::names::{MoreNames, NameField};
 use super::rating::Rated;
 use super::unreadable::ReadCause;
 
@@ -32,8 +33,9 @@ use super::unreadable::ReadCause;
 /// sound did not change). Reading more of the files = raising it: 2 reads
 /// the ratings (KAN-49), 3 the WMA files (KAN-100), 4 the files whose tags
 /// are damaged (KAN-97), 5 the codec of a WAV and the tags around it
-/// (KAN-125).
-pub const READ_VERSION: i64 = 5;
+/// (KAN-125), 6 every artist and genre of the tags that hold several
+/// (KAN-59).
+pub const READ_VERSION: i64 = 6;
 
 /// Extensions of the audio files Kanade lists, in lower case.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
@@ -99,6 +101,9 @@ pub struct Track {
     /// Whether the sound is kept without loss (FLAC, ALAC, WAV…); None
     /// when unknown (a file not read).
     pub lossless: Option<bool>,
+    /// The artists, the album's artists and the genres after the first of
+    /// each, when the tags hold several (KAN-59).
+    pub more: MoreNames,
     /// The rest of what was read, for the screens that will need it.
     pub details: TrackDetails,
 }
@@ -221,8 +226,14 @@ impl Track {
             bit_depth: None,
             codec: None,
             lossless: None,
+            more: MoreNames::default(),
             details: TrackDetails::default(),
         }
+    }
+
+    /// All its artists, as one text (names.rs).
+    pub fn artist_text(&self) -> Option<String> {
+        self.more.joined(NameField::Artist, self.artist.clone())
     }
 
     /// The title to show: the tag, or else the file name without its extension.
@@ -987,10 +998,13 @@ fn is_access(kind: io::ErrorKind) -> bool {
 
 pub(super) fn fill_from_tag(track: &mut Track, tag: &Tag) {
     track.title = clean(tag.title().as_deref());
-    track.artist = clean(tag.artist().as_deref());
     track.album = clean(tag.album().as_deref());
-    track.album_artist = clean(tag.get_string(ItemKey::AlbumArtist));
-    track.genre = clean(tag.genre().as_deref());
+    let mut more = MoreNames::default();
+    let mut names = |field, key| more.read(field, tag.get_strings(key));
+    track.artist = names(NameField::Artist, ItemKey::TrackArtist);
+    track.album_artist = names(NameField::AlbumArtist, ItemKey::AlbumArtist);
+    track.genre = names(NameField::Genre, ItemKey::Genre);
+    track.more = more;
     track.track_number = bounded_number(tag.track());
     track.disc_number = bounded_number(tag.disk());
     track.year = bounded_year(tag.date().map(|d| u32::from(d.year)));

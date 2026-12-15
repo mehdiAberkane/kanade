@@ -20,6 +20,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::index::TrackId;
+use super::names::{self, MoreNames, NameField};
 use super::paths;
 use super::scan::LibraryError;
 
@@ -382,6 +383,7 @@ pub struct RuleTrack {
     pub file: String,
     /// The title shown: the tag, else the file's name.
     pub title: String,
+    /// Several artists, or genres, are joined by « ; » (names.rs).
     pub artist: Option<String>,
     pub album_artist: Option<String>,
     pub album: Option<String>,
@@ -431,9 +433,13 @@ pub fn rule_tracks(conn: &Connection) -> rusqlite::Result<Vec<RuleTrack>> {
          genre, format, duration_ms, size, added_ms, favorite, rating, lossless, bitrate_kbps, \
          plays, played_ms FROM tracks WHERE status = 'present' AND excluded_ms IS NULL",
     )?;
+    let none = MoreNames::default();
+    let names = names::of_all(conn)?;
     let mut rows = stmt.query([])?;
     let mut tracks = Vec::new();
     while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
+        let more = names.get(&id).unwrap_or(&none);
         let path: String = r.get(1)?;
         let key = paths::compare_key(&path);
         let Some((library, prefix)) = roots.iter().find(|(_, p)| key.starts_with(p.as_str()))
@@ -453,18 +459,18 @@ pub fn rule_tracks(conn: &Connection) -> rusqlite::Result<Vec<RuleTrack>> {
             .get::<_, Option<bool>>(16)?
             .or_else(|| guessed_lossless(&format, bitrate));
         tracks.push(RuleTrack {
-            id: TrackId(r.get(0)?),
+            id: TrackId(id),
             library: *library,
             folder: folder_key(folder),
             file: file.to_owned(),
             title,
-            artist: r.get(3)?,
-            album_artist: r.get(4)?,
+            artist: more.joined(NameField::Artist, r.get(3)?),
+            album_artist: more.joined(NameField::AlbumArtist, r.get(4)?),
             album: r.get(5)?,
             disc: r.get(6)?,
             number: r.get(7)?,
             year: r.get(8)?,
-            genre: r.get(9)?,
+            genre: more.joined(NameField::Genre, r.get(9)?),
             format,
             duration_ms: r.get(11)?,
             size: r.get(12)?,
@@ -540,23 +546,25 @@ impl<'a> Test<'a> {
 
     /// Ongaku's: one of the genres, whole, without case (accents count).
     fn has_genre(&self, t: &RuleTrack) -> bool {
-        t.genre.as_deref().is_some_and(|genres| {
-            genres
-                .split([';', '\0'])
-                .any(|g| g.trim().to_lowercase() == self.genre)
-        })
+        t.genre
+            .as_deref()
+            .is_some_and(|genres| names::cut(genres).any(|g| g.to_lowercase() == self.genre))
     }
 
     fn has_artist(&self, t: &RuleTrack) -> bool {
         [t.artist.as_deref(), t.album_artist.as_deref()]
             .into_iter()
             .flatten()
-            .any(|artist| {
-                let (main, guest) = split_featuring(artist);
-                [Some(artist), Some(main), guest]
-                    .into_iter()
-                    .flatten()
-                    .any(|name| fold(name) == self.artist)
+            .any(|artists| {
+                // Each of them, with or without its guest, or the whole tag.
+                fold(artists) == self.artist
+                    || names::cut(artists).any(|artist| {
+                        let (main, guest) = split_featuring(artist);
+                        [Some(artist), Some(main), guest]
+                            .into_iter()
+                            .flatten()
+                            .any(|name| fold(name) == self.artist)
+                    })
             })
     }
 }

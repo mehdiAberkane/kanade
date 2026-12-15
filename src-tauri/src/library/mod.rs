@@ -30,6 +30,7 @@ pub mod m3u;
 pub mod marks;
 pub mod mix;
 pub mod musicbrainz;
+pub mod names;
 pub mod naming;
 pub mod ongaku;
 pub mod passing;

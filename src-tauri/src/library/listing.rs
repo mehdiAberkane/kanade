@@ -22,6 +22,7 @@ use super::bin::SHOWN;
 use super::covers::CoverSource;
 use super::index::{Index, TrackId, TrackStatus};
 use super::loudness::{ALBUM_GAIN_SQL, TRACK_GAIN_SQL, gain_after};
+use super::names::{self, MoreNames, NameField};
 use super::paths;
 use super::scan::LibraryError;
 
@@ -41,9 +42,9 @@ pub struct TrackRow(
     pub String,
     /// Title shown: the tag, or else the file name without its extension.
     pub String,
-    /// Artist.
+    /// Artist; several are joined by « ; » (KAN-59, names.rs).
     pub Option<String>,
-    /// Album artist.
+    /// Album artist, the same way.
     pub Option<String>,
     /// Album.
     pub Option<String>,
@@ -53,7 +54,7 @@ pub struct TrackRow(
     pub Option<u32>,
     /// Year.
     pub Option<u32>,
-    /// Genre.
+    /// Genre, the same way.
     pub Option<String>,
     /// Format.
     pub String,
@@ -234,9 +235,13 @@ impl Index {
              bit_depth, codec, lossless, {TRACK_GAIN_SQL}, {ALBUM_GAIN_SQL}, \
              plays, played_ms, skips FROM tracks WHERE {SHOWN}"
         ))?;
+        let none = MoreNames::default();
+        let names = names::of_all(&self.conn)?;
         let mut rows = stmt.query([])?;
         let mut list = Vec::new();
         while let Some(r) = rows.next()? {
+            let id: i64 = r.get(0)?;
+            let more = names.get(&id).unwrap_or(&none);
             let path: String = r.get(3)?;
             let key = paths::compare_key(&path);
             let Some(library) = roots
@@ -259,19 +264,19 @@ impl Index {
                     .map_or_else(String::new, |s| s.to_string_lossy().into_owned())
             });
             list.push(TrackRow(
-                r.get(0)?,
+                id,
                 library,
                 status,
                 r.get(2)?,
                 path,
                 title,
-                r.get(5)?,
-                r.get(6)?,
+                more.joined(NameField::Artist, r.get(5)?),
+                more.joined(NameField::AlbumArtist, r.get(6)?),
                 r.get(7)?,
                 r.get(8)?,
                 r.get(9)?,
                 r.get(10)?,
-                r.get(11)?,
+                more.joined(NameField::Genre, r.get(11)?),
                 r.get(12)?,
                 r.get(13)?,
                 r.get(14)?,
@@ -450,8 +455,9 @@ mod tests {
                 t
             })
             .collect();
-        // The same tracks, each with its ReplayGain (KAN-35): every row's
-        // details read, the most it costs.
+        // The same tracks, each with its ReplayGain (KAN-35), two artists
+        // and two genres (KAN-59): every row's details read, the most it
+        // costs.
         let gained: Vec<Track> = tracks
             .iter()
             .enumerate()
@@ -461,6 +467,11 @@ mod tests {
                 t.details.replay_gain_track_peak = Some("0.988525".to_owned());
                 t.details.replay_gain_album = Some(format!("-{}.{:02} dB", 4 + i % 7, i % 97));
                 t.details.replay_gain_album_peak = Some("1.000000".to_owned());
+                let first = t.artist.take().unwrap_or_default();
+                t.artist = t
+                    .more
+                    .read(NameField::Artist, [first.as_str(), "Invité"].into_iter());
+                t.genre = t.more.read(NameField::Genre, ["Jazz", "Soul"].into_iter());
                 t
             })
             .collect();
@@ -490,10 +501,11 @@ mod tests {
         let gains_json = serde_json::to_vec(&gains).unwrap();
         let with_gains_took = start.elapsed();
         eprintln!(
-            "LIST with every ReplayGain: {with_gains_took:?}, {:.1} MB",
+            "LIST with every ReplayGain, two artists and genres: {with_gains_took:?}, {:.1} MB",
             f64::from(u32::try_from(gains_json.len()).unwrap()) / 1e6
         );
         assert!(gains.iter().all(|r| r.28.is_some() && r.29.is_some()));
+        assert!(gains.iter().all(|r| r.12.as_deref() == Some("Jazz; Soul")));
         assert!(rows.iter().all(|r| r.28.is_none() && r.29.is_none()));
         // The same rows without the five fields of KAN-26.
         let value: Vec<Vec<serde_json::Value>> = serde_json::from_slice(&json).unwrap();

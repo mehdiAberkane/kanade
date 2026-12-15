@@ -96,8 +96,6 @@ describe("fixing a report of the Santé page in the tag editor (KAN-54)", () => 
 
     const years = fixOf(issue("album-years", tracks.slice(0, 2), "1959"), byId(tracks));
     expect(plain(years)).toEqual({ year: { [tracks[0].id]: "1959", [tracks[1].id]: "1959" } });
-    const genre = fixOf(issue("genre-numeric", tracks.slice(0, 1), "Jazz"), byId(tracks));
-    expect(plain(genre)).toEqual({ genre: { [tracks[0].id]: "Jazz" } });
     // No proposal: the editor opens on the tracks, nothing filled.
     const none = fixOf(issue("album-artists", tracks.slice(0, 2)), byId(tracks));
     expect(none?.tracks).toHaveLength(2);
@@ -132,6 +130,34 @@ describe("fixing a report of the Santé page in the tag editor (KAN-54)", () => 
     });
   });
 
+  it("puts a genre's name or spelling in its place, the others kept (KAN-59)", () => {
+    const tracks = [
+      track({ genre: "(8)" }),
+      track({ genre: "Soul;(8)" }),
+      track({ genre: "(80)" }),
+    ];
+    const numeric = { ...issue("genre-numeric", tracks, "Jazz"), title: "(8)" };
+    expect(plain(fixOf(numeric, byId(tracks)))).toEqual({
+      genre: { [tracks[0].id]: "Jazz", [tracks[1].id]: "Soul; Jazz" },
+    });
+    // An unknown number: its tracks to type in.
+    const unknown = fixOf(issue("genre-numeric", tracks), byId(tracks));
+    expect(unknown && fills(unknown)).toBe(false);
+
+    const spelled = [
+      track({ genre: "hip hop" }),
+      track({ genre: "Pop; HipHop" }),
+      track({ genre: "Hip-Hop; Pop" }),
+    ];
+    expect(plain(fixOf(issue("genre-spellings", spelled, "Hip-Hop"), byId(spelled)))).toEqual({
+      genre: { [spelled[0].id]: "Hip-Hop", [spelled[1].id]: "Pop; Hip-Hop" },
+    });
+    const artists = [track({ artist: "Zoé; ACDC", albumArtist: "AC/DC; Zoé" })];
+    expect(plain(fixOf(issue("artist-spellings", artists, "AC/DC"), byId(artists)))).toEqual({
+      artist: { [artists[0].id]: "Zoé; AC/DC" },
+    });
+  });
+
   it("puts back the text read with the wrong encoding, field by field", () => {
     const tracks = [
       track({ title: "CafÃ©", artist: "BeyoncÃ©", album: "Ok", genre: null }),
@@ -148,9 +174,12 @@ describe("fixing a report of the Santé page in the tag editor (KAN-54)", () => 
 
   it("opens the editor on what is typed by hand, nothing filled", () => {
     const tracks = [track({ genre: null })];
-    const fix = fixOf(issue("no-genre", tracks), byId(tracks));
-    expect(fix?.tracks).toEqual(tracks);
-    expect(fills(fix as NonNullable<typeof fix>)).toBe(false);
+    // Nor with a value proposed: this check has no field of its own.
+    for (const proposal of [null, "Rock"]) {
+      const fix = fixOf(issue("no-genre", tracks, proposal), byId(tracks));
+      expect(fix?.tracks).toEqual(tracks);
+      expect(fills(fix as NonNullable<typeof fix>)).toBe(false);
+    }
   });
 
   it("fixes every report at once, each track with its own values", () => {

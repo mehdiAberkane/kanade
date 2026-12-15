@@ -367,6 +367,23 @@ describe("names", () => {
     expect(issues(health, "genre-spellings")).toEqual([]);
   });
 
+  it("reads each artist and genre of a tag of several (KAN-59)", () => {
+    const tracks = [
+      track({ artist: "AC/DC; Zoé", albumArtist: "ACDC; Zoé", genre: "Rock; Hip-Hop" }),
+      track({ artist: "AC/DC", albumArtist: "AC/DC", genre: "hip hop;(17)" }),
+      track({ artist: "Zoé;Daft  Punk", albumArtist: "Zoé", genre: "Rock" }),
+    ];
+    const health = check(tracks);
+    expect(issues(health, "artist-spellings").map((i) => i.title)).toEqual(["AC/DC"]);
+    expect(issues(health, "artist-spaces").map((i) => i.title)).toEqual(["Daft Punk"]);
+    const [spelled, ...others] = issues(health, "genre-spellings");
+    expect(others).toEqual([]);
+    expect([...spelled.trackIds].sort()).toEqual([tracks[0].id, tracks[1].id]);
+    expect(issues(health, "genre-numeric").map((i) => [i.title, i.trackIds])).toEqual([
+      ["(17)", [tracks[1].id]],
+    ]);
+  });
+
   it("finds genres written several ways, and rare ones in a large collection", () => {
     const common = Array.from({ length: 200 }, () => track({ genre: "Hip-Hop" }));
     const tracks = [

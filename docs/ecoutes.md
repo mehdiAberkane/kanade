@@ -36,7 +36,8 @@ règles communes. Le code est dans `src-tauri/src/audio/listening.rs` (la règle
   nombre d'écoutes, la date de la dernière, le nombre de passages. Ce sont les colonnes
   « Écoutes », « Dernière écoute » et « Passages » de la liste, cachées au départ.
 - **Historique** (table `listens`) : une ligne par écoute, datée, avec les tags du
-  moment (titre, artiste, artiste de l'album, album). Une ligne s'ajoute, rien n'est
+  moment (titre, artiste, artiste de l'album, album ; la première valeur d'un tag qui en
+  a plusieurs, `docs/artistes-genres.md`). Une ligne s'ajoute, rien n'est
   réécrit : c'est le défaut d'Ongaku relevé dans ONG-51, où tout l'historique était
   réécrit à chaque écoute. Un morceau sorti de l'index garde son historique, par ses
   tags.
@@ -151,6 +152,7 @@ morceau est décrit par ses tags.
   morceau nommé dans les deux n'est compté qu'une fois.
 - **Retrouver un morceau** : même titre, artiste et album, sinon même titre et artiste,
   sans tenir compte des accents, de la casse et des espaces autour, comme Ongaku.
+  L'artiste est comparé en entier, puis par son premier nom (`docs/artistes-genres.md`).
 - **Fusionner** : chaque compteur garde le plus grand des deux (écoutes, passages), et la
   dernière écoute la plus récente, jamais après l'heure du PC. Rien n'est retiré. Ongaku
   fusionne ses propres compteurs de la même façon (`mergeMax`).

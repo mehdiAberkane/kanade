@@ -12,7 +12,8 @@ pour qu'une liste faite sur l'un se relise sur l'autre. Le code est dans
 - **Encodage** : UTF-8, sans BOM, fins de ligne `\r\n`. Une première ligne `#EXTM3U`.
 - **Chaque morceau** : une ligne `#EXTINF:secondes,Artiste - Titre`, puis son chemin.
   - Secondes entières, arrondies ; `-1` quand la durée est inconnue.
-  - L'artiste du morceau, sinon celui de l'album. Sans artiste : `#EXTINF:secondes,Titre`.
+  - L'artiste du morceau, sinon celui de l'album ; la première valeur du tag s'il en a
+    plusieurs (`docs/artistes-genres.md`). Sans artiste : `#EXTINF:secondes,Titre`.
   - Titre : le tag, sinon le nom du fichier sans son extension.
   - Un retour à la ligne ou une tabulation dans un tag devient une espace.
 - **Chemins** : relatifs au dossier du fichier de la liste (`..\Album\01.flac`) par
@@ -57,6 +58,9 @@ Pour chaque ligne, dans l'ordre :
 3. **Le titre et l'artiste** de `#EXTINF`, comparés comme Ongaku (sans accents, sans
    casse, espaces de bord retirées), s'ils ne désignent qu'un morceau.
 
+Un artiste de plusieurs noms (« A; B ») est comparé en entier, puis par son premier nom si
+aucun morceau n'a le même en entier.
+
 Deux candidats à égalité ne sont jamais départagés au hasard : la ligne est
 « introuvable ». Les introuvables sont listés, jamais ignorés en silence. Un morceau
 déjà retrouvé plus haut est compté « en double » et écarté.
@@ -70,7 +74,7 @@ Kanade lit la sauvegarde d'Ongaku (`ongaku-backup`) : l'archive ZIP, dont seul
   (numéroté s'il est pris : « Voiture (2) »).
 - Chaque morceau, décrit par `title`, `artist` et `album`, est retrouvé comme Ongaku
   retrouve ses favoris (KAN-32) : même titre, artiste et album, sinon même titre et
-  artiste. Un morceau présent est préféré à un fichier disparu.
+  artiste ; l'artiste en entier, puis son premier nom. Un morceau présent est préféré à un fichier disparu.
 - Ses favoris continuent d'aller aux favoris (KAN-32), depuis l'archive aussi.
 - Ses listes par règle (`ruleLists`) deviennent des listes par règle de Kanade
   (KAN-57), chacune lue à part : une règle que Kanade ne sait pas lire, ou qui n'a ni
@@ -87,15 +91,16 @@ notés, écoutés ou partis.
 
 - **Les mots d'Ongaku** (son `RuleList`), mêmes clés dans la sauvegarde et dans Kanade,
   sauf le dossier :
-  - `genre` : un des genres du morceau (coupés à « ; »), sans casse ni accents ;
+  - `genre` : un des genres du morceau (`docs/artistes-genres.md`), sans casse ; les
+    accents comptent, comme chez Ongaku ;
   - `yearFrom`, `yearTo` : années comprises ; un morceau sans année n'y répond pas ;
   - `minSeconds`, `maxSeconds` : durée en secondes entières, bornes comprises ; un
     morceau sans durée n'y répond pas ;
   - `folder` : un dossier, que Kanade lit comme le seul de ses `folders` (KAN-129,
     ci-dessous). Il n'écrit que `folders`.
 - **Ceux de Kanade en plus** :
-  - `artist` : l'artiste, celui de l'album, ou un invité après « feat. » (coupé
-    comme ONG-21), sans casse ni accents ;
+  - `artist` : un des artistes du morceau ou de l'album (`docs/artistes-genres.md`), ou
+    un invité après « feat. » (coupé comme ONG-21), sans casse ni accents ;
   - `formats` : un de ces formats (16 au plus) ;
   - `lossless` : sans perte ou avec, d'après l'index, sinon d'après le format ;
   - `folders` : un de ces dossiers, ou un de leurs sous-dossiers (100 au plus, chacun

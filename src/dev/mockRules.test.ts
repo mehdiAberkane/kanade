@@ -81,6 +81,11 @@ describe("the fake rules", () => {
     expect(held({ artist: "QUEEN" }, rows)).toEqual([1]);
     expect(held({ artist: "Queen feat. David Bowie" }, rows)).toEqual([1]);
     expect(held({ artist: "various artists" }, rows)).toEqual([2]);
+    const several = [row(1, { artist: "Sum 41; Nelly feat. Kelly", albumArtist: "Ja Rule;" })];
+    for (const artist of ["nelly", "Kelly", "Sum 41; Nelly feat. Kelly", "ja rule"]) {
+      expect(held({ artist }, several)).toEqual([1]);
+    }
+    expect(held({ artist: "Rule" }, several)).toEqual([]);
     expect(held({ yearFrom: 1980, yearTo: 1989 }, rows)).toEqual([1]);
     expect(held({ yearTo: 1980 }, rows)).toEqual([]);
   });

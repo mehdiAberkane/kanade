@@ -4,7 +4,8 @@
 // as Ongaku finds them: by path, then by file name, then by title and
 // artist (docs/listes.md).
 import { count, formatNumber } from "./libraries";
-import { matchKey, type Mark } from "./marks";
+import { matchKey, trackFinder, type Mark } from "./marks";
+import { firstName } from "./names";
 import type { AutoList, Rule } from "./rules";
 import { collator, type Track } from "./tracks";
 
@@ -229,9 +230,13 @@ function fileName(path: string): string {
   return tail(path, 1);
 }
 
-/** Title and artist, compared as Ongaku does. */
-function tagsKey(title: string | null, artist: string | null): string {
-  return `${matchKey(title)}\u0000${matchKey(artist)}`;
+/**
+ * Title and artist, compared as Ongaku does: the whole artist tag, then its
+ * first name (KAN-59), what an exported playlist says of several.
+ */
+function tagsKeys(title: string | null, artist: string | null): [string, string] {
+  const named = (name: string | null) => `${matchKey(title)}\u0000${matchKey(name)}`;
+  return [named(artist), named(firstName(artist))];
 }
 
 /** The track found for each, in order, each once; `name` says one not found. */
@@ -262,22 +267,24 @@ function better(a: Track | undefined, b: Track): Track {
 /**
  * The tracks of a M3U playlist found again: by their path, then by their
  * file name (several of that name: the one whose folders match the most,
- * else the one of the same title and artist), then by title and artist.
- * Never guessed between two alike.
+ * else the one of the same title and artist), then by title and artist
+ * (by the first artist of several when no tag says them all). Never guessed
+ * between two alike.
  */
 export function findM3uTracks(tracks: Track[], entries: M3uEntry[]): Found {
   const byPath = new Map<string, Track>();
   const byFile = new Map<string, Track[]>();
-  const byTags = new Map<string, Track | null>();
+  // By the whole artist tag, and by its first name.
+  const byTags = [new Map<string, Track | null>(), new Map<string, Track | null>()];
+  const keys = (t: Track) => tagsKeys(t.title, t.artist ?? t.albumArtist);
   for (const t of tracks) {
     byPath.set(t.path.toLowerCase(), t);
     const file = fileName(t.path);
     const named = byFile.get(file);
     if (named) named.push(t);
     else byFile.set(file, [t]);
-    const key = tagsKey(t.title, t.artist ?? t.albumArtist);
     // Two tracks alike: neither is chosen.
-    byTags.set(key, byTags.has(key) ? null : t);
+    for (const [i, key] of keys(t).entries()) byTags[i].set(key, byTags[i].has(key) ? null : t);
   }
   const byFolders = (candidates: Track[], path: string): Track | undefined => {
     const depth = path.split(/[\\/]/).length;
@@ -294,18 +301,20 @@ export function findM3uTracks(tracks: Track[], entries: M3uEntry[]): Found {
     (entry) => {
       const exact = byPath.get(entry.path.toLowerCase());
       if (exact) return exact;
-      const withTags = entry.title === null ? undefined : tagsKey(entry.title, entry.artist);
+      const withTags = entry.title === null ? null : tagsKeys(entry.title, entry.artist);
       const named = byFile.get(fileName(entry.path)) ?? [];
       if (named.length === 1) return named[0];
       if (named.length > 1) {
-        const tagged =
-          withTags === undefined
-            ? []
-            : named.filter((t) => tagsKey(t.title, t.artist ?? t.albumArtist) === withTags);
+        const alike = (i: 0 | 1) =>
+          withTags === null ? [] : named.filter((t) => keys(t)[i] === withTags[i]);
+        const whole = alike(0);
+        const tagged = whole.length > 0 ? whole : alike(1);
         if (tagged.length === 1) return tagged[0];
         return byFolders(tagged.length > 1 ? tagged : named, entry.path);
       }
-      return withTags === undefined ? undefined : (byTags.get(withTags) ?? undefined);
+      if (withTags === null) return undefined;
+      const at = byTags[0].has(withTags[0]) ? 0 : 1;
+      return byTags[at].get(withTags[at]) ?? undefined;
     },
     (entry) => entry.text,
   );
@@ -316,20 +325,10 @@ export function findM3uTracks(tracks: Track[], entries: M3uEntry[]): Found {
  * same title, artist and album, else same title and artist (marks.ts).
  */
 export function findOngakuTracks(tracks: Track[], marks: Mark[]): Found {
-  const exact = new Map<string, Track>();
-  const loose = new Map<string, Track>();
-  for (const t of tracks) {
-    const named = tagsKey(t.title, t.artist);
-    const key = `${named}\u0000${matchKey(t.album)}`;
-    exact.set(key, better(exact.get(key), t));
-    loose.set(named, better(loose.get(named), t));
-  }
+  const find = trackFinder(tracks, better);
   return collect(
     marks,
-    (mark) => {
-      const named = tagsKey(mark.title, mark.artist);
-      return exact.get(`${named}\u0000${matchKey(mark.album)}`) ?? loose.get(named);
-    },
+    (mark) => find(mark.title, mark.artist, mark.album),
     (mark) => [mark.artist, mark.title].filter(Boolean).join(" - "),
   );
 }

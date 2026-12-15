@@ -465,6 +465,27 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     font prendre un MP3 pour de l'AAC) ; enfin sans les tags (`tags_unreadable`, contrôle
     « Tags illisibles » de la Santé). L'écriture des tags reste stricte : ces fichiers
     sont refusés (`Damaged`).
+- Plusieurs artistes ou genres dans un tag (KAN-59, `library/names.rs`,
+  `src/lib/names.ts`) : règles communes avec Ongaku dans `docs/artistes-genres.md`, à
+  garder pareilles. Chaque valeur du tag, coupée aux « ; » (jamais « , », « & » ni « / »),
+  chaque nom une fois, puis « feat. » dans chaque nom d'artiste.
+  - La première valeur reste dans `tracks` (`artist`, `album_artist`, `genre`) : ce qui
+    désigne un morceau ne change pas (fichier déplacé, favoris échangés, rangement,
+    écoutes, ListenBrainz). Les suivantes dans la table liée `track_names` (étape 27),
+    gardées par `names::keep` ; un morceau lu seul les reçoit par `MORE_NAMES_SQL`, ce qui
+    lit toute la bibliothèque par `names::of_all` (peu de morceaux en ont).
+  - Ce qui est montré, cherché ou filtré a toutes les valeurs, jointes par « ; »
+    (`Track::artist_text`, `MoreNames::joined`) : les couper les redonne toutes. Une
+    nouvelle lecture de ces colonnes choisit donc entre la première et le texte joint.
+  - Côté interface, jamais `track.artist` ni `track.genre` pour ranger ou comparer :
+    `namesOf`, `firstName`, `mainNames`, `mapNames` (remplacer un nom, les autres gardés)
+    et `genresOf` de `search.ts`.
+  - Écrire (`list_of`, `tag_write.rs`) : un champ dont le texte montré n'a pas changé
+    n'est pas réécrit ; sinon, des valeurs séparées si le fichier en avait plusieurs.
+  - Mesuré en release sur 50 000 morceaux (`list_cost`) : la liste en 136 ms et 15,8 Mo
+    (inchangé) ; si tous ont deux artistes, deux genres et un ReplayGain, 280 ms et
+    16,6 Mo. Côté interface, albums, artistes, genres et Santé se calculent dans le même
+    temps qu'avant (chaque tag d'artiste n'est coupé qu'une fois par liste).
 - WMA (KAN-100, `library/asf.rs`) : lofty ne lit pas l'ASF, Kanade lit l'en-tête
   lui-même, en lecture seule (l'écriture des tags reste refusée, KAN-7).
   - Reconnu par son contenu (le GUID de l'en-tête), dans `track::parse` : un WMA nommé
@@ -489,7 +510,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `tests/fixtures/tone.wma` (VLC, WMA 2 mono).
 - Albums (`src/lib/albums.ts`, onglet « Albums » de la page Musique) : regroupés dans
   l'interface, à partir des mêmes lignes que la liste. Règles :
-  - un album = titre + artiste de l'album, sans casse ni accents ;
+  - un album = titre + artiste de l'album, sans casse ni accents ; de plusieurs artistes
+    de l'album, le premier compte, et l'album est sur la page de chacun (KAN-59) ;
   - une année différente donne un autre album ;
   - des dossiers fusionnent si leurs numéros disque/piste ne se recouvrent pas (CD1/CD2),
     sinon deux albums nommés par leur dossier ;
@@ -508,10 +530,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     collator prend « Strauß » et « Strauss » pour égaux.
 - Genres (KAN-111, `src/lib/genres.ts`, onglet « Genres », `GenresView.tsx`,
   `GenrePage.tsx`) :
-  - un genre se reconnaît comme dans le filtre (`genreKey` de `search.ts`) : la valeur
-    du tag, sans casse, accents ni espaces autour. « Rock; Pop » reste un genre, comme
-    dans le filtre : les couper, ce serait aux deux endroits. Le nom est l'écriture la
-    plus fréquente ; les morceaux sans genre font « Sans genre », en fin de liste ;
+  - un genre se reconnaît comme dans le filtre et les statistiques (`genresOf` de
+    `search.ts`) : sans casse, accents ni espaces autour. « Rock; Pop » est sous chacun
+    (KAN-59). Le nom est l'écriture la plus fréquente ; les morceaux sans genre font
+    « Sans genre », en fin de liste ;
   - tirés des albums (`groupGenres`, gardé par liste comme `groupAlbums`) : un album va
     sous chaque genre de ses morceaux, et la pochette d'un genre est celle de l'album
     qui en a le plus. Mesuré sur 50 000 morceaux : 5 à 16 ms ;

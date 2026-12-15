@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { count, errorText, isLibraryError } from "../lib/libraries";
+import { firstName } from "../lib/names";
 import {
   changes,
   editionFacts,
@@ -35,7 +36,12 @@ function subjectOf(tracks: Track[]): string {
   const album = tracks.find((t) => t.album)?.album;
   const artist =
     tracks.find((t) => t.albumArtist)?.albumArtist ?? tracks.find((t) => t.artist)?.artist;
-  return [album ? `« ${album} »` : null, artist, count(tracks.length, "morceau", "morceaux")]
+  // The first of several (KAN-59), the only one sent.
+  return [
+    album ? `« ${album} »` : null,
+    firstName(artist ?? null),
+    count(tracks.length, "morceau", "morceaux"),
+  ]
     .filter(Boolean)
     .join(" · ");
 }

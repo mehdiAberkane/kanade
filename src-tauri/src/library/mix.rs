@@ -19,6 +19,7 @@ use rusqlite::Connection;
 
 use super::index::{Index, TrackId};
 use super::libraries::ScanOutcome;
+use super::names::{self, MoreNames, NameField};
 use super::paths;
 use super::playback::PlayerChoice;
 use super::rules::{fold, split_featuring};
@@ -55,7 +56,8 @@ const LOOKED_AT: usize = 200;
 pub struct MixTrack {
     pub id: TrackId,
     pub path: String,
-    /// Its artist, the album's without one; none unknown.
+    /// Its artist, the first of several (KAN-59), the album's without one;
+    /// none unknown.
     pub artist: Option<String>,
     pub genres: Vec<String>,
     pub decade: Option<u32>,
@@ -199,12 +201,13 @@ pub fn close_to(
     mix
 }
 
-/// The genres of a tag, cut at « ; » as Ongaku cuts them, without case.
-fn genres(tag: Option<&str>) -> Vec<String> {
-    tag.unwrap_or_default()
-        .split([';', '\0'])
-        .map(|genre| genre.trim().to_lowercase())
-        .filter(|genre| !genre.is_empty())
+/// The genres of a tag, each of its values cut at « ; » as Ongaku cuts
+/// them, without case.
+fn genres(tag: Option<&str>, more: &MoreNames) -> Vec<String> {
+    tag.into_iter()
+        .chain(more.of(NameField::Genre))
+        .flat_map(names::cut)
+        .map(str::to_lowercase)
         .collect()
 }
 
@@ -220,23 +223,30 @@ fn mix_tracks(
         "SELECT id, path, artist, album_artist, genre, year, format FROM tracks \
          WHERE status = 'present' AND excluded_ms IS NULL",
     )?;
+    let none = MoreNames::default();
+    let more = names::of_all(conn)?;
     let mut rows = stmt.query([])?;
     let mut tracks = Vec::new();
     while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
         let path: String = r.get(1)?;
         let artist: Option<String> = r.get::<_, Option<String>>(2)?.or(r.get(3)?);
         let artist = artist.map(|artist| {
-            let (main, _) = split_featuring(&artist);
-            fold(if group_featuring { main } else { &artist })
+            let first = names::first(&artist);
+            let (main, _) = split_featuring(first);
+            fold(if group_featuring { main } else { first })
         });
         let year: Option<u32> = r.get(5)?;
         let format = r.get_ref(6)?.as_str()?;
         tracks.push(MixTrack {
-            id: TrackId(r.get(0)?),
+            id: TrackId(id),
             plays: reads(format) && !offline.iter().any(|root| paths::is_under(&path, root)),
             path,
             artist: artist.filter(|artist| !artist.is_empty()),
-            genres: genres(r.get_ref(4)?.as_str_or_null()?),
+            genres: genres(
+                r.get_ref(4)?.as_str_or_null()?,
+                more.get(&id).unwrap_or(&none),
+            ),
             decade: year.filter(|year| *year > 0).map(|year| year / 10),
         });
     }

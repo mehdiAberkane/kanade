@@ -99,6 +99,10 @@ describe("the artist copied to the album's", () => {
     );
     expect(albumArtists(artists, true).get(1)).toBe("Miles Davis feat. John Coltrane");
     expect(albumArtists(artists, true).has(3)).toBe(false);
+    // Several artists (KAN-59): each one's guest left out, once each.
+    const several = new Map([[1, "A feat. B; C;A (ft. D)"]]);
+    expect(albumArtists(several, false).get(1)).toBe("A; C");
+    expect(albumArtists(several, true).get(1)).toBe("A feat. B; C;A (ft. D)");
   });
 });
 

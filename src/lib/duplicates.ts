@@ -4,6 +4,7 @@
 // from the tags (« probable »), and proposes which one to keep. The rules
 // are in docs/sante.md, shared with Ongaku (ONG-59).
 import { formatNumber } from "./libraries";
+import { firstName } from "./names";
 import { isLossless, searchText } from "./search";
 import { formatSize, type Track } from "./tracks";
 
@@ -64,11 +65,11 @@ export function groupKey(ids: number[]): string {
 const GENERIC_TITLE = /^((piste|track|titre|plage|morceau|audio track)\s*)?\d+$/;
 
 /**
- * The same song, from the tags: the same title and artist once normalized
- * (no case, accents nor punctuation; the words in brackets kept, so that a
- * « Live » or a « Remaster » makes another song), and durations within
- * `PROBABLE_WITHIN_MS` of the first. A track without title tag, artist or
- * duration is left out, as is a generic title (`GENERIC_TITLE`) and the
+ * The same song, from the tags: the same title and first artist once
+ * normalized (no case, accents nor punctuation; the words in brackets kept,
+ * so that a « Live » or a « Remaster » makes another song), and durations
+ * within `PROBABLE_WITHIN_MS` of the first. A track without title tag,
+ * artist or duration is left out, as is a generic title (`GENERIC_TITLE`) and the
  * tracks of `taken`.
  */
 export function probableGroups(tracks: Track[], taken: Set<number>): Track[][] {
@@ -78,7 +79,8 @@ export function probableGroups(tracks: Track[], taken: Set<number>): Track[][] {
     if (t.status !== "present" || t.untitled || !artist || t.durationMs === null) continue;
     const title = searchText(t.title);
     if (taken.has(t.id) || GENERIC_TITLE.test(title)) continue;
-    const key = `${title}\n${searchText(artist)}`;
+    // The first of several artists (KAN-59): « A; B » is also said « A ».
+    const key = `${title}\n${searchText(firstName(artist))}`;
     const timed = { track: t, ms: t.durationMs };
     const same = bySong.get(key);
     if (same) same.push(timed);

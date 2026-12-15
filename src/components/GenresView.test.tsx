@@ -74,7 +74,7 @@ const SAMPLE = (): TrackRow[] => {
     row({ title: "Nobody", artist: "Air", album: "Moon Safari", genre: "Électro" }),
     row({ title: "Sexy Boy", artist: "Air", album: "Moon Safari", genre: "electro" }),
     row({ title: "Kelly", artist: "Air", album: "Moon Safari", genre: "Électro" }),
-    // Several genres in one tag: one genre, as in the filter.
+    // Several genres in one tag: each of them, as in the filter (KAN-59).
     row({ title: "Hey Jude", artist: "The Beatles", album: "Past Masters", genre: "Rock; Pop" }),
     row({ title: "Untitled", artist: null, album: null, genre: null }),
     row({ title: "Interlude", artist: "Air", album: "Moon Safari", genre: null }),
@@ -157,10 +157,11 @@ describe("Genres", () => {
     expect(names(app)).toEqual([
       "Électro, 1 album · 3 morceaux",
       "Jazz, 2 albums · 3 morceaux",
-      "Rock; Pop, 1 album · 1 morceau",
+      "Pop, 1 album · 1 morceau",
+      "Rock, 1 album · 1 morceau",
       "Sans genre, 1 album · 2 morceaux",
     ]);
-    expect(app.screen.getByText("4 genres")).toBeTruthy();
+    expect(app.screen.getByText("5 genres")).toBeTruthy();
   });
 
   it("opens a genre and an album from it, and goes back one step at a time", async () => {

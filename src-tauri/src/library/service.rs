@@ -823,9 +823,9 @@ fn playable_of(found: IndexedTrack) -> Playable {
     );
     Playable {
         title: track.display_title(),
+        artist: track.artist_text(),
         path: PathBuf::from(track.path),
         id: found.id,
-        artist: track.artist,
         album: track.album,
         duration_ms: track.duration_ms,
         has_cover: track.has_cover,

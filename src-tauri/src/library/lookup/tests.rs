@@ -98,6 +98,12 @@ fn the_search_names_the_album_most_files_name() {
         Some("Various Artists"),
         "the album's artist first"
     );
+    // One name of a list (KAN-59): MusicBrainz knows no « A; B ».
+    tracks[0].track.album_artist = Some("The Beatles; Billy Preston".into());
+    assert_eq!(
+        terms(&tracks).unwrap().artist.as_deref(),
+        Some("The Beatles")
+    );
     // Equals: the first met.
     assert_eq!(
         most_common([Some("b"), Some("a"), Some("a"), Some("b")].into_iter()),

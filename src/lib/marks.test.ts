@@ -137,6 +137,27 @@ describe("findMarks", () => {
     expect(found.missing).toBe(3);
   });
 
+  it("finds a track of several artists by them all, else by the first (KAN-59)", () => {
+    const duo = track({ title: "Duo", artist: "Camille; Zoé", album: "Un" });
+    const solo = track({ title: "Duo", artist: "Camille", album: "Deux" });
+    const other = track({ title: "Trio", artist: "Léo", album: "Un" });
+    const favorites = (...marks: Parameters<typeof mark>[0][]) =>
+      findMarks(
+        [duo, solo, other],
+        marks.map((m) => mark({ favorite: true, ...m })),
+      ).favorites;
+    expect(favorites({ title: "Duo", artist: "camille; zoe", album: "Ailleurs" })).toEqual([
+      duo.id,
+    ]);
+    // Only the first one said, as Kanade writes it: the album tells.
+    expect(favorites({ title: "Duo", artist: "Camille", album: "Un" })).toEqual([duo.id]);
+    expect(favorites({ title: "Duo", artist: "Camille", album: "Deux" })).toEqual([solo.id]);
+    expect(favorites({ title: "Duo", artist: "Camille", album: "Trois" })).toEqual([solo.id]);
+    // The file names more artists than the tag here.
+    expect(favorites({ title: "Trio", artist: "Léo; Mina", album: "Un" })).toEqual([other.id]);
+    expect(favorites({ title: "Duo", artist: "Zoé", album: "Un" })).toEqual([]);
+  });
+
   it("brings the listens of the tracks found (KAN-48)", () => {
     const played = track({ title: "Un", artist: "A" });
     const skipped = track({ title: "Deux", artist: "A" });

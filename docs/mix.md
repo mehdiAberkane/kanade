@@ -18,10 +18,10 @@ Chaque candidat reçoit des points :
 | Même décennie | 2 |
 | Écoutés l'un juste après l'autre | 2 à chaque fois, 6 au plus |
 
-- **Artiste** : celui du morceau, sinon celui de l'album, sans casse ni accents. « A
-  feat. B » compte comme A quand le réglage « ranger les invités » est activé. Un artiste
-  absent ne rapproche rien.
-- **Genre** : la valeur du tag coupée aux « ; », sans casse. Un seul genre commun suffit.
+- **Artiste** : celui du morceau, sinon celui de l'album, sans casse ni accents ; le
+  premier s'il y en a plusieurs (`docs/artistes-genres.md`). « A feat. B » compte comme A
+  quand le réglage « ranger les invités » est activé. Un artiste absent ne rapproche rien.
+- **Genre** : chacun de ceux du morceau, sans casse. Un seul genre commun suffit.
 - **Décennie** : 1990 à 1999. Rien sans année.
 - **À la suite** : deux écoutes qui se suivent dans l'historique, à 30 minutes au plus,
   dans un sens ou dans l'autre. Un morceau sorti de la bibliothèque entre les deux sépare

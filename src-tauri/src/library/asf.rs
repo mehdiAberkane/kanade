@@ -28,6 +28,7 @@ use std::borrow::Cow;
 use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
 
+use super::names::{MoreNames, NameField};
 use super::rating;
 use super::track::{ALLOCATION_LIMIT, MAX_NUMBER, Track, YEARS, bounded_number, clean, cover_of};
 
@@ -430,6 +431,14 @@ impl Asf {
         })
     }
 
+    /// The texts of field `name`: an artist each, for a track of several.
+    pub fn texts<'a, 'n>(&'a self, name: &'n str) -> impl Iterator<Item = &'a str> + use<'a, 'n> {
+        self.values(name).filter_map(|value| match value {
+            Value::Text(text) => Some(text.as_str()),
+            Value::Number(_) => None,
+        })
+    }
+
     /// The first value of field `name` that is a number, or a text that
     /// reads as one.
     pub fn number(&self, name: &str) -> Option<u64> {
@@ -719,10 +728,13 @@ pub(super) fn fill(track: &mut Track, asf: &Asf) {
     };
     "WMA".clone_into(&mut track.format);
     track.title = text("Title");
-    track.artist = text("Author");
     track.album = text("WM/AlbumTitle");
-    track.album_artist = text("WM/AlbumArtist");
-    track.genre = text("WM/Genre");
+    let mut more = MoreNames::default();
+    let mut names = |field, name| more.read(field, asf.texts(name));
+    track.artist = names(NameField::Artist, "Author");
+    track.album_artist = names(NameField::AlbumArtist, "WM/AlbumArtist");
+    track.genre = names(NameField::Genre, "WM/Genre");
+    track.more = more;
     track.composer = text("WM/Composer");
     let (number, tracks) = with_total(asf, "WM/TrackNumber");
     // WM/Track, the older field, counts from 0.

@@ -115,9 +115,9 @@ impl Passing {
         );
         Some(Playable {
             title: track.display_title(),
+            artist: track.artist_text(),
             path,
             id,
-            artist: track.artist,
             album: track.album,
             duration_ms: track.duration_ms,
             has_cover: track.has_cover,

@@ -152,6 +152,18 @@ describe("libraryStats", () => {
     const { genres } = libraryStats(many, true, NOW);
     expect(genres).toHaveLength(13);
     expect(genres[12]).toMatchObject({ key: "*", label: "Autres genres (3)", tracks: 3 });
+
+    // Several genres (KAN-59): counted in each, and once among the others.
+    const each = Array.from({ length: 24 }, (_, i) => track({ genre: `Genre ${String(i % 12)}` }));
+    const both = track({ genre: "Genre 0; Rare; Très rare", durationMs: 1_000 });
+    const more = libraryStats([...each, both], true, NOW).genres;
+    expect(more[0]).toMatchObject({ label: "Genre 0", tracks: 3 });
+    expect(more[12]).toMatchObject({
+      label: "Autres genres (2)",
+      tracks: 1,
+      durationMs: 1_000,
+      size: both.size,
+    });
   });
 
   it("says nothing of an empty library", () => {

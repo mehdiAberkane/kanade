@@ -1,11 +1,11 @@
 // The genres (KAN-111), the « Genres » tab of the music page, from the
 // albums (albums.ts) and their tracks. A genre is recognized as the filter
-// recognizes it (genreKey of search.ts): the tag's value, case and accents
-// aside; « Rock; Pop » stays one genre, as in the filter. The tracks
-// without a genre are « Sans genre », last.
+// recognizes it (genresOf of search.ts): case and accents aside; a track of
+// « Rock; Pop » is under both (KAN-59). The tracks without a genre are
+// « Sans genre », last.
 import type { Album } from "./albums";
 import { formatNumber } from "./libraries";
-import { genreKey } from "./search";
+import { genresOf } from "./search";
 import { byCode, textRanks, type Track } from "./tracks";
 
 export const NO_GENRE = "Sans genre";
@@ -51,29 +51,27 @@ function group(albums: Album[]): Genre[] {
   const byKey = new Map<string, Building>();
   for (const album of albums) {
     for (const { track } of album.tracks) {
-      const key = genreKey(track);
-      let genre = byKey.get(key);
-      if (!genre) {
-        genre = { key, spellings: new Map(), albums: [], counts: [], tracks: [] };
-        byKey.set(key, genre);
-      }
-      // A track of an album comes after the album's others: the album is
-      // the last one listed, or not listed yet.
-      const last = genre.albums.length - 1;
-      if (last >= 0 && genre.albums[last] === album) genre.counts[last] += 1;
-      else {
-        genre.albums.push(album);
-        genre.counts.push(1);
-      }
-      genre.tracks.push(track);
-      if (key !== "") {
-        const spelling = (track.genre as string).trim();
-        genre.spellings.set(spelling, (genre.spellings.get(spelling) ?? 0) + 1);
+      for (const { key, name } of genresOf(track)) {
+        let genre = byKey.get(key);
+        if (!genre) {
+          genre = { key, spellings: new Map(), albums: [], counts: [], tracks: [] };
+          byKey.set(key, genre);
+        }
+        // A track of an album comes after the album's others: the album is
+        // the last one listed, or not listed yet.
+        const last = genre.albums.length - 1;
+        if (last >= 0 && genre.albums[last] === album) genre.counts[last] += 1;
+        else {
+          genre.albums.push(album);
+          genre.counts.push(1);
+        }
+        genre.tracks.push(track);
+        genre.spellings.set(name, (genre.spellings.get(name) ?? 0) + 1);
       }
     }
   }
   return [...byKey.values()].map((genre) => {
-    let name = NO_GENRE;
+    let name = "";
     let seen = 0;
     for (const [spelling, count] of genre.spellings) {
       if (count > seen) {
@@ -87,7 +85,7 @@ function group(albums: Album[]): Genre[] {
     });
     return {
       key: genre.key,
-      name,
+      name: name || NO_GENRE,
       none: genre.key === "",
       albums: genre.albums,
       tracks: genre.tracks,

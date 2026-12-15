@@ -77,6 +77,9 @@ describe("the probable duplicates", () => {
     expect(ids(probableGroups([flac, mp3, longer, live, byAlbumArtist], new Set()))).toEqual([
       [flac.id, byAlbumArtist.id, mp3.id],
     ]);
+    // Another copy names everyone (KAN-59): the first one tells the song.
+    const quintet = track({ artist: "Miles Davis; John Coltrane" });
+    expect(ids(probableGroups([flac, quintet], new Set()))).toEqual([[flac.id, quintet.id]]);
   });
 
   it("leaves out what cannot tell a song: no title, artist nor duration, a generic title", () => {

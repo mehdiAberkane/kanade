@@ -6,8 +6,8 @@ import { groupAlbums, type Album } from "./albums";
 import { albumArtists, groupArtists } from "./artists";
 import { count, formatNumber } from "./libraries";
 import { MAX_RATING } from "./marks";
-import { isLossless, isLossy } from "./search";
-import { formatSize, formatTotalDuration, searchable, type Track } from "./tracks";
+import { genresOf, isLossless, isLossy } from "./search";
+import { formatSize, formatTotalDuration, type Track } from "./tracks";
 
 /** A share of the tracks: how many, how long, how heavy. */
 export interface Slice<K> {
@@ -55,7 +55,10 @@ export interface Stats {
   quality: { lossless: number; lossy: number; other: number };
   /** Of the lossy files only: a lossless file's bitrate says nothing. */
   bitrates: Slice<Band>[];
-  /** Most used first, then « Autres genres », then « Sans genre » (key ""). */
+  /**
+   * Most used first, then « Autres genres », then « Sans genre » (key "");
+   * a track of several genres counts in each (KAN-59).
+   */
   genres: Slice<string>[];
   /** By decade; 0 for the tracks without a year, last. */
   decades: Slice<number>[];
@@ -131,28 +134,22 @@ function lastMonths(now: number): string[] {
   );
 }
 
-/** The genres, as the search groups them: no case, no accents. */
+/** The genres, as the filter recognizes them: no case, no accents. */
 function genres(tracks: Track[]): Slice<string>[] {
   const all = new Map<string, Slice<string>>();
   const spellings = new Map<string, Map<string, number>>();
-  /** Each spelling normalized once: there are few of them. */
-  const keys = new Map<string, string>();
   for (const t of tracks) {
-    const spelling = t.genre?.trim() ?? "";
-    let key = keys.get(spelling);
-    if (key === undefined) {
-      key = spelling && searchable(spelling);
-      keys.set(spelling, key);
+    for (const { key, name } of genresOf(t)) {
+      let entry = all.get(key);
+      if (!entry) {
+        entry = slice(key, "Sans genre");
+        all.set(key, entry);
+        spellings.set(key, new Map());
+      }
+      add(entry, t);
+      const seen = spellings.get(key) as Map<string, number>;
+      seen.set(name, (seen.get(name) ?? 0) + 1);
     }
-    let entry = all.get(key);
-    if (!entry) {
-      entry = slice(key, "Sans genre");
-      all.set(key, entry);
-      spellings.set(key, new Map());
-    }
-    add(entry, t);
-    const seen = spellings.get(key) as Map<string, number>;
-    seen.set(spelling, (seen.get(spelling) ?? 0) + 1);
   }
   for (const [key, entry] of all) {
     if (!key) continue;
@@ -163,14 +160,14 @@ function genres(tracks: Track[]): Slice<string>[] {
   const none = all.get("");
   const named = [...all.values()].filter((g) => g.key).sort(byTracks);
   const others = slice("*", `Autres genres (${formatNumber(named.length - TOP_GENRES)})`);
-  for (const g of named.slice(TOP_GENRES)) {
-    others.tracks += g.tracks;
-    others.durationMs += g.durationMs;
-    others.size += g.size;
+  const rest = new Set(named.slice(TOP_GENRES).map((g) => g.key));
+  if (rest.size > 0) {
+    // A track of two of them counts once.
+    for (const t of tracks) if (genresOf(t).some(({ key }) => rest.has(key))) add(others, t);
   }
   return [
     ...named.slice(0, TOP_GENRES),
-    ...(others.tracks > 0 ? [others] : []),
+    ...(rest.size > 0 ? [others] : []),
     ...(none ? [none] : []),
   ];
 }

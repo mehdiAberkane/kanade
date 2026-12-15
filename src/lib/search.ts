@@ -3,6 +3,7 @@
 // (see the measure in search.test.ts). No SQL, so nothing typed can reach
 // a query: a « " » or a « % » is a character like any other.
 import { ratingText } from "./marks";
+import { namesOf } from "./names";
 import { searchable, type Track } from "./tracks";
 
 // --- Search ---------------------------------------------------------------
@@ -178,19 +179,32 @@ export const NO_FILTERS: Filters = {
 
 export type FilterGroup = keyof Filters;
 
+/** A genre of a track: its key, and how its tag writes it. */
+export interface GenreName {
+  /** "" for no genre. */
+  key: string;
+  name: string;
+}
+
+const NO_GENRE_NAME: GenreName[] = [{ key: "", name: "" }];
+const genresRead = new Map<string, GenreName[]>();
+
 /**
- * A genre's key, normalized once per spelling: there are few of them. The
- * filter and the « Genres » tab (KAN-111) both recognize a genre by it.
+ * The genres of a track, each once (KAN-59: « Rock; Pop » is both), never
+ * none: read once per spelling of the tag, there are few of them. The
+ * filter, the statistics and the « Genres » tab (KAN-111) all recognize a
+ * genre by its key.
  */
-const genreKeys = new Map<string, string>();
-export function genreKey(track: Track): string {
-  if (!track.genre) return "";
-  let key = genreKeys.get(track.genre);
-  if (key === undefined) {
-    key = searchable(track.genre.trim());
-    genreKeys.set(track.genre, key);
+export function genresOf(track: Track): GenreName[] {
+  if (!track.genre) return NO_GENRE_NAME;
+  let genres = genresRead.get(track.genre);
+  if (genres === undefined) {
+    const names = namesOf(track.genre);
+    genres =
+      names.length === 0 ? NO_GENRE_NAME : names.map((name) => ({ key: searchable(name), name }));
+    genresRead.set(track.genre, genres);
   }
-  return key;
+  return genres;
 }
 const decadeOf = (track: Track) => (track.year === null ? 0 : Math.floor(track.year / 10) * 10);
 
@@ -198,7 +212,10 @@ const decadeOf = (track: Track) => (track.year === null ? 0 : Math.floor(track.y
 function passes(track: Track, group: FilterGroup, filters: Filters, now: number): boolean {
   switch (group) {
     case "genres":
-      return filters.genres.length === 0 || filters.genres.includes(genreKey(track));
+      return (
+        filters.genres.length === 0 ||
+        genresOf(track).some(({ key }) => filters.genres.includes(key))
+      );
     case "decades":
       return filters.decades.length === 0 || filters.decades.includes(decadeOf(track));
     case "formats":
@@ -331,14 +348,15 @@ export function facets(tracks: Track[], query: string, filters: Filters, now: nu
   const count = (group: FilterGroup, test: (t: Track) => boolean) =>
     without(group).filter(test).length;
 
-  const genreTracks = without("genres");
-  const spellings = new Map<string, string>();
-  for (const t of genreTracks) {
-    const key = genreKey(t);
-    if (!spellings.has(key)) spellings.set(key, t.genre?.trim() ?? "");
+  const byGenre = new Map<string, Choice<string>>();
+  for (const t of without("genres")) {
+    for (const { key, name } of genresOf(t)) {
+      const choice = byGenre.get(key);
+      if (choice) choice.count += 1;
+      else byGenre.set(key, { value: key, label: name || "Sans genre", count: 1 });
+    }
   }
-  const genres = [...counted(genreTracks, genreKey)]
-    .map(([value, n]) => ({ value, label: spellings.get(value) || "Sans genre", count: n }))
+  const genres = [...byGenre.values()]
     // Most used first; « Sans genre » after all of them.
     .sort(
       (a, b) =>
@@ -410,9 +428,9 @@ export function facets(tracks: Track[], query: string, filters: Filters, now: nu
 export function genreLabels(tracks: Track[]): Map<string, string> {
   const labels = new Map<string, string>();
   for (const t of tracks) {
-    if (!t.genre) continue;
-    const key = genreKey(t);
-    if (!labels.has(key)) labels.set(key, t.genre.trim());
+    for (const { key, name } of genresOf(t)) {
+      if (key !== "" && !labels.has(key)) labels.set(key, name);
+    }
   }
   return labels;
 }

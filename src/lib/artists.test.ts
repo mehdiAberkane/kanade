@@ -130,6 +130,44 @@ describe("groupArtists", () => {
     expect(whole.map((a) => a.name)).toEqual(["Ke$ha", "Ke$ha feat. 3OH!3"]);
   });
 
+  it("lists a track and an album under each of their artists (KAN-59)", () => {
+    const duo = { album: "Duo", albumArtist: "Camille; Zoé" };
+    const tracks = [
+      track({ ...duo, artist: "Camille; Zoé feat. Léo" }),
+      track({ ...duo, artist: "Camille" }),
+      track({ album: "Seule", artist: "Camille; Mina", albumArtist: "Camille" }),
+      // « ; » at the end: the same artist, not another one.
+      track({ album: "Solo", artist: "Zoé;", albumArtist: null }),
+    ];
+    const list = artists(tracks);
+    expect(list.map((a) => a.name)).toEqual(["Camille", "Léo", "Mina", "Zoé"]);
+    expect(albumArtists(list).map((a) => a.name)).toEqual(["Camille", "Zoé"]);
+    const camille = named(list, "Camille");
+    expect(titles(camille.albums)).toEqual(["Duo", "Seule"]);
+    expect(camille.tracks).toHaveLength(3);
+    const zoe = named(list, "Zoé");
+    expect(titles(zoe.albums)).toEqual(["Duo", "Solo"]);
+    expect(zoe.appearances).toEqual([]);
+    // The whole album is theirs, as it is when they are alone on it.
+    expect(zoe.tracks).toHaveLength(3);
+    for (const name of ["Léo", "Mina"]) {
+      const guest = named(list, name);
+      expect([guest.albums, guest.appearances.length, guest.tracks.length]).toEqual([[], 1, 1]);
+    }
+    // « feat. » left as it is: Léo goes with Zoé, in one name.
+    expect(artists(tracks, false).map((a) => a.name)).toEqual([
+      "Camille",
+      "Mina",
+      "Zoé",
+      "Zoé feat. Léo",
+    ]);
+    // One album all the same, and the first of its artists files a track.
+    const albums = groupAlbums(tracks);
+    expect(titles(albums).sort()).toEqual(["Duo", "Seule", "Solo"]);
+    const on = albumWith(albums, tracks[0].id);
+    expect(on && trackArtistKey(on.album, on.track, true)).toBe("camille");
+  });
+
   it("finds the artist a track is filed under, as the list files it (KAN-93)", () => {
     const tracks = [
       track({ album: "Animal", artist: "Ke$ha feat. 3OH!3", albumArtist: "Ke$ha" }),

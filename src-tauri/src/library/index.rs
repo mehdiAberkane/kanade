@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::store::{self, StoreError};
 
 use super::bin::SHOWN;
+use super::names::{self, MORE_NAMES_SQL};
 use super::paths;
 use super::track::{FileStamp, READ_VERSION, ReadErrorKind, Track};
 use super::unreadable::ReadCause;
@@ -335,7 +336,8 @@ impl Index {
         // Prepared once per connection: the player reads a track at a time.
         self.conn
             .prepare_cached(&format!(
-                "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks WHERE {condition}"
+                "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS}, {MORE_NAMES_SQL} FROM tracks \
+                 WHERE {condition}"
             ))?
             .query_row([value], indexed_from_row)
             .optional()
@@ -344,7 +346,8 @@ impl Index {
     /// Every indexed track, by path.
     pub fn tracks(&self) -> rusqlite::Result<Vec<IndexedTrack>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks ORDER BY path"
+            "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS}, {MORE_NAMES_SQL} FROM tracks \
+             ORDER BY path"
         ))?;
         stmt.query_map([], indexed_from_row)?.collect()
     }
@@ -356,7 +359,8 @@ impl Index {
         let mut found = Vec::with_capacity(ids.len());
         for some in ids.chunks(IDS_AT_ONCE) {
             let mut stmt = self.conn.prepare_cached(&format!(
-                "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks WHERE id IN ({})",
+                "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS}, {MORE_NAMES_SQL} FROM tracks \
+                 WHERE id IN ({})",
                 vec!["?"; some.len()].join(",")
             ))?;
             let rows = stmt.query_map(
@@ -374,7 +378,8 @@ impl Index {
     /// discs, whose numbers say the disc (`2-03`).
     pub fn tracks_past_disc_one(&self) -> rusqlite::Result<Vec<IndexedTrack>> {
         let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS} FROM tracks WHERE disc_number > 1"
+            "SELECT id, {STATUS_COLUMNS}, {FILE_COLUMNS}, {MORE_NAMES_SQL} FROM tracks \
+             WHERE disc_number > 1"
         ))?;
         stmt.query_map([], indexed_from_row)?.collect()
     }
@@ -524,6 +529,7 @@ pub(super) fn insert_tracks(
         values.push(added_ms.into());
         values.push(file_rating(t).into());
         insert.execute(params_from_iter(values))?;
+        names::keep(tx, tx.last_insert_rowid(), &t.more)?;
     }
     Ok(())
 }
@@ -571,6 +577,7 @@ pub(super) fn update_tracks(
         values.push(id.0.into());
         values.push(file_rating(t).into());
         update.execute(params_from_iter(values))?;
+        names::keep(tx, id.0, &t.more)?;
     }
     Ok(())
 }
@@ -679,7 +686,7 @@ pub(super) fn status_from_row(r: &Row<'_>, first: usize) -> rusqlite::Result<Tra
     })
 }
 
-/// A row of `id, STATUS_COLUMNS, FILE_COLUMNS`.
+/// A row of `id, STATUS_COLUMNS, FILE_COLUMNS, MORE_NAMES_SQL`.
 fn indexed_from_row(r: &Row<'_>) -> rusqlite::Result<IndexedTrack> {
     const FILE: usize = 1 + STATUS_COLUMN_COUNT;
     Ok(IndexedTrack {
@@ -710,6 +717,7 @@ fn indexed_from_row(r: &Row<'_>) -> rusqlite::Result<IndexedTrack> {
             bit_depth: r.get(FILE + 17)?,
             codec: r.get(FILE + 18)?,
             lossless: r.get(FILE + 19)?,
+            more: names::from_json(r.get_ref(FILE + FILE_COLUMN_COUNT)?.as_str()?),
             // Not read yet (a row of an older Kanade): the details come
             // with the next reading of the file.
             details: r
@@ -723,6 +731,7 @@ fn indexed_from_row(r: &Row<'_>) -> rusqlite::Result<IndexedTrack> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::names::{MoreNames, NameField};
 
     fn sample(path: &str) -> Track {
         Track {
@@ -748,6 +757,13 @@ mod tests {
             bit_depth: Some(24),
             codec: None,
             lossless: Some(true),
+            more: {
+                let mut more = MoreNames::default();
+                let artists = ["Miles Davis", "John Coltrane", "Bill Evans"];
+                more.read(NameField::Artist, artists.into_iter());
+                more.read(NameField::Genre, ["Jazz", "Modal"].into_iter());
+                more
+            },
             details: crate::library::track::TrackDetails {
                 channels: Some(2),
                 track_total: Some(5),

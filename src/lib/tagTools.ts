@@ -2,7 +2,7 @@
 // spaces set right, the artist copied to the album's, the fields read in
 // the files' names. Each gives the tracks their own values, which fill the
 // editor's form: nothing is written before its « Enregistrer » (KAN-7).
-import { splitFeaturing } from "./featuring";
+import { mainNames } from "./names";
 import { fieldError, MAX_NUMBER, type TagField, type TagValues } from "./tags";
 
 /** A value for some tracks, by their id: a track left out keeps its own. */
@@ -90,13 +90,14 @@ function titled(word: string, start: boolean, last: boolean): string {
 
 /**
  * Each track's artist as its album's artist, without the guests unless
- * `guests` (« A feat. B » gives « A », cut as the artists' page cuts it).
+ * `guests` (« A feat. B » gives « A », « A feat. B; C » gives « A; C »,
+ * cut as the artists' page cuts it).
  * A track without an artist is left out.
  */
 export function albumArtists(artists: PerTrack, guests: boolean): PerTrack {
   const copied = new Map<number, string>();
   for (const [id, artist] of artists) {
-    const value = guests ? artist.trim() : splitFeaturing(artist).main;
+    const value = guests ? artist.trim() : mainNames(artist).join("; ");
     if (value !== "") copied.set(id, value);
   }
   return copied;

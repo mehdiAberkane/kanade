@@ -5,7 +5,8 @@
 //!
 //! Tables: `tracks` is the registry of the tracks, with their stable ids
 //! (precious: the user's data will point at them), and their tags as the
-//! last scan read them. `libraries` are the folders the user follows, with
+//! last scan read them; `track_names` holds the artists and the genres after
+//! the first of each. `libraries` are the folders the user follows, with
 //! the errors of their last scan in `scan_errors`; `settings` holds the
 //! user's choices; `playlists` hold tracks by their id, in
 //! `playlist_folders`; `listens` is the history of what the built-in player
@@ -16,7 +17,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 26;
+pub const LATEST_VERSION: i32 = 27;
 
 struct Migration {
     version: i32,
@@ -363,6 +364,20 @@ CREATE INDEX listens_waiting ON listens (at_ms) WHERE sending = 1;",
         version: 26,
         sql: "UPDATE tracks SET status_cause = NULL \
               WHERE status = 'unreadable' AND lower(path) LIKE '%.wav';",
+    },
+    // KAN-59: the artists, the album's artists and the genres after the
+    // first of each, for the files whose tags hold several (names.rs). The
+    // next scan reads every file again and fills it (`READ_VERSION`).
+    Migration {
+        version: 27,
+        sql: "
+CREATE TABLE track_names (
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    field    TEXT NOT NULL,
+    place    INTEGER NOT NULL,
+    name     TEXT NOT NULL,
+    PRIMARY KEY (track_id, field, place)
+) WITHOUT ROWID;",
     },
 ];
 
@@ -1070,6 +1085,38 @@ mod tests {
                 kept("present", None)
             ]
         );
+    }
+
+    #[test]
+    fn step_27_keeps_the_names_of_a_track_as_long_as_it() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::store::configure(&conn).unwrap();
+        migrate_to(&mut conn, 26).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, artist) VALUES
+                 ('D:\Musique\a.flac', 1, 1, 'FLAC', 0, 'A'),
+                 ('D:\Musique\b.flac', 1, 1, 'FLAC', 0, 'B');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        // The artist of before stays the first.
+        let artists: i64 = conn
+            .query_row("SELECT COUNT(artist) FROM tracks", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(artists, 2);
+        conn.execute_batch(
+            "INSERT INTO track_names VALUES (1, 'artist', 0, 'C'), (2, 'artist', 0, 'D');
+             DELETE FROM tracks WHERE id = 1;",
+        )
+        .unwrap();
+        let left: Vec<String> = conn
+            .prepare("SELECT name FROM track_names")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(left, ["D"]);
     }
 
     #[test]

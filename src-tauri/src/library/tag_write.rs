@@ -45,6 +45,7 @@ use serde::de::IntoDeserializer;
 use serde::de::value::StrDeserializer;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::names::{self, MoreNames, NameField};
 use super::paths;
 use super::rating::{self, Rated};
 use super::scan::LibraryError;
@@ -256,6 +257,32 @@ fn values(tag: &Tag, key: Key) -> Vec<String> {
     tag.get_strings(key.item()).map(str::to_owned).collect()
 }
 
+/// What the editor's `text` writes as `key`. A tag that may hold several
+/// values (KAN-59) is shown with them joined by « ; »: the same text leaves
+/// them as they are, another one is cut there again in a file that holds
+/// several, and stays one text in the others.
+fn list_of(text: &str, key: Key, current: &Tag) -> Vec<String> {
+    let field = match key {
+        Key::Artist => NameField::Artist,
+        Key::AlbumArtist => NameField::AlbumArtist,
+        Key::Genre => NameField::Genre,
+        _ => return vec![text.to_owned()],
+    };
+    let held = values(current, key);
+    let mut more = MoreNames::default();
+    let first = more.read(field, held.iter().map(String::as_str));
+    let several = more.of(field).next().is_some();
+    if more.joined(field, first).as_deref() == Some(text) {
+        return held;
+    }
+    let cut: Vec<String> = names::cut(text).map(str::to_owned).collect();
+    if several && !cut.is_empty() {
+        cut
+    } else {
+        vec![text.to_owned()]
+    }
+}
+
 /// What to write into a file, given the tags it holds.
 pub trait Change {
     /// The items to set in a file whose tags read `current`: only the ones
@@ -348,8 +375,11 @@ impl Change for TagEdit {
                 _ => {
                     for (i, key) in field.keys().iter().enumerate() {
                         // The value in the first item, the others emptied.
-                        let list = if i == 0 { value.clone() } else { None };
-                        values.0.insert(*key, list.into_iter().collect());
+                        let list = match value {
+                            Some(text) if i == 0 => list_of(text, *key, current),
+                            _ => Vec::new(),
+                        };
+                        values.0.insert(*key, list);
                     }
                 }
             }
