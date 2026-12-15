@@ -1893,17 +1893,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     épingle déjà blanche n'est redessinée qu'à son prochain rafraîchissement.
   - Le dossier des épingles est l'état `Pins` : les tests de commandes lui donnent un
     dossier temporaire, jamais les vraies épingles.
-- Icône : la source est `app-icon.png` (1 024 px, coins arrondis transparents). Pour la
+- Icône : la source est `app-icon.png` (1 024 px, transparente autour du disque). Pour la
   changer, `npm run tauri icon app-icon.png`, puis supprimer `src-tauri/icons/android` et
   `src-tauri/icons/ios` (app Windows seulement). Cargo ne voit pas le changement d'icône :
   `cargo clean -p kanade` dans `src-tauri` avant de relancer, sinon la fenêtre garde
   l'ancienne.
-  - Dessin (KAN-81) : une image donnée par l'utilisateur, un carré arrondi bleu nuit
-    cerclé de métal, un casque, une note avec un triangle de lecture, des ondes et des
-    barres cyan, violettes et vertes. Découpée de l'image d'origine (le cadre gardé, le
-    fond autour rendu transparent), agrandie à 1 024 px. Il n'y a pas de dessin
-    vectoriel : un changement repart d'une image. Après un changement, regarder
-    l'icône en 32 × 32 (`32x32.png`) : c'est la taille de la barre des tâches (on y lit
-    le carré sombre, l'anneau cyan et la note).
+  - Dessin (KAN-131) : une image donnée par l'utilisateur, un vinyle rond bordeaux, ses
+    sillons orange et une feuille d'érable, choisie parmi quatre icônes essayées dans la
+    barre des tâches. Agrandie de 256 à 1 024 px, son bord refait : la couleur du disque
+    va jusqu'à la découpe, un cercle net (l'image d'origine y avait un liseré pâle). Il
+    n'y a pas de dessin vectoriel : un changement repart d'une image. Après un
+    changement, regarder l'icône en 24 × 24, sur fond sombre et clair : c'est la taille
+    de la barre des tâches à 100 % (on y lit le disque et la feuille).
+  - Essayer des icônes sans toucher à Kanade : une petite app Windows par icône, qui la
+    donne comme Tauri le fait (l'image de 256 px en petite icône, que Windows réduit).
   - L'icône sert aussi à la pastille de Windows quand un morceau n'a pas de pochette
     (`media.rs`, `128x128@2x.png`).
