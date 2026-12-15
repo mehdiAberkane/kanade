@@ -124,7 +124,6 @@ export type LibraryError =
   | { code: "no_send_folder" }
   | { code: "send_into_library"; name: string }
   | { code: "loudness_busy" }
-  | { code: "lyrics_busy" }
   | { code: "online_off" }
   | { code: "online"; error: NetError }
   | { code: "nothing_to_search" }
@@ -380,8 +379,6 @@ export function errorText(error: unknown): string {
       return `Ce dossier fait partie de la bibliothèque « ${error.name} » : choisis-en un autre (une clé, une carte, un dossier à part).`;
     case "loudness_busy":
       return "Le volume de morceaux est en cours d'analyse : attends la fin, ou arrête-la.";
-    case "lyrics_busy":
-      return "Des paroles sont déjà en cours d'écriture : attends la fin, ou arrête-la.";
     case "no_cover_change":
       return "Aucune modification des pochettes à annuler.";
     case "invalid_lighten":

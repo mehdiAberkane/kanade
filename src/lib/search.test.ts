@@ -32,7 +32,6 @@ function track(fields: Partial<Track> = {}): Track {
     lossless: null,
     trackGain: null,
     albumGain: null,
-    lyrics: 0,
     plays: 0,
     playedMs: null,
     skips: 0,
@@ -168,10 +167,6 @@ describe("matcher, the filters", () => {
     track({ title: "other", format: "Other", bitrateKbps: null }),
     track({ title: "loved", favorite: true, rating: 2, plays: 4 }),
     track({ title: "best", rating: 5 }),
-    // KAN-37: in the tags, in a `.lrc`, both.
-    track({ title: "sung", lyrics: 1 }),
-    track({ title: "lrc", lyrics: 2 }),
-    track({ title: "both", lyrics: 3 }),
   ];
   const only = (filters: Partial<Filters>) => found(tracks, "", { ...NO_FILTERS, ...filters });
 
@@ -228,12 +223,6 @@ describe("matcher, the filters", () => {
     expect(only({ neverPlayed: true, favorite: true })).toEqual([]);
   });
 
-  it("filters by lyrics, wherever they are (KAN-37)", () => {
-    expect(only({ lyrics: ["with"] })).toEqual(["sung", "lrc", "both"]);
-    expect(only({ lyrics: ["without"] })).toHaveLength(tracks.length - 3);
-    expect(only({ lyrics: ["with", "without"] })).toHaveLength(tracks.length);
-  });
-
   it("counts the choices made", () => {
     expect(filterCount(NO_FILTERS)).toBe(0);
     const some: Filters = {
@@ -260,7 +249,6 @@ describe("facets", () => {
       artist: null,
       favorite: true,
       rating: 4,
-      lyrics: 2,
       plays: 1,
     }),
   ];
@@ -282,10 +270,6 @@ describe("facets", () => {
       { value: "MP3", label: "MP3", count: 1 },
     ]);
     expect(all.quality.map((q) => q.count)).toEqual([3, 1]);
-    expect(all.lyrics).toEqual([
-      { value: "with", label: "Avec paroles", count: 1 },
-      { value: "without", label: "Sans paroles", count: 3 },
-    ]);
     expect(all.minBitrate.map((b) => b.count)).toEqual([4, 4, 3, 3]);
     expect(all.durations.map((d) => d.count)).toEqual([0, 4, 0, 0]);
     expect(all.recent.map((r) => r.count)).toEqual([1, 1, 1]);
@@ -317,7 +301,6 @@ describe("chips", () => {
       decades: [1960, 0],
       formats: ["FLAC"],
       quality: ["lossless", "lossy"],
-      lyrics: ["with", "without"],
       minBitrate: 320,
       durations: ["long"],
       recent: 30,
@@ -337,8 +320,6 @@ describe("chips", () => {
       "FLAC",
       "Sans perte",
       "Avec perte",
-      "Avec paroles",
-      "Sans paroles",
       "320 kb/s ou plus",
       "5 à 10 min",
       "Ajoutés : 30 derniers jours",
@@ -350,14 +331,13 @@ describe("chips", () => {
       "3 étoiles ou plus",
     ]);
     expect(list[0].without.genres).toEqual([""]);
-    expect(list[7].without.lyrics).toEqual(["without"]);
-    expect(list[9].without.minBitrate).toBeNull();
-    expect(list[12].without.noCover).toBe(false);
-    expect(list[13].without).toEqual({ ...filters, incomplete: false });
-    expect(list[14].without.noGain).toBe(false);
-    expect(list[15].without.favorite).toBe(false);
-    expect(list[16].without.neverPlayed).toBe(false);
-    expect(list[17].without.minRating).toBeNull();
+    expect(list[7].without.minBitrate).toBeNull();
+    expect(list[10].without.noCover).toBe(false);
+    expect(list[11].without).toEqual({ ...filters, incomplete: false });
+    expect(list[12].without.noGain).toBe(false);
+    expect(list[13].without.favorite).toBe(false);
+    expect(list[14].without.neverPlayed).toBe(false);
+    expect(list[15].without.minRating).toBeNull();
     expect(chips({ ...NO_FILTERS, genres: ["blues"] }, new Map())[0].label).toBe("blues");
     expect(chips(NO_FILTERS, new Map())).toEqual([]);
     // A genre « MP3 » and the format MP3: two tags, two keys (KAN-89).

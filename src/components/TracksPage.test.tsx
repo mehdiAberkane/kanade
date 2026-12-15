@@ -65,7 +65,6 @@ function row(fields: {
     null,
     null,
     0,
-    0,
     null,
     0,
   ];
@@ -475,9 +474,9 @@ describe("Sort and columns", () => {
   it("shows the listens, and a track's as soon as the player tells them (KAN-48)", async () => {
     const tracks = SAMPLE();
     // Yesterday played twice, passed once.
-    tracks[0][31] = 2;
-    tracks[0][32] = Date.UTC(2026, 11, 3, 12);
-    tracks[0][33] = 1;
+    tracks[0][30] = 2;
+    tracks[0][31] = Date.UTC(2026, 11, 3, 12);
+    tracks[0][32] = 1;
     const shown = ["title", "plays", "played", "skips"];
     const view: TrackView = {
       columns: COLUMNS.map((c) => ({ id: c.id, width: c.width, visible: shown.includes(c.id) })),

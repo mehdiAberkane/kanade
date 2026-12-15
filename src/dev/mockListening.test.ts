@@ -26,7 +26,7 @@ describe("the fake listening history", () => {
     const row = rows.find((r) => r[0] === id) as TrackRow;
     expect(made.texts[title]).toBe(row[5]);
     // Only tracks played, whose file is there.
-    expect(made.listens.every(([, i]) => (rows.find((r) => r[0] === i) as TrackRow)[31] > 0)).toBe(
+    expect(made.listens.every(([, i]) => (rows.find((r) => r[0] === i) as TrackRow)[30] > 0)).toBe(
       true,
     );
     expect(made.hours.length).toBeGreaterThan(0);
@@ -36,7 +36,7 @@ describe("the fake listening history", () => {
     const rows = mockTracks(1, "D:\\Musique", 10, NOW).map((row): TrackRow => {
       const copy: TrackRow = [...row];
       // Never played: nothing to draw from.
-      copy[31] = 0;
+      copy[30] = 0;
       return copy;
     });
     const fake = createMockListening(() => rows, NOW);
@@ -65,7 +65,7 @@ describe("the fake listening history", () => {
     const rows = mockTracks(1, "D:\\Musique", 50, NOW);
     expect(history(createMockListening(() => rows, NOW, { none: true })).listens).toEqual([]);
     const played = rows
-      .filter((r) => r[31] > 0)
+      .filter((r) => r[30] > 0)
       .map((row): TrackRow => {
         const copy: TrackRow = [...row];
         copy[14] = null;

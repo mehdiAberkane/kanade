@@ -18,7 +18,6 @@ import type { Found, TrashReport } from "../lib/duplicates";
 import type { LibraryView } from "../lib/libraries";
 import type { Mark, Marked } from "../lib/marks";
 import type { PlayerState } from "../lib/audio";
-import type { TrackLyrics } from "../lib/lyrics";
 import type { Players } from "../lib/player";
 import type { Playlists } from "../lib/playlists";
 import type { TrackRow } from "../lib/tracks";
@@ -216,10 +215,10 @@ describe("fake tracks", () => {
   it("marks the tracks known, a field left out kept, and lists them marked", async () => {
     setup();
     const [a, b] = await invoke<TrackRow[]>("tracks_list");
-    const [plays, played, passed] = [b[31], b[32], b[33]];
+    const [plays, played, passed] = [b[30], b[31], b[32]];
     // Never played: no last play.
-    const skips = a[33];
-    expect(a[32]).toBeNull();
+    const skips = a[32];
+    expect(a[31]).toBeNull();
     const favorites = await invoke<number>("favorites_count");
     expect(favorites).toBeGreaterThan(1000);
     expect(await invoke("tracks_mark", { ids: [a[0], b[0], -1], favorite: true })).toBe(2);
@@ -235,7 +234,7 @@ describe("fake tracks", () => {
     expect([b2[21], b2[22]]).toEqual([true, b[22]]);
     // With the tracks listened to (KAN-48).
     const marked = (await invoke<TrackRow[]>("tracks_list")).filter(
-      (r) => r[21] || r[22] > 0 || r[31] > 0 || r[33] > 0,
+      (r) => r[21] || r[22] > 0 || r[30] > 0 || r[32] > 0,
     );
     expect(await invoke("marks_export")).toEqual({ tracks: marked.length });
     const file = await invoke<Mark[]>("marks_import");
@@ -259,13 +258,13 @@ describe("fake tracks", () => {
     });
     expect(merged).toBe(3);
     const b3 = (await invoke<TrackRow[]>("tracks_list"))[1];
-    expect([b3[31], b3[32], b3[33]]).toEqual([
+    expect([b3[30], b3[31], b3[32]]).toEqual([
       plays + 25,
       Math.max(played ?? 0, file[1].last),
       passed,
     ]);
     const a3 = (await invoke<TrackRow[]>("tracks_list"))[0];
-    expect([a3[31], a3[32], a3[33]]).toEqual([0, 5, skips + 1]);
+    expect([a3[30], a3[31], a3[32]]).toEqual([0, 5, skips + 1]);
   });
 
   it("leaves folders and extensions out, hiding their tracks (KAN-43)", async () => {
@@ -334,14 +333,6 @@ describe("fake tracks", () => {
     const loose = sample.findIndex((row) => row[8] === null);
     expect(covers[loose]).toHaveLength(0);
     await expect(invoke("track_cover", { id: -1, size: "small" })).rejects.toEqual({
-      code: "track_not_found",
-    });
-    // KAN-37: lyrics where the row says.
-    const sung = sample.find((row) => row[30] !== 0);
-    expect(sung).toBeDefined();
-    const lyrics = await invoke<TrackLyrics>("track_lyrics", { id: sung?.[0] });
-    expect([lyrics.lrc.state, lyrics.tags.state]).toContain("text");
-    await expect(invoke("track_lyrics", { id: -1 })).rejects.toEqual({
       code: "track_not_found",
     });
 

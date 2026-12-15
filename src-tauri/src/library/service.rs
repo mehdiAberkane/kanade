@@ -25,7 +25,6 @@ use super::health::HealthDetails;
 use super::index::{Index, IndexedTrack, TrackId, TrackStatus};
 use super::libraries::{Library, LibraryId, Settings, TooBroad};
 use super::listing::{AlbumView, RevealTarget, TrackRow, TrackView};
-use super::lyrics::{self, TrackLyrics};
 use super::m3u::{self, ExportOptions};
 use super::marks;
 use super::mix::ENDLESS_BATCH;
@@ -713,18 +712,6 @@ impl LibraryService {
     pub fn cover_file(&self, id: TrackId, cache: &Path) -> Option<PathBuf> {
         let source = self.cover_source(id).ok()?;
         covers::cover_file(&source, CoverSize::Small, cache)
-    }
-
-    /// The lyrics of track `id` (KAN-37): its `.lrc`, and its tags'. The
-    /// index is free again before the disk is read.
-    pub fn lyrics(&self, id: TrackId) -> Result<TrackLyrics, LibraryError> {
-        let path = if Passing::is_passing(id) {
-            self.passing.path(id).ok_or(LibraryError::TrackNotFound)?
-        } else {
-            let indexed = self.index().track(id)?.ok_or(LibraryError::TrackNotFound)?;
-            PathBuf::from(indexed.track.path)
-        };
-        Ok(lyrics::read(&path))
     }
 
     /// Removes from `cache` the covers no track uses any more; returns how many.
@@ -1534,15 +1521,14 @@ mod tests {
         );
     }
 
-    /// KAN-74: a file played in passing has its cover, its lyrics and its
-    /// line in the queue as a track of the index; neither listens nor a
-    /// place in the queue at the next launch.
+    /// KAN-74: a file played in passing has its cover and its line in the
+    /// queue as a track of the index; neither listens nor a place in the
+    /// queue at the next launch.
     #[test]
     fn a_file_played_in_passing_is_heard_but_not_kept() {
         use crate::audio::Heard;
         use crate::audio::Library as _;
         use crate::audio::queue::{Queue, Shuffler};
-        use crate::library::lyrics::Found;
 
         let s = setup();
         s.service.add(&music(&s, "Musique")).unwrap();
@@ -1552,7 +1538,6 @@ mod tests {
         fs::create_dir(&outside).unwrap();
         let file = outside.join("tone.mp3");
         tagged_copy("tone.mp3", &file, "De passage");
-        fs::write(outside.join("tone.lrc"), "[00:00.00]La").unwrap();
         let passing = s.service.find_handed(&[file], true).ids()[0];
         assert!(Passing::is_passing(passing));
 
@@ -1588,18 +1573,12 @@ mod tests {
         let jpeg = s.service.cover(passing, CoverSize::Small, &cache).unwrap();
         assert_eq!(&jpeg[..2], [0xFF, 0xD8]);
         assert!(s.service.cover_file(passing, &cache).is_some());
-        assert!(matches!(
-            s.service.lyrics(passing).unwrap().lrc,
-            Found::Text { .. }
-        ));
-        for unknown in [
-            s.service.lyrics(TrackId(-1)).map(|_| ()),
+        assert_eq!(
             s.service
                 .cover(TrackId(-1), CoverSize::Small, &cache)
                 .map(|_| ()),
-        ] {
-            assert_eq!(unknown, Err(LibraryError::TrackNotFound));
-        }
+            Err(LibraryError::TrackNotFound)
+        );
         // Heard: neither a play nor a pass counted.
         for heard in [
             Heard::Played(passing),

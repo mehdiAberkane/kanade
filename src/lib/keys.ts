@@ -69,7 +69,7 @@ export function focusOf(target: EventTarget | null): Focus {
 
 /**
  * Whether a window (an editor, a dialog) or a menu is open: it keeps its
- * keys. The panels of the player (queue, lyrics) do not.
+ * keys. The player's queue panel does not.
  */
 export function windowOpen(): boolean {
   return document.querySelector('[aria-modal="true"], [role="menu"]') !== null;

@@ -12,13 +12,12 @@ function row(id: number, status = 0): TrackRow {
   made[4] = `D:\\Musique\\${String(id)}.flac`;
   made[5] = `Titre ${String(id)}`;
   made[16] = 1000;
-  // KAN-37: a `.lrc` beside track 2.
-  made[30] = id === 2 ? 2 : 0;
   return made;
 }
 
 function setup() {
-  const rows = new Map([1, 2, 50, 97].map((id) => [id, row(id)]));
+  // KAN-37: a `.lrc` beside track 7, as beside one track in seven.
+  const rows = new Map([1, 7, 50, 97].map((id) => [id, row(id)]));
   rows.set(3, row(3, 2));
   return createMockSend(
     (id) => rows.get(id as number),
@@ -49,17 +48,17 @@ describe("the fake sending", () => {
       code: "no_send_folder",
     });
     expect(fake.handle("send_folder", undefined)).toMatchObject({ folder: "E:\\" });
-    const preview = fake.handle("send_preview", request([1, 2, 50, 97, 99], [7])) as SendPreview;
+    const preview = fake.handle("send_preview", request([1, 7, 50, 97, 99], [7])) as SendPreview;
     expect(preview.items.map((i) => [i.id, i.state])).toEqual([
       [1, "copy"],
-      [2, "copy"],
+      [7, "copy"],
       [50, "there"],
       [97, "taken"],
       [3, "gone"],
     ]);
     expect(preview.playlists).toEqual(["Soir.m3u8"]);
     expect(preview.lyrics).toBe(1);
-    const report = (await fake.handle("send_start", request([1, 2], [7]))) as SendReport;
+    const report = (await fake.handle("send_start", request([1, 7], [7]))) as SendReport;
     expect([report.copied, report.lyrics, report.playlists, report.left]).toEqual([
       2,
       1,
@@ -73,7 +72,7 @@ describe("the fake sending", () => {
   it("stops when asked, and leaves a name taken", async () => {
     const fake = setup();
     fake.handle("send_folder", undefined);
-    const running = fake.handle("send_start", request([1, 2, 97])) as Promise<SendReport>;
+    const running = fake.handle("send_start", request([1, 7, 97])) as Promise<SendReport>;
     expect(fake.handle("send_cancel", undefined)).toBeNull();
     const report = await running;
     expect([report.cancelled, report.copied]).toEqual([true, 0]);

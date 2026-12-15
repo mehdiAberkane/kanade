@@ -36,7 +36,7 @@ interface Fields {
 
 /** A present track of library 1, played never, with what `fields` change. */
 function row(id: number, fields: Fields = {}): TrackRow {
-  const r = new Array<unknown>(34).fill(null) as unknown as TrackRow;
+  const r = new Array<unknown>(33).fill(null) as unknown as TrackRow;
   const library = fields.library ?? 1;
   r[0] = id;
   r[1] = library;
@@ -57,9 +57,9 @@ function row(id: number, fields: Fields = {}): TrackRow {
   r[21] = fields.favorite ?? false;
   r[22] = fields.rating ?? 0;
   r[27] = fields.lossless ?? null;
-  r[31] = fields.plays ?? 0;
-  r[32] = fields.lastPlayed ?? null;
-  r[33] = 0;
+  r[30] = fields.plays ?? 0;
+  r[31] = fields.lastPlayed ?? null;
+  r[32] = 0;
   return r;
 }
 

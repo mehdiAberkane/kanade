@@ -41,7 +41,6 @@ function track(fields: Partial<Track> = {}): Track {
     lossless: null,
     trackGain: null,
     albumGain: null,
-    lyrics: 0,
     plays: 0,
     playedMs: null,
     skips: 0,
@@ -109,7 +108,6 @@ describe("rows", () => {
       true,
       -620,
       -510,
-      3,
       12,
       1_764_000_000_000,
       2,
@@ -145,7 +143,6 @@ describe("rows", () => {
       lossless: true,
       trackGain: -620,
       albumGain: -510,
-      lyrics: 3,
       plays: 12,
       playedMs: 1_764_000_000_000,
       skips: 2,
@@ -227,7 +224,6 @@ describe("formats", () => {
       "bitrate",
       "quality",
       "replayGain",
-      "lyrics",
       "size",
       "added",
       "modified",
@@ -252,20 +248,6 @@ describe("formats", () => {
       ["12", 12],
       ["03/12/2026", played],
       ["2", 2],
-    ]);
-  });
-
-  it("tell where a track's lyrics are (KAN-37)", () => {
-    const lyrics = (where: number) => {
-      const t = track({ lyrics: where });
-      const column = columnById("lyrics");
-      return [column?.text(t, context), column?.value(t, context)];
-    };
-    expect([0, 1, 2, 3].map(lyrics)).toEqual([
-      ["", null],
-      ["Tags", 1],
-      ["Fichier .lrc", 2],
-      [".lrc et tags", 3],
     ]);
   });
 
@@ -478,6 +460,41 @@ describe("columns", () => {
       column: "year",
       descending: true,
     });
+  });
+
+  it("lose the lyrics' column and its sort, kept by a Kanade before KAN-130", () => {
+    const view = completeView({
+      columns: [
+        { id: "title", width: 280, visible: true },
+        { id: "lyrics", width: 120, visible: true },
+        { id: "size", width: 90, visible: true },
+      ],
+      sort: { column: "lyrics", descending: true },
+    });
+    const ids = view.columns.map((c) => c.id);
+    expect(ids).not.toContain("lyrics");
+    expect(ids).toHaveLength(COLUMNS.length);
+    // The others stay as they were kept, in their order.
+    expect(view.columns.filter((c) => c.visible).map((c) => c.id)).toEqual([
+      "title",
+      "favorite",
+      "artist",
+      "album",
+      "track",
+      "duration",
+      "year",
+      "genre",
+      "rating",
+      "format",
+      "size",
+    ]);
+    expect(ids.indexOf("size")).toBe(ids.indexOf("replayGain") + 1);
+    // Sorted by it: the base order. Second to another: that one alone.
+    expect(view.sort).toBeNull();
+    const then = { column: "lyrics", descending: false };
+    expect(
+      completeView({ columns: [], sort: { column: "year", descending: true, then } }).sort,
+    ).toEqual({ column: "year", descending: true });
   });
 
   it("keeps a second column it knows, other than the first (KAN-113)", () => {

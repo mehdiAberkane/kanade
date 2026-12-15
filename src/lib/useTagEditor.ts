@@ -90,8 +90,8 @@ export function useTagEditor(onWritten: () => void) {
         listen<TagProgress>(TAGS_PROGRESS, (event) => {
           setRun((current) => current && { ...current, progress: event.payload });
         }),
-        // Lyrics written into the tags (KAN-64), or a change undone, from
-        // elsewhere: the last change is another one.
+        // A change written or undone elsewhere (the loudness's analysis,
+        // another page): the last change is another one.
         listen(LIBRARY_EVENTS.changed, readLast),
       ],
       [readLast],

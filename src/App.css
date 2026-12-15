@@ -3396,168 +3396,6 @@ fieldset.settings-section legend + * {
   font-size: 0.8rem;
 }
 
-/* The lyrics (KAN-37): a panel above the player's bar, on its left, the
-   queue's being on its right. */
-.lyrics-dock {
-  position: relative;
-  height: 0;
-}
-
-.lyrics-panel {
-  position: absolute;
-  left: 1rem;
-  bottom: 0.5rem;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  width: min(26rem, calc(100vw - 2rem));
-  max-height: 65vh;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0.75rem;
-  background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
-}
-
-.lyrics-track {
-  display: flex;
-  flex-direction: column;
-  margin: 0.4rem 0 0;
-}
-
-.lyrics-title {
-  font-weight: 600;
-}
-
-.lyrics-artist {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.lyrics-sources {
-  display: flex;
-  gap: 1rem;
-  margin-top: 0.4rem;
-}
-
-.lyrics-panel .hint {
-  margin: 0.4rem 0 0;
-}
-
-.lyrics-panel .status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.4rem 0 0;
-}
-
-.lyrics-panel .status .btn {
-  color: var(--text);
-}
-
-/* The lyrics being written (KAN-64). */
-.lyrics-editor {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.lyrics-editor > * {
-  flex: none;
-}
-
-/* It gives its height up first: the buttons and what went wrong stay in sight. */
-.lyrics-editor textarea {
-  flex: 0 1 auto;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 7rem;
-  margin-top: 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.5rem;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-.lyrics-places {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin: 0.6rem 0 0;
-  border: none;
-  padding: 0;
-}
-
-.lyrics-places legend {
-  padding: 0;
-  font-weight: 600;
-}
-
-.lyrics-actions,
-.lyrics-asking {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.6rem;
-}
-
-.lyrics-theirs {
-  margin-top: 0.4rem;
-}
-
-.lyrics-theirs pre {
-  max-height: 10rem;
-  overflow: auto;
-  margin: 0.4rem 0 0;
-  font: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.lyrics-lines {
-  overflow-y: auto;
-  margin: 0.6rem 0 0;
-  padding: 0;
-  list-style: none;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  scroll-behavior: smooth;
-}
-
-.lyrics-lines li.lyrics-gap {
-  height: 0.8em;
-}
-
-.lyrics-line {
-  display: block;
-  width: 100%;
-  border: none;
-  border-radius: 6px;
-  padding: 0.15rem 0.4rem;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.lyrics-line:hover {
-  background: var(--bg);
-}
-
-.lyrics-synced li[aria-current="true"] .lyrics-line {
-  color: var(--text);
-  font-weight: 700;
-}
-
 .queue-panel {
   position: absolute;
   right: 1rem;
@@ -4246,8 +4084,7 @@ fieldset.settings-section legend + * {
 
 /* --- Envoyer vers un dossier (KAN-34) ------------------------------------ */
 
-.send-dialog,
-.lyrics-dialog {
+.send-dialog {
   width: min(44rem, 100%);
   max-height: 90vh;
   overflow-y: auto;
@@ -4257,15 +4094,12 @@ fieldset.settings-section legend + * {
   max-width: 100%;
 }
 
-.send-dialog progress,
-.lyrics-dialog progress {
+.send-dialog progress {
   width: 100%;
 }
 
 .send-left,
-.send-report,
-.lyrics-left,
-.lyrics-names {
+.send-report {
   max-height: 14rem;
   overflow-y: auto;
   margin: 8px 0;
@@ -4865,7 +4699,7 @@ fieldset.settings-section legend + * {
   max-width: 900px;
 }
 
-/* The right column: the track playing, its lyrics, what comes next. */
+/* The right column: the track playing, what comes next. */
 .app-library > .now-column {
   display: flex;
   flex-direction: column;
@@ -4925,10 +4759,6 @@ fieldset.settings-section legend + * {
   font-size: 1rem;
 }
 
-.now-card .hint {
-  margin: 0 0 0.6rem;
-}
-
 .now-next {
   margin: 0;
   padding: 0;
@@ -4955,23 +4785,6 @@ fieldset.settings-section legend + * {
 
 .now-next-artist {
   font-size: 0.85rem;
-}
-
-/* The lyrics there, not over the page. */
-.now-column .lyrics-panel {
-  position: static;
-  flex: none;
-  width: auto;
-  max-height: none;
-  min-height: 18rem;
-  border: none;
-  border-radius: 10px;
-  box-shadow: none;
-  background: var(--raised);
-}
-
-.now-column .lyrics-lines {
-  max-height: 55vh;
 }
 
 /* The player: on the background, the play button round and light. */
@@ -5011,16 +4824,15 @@ fieldset.settings-section legend + * {
   color: var(--panel);
 }
 
-/* A narrow window: the « En cours » column gives way to the page, except
-   for the lyrics, which it shows narrower. After the column's own rules,
-   and more precise: left in the grid without its place, it would break it. */
+/* A narrow window: the « En cours » column gives way to the page. After
+   the column's own rules: left in the grid without its place, it would
+   break it. */
 @media (width < 1100px) {
   :root[data-layout="library"] {
     --side-width: 240px;
-    --now-width: 280px;
   }
 
-  .app-library:has(> .now-column:not(.now-column-lyrics)) {
+  .app-library:has(> .now-column) {
     grid-template-columns: var(--side-width) minmax(0, 1fr);
     grid-template-areas:
       "top top"
@@ -5028,7 +4840,7 @@ fieldset.settings-section legend + * {
       "player player";
   }
 
-  .app-library > .now-column:not(.now-column-lyrics) {
+  .app-library > .now-column {
     display: none;
   }
 }

@@ -5,7 +5,6 @@
 //! lofty is caught, each tag item is capped in memory, and an error says
 //! whether trying again later may help (`ReadErrorKind`).
 
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt;
 use std::fs;
@@ -21,7 +20,7 @@ use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::picture::PictureType;
 use lofty::prelude::*;
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, Tag, TagItem, TagType};
+use lofty::tag::{ItemKey, Tag, TagType};
 use serde::{Deserialize, Serialize};
 
 use super::rating::Rated;
@@ -103,9 +102,9 @@ pub struct Track {
 }
 
 /// What the index keeps of a file beyond the list's columns (KAN-26), as
-/// JSON: for ReplayGain (KAN-35), MusicBrainz (KAN-30), the lyrics
-/// (KAN-37) and the health checks (KAN-47). A value missing is left out of
-/// the JSON, and read as missing.
+/// JSON: for ReplayGain (KAN-35), MusicBrainz (KAN-30) and the health
+/// checks (KAN-47). A value missing is left out of the JSON, and read as
+/// missing; one Kanade no longer reads (`lyrics`, KAN-130) is read past.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TrackDetails {
@@ -150,10 +149,6 @@ pub struct TrackDetails {
     pub musicbrainz_release: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub musicbrainz_artist: Option<String>,
-    /// Lyrics in the tags. A `.lrc` beside the file is KAN-37's: it comes
-    /// and goes without the file changing, so it is not read here.
-    #[serde(skip_serializing_if = "is_false")]
-    pub lyrics: bool,
     /// The blocks of tags the file holds, in its order: ID3v2.3, ID3v1…
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tag_types: Vec<String>,
@@ -449,46 +444,6 @@ pub(super) fn read_track_at(
     details.created_ms = parsed.created_ms;
     details.rating = parsed.stars;
     Ok(track)
-}
-
-/// The lyrics in the file's tags (KAN-37), from the block the other fields
-/// come from (`details_from_tag`): `Lyrics`, or else `UnsyncLyrics`, which
-/// ID3v2 keeps them in (USLT). The whole text, unlike `clean`: the caller
-/// bounds it. None when the file has none. A WMA keeps them in
-/// `WM/Lyrics` (KAN-100).
-pub fn read_lyrics(path: &Path) -> Result<Option<String>, ReadError> {
-    configure_lofty();
-    let tagged = match parse(path, false).map_err(|f| f.error)? {
-        Opened::Lofty(parsed) => parsed.file,
-        Opened::Wma(asf, _) => return Ok(asf.text("WM/Lyrics").map(Cow::into_owned)),
-    };
-    Ok(tagged
-        .primary_tag()
-        .or_else(|| tagged.first_tag())
-        .and_then(|tag| lyrics_item(tag)?.value().text())
-        .map(str::to_owned))
-}
-
-/// The items a block of tags keeps lyrics in: the first is read first.
-pub(super) const LYRICS_ITEMS: [ItemKey; 2] = [ItemKey::Lyrics, ItemKey::UnsyncLyrics];
-
-/// The lyrics Kanade reads in a block of tags, when they are not blank. An
-/// ID3v2 one may hold others (a translation), which are not shown: those
-/// without a description come first, then by language. Not in the file's
-/// order, which lofty changes each time it writes them.
-pub(super) fn lyrics_item(tag: &Tag) -> Option<&TagItem> {
-    LYRICS_ITEMS.into_iter().find_map(|key| {
-        tag.get_items(key)
-            .filter(|item| !blank_lyrics(item))
-            .min_by_key(|item| (item.description(), item.lang()))
-    })
-}
-
-/// Whether an item of lyrics says nothing.
-pub(super) fn blank_lyrics(item: &TagItem) -> bool {
-    item.value()
-        .text()
-        .is_none_or(|text| text.trim().is_empty())
 }
 
 /// The cover in a file's tags: the front cover, or else the first picture.
@@ -934,7 +889,6 @@ fn details_from_tag(details: &mut TrackDetails, tag: &Tag) {
     details.musicbrainz_recording = text(ItemKey::MusicBrainzRecordingId);
     details.musicbrainz_release = text(ItemKey::MusicBrainzReleaseId);
     details.musicbrainz_artist = text(ItemKey::MusicBrainzArtistId);
-    details.lyrics = lyrics_item(tag).is_some();
 }
 
 /// A block of tags as the health checks name it; an ID3v2 one with its

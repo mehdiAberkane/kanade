@@ -8,7 +8,7 @@ type Fields = Partial<Record<number, unknown>>;
 
 /** A track, `fields` by their place in the row the Rust side sends. */
 function track(title: string, fields: Fields = {}) {
-  const row: unknown[] = new Array<unknown>(34).fill(null);
+  const row: unknown[] = new Array<unknown>(33).fill(null);
   const given: Fields = {
     0: 1,
     1: 1,
@@ -20,8 +20,7 @@ function track(title: string, fields: Fields = {}) {
     18: 1_700_000_000_000,
     22: 0,
     30: 0,
-    31: 0,
-    33: 0,
+    32: 0,
     ...fields,
   };
   for (const [at, value] of Object.entries(given)) row[Number(at)] = value;

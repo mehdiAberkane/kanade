@@ -69,7 +69,6 @@ function row(
     null,
     null,
     null,
-    0,
     fields.plays ?? 0,
     fields.playedMs ?? null,
     0,

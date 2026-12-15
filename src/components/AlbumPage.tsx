@@ -15,7 +15,6 @@ import { usePlaying } from "../lib/playing";
 import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
-import { useLyricsConverting } from "../lib/useLyricsConvert";
 import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
@@ -58,8 +57,6 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   const covers = useCoverEditing();
   const sending = useSending();
   const analysing = useAnalysing();
-  const tracks = useMemo(() => album.tracks.map((t) => t.track), [album]);
-  const converting = useLyricsConverting(tracks);
   const tagging = useTagEditing();
   const missing = useMemo(() => missingTracks(album), [album]);
   const discs = useMemo(() => new Set(album.tracks.map((t) => t.disc)).size, [album]);
@@ -181,17 +178,6 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
                   }}
                 >
                   Analyser le volume…
-                </button>
-              )}
-              {converting && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    converting.open({ tracks, title });
-                  }}
-                >
-                  Convertir les paroles…
                 </button>
               )}
               {tagging && (

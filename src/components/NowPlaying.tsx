@@ -19,7 +19,6 @@ import { count, errorText, formatNumber } from "../lib/libraries";
 import { whileLive } from "../lib/live";
 import { addedText, nameTaken } from "../lib/playlists";
 import { switchTimeShown, useTimeShown } from "../lib/timeShown";
-import { useLyrics } from "../lib/useLyrics";
 import { openMini } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { usePlaylists } from "../lib/usePlaylists";
@@ -48,7 +47,6 @@ export function NowPlaying({
   const [queueOpen, setQueueOpen] = useState(false);
   /** « Continuer dans le même esprit » found nothing, for this queue. */
   const [notFound, setNotFound] = useState<{ version: number; text: string } | null>(null);
-  const lyrics = useLyrics();
   // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
   const icons = useLibraryLayout();
   const glyph = (name: IconName, text: string) => (icons ? <Icon name={name} size={18} /> : text);
@@ -220,22 +218,6 @@ export function NowPlaying({
           }}
         />
         <SleepMenu sleep={state.sleep} control={control} glyph={glyph("sleep", "🌙")} />
-        {lyrics && (
-          <button
-            type="button"
-            className="now-btn"
-            aria-label="Paroles"
-            aria-expanded={lyrics.target !== null}
-            title="Paroles"
-            onClick={() => {
-              // Open on a track of the list: back to the one playing.
-              if (lyrics.target?.follow) lyrics.close();
-              else lyrics.open({ follow: true });
-            }}
-          >
-            {glyph("lyrics", "🎤")}
-          </button>
-        )}
         {column && (
           <button
             type="button"

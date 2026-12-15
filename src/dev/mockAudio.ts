@@ -207,7 +207,7 @@ export function createMockAudio(
   /** Its listens changed: kept on its row, and told. */
   function heard(row: TrackRow, change: (row: TrackRow) => void) {
     change(row);
-    const sent: ListenCounts = { id: row[0], plays: row[31], playedMs: row[32], skips: row[33] };
+    const sent: ListenCounts = { id: row[0], plays: row[30], playedMs: row[31], skips: row[32] };
     void emit(PLAYER_EVENTS.heard, sent);
   }
 
@@ -247,8 +247,8 @@ export function createMockAudio(
           counted = true;
           listener.played?.(row, Date.now());
           heard(row, (r) => {
-            r[31] += 1;
-            r[32] = Date.now();
+            r[30] += 1;
+            r[31] = Date.now();
           });
         }
         if (sleep?.endsAtMs != null && Date.now() >= sleep.endsAtMs) {
@@ -389,7 +389,7 @@ export function createMockAudio(
         const row = current();
         if (row && !counted) {
           heard(row, (r) => {
-            r[33] += 1;
+            r[32] += 1;
           });
         }
         step(1, true);

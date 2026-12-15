@@ -15,7 +15,7 @@ import {
   type SendState,
   type SendTarget,
 } from "../lib/send";
-import { LYRICS_FILE, type TrackRow } from "../lib/tracks";
+import type { TrackRow } from "../lib/tracks";
 import { relativePath, TEMPLATES } from "./mockTidy";
 
 /** Commands this fake answers, or NOT_MINE. */
@@ -31,6 +31,12 @@ function refuse(error: LibraryError): Promise<never> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * A `.lrc` beside one track in seven (KAN-37), from its id: the list does
+ * not say which tracks have one (KAN-130), yet a sending takes it along.
+ */
+const hasLrc = (id: number) => id % 7 === 0;
+
 export function createMockSend(
   rowById: (id: unknown) => TrackRow | undefined,
   /** Each playlist's name and tracks. */
@@ -44,9 +50,6 @@ export function createMockSend(
   const stop = { asked: false };
   /** Read anew each time: TypeScript would keep the value it last saw. */
   const stopAsked = () => stop.asked;
-
-  /** A `.lrc` beside the track (KAN-37), as its row says. */
-  const hasLrc = (id: number) => ((rowById(id)?.[30] ?? 0) & LYRICS_FILE) !== 0;
 
   function preview(request: SendRequest): SendPreview {
     const lists = playlists().filter((p) => request.playlists.includes(p.id));

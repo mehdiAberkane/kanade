@@ -28,7 +28,6 @@ use serde::Serialize;
 use super::exclusions::Excluded;
 use super::libraries::{Library, LibraryId};
 use super::paths;
-use super::scan::is_lyrics_file;
 use super::scanner::ScanQueue;
 use super::track::is_audio_file;
 
@@ -261,11 +260,11 @@ fn plain(path: &Path) -> String {
     paths::strip_verbatim(&path.to_string_lossy())
 }
 
-/// A change worth a look: a folder, an audio file, a lyrics file (KAN-37),
-/// or something gone (it may have been either). A cover or a text file
-/// changing is not.
+/// A change worth a look: a folder, an audio file, or something gone (it
+/// may have been either). A cover, a text file or a `.lrc` changing is not:
+/// Kanade shows no lyrics (KAN-130).
 fn relevant(path: &Path) -> bool {
-    !path.exists() || path.is_dir() || is_audio_file(path) || is_lyrics_file(path)
+    !path.exists() || path.is_dir() || is_audio_file(path)
 }
 
 /// Changes gathered, by library, until things calm down.
@@ -483,11 +482,12 @@ mod tests {
 
     #[test]
     fn a_copied_album_comes_as_one_batch_once_calm_without_its_cover() {
-        // A calm and a longest wait closer to the real ones: on a busy
-        // machine, writing the 200 files outlasted FAST's (three batches,
-        // seen on GitHub while a release built).
+        // The real calm, and a longest wait closer to the real one: on a
+        // busy machine, writing the 200 files outlasted FAST's (three
+        // batches, seen on GitHub while a release built), then a calm of
+        // 1 s (two batches, while the tests measured their coverage).
         const CALM: Timing = Timing {
-            quiet: Duration::from_secs(1),
+            quiet: Duration::from_secs(2),
             max_wait: Duration::from_secs(30),
             fallback: Duration::from_secs(3600),
         };
@@ -693,15 +693,15 @@ mod tests {
     }
 
     #[test]
-    fn folders_audio_files_lyrics_and_what_is_gone_are_worth_a_look() {
+    fn folders_audio_files_and_what_is_gone_are_worth_a_look() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("a.flac"), b"x").unwrap();
         fs::write(dir.path().join("a.LRC"), b"x").unwrap();
         fs::write(dir.path().join("cover.jpg"), b"x").unwrap();
         assert!(relevant(dir.path()));
         assert!(relevant(&dir.path().join("a.flac")));
-        assert!(relevant(&dir.path().join("a.LRC")));
         assert!(relevant(&dir.path().join("gone")));
         assert!(!relevant(&dir.path().join("cover.jpg")));
+        assert!(!relevant(&dir.path().join("a.LRC")));
     }
 }

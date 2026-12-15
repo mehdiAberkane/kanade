@@ -10,8 +10,6 @@ import type { Track } from "../lib/tracks";
 import { useBinning, withFile } from "../lib/useBinning";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
-import { useLyrics } from "../lib/useLyrics";
-import { useLyricsConverting } from "../lib/useLyricsConvert";
 import { useSending } from "../lib/useSend";
 import { usePlaylists } from "../lib/usePlaylists";
 import { useTagEditing } from "../lib/useTagEditor";
@@ -66,8 +64,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
   const covers = useCoverEditing();
   const sending = useSending();
   const analysing = useAnalysing();
-  const lyrics = useLyrics();
-  const converting = useLyricsConverting(tracks);
   const goTo = useGoTo();
   const binning = useBinning();
   const ids = tracks.map((t) => t.id);
@@ -418,37 +414,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               }}
             >
               Alléger les pochettes…
-            </button>
-          )}
-          {lyrics && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                lyrics.open({
-                  follow: false,
-                  track: { id: focus.id, title: focus.title, artist: focus.artist },
-                });
-                onClose();
-              }}
-            >
-              Paroles
-            </button>
-          )}
-          {converting && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                converting.open({
-                  tracks,
-                  title:
-                    tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
-                });
-                onClose();
-              }}
-            >
-              Convertir les paroles…
             </button>
           )}
           {sending && (
