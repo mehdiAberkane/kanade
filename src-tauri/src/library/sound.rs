@@ -151,7 +151,18 @@ const MAX_TAGS: usize = 8;
 const MAX_CHUNKS: usize = 64;
 
 /// The codec of a WAV that holds an MP3 (`WAVE_FORMAT_MPEGLAYER3`).
-const MPEG_LAYER_3: u16 = 0x55;
+pub(super) const MPEG_LAYER_3: u16 = 0x55;
+
+/// Whether the first bytes of a file are those of a WAV.
+pub(super) fn is_wav(head: &[u8]) -> bool {
+    head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WAVE")
+}
+
+/// Whether there is an MP3 in `file` behind something else (`mpeg_sound`).
+pub(super) fn holds_mp3(file: &mut fs::File) -> bool {
+    file.metadata()
+        .is_ok_and(|metadata| mpeg_sound(file, metadata.len()).is_some())
+}
 
 /// Where the MP3 is in `file`, `len` bytes long, when something comes
 /// before it: after its ID3v2 tags, then in the RIFF they leave, if they

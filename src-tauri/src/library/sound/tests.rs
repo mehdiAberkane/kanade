@@ -20,6 +20,48 @@ fn chunk(id: &[u8; 4], size: u32, body: &[u8]) -> Vec<u8> {
 /// `sound` in a WAV that says it is of `codec`, its `data` of the length
 /// `says`; a chunk of an odd length comes before it.
 fn riff(sound: &[u8], codec: u16, says: u32) -> Vec<u8> {
+    wav(sound, codec, says, &chunk(b"junk", 3, &[1, 2, 3]))
+}
+
+/// `tone.mp3` in a WAV laid out as those of the library of KAN-125: its
+/// samples counted (`fact`), without which lofty refuses it as a WAV. With
+/// `own` chunks before its sound, such as tags.
+pub(crate) fn mp3_in_wav(own: &[u8]) -> Vec<u8> {
+    let mp3 = fs::read(fixture("tone.mp3")).unwrap();
+    let len = u32::try_from(mp3.len()).unwrap();
+    let fact = chunk(b"fact", 4, &40_000_u32.to_le_bytes());
+    wav(&mp3, MPEG_LAYER_3, len, &[&fact, own].concat())
+}
+
+/// The title and the artist of a WAV, in its own `LIST` of tags.
+pub(crate) fn riff_info(title: &str, artist: &str) -> Vec<u8> {
+    let text = |id: &[u8; 4], value: &str| {
+        let value = [value.as_bytes(), b"\0"].concat();
+        chunk(id, u32::try_from(value.len()).unwrap(), &value)
+    };
+    let list = [
+        b"INFO".to_vec(),
+        text(b"INAM", title),
+        text(b"IART", artist),
+    ]
+    .concat();
+    chunk(b"LIST", u32::try_from(list.len()).unwrap(), &list)
+}
+
+/// An ID3v1 block: the last 128 bytes of a file.
+pub(crate) fn id3v1(title: &str, artist: &str) -> Vec<u8> {
+    let mut tag = vec![0; 128];
+    tag[..3].copy_from_slice(b"TAG");
+    tag[3..3 + title.len()].copy_from_slice(title.as_bytes());
+    tag[33..33 + artist.len()].copy_from_slice(artist.as_bytes());
+    tag[93..97].copy_from_slice(b"1999");
+    // No genre.
+    tag[127] = 0xff;
+    tag
+}
+
+/// `sound` in a WAV of `codec`, after the chunks of `before`.
+pub(crate) fn wav(sound: &[u8], codec: u16, says: u32, before: &[u8]) -> Vec<u8> {
     let mut fmt = Vec::new();
     fmt.extend_from_slice(&codec.to_le_bytes());
     fmt.extend_from_slice(&1_u16.to_le_bytes());
@@ -32,7 +74,7 @@ fn riff(sound: &[u8], codec: u16, says: u32) -> Vec<u8> {
     fmt.extend_from_slice(&[0; 12]);
     let mut chunks = b"WAVE".to_vec();
     chunks.extend(chunk(b"fmt ", u32::try_from(fmt.len()).unwrap(), &fmt));
-    chunks.extend(chunk(b"junk", 3, &[1, 2, 3]));
+    chunks.extend_from_slice(before);
     chunks.extend(chunk(b"data", says, sound));
     chunk(b"RIFF", u32::try_from(chunks.len()).unwrap(), &chunks)
 }
@@ -197,6 +239,12 @@ fn what_holds_no_mp3_is_still_refused_with_why() {
     refused("noise.wav", &riff(&[0; 4_000], MPEG_LAYER_3, 4_000));
     // Nothing decodes WMA.
     refused("tone.wma", &fs::read(fixture("tone.wma")).unwrap());
+
+    // The header of a WAV, and of nothing else.
+    assert!(is_wav(&mp3_in_wav(&[])));
+    assert!(!is_wav(b"RIFF\0\0\0\0RMP3"));
+    assert!(!is_wav(b"RIFF"));
+    assert!(!is_wav(&mp3));
 
     // Where the sound is, by itself.
     let at = |bytes: &[u8]| mpeg_sound(&mut Cursor::new(bytes), bytes.len() as u64);

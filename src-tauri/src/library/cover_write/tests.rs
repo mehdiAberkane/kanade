@@ -4,6 +4,7 @@ use image::codecs::jpeg::JpegEncoder;
 use lofty::config::WriteOptions;
 
 use super::*;
+use crate::library::sound::tests::{id3v1, mp3_in_wav};
 use crate::library::track::tests::{FIXTURES, PNG_1X1, fixture, stamp_of, tagged_copy};
 use crate::library::track::{read_cover, read_track};
 
@@ -132,6 +133,25 @@ fn gives_a_cover_to_a_file_without_tags() {
         assert_eq!(done.before, None, "{name}");
         assert_eq!(read_cover(&path).as_deref(), Some(red.as_slice()), "{name}");
     }
+}
+
+/// KAN-125: the cover of an MP3 in a WAV header goes in an ID3v2 in front,
+/// and out of it.
+#[test]
+fn gives_a_cover_to_an_mp3_in_a_wav_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("riff.mp3");
+    let original = [mp3_in_wav(&[]), id3v1("Old Song", "Old Band")].concat();
+    fs::write(&path, &original).unwrap();
+    let red = jpeg(120);
+    let done = cover(&path, Some(&jpeg_cover(red.clone()))).expect("written");
+    assert_eq!(read_cover(&path).as_deref(), Some(red.as_slice()));
+    assert_eq!(done.track.title.as_deref(), Some("Old Song"));
+    assert!(fs::read(&path).unwrap().ends_with(&original));
+    cover(&path, None).expect("written");
+    assert_eq!(read_cover(&path), None);
+    let track = read_track(&path, stamp_of(&path)).unwrap();
+    assert_eq!(track.title.as_deref(), Some("Old Song"));
 }
 
 #[test]

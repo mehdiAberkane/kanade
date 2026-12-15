@@ -449,6 +449,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`reread`). Ils partent par lots de 500 comme le reste (`Changes::len`, KAN-85) ;
   - « sans perte » : la valeur de l'index d'abord, une estimation d'après le format
     pour un fichier pas encore relu (`isLossless`) ;
+  - codec d'un WAV (KAN-125, `Codec::of_wav`) : lu dans son bloc `fmt `. Des
+    échantillons (PCM, flottants) ou du FLAC : sans perte ; tout autre codec : avec
+    perte, nommé s'il est connu (« WAV, avec perte (MP3) ») ;
+  - MP3 dans un en-tête WAV (KAN-125, `in_wav_header`) : relu comme un MP3, donc avec
+    l'ID3v1 posé après la fin du WAV. Nommé `.mp3`, il est dit MP3 ; sinon, WAV de
+    codec MP3. Si les tags du WAV (`LIST INFO`, `id3 `) donnent un titre, un artiste ou
+    un album, il reste un WAV, avec eux. Un `.wav` que lofty refuse faute de bloc
+    `fact` se lit de la même façon (étape 26 : ceux marqués illisibles sont relus) ;
   - tags abîmés (KAN-97, `WAYS` de `track.rs`) : chaque lecture n'est tentée que si la
     précédente a échoué sur le contenu du fichier. D'abord `BestAttempt` ; puis
     `Relaxed`, qui laisse de côté une date mal écrite, dont l'année est reprise si elle
@@ -1489,6 +1497,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Chaque bloc présent (ID3v2, ID3v1, APE…) reçoit les mêmes valeurs, aucun n'est
     retiré ; le bloc principal est fait depuis les autres s'il manque. MP3 en ID3v2.3.
     La date de création du fichier est gardée, celle de modification change.
+  - MP3 dans un en-tête WAV (KAN-125) : nommé `.mp3`, il reçoit un ID3v2 au début,
+    devant le WAV, qui ne change pas (`save_with`). lofty seul l'aurait mis dans le WAV,
+    où personne ne cherche les tags d'un MP3. Avec des tags de WAV, il s'écrit comme un
+    WAV (`track::written_as`). Un `.wav` suivi d'un ID3v1 est refusé (`Damaged`).
   - Refusés, et dits dans le compte rendu : lecture seule, seulement sur OneDrive, WMA,
     fichier changé depuis la lecture de Kanade, ouvert par un autre programme.
   - Une modification à la fois, fichier par fichier sur le fil de la commande, avec sa

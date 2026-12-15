@@ -16,7 +16,7 @@ use rusqlite::Connection;
 use super::{StoreError, user_version};
 
 /// The version the steps below lead to.
-pub const LATEST_VERSION: i32 = 25;
+pub const LATEST_VERSION: i32 = 26;
 
 struct Migration {
     version: i32,
@@ -355,6 +355,14 @@ CREATE INDEX listens_waiting ON listens (at_ms) WHERE sending = 1;",
         version: 25,
         sql: "UPDATE tracks SET print = NULL WHERE print = 0 AND format = 'Opus'; \
               UPDATE tracks SET read_version = 0 WHERE format = 'Opus';",
+    },
+    // KAN-125: an MP3 in a WAV header that does not count its samples was
+    // marked unreadable, though it plays. Without a cause, the next scan
+    // reads the file once more (as step 22).
+    Migration {
+        version: 26,
+        sql: "UPDATE tracks SET status_cause = NULL \
+              WHERE status = 'unreadable' AND lower(path) LIKE '%.wav';",
     },
 ];
 
@@ -1030,6 +1038,38 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(tracks, [(None, 0), (None, 0), (Some(0), 4), (Some(77), 4)]);
+    }
+
+    #[test]
+    fn step_26_looks_again_at_the_unreadable_wav_files() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate_to(&mut conn, 25).unwrap();
+        conn.execute_batch(
+            r"INSERT INTO tracks (path, size, modified_ms, format, has_cover, status,
+                                  status_since_ms, status_reason, status_kind, status_cause) VALUES
+                 ('D:\Musique\a.WAV', 1, 1, 'WAV', 0, 'unreadable', 5, 'no fact', 'content', 'damaged'),
+                 ('D:\Musique\b.mp3', 1, 1, 'MP3', 0, 'unreadable', 5, 'empty', 'content', 'empty'),
+                 ('D:\Musique\c.wav', 1, 1, 'WAV', 0, 'present', NULL, NULL, NULL, NULL);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let tracks: Vec<(String, Option<String>)> = conn
+            .prepare("SELECT status, status_cause FROM tracks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let kept =
+            |status: &str, cause: Option<&str>| (status.to_owned(), cause.map(str::to_owned));
+        assert_eq!(
+            tracks,
+            [
+                kept("unreadable", None),
+                kept("unreadable", Some("empty")),
+                kept("present", None)
+            ]
+        );
     }
 
     #[test]

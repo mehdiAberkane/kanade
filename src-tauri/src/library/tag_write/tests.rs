@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::sound::tests::{id3v1, mp3_in_wav, riff_info};
 use crate::library::track::tests::{
     FIXTURES, PNG_1X1, fixture, mp3_with_id3, stamp_of, tagged_copy, tagged_copy_with,
 };
@@ -353,6 +354,87 @@ fn makes_the_first_block_from_the_others() {
     assert!(file.id3v2().is_some());
     // ID3v1 has no album artist: its album only.
     assert_eq!(file.id3v1().unwrap().album().as_deref(), Some("Old Album"));
+}
+
+/// KAN-125: an MP3 in a WAV header gets its tags as an MP3 does, an ID3v2
+/// in front, made from its ID3v1; the header and the sound stay as they were,
+/// and so does the file once the tags are taken out.
+#[test]
+fn writes_an_mp3_in_a_wav_header_as_an_mp3() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = mp3_in_wav(&[]);
+    for (name, tail) in [
+        ("alone.mp3", Vec::new()),
+        ("tagged.mp3", id3v1("Old Song", "Old Band")),
+    ] {
+        let path = dir.path().join(name);
+        let original = [wav.clone(), tail.clone()].concat();
+        fs::write(&path, &original).unwrap();
+        let before = read(&path).unwrap();
+
+        let done = written(&path, &edit(&[(Album, "Old Album"), (Number, "4")]));
+        let track = read(&path).unwrap();
+        assert_eq!(done.track, track, "{name}");
+        assert_eq!(track.album.as_deref(), Some("Old Album"), "{name}");
+        assert_eq!(track.track_number, Some(4), "{name}");
+        assert_eq!(
+            (&track.title, &track.artist, track.format.as_str()),
+            (&before.title, &before.artist, "MP3"),
+            "{name}"
+        );
+        assert_eq!(track.duration_ms, before.duration_ms, "{name}");
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(&bytes[..4], b"ID3\x03", "{name}");
+        let kept = &bytes[bytes.len() - original.len()..];
+        assert!(kept.starts_with(&wav), "{name}: the WAV changed");
+        assert_eq!(tail.is_empty(), !kept[wav.len()..].starts_with(b"TAG"));
+        // Written again: one ID3v2, not two.
+        written(&path, &edit(&[(Album, "Same Size")]));
+        assert_eq!(read(&path).unwrap().details.tag_types[0], "ID3v2.3");
+        assert!(fs::read(&path).unwrap().ends_with(&wav) || !tail.is_empty());
+    }
+
+    // Its only tags undone: the file it was.
+    let path = dir.path().join("undone.mp3");
+    fs::write(&path, &wav).unwrap();
+    let done = written(&path, &edit(&[(Title, "So What")]));
+    let undo = Undo {
+        before: &done.before,
+        after: &done.after,
+    };
+    written(&path, &undo);
+    assert!(fs::read(&path).unwrap() == wav);
+}
+
+/// KAN-125: named `.mp3`, with the tags of a WAV, it is written as a WAV is.
+#[test]
+fn writes_in_the_wav_the_tags_a_wav_has_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["own.mp3", "own.wav"] {
+        let path = dir.path().join(name);
+        fs::write(&path, mp3_in_wav(&riff_info("Eyes On Me", "Faye Wong"))).unwrap();
+        let done = written(&path, &edit(&[(Album, "Final Fantasy VIII")]));
+        let track = read(&path).unwrap();
+        assert_eq!(done.track, track, "{name}");
+        assert_eq!(
+            (track.format.as_str(), track.codec.as_deref()),
+            ("WAV", Some("MP3")),
+            "{name}"
+        );
+        assert_eq!(track.title.as_deref(), Some("Eyes On Me"), "{name}");
+        assert_eq!(track.album.as_deref(), Some("Final Fantasy VIII"), "{name}");
+        assert!(fs::read(&path).unwrap().starts_with(b"RIFF"), "{name}");
+    }
+    // Its ID3v1 after the end of the WAV is none of a WAV's: what lofty
+    // would do of it is not known, the file is left as it was.
+    let path = dir.path().join("both.wav");
+    let both = [mp3_in_wav(&[]), id3v1("Old Song", "Old Band")].concat();
+    fs::write(&path, &both).unwrap();
+    assert_eq!(
+        write(&path, stamp_of(&path), &edit(&[(Title, "New")])),
+        Err(Refusal::Damaged)
+    );
+    assert!(fs::read(&path).unwrap() == both);
 }
 
 #[test]
