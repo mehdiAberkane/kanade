@@ -145,6 +145,9 @@ describe("the track proposed to keep", () => {
     expect(keeperOf([mp3, flac])).toEqual({ track: flac, reason: "lossless" });
     const low = track({ format: "MP3", lossless: false, bitrateKbps: 128 });
     expect(keeperOf([low, mp3])).toEqual({ track: mp3, reason: "bitrate" });
+    // An MP3 in a WAV header is lossy too (KAN-125).
+    const header = track({ format: "WAV", codec: "MP3", lossless: false, bitrateKbps: 128 });
+    expect(keeperOf([header, mp3])).toEqual({ track: mp3, reason: "bitrate" });
     const bare = track({ genre: null, year: null });
     const full = track();
     expect(keeperOf([bare, full])).toEqual({ track: full, reason: "tags" });

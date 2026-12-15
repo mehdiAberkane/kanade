@@ -16,9 +16,10 @@
 //! their format is not written, since lofty would leave out what it skipped.
 //! MP3 tags are written as ID3v2.3, which every player reads.
 
+use std::any::TypeId;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, Seek};
+use std::io::{self, Read, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
@@ -31,6 +32,7 @@ use lofty::id3::v1::Id3v1Tag;
 use lofty::id3::v2::Id3v2Tag;
 use lofty::iff::aiff::{AiffFile, AiffTextChunks};
 use lofty::iff::wav::{RiffInfoList, WavFile};
+use lofty::io::FileLike;
 use lofty::mp4::{Ilst, Mp4File};
 use lofty::mpeg::MpegFile;
 use lofty::musepack::MpcFile;
@@ -46,6 +48,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use super::paths;
 use super::rating::{self, Rated};
 use super::scan::LibraryError;
+use super::sound::is_wav;
 use super::track::{self, FileStamp, MAX_FILE_SIZE, MAX_NUMBER, MAX_TAG_CHARS, Track};
 
 /// The copy being written, in the file's folder: one at a time, and not an
@@ -588,8 +591,8 @@ fn open(path: &Path, stamp: FileStamp) -> Result<Opened, Refusal> {
     if metadata.len() > MAX_FILE_SIZE {
         return Err(Refusal::TooBig);
     }
-    let file_type = FileType::from_path(path).ok_or(Refusal::Unsupported)?;
     track::configure_lofty();
+    let file_type = track::written_as(path).ok_or(Refusal::Unsupported)?;
     let (before, mode) = read_tagged(&io_path, file_type)?;
     Ok(Opened {
         io_path,
@@ -930,20 +933,35 @@ fn apply(tag: &mut Tag, values: &Values) {
     }
 }
 
-pub(super) fn save<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+pub(super) fn save<F: AudioFile + 'static>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
     save_with(audio, file, write_options())
 }
 
 /// The same with no padding: what a tag gives back is taken off the file.
-pub(super) fn save_unpadded<F: AudioFile>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+pub(super) fn save_unpadded<F: AudioFile + 'static>(
+    audio: &F,
+    file: &mut fs::File,
+) -> Result<(), Refusal> {
     save_with(audio, file, write_options().preferred_padding(0))
 }
 
-fn save_with<F: AudioFile>(
+fn save_with<F: AudioFile + 'static>(
     audio: &F,
     file: &mut fs::File,
     options: WriteOptions,
 ) -> Result<(), Refusal> {
+    // An MP3 in the header of a WAV (KAN-125): lofty would put its ID3v2 in
+    // the WAV, where nothing looks for the tags of an MP3. Behind an ID3v2,
+    // here an empty one that it replaces, lofty takes the file for an MP3.
+    if TypeId::of::<F>() == TypeId::of::<MpegFile>() && audio.contains_tag_type(TagType::Id3v2) {
+        let mut head = [0; 12];
+        file.rewind()
+            .and_then(|()| file.read_exact(&mut head))
+            .map_err(|e| failed(&e))?;
+        if is_wav(&head) {
+            FileLike::splice(file, 0..0, b"ID3\x03\0\0\0\0\0\0").map_err(|e| failed(&e))?;
+        }
+    }
     file.rewind().map_err(|e| failed(&e))?;
     audio.save_to(file, options).map_err(|e| Refusal::Failed {
         message: track::classify(&e).error.message,

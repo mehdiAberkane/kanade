@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use lofty::config::{GlobalOptions, ParseOptions, ParsingMode, apply_global_options};
 use lofty::error::{AllocationError, FileParseError};
 use lofty::file::{FileType, TaggedFile};
+use lofty::iff::wav::{WavFile, WavFormat};
 use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::picture::PictureType;
 use lofty::prelude::*;
@@ -30,8 +31,9 @@ use super::unreadable::ReadCause;
 /// that read less is read again at the next scan, its print kept (the
 /// sound did not change). Reading more of the files = raising it: 2 reads
 /// the ratings (KAN-49), 3 the WMA files (KAN-100), 4 the files whose tags
-/// are damaged (KAN-97).
-pub const READ_VERSION: i64 = 4;
+/// are damaged (KAN-97), 5 the codec of a WAV and the tags around it
+/// (KAN-125).
+pub const READ_VERSION: i64 = 5;
 
 /// Extensions of the audio files Kanade lists, in lower case.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
@@ -90,9 +92,9 @@ pub struct Track {
     pub composer: Option<String>,
     pub sample_rate: Option<u32>,
     pub bit_depth: Option<u8>,
-    /// The codec inside an MP4 (AAC, ALAC) or a WMA (WMA Pro, WMA
-    /// Lossless), which its format alone does not tell; None for the
-    /// other formats.
+    /// The codec inside an MP4 (AAC, ALAC), a WMA (WMA Pro, WMA Lossless)
+    /// or a WAV that is not of plain samples (MP3), which its format alone
+    /// does not tell; None for the other formats.
     pub codec: Option<String>,
     /// Whether the sound is kept without loss (FLAC, ALAC, WAV…); None
     /// when unknown (a file not read).
@@ -399,7 +401,7 @@ pub(super) fn read_track_at(
         }
     };
     let tagged = &parsed.file;
-    let file_type = tagged.file_type();
+    let file_type = parsed.format;
     track.format = format_name(file_type).to_owned();
 
     let properties = tagged.properties();
@@ -410,9 +412,14 @@ pub(super) fn read_track_at(
         .or_else(|| properties.overall_bitrate())
         .filter(|b| *b > 0);
     track.sample_rate = properties.sample_rate().filter(|r| *r > 0);
-    track.bit_depth = properties.bit_depth().filter(|b| *b > 0);
-    track.codec = parsed.mp4_codec.map(|c| codec_name(c).to_owned());
-    track.lossless = lossless(file_type, parsed.mp4_codec);
+    track.codec = parsed.codec.and_then(|c| c.name).map(str::to_owned);
+    track.lossless = parsed
+        .codec
+        .map_or_else(|| lossless(file_type), |c| Some(c.lossless));
+    // The bits of a lossy sound mean nothing, though a WAV gives some.
+    track.bit_depth = properties
+        .bit_depth()
+        .filter(|b| *b > 0 && track.lossless != Some(false));
     track.has_cover |= tagged.tags().iter().any(|t| t.picture_count() > 0);
 
     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
@@ -514,10 +521,12 @@ pub(super) enum TagsRead {
 /// One lofty read, and what it tells beyond lofty's generic file.
 pub(super) struct Parsed {
     pub(super) file: TaggedFile,
+    /// The format Kanade says it is of: the one it was read as, but for an
+    /// MP3 in a WAV (`in_wav_header`).
+    format: FileType,
     /// How far its tags read.
     tags: TagsRead,
-    /// The codec inside an MP4.
-    mp4_codec: Option<Mp4Codec>,
+    codec: Option<Codec>,
     /// The rating in the tags, in stars.
     stars: Option<u8>,
     /// The version of the ID3v2 block the file starts with (3 for v2.3).
@@ -585,6 +594,17 @@ fn parse_at(path: &Path, from: &Path, read_covers: bool) -> Result<Opened, Parse
         return read_wma(file, read_covers).map(|asf| Opened::Wma(asf, created_ms));
     }
     let id3v2_version = head.get(3).copied().filter(|_| head.starts_with(b"ID3"));
+    let opened = |typed: Typed, tags| {
+        Opened::Lofty(Parsed {
+            file: typed.file,
+            format: typed.format,
+            tags,
+            codec: typed.codec,
+            stars: typed.stars,
+            id3v2_version,
+            created_ms,
+        })
+    };
     let by_name = FileType::from_path(path);
     let mut first = None;
     for Way(mode, name, tags) in WAYS {
@@ -601,14 +621,8 @@ fn parse_at(path: &Path, from: &Path, read_covers: bool) -> Result<Opened, Parse
         again.rewind().map_err(access)?;
         match read_lofty(again, forced, by_name, options) {
             Ok(typed) => {
-                return Ok(Opened::Lofty(Parsed {
-                    file: typed.file,
-                    tags,
-                    mp4_codec: typed.mp4_codec,
-                    stars: typed.stars,
-                    id3v2_version,
-                    created_ms,
-                }));
+                let typed = in_wav_header(&file, typed, by_name, options);
+                return Ok(opened(typed, tags));
             }
             // Locked, lofty panicking, a cover too big: not the tags.
             Err(failure) if failure.error.kind != ReadErrorKind::Content || failure.allocation => {
@@ -620,10 +634,84 @@ fn parse_at(path: &Path, from: &Path, read_covers: bool) -> Result<Opened, Parse
             }
         }
     }
+    // A WAV lofty refuses, that plays: its MP3 does not say how many samples
+    // it makes (no `fact`).
+    if by_name == Some(FileType::Wav) {
+        let options = ParseOptions::new().read_cover_art(read_covers);
+        if super::sound::holds_mp3(&mut file)
+            && let Ok(mp3) = read_again(&file, FileType::Mpeg, options)
+        {
+            return Ok(opened(mp3.in_a_wav(), TagsRead::Whole));
+        }
+    }
     Err(first.unwrap_or_else(|| ParseFailure {
         error: ReadError::content("not read"),
         allocation: false,
     }))
+}
+
+/// An MP3 in a WAV header (KAN-125), which lofty read as a WAV (`typed`):
+/// read as an MP3, for the tags an MP3 has around its sound, an ID3v1 at the
+/// end of the file. Named `.mp3`, it is said an MP3, as the players take it;
+/// otherwise a WAV of that codec. A WAV that names its song itself, in its
+/// own tags, stays as it was read.
+fn in_wav_header(
+    file: &fs::File,
+    typed: Typed,
+    by_name: Option<FileType>,
+    options: ParseOptions,
+) -> Typed {
+    if typed.format != FileType::Wav || typed.codec != Some(Codec::MP3) || names_a_song(&typed.file)
+    {
+        return typed;
+    }
+    match read_again(file, FileType::Mpeg, options) {
+        Ok(mp3) if by_name == Some(FileType::Mpeg) => mp3,
+        Ok(mp3) => mp3.in_a_wav(),
+        Err(_) => typed,
+    }
+}
+
+/// Whether the tags of a file tell a title, an artist or an album.
+fn names_a_song(file: &TaggedFile) -> bool {
+    file.tags().iter().any(|tag| {
+        [tag.title(), tag.artist(), tag.album()]
+            .iter()
+            .any(|value| clean(value.as_deref()).is_some())
+    })
+}
+
+/// The file read from its start by lofty, as `file_type`.
+fn read_again(
+    file: &fs::File,
+    file_type: FileType,
+    options: ParseOptions,
+) -> Result<Typed, ParseFailure> {
+    let again = file
+        .try_clone()
+        .and_then(|mut again| again.rewind().map(|()| again))
+        .map_err(|e| ParseFailure {
+            error: ReadError::access(&e),
+            allocation: false,
+        })?;
+    read_lofty(again, Some(file_type), None, options)
+}
+
+/// The format the tags of the file at `path` are written in: the one its
+/// extension says. A file named `.mp3` with the header of a WAV is written
+/// as it is read (KAN-125): a WAV when its tags are those of a WAV.
+pub(super) fn written_as(path: &Path) -> Option<FileType> {
+    let by_name = FileType::from_path(path)?;
+    let mut head = Vec::with_capacity(12);
+    if by_name == FileType::Mpeg
+        && let Ok(file) = fs::File::open(super::paths::for_io(path))
+        && file.take(12).read_to_end(&mut head).is_ok()
+        && super::sound::is_wav(&head)
+        && let Ok(Opened::Lofty(parsed)) = parse(path, false)
+    {
+        return Some(parsed.format);
+    }
+    Some(by_name)
 }
 
 /// One read by lofty, its panics caught: as `forced`, or else as its
@@ -690,23 +778,80 @@ fn panicked(reader: &str, payload: &(dyn std::any::Any + Send)) -> ParseFailure 
     }
 }
 
+/// What an MP4 or a WAV holds, which its format does not tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Codec {
+    /// As Kanade shows it; None for plain samples, or one it does not know.
+    name: Option<&'static str>,
+    lossless: bool,
+}
+
+impl Codec {
+    const MP3: Self = Self::of("MP3", false);
+
+    const fn of(name: &'static str, lossless: bool) -> Self {
+        Self {
+            name: Some(name),
+            lossless,
+        }
+    }
+
+    fn of_mp4(codec: Mp4Codec) -> Self {
+        Self::of(
+            codec_name(codec),
+            matches!(codec, Mp4Codec::ALAC | Mp4Codec::FLAC),
+        )
+    }
+
+    /// By the format tag of the WAV's `fmt ` chunk. One Kanade does not know
+    /// is taken for lossy, as nearly all are.
+    fn of_wav(format: WavFormat) -> Self {
+        let unnamed = |lossless| Self {
+            name: None,
+            lossless,
+        };
+        match format {
+            WavFormat::PCM | WavFormat::IEEE_FLOAT => unnamed(true),
+            WavFormat::Other(0x02 | 0x11) => Self::of("ADPCM", false),
+            WavFormat::Other(0x06) => Self::of("A-law", false),
+            WavFormat::Other(0x07) => Self::of("µ-law", false),
+            WavFormat::Other(0x50) => Self::of("MP2", false),
+            WavFormat::Other(super::sound::MPEG_LAYER_3) => Self::MP3,
+            WavFormat::Other(0xF1AC) => Self::of("FLAC", true),
+            WavFormat::Other(_) => unnamed(false),
+        }
+    }
+}
+
 /// A file read as its own type, for what lofty's generic file drops: the
-/// rating of its blocks of tags (KAN-49) and an MP4's codec.
+/// rating of its blocks of tags (KAN-49) and the codec of an MP4 or a WAV.
 pub(super) struct Typed {
     pub(super) file: TaggedFile,
+    /// The format it is said to be of.
+    format: FileType,
     /// The rating of the first block that has one, the block the format
     /// reads first before the others.
     pub(super) stars: Option<u8>,
-    mp4_codec: Option<Mp4Codec>,
+    codec: Option<Codec>,
 }
 
 impl Typed {
+    /// An MP3 found in a WAV: said a WAV, of that codec.
+    fn in_a_wav(self) -> Self {
+        Self {
+            format: FileType::Wav,
+            codec: Some(Codec::MP3),
+            ..self
+        }
+    }
+
     /// A format Kanade does not read the blocks of.
     fn generic(file: TaggedFile) -> Self {
         Self {
+            format: file.file_type(),
             file,
             stars: None,
-            mp4_codec: None,
+            codec: None,
         }
     }
 }
@@ -722,20 +867,24 @@ pub(super) fn read_typed<R: Read + Seek>(
     use lofty::ape::ApeFile;
     use lofty::flac::FlacFile;
     use lofty::iff::aiff::AiffFile;
-    use lofty::iff::wav::WavFile;
     use lofty::mpeg::MpegFile;
     use lofty::musepack::MpcFile;
     use lofty::ogg::{OpusFile, SpeexFile, VorbisFile};
     use lofty::wavpack::WavPackFile;
 
-    /// `$file` read, the stars of its blocks in the order given.
+    /// `$file` read, the stars of its blocks in the order given, and its
+    /// codec when its format does not tell it.
     macro_rules! typed {
-        ($file:ty, |$f:ident| $stars:expr) => {{
+        ($file:ty, |$f:ident| $stars:expr) => {
+            typed!($file, |$f| $stars, None)
+        };
+        ($file:ty, |$f:ident| $stars:expr, $codec:expr) => {{
             let $f = <$file>::read_from(reader, options)?;
-            let stars = $stars;
+            let (stars, codec) = ($stars, $codec);
             Typed {
+                format: file_type,
                 stars,
-                mp4_codec: None,
+                codec,
                 file: TaggedFile::from($f),
             }
         }};
@@ -753,7 +902,11 @@ pub(super) fn read_typed<R: Read + Seek>(
             of(f.vorbis_comments()),
             of(f.id3v2())
         ])),
-        FileType::Wav => typed!(WavFile, |f| of(f.id3v2())),
+        FileType::Wav => typed!(
+            WavFile,
+            |f| of(f.id3v2()),
+            Some(Codec::of_wav(*f.properties().format()))
+        ),
         FileType::Aiff => typed!(AiffFile, |f| of(f.id3v2())),
         FileType::WavPack => typed!(WavPackFile, |f| of(f.ape())),
         FileType::Ape => typed!(ApeFile, |f| first([of(f.ape()), of(f.id3v2())])),
@@ -761,14 +914,11 @@ pub(super) fn read_typed<R: Read + Seek>(
         FileType::Vorbis => typed!(VorbisFile, |f| f.vorbis_comments().stars()),
         FileType::Opus => typed!(OpusFile, |f| f.vorbis_comments().stars()),
         FileType::Speex => typed!(SpeexFile, |f| f.vorbis_comments().stars()),
-        FileType::Mp4 => {
-            let mp4 = Mp4File::read_from(reader, options)?;
-            Typed {
-                stars: of(mp4.ilst()),
-                mp4_codec: mp4.properties().codec(),
-                file: TaggedFile::from(mp4),
-            }
-        }
+        FileType::Mp4 => typed!(
+            Mp4File,
+            |f| of(f.ilst()),
+            f.properties().codec().map(Codec::of_mp4)
+        ),
         _ => Typed::generic(
             Probe::with_file_type(reader, file_type)
                 .options(options)
@@ -995,10 +1145,10 @@ fn extension_mismatch(path: &Path, read_as: FileType) -> bool {
     FileType::from_path(path).is_some_and(|by_name| family(by_name) != family(read_as))
 }
 
-/// Whether the format keeps the sound without loss; an MP4 says it by its
-/// codec. A WAV or a WavPack file can hold a lossy sound: rare, and taken
+/// Whether the format keeps the sound without loss, when its codec does not
+/// say it (`Codec`). A WavPack file can hold a lossy sound: rare, and taken
 /// for lossless.
-fn lossless(file_type: FileType, mp4_codec: Option<Mp4Codec>) -> Option<bool> {
+fn lossless(file_type: FileType) -> Option<bool> {
     match file_type {
         FileType::Flac | FileType::Wav | FileType::Aiff | FileType::Ape | FileType::WavPack => {
             Some(true)
@@ -1009,7 +1159,6 @@ fn lossless(file_type: FileType, mp4_codec: Option<Mp4Codec>) -> Option<bool> {
         | FileType::Opus
         | FileType::Speex
         | FileType::Mpc => Some(false),
-        FileType::Mp4 => mp4_codec.map(|c| matches!(c, Mp4Codec::ALAC | Mp4Codec::FLAC)),
         _ => None,
     }
 }

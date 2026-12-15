@@ -1,5 +1,6 @@
 use super::*;
 use crate::library::asf::tests::tagged_wma;
+use crate::library::sound::tests::{id3v1, mp3_in_wav, riff_info, wav};
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use std::path::PathBuf;
@@ -682,6 +683,10 @@ fn fuzzed_files_are_errors_never_panics() {
     let wma = dir.path().join("source-tone.wma");
     tagged_wma(&wma, "Fuzz");
     sources.push(("tone.wma".to_owned(), fs::read(&wma).unwrap()));
+    for name in ["riff.mp3", "riff.wav"] {
+        let bytes = [mp3_in_wav(&[]), id3v1("Fuzz", "Fuzz")].concat();
+        sources.push((name.to_owned(), bytes));
+    }
 
     let mut rng = Rng(seed);
     let mut panics = Vec::new();
@@ -948,6 +953,117 @@ fn reads_a_file_by_its_content_and_says_when_its_extension_lies() {
     assert!(track.details.extension_mismatch);
 }
 
+/// KAN-125: an MP3 in a WAV header is lossy, and a file named `.mp3` is an
+/// MP3. One named `.wav` stays a WAV, whose codec is said. Their ID3v1 is
+/// after the end of the WAV, where a WAV has none.
+#[test]
+fn an_mp3_in_a_wav_header_is_lossy_and_its_tags_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let alone = mp3_in_wav(&[]);
+    let tagged = [alone.clone(), id3v1("All That She Wants", "Ace of Base")].concat();
+    let of = |name: &str, bytes: &[u8]| {
+        let path = dir.path().join(name);
+        fs::write(&path, bytes).unwrap();
+        let track = read(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(track.lossless, Some(false), "{name}");
+        assert_eq!(track.bit_depth, None, "{name}");
+        assert_eq!(track.bitrate_kbps, Some(64), "{name}");
+        assert!(track.duration_ms.is_some_and(|ms| ms > 800), "{name}");
+        assert!(!track.details.extension_mismatch, "{name}");
+        (
+            track.format,
+            track.codec.unwrap_or_default(),
+            track.title.unwrap_or_default(),
+            track.artist.unwrap_or_default(),
+            track.details.tag_types.join(" + "),
+        )
+    };
+    let said = |texts: [&str; 5]| texts.map(str::to_owned).into();
+    let nothing: (String, String, String, String, String) = said(["MP3", "", "", "", ""]);
+    assert_eq!(of("alone.mp3", &alone), nothing);
+    assert_eq!(
+        of("tagged.mp3", &tagged),
+        said(["MP3", "", "All That She Wants", "Ace of Base", "ID3v1"])
+    );
+    assert_eq!(of("alone.wav", &alone), said(["WAV", "MP3", "", "", ""]));
+    assert_eq!(
+        of("tagged.wav", &tagged),
+        said(["WAV", "MP3", "All That She Wants", "Ace of Base", "ID3v1"])
+    );
+    // Its samples not counted: lofty refuses it as a WAV, yet it plays.
+    let mp3 = fs::read(fixture("tone.mp3")).unwrap();
+    let uncounted = wav(&mp3, 0x55, u32::try_from(mp3.len()).unwrap(), &[]);
+    assert_eq!(
+        of("uncounted.wav", &uncounted),
+        said(["WAV", "MP3", "", "", ""])
+    );
+}
+
+/// KAN-125: the tags a WAV has of its own come first, whatever its name: it
+/// is then read, and written, as the WAV it is.
+#[test]
+fn an_mp3_in_a_wav_with_its_own_tags_stays_a_wav() {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = [
+        mp3_in_wav(&riff_info("Eyes On Me", "Faye Wong")),
+        id3v1("Eyes", "Faye"),
+    ]
+    .concat();
+    for (name, lies) in [("own.mp3", true), ("own.wav", false)] {
+        let path = dir.path().join(name);
+        fs::write(&path, &bytes).unwrap();
+        let track = read(&path).unwrap();
+        assert_eq!(
+            (
+                track.format.as_str(),
+                track.codec.as_deref(),
+                track.lossless
+            ),
+            ("WAV", Some("MP3"), Some(false)),
+            "{name}"
+        );
+        assert_eq!(
+            (track.title.as_deref(), track.artist.as_deref()),
+            (Some("Eyes On Me"), Some("Faye Wong")),
+            "{name}"
+        );
+        assert_eq!(track.details.extension_mismatch, lies, "{name}");
+    }
+}
+
+/// KAN-125: a WAV of samples is lossless; of another codec, it is not, and
+/// its bits say nothing.
+#[test]
+fn tells_the_codec_of_a_wav() {
+    assert_eq!(read(&fixture("tone.wav")).unwrap().lossless, Some(true));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("phone.wav");
+    let fact = [b"fact\x04\0\0\0".as_slice(), &8_000_u32.to_le_bytes()].concat();
+    fs::write(&path, wav(&[0x55; 8_000], 0x06, 8_000, &fact)).unwrap();
+    let track = read(&path).unwrap();
+    assert_eq!(
+        (
+            track.format.as_str(),
+            track.codec.as_deref(),
+            track.lossless,
+            track.bit_depth
+        ),
+        ("WAV", Some("A-law"), Some(false), None)
+    );
+    let of = |format| {
+        let codec = Codec::of_wav(format);
+        (codec.name, codec.lossless)
+    };
+    assert_eq!(of(WavFormat::PCM), (None, true));
+    assert_eq!(of(WavFormat::IEEE_FLOAT), (None, true));
+    assert_eq!(of(WavFormat::Other(0x07)), (Some("µ-law"), false));
+    assert_eq!(of(WavFormat::Other(0x50)), (Some("MP2"), false));
+    assert_eq!(of(WavFormat::Other(0x55)), (Some("MP3"), false));
+    assert_eq!(of(WavFormat::Other(0xF1AC)), (Some("FLAC"), true));
+    // Unknown: compressed, and nearly always with a loss.
+    assert_eq!(of(WavFormat::Other(0x31)), (None, false));
+}
+
 /// Two blocks disagree on the title, the artist, the album, the year or
 /// the track; an ID3v1 block keeps 30 Latin-1 characters of a text.
 #[test]
@@ -998,10 +1114,11 @@ fn names_the_blocks_codecs_and_formats_kept_without_loss() {
         [Mp4Codec::AAC, Mp4Codec::ALAC, Mp4Codec::MP3, Mp4Codec::FLAC].map(codec_name),
         ["AAC", "ALAC", "MP3", "FLAC"]
     );
-    assert_eq!(lossless(FileType::Mp4, Some(Mp4Codec::ALAC)), Some(true));
-    assert_eq!(lossless(FileType::Mp4, None), None);
-    assert_eq!(lossless(FileType::Ape, None), Some(true));
-    assert_eq!(lossless(FileType::Mpc, None), Some(false));
+    assert!(Codec::of_mp4(Mp4Codec::ALAC).lossless);
+    assert!(!Codec::of_mp4(Mp4Codec::AAC).lossless);
+    assert_eq!(lossless(FileType::Mp4), None);
+    assert_eq!(lossless(FileType::Ape), Some(true));
+    assert_eq!(lossless(FileType::Mpc), Some(false));
 }
 
 /// KAN-49: the rating each player writes reads as its stars, whatever the
