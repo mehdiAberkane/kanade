@@ -482,11 +482,12 @@ mod tests {
 
     #[test]
     fn a_copied_album_comes_as_one_batch_once_calm_without_its_cover() {
-        // A calm and a longest wait closer to the real ones: on a busy
-        // machine, writing the 200 files outlasted FAST's (three batches,
-        // seen on GitHub while a release built).
+        // The real calm, and a longest wait closer to the real one: on a
+        // busy machine, writing the 200 files outlasted FAST's (three
+        // batches, seen on GitHub while a release built), then a calm of
+        // 1 s (two batches, while the tests measured their coverage).
         const CALM: Timing = Timing {
-            quiet: Duration::from_secs(1),
+            quiet: Duration::from_secs(2),
             max_wait: Duration::from_secs(30),
             fallback: Duration::from_secs(3600),
         };
