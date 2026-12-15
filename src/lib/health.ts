@@ -6,6 +6,7 @@
 import { missingTracks, type Album } from "./albums";
 import { probableGroups } from "./duplicates";
 import { count as tracksText } from "./libraries";
+import { namesOf } from "./names";
 import { isLossless, isLossy, PLAYED_FORMATS } from "./search";
 import { collator, type Track } from "./tracks";
 
@@ -573,6 +574,9 @@ function folderChecks(tracks: Track[], health: Health) {
 /** Each distinct value of a field, with the present tracks that carry it. */
 type ByValue = Map<string, number[]>;
 
+/** The names of a tag (KAN-59); one alone as it is, its spaces included. */
+const namesIn = (text: string) => (text.includes(";") ? namesOf(text) : [text]);
+
 /**
  * One pass over the tracks: each artist name (artist or album artist, once
  * per track) and each genre, with its tracks. The checks of names then work
@@ -583,11 +587,14 @@ function byValue(tracks: Track[]): { artists: ByValue; genres: ByValue } {
   const genres: ByValue = new Map();
   for (const t of tracks) {
     if (t.status !== "present") continue;
-    if (t.artist !== null && t.artist.trim() !== "") push(artists, t.artist, t.id);
-    if (t.albumArtist !== null && t.albumArtist.trim() !== "" && t.albumArtist !== t.artist) {
-      push(artists, t.albumArtist, t.id);
+    const own = filled(t.artist) ? namesIn(t.artist) : [];
+    for (const name of own) push(artists, name, t.id);
+    if (filled(t.albumArtist) && t.albumArtist !== t.artist) {
+      for (const name of namesIn(t.albumArtist)) {
+        if (!own.includes(name)) push(artists, name, t.id);
+      }
     }
-    if (t.genre !== null && t.genre.trim() !== "") push(genres, t.genre, t.id);
+    if (filled(t.genre)) for (const name of namesIn(t.genre)) push(genres, name, t.id);
   }
   return { artists, genres };
 }

@@ -2,6 +2,7 @@
 // backend, worked out from the sample tracks as library/rules.rs does: the
 // preview and the component tests show the tracks a rule holds.
 import { splitFeaturing } from "../lib/featuring";
+import { namesOf } from "../lib/names";
 import type { AutoKind, AutoList, Rule, RulePreview, RuleProblem } from "../lib/rules";
 import { MAX_FOLDERS, MAX_LIMIT } from "../lib/rules";
 import { byCode, collator, type TrackRow } from "../lib/tracks";
@@ -27,14 +28,14 @@ const folderKey = (folder: string) =>
     .toLowerCase();
 
 /** The names of a track's path under its library's root: its folders, then its file. */
-function namesOf(row: TrackRow, roots: Map<number, string>): string[] {
+function partsOf(row: TrackRow, roots: Map<number, string>): string[] {
   const root = roots.get(row[1]) ?? "";
   return row[4].slice(root.length + 1).split("\\");
 }
 
 /** The folder of a track, relative to its library's root. */
 const folderOf = (row: TrackRow, roots: Map<number, string>) =>
-  folderKey(namesOf(row, roots).slice(0, -1).join("\\"));
+  folderKey(partsOf(row, roots).slice(0, -1).join("\\"));
 
 /** Which of the rule's folders holds the track: the first that does, else -1. */
 function followed(rule: Rule, row: TrackRow, roots: Map<number, string>): number {
@@ -65,13 +66,19 @@ function within(value: number, from: number | undefined, to: number | undefined)
 function meets(rule: Rule, row: TrackRow, roots: Map<number, string>, now: number): boolean {
   if (rule.genre) {
     const wanted = fold(rule.genre);
-    if (!(row[12] ?? "").split(/[;\0]/).some((g) => fold(g) === wanted)) return false;
+    if (!namesOf(row[12]).some((g) => fold(g) === wanted)) return false;
   }
   if (rule.artist) {
     const wanted = fold(rule.artist);
-    const { main, guest } = splitFeaturing(row[6] ?? "");
-    const names = [row[6], row[7], main, guest].map(fold);
-    if (!names.includes(wanted)) return false;
+    // Each of them, with or without its guest, or the whole tag.
+    const names = [row[6], row[7]].flatMap((tag) => [
+      tag,
+      ...namesOf(tag).flatMap((name) => {
+        const { main, guest } = splitFeaturing(name);
+        return [name, main, guest];
+      }),
+    ]);
+    if (!names.some((name) => fold(name) === wanted)) return false;
   }
   if ((rule.yearFrom || rule.yearTo) && !(row[11] && within(row[11], rule.yearFrom, rule.yearTo))) {
     return false;
@@ -128,7 +135,7 @@ function ordered(rule: Rule, rows: TrackRow[], roots: Map<number, string>): Trac
         (a, b) =>
           followed(rule, a, roots) - followed(rule, b, roots) ||
           a[1] - b[1] ||
-          byPath(namesOf(a, roots), namesOf(b, roots)),
+          byPath(partsOf(a, roots), partsOf(b, roots)),
       );
   }
 }

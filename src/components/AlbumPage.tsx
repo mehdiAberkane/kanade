@@ -10,6 +10,7 @@ import {
 } from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
 import { errorText, formatNumber } from "../lib/libraries";
+import { tidyNames } from "../lib/names";
 import { OriginContext } from "../lib/player";
 import { usePlaying } from "../lib/playing";
 import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
@@ -84,7 +85,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   // Each track's artist, unless the album's says it all.
   const showArtists =
     album.artist === VARIOUS_ARTISTS ||
-    album.tracks.some((t) => (t.track.artist ?? album.artist) !== album.artist);
+    album.tracks.some((t) => tidyNames(t.track.artist ?? album.artist) !== album.artist);
 
   useEffect(() => {
     back.current?.focus();

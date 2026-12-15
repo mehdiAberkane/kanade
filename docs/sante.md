@@ -23,6 +23,8 @@ deux apps disent la même chose de la même collection. Le code est dans
 - **Même nom** : deux textes sont le même nom quand ils sont égaux sans casse, sans
   accents, sans espaces ni signes (« AC/DC », « Ac-Dc » et « acdc »). Un nom fait
   seulement de signes (« !!! ») n'est comparé à rien.
+- **Plusieurs noms** (KAN-59, `docs/artistes-genres.md`) : dans « AC/DC; Zoé », chaque
+  artiste et chaque genre est contrôlé à part. Corriger en remplace un, les autres restent.
 - **Valeur proposée** : la plus fréquente ; à égalité, celle rencontrée en premier.
 - **Album** : celui de Kanade (titre et artiste de l'album, sans casse ni accents ; une
   année différente donne un autre album, voir `src/lib/albums.ts`). Les contrôles
@@ -132,7 +134,7 @@ dans le champ fautif de chaque morceau ; ceux qui l'ont déjà ne changent pas.
 | Album écrit de plusieurs façons | L'album proposé, dans chaque piste du dossier. |
 | Années différentes dans un album | L'année proposée. |
 | Artiste de l'album absent ou différent | L'artiste de l'album proposé. |
-| Genres en chiffres, Genres écrits de plusieurs façons | Le genre proposé. |
+| Genres en chiffres, Genres écrits de plusieurs façons | Le genre proposé, à la place de celui en cause. |
 | Artistes écrits de plusieurs façons | Le nom proposé, dans l'artiste ou l'artiste de l'album de chaque morceau où c'est le même nom. |
 | Espaces en trop dans un artiste | Le nom sans espaces en trop, là où il a ce nom. |
 | Caractères cassés | La lecture proposée de chaque titre, artiste, artiste de l'album, album et genre (le compositeur ne s'édite pas). |
@@ -158,8 +160,8 @@ plus sûr au plus douteux. Seuls les morceaux présents comptent.
    décodées, KAN-41), des tags ou une pochette différents. Un groupe dont tous les
    fichiers ont les mêmes octets est dit identique. Les formats sans empreinte (WMA,
    APE, WavPack…) ne passent que par le premier niveau.
-3. **Probablement le même morceau** : même titre et même artiste (à défaut, l'artiste de
-   l'album), une fois normalisés (sans casse, sans accents, sans ponctuation), et des
+3. **Probablement le même morceau** : même titre et même artiste (le premier s'il y en a
+   plusieurs ; à défaut, l'artiste de l'album), une fois normalisés (sans casse, sans accents, sans ponctuation), et des
    durées à 2 secondes près de la plus courte du groupe.
    - Les mots entre parenthèses restent : « So What (Live) » n'est pas « So What ».
    - Ne comptent pas : un morceau sans tag de titre, sans artiste ou sans durée, et un

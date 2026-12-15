@@ -67,6 +67,23 @@ describe("groupGenres", () => {
     expect(groupGenres(albums)).toBe(groupGenres(albums));
   });
 
+  it("puts a track under each of its genres (KAN-59)", () => {
+    const list = sortGenres(
+      groupGenres(
+        groupAlbums([
+          track({ album: "Un", genre: "Rock; Pop" }),
+          track({ album: "Un", genre: "pop" }),
+          track({ album: "Deux", genre: "Pop;Soul; pop" }),
+        ]),
+      ),
+    );
+    expect(list.map((g) => [g.name, genreLine(g)])).toEqual([
+      ["Pop", "2 albums · 3 morceaux"],
+      ["Rock", "1 album · 1 morceau"],
+      ["Soul", "1 album · 1 morceau"],
+    ]);
+  });
+
   it("gathers the tracks without a genre in « Sans genre », last, its albums « Sans album » aside", () => {
     const list = sortGenres(
       groupGenres(

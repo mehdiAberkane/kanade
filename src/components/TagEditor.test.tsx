@@ -210,7 +210,7 @@ describe("Tag editor", () => {
     );
     expect(
       dialog.getByText(
-        "Un champ vidé retire sa valeur des fichiers. Les autres tags ne bougent pas.",
+        "Un champ vidé retire sa valeur des fichiers. Les autres tags ne bougent pas. Plusieurs artistes ou genres : sépare-les par « ; ».",
       ),
     ).toBeTruthy();
 

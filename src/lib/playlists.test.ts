@@ -227,6 +227,29 @@ describe("the tracks of an imported M3U playlist", () => {
   });
 });
 
+describe("the tracks of several artists in an imported M3U playlist (KAN-59)", () => {
+  const library = [
+    track(1, String.raw`D:\Musique\a\Duo.mp3`, { title: "Duo", artist: "Camille; Zoé" }),
+    track(2, String.raw`D:\Musique\b\Duo.mp3`, { title: "Duo", artist: "Camille" }),
+    track(3, String.raw`D:\Musique\c\Duo.mp3`, { title: "Duo", artist: "Léo; Mina" }),
+    track(4, String.raw`D:\Musique\d\Duo.mp3`, { title: "Duo", artist: "Max; Ana" }),
+    track(5, String.raw`D:\Musique\e\Duo.mp3`, { title: "Duo", artist: "Max; Eva" }),
+  ];
+  const by = (path: string, artist: string) =>
+    findM3uTracks(library, [{ ...entry(path), title: "Duo", artist }]).ids;
+
+  it("takes the whole artist tag, else its first name, never guessed between two", () => {
+    for (const path of [String.raw`E:\Autre.mp3`, String.raw`E:\Duo.mp3`]) {
+      expect(by(path, "Camille; Zoé")).toEqual([1]);
+      expect(by(path, "camille")).toEqual([2]);
+      expect(by(path, "Léo")).toEqual([3]);
+      expect(by(path, "Max; Eva")).toEqual([5]);
+      expect(by(path, "Max")).toEqual([]);
+      expect(by(path, "Personne")).toEqual([]);
+    }
+  });
+});
+
 describe("the tracks of a playlist of Ongaku's", () => {
   const mark = (title: string, artist: string, album = ""): Mark => ({
     title,

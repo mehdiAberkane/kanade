@@ -8,7 +8,7 @@ fn track(id: i64, artist: &str, genre: &str, year: u32) -> MixTrack {
         id: TrackId(id),
         path: format!(r"D:\Musique\{id}.flac"),
         artist: (!artist.is_empty()).then(|| fold(artist)),
-        genres: genres(Some(genre)),
+        genres: genres(Some(genre), &MoreNames::default()),
         decade: (year > 0).then_some(year / 10),
         plays: true,
     }
@@ -61,6 +61,33 @@ fn the_closest_come_first_by_artist_genre_and_decade() {
     assert_eq!(mix_of(&[1], &tracks, &[], &[1], 50), [4, 3, 6, 5, 7, 2]);
     assert_eq!(mix_of(&[1], &tracks, &[], &[1, 4], 2), [6, 3]);
     assert!(mix_of(&[1], &tracks, &[], &[1], 0).is_empty());
+}
+
+/// KAN-59: the first artist of several, and every genre, cut or not.
+#[test]
+fn a_mix_reads_every_genre_and_the_first_artist() {
+    let mut index = Index::open_in_memory().unwrap();
+    let mut track = crate::library::Track::bare(
+        r"D:\Musique\a.flac".to_owned(),
+        crate::library::FileStamp {
+            size: 1,
+            modified_ms: 1,
+        },
+    );
+    let mut more = MoreNames::default();
+    track.artist = more.read(NameField::Artist, ["A feat. B; C", "D"].into_iter());
+    track.genre = more.read(NameField::Genre, ["Rock; Pop", "JAZZ"].into_iter());
+    track.more = more;
+    index
+        .apply(&crate::library::index::Changes {
+            insert: vec![track],
+            ..Default::default()
+        })
+        .unwrap();
+    let mixed = |featuring| mix_tracks(&index.conn, featuring, |_| true, &[]).unwrap();
+    assert_eq!(mixed(true)[0].artist.as_deref(), Some("a"));
+    assert_eq!(mixed(false)[0].artist.as_deref(), Some("a feat. b"));
+    assert_eq!(mixed(true)[0].genres, ["rock", "pop", "jazz"]);
 }
 
 #[test]

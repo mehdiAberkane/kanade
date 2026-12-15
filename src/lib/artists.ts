@@ -6,12 +6,15 @@
 // « A feat. B » is filed under A, B being a guest (setting, on by default),
 // cut as Ongaku cuts it (ONG-21), so that the phone and the PC agree: only
 // at « feat », « ft » or « featuring », never at « & » nor at a comma
-// (« Simon & Garfunkel », « Earth, Wind & Fire »).
+// (« Simon & Garfunkel », « Earth, Wind & Fire »). A tag of several names
+// (KAN-59, names.ts) lists the track or the album under each of them, the
+// first one being the one a track is filed under.
 // Names are grouped case and accents aside, shown in their most frequent
 // spelling; « AC/DC » and « ACDC » stay two artists.
 import { UNKNOWN_ARTIST, VARIOUS_ARTISTS, type Album } from "./albums";
 import { splitFeaturing } from "./featuring";
 import { formatNumber } from "./libraries";
+import { mainNames, namesOf } from "./names";
 import { byCode, collator, searchable, textRanks, withoutArticle, type Track } from "./tracks";
 
 /** The names that mean « several artists »: one entry, after everyone. */
@@ -40,7 +43,7 @@ export interface Artist {
   various: boolean;
   /** « Artiste inconnu »: tracks without any artist. */
   unknown: boolean;
-  /** The albums filed under this artist, by year. */
+  /** The albums of this artist, alone or with others, by year. */
   albums: Album[];
   /** The other albums where they play (compilations, guest titles), by year. */
   appearances: Album[];
@@ -89,11 +92,14 @@ const UNKNOWN_KEY = searchable(UNKNOWN_ARTIST);
 /** The artist a name is filed under: one key, case and accents aside. */
 const artistKey = (name: string) => (isVarious(name) ? VARIOUS_KEY : searchable(name));
 
-/** The names credited: with `featuring`, « A feat. B » is A, then B. */
-function credited(name: string, featuring: boolean): string[] {
-  if (!featuring) return [name.trim()];
-  const { main, guest } = splitFeaturing(name);
-  return guest ? [main, guest] : [main];
+/** The names credited: with `featuring`, « A feat. B; C » is A, B, then C. */
+function credited(tag: string, featuring: boolean): string[] {
+  const names = namesOf(tag);
+  if (!featuring) return names;
+  return names.flatMap((name) => {
+    const { main, guest } = splitFeaturing(name);
+    return guest ? [main, guest] : [main];
+  });
 }
 
 /** The name a track is credited to: its own artist, else its album's. */
@@ -123,6 +129,16 @@ function group(albums: Album[], featuring: boolean): Artist[] {
     }
     return key;
   };
+  // And each tag cut once, for the same reason.
+  const cut = new Map<string, string[]>();
+  const creditedOf = (tag: string) => {
+    let names = cut.get(tag);
+    if (names === undefined) {
+      names = credited(tag, featuring);
+      cut.set(tag, names);
+    }
+    return names;
+  };
   const byKey = new Map<string, Building>();
   const entry = (name: string): Building => {
     const key = keyOf(name);
@@ -137,14 +153,16 @@ function group(albums: Album[], featuring: boolean): Artist[] {
   };
 
   for (const album of albums) {
-    const owner = entry(credited(album.artist, featuring)[0]);
-    owner.albums.push(album);
+    // Each of the album's artists: it is one album, on each one's page.
+    const names = featuring ? mainNames(album.artist) : namesOf(album.artist);
+    const owners = new Set(names.map(entry));
+    for (const owner of owners) owner.albums.push(album);
     for (const { track } of album.tracks) {
-      owner.tracks.set(track.id, track);
+      for (const owner of owners) owner.tracks.set(track.id, track);
       // A track without artist is the album artist's.
-      for (const name of credited(creditOf(track, album), featuring)) {
+      for (const name of creditedOf(creditOf(track, album))) {
         const artist = entry(name);
-        if (artist === owner) continue;
+        if (owners.has(artist)) continue;
         artist.appearances.add(album);
         artist.tracks.set(track.id, track);
       }

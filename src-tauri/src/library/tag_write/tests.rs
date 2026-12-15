@@ -1,7 +1,7 @@
 use super::*;
 use crate::library::sound::tests::{id3v1, mp3_in_wav, riff_info};
 use crate::library::track::tests::{
-    FIXTURES, PNG_1X1, fixture, mp3_with_id3, stamp_of, tagged_copy, tagged_copy_with,
+    FIXTURES, PNG_1X1, fixture, mp3_with_id3, set_values, stamp_of, tagged_copy, tagged_copy_with,
 };
 use crate::library::track::{ReadError, read_track};
 use lofty::TextEncoding;
@@ -108,6 +108,80 @@ fn writes_every_format_and_reads_it_back() {
         );
         assert!(!done.after.0.contains_key(&Key::Genre), "{name}");
         assert!(!dir.path().join(TEMP_NAME).exists(), "{name}");
+    }
+}
+
+/// KAN-59: what the editor shows joined goes back into the file one by
+/// one, and only when it changed.
+#[test]
+fn keeps_the_several_artists_and_genres_of_a_file_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, _) in FIXTURES {
+        let path = copy_in(dir.path(), name);
+        let held = |key| {
+            let file = lofty::read_from_path(&path).unwrap();
+            let tag = file.primary_tag().unwrap();
+            tag.get_strings(key)
+                .map(str::to_owned)
+                .collect::<Vec<String>>()
+        };
+        let options = WriteOptions::default();
+        set_values(&path, ItemKey::TrackArtist, &["Camille", "Zoé"], options);
+        set_values(&path, ItemKey::Genre, &["Rock", "Électro"], options);
+
+        // The form as it was shown, the title aside: only it is written,
+        // and the others stay apart.
+        let shown = [
+            (Title, "Duo"),
+            (Artist, "Camille; Zoé"),
+            (Genre, "Rock; Électro"),
+        ];
+        let done = written(&path, &edit(&shown));
+        assert_eq!(
+            done.after.0.keys().collect::<Vec<_>>(),
+            [&Key::Title],
+            "{name}"
+        );
+        assert_eq!(held(ItemKey::TrackArtist), ["Camille", "Zoé"], "{name}");
+        assert_eq!(held(ItemKey::Genre), ["Rock", "Électro"], "{name}");
+
+        // Another text: cut again, and undone as it was.
+        let done = written(
+            &path,
+            &edit(&[(Artist, "Camille;Léo ; Zoé;"), (Genre, "Jazz")]),
+        );
+        assert_eq!(
+            done.before.0[&Key::Artist],
+            ["Camille", "Zoé"],
+            "{name}: for the undo"
+        );
+        assert_eq!(
+            held(ItemKey::TrackArtist),
+            ["Camille", "Léo", "Zoé"],
+            "{name}"
+        );
+        assert_eq!(held(ItemKey::Genre), ["Jazz"], "{name}");
+        assert_eq!(
+            done.track.artist_text().as_deref(),
+            Some("Camille; Léo; Zoé"),
+            "{name}"
+        );
+        let undo = Undo {
+            before: &done.before,
+            after: &done.after,
+        };
+        written(&path, &undo);
+        assert_eq!(held(ItemKey::TrackArtist), ["Camille", "Zoé"], "{name}");
+        assert_eq!(held(ItemKey::Genre), ["Rock", "Électro"], "{name}");
+
+        // A file with one artist keeps one text, as typed.
+        let path = copy_in(dir.path(), name);
+        let done = written(
+            &path,
+            &edit(&[(Artist, "Camille; Zoé"), (AlbumArtist, ";")]),
+        );
+        assert_eq!(done.after.0[&Key::Artist], ["Camille; Zoé"], "{name}");
+        assert_eq!(done.after.0[&Key::AlbumArtist], [";"], "{name}");
     }
 }
 

@@ -7,6 +7,7 @@ import { createContext, useContext } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ListenCounts } from "./audio";
 import { count } from "./libraries";
+import { firstName } from "./names";
 import { fromRow, type Track, type TrackRow } from "./tracks";
 
 /** Stars a track may have; 0 is none. */
@@ -74,6 +75,41 @@ export function matchKey(text: string | null): string {
   return (text ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 }
 
+/**
+ * Finds a track by its title, artist and album, else by its title and
+ * artist. An artist tag of several names (KAN-59) is looked for whole, then
+ * by its first one, the only one some files and players say. `keep` says
+ * which of two tracks alike is found: the last one, unless told.
+ */
+export function trackFinder(
+  tracks: Track[],
+  keep: (a: Track | undefined, b: Track) => Track = (_, b) => b,
+): (title: string | null, artist: string | null, album: string | null) => Track | undefined {
+  const whole = new Map<string, Track>();
+  // Those of several names, by the first: one name alone is in `whole`.
+  const first = new Map<string, Track>();
+  for (const t of tracks) {
+    const title = matchKey(t.title);
+    const artist = matchKey(t.artist);
+    const name = matchKey(firstName(t.artist));
+    const album = matchKey(t.album);
+    const put = (map: Map<string, Track>, who: string) => {
+      for (const key of [`${title}\u0000${who}\u0000${album}`, `${title}\u0000${who}`]) {
+        map.set(key, keep(map.get(key), t));
+      }
+    };
+    put(whole, artist);
+    if (name !== artist) put(first, name);
+  }
+  return (title, artist, album) => {
+    const byAll = `${matchKey(title)}\u0000${matchKey(artist)}`;
+    const byName = `${matchKey(title)}\u0000${matchKey(firstName(artist))}`;
+    const look = (end: string) =>
+      whole.get(byAll + end) ?? first.get(byName + end) ?? whole.get(byName + end);
+    return look(`\u0000${matchKey(album)}`) ?? look("");
+  };
+}
+
 export interface Found {
   /** Tracks to make favourites. */
   favorites: number[];
@@ -92,18 +128,10 @@ export interface Found {
  * side to keep the larger of each count.
  */
 export function findMarks(tracks: Track[], marks: Mark[]): Found {
-  const exact = new Map<string, Track>();
-  const loose = new Map<string, Track>();
-  for (const t of tracks) {
-    if (t.status === "missing") continue;
-    const named = `${matchKey(t.title)}\u0000${matchKey(t.artist)}`;
-    exact.set(`${named}\u0000${matchKey(t.album)}`, t);
-    loose.set(named, t);
-  }
+  const find = trackFinder(tracks.filter((t) => t.status !== "missing"));
   const result: Found = { favorites: [], ratings: new Map(), counts: [], found: 0, missing: 0 };
   for (const mark of marks) {
-    const named = `${matchKey(mark.title)}\u0000${matchKey(mark.artist)}`;
-    const track = exact.get(`${named}\u0000${matchKey(mark.album)}`) ?? loose.get(named);
+    const track = find(mark.title, mark.artist, mark.album);
     if (!track) {
       result.missing += 1;
       continue;

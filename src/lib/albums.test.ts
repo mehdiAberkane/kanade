@@ -105,6 +105,41 @@ describe("groupAlbums", () => {
     expect(sortedNames(albums)).toEqual(["Animal / Ke$ha / 1959: 2"]);
   });
 
+  it("makes one album of several album artists, its first one telling it apart (KAN-59)", () => {
+    const by = (folder: string, albumArtist: string | null, artist = "X") =>
+      track(folder, { album: "Duos", albumArtist, artist, track: nextId });
+    const [album, ...others] = groupAlbums([
+      by("CD1", "Camille;Zoé"),
+      by("CD1", "Camille;Zoé"),
+      // Another folder says only the first.
+      by("CD2", "camille"),
+    ]);
+    expect(others).toEqual([]);
+    expect(album.artist).toBe("Camille; Zoé");
+    expect(album.tracks).toHaveLength(3);
+    // Another first artist: another album.
+    expect(groupAlbums([by("CD1", "Camille; Zoé"), by("CD2", "Zoé; Camille")])).toHaveLength(2);
+
+    // No album artist: the first artist of each track tells it, guests aside.
+    const [duo] = groupAlbums([
+      by("A", null, "Camille; Zoé"),
+      by("A", null, "Camille feat. Léo"),
+      by("A", null, "Camille"),
+    ]);
+    expect(duo.artist).toBe("Camille");
+
+    // Without an album, the first artist's « Sans album ».
+    const loose = groupAlbums([
+      track("B", { album: null, artist: "Camille; Zoé" }),
+      track("B", { album: null, artist: "camille" }),
+      track("B", { album: null, artist: "Zoé" }),
+    ]);
+    expect(loose.map((a) => [a.artist, a.tracks.length])).toEqual([
+      ["Camille", 2],
+      ["Zoé", 1],
+    ]);
+  });
+
   it("separates a reissue by its year, and an undated folder joins the only year", () => {
     expect(
       sortedNames(groupAlbums([...numbered("1959", 3), ...numbered("2009", 3, { year: 2009 })])),

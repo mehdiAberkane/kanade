@@ -3,6 +3,7 @@
 // in the form, in the field at fault of each track. Nothing is written
 // before the editor's « Enregistrer », and only what differs changes.
 import { looseKey, repairedText, type CheckId, type Issue } from "./health";
+import { mapNames } from "./names";
 import type { EachValues, TagField } from "./tags";
 import type { Track } from "./tracks";
 
@@ -17,12 +18,16 @@ const FIELD: Partial<Record<CheckId, TagField>> = {
   "album-spellings": "album",
   "album-years": "year",
   "album-artists": "albumArtist",
-  "genre-numeric": "genre",
-  "genre-spellings": "genre",
 };
 
 /** The reports whose values go in the field at fault of each track. */
-const BY_TRACK = new Set<CheckId>(["artist-spellings", "artist-spaces", "broken-text"]);
+const BY_TRACK = new Set<CheckId>([
+  "artist-spellings",
+  "artist-spaces",
+  "genre-numeric",
+  "genre-spellings",
+  "broken-text",
+]);
 
 /** The reports the editor fixes by hand: a tag to type, numbers to set. */
 const BY_HAND = new Set<CheckId>([
@@ -78,22 +83,39 @@ const ARTISTS: [TagField, (t: Track) => string | null][] = [
   ["albumArtist", (t) => t.albumArtist],
 ];
 
+const GENRE: [TagField, (t: Track) => string | null][] = [["genre", (t) => t.genre]];
+
+/**
+ * In `fields`, each name `at` points at replaced by `proposal`, the other
+ * names of the tag kept (KAN-59).
+ */
+const renamed = (
+  tracks: Track[],
+  fields: [TagField, (t: Track) => string | null][],
+  at: (name: string) => boolean,
+  proposal: string,
+): EachValues =>
+  byTrack(tracks, fields, (text) => mapNames(text, (name) => (at(name) ? proposal : null)));
+
 function fillsOf(issue: Issue, tracks: Track[]): EachValues {
   const { proposal } = issue;
   const field = FIELD[issue.check];
   if (field !== undefined) {
     return proposal === null ? {} : { [field]: new Map(tracks.map((t) => [t.id, proposal])) };
   }
+  if (issue.check === "broken-text") return byTrack(tracks, TEXT_FIELDS, repairedText);
+  if (proposal === null) return {};
+  const loose = looseKey(proposal);
   switch (issue.check) {
-    case "artist-spellings": {
-      if (proposal === null) return {};
-      const loose = looseKey(proposal);
-      return byTrack(tracks, ARTISTS, (name) => (looseKey(name) === loose ? proposal : null));
-    }
+    case "artist-spellings":
+      return renamed(tracks, ARTISTS, (name) => looseKey(name) === loose, proposal);
     case "artist-spaces":
-      return byTrack(tracks, ARTISTS, (name) => (tidy(name) === proposal ? proposal : null));
-    case "broken-text":
-      return byTrack(tracks, TEXT_FIELDS, repairedText);
+      return renamed(tracks, ARTISTS, (name) => tidy(name) === proposal, proposal);
+    case "genre-spellings":
+      return renamed(tracks, GENRE, (name) => looseKey(name) === loose, proposal);
+    case "genre-numeric":
+      // The report's title is the number itself.
+      return renamed(tracks, GENRE, (name) => name === issue.title, proposal);
     default:
       return {};
   }

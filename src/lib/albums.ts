@@ -3,12 +3,15 @@
 // album artist, compared without case nor accents:
 // - with no album artist in its tags, the track artist when the folder has
 //   only one (« A feat. B » counting as A), else « Artistes divers »;
+// - several artists in one tag (KAN-59, names.ts) name one album, filed
+//   under the first of them: « A; B » and « A » are the same one;
 // - a different year makes another album (a reissue);
 // - two folders make one album when their disc and track numbers do not
 //   overlap (CD1 and CD2), two albums otherwise (a copy, another edition),
 //   each named by its folder;
 // - tracks without an album tag: one « Sans album » per artist.
 import { splitFeaturing } from "./featuring";
+import { firstName, tidyNames } from "./names";
 import {
   byCode,
   collator,
@@ -148,8 +151,7 @@ function group(tracks: Track[]): Album[] {
   for (const track of tracks) {
     const album = track.album?.trim() ? track.album : null;
     if (album === null) {
-      const artist = track.albumArtist ?? track.artist ?? UNKNOWN_ARTIST;
-      const key = keyOf(artist);
+      const key = keyOf(looseArtist(track));
       const list = loose.get(key);
       if (list) list.push(track);
       else loose.set(key, [track]);
@@ -199,16 +201,22 @@ function group(tracks: Track[]): Album[] {
   return albums;
 }
 
+/** Who a track without an album is filed under: the first name of its tags. */
+const looseArtist = (track: Track) =>
+  firstName(track.albumArtist ?? track.artist) || UNKNOWN_ARTIST;
+
 function makeUnit(tracks: Track[], keyOf: (text: string) => string): Unit {
   const folder = folderOf(tracks[0].path);
   const title = mostFrequent(tracks.map((t) => t.album)) as string;
-  let artist = mostFrequent(tracks.map((t) => t.albumArtist?.trim() || null));
-  if (artist === null) {
+  const tagged = mostFrequent(tracks.map((t) => t.albumArtist?.trim() || null));
+  let artist: string;
+  if (tagged === null) {
     const artists = new Map<string, string>();
-    // « A feat. B » is still A: one guest does not make a compilation.
+    // « A feat. B » and « A; B » are still A: one guest does not make a
+    // compilation.
     for (const t of tracks) {
       if (!t.artist?.trim()) continue;
-      const { main } = splitFeaturing(t.artist);
+      const { main } = splitFeaturing(firstName(t.artist));
       artists.set(keyOf(main), main);
     }
     artist =
@@ -217,6 +225,8 @@ function makeUnit(tracks: Track[], keyOf: (text: string) => string): Unit {
         : artists.size === 1
           ? [...artists.values()][0]
           : VARIOUS_ARTISTS;
+  } else {
+    artist = tidyNames(tagged);
   }
   const folderDisc = discOfFolder(folder);
   return {
@@ -224,7 +234,7 @@ function makeUnit(tracks: Track[], keyOf: (text: string) => string): Unit {
     title,
     titleKey: keyOf(title),
     artist,
-    artistKey: keyOf(artist),
+    artistKey: keyOf(firstName(artist)),
     year: mostFrequent(tracks.map((t) => t.year)),
     tracks: tracks.map((track) => ({ track, disc: track.disc ?? folderDisc ?? 1 })),
   };
@@ -310,9 +320,7 @@ function makeAlbum(units: Unit[], shared: boolean): Album {
 function makeLoose(tracks: Track[]): Album {
   const entries = tracks.map((track) => ({ track, disc: 1 })).sort(byDiscAndNumber);
   // Never null: every track gives a name.
-  const artist = mostFrequent(
-    tracks.map((t) => t.albumArtist ?? t.artist ?? UNKNOWN_ARTIST),
-  ) as string;
+  const artist = mostFrequent(tracks.map(looseArtist)) as string;
   return {
     key: `\u0001${searchable(artist)}\u0001no-album`,
     title: "",

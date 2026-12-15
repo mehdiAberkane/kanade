@@ -400,6 +400,27 @@ fn an_artist_is_the_tracks_the_albums_or_a_guest() {
     assert_eq!(held(&main, &tracks), [2]);
 }
 
+/// KAN-59: one of the artists joined by « ; », guests included.
+#[test]
+fn an_artist_is_one_of_several() {
+    let mut tracks: Vec<RuleTrack> = (1..=3).map(track).collect();
+    tracks[0].artist = Some("Sum 41; Nelly feat. Kelly; Ja Rule".into());
+    tracks[1].album_artist = Some("Nelly;".into());
+    tracks[2].artist = Some("Nelly Furtado".into());
+    let by = |artist: &str| {
+        let rule = Rule {
+            artist: artist.into(),
+            ..Rule::default()
+        };
+        held(&rule, &tracks)
+    };
+    assert_eq!(by("nelly"), [2, 1]);
+    assert_eq!(by("KELLY"), [1]);
+    assert_eq!(by("Ja Rule"), [1]);
+    assert_eq!(by("Sum 41; Nelly feat. Kelly; Ja Rule"), [1]);
+    assert_eq!(by("Rule"), [0; 0]);
+}
+
 #[test]
 fn formats_lossless_and_library() {
     let mut tracks: Vec<RuleTrack> = (1..=4).map(track).collect();

@@ -15,6 +15,7 @@ use serde::Serialize;
 
 use super::index::{IndexedTrack, TrackId};
 use super::musicbrainz::{self, Edition, EditionTrack, Terms};
+use super::names::{self, NameField};
 use super::scan::LibraryError;
 use super::service::LibraryService;
 use super::tag_changes::{TagProgress, TagReport};
@@ -97,8 +98,19 @@ pub struct PreviewRow {
 /// album's, else the tracks'), and the release most of them name.
 fn terms(tracks: &[IndexedTrack]) -> Option<Terms> {
     let album = most_common(tracks.iter().map(|t| t.track.album.as_deref()))?;
-    let artist = most_common(tracks.iter().map(|t| t.track.album_artist.as_deref()))
-        .or_else(|| most_common(tracks.iter().map(|t| t.track.artist.as_deref())));
+    // The first name of a tag that lists several (KAN-59).
+    let artist = most_common(
+        tracks
+            .iter()
+            .map(|t| t.track.album_artist.as_deref().map(names::first)),
+    )
+    .or_else(|| {
+        most_common(
+            tracks
+                .iter()
+                .map(|t| t.track.artist.as_deref().map(names::first)),
+        )
+    });
     let release = most_common(
         tracks
             .iter()
@@ -241,9 +253,11 @@ fn rank(tracks: &[IndexedTrack], editions: &[Edition], known: Option<&str>) -> V
 fn before(track: &Track) -> Shown {
     Shown {
         title: track.title.clone(),
-        artist: track.artist.clone(),
+        artist: track.artist_text(),
         album: track.album.clone(),
-        album_artist: track.album_artist.clone(),
+        album_artist: track
+            .more
+            .joined(NameField::AlbumArtist, track.album_artist.clone()),
         year: track.year,
         track: track.track_number,
         track_total: track.details.track_total,

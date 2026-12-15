@@ -31,6 +31,7 @@ fn sample(path: &str) -> Track {
         bit_depth: None,
         codec: None,
         lossless: None,
+        more: Default::default(),
         details: Default::default(),
     }
 }

@@ -3,6 +3,7 @@ import type { KeyboardEvent, SyntheticEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { messageOf, type LibraryView } from "../lib/libraries";
 import { MAX_RATING } from "../lib/marks";
+import { namesOf } from "../lib/names";
 import { MAX_NAME_CHARS } from "../lib/playlists";
 import {
   decades,
@@ -45,7 +46,7 @@ function offered(tracks: Track[]) {
   const genres = new Set<string>();
   for (const t of tracks) {
     formats.add(t.format);
-    for (const g of (t.genre ?? "").split(";")) if (g.trim()) genres.add(g.trim());
+    for (const g of namesOf(t.genre)) genres.add(g);
   }
   return {
     formats: [...formats].sort(),

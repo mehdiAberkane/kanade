@@ -143,7 +143,13 @@ export function mockTracks(
     const covered = pick(6) !== 0;
     // Now and then a compilation, whose tracks are each someone else's.
     const compilation = pick(15) === 0;
-    const albumArtist = compilation ? "Various Artists" : artist;
+    // Now and then an album of two artists, in one tag (KAN-59). By its
+    // rank, as the rare formats.
+    const duo = rank % 19 === 4;
+    const band = duo
+      ? `${artist}; Les ${NOUNS[rank % NOUNS.length]} ${ADJECTIVES[rank % ADJECTIVES.length]}`
+      : artist;
+    const albumArtist = compilation ? "Various Artists" : band;
     const folder = compilation ? "Compilations" : artist;
     // KAN-35: three albums in five already have their ReplayGain. Drawn from
     // the album's first id, not from the generator.
@@ -158,7 +164,7 @@ export function mockTracks(
       const path = `${root}\\${folder}\\${year} - ${album}\\${pad(number)} - ${title}.${extension}`;
       // A guest on a track now and then: « A feat. B ».
       const guest = pick(14) === 0 ? ` feat. ${someone()}` : "";
-      const performer = (compilation ? someone() : artist) + guest;
+      const performer = (compilation ? someone() : band) + guest;
       // Now and then: no tags, a file gone, a damaged one.
       const untagged = id % 211 === 0;
       const status = id % 997 === 0 ? 2 : id % 1499 === 0 ? 1 : 0;
@@ -176,7 +182,9 @@ export function mockTracks(
               ? "(17)"
               : genre === "Hip-hop" && id % 7 === 0
                 ? "Hip Hop"
-                : genre,
+                : id % 29 === 0 && genre !== "Folk"
+                  ? `${genre}; Folk`
+                  : genre,
         bitrate: format === "MP3" && id % 173 === 0 ? 96 : bitrate,
       };
       const sound = soundOf(id, format, performer, genre, !untagged);

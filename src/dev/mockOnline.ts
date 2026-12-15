@@ -9,6 +9,7 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { kindText, type OnlineImage, type PickedImage } from "../lib/coverEdit";
 import type { LibraryError } from "../lib/libraries";
+import { firstName } from "../lib/names";
 import type { EditionSummary, OnlineField, PreviewRow, Shown } from "../lib/online";
 import type { TagReport, TagValues } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
@@ -188,7 +189,9 @@ export function createMockOnline(
     // A request a second, as on the Rust side: the search takes a while.
     await wait(stepMs * 3);
     if (scenario === "offline") return refuse({ code: "online", error: { kind: "offline" } });
-    const artist = mostCommon(rows.map((r) => r[7])) ?? mostCommon(rows.map((r) => r[6])) ?? "";
+    const artist = firstName(
+      mostCommon(rows.map((r) => r[7])) ?? mostCommon(rows.map((r) => r[6])),
+    );
     const editions = scenario === "none" ? [] : editionsOf(rows, album, artist);
     return { rows, editions };
   }
