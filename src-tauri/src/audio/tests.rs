@@ -1,3 +1,4 @@
+use std::f64::consts::TAU;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::thread;
@@ -480,4 +481,37 @@ fn an_endless_queue_is_filled_while_it_plays() {
     let kept = library.recall().unwrap();
     assert_eq!(kept.queue.tracks(), filled);
     assert!(kept.moment.endless);
+}
+
+/// KAN-134: a CD's sound on an output at 48 kHz, as most are. rodio
+/// converted it piece by piece, and each joint was a click.
+#[test]
+#[allow(clippy::cast_possible_truncation, reason = "sines, within their range")]
+fn a_track_at_another_rate_than_the_output_has_no_crackle() {
+    let sine = |n: u16| ((TAU * 440.0 * f64::from(n) / 44_100.0).sin() * 16_000.0) as i16;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sine.wav");
+    let sound: Vec<i16> = (0..44_100).map(sine).collect();
+    crate::library::loudness::tests::wav(&path, 1, 44_100, &sound);
+
+    let (mut speaker, held) = Speaker::detached();
+    speaker.append(&path, &Level::new(1.0)).unwrap();
+    speaker.play();
+    let (channels, rate) = (2.try_into().unwrap(), 48_000.try_into().unwrap());
+    let (mixer, output) = rodio::mixer::mixer(channels, rate);
+    plug(&mixer, held, channels, rate);
+
+    // The left of each frame, from the first that is not silent.
+    let heard: Vec<f32> = output
+        .step_by(2)
+        .skip_while(|s| *s == 0.0)
+        .take(47_000)
+        .collect();
+    // A sine goes on as its last two samples say: what does not is a click.
+    let turn = (2.0 * (TAU * 440.0 / 48_000.0).cos()) as f32;
+    let click = heard[500..]
+        .windows(3)
+        .map(|s| (turn * s[1] - s[0] - s[2]).abs())
+        .fold(0.0, f32::max);
+    assert!(click < 0.000_1, "{click}");
 }
