@@ -1,0 +1,6 @@
+{
+  "name": "kanade",
+  "version": "0.1.0",
+  "description": "Kanade's music on a line above the prompt: the track playing, previous, play or pause, next.",
+  "types": "./types/index.d.ts"
+}

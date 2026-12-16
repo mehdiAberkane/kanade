@@ -3,7 +3,8 @@
 //   the types (floating promises, unsafe `any`, needless conditions...), the
 //   accessibility rules of jsx-a11y in their strict set (the -x fork: the
 //   original does not support ESLint 10 yet), and the two React hooks rules.
-// - Config files, scripts and the end-to-end tests (e2e/, run by Node): the
+// - Config files, scripts, the end-to-end tests (e2e/, run by Node) and the
+//   music line for Claude Code (claude-mod/, whose types Claude Code writes): the
 //   recommended sets, without types.
 // Formatting is Prettier's job (`npm run format:check`), not ESLint's.
 import js from "@eslint/js";
@@ -35,7 +36,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["*.config.{js,ts}", "scripts/**/*.mjs", "e2e/**/*.mjs"],
+    files: ["*.config.{js,ts}", "scripts/**/*.mjs", "e2e/**/*.mjs", "claude-mod/**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: { globals: globals.node },
   },

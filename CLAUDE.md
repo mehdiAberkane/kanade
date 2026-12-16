@@ -1910,6 +1910,37 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     écouter ses clics. Un clic est la commande d'une touche multimédia (`media::press`),
     sur un fil à lui : le plugin l'appelle depuis celui de la fenêtre.
   - Le plugin fait décoder le GIF à `image` : un GIF reste refusé (`covers::reader`).
+- Bandeau dans Claude Code (KAN-119, `claude-mod/`) : un « mod » de Claude Code, une
+  ligne au-dessus de la saisie que `/kanade` montre ou cache : « Précédent », « Lecture »
+  ou « Pause », « Suivant », le titre, l'artiste et la position. Ni dans l'app, ni dans
+  l'installeur.
+  - Pas un panneau, essayé d'abord : l'app de bureau l'ouvre dans une colonne de plus,
+    et ignore un mod qui demande la petite forme (`placement: "widget"`, vu le
+    16/12/2026).
+  - Rien n'est ouvert dans Kanade pour lui (KAN-23) : il passe par les contrôles
+    multimédia de Windows, que `media.rs` nourrit. Il ne sait donc que ce que Windows
+    sait : ni cœur, ni note, ni file.
+  - `hooks/media.ps1` : un PowerShell de Windows (5.1, le seul à atteindre WinRT sans
+    rien installer) gardé ouvert avec le bandeau. Une ligne de JSON par changement, une
+    commande par ligne reçue (`play`, `pause`, `next`, `previous`, rien d'autre). Il ne
+    lit et ne pilote que la session de Kanade, trouvée par son identifiant
+    (`fr.devsecopsforce.kanade`) ou son programme (`kanade.exe`) : changer l'un des deux
+    = changer `-App`. Il s'arrête avec son entrée. Les évènements de WinRT ne
+    s'écoutent pas depuis PowerShell : il regarde deux fois par seconde. Mesuré :
+    0,7 % d'un cœur, 73 Mo, par session où le bandeau est montré.
+  - `hooks/player.ts` : ce que disent ses lignes, en fonctions pures (textes coupés à
+    300 caractères). Kanade dit sa position toutes les 5 s : entre deux, le bandeau la
+    fait avancer.
+  - `hooks/register.tsx` : le bandeau, et `/kanade`. Une fonction qui reçoit `$` doit
+    être en tête de fichier, sinon Claude Code refuse le mod. Le choix de le montrer est
+    gardé avec la conversation : une session relancée le retrouve.
+  - Vérifier : `claude plugin validate claude-mod` et `claude plugin test claude-mod`
+    (script simulé). Depuis l'app de bureau, `claude` est `$CLAUDE_CODE_EXECPATH`. La CI
+    n'a pas Claude Code : elle ne passe que les tests de `player.ts` (par Vitest), le
+    lint et le format. Typage : `npx tsc -p claude-mod`, une fois le mod chargé (Claude
+    Code écrit ses types dans `claude-mod/.claude-plugin/types`, ignoré par git).
+  - Essayer `media.ps1` sans toucher à la musique : `-App powershell`, sur un lecteur
+    muet fait en PowerShell (`Windows.Media.Playback.MediaPlayer`, trois WAV vides).
 - Épingle de la barre des tâches (KAN-68, `src-tauri/src/pins.rs`), comme Todoom
   (TOD-126) :
   - Le raccourci du menu Démarrer de l'installeur MSI de Tauri prend son icône dans
