@@ -21,7 +21,6 @@
   },
   "knip": {
     "entry": [
-      "src/main.tsx",
       "claude-mod/hooks/register.tsx"
     ],
     "ignoreDependencies": [
