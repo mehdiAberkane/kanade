@@ -132,7 +132,20 @@ avec la clé de Kanade, et dont la signature porte le numéro annoncé
 `npm run release` (ou `minor`, `major`, `x.y.z`) monte la version, puis crée et pousse le
 tag. GitHub Actions vérifie le code, construit et signe l'installeur MSI, puis publie la
 Release que Kanade propose d'installer. Ses notes sont les titres des pull requests
-fusionnées depuis la version précédente. La clé de signature (dans l'environnement GitHub
+fusionnées depuis la version précédente.
+
+La Release reste un brouillon, que Kanade ne voit pas, jusqu'à ce que tous ses fichiers et
+leur attestation soient prêts. Une fois publiée, GitHub la verrouille : ni ses fichiers ni
+son tag ne changent plus (versions publiées après la 0.19.0).
+
+- **La publication échoue avant la fin** : relancer les jobs ratés (« Re-run failed
+  jobs »). Le brouillon reprend là où il en était, et Kanade propose toujours la version
+  d'avant. Si cela ne suffit pas : supprimer le brouillon, corriger, puis publier une
+  autre version.
+- **La version publiée a un défaut** : en publier une autre. Elle ne se corrige pas sur
+  place.
+
+La clé de signature (dans l'environnement GitHub
 `release`), sa sauvegarde et son remplacement sont décrits dans
 [`docs/cle-de-signature.md`](docs/cle-de-signature.md).
 
@@ -174,3 +187,11 @@ Elle se vérifie de la même façon pour le SBOM (`Kanade_0.18.0_sbom.cdx.json`)
 ```
 
 Les deux doivent être identiques.
+
+**La Release elle-même** porte aussi une attestation, signée par GitHub quand il la
+verrouille (versions publiées après la 0.19.0). Elle dit de quels fichiers et de quel
+commit la version est faite, et se vérifie sans rien télécharger :
+
+```powershell
+gh release verify v0.20.0 --repo mehdiAberkane/kanade
+```
