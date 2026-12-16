@@ -45,10 +45,10 @@ ce fichier, Kanade fermé. Une fenêtre qui tomberait hors de vue, par exemple s
 
 ### Piloter la musique depuis Claude Code
 
-`claude-mod/` est un panneau pour [Claude Code](https://code.claude.com), à côté de la
-conversation : le morceau que joue Kanade, et ses boutons « Précédent », « Lecture » ou
-« Pause », « Suivant ». `/kanade` l'ouvre. Il passe par les contrôles multimédia de
-Windows, et ne pilote que Kanade.
+`claude-mod/` ajoute à [Claude Code](https://code.claude.com) une ligne au-dessus de la
+saisie : le morceau que joue Kanade, et les boutons « Précédent », « Lecture » ou
+« Pause », « Suivant ». `/kanade` la montre ou la cache. Elle passe par les contrôles
+multimédia de Windows, et ne pilote que Kanade.
 
 Pour l'avoir dans chaque nouvelle session, ajouter le dossier `claude-mod` de ce dépôt,
 en chemin complet, à la variable d'environnement `CLAUDE_CODE_PLUGIN_DIRS` (un `;` entre

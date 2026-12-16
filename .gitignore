@@ -31,5 +31,5 @@ coverage
 # Where this PC keeps CMake, when it is not in the PATH (see the README)
 .cargo/config.toml
 
-# Claude Code writes its types in the panel's folder when it loads it
+# Claude Code writes its types in the mod's folder when it loads it
 claude-mod/.claude-plugin/types/

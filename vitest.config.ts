@@ -13,11 +13,11 @@ export default defineConfig((env) =>
       // The first test of a component file loads the whole App: under
       // coverage, on a busy machine, it went past the 5 s of the default.
       testTimeout: 15_000,
-      // The panel for Claude Code (claude-mod, KAN-119): what it makes of the
+      // The music line for Claude Code (claude-mod, KAN-119): what it makes of the
       // script's lines is plain code, tested here too, its test kit read as
       // Vitest. The rest needs Claude Code itself (`claude plugin test`).
       alias: { "claude-code/testing": "vitest" },
-      exclude: [...configDefaults.exclude, "claude-mod/tests/{close,pane}.test.{ts,tsx}"],
+      exclude: [...configDefaults.exclude, "claude-mod/tests/band.test.tsx"],
       // Stylesheets are empty in the tests, but for those read as text
       // (`./App.css?raw`): styles.test.ts checks the page they make.
       css: { include: [/\.css\?raw$/] },

@@ -1,6 +1,6 @@
 # Kanade's track, as Windows' media controls (SMTC) tell it, and its buttons.
 #
-# Kept open by the mod (hooks/register.tsx) while its pane is open:
+# Kept open by the mod (hooks/register.tsx) while its line is shown:
 # - writes one line of JSON each time something changed: {"app":false} while
 #   Kanade is closed, else the track, its state and its position;
 # - reads one command a line: play, pause, next, previous. Anything else is
@@ -59,7 +59,6 @@ function Get-State {
     status     = $session.GetPlaybackInfo().PlaybackStatus.ToString().ToLowerInvariant()
     title      = $track.Title
     artist     = $track.Artist
-    album      = $track.AlbumTitle
     positionMs = [long]$time.Position.TotalMilliseconds
     durationMs = [long]($time.EndTime - $time.StartTime).TotalMilliseconds
     # When Windows was told that position.

@@ -15,7 +15,6 @@ export type Track = {
   isPlaying: boolean;
   title: string;
   artist: string;
-  album: string;
   /** Where it was at `atMs`, the time Windows was told. */
   positionMs: number;
   /** 0 when not known. */
@@ -29,6 +28,8 @@ declare module "claude-code" {
       player: Shaped<Player>;
       /** The time, told each second while the music plays. */
       now: number;
+      /** The line above the prompt is shown. */
+      isBand: boolean;
     };
   }
 }

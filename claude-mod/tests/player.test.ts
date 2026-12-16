@@ -8,7 +8,6 @@ const TRACK: Track = {
   isPlaying: true,
   title: "Alone",
   artist: "Heart",
-  album: "Bad Animals",
   positionMs: 60_000,
   durationMs: 218_000,
   atMs: 1_000_000,
@@ -18,7 +17,6 @@ const LINE = {
   status: "playing",
   title: "Alone",
   artist: "Heart",
-  album: "Bad Animals",
   positionMs: 60_000,
   durationMs: 218_000,
   atMs: 1_000_000,
@@ -51,7 +49,6 @@ test("a tag is one line of a bounded length, and a number never a surprise", () 
       ...LINE,
       title: ` A\u0000lone\n\u001b[31m${"é".repeat(5000)}`,
       artist: 12,
-      album: null,
       positionMs: -5,
       durationMs: "long",
       atMs: null,
@@ -59,7 +56,7 @@ test("a tag is one line of a bounded length, and a number never a surprise", () 
   ) as Track;
   expect(said.title.startsWith("A lone [31mé")).toBe(true);
   expect([...said.title].length).toBe(300);
-  expect(said).toMatchObject({ artist: "", album: "", positionMs: 0, durationMs: 0, atMs: 0 });
+  expect(said).toMatchObject({ artist: "", positionMs: 0, durationMs: 0, atMs: 0 });
 });
 
 test("the output is read line by line, whatever the pieces", () => {

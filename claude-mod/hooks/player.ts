@@ -30,10 +30,7 @@ export function playerOf(line: string): Player | undefined {
   }
   if (typeof said !== "object" || said === null || !("app" in said)) return undefined;
   if (said.app !== true) return { kind: "closed" };
-  const { status, title, artist, album, positionMs, durationMs, atMs } = said as Record<
-    string,
-    unknown
-  >;
+  const { status, title, artist, positionMs, durationMs, atMs } = said as Record<string, unknown>;
   const shown = textOf(title);
   // Kanade without a track tells Windows it is stopped, with blanks.
   if (shown === "") return { kind: "empty" };
@@ -42,7 +39,6 @@ export function playerOf(line: string): Player | undefined {
     isPlaying: status === "playing",
     title: shown,
     artist: textOf(artist),
-    album: textOf(album),
     positionMs: numberOf(positionMs),
     durationMs: numberOf(durationMs),
     atMs: numberOf(atMs),
