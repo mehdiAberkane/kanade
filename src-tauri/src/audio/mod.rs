@@ -9,6 +9,7 @@
 //! - `gain`: the loudness evened out by ReplayGain (KAN-63);
 //! - `ahead`: each track decoded ahead on a thread of its own, so that the
 //!   sound card never waits for the disk (KAN-65);
+//! - `convert`: the sound at the rate of the output (KAN-134);
 //! - `listening`: what counts as a listen, and a skip (KAN-48);
 //! - `fade`: a pause and a play that fade, instead of a jolt (KAN-76);
 //! - `scope`: the sound's bands, for the waves behind the player's bar
@@ -21,6 +22,7 @@
 //! - here: the real output, and the thread that moves the engine on.
 
 mod ahead;
+mod convert;
 pub mod crossfade;
 pub mod engine;
 pub mod equalizer;
@@ -46,6 +48,7 @@ use rodio::cpal::{
 use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
+use convert::Converted;
 use equalizer::{Equalizer, Shaper, Tone};
 use fade::{Fading, Switch};
 use keeper::Keeper;
@@ -227,7 +230,9 @@ impl Output for Speakers {
             Arc::clone(&self.scope),
             Arc::clone(&self.tone),
         );
-        opened.sink.mixer().add(held);
+        let config = opened.sink.config();
+        let (channels, rate) = (config.channel_count(), config.sample_rate());
+        plug(opened.sink.mixer(), held, channels, rate);
         Ok(speaker)
     }
 
@@ -295,6 +300,17 @@ impl Source for Held {
     fn total_duration(&self) -> Option<Duration> {
         None
     }
+}
+
+/// Puts a speaker's sound on an output, of these channels and this rate: at
+/// its rate already, rodio leaves it as it is (KAN-134).
+fn plug(
+    output: &rodio::mixer::Mixer,
+    held: Held,
+    channels: rodio::ChannelCount,
+    rate: rodio::SampleRate,
+) {
+    output.add(Converted::new(held, channels, rate));
 }
 
 /// rodio's queue of tracks on the output. A seek waits for the output to

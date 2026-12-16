@@ -48,7 +48,7 @@ fn measured(source: SamplesBuffer) -> Measured {
 }
 
 /// A 16-bit PCM WAV file of `samples`.
-fn wav(path: &Path, channels: u16, rate: u32, samples: &[i16]) {
+pub(crate) fn wav(path: &Path, channels: u16, rate: u32, samples: &[i16]) {
     let data = u32::try_from(samples.len() * 2).unwrap();
     let mut bytes = Vec::new();
     bytes.extend(b"RIFF");

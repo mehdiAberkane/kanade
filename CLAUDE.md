@@ -704,6 +704,22 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     fait par ce fil ; une panique du décodeur y termine le morceau.
     Un test qui lit le son l'ouvre par `Ahead::patient` (`Speaker::append` le fait) : il
     attend le son 60 s, sinon un runner chargé lui donne du silence (KAN-120).
+  - Fréquence de la sortie (KAN-134, `audio/convert.rs`) : Windows joue presque toujours
+    en 48 kHz, la musique est surtout en 44,1 kHz. Kanade convertit lui-même, pour que
+    rodio n'ait rien à convertir : rodio 0.23 le fait par interpolation linéaire, et
+    repart de zéro à chaque bloc de son, d'où un clic 21 fois par seconde, entendu
+    sous un début calme.
+    - `Converted` entoure `Held`, juste avant le mélangeur de rodio (`plug`) : un seul
+      filtre (sinus cardinal, fenêtre de Kaiser, 32 trames de chaque côté) du début à la
+      fin, d'un morceau au suivant compris (sans blanc). À la même fréquence, le son
+      passe sans être touché. Il donne aussi le nombre de canaux de la sortie.
+    - Une fréquence ou des canaux se lisent après le premier échantillon d'une trame :
+      la file de rodio dit ceux du son dont elle vient de sortir.
+    - Mesuré en release (`conversion_cost`) : une minute de son en 0,6 s (1 % d'un
+      cœur). Sur un vrai morceau, à −100 dB d'une conversion exacte, jusqu'à 20 kHz.
+    - Le test `a_track_at_another_rate_than_the_output_has_no_crackle` passe par toute
+      la chaîne ; sans `Converted`, il trouve les clics. La version suivante de rodio
+      annonce une conversion de qualité (`Source::resample`) : à regarder alors.
   - Un seek est attendu 500 ms au plus (KAN-87) : rodio le demande sur le fil de la
     carte son, et le moteur attend rodio, verrou tenu. Passé ce délai, il est pris et
     du silence joue jusqu'à la réponse du décodeur ; le son d'avant est mis de côté,

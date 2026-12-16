@@ -641,4 +641,4 @@ fn file_name(path: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
