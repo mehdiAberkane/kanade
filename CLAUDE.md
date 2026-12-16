@@ -113,9 +113,19 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   `syft-version` quand Dependabot monte `anchore/sbom-action`. Le job `provenance` signe
   ensuite l'attestation du MSI et du SBOM (KAN-126, `actions/attest`), sans la clé ni
   droit d'écrire la Release : elle reste pour toujours dans le registre public de
-  Sigstore. Après une publication, vérifier que l'installeur a la sienne (commande dans
-  le README, « Vérifier l'installeur »). Clé de signature : secrets de l'environnement
-  GitHub `release`, jamais du dépôt (`docs/cle-de-signature.md`). Avant d'installer, l'app copie la base
+  Sigstore. La Release est un brouillon jusqu'au dernier job, `publish` (KAN-128), qui la
+  relit (les quatre fichiers et aucun autre, leurs empreintes, `latest.json` qui mène à ce
+  MSI), puis la publie : GitHub verrouille alors ses fichiers et son tag (réglage
+  « immutable releases » du dépôt). Donc :
+  - un nouveau fichier de la Release se joint avant `publish`, et s'ajoute à sa liste ;
+  - un job raté se relance (« Re-run failed jobs ») : le brouillon est repris ;
+  - une version publiée ne se corrige jamais sur place : en publier une autre. Son
+    numéro ne resservira pas, même Release supprimée.
+
+  Après une publication, vérifier que l'installeur a son attestation (commande dans le
+  README, « Vérifier l'installeur ») et que `gh release verify` passe. Clé de
+  signature : secrets de l'environnement GitHub `release`, jamais du dépôt
+  (`docs/cle-de-signature.md`). Avant d'installer, l'app copie la base
   (`backup_before_update`). Quand publier :
   - **Une fois tous les tickets de « À faire » terminés** (colonne vide, tout fusionné et
     en « A verifier »), publie une nouvelle version sans attendre que je la demande :

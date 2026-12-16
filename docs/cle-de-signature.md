@@ -87,6 +87,10 @@ sur chaque poste. Les mises à jour automatiques reprennent ensuite.
 - **Règles d'étiquettes** (Settings → Rules → Rulesets, « Release tags ») sur
   `refs/tags/v*` : seul l'administrateur du dépôt peut créer, déplacer ou supprimer un
   tag de version.
+- **Releases verrouillées** (Settings → General → Releases, « Enable release
+  immutability ») : une fois publiée, une version garde ses fichiers et son tag. Même
+  l'administrateur ne peut que changer son titre et ses notes, ou la supprimer ; son
+  numéro ne resservira pas.
 - **Protection de `main`** : la CI et les analyses CodeQL sont obligatoires, et
   l'historique ne peut être ni supprimé ni réécrit (`force push`).
 - **Actions épinglées** : celles du flux de publication sont épinglées par empreinte de
