@@ -40,14 +40,20 @@ const MOCK_NOTES = [
 
 /**
  * What the fake update check answers, chosen in the address:
- * ?update=available, ?update=offline or ?update=unpublished (no release on
+ * ?update=available, ?update=unfinished (available too, and started before
+ * without installing), ?update=offline or ?update=unpublished (no release on
  * GitHub yet). Up to date by default.
  */
-export type UpdateScenario = "none" | "available" | "offline" | "unpublished";
+export type UpdateScenario = "none" | "available" | "unfinished" | "offline" | "unpublished";
 
 export function updateScenario(search: string): UpdateScenario {
   const value = new URLSearchParams(search).get("update");
-  return value === "available" || value === "offline" || value === "unpublished" ? value : "none";
+  return value === "available" ||
+    value === "unfinished" ||
+    value === "offline" ||
+    value === "unpublished"
+    ? value
+    : "none";
 }
 
 /**
@@ -106,7 +112,7 @@ const FAKE_CHUNK_MS = 120;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Plays a download on the Channel the updater plugin passes as onEvent. */
-async function fakeDownload(args: InvokeArgs | undefined): Promise<null> {
+async function fakeDownload(args: InvokeArgs | undefined): Promise<number> {
   const channel = (args as { onEvent?: { onmessage: (event: DownloadEvent) => void } } | undefined)
     ?.onEvent;
   const send = (event: DownloadEvent) => channel?.onmessage(event);
@@ -116,7 +122,8 @@ async function fakeDownload(args: InvokeArgs | undefined): Promise<null> {
     send({ event: "Progress", data: { chunkLength: FAKE_SIZE / FAKE_CHUNKS } });
   }
   send({ event: "Finished" });
-  return null;
+  // The id of the bytes, kept on the Rust side until the install.
+  return 2;
 }
 
 /** Answers a Rust command the way the real backend would, with sample data. */
@@ -136,6 +143,7 @@ export function handleMockCommand(
     case "plugin:updater|check":
       switch (scenarios.update ?? "none") {
         case "available":
+        case "unfinished":
           return {
             rid: 1,
             currentVersion: MOCK_VERSION,
@@ -154,8 +162,14 @@ export function handleMockCommand(
         default:
           return null;
       }
-    case "plugin:updater|download_and_install":
+    case "plugin:updater|download":
       return fakeDownload(args);
+    // The real installer closes Kanade here.
+    case "plugin:updater|install":
+    case "update_installing":
+      return null;
+    case "update_unfinished":
+      return scenarios.update === "unfinished" ? MOCK_NEXT_VERSION : null;
     case "plugin:process|restart":
       // The "new version" starts: the same page without the scenario.
       window.location.replace(window.location.pathname);

@@ -258,6 +258,8 @@ pub fn run() {
             commands::settings_get,
             commands::settings_set,
             commands::backup_before_update,
+            commands::update_installing,
+            commands::update_unfinished,
             commands::track_cover,
             commands::tracks_list,
             commands::track_reveal,

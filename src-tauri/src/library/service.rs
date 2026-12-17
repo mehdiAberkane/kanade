@@ -793,6 +793,18 @@ impl LibraryService {
         )?)
     }
 
+    /// The installer of the version `to` is about to start, from the version
+    /// `from` (KAN-133).
+    pub fn save_updating(&self, from: &str, to: &str) -> Result<(), LibraryError> {
+        Ok(self.index().save_updating(from, to)?)
+    }
+
+    /// The version that did not install, when Kanade still runs `running`,
+    /// the one it left; told once.
+    pub fn take_unfinished_update(&self, running: &str) -> Result<Option<String>, LibraryError> {
+        Ok(self.index().take_unfinished_update(running)?)
+    }
+
     /// Waits until no scan waits or runs.
     #[cfg(test)]
     pub(crate) fn wait_idle(&self) {

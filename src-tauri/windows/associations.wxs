@@ -15,6 +15,14 @@
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
+    <!--
+      KAN-133: no restore point before Kanade installs. Windows Installer
+      waits for it without end when Windows' shadow copy service is stuck,
+      and the update never goes through. Here, as Tauri links this fragment
+      for its component; scripts/check-msi.ps1 reads it back in the MSI.
+    -->
+    <Property Id="MSIFASTINSTALL" Value="1" />
+
     <DirectoryRef Id="INSTALLDIR">
       <Component Id="FileAssociations" Guid="{2A30FD03-2C28-4B71-A3DE-B69647A4DA5C}">
         <RegistryKey Root="HKLM" Key="Software\Classes\Kanade.Audio">

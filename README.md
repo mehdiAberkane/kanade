@@ -122,12 +122,17 @@ mises à jour, et aux deux services que tu peux activer, en HTTPS :
 ## Mises à jour
 
 Kanade cherche une nouvelle version sur les Releases GitHub du dépôt : au lancement, puis
-toutes les 6 heures (une case de Réglages › Mises à jour le coupe), ou avec le bouton
+toutes les heures (une case de Réglages › Mises à jour le coupe), ou avec le bouton
 « Vérifier les mises à jour ». Quand il en trouve une, il montre ce qu'elle apporte et
 attend ton accord. Il sauvegarde alors la base (`backups\kanade-<date>-update.db`), puis
 télécharge, installe et redémarre. Il n'installe qu'une version plus récente, signée
 avec la clé de Kanade, et dont la signature porte le numéro annoncé
 (`requireSignedVersion`).
+
+L'installeur ferme Kanade. Si la nouvelle version ne s'installe pas (demande de Windows
+refusée, installation annulée ou bloquée), Kanade le dit à son lancement suivant et
+propose de réessayer. L'installeur ne demande pas de point de restauration à Windows : il
+l'attendait sans fin sur un PC où ce service était bloqué.
 
 `npm run release` (ou `minor`, `major`, `x.y.z`) monte la version, puis crée et pousse le
 tag. GitHub Actions vérifie le code, construit et signe l'installeur MSI, puis publie la

@@ -2608,6 +2608,27 @@ pub fn backup_before_update(
     backup(&libraries, &pins)
 }
 
+/// The update is here, and its installer about to start, which closes
+/// Kanade (KAN-133): the version it goes to, kept for the next launch.
+#[tauri::command(async)]
+pub fn update_installing(
+    version: String,
+    libraries: State<'_, Libraries>,
+) -> Result<(), LibraryError> {
+    libraries
+        .get()?
+        .save_updating(env!("CARGO_PKG_VERSION"), &version)
+}
+
+/// The version of an update that did not install, when Kanade still runs
+/// the one it left; told once.
+#[tauri::command(async)]
+pub fn update_unfinished(libraries: State<'_, Libraries>) -> Result<Option<String>, LibraryError> {
+    libraries
+        .get()?
+        .take_unfinished_update(env!("CARGO_PKG_VERSION"))
+}
+
 /// The cover of a track, for the albums: JPEG bytes, none (empty) when
 /// neither its tags nor its folder hold one. By the track's id: the
 /// interface never sees the image's path nor the original image.
@@ -5845,6 +5866,8 @@ pub(crate) mod tests {
                 settings_get,
                 settings_set,
                 backup_before_update,
+                update_installing,
+                update_unfinished,
                 tracks_list,
                 track_view_get,
                 track_view_set,
@@ -6006,6 +6029,20 @@ pub(crate) mod tests {
             invoke(&webview, "backup_before_update", serde_json::json!({})).unwrap(),
             serde_json::Value::Null
         );
+        // Its installer starts, and Kanade again, on the same version: told
+        // once.
+        invoke(
+            &webview,
+            "update_installing",
+            serde_json::json!({ "version": "99.0.0" }),
+        )
+        .unwrap();
+        for told in [serde_json::json!("99.0.0"), serde_json::Value::Null] {
+            assert_eq!(
+                invoke(&webview, "update_unfinished", serde_json::json!({})).unwrap(),
+                told
+            );
+        }
         let names: Vec<String> = store::backups(&data)
             .unwrap()
             .into_iter()

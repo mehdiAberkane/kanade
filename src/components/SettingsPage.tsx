@@ -92,7 +92,7 @@ export function SettingsPage({ version, onInstall }: Props) {
             disabled={!settings}
             onChange={(event) => void save({ checkUpdates: event.target.checked })}
           />
-          Vérifier tout seul, au lancement puis toutes les 6 heures
+          Vérifier tout seul, au lancement puis toutes les heures
         </label>
         <p className="hint">
           Avant d'installer, Kanade montre ce que la nouvelle version apporte et sauvegarde tes
