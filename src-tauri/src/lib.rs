@@ -103,11 +103,16 @@ pub fn run() {
     // Under the Edge WebDriver, its options for WebView2 (e2e.rs).
     #[cfg(feature = "e2e")]
     let context = e2e::with_webdriver_options(context);
+    // Files opened from the Explorer (KAN-74). Known before the windows are
+    // made: the others of a selection arrive meanwhile (KAN-135).
+    let args: Vec<_> = std::env::args_os().collect();
+    let opened = handed::files_of(&args, &std::env::current_dir().unwrap_or_default());
     // One Kanade at a time, the first plugin: a second launch (a file opened
     // from the Explorer, KAN-74) hands its files to the one running, whose
     // window stays where it is (KAN-121).
-    let builder =
-        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    let builder = tauri::Builder::default()
+        .manage(handed::Handed::launched(opened))
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             handed::second_launch(app, window::Desktop(app.clone()), &args, &cwd);
         }));
     // In-app updates from GitHub Releases: tauri.conf.json, plugins.updater.
@@ -198,15 +203,9 @@ pub fn run() {
                 let _ = pins::repair(folder.clone());
             }
             app.manage(commands::Pins(pins));
-            // Files opened from the Explorer (KAN-74): played once read, off
-            // the main thread; the window hears it when it asks.
-            app.manage(handed::Handed::default());
-            let args: Vec<_> = std::env::args_os().collect();
-            let opened = handed::files_of(&args, &std::env::current_dir().unwrap_or_default());
-            if !opened.is_empty() {
-                let handle = app.handle().clone();
-                std::thread::spawn(move || handed::opened(&handle, opened));
-            }
+            // Files opened from the Explorer (KAN-74): played now that the
+            // player is there; the window hears it when it asks.
+            handed::started(app.handle());
             // The covers of tracks gone or changed, off the main thread.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
