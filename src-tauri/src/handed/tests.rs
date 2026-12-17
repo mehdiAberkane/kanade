@@ -25,6 +25,12 @@ struct Setup {
 }
 
 fn setup() -> Setup {
+    setup_with(|_| Handed::default())
+}
+
+/// With the files Kanade holds as it starts, from the folder of music out of
+/// the library.
+fn setup_with(handed: impl FnOnce(&Path) -> Handed) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let app = tauri::test::mock_builder()
         .invoke_handler(tauri::generate_handler![
@@ -39,7 +45,6 @@ fn setup() -> Setup {
     app.manage(libraries);
     app.manage(audio);
     app.manage(Playlists(dir.path().join("playlists")));
-    app.manage(Handed::default());
     let (told, heard) = mpsc::channel();
     for name in [FILES_DROPPED, FILES_OPENED] {
         let told = told.clone();
@@ -56,6 +61,7 @@ fn setup() -> Setup {
     tagged_wma(&outside.join("2 - b.wma"), "B en WMA");
     fs::write(outside.join("pochette.txt"), "la").unwrap();
     fs::write(dir.path().join("notes.txt"), "la").unwrap();
+    app.manage(handed(&outside));
     Setup {
         app,
         webview,
@@ -157,7 +163,13 @@ impl Setup {
 
     /// Files opened from now on are not of the same selection.
     fn later(&self) {
-        self.app.state::<Handed>().lock().opened_at = None;
+        self.app.state::<Handed>().lock().arrived_at = None;
+    }
+
+    /// The next file is of the same selection as the last one, however long
+    /// that one took to play here.
+    fn together(&self) {
+        self.app.state::<Handed>().lock().arrived_at = Some(Instant::now());
     }
 
     fn playing(&self) -> bool {
@@ -177,6 +189,7 @@ fn a_file_opened_from_the_explorer_leaves_the_window_where_it_is() {
     assert_eq!(s.queue().len(), 1);
     assert!(s.playing());
     // The others of a selection neither.
+    s.together();
     assert_eq!(s.launch_again(&["3 - c.flac"], &cwd), []);
     assert_eq!(s.queue().len(), 2);
     // Nor one added while the player is paused since.
@@ -227,12 +240,14 @@ fn the_first_file_of_a_selection_that_can_play_plays() {
     assert_eq!(s.launch_again(&["2 - b.wma"], &cwd), [Did::Blink]);
     assert_eq!(s.queue(), [mp3]);
 
+    s.together();
     assert_eq!(s.launch_again(&["1 - a.flac"], &cwd), []);
     let first = s.queue();
     assert_eq!(first.len(), 1);
     assert_ne!(first, [mp3]);
     assert!(s.playing());
     // Then the others after it; the window says them all as one.
+    s.together();
     assert_eq!(s.launch_again(&["3 - c.flac"], &cwd), []);
     assert_eq!(s.queue().len(), 2);
     assert_eq!(s.queue()[0], first[0]);
@@ -371,8 +386,10 @@ fn files_opened_at_launch_are_played_and_told_once_the_window_asks() {
     // A selection the Explorer opens one Kanade per file: the next files
     // join the queue, and the window hears of them all at once.
     let first = handed.lock().last;
+    s.together();
     opened(s.app.handle(), vec![s.outside().join("2 - b.wma")]);
     let (mp3, mp3_file) = s.library_file("MP3");
+    s.together();
     opened(s.app.handle(), vec![mp3_file.clone()]);
     assert_eq!(s.queue(), [queue[0], mp3]);
 
@@ -398,7 +415,7 @@ fn files_opened_at_launch_are_played_and_told_once_the_window_asks() {
 
     // A second launch later, from a terminal: its files go to this Kanade,
     // instead of its queue.
-    handed.lock().opened_at = Some(Instant::now() - TOGETHER);
+    s.later();
     let cwd = mp3_file.parent().unwrap().to_str().unwrap().to_owned();
     let name = mp3_file.file_name().unwrap().to_str().unwrap().to_owned();
     s.launch_again(&[&name], &cwd);
@@ -408,6 +425,7 @@ fn files_opened_at_launch_are_played_and_told_once_the_window_asks() {
     assert_eq!(told["added"], false);
     assert_eq!(s.queue(), [mp3]);
     // Another right after: added, and said as such.
+    s.together();
     opened(s.app.handle(), vec![s.outside().join("1 - a.flac")]);
     assert_eq!(s.next(FILES_OPENED)["added"], true);
     assert_eq!(s.queue().len(), 2);
@@ -628,4 +646,101 @@ fn the_installers_associate_the_formats_the_player_reads() {
     );
     assert!(wxs.contains(r#"Component Id="FileAssociations""#));
     assert_eq!(windows["nsis"]["installerHooks"], "windows/hooks.nsh");
+}
+
+/// KAN-135: double clicks one after the other, as fast as a hand goes: each
+/// file plays at once, instead of the one before.
+#[test]
+fn a_second_double_click_plays_its_file_at_once() {
+    let s = setup();
+    let cwd = s.outside().to_str().unwrap().to_owned();
+    tagged_copy("tone.flac", &s.outside().join("3 - c.flac"), "C");
+    s.launch_again(&["1 - a.flac"], &cwd);
+    let first = s.queue();
+    std::thread::sleep(Duration::from_millis(600));
+    s.launch_again(&["3 - c.flac"], &cwd);
+    let second = s.queue();
+    assert_eq!(second.len(), 1, "played, not queued after the first");
+    assert_ne!(second, first);
+    assert!(s.playing());
+}
+
+/// KAN-135: from one arrival to the next, however long the files take to be
+/// read; those of a selection follow one another.
+#[test]
+fn only_the_files_of_a_selection_go_together() {
+    let handed = Handed::default();
+    let start = Instant::now();
+    let after = |ms| start + Duration::from_millis(ms);
+    for (name, ms, together) in [
+        ("a", 0, false),
+        ("b", 30, true),
+        // A processor that is full.
+        ("c", 250, true),
+        ("d", 740, true),
+        // Another double click.
+        ("e", 1240, false),
+        ("f", 1250, true),
+    ] {
+        assert!(handed.arrive(vec![PathBuf::from(name)], after(ms)));
+        assert_eq!(
+            handed.lock().waiting.back().unwrap().together,
+            together,
+            "{name}"
+        );
+    }
+    let order: Vec<_> = std::iter::from_fn(|| handed.next())
+        .map(|arrival| arrival.paths[0].to_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(order, ["a", "b", "c", "d", "e", "f"]);
+}
+
+/// KAN-135: a selection that starts Kanade: the Explorer hands its other
+/// files before the player is there. They wait, then play after the first.
+#[test]
+fn a_selection_that_starts_kanade_is_played_whole() {
+    let s = setup_with(|outside| Handed::launched(vec![outside.join("1 - a.flac")]));
+    let cwd = s.outside().to_str().unwrap().to_owned();
+    tagged_copy("tone.flac", &s.outside().join("3 - c.flac"), "C");
+    // However long Windows keeps it while Kanade starts.
+    s.app.state::<Handed>().lock().arrived_at = Some(Instant::now() - 4 * TOGETHER);
+    assert_eq!(s.launch_again(&["2 - b.wma"], &cwd), []);
+    // Opened twice, as nothing showed yet: once.
+    let (mp3, mp3_file) = s.library_file("MP3");
+    for _ in 0..2 {
+        s.launch_again(&[mp3_file.to_str().unwrap()], &cwd);
+    }
+    assert!(s.queue().is_empty(), "no player yet");
+
+    started(s.app.handle());
+    // The one Windows kept until Kanade had started.
+    s.launch_again(&["3 - c.flac"], &cwd);
+    let queue = s.queue();
+    assert_eq!(queue.len(), 3);
+    assert!(Passing::is_passing(queue[0]));
+    assert_eq!(queue[1], mp3);
+    assert!(s.playing());
+    let unseen = invoke(&s.webview, "handed_unseen", serde_json::json!({})).unwrap();
+    assert_eq!(unseen["played"], 3);
+    assert_eq!(unseen["added"], false);
+    assert_eq!(unseen["firstUnread"], "B en WMA");
+}
+
+/// KAN-135: started from the Start menu, Kanade has nothing to play; a file
+/// opened meanwhile plays once it has started.
+#[test]
+fn a_file_opened_while_kanade_starts_plays() {
+    let s = setup_with(|_| Handed::launched(Vec::new()));
+    let cwd = s.outside().to_str().unwrap().to_owned();
+    assert_eq!(s.launch_again(&["1 - a.flac"], &cwd), []);
+    assert!(s.queue().is_empty());
+    started(s.app.handle());
+    assert!(play_arrived(s.app.handle()));
+    assert_eq!(s.queue().len(), 1);
+    assert!(s.playing());
+
+    let idle = setup_with(|_| Handed::launched(Vec::new()));
+    started(idle.app.handle());
+    assert!(play_arrived(idle.app.handle()));
+    assert!(idle.queue().is_empty());
 }

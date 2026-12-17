@@ -43,18 +43,28 @@ pub const FILES_OPENED: &str = "files-opened";
 /// notice still on screen, whose button opens the files elsewhere.
 const KEPT: usize = 8;
 
-/// Files opened less than this after the last ones join them in the queue
-/// instead of replacing it: the Explorer starts one Kanade per file of a
-/// selection opened at once.
-const TOGETHER: Duration = Duration::from_secs(2);
+/// Files that arrive less than this after the last ones join them in the
+/// queue instead of replacing it: the Explorer starts one Kanade per file of
+/// a selection opened at once. Measured on 15 files: 5 to 32 ms from one to
+/// the next, 216 at most on a PC whose processor is full. Two files double
+/// clicked one after the other are further apart: each plays at once
+/// (KAN-135).
+const TOGETHER: Duration = Duration::from_millis(500);
 
 /// The files Windows handed to Kanade lately.
 #[derive(Default)]
 pub struct Handed {
     batches: Mutex<Batches>,
     /// Held while files opened are played: one opening at a time, so that
-    /// those of a selection all reach the queue.
+    /// those of a selection all reach the queue, in their order.
     turn: Mutex<()>,
+}
+
+/// Files opened from the Explorer, not played yet.
+struct Arrival {
+    paths: Vec<PathBuf>,
+    /// Of the same selection as those before: they join them in the queue.
+    together: bool,
 }
 
 #[derive(Default)]
@@ -66,13 +76,29 @@ struct Batches {
     asked: bool,
     /// Files opened before the window asked (at launch).
     unseen: Option<Opened>,
-    /// When files were last opened.
-    opened_at: Option<Instant>,
-    /// Whether one of them, or of those opened with them, plays.
+    /// Files that arrived, for `play_arrived`, in their order.
+    waiting: VecDeque<Arrival>,
+    /// Whether Kanade is starting: files wait for its player (`started`).
+    starting: bool,
+    /// When files last arrived.
+    arrived_at: Option<Instant>,
+    /// Whether one of those last played, or of their selection, plays.
     opened_plays: bool,
 }
 
 impl Handed {
+    /// Of a Kanade that starts, opened with `paths` (none from the Start
+    /// menu). The Explorer starts the next ones of a selection before this
+    /// one is set up: they wait with it (KAN-135).
+    pub fn launched(paths: Vec<PathBuf>) -> Self {
+        let handed = Self::default();
+        handed.lock().starting = true;
+        if !paths.is_empty() {
+            handed.arrive(paths, Instant::now());
+        }
+        handed
+    }
+
     fn lock(&self) -> MutexGuard<'_, Batches> {
         self.batches.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -82,11 +108,40 @@ impl Handed {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether files opened now go with the last ones.
-    fn together(&self, now: Instant) -> bool {
-        self.lock()
-            .opened_at
-            .is_some_and(|at| now.saturating_duration_since(at) < TOGETHER)
+    /// Files arrived at `at`, before any is read: a slow disk does not bring
+    /// two openings closer. False while Kanade starts: `started` plays them.
+    fn arrive(&self, paths: Vec<PathBuf>, at: Instant) -> bool {
+        let mut batches = self.lock();
+        // Windows hands them late while Kanade starts: no telling a
+        // selection from a double click by the time. The same file twice is
+        // an impatient one.
+        let again = batches.starting && batches.waiting.iter().any(|w| w.paths == paths);
+        if !again {
+            let together = batches.arrived_at.is_some_and(|last| {
+                batches.starting || at.saturating_duration_since(last) < TOGETHER
+            });
+            batches.arrived_at = Some(at);
+            batches.waiting.push_back(Arrival { paths, together });
+        }
+        !batches.starting
+    }
+
+    /// Kanade has started, at `now`; whether files wait to be played. The
+    /// last ones of their selection may have waited for it: they are handed
+    /// right after.
+    fn start(&self, now: Instant) -> bool {
+        let mut batches = self.lock();
+        batches.starting = false;
+        let waiting = !batches.waiting.is_empty();
+        if waiting {
+            batches.arrived_at = Some(now);
+        }
+        waiting
+    }
+
+    /// The next files to play.
+    fn next(&self) -> Option<Arrival> {
+        self.lock().waiting.pop_front()
     }
 
     /// Whether one of the files last opened plays.
@@ -94,11 +149,9 @@ impl Handed {
         self.lock().opened_plays
     }
 
-    /// Files were opened at `now`; `plays`: one of the selection plays.
-    fn opened_at(&self, now: Instant, plays: bool) {
-        let mut batches = self.lock();
-        batches.opened_at = Some(now);
-        batches.opened_plays = plays;
+    /// `plays`: one of the files last opened, or of their selection, plays.
+    fn set_plays(&self, plays: bool) {
+        self.lock().opened_plays = plays;
     }
 
     /// Keeps `paths`; the batch that names them.
@@ -326,31 +379,56 @@ pub fn dropped<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
     let _ = app.emit(FILES_DROPPED, Dropped { batch });
 }
 
-/// Files opened from the Explorer: played, and the window told once it
-/// listens. Those opened with others just before join them in the queue.
-/// False when one of them cannot play: the window says why.
+/// Files chosen in Windows' picker (KAN-75): played as those opened from
+/// the Explorer. False when one of them cannot play: the window says why.
 pub fn opened<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> bool {
     if paths.is_empty() {
         return true;
     }
+    !app.state::<Handed>().arrive(paths, Instant::now()) || play_arrived(app)
+}
+
+/// Kanade has its player: the files it was opened with are played, off the
+/// main thread, then those that arrived while it started.
+pub fn started<R: Runtime>(app: &AppHandle<R>) {
+    if app.state::<Handed>().start(Instant::now()) {
+        let app = app.clone();
+        std::thread::spawn(move || play_arrived(&app));
+    }
+}
+
+/// Plays the files that arrived, in their order. False when one of them
+/// cannot play: the window says why.
+fn play_arrived<R: Runtime>(app: &AppHandle<R>) -> bool {
     let handed = app.state::<Handed>();
-    let batch = handed.put(paths.clone());
     let _turn = handed.turn();
-    let added = handed.together(Instant::now());
+    let mut whole = true;
+    while let Some(arrival) = handed.next() {
+        whole &= play_arrival(app, &handed, &arrival);
+    }
+    whole
+}
+
+/// Files opened from the Explorer: played, and the window told once it
+/// listens. Those of the same selection as the last ones join them in the
+/// queue. False when one of them cannot play.
+fn play_arrival<R: Runtime>(app: &AppHandle<R>, handed: &Handed, arrival: &Arrival) -> bool {
+    let batch = handed.put(arrival.paths.clone());
     // Those before them may not play (a format not read, a damaged file):
     // the queue is still the one of before, which these replace.
-    let after = added && handed.plays();
+    let after = arrival.together && handed.plays();
     // Without a database, there is no player: the window already says why.
     let Ok(mut played) = play(
         &app.state::<Libraries>(),
         &app.state::<Audio>(),
-        &paths,
+        &arrival.paths,
         after,
     ) else {
+        handed.set_plays(after);
         return false;
     };
-    played.added = added;
-    handed.opened_at(Instant::now(), after || played.plays);
+    played.added = arrival.together;
+    handed.set_plays(after || played.plays);
     let whole = played.whole();
     if let Some(opened) = handed.opened(Opened { batch, played }) {
         let _ = app.emit(FILES_OPENED, opened);
@@ -369,15 +447,19 @@ pub fn second_launch<R: Runtime>(
     args: &[String],
     cwd: &str,
 ) {
+    let at = Instant::now();
     let paths = files_of(args, Path::new(cwd));
     if paths.is_empty() {
         window.to_front();
         return;
     }
+    if !app.state::<Handed>().arrive(paths, at) {
+        return;
+    }
     let app = app.clone();
     // Off the main thread: reading the files may take a moment.
     std::thread::spawn(move || {
-        if !opened(&app, paths) {
+        if !play_arrived(&app) {
             window.blink();
         }
     });

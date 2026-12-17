@@ -968,11 +968,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Ouverts depuis l'Explorateur (double clic, « Ouvrir avec ») : les arguments de la
     ligne de commande. Une seule instance (`tauri-plugin-single-instance`, le premier
     plugin) : un deuxième lancement passe ses fichiers au Kanade ouvert. Ils jouent à
-    la place de la file ; l'Explorateur lance Kanade une fois par fichier d'une
-    sélection, donc ceux ouverts moins de 2 s après les précédents (`TOGETHER`)
-    s'ajoutent à la file (la remplacent, si aucun des précédents ne joue), et l'avis
-    les dit ensemble. Ceux du lancement attendent que la fenêtre les demande
+    la place de la file. L'avis de ceux du lancement attend que la fenêtre le demande
     (`handed_unseen`).
+  - Une sélection ouverte d'un coup (KAN-135) : l'Explorateur lance Kanade une fois par
+    fichier. Ceux arrivés moins de 500 ms après les précédents (`TOGETHER`) s'ajoutent
+    donc à la file (la remplacent, si aucun des précédents ne joue), et l'avis les dit
+    ensemble. Deux doubles-clics à la suite sont plus espacés : chacun joue tout de
+    suite.
+    - Mesuré sur 15 fichiers : 5 à 32 ms d'une arrivée à l'autre, 216 ms au pire,
+      processeur saturé. Compté à l'arrivée (`Handed::arrive`), avant toute lecture :
+      un disque lent n'allonge pas le délai. Joués dans l'ordre des arrivées
+      (`play_arrived`).
+    - Kanade fermé, les suivants arrivent avant la fin de son démarrage : `Handed` est
+      donné au `Builder`, avant les fenêtres, et les garde jusqu'à `started`. Tout ce
+      qui arrive d'ici là est de la même sélection (le même fichier deux fois, un
+      double-clic impatient, compte une fois).
   - La fenêtre ouverte reste où elle est (KAN-121) : derrière, réduite, ou cachée par
     le mini-lecteur. Un fichier qui ne joue pas (WMA, abîmé, base absente) fait
     clignoter le bouton de Kanade dans la barre des tâches : l'avis attend dans la
