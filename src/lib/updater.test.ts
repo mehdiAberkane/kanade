@@ -16,10 +16,11 @@ const NO_RELEASE = "Could not fetch a valid release JSON from the remote";
 function fakeUpdate(version: string, events: DownloadEvent[] = [], fail?: string): FoundUpdate {
   return {
     version,
-    downloadAndInstall: vi.fn((onEvent?: (event: DownloadEvent) => void) => {
+    download: vi.fn((onEvent?: (event: DownloadEvent) => void) => {
       for (const event of events) onEvent?.(event);
       return fail ? Promise.reject(new Error(fail)) : Promise.resolve();
     }),
+    install: vi.fn(() => Promise.resolve()),
   };
 }
 
@@ -29,13 +30,20 @@ function source(found: FoundUpdate | null | Error): UpdateSource {
     relaunch: vi.fn(() => Promise.resolve()),
     backup: vi.fn(() => Promise.resolve()),
     automatic: vi.fn(() => Promise.resolve(true)),
+    installing: vi.fn(() => Promise.resolve()),
+    unfinished: vi.fn(() => Promise.resolve(null)),
   };
 }
 
 describe("createUpdater", () => {
   it("starts idle, with no update known", () => {
     const updater = createUpdater(source(null));
-    expect(updater.getState()).toEqual({ available: null, notes: [], status: { kind: "idle" } });
+    expect(updater.getState()).toEqual({
+      available: null,
+      notes: [],
+      status: { kind: "idle" },
+      unfinished: null,
+    });
   });
 
   it("says Kanade is up to date when GitHub has nothing newer", async () => {
@@ -45,6 +53,7 @@ describe("createUpdater", () => {
       available: null,
       notes: [],
       status: { kind: "upToDate" },
+      unfinished: null,
     });
   });
 
@@ -55,6 +64,7 @@ describe("createUpdater", () => {
       available: "0.3.0",
       notes: [],
       status: { kind: "idle" },
+      unfinished: null,
     });
   });
 
@@ -91,7 +101,12 @@ describe("createUpdater", () => {
   it("keeps quiet when the automatic check fails", async () => {
     const updater = createUpdater(source(new Error("offline")));
     await updater.checkInBackground();
-    expect(updater.getState()).toEqual({ available: null, notes: [], status: { kind: "idle" } });
+    expect(updater.getState()).toEqual({
+      available: null,
+      notes: [],
+      status: { kind: "idle" },
+      unfinished: null,
+    });
   });
 
   it("finds an update in the background without changing the status line", async () => {
@@ -101,6 +116,7 @@ describe("createUpdater", () => {
       available: "0.3.0",
       notes: [],
       status: { kind: "idle" },
+      unfinished: null,
     });
   });
 
@@ -165,15 +181,20 @@ describe("createUpdater", () => {
     });
     await updater.install();
     expect(progress).toEqual([null, 0.25, 0.75, 1, 1]);
-    expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+    expect(update.download).toHaveBeenCalledOnce();
+    expect(update.install).toHaveBeenCalledOnce();
     expect(src.relaunch).toHaveBeenCalledOnce();
   });
 
   it("copies the data before the download, and says so", async () => {
     const order: string[] = [];
     const update = fakeUpdate("0.3.0");
-    update.downloadAndInstall = vi.fn(() => {
+    update.download = vi.fn(() => {
       order.push("download");
+      return Promise.resolve();
+    });
+    update.install = vi.fn(() => {
+      order.push("install");
       return Promise.resolve();
     });
     const src = source(update);
@@ -181,12 +202,18 @@ describe("createUpdater", () => {
       order.push("backup");
       return Promise.resolve();
     });
+    // Once the installer is here, and before it closes Kanade.
+    src.installing = vi.fn((version) => {
+      order.push(`installing ${version}`);
+      return Promise.resolve();
+    });
     const updater = createUpdater(src);
     await updater.checkNow();
     const kinds: string[] = [];
     updater.subscribe(() => kinds.push(updater.getState().status.kind));
     await updater.install();
-    expect(order).toEqual(["backup", "download"]);
+    expect(order).toEqual(["backup", "download", "installing 0.3.0", "install"]);
+    expect(src.unfinished).not.toHaveBeenCalled();
     expect(kinds[0]).toBe("backingUp");
   });
 
@@ -201,11 +228,11 @@ describe("createUpdater", () => {
       kind: "backupFailed",
       message: "Erreur de la base de Kanade : disk full",
     });
-    expect(update.downloadAndInstall).not.toHaveBeenCalled();
+    expect(update.download).not.toHaveBeenCalled();
     expect(src.relaunch).not.toHaveBeenCalled();
     src.backup = vi.fn(() => Promise.resolve());
     await updater.install();
-    expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+    expect(update.download).toHaveBeenCalledOnce();
   });
 
   it("ignores a second install while the data is being copied", async () => {
@@ -222,7 +249,7 @@ describe("createUpdater", () => {
     expect(src.check).toHaveBeenCalledOnce();
     copied();
     await first;
-    expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+    expect(update.download).toHaveBeenCalledOnce();
   });
 
   it("refreshes the progress once per whole percent, not per chunk", async () => {
@@ -270,10 +297,75 @@ describe("createUpdater", () => {
       available: "0.3.0",
       notes: [],
       status: { kind: "installFailed", message: "signature verification failed" },
+      unfinished: null,
     });
+    expect(update.install).not.toHaveBeenCalled();
+    expect(src.installing).not.toHaveBeenCalled();
     expect(src.relaunch).not.toHaveBeenCalled();
     await updater.install();
-    expect(update.downloadAndInstall).toHaveBeenCalledTimes(2);
+    expect(update.download).toHaveBeenCalledTimes(2);
+  });
+
+  it("says at once that the installer did not start, not again at the next launch", async () => {
+    const update = fakeUpdate("0.3.0");
+    update.install = vi.fn(() => Promise.reject(new Error("access denied")));
+    const src = source(update);
+    const updater = createUpdater(src);
+    await updater.checkNow();
+    await updater.install();
+    expect(updater.getState().status).toEqual({ kind: "installFailed", message: "access denied" });
+    expect(src.installing).toHaveBeenCalledWith("0.3.0");
+    expect(src.unfinished).toHaveBeenCalledOnce();
+    expect(updater.getState().unfinished).toBeNull();
+    expect(src.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("says why the installer did not start even when the database is closed", async () => {
+    const update = fakeUpdate("0.3.0");
+    update.install = vi.fn(() => Promise.reject(new Error("access denied")));
+    const src = source(update);
+    src.unfinished = vi.fn(() => Promise.reject(new Error("database closed")));
+    const updater = createUpdater(src);
+    await updater.checkNow();
+    await updater.install();
+    expect(updater.getState().status).toEqual({ kind: "installFailed", message: "access denied" });
+  });
+
+  it("installs even when the version it goes to cannot be kept", async () => {
+    const update = fakeUpdate("0.3.0");
+    const src = source(update);
+    src.installing = vi.fn(() => Promise.reject(new Error("database closed")));
+    const updater = createUpdater(src);
+    await updater.checkNow();
+    await updater.install();
+    expect(update.install).toHaveBeenCalledOnce();
+    expect(src.relaunch).toHaveBeenCalledOnce();
+  });
+
+  it("knows at launch the update that did not install", async () => {
+    const src = source(null);
+    src.unfinished = vi.fn(() => Promise.resolve<string | null>("0.3.0"));
+    const updater = createUpdater(src);
+    await updater.askUnfinished();
+    expect(updater.getState().unfinished).toBe("0.3.0");
+    // Told once by the Rust side: asked again, it is still known.
+    src.unfinished = vi.fn(() => Promise.resolve(null));
+    await updater.askUnfinished();
+    expect(updater.getState().unfinished).toBe("0.3.0");
+  });
+
+  it("says nothing at launch when it cannot know", async () => {
+    const src = source(null);
+    src.unfinished = vi.fn(() => Promise.reject(new Error("database closed")));
+    const updater = createUpdater(src);
+    await updater.askUnfinished();
+    expect(updater.getState().unfinished).toBeNull();
+  });
+
+  it("answers whether the check asked for found a version", async () => {
+    expect(await createUpdater(source(fakeUpdate("0.3.0"))).checkNow()).toBe(true);
+    expect(await createUpdater(source(null)).checkNow()).toBe(false);
+    expect(await createUpdater(source(new Error("offline"))).checkNow()).toBe(false);
   });
 
   it("ignores a second check or install while one is running", async () => {

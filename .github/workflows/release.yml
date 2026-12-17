@@ -169,6 +169,11 @@ jobs:
           # Already built: no beforeBuildCommand (src-tauri/tauri.sign.conf.json).
           args: --bundles msi --config src-tauri/tauri.sign.conf.json
 
+      # Still a draft: a wrong MSI is never published.
+      - name: Check that the MSI asks for no restore point
+        shell: powershell
+        run: ./scripts/check-msi.ps1 src-tauri/target/release/bundle/msi
+
       # The installer is not signed for Windows (docs in the README): its
       # SHA-256 on the Release page lets a download be checked by hand. It must
       # match the digest GitHub computed for the uploaded asset. Without the key;

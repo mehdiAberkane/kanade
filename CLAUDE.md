@@ -61,7 +61,8 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   (`npm run dev` sur le port 1430, pour ne pas gêner `tauri dev` sur le 1420). L'entrée est
   dans `.claude/launch.json` du dépôt, et dans celui de `C:\xampp\htdocs` pour les sessions
   ouvertes là. Le faux contrôle des mises à jour se choisit dans l'adresse :
-  `?update=available`, `?update=offline` ou `?update=unpublished` (à jour sinon). L'état
+  `?update=available`, `?update=unfinished` (la dernière ne s'est pas installée),
+  `?update=offline` ou `?update=unpublished` (à jour sinon). L'état
   de la base aussi : `?db=restored`, `?db=empty`, `?db=newer` ou `?db=failed` (prête
   sinon), et les bibliothèques : `?libraries=empty` (trois d'exemple sinon, dont une
   hors ligne et une avec des fichiers OneDrive), et l'image de fond :
@@ -279,6 +280,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - `tauri build` demande la clé de signature, car il écrit les fichiers de mise à jour.
   Pour un installeur local sans clé :
   `npm run tauri build -- --config src-tauri/tauri.unsigned.conf.json`.
+- Mise à jour qui ne s'installe pas (KAN-133) :
+  - Windows Installer demande un point de restauration avant d'installer, et l'attend
+    sans fin quand le service de clichés instantanés (VSS) est bloqué. Le MSI s'en passe :
+    propriété `MSIFASTINSTALL` à 1, dans `windows/associations.wxs` (Tauri lie ce
+    fragment en entier, par son composant). `scripts/check-msi.ps1` la relit dans le MSI
+    construit, au job `installer` de `ci.yml` et au job `build` de `release.yml`.
+  - L'installeur ferme Kanade, qui ne peut pas le suivre. Une fois la mise à jour
+    téléchargée, juste avant de la lancer (`download`, `update_installing`, `install`),
+    Kanade garde la version quittée et celle visée (`updating` dans `settings`,
+    `library/updating.rs`, hors de la sauvegarde des données). Relancé sur la version
+    quittée, il le dit une fois (`update_unfinished`), en bas à droite, avec
+    « Réessayer » (`UnfinishedUpdate` de `UpdateNotice.tsx`).
 - Interface en français, code et commits en anglais.
 - Index des morceaux (`src-tauri/src/library`) : chaque morceau a un identifiant
   (`TrackId`) qui ne change pas quand son fichier est renommé ou déplacé, et qui n'est

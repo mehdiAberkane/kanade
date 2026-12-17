@@ -63,7 +63,7 @@ describe("handleMockCommand", () => {
   it("plays a whole download on the channel it is given", async () => {
     vi.useFakeTimers();
     const events: DownloadEvent[] = [];
-    const done = handleMockCommand("plugin:updater|download_and_install", {
+    const done = handleMockCommand("plugin:updater|download", {
       onEvent: { onmessage: (event: DownloadEvent) => events.push(event) },
     });
     await vi.runAllTimersAsync();
@@ -83,6 +83,7 @@ describe("handleMockCommand", () => {
 describe("updateScenario", () => {
   it("reads the scenario from the address", () => {
     expect(updateScenario("?update=available")).toBe("available");
+    expect(updateScenario("?update=unfinished")).toBe("unfinished");
     expect(updateScenario("?update=offline")).toBe("offline");
     expect(updateScenario("?update=unpublished")).toBe("unpublished");
   });

@@ -3155,6 +3155,12 @@ fieldset.settings-section legend + * {
   font-size: 0.9rem;
 }
 
+/* Why an update cannot be tried again now (KAN-133), under the text. */
+.update-notice-line {
+  display: block;
+  font-size: 0.85rem;
+}
+
 .update-notice-close {
   border: none;
   padding: 0 0.4rem;

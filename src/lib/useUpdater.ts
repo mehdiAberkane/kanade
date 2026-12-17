@@ -26,6 +26,10 @@ const updater = createUpdater({
       (e: unknown) => Promise.reject(new Error(errorText(e))),
     ),
   automatic: async () => (await invoke<Settings>("settings_get")).checkUpdates,
+  installing: async (version) => {
+    await invoke<null>("update_installing", { version });
+  },
+  unfinished: () => invoke<string | null>("update_unfinished"),
 });
 
 export function useUpdater() {
@@ -34,12 +38,14 @@ export function useUpdater() {
 }
 
 /**
- * Checks a few seconds after launch, then every hour, and when the window
- * comes back if the last check is an hour old; unless the settings say not
- * to (read at each check). Used once, in App.
+ * Asks at launch whether the last update installed (KAN-133). Checks a few
+ * seconds later, then every hour, and when the window comes back if the last
+ * check is an hour old; unless the settings say not to (read at each check).
+ * Used once, in App.
  */
 export function useBackgroundUpdateCheck() {
   useEffect(() => {
+    void updater.askUnfinished();
     // The first check counts from now: coming back before it, nothing more.
     let last = Date.now();
     const run = () => {

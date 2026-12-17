@@ -11,7 +11,10 @@ export interface FoundUpdate {
   version: string;
   /** latest.json's notes: one merged pull request per line (release.yml). */
   body?: string;
-  downloadAndInstall: (onEvent?: (event: DownloadEvent) => void) => Promise<void>;
+  /** Downloads the installer and checks its signature. */
+  download: (onEvent?: (event: DownloadEvent) => void) => Promise<void>;
+  /** Starts the installer, which closes Kanade. */
+  install: () => Promise<void>;
 }
 
 export interface UpdateSource {
@@ -23,6 +26,10 @@ export interface UpdateSource {
   backup: () => Promise<void>;
   /** Whether the automatic checks are on (Réglages › Mises à jour). */
   automatic: () => Promise<boolean>;
+  /** Keeps the version whose installer is about to start (KAN-133). */
+  installing: (version: string) => Promise<void>;
+  /** The version that did not install, told once; null when it did. */
+  unfinished: () => Promise<string | null>;
 }
 
 export type UpdateStatus =
@@ -42,12 +49,22 @@ export interface UpdaterState {
   /** What that version brings, a line per change (releaseNotes). */
   notes: string[];
   status: UpdateStatus;
+  /**
+   * Version whose installer closed Kanade without installing it (refused,
+   * cancelled, stuck): said at the next launch, as Kanade cannot follow it.
+   */
+  unfinished: string | null;
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createUpdater(source: UpdateSource) {
-  let state: UpdaterState = { available: null, notes: [], status: { kind: "idle" } };
+  let state: UpdaterState = {
+    available: null,
+    notes: [],
+    status: { kind: "idle" },
+    unfinished: null,
+  };
   let found: FoundUpdate | null = null;
   const listeners = new Set<() => void>();
 
@@ -94,15 +111,27 @@ export function createUpdater(source: UpdateSource) {
       }
     },
 
-    /** The check asked for with the button: it says what it found. */
-    checkNow: async () => {
-      if (busy()) return;
+    /** At launch: whether the last update started did not install. */
+    askUnfinished: async () => {
+      const unfinished = await source.unfinished().catch(() => null);
+      // Told once by the Rust side: a second answer takes nothing back.
+      if (unfinished) set({ unfinished });
+    },
+
+    /**
+     * The check asked for with the button: it says what it found, and
+     * answers whether there is a version to install.
+     */
+    checkNow: async (): Promise<boolean> => {
+      if (busy()) return false;
       set({ status: { kind: "checking" } });
       try {
         const update = await lookup();
         set({ status: update ? { kind: "idle" } : { kind: "upToDate" } });
+        return update !== null;
       } catch (e) {
         set({ status: { kind: "checkFailed", message: errorText(e) } });
+        return false;
       }
     },
 
@@ -125,7 +154,7 @@ export function createUpdater(source: UpdateSource) {
       let shown = -1;
       set({ status: { kind: "installing", progress: null } });
       try {
-        await update.downloadAndInstall((event) => {
+        await update.download((event) => {
           if (event.event === "Started") {
             total = event.data.contentLength ?? 0;
           } else if (event.event === "Progress") {
@@ -140,6 +169,16 @@ export function createUpdater(source: UpdateSource) {
             set({ status: { kind: "installing", progress: 1 } });
           }
         });
+        // Between the two: from here, Kanade may not come back by itself.
+        // Not kept, the next launch only has nothing to say.
+        await source.installing(update.version).catch(() => {});
+        try {
+          await update.install();
+        } catch (e) {
+          // Said right here: not again at the next launch.
+          await source.unfinished().catch(() => null);
+          throw e;
+        }
         // On Windows the installer closes Kanade and starts the new version
         // itself; the restart covers the case where it did not.
         await source.relaunch();

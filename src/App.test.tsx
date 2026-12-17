@@ -182,8 +182,15 @@ describe("Settings › Mises à jour", () => {
     // The data is copied first, then the update comes down.
     expect(calls.indexOf("backup_before_update")).toBeGreaterThan(-1);
     expect(calls.indexOf("backup_before_update")).toBeLessThan(
-      calls.indexOf("plugin:updater|download_and_install"),
+      calls.indexOf("plugin:updater|download"),
     );
+    // The version is kept once it is here, before the installer starts.
+    expect(calls.slice(calls.indexOf("plugin:updater|download"))).toEqual([
+      "plugin:updater|download",
+      "update_installing",
+      "plugin:updater|install",
+      "plugin:process|restart",
+    ]);
   });
 
   it("closes the update window with « Plus tard » or Escape, focus back on its button", async () => {
@@ -200,7 +207,7 @@ describe("Settings › Mises à jour", () => {
     await user.click(install);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(calls).not.toContain("plugin:updater|download_and_install");
+    expect(calls).not.toContain("plugin:updater|download");
   });
 
   it("keeps the focus inside the update window", async () => {
@@ -267,7 +274,7 @@ describe("Settings › Mises à jour", () => {
       "⚠ Sauvegarde des données impossible : rien n'a été installé.",
     );
     expect(line[0]?.getAttribute("title")).toBe("Erreur de la base de Kanade : disk full");
-    expect(calls).not.toContain("plugin:updater|download_and_install");
+    expect(calls).not.toContain("plugin:updater|download");
     // Still open, to try again or close.
     expect(screen.getByRole("button", { name: "Plus tard" })).toHaveProperty("disabled", false);
   });
@@ -291,7 +298,7 @@ describe("Settings › Mises à jour", () => {
     const { calls } = backend();
     const { screen, user, waitFor } = await openSettings();
     const box = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: "Vérifier tout seul, au lancement puis toutes les 6 heures",
+      name: "Vérifier tout seul, au lancement puis toutes les heures",
     });
     await waitFor(() => {
       expect(box.checked).toBe(true);
@@ -931,6 +938,44 @@ describe("Automatic update check", () => {
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(screen.getByText(`Kanade ${MOCK_NEXT_VERSION} est disponible.`)).toBeTruthy();
     vi.restoreAllMocks();
+  });
+
+  it("says that the last update did not install, and tries again", async () => {
+    const { calls } = backend("unfinished");
+    const { screen, user } = await renderApp();
+    const said = `La mise à jour vers Kanade ${MOCK_NEXT_VERSION} ne s'est pas installée.`;
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(calls).not.toContain("plugin:updater|check");
+    // Looked for now, then shown with its notes: nothing installs alone.
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("button", { name: "Installer et redémarrer" })).toBeTruthy();
+    expect(screen.queryByText(said)).toBeNull();
+    expect(calls).not.toContain("plugin:updater|download");
+  });
+
+  it("keeps that notice until it is closed, in the place of the new version's", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    backend("unfinished");
+    const { screen, act, fireEvent } = await renderApp();
+    await act(() => vi.advanceTimersByTimeAsync(5_000 + NOTICE_MS));
+    expect(screen.getByText(/ne s'est pas installée\.$/)).toBeTruthy();
+    expect(screen.queryByText(/est disponible\.$/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(screen.queryByText(/ne s'est pas installée\.$/)).toBeNull();
+    expect(screen.queryByText(/est disponible\.$/)).toBeNull();
+    // The top bar's button stays.
+    expect(screen.getByRole("button", { name: /disponible$/ })).toBeTruthy();
+  });
+
+  it("says why the update cannot be tried again", async () => {
+    backend("offline", VERSION, "ready", { update_unfinished: () => MOCK_NEXT_VERSION });
+    const { screen, user } = await renderApp();
+    await user.click(await screen.findByRole("button", { name: "Réessayer" }));
+    expect(
+      await screen.findByText("⚠ Impossible de joindre GitHub, réessaie plus tard."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Réessayer" })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("checks every hour, and when the window comes back an hour later", async () => {

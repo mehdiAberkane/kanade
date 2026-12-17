@@ -54,6 +54,7 @@ pub mod tidy_changes;
 pub mod tidy_journal;
 pub mod track;
 pub mod unreadable;
+mod updating;
 pub mod watcher;
 pub mod whole_file;
 
