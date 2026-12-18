@@ -1565,6 +1565,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Lecture stricte de lofty : des tags abîmés ne sont pas réécrits (ce que lofty saute
     serait perdu). Seule exception, un ID3v1 dont l'année est vide (lofty l'écrit en
     zéros) : le reste du fichier est vérifié strictement sans lui.
+  - Commentaire d'un ID3v1 de 29 ou 30 caractères (KAN-132) : lofty l'écrit toujours en
+    28, suivis d'un zéro et du numéro de piste (ID3v1.1), et la vérification refusait
+    le fichier. Kanade n'écrit jamais le commentaire : quand lofty l'a coupé, les 30
+    octets d'origine sont remis (`keep_id3v1_comment`, dans `write_copy`), pour les
+    tags, les notes, les gains, les pochettes et l'allègement. Un numéro de piste écrit
+    alors ne va pas dans ce bloc (pas de place), les autres l'ont.
   - Chaque bloc présent (ID3v2, ID3v1, APE…) reçoit les mêmes valeurs, aucun n'est
     retiré ; le bloc principal est fait depuis les autres s'il manque. MP3 en ID3v2.3.
     La date de création du fichier est gardée, celle de modification change.

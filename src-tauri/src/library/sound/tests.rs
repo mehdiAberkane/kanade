@@ -60,6 +60,23 @@ pub(crate) fn id3v1(title: &str, artist: &str) -> Vec<u8> {
     tag
 }
 
+/// An ID3v1 block after the file at `path`, with `comment` in the 30 bytes
+/// the first version of the format keeps for it (KAN-132); the block back.
+pub(crate) fn add_id3v1_comment(path: &Path, comment: &[u8]) -> Vec<u8> {
+    let mut block = id3v1("Old Song", "Old Band");
+    block[97..97 + comment.len()].copy_from_slice(comment);
+    let mut bytes = fs::read(path).unwrap();
+    bytes.extend_from_slice(&block);
+    fs::write(path, &bytes).unwrap();
+    block
+}
+
+/// The 30 bytes of the comment of the ID3v1 block at the end of the file.
+pub(crate) fn id3v1_comment(path: &Path) -> Vec<u8> {
+    let bytes = fs::read(path).unwrap();
+    bytes[bytes.len() - 128..][97..127].to_vec()
+}
+
 /// `sound` in a WAV of `codec`, after the chunks of `before`.
 pub(crate) fn wav(sound: &[u8], codec: u16, says: u32, before: &[u8]) -> Vec<u8> {
     let mut fmt = Vec::new();
