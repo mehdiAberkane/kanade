@@ -4,7 +4,7 @@ use image::codecs::jpeg::JpegEncoder;
 use lofty::config::WriteOptions;
 
 use super::*;
-use crate::library::sound::tests::{id3v1, mp3_in_wav};
+use crate::library::sound::tests::{add_id3v1_comment, id3v1, id3v1_comment, mp3_in_wav};
 use crate::library::track::tests::{FIXTURES, PNG_1X1, fixture, stamp_of, tagged_copy};
 use crate::library::track::{read_cover, read_track};
 
@@ -152,6 +152,22 @@ fn gives_a_cover_to_an_mp3_in_a_wav_header() {
     assert_eq!(read_cover(&path), None);
     let track = read_track(&path, stamp_of(&path)).unwrap();
     assert_eq!(track.title.as_deref(), Some("Old Song"));
+}
+
+/// KAN-132: the comment of 30 characters of an ID3v1 block, which lofty
+/// cuts to 28, is put back whole: the cover is written, and undone.
+#[test]
+fn gives_a_cover_to_an_mp3_whose_id3v1_has_a_long_comment() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_in(dir.path(), "tone.mp3");
+    let block = add_id3v1_comment(&path, b"Ripped by someone, 30 letters!");
+    let red = jpeg(120);
+    let done = cover(&path, Some(&jpeg_cover(red.clone()))).expect("written");
+    assert_eq!(read_cover(&path).as_deref(), Some(red.as_slice()));
+    assert_eq!(id3v1_comment(&path), block[97..127]);
+    cover(&path, done.before.as_ref()).expect("written");
+    assert_eq!(read_cover(&path).as_deref(), Some(PNG_1X1));
+    assert_eq!(id3v1_comment(&path), block[97..127]);
 }
 
 #[test]

@@ -14,12 +14,15 @@
 //!
 //! The tags are read in lofty's strict mode: a file whose tags do not follow
 //! their format is not written, since lofty would leave out what it skipped.
-//! MP3 tags are written as ID3v2.3, which every player reads.
+//! MP3 tags are written as ID3v2.3, which every player reads. An ID3v1
+//! comment of 29 or 30 characters, which lofty cuts, is put back whole
+//! (KAN-132).
 
 use std::any::TypeId;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, Read, Seek};
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
@@ -649,7 +652,11 @@ fn write_copy<R: Rewrite>(
             .write(true)
             .open(temp)
             .map_err(|e| failed(&e))?;
+        let id3v1 = long_id3v1_comment(&mut file, before)?;
         rewrite.edit(&mut file, file_type, mode, plan)?;
+        if let Some(block) = id3v1 {
+            keep_id3v1_comment(&mut file, &block)?;
+        }
         keep_created(&file, metadata);
         file.sync_all().map_err(|e| failed(&e))?;
     }
@@ -684,6 +691,61 @@ fn write_options() -> WriteOptions {
 
 /// The size of an ID3v1 block, always last in its file.
 const ID3V1_SIZE: u64 = 128;
+
+/// Where the comment of an ID3v1 block lies: 30 bytes in the first version
+/// of the format; the first 28 in ID3v1.1, whose last two are a zero and
+/// the track's number.
+const ID3V1_COMMENT: Range<usize> = 97..127;
+const ID3V1_1_COMMENT: Range<usize> = 97..125;
+
+/// The last 128 bytes of the file, where an ID3v1 block lies, and where they
+/// start; none in a shorter file. The file is left at its start, where
+/// lofty reads it.
+fn id3v1_place(file: &mut fs::File) -> Result<Option<(u64, [u8; 128])>, Refusal> {
+    let len = file.metadata().map_err(|e| failed(&e))?.len();
+    let Some(at) = len.checked_sub(ID3V1_SIZE) else {
+        return Ok(None);
+    };
+    let mut block = [0; 128];
+    file.seek(SeekFrom::Start(at))
+        .and_then(|_| file.read_exact(&mut block))
+        .and_then(|()| file.rewind())
+        .map_err(|e| failed(&e))?;
+    Ok(Some((at, block)))
+}
+
+/// The ID3v1 block lofty read at the end of the file, when its comment has
+/// 29 or 30 characters: lofty cannot write it back whole (KAN-132).
+fn long_id3v1_comment(file: &mut fs::File, before: &Tagged) -> Result<Option<[u8; 128]>, Refusal> {
+    if before.file.tag(TagType::Id3v1).is_none() {
+        return Ok(None);
+    }
+    Ok(id3v1_place(file)?
+        .map(|(_, block)| block)
+        .filter(|block| block.starts_with(b"TAG") && block[ID3V1_1_COMMENT.end] != 0))
+}
+
+/// lofty writes an ID3v1 comment in 28 bytes, then a zero and the track's
+/// number (ID3v1.1): one of 29 or 30 characters would lose its end, and the
+/// check would refuse the file. Kanade never writes the comment, so when
+/// lofty cut it, the comment the file had is put back whole. A track's
+/// number lofty wrote there goes with it: this block has no room for it,
+/// the others keep it.
+fn keep_id3v1_comment(file: &mut fs::File, before: &[u8; 128]) -> Result<(), Refusal> {
+    let Some((at, mut block)) = id3v1_place(file)? else {
+        return Ok(());
+    };
+    let cut = block.starts_with(b"TAG")
+        && block[ID3V1_1_COMMENT] == before[ID3V1_1_COMMENT]
+        && block[ID3V1_COMMENT] != before[ID3V1_COMMENT];
+    if cut {
+        block[ID3V1_COMMENT].copy_from_slice(&before[ID3V1_COMMENT]);
+        file.seek(SeekFrom::Start(at))
+            .and_then(|_| file.write_all(&block))
+            .map_err(|e| failed(&e))?;
+    }
+    Ok(())
+}
 
 /// Reads the whole file as lofty's generic view and its rating, strictly,
 /// with the mode the file is to be read in to write it.

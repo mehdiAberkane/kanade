@@ -8,6 +8,7 @@ use lofty::picture::PictureType;
 use lofty::tag::ItemKey;
 
 use super::*;
+use crate::library::sound::tests::{add_id3v1_comment, id3v1_comment};
 use crate::library::tag_write::{inspect, rewrite};
 use crate::library::track::tests::{FIXTURES, fixture, index_last, stamp_of, tagged_copy};
 use crate::library::track::{read_cover, read_track};
@@ -255,6 +256,31 @@ fn keeps_the_first_picture_when_none_is_a_cover() {
     let left = pictures(&path);
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].data(), first.as_slice());
+}
+
+/// KAN-132: the comment of 30 characters of an ID3v1 block, which lofty
+/// cuts to 28, is put back whole: the pictures are taken out, and back.
+#[test]
+fn lightens_an_mp3_whose_id3v1_has_a_long_comment() {
+    let dir = tempfile::tempdir().unwrap();
+    let front = jpeg(&noise(30, 30));
+    let back = jpeg(&noise(20, 20));
+    let path = copy_with(
+        dir.path(),
+        "tone.mp3",
+        &[
+            picture(PictureType::CoverFront, front, MimeType::Jpeg),
+            picture(PictureType::CoverBack, back, MimeType::Jpeg),
+        ],
+    );
+    let block = add_id3v1_comment(&path, &[b' '; 30]);
+    let before = pictures(&path);
+    let change = lighten(&path, &Lightening::default(), None, Strip::Others).expect("written");
+    assert_eq!(pictures(&path).len(), 1);
+    assert_eq!(id3v1_comment(&path), block[97..127]);
+    assert!(restore(&path, change.before));
+    same_pictures(&path, &before, "tone.mp3");
+    assert_eq!(id3v1_comment(&path), block[97..127]);
 }
 
 #[test]

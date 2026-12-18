@@ -1,5 +1,7 @@
 use super::*;
-use crate::library::sound::tests::{id3v1, mp3_in_wav, riff_info};
+use crate::library::sound::tests::{
+    add_id3v1_comment, id3v1, id3v1_comment, mp3_in_wav, riff_info,
+};
 use crate::library::track::tests::{
     FIXTURES, PNG_1X1, fixture, mp3_with_id3, set_values, stamp_of, tagged_copy, tagged_copy_with,
 };
@@ -1168,4 +1170,134 @@ fn a_file_whose_tags_read_only_leniently_is_not_written() {
         Err(Refusal::Damaged)
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+/// The ID3v1 block of the file, as lofty reads it.
+fn id3v1_of(path: &Path) -> Id3v1Tag {
+    MpegFile::read_from(
+        &mut fs::File::open(path).unwrap(),
+        parse_options(ParsingMode::Strict),
+    )
+    .unwrap()
+    .id3v1()
+    .unwrap()
+    .clone()
+}
+
+/// KAN-132: lofty writes an ID3v1 comment in 28 bytes, then the track's
+/// number. A comment of 29 or 30 characters (spaces or text) is put back
+/// whole, with or without an ID3v2: the tags, the rating, the gains and
+/// the undo are written, and nothing of the comment is lost.
+#[test]
+fn keeps_an_id3v1_comment_of_30_characters() {
+    use crate::library::loudness::ReplayGain;
+    let dir = tempfile::tempdir().unwrap();
+    let comments: [&[u8]; 3] = [
+        &[b' '; 30],
+        b"Ripped by someone, 30 letters!",
+        b"A comment of 29 characters...",
+    ];
+    for (n, comment) in comments.into_iter().enumerate() {
+        for id3v2 in [true, false] {
+            let name = format!("{n}-{id3v2}.mp3");
+            let path = dir.path().join(&name);
+            if id3v2 {
+                tagged_copy("tone.mp3", &path, "So What");
+            } else {
+                fs::copy(fixture("tone.mp3"), &path).unwrap();
+            }
+            let block = add_id3v1_comment(&path, comment);
+            let before = read(&path).unwrap();
+            let text = String::from_utf8(comment.to_vec()).unwrap();
+            assert_eq!(id3v1_of(&path).comment().as_deref(), Some(&*text));
+
+            let done = written(&path, &edit(&[(Genre, "Blues"), (Number, "7")]));
+            assert_eq!(id3v1_comment(&path), block[97..127], "{name}");
+            // No room for the track's number in this block: the ID3v2 has it.
+            let id3v1 = id3v1_of(&path);
+            assert_eq!(id3v1.comment().as_deref(), Some(&*text), "{name}");
+            assert_eq!(id3v1.track_number, None, "{name}");
+            let after = read(&path).unwrap();
+            assert_eq!(after.genre.as_deref(), Some("Blues"), "{name}");
+            assert_eq!(after.track_number, Some(7), "{name}");
+
+            written(&path, &Rate(Some(4)));
+            let gains = ReplayGain {
+                track: ("-6.20 dB".to_owned(), "0.988525".to_owned()),
+                album: None,
+            };
+            written(&path, &gains);
+            assert_eq!(id3v1_comment(&path), block[97..127], "{name}");
+
+            let undo = Undo {
+                before: &done.before,
+                after: &done.after,
+            };
+            written(&path, &undo);
+            let undone = read(&path).unwrap();
+            assert_eq!(
+                (undone.genre, undone.track_number),
+                (before.genre, before.track_number),
+                "{name}"
+            );
+            assert_eq!(id3v1_comment(&path), block[97..127], "{name}");
+        }
+    }
+}
+
+/// An ID3v1.1 block (a comment of 28 characters, a zero, the track's
+/// number) is written as before: lofty writes it whole.
+#[test]
+fn writes_an_id3v1_1_block_as_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = copy_in(dir.path(), "tone.mp3");
+    let mut block = add_id3v1_comment(&path, b"Ripped by someone, 28 chars!");
+    // The track's number, as ID3v1.1 writes it.
+    let mut bytes = fs::read(&path).unwrap();
+    let at = bytes.len() - 2;
+    bytes[at] = 5;
+    block[126] = 5;
+    fs::write(&path, &bytes).unwrap();
+    assert_eq!(id3v1_of(&path).track_number, Some(5));
+
+    written(&path, &edit(&[(Genre, "Blues")]));
+    assert_eq!(id3v1_comment(&path), block[97..127]);
+    written(&path, &edit(&[(Number, "7")]));
+    let id3v1 = id3v1_of(&path);
+    assert_eq!(id3v1.track_number, Some(7));
+    assert_eq!(
+        id3v1.comment().as_deref(),
+        Some("Ripped by someone, 28 chars!")
+    );
+}
+
+/// The same comment cut by hand, not by lofty: what the edit wrote stays.
+#[test]
+fn a_comment_changed_otherwise_is_not_put_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cut.mp3");
+    fs::copy(fixture("tone.mp3"), &path).unwrap();
+    let other = add_id3v1_comment(&path, b"Another comment, of 30 letters");
+    let mut before = other.clone();
+    before[97..127].copy_from_slice(b"Ripped by someone, 30 letters!");
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    keep_id3v1_comment(&mut file, before.as_slice().try_into().unwrap()).unwrap();
+    drop(file);
+    assert_eq!(id3v1_comment(&path), other[97..127]);
+
+    // A file too short to hold an ID3v1 block is left alone.
+    let short = dir.path().join("short.mp3");
+    fs::write(&short, b"TAG").unwrap();
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&short)
+        .unwrap();
+    keep_id3v1_comment(&mut file, before.as_slice().try_into().unwrap()).unwrap();
+    drop(file);
+    assert_eq!(fs::read(&short).unwrap(), b"TAG");
 }
