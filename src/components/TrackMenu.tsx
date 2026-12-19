@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { folderName, folderUnder } from "../lib/exclusions";
 import { count, errorText } from "../lib/libraries";
 import { MAX_RATING, ratingText, useMarks } from "../lib/marks";
+import { placeMenu, type Size } from "../lib/menuPlace";
 import { usePlayback } from "../lib/player";
 import { useGoTo } from "../lib/reveal";
 import type { Track } from "../lib/tracks";
@@ -32,25 +34,40 @@ interface Props {
 }
 
 const ITEMS = "[role=menuitem], [role=menuitemradio]";
-/** Space kept between the menu and the window's edge. */
-const EDGE = 8;
 
 /**
- * Where the menu opened at height `y` stays in the window: under the click
- * in the window's upper half, above it in the lower half, and scrolled when
- * taller than the room there.
+ * The menu's size with nothing holding it: its content, borders and scroll
+ * bar included, whatever height or width it was given before.
  */
-function placed(x: number, y: number): CSSProperties {
-  const height = window.innerHeight;
-  return y <= height / 2
-    ? { left: x, top: y, maxHeight: height - y - EDGE }
-    : { left: x, bottom: height - y, maxHeight: y - EDGE };
+function naturalSize(menu: HTMLElement): Size {
+  return {
+    width: menu.scrollWidth + menu.offsetWidth - menu.clientWidth,
+    height: menu.scrollHeight + menu.offsetHeight - menu.clientHeight,
+  };
+}
+
+/** Puts the menu opened at (`x`, `y`) where it goes in the window (KAN-136). */
+function place(menu: HTMLElement, x: number, y: number) {
+  const at = placeMenu(x, y, naturalSize(menu), {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  menu.style.left = `${String(at.left)}px`;
+  menu.style.top = `${String(at.top)}px`;
+  menu.style.maxWidth = `${String(at.maxWidth)}px`;
+  menu.style.maxHeight = `${String(at.maxHeight)}px`;
 }
 const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
-/** The right-click menu of the list. */
+/**
+ * The right-click menu of the list. It is drawn on the page itself, out of
+ * the columns: a panel of glass (`backdrop-filter`, KAN-116) would place a
+ * `position: fixed` menu from its own corner, not the window's (KAN-136).
+ */
 export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null);
+  /** Drawn again, so placed again, when the window changes size. */
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [status, setStatus] = useState<string | null>(null);
   /** Asking before the focused track's folder is left out (KAN-43). */
   const [excluding, setExcluding] = useState(false);
@@ -78,6 +95,21 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
     // Asking: the safe answer has the focus, as in a dialog of Windows.
     menu.current?.querySelector<HTMLButtonElement>(excluding ? "[data-safe]" : ITEMS)?.focus();
   }, [excluding, adding]);
+
+  // After every drawing, before it shows: what it holds changes its size
+  // (choosing a playlist, asking before a folder is left out, an error).
+  useLayoutEffect(() => {
+    if (menu.current) place(menu.current, x, y);
+  });
+
+  // The window changing size: kept in it rather than closed, as WebView2
+  // may resize a window that is still settling.
+  useEffect(() => {
+    window.addEventListener("resize", redraw);
+    return () => {
+      window.removeEventListener("resize", redraw);
+    };
+  }, []);
 
   useEffect(() => {
     const outside = (event: globalThis.MouseEvent) => {
@@ -113,13 +145,12 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
     }
   }
 
-  return (
+  return createPortal(
     <div
       ref={menu}
       className="track-menu"
       role="menu"
       aria-label="Actions sur les morceaux"
-      style={placed(x, y)}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
@@ -553,6 +584,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
           {status}
         </p>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
