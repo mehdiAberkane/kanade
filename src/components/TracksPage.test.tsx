@@ -1099,9 +1099,11 @@ describe("Track menu", () => {
       expect(short).toBeLessThan(tall);
       expect(menu.style.top).toBe(`${String(700 - short)}px`);
 
-      // The window changing size closes it, as in Windows.
+      // The window changing size: placed again in it, the pointer now under its bottom.
+      vi.stubGlobal("innerHeight", 600);
       app.fireEvent(window, new Event("resize"));
-      expect(app.screen.queryByRole("menu")).toBeNull();
+      menu = app.screen.getByRole("menu");
+      expect([menu.style.top, menu.style.maxHeight]).toEqual([`${String(600 - short)}px`, "584px"]);
     } finally {
       sizes.end();
     }

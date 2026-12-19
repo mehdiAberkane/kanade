@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -66,6 +66,8 @@ const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1
  */
 export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null);
+  /** Drawn again, so placed again, when the window changes size. */
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [status, setStatus] = useState<string | null>(null);
   /** Asking before the focused track's folder is left out (KAN-43). */
   const [excluding, setExcluding] = useState(false);
@@ -100,20 +102,22 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
     if (menu.current) place(menu.current, x, y);
   });
 
+  // The window changing size: kept in it rather than closed, as WebView2
+  // may resize a window that is still settling.
+  useEffect(() => {
+    window.addEventListener("resize", redraw);
+    return () => {
+      window.removeEventListener("resize", redraw);
+    };
+  }, []);
+
   useEffect(() => {
     const outside = (event: globalThis.MouseEvent) => {
       if (!menu.current?.contains(event.target as Node)) onClose();
     };
-    // The window changing size takes the place away from the pointer, as
-    // in Windows: the menu closes.
-    const resized = () => {
-      onClose();
-    };
     document.addEventListener("mousedown", outside);
-    window.addEventListener("resize", resized);
     return () => {
       document.removeEventListener("mousedown", outside);
-      window.removeEventListener("resize", resized);
     };
   }, [onClose]);
 
