@@ -1,0 +1,47 @@
+/**
+ * Where a menu opened at the mouse goes (KAN-136), as Windows and the
+ * browsers place theirs: its top left corner at the pointer; above the
+ * pointer when the room below is short, to its left when the room on the
+ * right is; against the window's edge when neither side has the room. It is
+ * never taller nor wider than the window: it scrolls then.
+ */
+
+/** Space kept between a menu and the window's edge. */
+export const EDGE = 8;
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** In the window's coordinates: the menu is `position: fixed`. */
+export interface MenuPlace {
+  left: number;
+  top: number;
+  maxWidth: number;
+  maxHeight: number;
+}
+
+/**
+ * Where a menu `length` long starts along one side of the window, `room`
+ * long, opened at `at`: after the pointer, else before it, else against the
+ * far edge (the near one when it fills the window).
+ */
+function along(at: number, length: number, room: number): number {
+  const pointer = Math.min(Math.max(at, 0), room);
+  if (pointer + length <= room - EDGE) return pointer;
+  if (pointer - length >= EDGE) return pointer - length;
+  return Math.max(EDGE, room - EDGE - length);
+}
+
+/** The place of a menu of this `size` opened at (`x`, `y`), in a window of `view`. */
+export function placeMenu(x: number, y: number, size: Size, view: Size): MenuPlace {
+  const maxWidth = Math.max(0, view.width - 2 * EDGE);
+  const maxHeight = Math.max(0, view.height - 2 * EDGE);
+  return {
+    left: along(x, Math.min(size.width, maxWidth), view.width),
+    top: along(y, Math.min(size.height, maxHeight), view.height),
+    maxWidth,
+    maxHeight,
+  };
+}

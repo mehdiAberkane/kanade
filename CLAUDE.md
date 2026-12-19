@@ -1394,6 +1394,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     vitest rend la CSS vide, sauf lue comme du texte (`?raw`, KAN-122).
   - Le vert des succès du thème clair est passé à `#166534` : `#1d7a3a` demandait un
     verre presque opaque.
+  - Le verre (`backdrop-filter`) fait d'une colonne le coin d'où se place tout ce
+    qui est en `position: fixed` dedans. Un menu ouvert à la souris est donc monté
+    sur `document.body` (KAN-136, `TrackMenu.tsx`, portail), placé par `placeMenu`
+    (`src/lib/menuPlace.ts`) : à la souris, vers le haut ou la gauche quand la place
+    manque, jamais hors de la fenêtre.
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,

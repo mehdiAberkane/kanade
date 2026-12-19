@@ -11,7 +11,9 @@ import {
   type LibrariesScenario,
   type MockLibraries,
 } from "../dev/mockLibraries";
-import { ROW_HEIGHTS } from "../lib/appearance";
+import appCss from "../App.css?raw";
+import themesCss from "../themes.css?raw";
+import { DEFAULT_APPEARANCE, ROW_HEIGHTS, choosePalette } from "../lib/appearance";
 import { PLAYER_EVENTS } from "../lib/audio";
 import { COLUMNS, type TrackRow, type TrackView } from "../lib/tracks";
 
@@ -1028,36 +1030,119 @@ describe("« Lire » of the page (KAN-77)", () => {
   });
 });
 
+/**
+ * jsdom lays nothing out: here a track menu is 240 px wide and 20 px an
+ * item tall. Gives back a function that ends it.
+ */
+function measureMenus() {
+  const items = (menu: Element) => menu.querySelectorAll(ITEMS).length;
+  const width = vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (
+    this: Element,
+  ) {
+    return this.classList.contains("track-menu") ? 240 : 0;
+  });
+  const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (
+    this: Element,
+  ) {
+    return this.classList.contains("track-menu") ? 20 * items(this) : 0;
+  });
+  return {
+    heightOf: (menu: Element) => 20 * items(menu),
+    end: () => {
+      width.mockRestore();
+      height.mockRestore();
+    },
+  };
+}
+
+const ITEMS = "[role=menuitem], [role=menuitemradio]";
+
 describe("Track menu", () => {
-  it("stays in the window: under the click high in it, above it low in it", async () => {
+  it("opens at the pointer, on the page itself, and stays in the window (KAN-136)", async () => {
     backend();
     const app = await renderApp();
     await grid(app);
-    const row = app.screen.getByRole("row", { name: /Andy/ });
-    const height = window.innerHeight;
-    await app.user.pointer({
-      keys: "[MouseRight]",
-      target: row,
-      coords: { clientX: 40, clientY: 100 },
+    expect([window.innerWidth, window.innerHeight]).toEqual([1024, 768]);
+    const sizes = measureMenus();
+    try {
+      const row = app.screen.getByRole("row", { name: /Andy/ });
+      const placeOf = (menu: HTMLElement) => [
+        menu.style.left,
+        menu.style.top,
+        menu.style.maxHeight,
+      ];
+      await app.user.pointer({
+        keys: "[MouseRight]",
+        target: row,
+        coords: { clientX: 40, clientY: 100 },
+      });
+      let menu = app.screen.getByRole("menu");
+      // Out of the columns, whose glass would place it from their own corner.
+      expect(menu.parentElement).toBe(document.body);
+      expect(placeOf(menu)).toEqual(["40px", "100px", "752px"]);
+      expect(menu.style.maxWidth).toBe("1008px");
+      await app.user.keyboard("{Escape}");
+
+      // Low and right in the window: above the pointer and to its left.
+      await app.user.pointer({
+        keys: "[MouseRight]",
+        target: row,
+        coords: { clientX: 1000, clientY: 700 },
+      });
+      menu = app.screen.getByRole("menu");
+      const tall = sizes.heightOf(menu);
+      expect(placeOf(menu)).toEqual(["760px", `${String(700 - tall)}px`, "752px"]);
+      // What it holds changes its size: placed again, its bottom still at the pointer.
+      await app.user.click(app.screen.getByRole("menuitem", { name: "Ajouter à une liste…" }));
+      menu = app.screen.getByRole("menu");
+      const short = sizes.heightOf(menu);
+      expect(short).toBeLessThan(tall);
+      expect(menu.style.top).toBe(`${String(700 - short)}px`);
+
+      // The window changing size closes it, as in Windows.
+      app.fireEvent(window, new Event("resize"));
+      expect(app.screen.queryByRole("menu")).toBeNull();
+    } finally {
+      sizes.end();
+    }
+  });
+
+  it("is placed from the window's corner over a background too (KAN-136)", async () => {
+    // The real stylesheets: Shibuya's street is a background, and the
+    // columns are glass over it.
+    const sheets = [appCss, themesCss].map((text) => {
+      const style = document.createElement("style");
+      style.textContent = text;
+      return document.head.appendChild(style);
     });
-    let menu = app.screen.getByRole("menu");
-    expect([menu.style.top, menu.style.bottom, menu.style.maxHeight]).toEqual([
-      "100px",
-      "",
-      `${String(height - 108)}px`,
-    ]);
-    await app.user.keyboard("{Escape}");
-    await app.user.pointer({
-      keys: "[MouseRight]",
-      target: row,
-      coords: { clientX: 40, clientY: height - 50 },
-    });
-    menu = app.screen.getByRole("menu");
-    expect([menu.style.top, menu.style.bottom, menu.style.maxHeight]).toEqual([
-      "",
-      "50px",
-      `${String(height - 58)}px`,
-    ]);
+    const root = document.documentElement;
+    try {
+      const shibuya = { ...DEFAULT_APPEARANCE, ...choosePalette(DEFAULT_APPEARANCE, "shibuya") };
+      backend({ overrides: { appearance_get: () => shibuya } });
+      const app = await renderApp();
+      await grid(app);
+      await app.waitFor(() => {
+        expect(root.dataset.backdrop).toBe("");
+      });
+      const column = document.querySelector(".center-column");
+      expect(column && getComputedStyle(column).backdropFilter).toContain("blur");
+
+      await app.user.pointer({
+        keys: "[MouseRight]",
+        target: app.screen.getByRole("row", { name: /Andy/ }),
+      });
+      const menu = app.screen.getByRole("menu");
+      // Nothing around it makes itself the corner a fixed menu is placed from.
+      for (let around = menu.parentElement; around; around = around.parentElement) {
+        const style = getComputedStyle(around);
+        for (const value of [style.backdropFilter, style.filter, style.transform]) {
+          expect(["", "none"], around.className || around.tagName).toContain(value);
+        }
+      }
+    } finally {
+      for (const sheet of sheets) sheet.remove();
+      for (const name of root.getAttributeNames()) root.removeAttribute(name);
+    }
   });
 
   it("copies the paths and shows a track in the Explorer", async () => {

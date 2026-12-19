@@ -919,9 +919,14 @@ main {
   font-size: 0.85rem;
 }
 
+/* On the page itself, out of the columns (KAN-136): above the notices and
+   the queue, under a dialog's backdrop and the files dragged in. Placed by
+   TrackMenu.tsx at the pointer. */
 .track-menu {
   position: fixed;
-  z-index: 10;
+  z-index: 18;
+  /* Its largest height and width, set at its place, count its border. */
+  box-sizing: border-box;
   display: flex;
   overflow-y: auto;
   flex-direction: column;
