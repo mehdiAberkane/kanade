@@ -2287,7 +2287,7 @@ dependencies = [
 
 [[package]]
 name = "kanade"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "ebur128",
  "file_icon_provider",
