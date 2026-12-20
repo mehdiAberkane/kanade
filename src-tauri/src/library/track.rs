@@ -906,7 +906,7 @@ pub(super) fn read_typed<R: Read + Seek>(
     fn of<T: Rated>(block: Option<&T>) -> Option<u8> {
         block.and_then(Rated::stars)
     }
-    Ok(match file_type {
+    let mut typed = match file_type {
         FileType::Mpeg => typed!(MpegFile, |f| first([of(f.id3v2()), of(f.ape())])),
         FileType::Aac => typed!(AacFile, |f| of(f.id3v2())),
         FileType::Flac => typed!(FlacFile, |f| first([
@@ -935,7 +935,15 @@ pub(super) fn read_typed<R: Read + Seek>(
                 .options(options)
                 .read()?,
         ),
-    })
+    };
+    // Lyrics3 blocks, at the end of an MP3 (KAN-138): lyrics, and a longer
+    // title, artist and album than its ID3v1 holds. lofty reads them since
+    // 0.26; Kanade leaves them aside as before, neither shown, compared nor
+    // written (tag_write keeps them byte for byte).
+    for lyrics3 in [TagType::Lyrics3, TagType::Lyrics3v2] {
+        typed.file.remove(lyrics3);
+    }
+    Ok(typed)
 }
 
 /// The message of a caught panic (`panic!("...")` or `panic!("{x}")`).

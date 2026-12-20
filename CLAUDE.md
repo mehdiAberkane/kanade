@@ -498,6 +498,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     font prendre un MP3 pour de l'AAC) ; enfin sans les tags (`tags_unreadable`, contrôle
     « Tags illisibles » de la Santé). L'écriture des tags reste stricte : ces fichiers
     sont refusés (`Damaged`).
+  - Lyrics3 (KAN-138) : un bloc ancien à la fin d'un MP3, avant l'ID3v1 (des paroles, et
+    une version longue du titre, de l'artiste et de l'album de l'ID3v1). lofty les lit
+    depuis la 0.26 ; Kanade les laisse de côté comme avant (`read_typed`) : ni montrés
+    dans les blocs de la Santé, ni comparés, ni lus pour une valeur. Fréquents dans les
+    MP3 des années 2000 (un sur 130 dans une vraie bibliothèque essayée).
 - Plusieurs artistes ou genres dans un tag (KAN-59, `library/names.rs`,
   `src/lib/names.ts`) : règles communes avec Ongaku dans `docs/artistes-genres.md`, à
   garder pareilles. Chaque valeur du tag, coupée aux « ; » (jamais « , », « & » ni « / »),
@@ -1578,8 +1583,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     nouvelles valeurs lues comme Kanade les lit), puis un seul `rename`. Un échec, à
     n'importe quelle étape, laisse l'original tel quel.
   - Lecture stricte de lofty : des tags abîmés ne sont pas réécrits (ce que lofty saute
-    serait perdu). Seule exception, un ID3v1 dont l'année est vide (lofty l'écrit en
-    zéros) : le reste du fichier est vérifié strictement sans lui.
+    serait perdu). Deux exceptions, des blocs de la fin du fichier, laissés de côté
+    (`Without`) pour vérifier strictement le reste, puis le fichier lu en entier en
+    `BestAttempt` (`read_tagged`) :
+    - un ID3v1 dont l'année est vide (lofty l'écrit en zéros) ;
+    - un Lyrics3v2 dont le champ IND a deux caractères (KAN-138), la forme de la
+      première version du format, que lofty 0.26 refuse en strict (il en veut trois).
+  - Un bloc Lyrics3 n'est jamais réécrit (`save_with` le retire de ce que lofty
+    écrit) : il reste octet pour octet. lofty récrirait son IND à sa façon et perdrait
+    les champs qu'il ne connaît pas, comme `CRC`. Tags, notes, gains, pochettes et
+    allègement passent tous par là.
   - Commentaire d'un ID3v1 de 29 ou 30 caractères (KAN-132) : lofty l'écrit toujours en
     28, suivis d'un zéro et du numéro de piste (ID3v1.1), et la vérification refusait
     le fichier. Kanade n'écrit jamais le commentaire : quand lofty l'a coupé, les 30

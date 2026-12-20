@@ -1285,6 +1285,53 @@ pub(crate) fn damaged_mp3(dir: &Path, name: &str, head: &[u8]) -> PathBuf {
     path
 }
 
+/// A Lyrics3v2 block (KAN-138), as old taggers wrote them at the end of an
+/// MP3: the indications field of the first version of the format, two
+/// characters, and a CRC field no version names.
+pub(crate) fn lyrics3v2(fields: &[(&str, &str)]) -> Vec<u8> {
+    let mut block = b"LYRICSBEGIN".to_vec();
+    for (id, value) in fields {
+        block.extend_from_slice(id.as_bytes());
+        block.extend_from_slice(format!("{:05}", value.len()).as_bytes());
+        block.extend_from_slice(value.as_bytes());
+    }
+    let size = block.len();
+    block.extend_from_slice(format!("{size:06}LYRICS200").as_bytes());
+    block
+}
+
+#[test]
+fn leaves_aside_the_lyrics3_blocks_of_an_mp3() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    use crate::library::sound::tests::id3v1;
+    let dir = tempfile::tempdir().unwrap();
+    let head = tag(
+        3,
+        &[
+            (b"TIT2", latin1("So What")),
+            (b"TPE1", latin1("Miles Davis")),
+        ],
+    );
+    let path = damaged_mp3(dir.path(), "lyrics3.mp3", &head);
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.extend(lyrics3v2(&[
+        ("IND", "00"),
+        ("EAL", "Another Album"),
+        ("ETT", "Another Title"),
+        ("EAR", "Another Artist"),
+        ("CRC", "23FC3B11"),
+    ]));
+    bytes.extend(id3v1("So What", "Miles Davis"));
+    fs::write(&path, bytes).unwrap();
+    let track = read_track(&path, stamp_of(&path)).unwrap();
+    assert_eq!(track.title.as_deref(), Some("So What"));
+    assert_eq!(track.artist.as_deref(), Some("Miles Davis"));
+    assert_eq!(track.album, None);
+    assert_eq!(track.details.tag_types, ["ID3v2.3", "ID3v1"]);
+    assert!(!track.details.tags_disagree);
+    assert!(!track.details.tags_unreadable);
+}
+
 /// Whether lofty's default read fails on the file: the case is a damaged one.
 fn fails_by_default(path: &Path) -> bool {
     let file = fs::File::open(path).unwrap();
@@ -1325,18 +1372,40 @@ fn reads_the_tags_leniently_when_a_date_is_written_badly() {
 }
 
 #[test]
+fn reads_the_tags_leniently_when_a_frame_is_cut_short() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    let dir = tempfile::tempdir().unwrap();
+    // A comment cut before its language: lofty 0.26 leaves it in its
+    // lenient read, and keeps the rest of the tag.
+    let comment = tag(3, &[(b"TIT2", latin1("So What")), (b"COMM", vec![0, b'e'])]);
+    let path = damaged_mp3(dir.path(), "comment.mp3", &comment);
+    assert!(fails_by_default(&path));
+    let track = read_track(&path, stamp_of(&path)).unwrap();
+    assert_eq!(track.title.as_deref(), Some("So What"));
+    assert!(!track.details.tags_unreadable);
+}
+
+#[test]
 fn reads_the_sound_without_the_tags_when_they_do_not_read_at_all() {
     use crate::library::id3v2_year::tests::{latin1, tag};
     let dir = tempfile::tempdir().unwrap();
-    // A release date in UTF-16 of an odd length.
-    let mut odd = vec![1, 0xff, 0xfe];
-    odd.extend("2011".encode_utf16().flat_map(u16::to_le_bytes));
-    odd.push(b'2');
-    let release = tag(4, &[(b"TIT2", latin1("So What")), (b"TDRL", odd)]);
-    // A comment cut before its language: lofty reads past its frame. A
-    // comment longer than its tag, lofty 0.25 reads.
-    let comment = tag(3, &[(b"TIT2", latin1("So What")), (b"COMM", vec![0, b'e'])]);
-    for (name, head) in [("release.mp3", release), ("comment.mp3", comment)] {
+    // A comment in a text encoding ID3v2 does not have.
+    let encoding = tag(
+        3,
+        &[
+            (b"TIT2", latin1("So What")),
+            (b"COMM", vec![9, b'e', b'n', b'g', 0, b'x']),
+        ],
+    );
+    // An album said to be in UTF-8, which it is not.
+    let utf8 = tag(
+        4,
+        &[
+            (b"TIT2", latin1("So What")),
+            (b"TALB", vec![3, 0xff, 0xfe, 0xfd]),
+        ],
+    );
+    for (name, head) in [("encoding.mp3", encoding), ("utf8.mp3", utf8)] {
         let path = damaged_mp3(dir.path(), name, &head);
         assert!(fails_by_default(&path), "{name}");
         let track = read_track(&path, stamp_of(&path)).unwrap();

@@ -18,7 +18,7 @@
 //! comment of 29 or 30 characters, which lofty cuts, is put back whole
 //! (KAN-132).
 
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -750,47 +750,66 @@ fn keep_id3v1_comment(file: &mut fs::File, before: &[u8; 128]) -> Result<(), Ref
 /// Reads the whole file as lofty's generic view and its rating, strictly,
 /// with the mode the file is to be read in to write it.
 ///
-/// One exception: an ID3v1 block whose year is empty (lofty itself writes
-/// it as zeros) or not a year. There is nothing to lose in it, so the rest
-/// of the file is checked strictly without it, then the whole file read
-/// leniently, which gives the same blocks with no year in the ID3v1.
+/// Two exceptions, blocks at the end of the file with nothing to lose in
+/// them. The rest of the file is checked strictly without them, then the
+/// whole file read leniently:
+/// - an ID3v1 block whose year is empty (lofty itself writes it as zeros)
+///   or not a year: read leniently, it has no year;
+/// - a Lyrics3v2 block whose indications field has the two characters of
+///   the first version of the format, where lofty wants three (KAN-138).
+///   Kanade never writes it (`save_with`): it stays as it is.
 fn read_tagged(path: &Path, file_type: FileType) -> Result<(Tagged, ParsingMode), Refusal> {
-    match probe(path, file_type, None, ParsingMode::Strict)? {
-        Ok(tagged) => Ok((tagged, ParsingMode::Strict)),
-        Err(error) if !in_id3v1(&error) => Err(unreadable(&error)),
-        Err(_) => {
-            let len = fs::metadata(path).map_err(|e| failed(&e))?.len();
-            probe(
-                path,
-                file_type,
-                Some(len.saturating_sub(ID3V1_SIZE)),
-                ParsingMode::Strict,
-            )?
-            .map_err(|e| unreadable(&e))?;
-            let tagged = probe(path, file_type, None, ParsingMode::BestAttempt)?
-                .map_err(|e| unreadable(&e))?;
-            Ok((tagged, ParsingMode::BestAttempt))
+    let mut error = match probe(path, file_type, None, ParsingMode::Strict)? {
+        Ok(tagged) => return Ok((tagged, ParsingMode::Strict)),
+        Err(error) => error,
+    };
+    let mut hole: Option<Range<u64>> = None;
+    // The ID3v1 block is read first: a Lyrics3v2 block before it fails
+    // once the ID3v1 is left out.
+    for _ in 0..2 {
+        let block = if failed_in(&error, TagType::Id3v1) {
+            id3v1_place(&mut open_file(path)?)?.map(|(at, _)| at..at + ID3V1_SIZE)
+        } else if failed_in(&error, TagType::Lyrics3v2) {
+            lyrics3v2_place(&mut open_file(path)?)?
+        } else {
+            None
+        };
+        let Some(block) = block else {
+            break;
+        };
+        // Both blocks end the file, the Lyrics3v2 one just before the ID3v1.
+        let left_out = match hole {
+            Some(hole) if block.end == hole.start => block.start..hole.end,
+            Some(_) => break,
+            None => block,
+        };
+        match probe(path, file_type, Some(left_out.clone()), ParsingMode::Strict)? {
+            Ok(_) => {
+                let tagged = probe(path, file_type, None, ParsingMode::BestAttempt)?
+                    .map_err(|e| unreadable(&e))?;
+                return Ok((tagged, ParsingMode::BestAttempt));
+            }
+            Err(next) => error = next,
         }
+        hole = Some(left_out);
     }
+    Err(unreadable(&error))
 }
 
-/// One lofty read of the file, of its first `len` bytes when given.
+fn open_file(path: &Path) -> Result<fs::File, Refusal> {
+    fs::File::open(path).map_err(|e| in_use_or_failed(&e))
+}
+
+/// One lofty read of the file, without the bytes of `hole` when given.
 fn probe(
     path: &Path,
     file_type: FileType,
-    len: Option<u64>,
+    hole: Option<Range<u64>>,
     mode: ParsingMode,
 ) -> Result<Result<Tagged, lofty::error::FileParseError>, Refusal> {
-    let file = fs::File::open(path).map_err(|e| in_use_or_failed(&e))?;
-    let len = match len {
-        Some(len) => len,
-        None => file.metadata().map_err(|e| failed(&e))?.len(),
-    };
-    let mut reader = Cut {
-        inner: io::BufReader::new(file),
-        len,
-        pos: 0,
-    };
+    let file = open_file(path)?;
+    let len = file.metadata().map_err(|e| failed(&e))?.len();
+    let mut reader = Without::new(io::BufReader::new(file), len, hole.unwrap_or(len..len));
     lofty_safely(|| {
         track::read_typed(&mut reader, file_type, parse_options(mode)).map(|typed| Tagged {
             file: typed.file,
@@ -799,12 +818,12 @@ fn probe(
     })
 }
 
-/// Whether lofty stopped on an ID3v1 block.
-fn in_id3v1(error: &dyn std::error::Error) -> bool {
-    let id3v1 = format!("failed to parse {:?} tag", TagType::Id3v1);
+/// Whether lofty stopped on a block of `tag_type`.
+fn failed_in(error: &dyn std::error::Error, tag_type: TagType) -> bool {
+    let block = format!("failed to parse {tag_type:?} tag");
     let mut cause = Some(error);
     while let Some(e) = cause {
-        if e.to_string() == id3v1 {
+        if e.to_string() == block {
             return true;
         }
         cause = e.source();
@@ -812,24 +831,101 @@ fn in_id3v1(error: &dyn std::error::Error) -> bool {
     false
 }
 
-/// A file read as if it ended `len` bytes in: without its last block.
-struct Cut<R> {
-    inner: R,
-    len: u64,
-    pos: u64,
+/// What ends a Lyrics3v2 block: the size of the block, in six digits, then
+/// its name.
+const LYRICS3V2_END: u64 = 15;
+
+/// Where a Lyrics3v2 block lies: just before the ID3v1 block, else at the
+/// end of the file. None when it is not found whole. The file is left at
+/// its start.
+fn lyrics3v2_place(file: &mut fs::File) -> Result<Option<Range<u64>>, Refusal> {
+    let end = match id3v1_place(file)? {
+        Some((at, block)) if block.starts_with(b"TAG") => at,
+        _ => file.metadata().map_err(|e| failed(&e))?.len(),
+    };
+    let tail = read_at(file, end.saturating_sub(LYRICS3V2_END), LYRICS3V2_END)?;
+    let size = tail
+        .strip_suffix(b"LYRICS200")
+        .and_then(|digits| std::str::from_utf8(digits).ok())
+        .filter(|digits| digits.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|digits| digits.parse::<u64>().ok());
+    let Some(start) = size.and_then(|size| end.checked_sub(LYRICS3V2_END + size)) else {
+        return Ok(None);
+    };
+    let begin = read_at(file, start, 11)?;
+    Ok((begin == b"LYRICSBEGIN").then_some(start..end))
 }
 
-impl<R: io::Read> io::Read for Cut<R> {
+/// The `len` bytes of the file from `at`, fewer at its end. The file is
+/// left at its start.
+fn read_at(file: &mut fs::File, at: u64, len: u64) -> Result<Vec<u8>, Refusal> {
+    let mut bytes = Vec::new();
+    file.seek(SeekFrom::Start(at))
+        .and_then(|_| io::Read::by_ref(file).take(len).read_to_end(&mut bytes))
+        .and_then(|_| file.rewind())
+        .map_err(|e| failed(&e))?;
+    Ok(bytes)
+}
+
+/// A file read without the bytes of `hole`: blocks lofty is not to read.
+struct Without<R> {
+    inner: R,
+    hole: Range<u64>,
+    /// The length of the file as read, without the hole.
+    len: u64,
+    /// Where the reader is, in the file as read.
+    pos: u64,
+    /// Where `inner` is, in the whole file.
+    at: u64,
+}
+
+impl<R> Without<R> {
+    fn new(inner: R, len: u64, hole: Range<u64>) -> Self {
+        let hole = hole.start.min(len)..hole.end.clamp(hole.start.min(len), len);
+        Without {
+            inner,
+            len: len - (hole.end - hole.start),
+            hole,
+            pos: 0,
+            at: 0,
+        }
+    }
+
+    /// `pos` in the whole file.
+    fn whole(&self, pos: u64) -> u64 {
+        if pos < self.hole.start {
+            pos
+        } else {
+            pos + (self.hole.end - self.hole.start)
+        }
+    }
+}
+
+impl<R: io::Read + Seek> io::Read for Without<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let left = usize::try_from(self.len.saturating_sub(self.pos)).unwrap_or(usize::MAX);
+        let until = if self.pos < self.hole.start {
+            self.hole.start
+        } else {
+            self.len
+        };
+        let left = usize::try_from(until.saturating_sub(self.pos)).unwrap_or(usize::MAX);
         let end = left.min(buf.len());
+        if end == 0 {
+            return Ok(0);
+        }
+        let whole = self.whole(self.pos);
+        if whole != self.at {
+            self.at = self.inner.seek(io::SeekFrom::Start(whole))?;
+        }
         let n = self.inner.read(&mut buf[..end])?;
-        self.pos += u64::try_from(n).unwrap_or(u64::MAX);
+        let read = u64::try_from(n).unwrap_or(u64::MAX);
+        self.pos += read;
+        self.at += read;
         Ok(n)
     }
 }
 
-impl<R: Seek> Seek for Cut<R> {
+impl<R: Seek> Seek for Without<R> {
     fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
         let target = match to {
             io::SeekFrom::Start(n) => Some(n),
@@ -837,7 +933,8 @@ impl<R: Seek> Seek for Cut<R> {
             io::SeekFrom::Current(delta) => self.pos.checked_add_signed(delta),
         }
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "seek out of the file"))?;
-        self.pos = self.inner.seek(io::SeekFrom::Start(target))?;
+        self.at = self.inner.seek(io::SeekFrom::Start(self.whole(target)))?;
+        self.pos = target;
         Ok(self.pos)
     }
 }
@@ -864,7 +961,7 @@ macro_rules! edit_file {
                 f.$set_other(edited(tag, $values, false));
             }
         )*
-        save(&f, $io)
+        save(&mut f, $io)
     }};
 }
 
@@ -874,7 +971,7 @@ macro_rules! edit_ogg {
         let mut f = <$file>::read_from($io, parse_options($mode)).map_err(|e| unreadable(&e))?;
         let tag = f.remove_vorbis_comments();
         f.set_vorbis_comments(edited(tag, $values, true));
-        save(&f, $io)
+        save(&mut f, $io)
     }};
 }
 
@@ -1025,27 +1122,40 @@ fn apply(tag: &mut Tag, values: &Values) {
     }
 }
 
-pub(super) fn save<F: AudioFile + 'static>(audio: &F, file: &mut fs::File) -> Result<(), Refusal> {
+pub(super) fn save<F: AudioFile + 'static>(
+    audio: &mut F,
+    file: &mut fs::File,
+) -> Result<(), Refusal> {
     save_with(audio, file, write_options())
 }
 
 /// The same with no padding: what a tag gives back is taken off the file.
 pub(super) fn save_unpadded<F: AudioFile + 'static>(
-    audio: &F,
+    audio: &mut F,
     file: &mut fs::File,
 ) -> Result<(), Refusal> {
     save_with(audio, file, write_options().preferred_padding(0))
 }
 
 fn save_with<F: AudioFile + 'static>(
-    audio: &F,
+    audio: &mut F,
     file: &mut fs::File,
     options: WriteOptions,
 ) -> Result<(), Refusal> {
+    // lofty writes the blocks it holds, and leaves the others as they are:
+    // a Lyrics3 block stays byte for byte (KAN-138). lofty would write
+    // again the indications field of a Lyrics3v2 block its own way, and
+    // drop the fields it does not know, such as CRC.
+    if let Some(mpeg) = (audio as &mut dyn Any).downcast_mut::<MpegFile>() {
+        mpeg.remove_lyrics3();
+        mpeg.remove_lyrics3v2();
+    }
     // An MP3 in the header of a WAV (KAN-125): lofty would put its ID3v2 in
     // the WAV, where nothing looks for the tags of an MP3. Behind an ID3v2,
     // here an empty one that it replaces, lofty takes the file for an MP3.
-    if TypeId::of::<F>() == TypeId::of::<MpegFile>() && audio.contains_tag_type(TagType::Id3v2) {
+    if TypeId::of::<F>() == TypeId::of::<MpegFile>()
+        && audio.tag_types().any(|tag_type| tag_type == TagType::Id3v2)
+    {
         let mut head = [0; 12];
         file.rewind()
             .and_then(|()| file.read_exact(&mut head))
