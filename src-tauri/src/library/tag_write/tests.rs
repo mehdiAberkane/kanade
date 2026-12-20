@@ -1377,3 +1377,78 @@ fn a_comment_changed_otherwise_is_not_put_back() {
     drop(file);
     assert_eq!(fs::read(&short).unwrap(), b"TAG");
 }
+
+/// A ReplayGain to write, as the analysis of the loudness does (KAN-35).
+struct Gain;
+
+impl Change for Gain {
+    fn values(&self, current: &Tag) -> Result<Values, Refusal> {
+        let gain = vec!["-6.20 dB".to_owned()];
+        Ok(Values(BTreeMap::from([(Key::ReplayGainTrackGain, gain)])).differing(current))
+    }
+}
+
+/// KAN-140: lofty writes a number « 03 » back as « 3 », in ID3v2 and APE
+/// when it rewrites the block, in Vorbis comments as soon as it reads them.
+/// The check refused the MP3s; a FLAC or an Ogg lost its zero. Written
+/// with tags, a rating or a gain, each number stays as the file wrote it.
+#[test]
+fn keeps_the_numbers_as_the_file_wrote_them() {
+    use crate::library::track::tests::{PADDED, numbers_written, pad_numbers};
+    let dir = tempfile::tempdir().unwrap();
+    for (i, (name, padded)) in PADDED.iter().enumerate() {
+        for what in ["tags", "rating", "gain"] {
+            let path = dir.path().join(format!("{i}-{what}-{name}"));
+            tagged_copy(name, &path, "So What");
+            pad_numbers(&path, *padded);
+            let before = numbers_written(&path);
+            let track = read(&path).unwrap();
+            let done = match what {
+                "tags" => written(&path, &edit(&[(Title, "Blue in Green")])),
+                "rating" => written(&path, &Rate(Some(4))),
+                _ => written(&path, &Gain),
+            };
+            assert_eq!(numbers_written(&path), before, "{name} {padded:?}: {what}");
+            let numbers = |t: &Track| {
+                (
+                    t.track_number,
+                    t.details.track_total,
+                    t.disc_number,
+                    t.details.disc_total,
+                )
+            };
+            assert_eq!(numbers(&done.track), numbers(&track), "{name} {padded:?}");
+        }
+    }
+}
+
+/// KAN-140: a number changed is written as lofty writes it; the other one,
+/// left, stays as the file wrote it.
+#[test]
+fn writes_a_number_changed_and_keeps_the_other() {
+    use crate::library::track::tests::{PADDED, numbers_written, pad_numbers};
+    let dir = tempfile::tempdir().unwrap();
+    for (i, (name, padded)) in PADDED.iter().enumerate() {
+        let path = dir.path().join(format!("{i}-{name}"));
+        tagged_copy(name, &path, "So What");
+        pad_numbers(&path, *padded);
+        let discs = |path: &Path| -> Vec<String> {
+            numbers_written(path)
+                .into_iter()
+                .filter(|field| field.contains("Disc"))
+                .collect()
+        };
+        let before = discs(&path);
+        let done = written(&path, &edit(&[(Number, "7")]));
+        assert_eq!(done.track.track_number, Some(7), "{name} {padded:?}");
+        assert_eq!(discs(&path), before, "{name} {padded:?}");
+        let tracks: Vec<String> = numbers_written(&path)
+            .into_iter()
+            .filter(|field| field.contains("TrackNumber"))
+            .collect();
+        assert!(
+            tracks.iter().all(|field| field.ends_with("=7")),
+            "{name} {padded:?}: {tracks:?}"
+        );
+    }
+}
