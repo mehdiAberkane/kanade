@@ -1592,6 +1592,179 @@ pub(crate) fn pad_numbers(path: &Path, padded: Padded) {
     );
 }
 
+/// An MP3 whose ID3v2 block lofty reads its own way (KAN-141): its name,
+/// its block (a version and frames), and the frames to stay as the file
+/// wrote them.
+pub(crate) struct OwnWay {
+    pub name: &'static str,
+    pub version: u8,
+    pub frames: Vec<(&'static [u8], Vec<u8>)>,
+    pub kept: &'static [&'static str],
+}
+
+impl OwnWay {
+    /// Its ID3v2 block.
+    pub(crate) fn head(&self) -> Vec<u8> {
+        crate::library::id3v2_year::tests::tag(self.version, &self.frames)
+    }
+}
+
+/// The MP3s of KAN-141, each made of `tone.mp3` and an ID3v2 block.
+pub(crate) fn written_their_way() -> Vec<OwnWay> {
+    use crate::library::id3v2_year::tests::latin1;
+    let title = || (&b"TIT2"[..], latin1("So What"));
+    let utf16 = |text: &str| -> Vec<u8> {
+        let mut data = vec![1, 0xFF, 0xFE];
+        data.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+        data
+    };
+    let worded = |language: &[u8], description: &str, text: &str| -> Vec<u8> {
+        [
+            &[0],
+            language,
+            description.as_bytes(),
+            &[0],
+            text.as_bytes(),
+        ]
+        .concat()
+    };
+    let own = |name, frames: &[(&'static [u8], Vec<u8>)], kept| OwnWay {
+        name,
+        version: if name == "v24.mp3" { 4 } else { 3 },
+        frames: frames.to_vec(),
+        kept,
+    };
+    vec![
+        // Frames of ID3v2.4 that ID3v2.3 does not have.
+        own(
+            "v24.mp3",
+            &[
+                title(),
+                (b"TDRL", latin1("2019-05-17")),
+                (b"TSOP", latin1("Davis, Miles")),
+                (b"TCON", latin1("(36)Game")),
+            ],
+            &["TDRL", "TSOP", "TCON"],
+        ),
+        // Languages lofty refuses to write: zeros, a dot, bytes at random.
+        own(
+            "languages.mp3",
+            &[
+                title(),
+                (b"COMM", worded(&[0, 0, 0], "", "hello")),
+                (b"COMM", worded(b"t. ", "Note", "Live")),
+                (b"USLT", worded(&[1, 2, 3], "", "La la")),
+            ],
+            &["COMM", "USLT"],
+        ),
+        // Years written as whole dates, which lofty refuses as a timestamp
+        // or reads as a day.
+        own(
+            "dotted.mp3",
+            &[
+                title(),
+                (b"TYER", latin1("2015.03.25")),
+                (b"TORY", latin1("1999.01.01")),
+            ],
+            &["TYER", "TORY", "TDRC", "TDOR"],
+        ),
+        own(
+            "slashed.mp3",
+            &[title(), (b"TYER", utf16("03/25/2015"))],
+            &["TYER", "TDRC"],
+        ),
+        own(
+            "letter.mp3",
+            &[title(), (b"TYER", latin1("o3/25/2015"))],
+            &["TYER", "TDRC"],
+        ),
+        own(
+            "american.mp3",
+            &[title(), (b"TYER", latin1("12/22/2011"))],
+            &["TYER", "TDRC"],
+        ),
+        // A day and an hour, which lofty joins to the year.
+        own(
+            "day.mp3",
+            &[
+                title(),
+                (b"TYER", latin1("2015")),
+                (b"TDAT", latin1("2503")),
+                (b"TIME", latin1("1200")),
+            ],
+            &["TYER", "TDAT", "TIME", "TDRC"],
+        ),
+        // Numbers lofty does not read as numbers.
+        own(
+            "disc.mp3",
+            &[title(), (b"TPOS", latin1("/1")), (b"TRCK", latin1("A1"))],
+            &["TPOS", "TRCK"],
+        ),
+        own(
+            "site.mp3",
+            &[title(), (b"TPOS", latin1("@Some blog [x]"))],
+            &["TPOS"],
+        ),
+        // A genre of ID3v1's list, which lofty reads as its name.
+        own(
+            "genre.mp3",
+            &[title(), (b"TCON", latin1("(13)"))],
+            &["TCON"],
+        ),
+    ]
+}
+
+/// The frames named `ids` of the file's ID3v2 block as it writes them,
+/// lofty told not to convert them: « TYER 2015.03.25 », « COMM [88, 88, 88]
+/// Note: Live ».
+pub(crate) fn frames_written(path: &Path, ids: &[&str]) -> Vec<String> {
+    use lofty::id3::v2::Frame;
+    let options = ParseOptions::new()
+        .implicit_conversions(false)
+        .read_properties(false);
+    let mut io = fs::File::open(path).unwrap();
+    let file = lofty::mpeg::MpegFile::read_from(&mut io, options).unwrap();
+    let mut frames: Vec<String> = file
+        .id3v2()
+        .into_iter()
+        .flatten()
+        .filter(|frame| ids.contains(&frame.id().as_str()))
+        .map(|frame| {
+            let id = frame.id().as_str();
+            match frame {
+                Frame::Text(f) => format!("{id} {}", f.value),
+                Frame::Timestamp(f) => format!("{id} {}", f.timestamp),
+                Frame::Comment(f) => {
+                    format!("{id} {:?} {}: {}", f.language, f.description, f.content)
+                }
+                Frame::UnsynchronizedText(f) => {
+                    format!("{id} {:?} {}: {}", f.language, f.description, f.content)
+                }
+                other => format!("{other:?}"),
+            }
+        })
+        .collect();
+    frames.sort();
+    frames
+}
+
+/// What `frames_written` gives once the file is written: the same, but the
+/// languages lofty cannot write, written as an unknown one.
+pub(crate) fn frames_once_written(own: &OwnWay, before: Vec<String>) -> Vec<String> {
+    if own.name != "languages.mp3" {
+        return before;
+    }
+    let mut after: Vec<String> = [
+        "COMM [88, 88, 88] : hello",
+        "COMM [88, 88, 88] Note: Live",
+        "USLT [88, 88, 88] : La la",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    after.sort();
+    after
+}
+
 /// The numbers of every block of the file as it writes them, lofty told
 /// not to read them as numbers.
 pub(crate) fn numbers_written(path: &Path) -> Vec<String> {

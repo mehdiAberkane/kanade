@@ -268,6 +268,17 @@ export interface TagProgress {
   total: number;
 }
 
+/** What the copy written would have changed, found by its check (KAN-141). */
+export type Difference =
+  | "sound"
+  | "rating"
+  | "block_missing"
+  | "block_added"
+  | "items"
+  | "pictures"
+  | "new_values"
+  | "cover";
+
 /** Why the Rust side did not write a file; the original is as it was. */
 export type Refusal =
   | {
@@ -281,7 +292,30 @@ export type Refusal =
         | "too_big"
         | "in_use";
     }
+  | { kind: "differs"; what: Difference }
   | { kind: "failed"; message: string };
+
+/** What the copy would have changed, in a few words. */
+function differenceText(what: Difference): string {
+  switch (what) {
+    case "sound":
+      return "le son aurait changé";
+    case "rating":
+      return "la note aurait changé";
+    case "block_missing":
+      return "un bloc de tags aurait disparu";
+    case "block_added":
+      return "un bloc de tags serait apparu";
+    case "items":
+      return "des tags que Kanade ne modifie pas auraient changé";
+    case "pictures":
+      return "des images auraient changé";
+    case "new_values":
+      return "les nouvelles valeurs ne se relisent pas telles qu'écrites";
+    case "cover":
+      return "la pochette ne se relit pas telle qu'écrite";
+  }
+}
 
 type TagRefused = Refusal & { id: number; name: string };
 
@@ -323,6 +357,8 @@ export function refusalText(refusal: Refusal, undo = false): string {
       return "trop gros pour que Kanade le relise";
     case "in_use":
       return "ouvert par un autre programme : ferme-le et réessaie";
+    case "differs":
+      return `copie vérifiée : ${differenceText(refusal.what)}, fichier laissé tel quel`;
     case "failed":
       return `écriture échouée, fichier laissé tel quel (${refusal.message})`;
   }

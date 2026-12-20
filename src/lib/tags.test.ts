@@ -15,6 +15,7 @@ import {
   without,
   writable,
   type EachValues,
+  type Difference,
   type Refusal,
   type TagReport,
 } from "./tags";
@@ -192,6 +193,17 @@ describe("the values a tool gives each track (KAN-53)", () => {
 });
 
 describe("a change's report", () => {
+  const differences: Difference[] = [
+    "sound",
+    "rating",
+    "block_missing",
+    "block_added",
+    "items",
+    "pictures",
+    "new_values",
+    "cover",
+  ];
+
   it("says why each file was refused", () => {
     const kinds: Refusal[] = [
       { kind: "gone" },
@@ -203,12 +215,17 @@ describe("a change's report", () => {
       { kind: "too_big" },
       { kind: "in_use" },
       { kind: "failed", message: "disk full" },
+      ...differences.map((what) => ({ kind: "differs" as const, what })),
     ];
     const texts = kinds.map((refusal) => refusalText(refusal));
     expect(new Set(texts).size).toBe(kinds.length);
     expect(texts[1]).toBe("modifié ailleurs depuis que Kanade l'a lu : relis la bibliothèque");
     expect(texts[2]).toBe("fichier en lecture seule");
     expect(texts[8]).toBe("écriture échouée, fichier laissé tel quel (disk full)");
+    // What the check of the copy found (KAN-141).
+    expect(refusalText({ kind: "differs", what: "items" })).toBe(
+      "copie vérifiée : des tags que Kanade ne modifie pas auraient changé, fichier laissé tel quel",
+    );
     // Undone (KAN-54): its tags written again since, maybe by a later change.
     expect(refusalText({ kind: "changed" }, true)).toBe(
       "ses tags ont changé depuis cette modification : laissé tel quel",

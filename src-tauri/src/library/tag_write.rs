@@ -14,10 +14,13 @@
 //!
 //! The tags are read in lofty's strict mode: a file whose tags do not follow
 //! their format is not written, since lofty would leave out what it skipped.
-//! MP3 tags are written as ID3v2.3, which every player reads. An ID3v1
-//! comment of 29 or 30 characters, which lofty cuts, is put back whole
-//! (KAN-132), and a number written « 01 », which lofty writes « 1 », stays
-//! as it was (KAN-140, numbers.rs).
+//! MP3 tags are written as ID3v2.3, which every player reads, unless the
+//! file's block is in ID3v2.4: it stays so, with frames ID3v2.3 does not
+//! have (KAN-141). An ID3v1 comment of 29 or 30 characters, which lofty
+//! cuts, is put back whole (KAN-132). What lofty reads its own way stays as
+//! the file wrote it when the write does not touch it: a number written
+//! « 01 » (KAN-140), the dates of an ID3v2.3 block, a genre of ID3v1's list
+//! (« (13) »), a language that is not three letters (KAN-141, written.rs).
 
 use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
@@ -33,7 +36,7 @@ use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
 use lofty::file::{FileType, TaggedFile};
 use lofty::flac::FlacFile;
 use lofty::id3::v1::Id3v1Tag;
-use lofty::id3::v2::Id3v2Tag;
+use lofty::id3::v2::{Id3v2Tag, Id3v2Version};
 use lofty::iff::aiff::{AiffFile, AiffTextChunks};
 use lofty::iff::wav::{RiffInfoList, WavFile};
 use lofty::io::FileLike;
@@ -43,6 +46,7 @@ use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OpusFile, SpeexFile, VorbisFile};
 use lofty::prelude::*;
+use lofty::tag::items::Lang;
 use lofty::tag::{ItemValue, Tag, TagItem, TagType};
 use lofty::wavpack::WavPackFile;
 use serde::de::IntoDeserializer;
@@ -413,10 +417,36 @@ pub enum Refusal {
     TooBig,
     /// Another program holds the file open.
     InUse,
+    /// The copy written would have changed something else: what its check
+    /// found (KAN-141: said in French by the interface).
+    Differs {
+        what: Difference,
+    },
     /// Writing or checking the copy failed.
     Failed {
         message: String,
     },
+}
+
+/// What a copy would have changed, beyond what was asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Difference {
+    /// The audio as lofty reads it, or the sound decoded (KAN-58).
+    Sound,
+    Rating,
+    /// A block of tags is no longer there.
+    BlockMissing,
+    /// A block of tags the file did not have.
+    BlockAdded,
+    /// Items not edited.
+    Items,
+    /// Pictures not edited.
+    Pictures,
+    /// The new values do not read back as written.
+    NewValues,
+    /// The cover written does not read back as written (KAN-33).
+    Cover,
 }
 
 /// A file written: the values before and after, for the journal, and the
@@ -686,8 +716,16 @@ pub(super) fn parse_options(mode: ParsingMode) -> ParseOptions {
     ParseOptions::new().parsing_mode(mode).read_cover_art(true)
 }
 
+/// How far after an ID3v2 block lofty looks for the sound when it writes
+/// an MP3: past the default 1 KiB, some files hold zeros, the end of an
+/// image or a second ID3v2 block there (KAN-141). Kanade reads them; lofty
+/// did not know what they were to write them.
+const JUNK_BEFORE_SOUND: usize = 64 * 1024;
+
 fn write_options() -> WriteOptions {
-    WriteOptions::new().use_id3v23(true)
+    WriteOptions::new()
+        .use_id3v23(true)
+        .parse_options(ParseOptions::new().max_junk_bytes(JUNK_BEFORE_SOUND))
 }
 
 /// The size of an ID3v1 block, always last in its file.
@@ -759,15 +797,27 @@ fn keep_id3v1_comment(file: &mut fs::File, before: &[u8; 128]) -> Result<(), Ref
 /// - a Lyrics3v2 block whose indications field has the two characters of
 ///   the first version of the format, where lofty wants three (KAN-138).
 ///   Kanade never writes it (`save_with`): it stays as it is.
+///
+/// And dates of an ID3v2.3 block that lofty refuses only once it has turned
+/// them into a timestamp, such as a year written as a whole date
+/// (« 2015.03.25 », KAN-141): read as written, the block is sound, and
+/// Kanade puts these dates back as they were (written.rs).
 fn read_tagged(path: &Path, file_type: FileType) -> Result<(Tagged, ParsingMode), Refusal> {
     let mut error = match probe(path, file_type, None, ParsingMode::Strict)? {
         Ok(tagged) => return Ok((tagged, ParsingMode::Strict)),
         Err(error) => error,
     };
+    // The bytes left out: the ID3v1 block first, as a Lyrics3v2 block
+    // before it fails once the ID3v1 is left out.
     let mut hole: Option<Range<u64>> = None;
-    // The ID3v1 block is read first: a Lyrics3v2 block before it fails
-    // once the ID3v1 is left out.
-    for _ in 0..2 {
+    loop {
+        if failed_in(&error, TagType::Id3v2) {
+            let as_written = parse_options(ParsingMode::Strict).implicit_conversions(false);
+            match probe_with(path, file_type, hole.clone(), as_written)? {
+                Ok(_) => return leniently(path, file_type, true),
+                Err(next) => error = next,
+            }
+        }
         let block = if failed_in(&error, TagType::Id3v1) {
             id3v1_place(&mut open_file(path)?)?.map(|(at, _)| at..at + ID3V1_SIZE)
         } else if failed_in(&error, TagType::Lyrics3v2) {
@@ -775,26 +825,35 @@ fn read_tagged(path: &Path, file_type: FileType) -> Result<(Tagged, ParsingMode)
         } else {
             None
         };
-        let Some(block) = block else {
-            break;
-        };
         // Both blocks end the file, the Lyrics3v2 one just before the ID3v1.
-        let left_out = match hole {
-            Some(hole) if block.end == hole.start => block.start..hole.end,
-            Some(_) => break,
-            None => block,
-        };
-        match probe(path, file_type, Some(left_out.clone()), ParsingMode::Strict)? {
-            Ok(_) => {
-                let tagged = probe(path, file_type, None, ParsingMode::BestAttempt)?
-                    .map_err(|e| unreadable(&e))?;
-                return Ok((tagged, ParsingMode::BestAttempt));
-            }
+        hole = Some(match (block, hole) {
+            (Some(block), None) => block,
+            (Some(block), Some(hole)) if block.end == hole.start => block.start..hole.end,
+            _ => return Err(unreadable(&error)),
+        });
+        match probe(path, file_type, hole.clone(), ParsingMode::Strict)? {
+            Ok(_) => return leniently(path, file_type, false),
             Err(next) => error = next,
         }
-        hole = Some(left_out);
     }
-    Err(unreadable(&error))
+}
+
+/// The whole file read leniently, what failed strictly left out. With its
+/// dates as written (`dates`), relaxed if need be: lofty then leaves out
+/// the dates it cannot turn into a timestamp (« 12/22/2011 »), and only
+/// those, the rest being sound.
+fn leniently(
+    path: &Path,
+    file_type: FileType,
+    dates: bool,
+) -> Result<(Tagged, ParsingMode), Refusal> {
+    match probe(path, file_type, None, ParsingMode::BestAttempt)? {
+        Ok(tagged) => Ok((tagged, ParsingMode::BestAttempt)),
+        Err(_) if dates => probe(path, file_type, None, ParsingMode::Relaxed)?
+            .map(|tagged| (tagged, ParsingMode::Relaxed))
+            .map_err(|e| unreadable(&e)),
+        Err(error) => Err(unreadable(&error)),
+    }
 }
 
 fn open_file(path: &Path) -> Result<fs::File, Refusal> {
@@ -808,11 +867,21 @@ fn probe(
     hole: Option<Range<u64>>,
     mode: ParsingMode,
 ) -> Result<Result<Tagged, lofty::error::FileParseError>, Refusal> {
+    probe_with(path, file_type, hole, parse_options(mode))
+}
+
+/// The same with `options`.
+fn probe_with(
+    path: &Path,
+    file_type: FileType,
+    hole: Option<Range<u64>>,
+    options: ParseOptions,
+) -> Result<Result<Tagged, lofty::error::FileParseError>, Refusal> {
     let file = open_file(path)?;
     let len = file.metadata().map_err(|e| failed(&e))?.len();
     let mut reader = Without::new(io::BufReader::new(file), len, hole.unwrap_or(len..len));
     lofty_safely(|| {
-        track::read_typed(&mut reader, file_type, parse_options(mode)).map(|typed| Tagged {
+        track::read_typed(&mut reader, file_type, options).map(|typed| Tagged {
             file: typed.file,
             stars: typed.stars,
         })
@@ -962,7 +1031,7 @@ macro_rules! edit_file {
                 f.$set_other(edited(tag, $values, false));
             }
         )*
-        save(&mut f, $io)
+        save_touching(&mut f, $io, &$values.touched())
     }};
 }
 
@@ -972,7 +1041,7 @@ macro_rules! edit_ogg {
         let mut f = <$file>::read_from($io, parse_options($mode)).map_err(|e| unreadable(&e))?;
         let tag = f.remove_vorbis_comments();
         f.set_vorbis_comments(edited(tag, $values, true));
-        save(&mut f, $io)
+        save_touching(&mut f, $io, &$values.touched())
     }};
 }
 
@@ -1123,11 +1192,12 @@ fn apply(tag: &mut Tag, values: &Values) {
     }
 }
 
+/// Saves `audio` into `file`, no text field changed (a cover).
 pub(super) fn save<F: AudioFile + 'static>(
     audio: &mut F,
     file: &mut fs::File,
 ) -> Result<(), Refusal> {
-    save_with(audio, file, write_options())
+    save_with(audio, file, write_options(), &[])
 }
 
 /// The same with no padding: what a tag gives back is taken off the file.
@@ -1135,16 +1205,29 @@ pub(super) fn save_unpadded<F: AudioFile + 'static>(
     audio: &mut F,
     file: &mut fs::File,
 ) -> Result<(), Refusal> {
-    save_with(audio, file, write_options().preferred_padding(0))
+    save_with(audio, file, write_options().preferred_padding(0), &[])
+}
+
+/// Saves `audio` into `file`, the items `touched` changed.
+fn save_touching<F: AudioFile + 'static>(
+    audio: &mut F,
+    file: &mut fs::File,
+    touched: &[ItemKey],
+) -> Result<(), Refusal> {
+    save_with(audio, file, write_options(), touched)
 }
 
 fn save_with<F: AudioFile + 'static>(
     audio: &mut F,
     file: &mut fs::File,
-    options: WriteOptions,
+    mut options: WriteOptions,
+    touched: &[ItemKey],
 ) -> Result<(), Refusal> {
-    // A number written « 01 » stays so (KAN-140).
-    numbers::as_written(audio, file)?;
+    // What lofty reads its own way stays as the file wrote it (KAN-140,
+    // KAN-141), and an ID3v2.4 block stays one, with all its frames.
+    if written::as_written(audio, file, touched)? == Some(Id3v2Version::V4) {
+        options = options.use_id3v23(false);
+    }
     // lofty writes the blocks it holds, and leaves the others as they are:
     // a Lyrics3 block stays byte for byte (KAN-138). lofty would write
     // again the indications field of a Lyrics3v2 block its own way, and
@@ -1198,17 +1281,13 @@ fn text_of(tagged: &Tagged) -> Tag {
 /// its pictures, the same rating, and the new values read as Kanade reads
 /// them.
 fn check(tagged: &Tagged, copy: &Tagged, values: &Values) -> Result<(), Refusal> {
-    let differs = |what: &str| {
-        Err(Refusal::Failed {
-            message: format!("the copy written differs: {what}"),
-        })
-    };
+    let differs = |what| Err(Refusal::Differs { what });
     let (before, after) = (&tagged.file, &copy.file);
     if !same_audio(before, after) {
-        return differs("audio properties");
+        return differs(Difference::Sound);
     }
     if values.rating().is_none() && copy.stars != tagged.stars {
-        return differs("the rating");
+        return differs(Difference::Rating);
     }
     let touched = values.touched();
     for tag in before.tags() {
@@ -1218,16 +1297,16 @@ fn check(tagged: &Tagged, copy: &Tagged, values: &Values) -> Result<(), Refusal>
             if kept_items(tag, &touched).is_empty() && tag.pictures().is_empty() {
                 continue;
             }
-            return differs("a block of tags is missing");
+            return differs(Difference::BlockMissing);
         };
-        if !same(kept_items(tag, &touched), kept_items(written, &touched)) {
-            return differs("items not edited");
+        if !same_items(kept_items(tag, &touched), kept_items(written, &touched)) {
+            return differs(Difference::Items);
         }
         if !same(
             tag.pictures().iter().collect(),
             written.pictures().iter().collect(),
         ) {
-            return differs("pictures");
+            return differs(Difference::Pictures);
         }
     }
     let primary = before.primary_tag_type();
@@ -1236,13 +1315,13 @@ fn check(tagged: &Tagged, copy: &Tagged, values: &Values) -> Result<(), Refusal>
         .iter()
         .any(|t| t.tag_type() != primary && before.tag(t.tag_type()).is_none())
     {
-        return differs("a block of tags was added");
+        return differs(Difference::BlockAdded);
     }
     let mut expected = text_of(tagged);
     apply(&mut expected, values);
     let read = text_of(copy);
     if shown(&expected) != shown(&read) {
-        return differs("the new values");
+        return differs(Difference::NewValues);
     }
     // What Kanade does not show (ReplayGain, the rating) reads back as
     // written.
@@ -1252,7 +1331,7 @@ fn check(tagged: &Tagged, copy: &Tagged, values: &Values) -> Result<(), Refusal>
         .filter(|(key, _)| key.field().is_none())
         .all(|(key, list)| self::values(&read, *key) == *list);
     if !exact {
-        return differs("the new values");
+        return differs(Difference::NewValues);
     }
     Ok(())
 }
@@ -1276,7 +1355,43 @@ pub(super) fn same_audio(before: &TaggedFile, after: &TaggedFile) -> bool {
 
 fn kept_items<'a>(tag: &'a Tag, touched: &[ItemKey]) -> Vec<&'a TagItem> {
     tag.items()
-        .filter(|i| !touched.contains(&i.key()))
+        .filter(|i| !touched.contains(&i.key()) && !goes_with_its_number(i, touched))
+        .collect()
+}
+
+/// A total that is not a number (« /1 », a website's name), which lofty
+/// cannot write again with a number: it goes when its number is typed, the
+/// field holding both in ID3v2 (KAN-141).
+fn goes_with_its_number(item: &TagItem, touched: &[ItemKey]) -> bool {
+    let number = match item.key() {
+        ItemKey::TrackTotal => ItemKey::TrackNumber,
+        ItemKey::DiscTotal => ItemKey::DiscNumber,
+        _ => return false,
+    };
+    touched.contains(&number)
+        && item
+            .value()
+            .text()
+            .is_none_or(|total| total.trim().parse::<u32>().is_err())
+}
+
+/// The same items of tags, in any order. A language lofty cannot write is
+/// written as an unknown one (KAN-141): the same.
+pub(super) fn same_items(left: Vec<&TagItem>, right: Vec<&TagItem>) -> bool {
+    same(seen_items(left), seen_items(right))
+}
+
+fn seen_items(items: Vec<&TagItem>) -> Vec<(Lang, &str, ItemKey, &ItemValue)> {
+    items
+        .into_iter()
+        .map(|i| {
+            (
+                written::writable(*i.lang()),
+                i.description(),
+                i.key(),
+                i.value(),
+            )
+        })
         .collect()
 }
 
@@ -1357,7 +1472,7 @@ fn not_replaced(error: &io::Error) -> Refusal {
     }
 }
 
-mod numbers;
+mod written;
 
 #[cfg(test)]
 mod tests;
