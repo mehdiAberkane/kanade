@@ -214,5 +214,10 @@ describe("ColumnsMenu", () => {
     expect(screen.getByRole("checkbox", { name: "mood" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Descendre Titre" }));
     expect(changes[0].columns.map((c) => c.id)).toEqual(["mood", "title"]);
+    // Only Échap closes it.
+    await userEvent.keyboard("a");
+    expect(screen.queryByRole("checkbox", { name: "mood" })).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("checkbox", { name: "mood" })).toBeNull();
   });
 });
