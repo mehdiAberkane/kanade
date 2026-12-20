@@ -3,14 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 
 export function useMediaQuery(query: string): boolean {
-  // jsdom (the component tests) has no matchMedia, despite its types.
-  const list = useMemo(
-    () => (typeof window.matchMedia === "function" ? window.matchMedia(query) : null),
-    [query],
-  );
-  const [matches, setMatches] = useState(() => list?.matches ?? false);
+  // WebView2 has it, and jsdom since 31.2 (its lists never match).
+  const list = useMemo(() => window.matchMedia(query), [query]);
+  const [matches, setMatches] = useState(() => list.matches);
   useEffect(() => {
-    if (!list) return;
     const change = (event: MediaQueryListEvent) => {
       setMatches(event.matches);
     };
