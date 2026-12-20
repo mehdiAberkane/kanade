@@ -30,8 +30,8 @@ use lofty::wavpack::WavPackFile;
 
 use super::rating::Rated;
 use super::tag_write::{
-    Refusal, Rewrite, Tagged, lofty_safely, parse_options, rewrite, rewrite_keeping, same,
-    same_audio, save, seed, to_tag, unreadable,
+    Difference, Refusal, Rewrite, Tagged, lofty_safely, parse_options, rewrite, rewrite_keeping,
+    same, same_audio, same_items, save, seed, to_tag, unreadable,
 };
 use super::track::{FileStamp, Track};
 
@@ -135,8 +135,8 @@ impl Rewrite for FrontCover {
 
     fn check(&self, before: &Tagged, after: &Tagged, _: &Self::Plan) -> Result<(), Refusal> {
         if after.stars != before.stars {
-            return Err(Refusal::Failed {
-                message: "the copy written differs: the rating".to_owned(),
+            return Err(Refusal::Differs {
+                what: Difference::Rating,
             });
         }
         check_cover(&before.file, &after.file, self.cover.as_ref())
@@ -288,13 +288,9 @@ fn check_cover(
     after: &TaggedFile,
     cover: Option<&Picture>,
 ) -> Result<(), Refusal> {
-    let differs = |what: &str| {
-        Err(Refusal::Failed {
-            message: format!("the copy written differs: {what}"),
-        })
-    };
+    let differs = |what| Err(Refusal::Differs { what });
     if !same_audio(before, after) {
-        return differs("audio properties");
+        return differs(Difference::Sound);
     }
     let mp4 = before.file_type() == FileType::Mp4;
     let fronts_before = front_covers(before);
@@ -316,10 +312,10 @@ fn check_cover(
             if tag.items().next().is_none() && only_fronts {
                 continue;
             }
-            return differs("a block of tags is missing");
+            return differs(Difference::BlockMissing);
         };
-        if !same(tag.items().collect(), written.items().collect()) {
-            return differs("items");
+        if !same_items(tag.items().collect(), written.items().collect()) {
+            return differs(Difference::Items);
         }
     }
     let primary = before.primary_tag_type();
@@ -328,7 +324,7 @@ fn check_cover(
         .iter()
         .any(|t| t.tag_type() != primary && before.tag(t.tag_type()).is_none())
     {
-        return differs("a block of tags was added");
+        return differs(Difference::BlockAdded);
     }
     let fronts_after = front_covers(after);
     let kept_before: Vec<Picture> = others(before, &fronts_before)
@@ -349,7 +345,7 @@ fn check_cover(
         same(kept_before.iter().collect(), kept_after.iter().collect())
     };
     if !kept_same {
-        return differs("other pictures");
+        return differs(Difference::Pictures);
     }
     let written = match (cover, fronts_after.as_slice()) {
         (None, []) => true,
@@ -357,7 +353,7 @@ fn check_cover(
         _ => false,
     };
     if !written {
-        return differs("the cover");
+        return differs(Difference::Cover);
     }
     Ok(())
 }

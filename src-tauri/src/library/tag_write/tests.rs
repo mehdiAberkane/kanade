@@ -188,14 +188,152 @@ fn keeps_the_several_artists_and_genres_of_a_file_apart() {
     }
 }
 
+/// KAN-141: an MP3 keeps the version of its ID3v2 block when it is
+/// ID3v2.4, with the frames ID3v2.3 does not have; any other is written in
+/// ID3v2.3, which every player reads.
 #[test]
-fn writes_mp3_tags_as_id3v2_3() {
+fn writes_mp3_tags_in_the_version_of_their_block() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    use crate::library::track::tests::damaged_mp3;
     let dir = tempfile::tempdir().unwrap();
-    let path = copy_in(dir.path(), "tone.mp3");
-    written(&path, &edit(&[(Title, "Été")]));
+    let bare = dir.path().join("bare.mp3");
+    fs::copy(fixture("tone.mp3"), &bare).unwrap();
+    let v22 = damaged_mp3(dir.path(), "v22.mp3", &tag(2, &[(b"TT2", latin1("A"))]));
+    let v23 = damaged_mp3(dir.path(), "v23.mp3", &tag(3, &[(b"TIT2", latin1("A"))]));
+    let v24 = damaged_mp3(dir.path(), "v24.mp3", &tag(4, &[(b"TIT2", latin1("A"))]));
+    for (path, version) in [(bare, 3), (v22, 3), (v23, 3), (v24, 4)] {
+        written(&path, &edit(&[(Title, "Été")]));
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(
+            &bytes[..4],
+            [b'I', b'D', b'3', version],
+            "{}",
+            path.display()
+        );
+        assert_eq!(read(&path).unwrap().title.as_deref(), Some("Été"));
+    }
+}
+
+/// KAN-141: what lofty reads its own way stays as the file wrote it, when
+/// tags, a rating or gains are written: an ID3v2.4 block keeps its frames,
+/// a language lofty refuses to write is written as an unknown one, dates
+/// and numbers not as lofty writes them stay.
+#[test]
+fn keeps_what_lofty_reads_its_own_way() {
+    use crate::library::track::tests::{
+        damaged_mp3, frames_once_written, frames_written, written_their_way,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    for own in written_their_way() {
+        for what in ["tags", "rating", "gain"] {
+            let name = format!("{what}-{}", own.name);
+            let path = damaged_mp3(dir.path(), &name, &own.head());
+            let before = frames_written(&path, own.kept);
+            let track = read(&path).unwrap();
+            let done = match what {
+                "tags" => written(&path, &edit(&[(Title, "Blue in Green")])),
+                "rating" => written(&path, &Rate(Some(4))),
+                _ => written(&path, &Gain),
+            };
+            assert_eq!(
+                frames_written(&path, own.kept),
+                frames_once_written(&own, before),
+                "{name}"
+            );
+            assert_eq!(fs::read(&path).unwrap()[3], own.version, "{name}");
+            let kept = |t: &Track| (t.year, t.disc_number, t.track_number, t.details.clone());
+            let (mut now, then) = (kept(&done.track), kept(&track));
+            // What each one writes.
+            now.3.rating = then.3.rating;
+            now.3
+                .replay_gain_track
+                .clone_from(&then.3.replay_gain_track);
+            // lofty does not keep the order of the frames: which of two
+            // comments comes first may change (the check takes them in any
+            // order).
+            now.3.comment.clone_from(&then.3.comment);
+            assert_eq!(now, then, "{name}");
+        }
+    }
+}
+
+/// KAN-141: a year or a disc typed into these files is written as lofty
+/// writes it.
+#[test]
+fn writes_a_year_and_a_disc_typed_where_lofty_reads_them_its_own_way() {
+    use crate::library::track::tests::{damaged_mp3, frames_written, written_their_way};
+    let dir = tempfile::tempdir().unwrap();
+    for own in written_their_way() {
+        let path = damaged_mp3(dir.path(), own.name, &own.head());
+        let done = written(&path, &edit(&[(Year, "2016"), (Disc, "2")]));
+        assert_eq!(done.track.year, Some(2016), "{}", own.name);
+        assert_eq!(done.track.disc_number, Some(2), "{}", own.name);
+        let dates = frames_written(&path, &["TYER", "TDRC", "TPOS"]);
+        let expected = if own.version == 4 {
+            ["TDRC 2016", "TPOS 2"]
+        } else {
+            ["TPOS 2", "TYER 2016"]
+        };
+        assert_eq!(dates, expected, "{}", own.name);
+    }
+}
+
+/// KAN-141: bytes between the ID3v2 block and the sound, past the 1 KiB
+/// lofty looks through to know an MP3: zeros, the end of an image, a second
+/// ID3v2 block. The tags are written before them, which stay.
+#[test]
+fn writes_an_mp3_with_bytes_before_its_sound() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    use crate::library::track::tests::damaged_mp3;
+    let dir = tempfile::tempdir().unwrap();
+    let head = tag(3, &[(b"TIT2", latin1("So What"))]);
+    let image_end = [vec![0x20; 4_000], vec![0xFF, 0xD9]].concat();
+    let private = || [b"Kanade\0".to_vec(), vec![0x41; 2_600]].concat();
+    let second = tag(3, &[(b"PRIV", private())]);
+    for (i, junk) in [vec![0; 3_000], image_end, second].iter().enumerate() {
+        let path = damaged_mp3(dir.path(), &format!("{i}.mp3"), &[&head[..], junk].concat());
+        let rest = [&junk[..], &fs::read(fixture("tone.mp3")).unwrap()].concat();
+        let done = written(&path, &edit(&[(Title, "Blue in Green")]));
+        assert_eq!(done.track.title.as_deref(), Some("Blue in Green"), "{i}");
+        let bytes = fs::read(&path).unwrap();
+        let size = bytes[6..10]
+            .iter()
+            .fold(0, |size, byte| (size << 7) | usize::from(*byte));
+        assert_eq!(&bytes[10 + size..], rest, "{i}");
+    }
+    // lofty reads the frames of both blocks as one, and writes the first
+    // block: a title the second one holds would come back. The check sees
+    // it, the file is left as it was.
+    let second = tag(3, &[(b"TIT2", latin1("So What")), (b"PRIV", private())]);
+    let path = damaged_mp3(dir.path(), "twice.mp3", &[head, second].concat());
     let bytes = fs::read(&path).unwrap();
-    assert_eq!(&bytes[..4], b"ID3\x03");
-    assert_eq!(read(&path).unwrap().title.as_deref(), Some("Été"));
+    assert_eq!(
+        write(&path, stamp_of(&path), &edit(&[(Title, "Blue in Green")])),
+        Err(Refusal::Differs {
+            what: Difference::NewValues
+        })
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+/// KAN-141: an ID3v2.4 block marked unsynchronised whose frames were not (a
+/// date in UTF-16 with a byte 0xFF before a zero), which lofty reads wrong:
+/// the file is left as it was, its tags said damaged.
+#[test]
+fn an_id3v2_4_block_unsynchronised_wrongly_is_not_written() {
+    use crate::library::id3v2_year::tests::{latin1, tag};
+    use crate::library::track::tests::damaged_mp3;
+    let dir = tempfile::tempdir().unwrap();
+    let date = [1, 0xFE, 0xFF, 0, b'2', 0, b'0', 0, b'1', 0, b'9'].to_vec();
+    let mut head = tag(4, &[(b"TIT2", latin1("So What")), (b"TDRL", date)]);
+    head[5] = 0x80;
+    let path = damaged_mp3(dir.path(), "unsynchronised.mp3", &head);
+    let bytes = fs::read(&path).unwrap();
+    assert_eq!(
+        write(&path, stamp_of(&path), &edit(&[(Title, "Blue in Green")])),
+        Err(Refusal::Damaged)
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }
 
 #[test]
@@ -758,36 +896,39 @@ fn the_check_finds_what_differs() {
     let before = tagged(&path);
     let none = Values::default();
     let differs = |after: &Tagged, values: &Values| match check(&before, after, values) {
-        Err(Refusal::Failed { message }) => message,
+        Err(Refusal::Differs { what }) => what,
         other => panic!("{other:?}"),
     };
     assert_eq!(check(&before, &tagged(&path), &none), Ok(()));
 
     // Other audio.
     let flac = copy_in(dir.path(), "tone.flac");
-    assert!(differs(&tagged(&flac), &none).ends_with("audio properties"));
+    assert_eq!(differs(&tagged(&flac), &none), Difference::Sound);
     // No tags.
-    assert!(differs(&tagged(&fixture("tone.mp3")), &none).ends_with("missing"));
+    assert_eq!(
+        differs(&tagged(&fixture("tone.mp3")), &none),
+        Difference::BlockMissing
+    );
     // Another title, not asked for.
     let other = dir.path().join("other.mp3");
     tagged_copy("tone.mp3", &other, "Another");
-    assert!(differs(&tagged(&other), &none).ends_with("items not edited"));
+    assert_eq!(differs(&tagged(&other), &none), Difference::Items);
     // Asked for, not there.
     let title = Values([(Key::Title, vec!["Wanted".to_owned()])].into());
-    assert!(differs(&tagged(&other), &title).ends_with("the new values"));
+    assert_eq!(differs(&tagged(&other), &title), Difference::NewValues);
     // Another cover.
     let cover = dir.path().join("cover.mp3");
     let mut png = PNG_1X1.to_vec();
     png.push(0);
     tagged_copy_with("tone.mp3", &cover, "So What", png);
-    assert!(differs(&tagged(&cover), &none).ends_with("pictures"));
+    assert_eq!(differs(&tagged(&cover), &none), Difference::Pictures);
     // A block added.
     let more = dir.path().join("more.mp3");
     fs::copy(&path, &more).unwrap();
     let mut id3v1 = Id3v1Tag::new();
     id3v1.set_title("So What".to_owned());
     id3v1.save_to_path(&more, WriteOptions::default()).unwrap();
-    assert!(differs(&tagged(&more), &none).ends_with("added"));
+    assert_eq!(differs(&tagged(&more), &none), Difference::BlockAdded);
 }
 
 #[test]
@@ -839,6 +980,43 @@ fn writes_an_mp3_whose_id3v1_has_no_year() {
         write(&path, stamp_of(&path), &edit(&[(Title, "Never")])),
         Err(Refusal::Damaged)
     );
+}
+
+/// KAN-141: an ID3v1 block without a year, and a year of the ID3v2.3 block
+/// written as a whole date: each exception leaves the other to check.
+#[test]
+fn writes_an_mp3_whose_id3v1_has_no_year_and_whose_year_is_a_date() {
+    use crate::library::track::tests::{damaged_mp3, frames_written, written_their_way};
+    let dir = tempfile::tempdir().unwrap();
+    let american = written_their_way()
+        .into_iter()
+        .find(|own| own.name == "american.mp3")
+        .unwrap();
+    let path = damaged_mp3(dir.path(), "both.mp3", &american.head());
+    let field = |text: &[u8]| [text, &[0; 30][text.len()..]].concat();
+    let id3v1 = [
+        &b"TAG"[..],
+        &field(b"So What"),
+        &[0; 30],
+        &[0; 30],
+        &[0; 4],
+        &[0; 30],
+        &[255],
+    ]
+    .concat();
+    fs::write(&path, [fs::read(&path).unwrap(), id3v1].concat()).unwrap();
+
+    written(&path, &edit(&[(Title, "Blue in Green")]));
+    let file = MpegFile::read_from(
+        &mut fs::File::open(&path).unwrap(),
+        parse_options(ParsingMode::Relaxed),
+    )
+    .unwrap();
+    assert_eq!(
+        file.id3v1().unwrap().title().as_deref(),
+        Some("Blue in Green")
+    );
+    assert_eq!(frames_written(&path, &["TYER"]), ["TYER 12/22/2011"]);
 }
 
 /// KAN-138: lofty 0.26 reads a Lyrics3v2 block, refuses strictly the
@@ -1215,16 +1393,17 @@ fn the_check_finds_a_rating_changed() {
     add_ratings(&path, Ratings::Vorbis(vec![("RATING", "3")]));
     assert_eq!(
         check(&before, &tagged(&path), &Values::default()),
-        Err(Refusal::Failed {
-            message: "the copy written differs: the rating".to_owned()
+        Err(Refusal::Differs {
+            what: Difference::Rating
         })
     );
 }
 
 #[test]
 fn a_file_whose_tags_read_only_leniently_is_not_written() {
-    // KAN-97: Kanade reads it leniently, its date left out (the year taken
-    // back); written again, what lofty left out would be lost.
+    // KAN-97: Kanade reads it leniently, a frame left out; written again,
+    // what lofty left out would be lost. Here a release date lofty cannot
+    // read, even as written (KAN-141: dates of ID3v2.3 are kept).
     use crate::library::id3v2_year::tests::{latin1, tag};
     use crate::library::track::tests::damaged_mp3;
     let dir = tempfile::tempdir().unwrap();
@@ -1232,14 +1411,17 @@ fn a_file_whose_tags_read_only_leniently_is_not_written() {
         dir.path(),
         "date.mp3",
         &tag(
-            3,
+            4,
             &[
                 (b"TIT2", latin1("So What")),
-                (b"TYER", latin1("12/22/2011")),
+                (b"TDRL", latin1("12/22/2011")),
             ],
         ),
     );
-    assert_eq!(read_track(&path, stamp_of(&path)).unwrap().year, Some(2011));
+    assert_eq!(
+        read_track(&path, stamp_of(&path)).unwrap().title.as_deref(),
+        Some("So What")
+    );
     let bytes = fs::read(&path).unwrap();
     assert_eq!(
         write(&path, stamp_of(&path), &edit(&[(Title, "Blue in Green")])),

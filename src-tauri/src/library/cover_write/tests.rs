@@ -281,27 +281,34 @@ fn refuses_a_copy_that_is_not_the_file_with_its_cover() {
         |before: &TaggedFile, after: &TaggedFile, cover: Option<&Picture>| match check_cover(
             before, after, cover,
         ) {
-            Err(Refusal::Failed { message }) => message,
+            Err(Refusal::Differs { what }) => what,
             other => panic!("{other:?}"),
         };
     let before = read(&mp3);
     assert!(check_cover(&before, &written(&|_| ()), Some(&red)).is_ok());
 
-    assert!(refused(&before, &read(&flac), Some(&red)).ends_with("audio properties"));
+    assert_eq!(
+        refused(&before, &read(&flac), Some(&red)),
+        Difference::Sound
+    );
     let mut gone = written(&|_| ());
     gone.remove(TagType::Id3v2);
-    assert!(refused(&before, &gone, Some(&red)).ends_with("a block of tags is missing"));
+    assert_eq!(
+        refused(&before, &gone, Some(&red)),
+        Difference::BlockMissing
+    );
     let retitled = written(&|tag| tag.set_title("Autre".to_owned()));
-    assert!(refused(&before, &retitled, Some(&red)).ends_with("items"));
+    assert_eq!(refused(&before, &retitled, Some(&red)), Difference::Items);
     let mut added = written(&|_| ());
     let mut ape = Tag::new(TagType::Ape);
     ape.set_title("So What".to_owned());
     added.insert_tag(ape);
-    assert!(refused(&before, &added, Some(&red)).ends_with("a block of tags was added"));
-    assert!(
-        refused(&before, &written(&|_| ()), Some(&jpeg_cover(jpeg(10)))).ends_with("the cover")
+    assert_eq!(refused(&before, &added, Some(&red)), Difference::BlockAdded);
+    assert_eq!(
+        refused(&before, &written(&|_| ()), Some(&jpeg_cover(jpeg(10)))),
+        Difference::Cover
     );
-    assert!(refused(&before, &written(&|_| ()), None).ends_with("the cover"));
+    assert_eq!(refused(&before, &written(&|_| ()), None), Difference::Cover);
 
     // A back cover lost on the way.
     let mut with_back = read(&mp3);
@@ -311,7 +318,10 @@ fn refuses_a_copy_that_is_not_the_file_with_its_cover() {
             .mime_type(MimeType::Jpeg)
             .build(),
     );
-    assert!(refused(&with_back, &written(&|_| ()), Some(&red)).ends_with("other pictures"));
+    assert_eq!(
+        refused(&with_back, &written(&|_| ()), Some(&red)),
+        Difference::Pictures
+    );
 
     // A block that held nothing but a front cover may go.
     let mut only_cover = read(&mp3);
@@ -367,8 +377,8 @@ fn keeps_the_ratings_of_every_block() {
     );
     assert_eq!(
         refused,
-        Err(Refusal::Failed {
-            message: "the copy written differs: the rating".to_owned()
+        Err(Refusal::Differs {
+            what: Difference::Rating
         })
     );
 }
@@ -385,5 +395,29 @@ fn keeps_the_numbers_as_the_file_wrote_them() {
         let before = numbers_written(&path);
         cover(&path, Some(&jpeg_cover(jpeg(200)))).expect("written");
         assert_eq!(numbers_written(&path), before, "{name} {padded:?}");
+    }
+}
+
+/// KAN-141: what lofty reads its own way stays as the file wrote it, the
+/// cover written: an ID3v2.4 block keeps its version and its frames, a
+/// language lofty refuses to write is written as an unknown one, dates and
+/// numbers not as lofty writes them stay.
+#[test]
+fn keeps_what_lofty_reads_its_own_way() {
+    use crate::library::track::tests::{
+        damaged_mp3, frames_once_written, frames_written, written_their_way,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    for own in written_their_way() {
+        let path = damaged_mp3(dir.path(), own.name, &own.head());
+        let before = frames_written(&path, own.kept);
+        cover(&path, Some(&jpeg_cover(jpeg(200)))).expect("written");
+        assert_eq!(
+            frames_written(&path, own.kept),
+            frames_once_written(&own, before),
+            "{}",
+            own.name
+        );
+        assert_eq!(fs::read(&path).unwrap()[3], own.version, "{}", own.name);
     }
 }

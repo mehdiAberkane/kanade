@@ -1589,6 +1589,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - un ID3v1 dont l'année est vide (lofty l'écrit en zéros) ;
     - un Lyrics3v2 dont le champ IND a deux caractères (KAN-138), la forme de la
       première version du format, que lofty 0.26 refuse en strict (il en veut trois).
+
+    Et des dates d'un ID3v2.3 que lofty refuse seulement une fois changées en date
+    complète (KAN-141, « 2015.03.25 », « 12/22/2011 ») : lu sans conversion, le bloc est
+    strict, puis lu en `BestAttempt`, sinon en `Relaxed` (seules ces dates y sont
+    laissées de côté). Kanade les remet telles qu'écrites (plus bas). Ces exceptions
+    se cumulent (`read_tagged`, `leniently`) : un ID3v1 sans année avec une telle date.
   - Un bloc Lyrics3 n'est jamais réécrit (`save_with` le retire de ce que lofty
     écrit) : il reste octet pour octet. lofty récrirait son IND à sa façon et perdrait
     les champs qu'il ne connaît pas, comme `CRC`. Tags, notes, gains, pochettes et
@@ -1599,18 +1605,50 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     octets d'origine sont remis (`keep_id3v1_comment`, dans `write_copy`), pour les
     tags, les notes, les gains, les pochettes et l'allègement. Un numéro de piste écrit
     alors ne va pas dans ce bloc (pas de place), les autres l'ont.
-  - Numéros écrits avec un zéro devant, « 01 » ou « 03/12 » (KAN-140,
-    `tag_write/numbers.rs`) : lofty les réécrit « 1 ». En ID3v2 et en APE, c'est quand
-    il refait le bloc, et la vérification refusait le fichier (7 % des MP3 d'une vraie
-    bibliothèque). En Vorbis, c'est dès la lecture, et un FLAC ou un Ogg perdait son
-    zéro sans rien dire. Juste avant d'enregistrer (`save_with`), Kanade relit le
-    fichier sans conversion (`implicit_conversions(false)`) : un numéro et son total
-    qui ont toujours la même valeur reprennent le texte du fichier. Un numéro changé
-    s'écrit comme lofty l'écrit. Tags, notes, gains, pochettes et allègement passent
-    tous par là.
+  - Ce que lofty lit à sa façon reste tel que le fichier l'a écrit (KAN-140, KAN-141,
+    `tag_write/written.rs`). Juste avant d'enregistrer (`save_with`), Kanade relit le
+    fichier sans conversion (`implicit_conversions(false)`) ; chaque champ que
+    l'écriture ne touche pas (`touched` : aucun pour une pochette) y reprend le texte du
+    fichier :
+    - numéros de piste et de disque, et leurs totaux, en ID3v2, APE et Vorbis :
+      « 01 », « 03/12 », que lofty réécrit « 1 » (7 % des MP3 d'une vraie
+      bibliothèque), et ce qu'il ne lit pas comme un nombre (« /1 », « A1 », un nom de
+      site). Un numéro tapé s'écrit comme lofty l'écrit ; un total qui n'est pas un
+      nombre part alors avec lui (`goes_with_its_number`) ;
+    - dates d'un ID3v2.3 (`TYER`, `TDAT`, `TIME`, `TORY`), que lofty change en cadres
+      de l'ID3v2.4 à la lecture : une année écrite en date complète était perdue. Un
+      `TDRC` à côté d'un `TYER` dans un ID3v2.3 (hors norme) part : lofty le
+      changerait en un second `TYER` ;
+    - genre d'un ID3v2 qui renvoie à la liste de l'ID3v1 : « (13) », que lofty réécrit
+      « Pop », et « (36)Game », réécrit « (Game)Game » (10 % des MP3 essayés).
+  - Un ID3v2.4 reste en ID3v2.4, avec les cadres que l'ID3v2.3 n'a pas (date de
+    sortie `TDRL`, tris) ; tout autre ID3v2, ou aucun, s'écrit en ID3v2.3, que tout
+    lecteur lit (KAN-141, choisi par l'utilisateur). Un ID3v2.3 qui tient des cadres
+    de l'ID3v2.4 (tris `TSOP`, `TSOA`, `TSOT`) est donc refusé : lofty les laisserait
+    de côté.
+  - Langue d'un commentaire ou de paroles (`COMM`, `USLT`) qui n'est pas trois lettres
+    (des zéros, des octets au hasard) : lofty la lit mais refuse de l'écrire. Kanade
+    écrit « XXX », la langue inconnue de l'ID3v2, texte et description gardés
+    (KAN-141, choisi par l'utilisateur) ; la vérification compare les langues ainsi
+    (`same_items`).
+  - Octets entre l'ID3v2 et le son (des zéros, la fin d'une image, un second bloc
+    ID3v2) : lofty cherche le son sur 64 Kio pour reconnaître un MP3 à l'écriture
+    (`JUNK_BEFORE_SOUND`), au lieu de 1 Kio. Il lit octet par octet : mesuré en
+    release, 0,36 s de plus pour 60 Ko d'octets, rien pour un MP3 ordinaire. Deux blocs
+    ID3v2 à la suite : lofty mêle leurs cadres à la lecture et n'écrit que le premier ;
+    un champ que le second tient aussi reviendrait, et la vérification refuse le
+    fichier.
+  - Toujours refusé (`Damaged`) : un ID3v2.4 marqué désynchronisé dont les cadres ne
+    l'ont pas été (une date en UTF-16 où un octet 0xFF précède un zéro). lofty retire
+    ce zéro, et lirait mal ce qu'il réécrirait.
+  - Un refus de la vérification est un `Differs` qui dit ce que la copie aurait changé
+    (`Difference` : le son, la note, un bloc, des tags non modifiés, des images, les
+    nouvelles valeurs, la pochette), mis en français par l'interface (`refusalText` de
+    `tags.ts`). `Failed` reste aux erreurs du disque et de lofty.
+  - Tags, notes, gains, pochettes et allègement passent tous par là.
   - Chaque bloc présent (ID3v2, ID3v1, APE…) reçoit les mêmes valeurs, aucun n'est
-    retiré ; le bloc principal est fait depuis les autres s'il manque. MP3 en ID3v2.3.
-    La date de création du fichier est gardée, celle de modification change.
+    retiré ; le bloc principal est fait depuis les autres s'il manque. La date de
+    création du fichier est gardée, celle de modification change.
   - MP3 dans un en-tête WAV (KAN-125) : nommé `.mp3`, il reçoit un ID3v2 au début,
     devant le WAV, qui ne change pas (`save_with`). lofty seul l'aurait mis dans le WAV,
     où personne ne cherche les tags d'un MP3. Avec des tags de WAV, il s'écrit comme un

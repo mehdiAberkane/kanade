@@ -471,16 +471,19 @@ fn the_check_refuses_a_copy_that_differs() {
     let blocks: Blocks = vec![(TagType::Id3v2, vec![cover.clone()])];
     assert_eq!(check_pictures(&before, &tagged(&path), &blocks), Ok(()));
     let refused = |after: &Tagged, blocks: &Blocks| match check_pictures(&before, after, blocks) {
-        Err(Refusal::Failed { message }) => message,
+        Err(Refusal::Differs { what }) => what,
         other => panic!("{other:?}"),
     };
 
     // Another rating.
     let mut rated = tagged(&path);
     rated.stars = Some(3);
-    assert!(refused(&rated, &blocks).contains("rating"));
+    assert_eq!(refused(&rated, &blocks), Difference::Rating);
     // Pictures other than those asked.
-    assert!(refused(&tagged(&path), &vec![(TagType::Id3v2, Vec::new())]).contains("pictures"));
+    assert_eq!(
+        refused(&tagged(&path), &vec![(TagType::Id3v2, Vec::new())]),
+        Difference::Pictures
+    );
     // An item changed.
     let changed = dir.path().join("changed.mp3");
     fs::copy(&path, &changed).unwrap();
@@ -490,7 +493,7 @@ fn the_check_refuses_a_copy_that_differs() {
         .insert_text(ItemKey::Comment, "Autre".to_owned());
     file.save_to_path(&changed, WriteOptions::default())
         .unwrap();
-    assert!(refused(&tagged(&changed), &blocks).contains("items"));
+    assert_eq!(refused(&tagged(&changed), &blocks), Difference::Items);
     // A block added.
     let added = dir.path().join("added.mp3");
     fs::copy(&path, &added).unwrap();
@@ -499,14 +502,14 @@ fn the_check_refuses_a_copy_that_differs() {
     ape.set_title("Ajout".to_owned());
     file.insert_tag(ape);
     file.save_to_path(&added, WriteOptions::default()).unwrap();
-    assert!(refused(&tagged(&added), &blocks).contains("added"));
+    assert_eq!(refused(&tagged(&added), &blocks), Difference::BlockAdded);
     // A block gone with its items.
     let bare = dir.path().join("bare.mp3");
     fs::copy(fixture("tone.mp3"), &bare).unwrap();
-    assert!(refused(&tagged(&bare), &blocks).contains("missing"));
+    assert_eq!(refused(&tagged(&bare), &blocks), Difference::BlockMissing);
     // Other audio.
     let flac = copy_with(dir.path(), "tone.flac", &[cover]);
-    assert!(refused(&tagged(&flac), &blocks).contains("audio"));
+    assert_eq!(refused(&tagged(&flac), &blocks), Difference::Sound);
 }
 
 #[test]
@@ -539,7 +542,12 @@ fn refuses_a_copy_whose_sound_cannot_be_checked() {
         other => panic!("{other:?}"),
     };
     // Another sound.
-    assert!(refused(&path, &fixture("tone.flac")).contains("differs"));
+    assert_eq!(
+        same_sound(&path, &fixture("tone.flac"), FileType::Mp4),
+        Err(Refusal::Differs {
+            what: Difference::Sound
+        })
+    );
     // An original whose sound does not decode: two missing prints are not
     // the same sound (KAN-98).
     let undecodable = dir.path().join("undecodable.m4a");
@@ -611,5 +619,34 @@ fn keeps_the_numbers_as_the_file_wrote_them() {
         let lightening = Lightening::default();
         lighten(&path, &lightening, Some(800), Strip::None).expect("written");
         assert_eq!(numbers_written(&path), before, "{name} {padded:?}");
+    }
+}
+
+/// KAN-141: what lofty reads its own way stays as the file wrote it, the
+/// pictures lightened.
+#[test]
+fn keeps_what_lofty_reads_its_own_way() {
+    use crate::library::id3v2_year::tests::tag;
+    use crate::library::track::tests::{
+        damaged_mp3, frames_once_written, frames_written, written_their_way,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let big = jpeg(&noise(1_300, 1_100));
+    let picture = [&b"\0image/jpeg\0\x03\0"[..], &big].concat();
+    for own in written_their_way() {
+        // The same block, a big front cover first.
+        let frames = [vec![(&b"APIC"[..], picture.clone())], own.frames.clone()].concat();
+        let head = tag(own.version, &frames);
+        let path = damaged_mp3(dir.path(), own.name, &head);
+        let before = frames_written(&path, own.kept);
+        let lightening = Lightening::default();
+        lighten(&path, &lightening, Some(800), Strip::None).expect("written");
+        assert_eq!(
+            frames_written(&path, own.kept),
+            frames_once_written(&own, before),
+            "{}",
+            own.name
+        );
+        assert_eq!(fs::read(&path).unwrap()[3], own.version, "{}", own.name);
     }
 }

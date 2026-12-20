@@ -41,8 +41,8 @@ use super::fingerprint;
 use super::rating::Rated;
 use super::scan::LibraryError;
 use super::tag_write::{
-    Refusal, Rewrite, Tagged, lofty_safely, parse_options, same, same_audio, save, save_unpadded,
-    unreadable,
+    Difference, Refusal, Rewrite, Tagged, lofty_safely, parse_options, same, same_audio,
+    same_items, save, save_unpadded, unreadable,
 };
 
 /// The sizes a picture may be brought down to, its longest side in pixels.
@@ -373,8 +373,8 @@ fn same_sound(original: &Path, copy: &Path, file_type: FileType) -> Result<(), R
     if fingerprint::print(copy) == Some(print) {
         return Ok(());
     }
-    Err(Refusal::Failed {
-        message: "the copy written differs: the sound".to_owned(),
+    Err(Refusal::Differs {
+        what: Difference::Sound,
     })
 }
 
@@ -581,17 +581,13 @@ fn edit_pictures(
 /// and nothing else changed: the same audio and rating, every block still
 /// there with its items, the blocks not listed with their pictures.
 fn check_pictures(before: &Tagged, after: &Tagged, blocks: &Blocks) -> Result<(), Refusal> {
-    let differs = |what: &str| {
-        Err(Refusal::Failed {
-            message: format!("the copy written differs: {what}"),
-        })
-    };
+    let differs = |what| Err(Refusal::Differs { what });
     if after.stars != before.stars {
-        return differs("the rating");
+        return differs(Difference::Rating);
     }
     let (before, after) = (&before.file, &after.file);
     if !same_audio(before, after) {
-        return differs("audio properties");
+        return differs(Difference::Sound);
     }
     for tag in before.tags() {
         let Some(written) = after.tag(tag.tag_type()) else {
@@ -600,10 +596,10 @@ fn check_pictures(before: &Tagged, after: &Tagged, blocks: &Blocks) -> Result<()
             if tag.items().next().is_none() && emptied {
                 continue;
             }
-            return differs("a block of tags is missing");
+            return differs(Difference::BlockMissing);
         };
-        if !same(tag.items().collect(), written.items().collect()) {
-            return differs("items");
+        if !same_items(tag.items().collect(), written.items().collect()) {
+            return differs(Difference::Items);
         }
     }
     let primary = before.primary_tag_type();
@@ -613,7 +609,7 @@ fn check_pictures(before: &Tagged, after: &Tagged, blocks: &Blocks) -> Result<()
         before.tag(t).is_none() && t != primary && !given
     });
     if added {
-        return differs("a block of tags was added");
+        return differs(Difference::BlockAdded);
     }
     let mp4 = before.file_type() == FileType::Mp4;
     let types = before.tags().iter().chain(after.tags()).map(Tag::tag_type);
@@ -633,7 +629,7 @@ fn check_pictures(before: &Tagged, after: &Tagged, blocks: &Blocks) -> Result<()
             same(expected.iter().collect(), now.iter().collect())
         };
         if !as_expected {
-            return differs("the pictures");
+            return differs(Difference::Pictures);
         }
     }
     Ok(())
