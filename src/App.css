@@ -958,6 +958,19 @@ main {
   max-width: 20rem;
 }
 
+/* An entry that cannot be used now, and why (KAN-61). */
+.track-menu [role="menuitem"].menu-greyed {
+  color: var(--muted);
+  cursor: default;
+}
+
+.track-menu .menu-why {
+  display: block;
+  max-width: 20rem;
+  font-size: 0.8rem;
+  white-space: normal;
+}
+
 /* --- Favourites and ratings (KAN-32) ------------------------------------ */
 
 :root {
@@ -1548,6 +1561,20 @@ main {
 
 .tidy-templates legend {
   margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+/* Réglages › Téléphone (KAN-61): the phones found, or a folder. */
+.phone-targets {
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.phone-targets legend {
+  margin-bottom: 0.35rem;
+  padding: 0;
   font-weight: 600;
 }
 
@@ -4180,15 +4207,28 @@ fieldset.settings-section legend + * {
 
 /* Where an analysis stands while its window is closed: at the right, clear
    of the playlists' notice in the middle. */
-.loudness-notice {
+/* The notices of what runs in the background (KAN-35, KAN-61), one above
+   the other at the bottom right. */
+.side-notices {
   position: fixed;
   right: 1rem;
   bottom: 5rem;
   z-index: 15;
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  max-width: calc(100% - 2rem);
+  pointer-events: none;
+}
+
+.loudness-notice,
+.phone-notice {
+  pointer-events: auto;
+  display: flex;
   align-items: center;
   gap: 0.6rem;
-  max-width: calc(100% - 2rem);
+  max-width: 100%;
   margin: 0;
   border: 1px solid var(--border);
   border-radius: 999px;

@@ -47,11 +47,12 @@ use crate::library::m3u::ExportOptions;
 use crate::library::marks;
 use crate::library::mix::MIX_SIZE;
 use crate::library::paths as library_paths;
+use crate::library::phone::{Phone, PhoneState};
 use crate::library::playback::PlayerChoice;
 use crate::library::playlist_folder::{FolderState, Keeper};
 use crate::library::playlists::{self as lists, EditOutcome, Imported, PlaylistEdit, PlaylistId};
 use crate::library::rules::{Rule, RulePreview};
-use crate::library::send::{SendPreview, SendReport, SendRequest};
+use crate::library::send::{Destination, SendPreview, SendReport, SendRequest};
 use crate::library::tag_changes::TagReport;
 use crate::library::tag_journal::{PastChange, PastFiles, TagChange};
 use crate::library::tag_write::{TagEdit, TagField};
@@ -2828,6 +2829,21 @@ pub fn tidy_preview(
     libraries.get()?.tidy_preview(&ids, &template)
 }
 
+/// Refused when `folder` is a library's, or holds one: its files would
+/// come back as duplicates.
+fn outside_libraries(libraries: &Libraries, folder: &Path) -> Result<(), LibraryError> {
+    let text = folder.to_string_lossy();
+    for view in libraries.get()?.list()? {
+        let root = &view.library.root;
+        if library_paths::is_under(&text, root) || library_paths::is_under(root, &text) {
+            return Err(LibraryError::SendIntoLibrary {
+                name: view.library.name,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// The folder to send music to, chosen in Windows' dialog; None when it is
 /// closed. A library's folder, or one holding a library, is refused.
 fn choose_send_folder(
@@ -2841,19 +2857,11 @@ fn choose_send_folder(
     // The form the libraries' folders are kept in (real case, long names),
     // to compare them: a short name (RUNNER~1) would not match.
     let folder = library_paths::normalize_root(&picked).unwrap_or(picked);
-    let text = folder.to_string_lossy().into_owned();
-    for view in libraries.get()?.list()? {
-        let root = &view.library.root;
-        if library_paths::is_under(&text, root) || library_paths::is_under(root, &text) {
-            return Err(LibraryError::SendIntoLibrary {
-                name: view.library.name,
-            });
-        }
-    }
+    outside_libraries(libraries, &folder)?;
     chosen.set(folder.clone());
     Ok(Some(SendTarget {
         free: fs4::available_space(library_paths::for_io(&folder)).ok(),
-        folder: text,
+        folder: folder.to_string_lossy().into_owned(),
     }))
 }
 
@@ -2901,11 +2909,125 @@ pub fn send_start<R: Runtime>(
     })
 }
 
-/// Stops the sending after the file it is copying.
+/// Stops the sending after the file it is copying: to a folder or to the
+/// phone.
 #[tauri::command(async)]
 pub fn send_cancel(libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
     libraries.get()?.cancel_send();
     Ok(())
+}
+
+/// Told as the files sent to the phone reach it (KAN-61).
+pub const PHONE_FOLLOWING: &str = "phone-following";
+/// Where a sending to the phone stands.
+const PHONE_PROGRESS: &str = "phone-progress";
+
+/// The phone to send music to, and the files followed (KAN-61); absent
+/// when the database did not open.
+pub struct Phones(pub Option<Phone>);
+
+impl Phones {
+    fn get(&self) -> Result<&Phone, LibraryError> {
+        self.0.as_ref().ok_or_else(|| LibraryError::Database {
+            message: "the database is not open".to_owned(),
+        })
+    }
+}
+
+/// The phones Windows shows, the one music goes to, and the files on
+/// their way.
+#[tauri::command(async)]
+pub fn phone_get(phone: State<'_, Phones>) -> Result<PhoneState, LibraryError> {
+    Ok(phone.get()?.state())
+}
+
+/// Sends to the phone `name`, one `phone_get` listed.
+#[tauri::command(async)]
+pub fn phone_choose(name: String, phone: State<'_, Phones>) -> Result<PhoneState, LibraryError> {
+    phone.get()?.choose(&name)
+}
+
+/// A folder to send to in the phone's place (an SD card, a synced
+/// folder), chosen in Windows' dialog; None when it is closed. A library's
+/// folder, or one holding a library, is refused.
+fn choose_phone_folder(
+    libraries: &Libraries,
+    dialogs: &impl Dialogs,
+    phone: &Phones,
+) -> Result<Option<PhoneState>, LibraryError> {
+    let phone = phone.get()?;
+    let Some(picked) = dialogs.pick_folder("Envoyer la musique du téléphone vers…") else {
+        return Ok(None);
+    };
+    let folder = library_paths::normalize_root(&picked).unwrap_or(picked);
+    outside_libraries(libraries, &folder)?;
+    phone.set_folder(folder).map(Some).map_err(io_error)
+}
+
+#[tauri::command(async)]
+pub fn phone_pick_folder<R: Runtime>(
+    window: WebviewWindow<R>,
+    libraries: State<'_, Libraries>,
+    phone: State<'_, Phones>,
+) -> Result<Option<PhoneState>, LibraryError> {
+    choose_phone_folder(&libraries, &WindowDialogs(window), &phone)
+}
+
+/// The template of the names on the phone, and whether the playlists sent
+/// go along as M3U8 files.
+#[tauri::command(async)]
+pub fn phone_set(
+    template: String,
+    playlists: bool,
+    phone: State<'_, Phones>,
+) -> Result<PhoneState, LibraryError> {
+    phone.get()?.set(template, playlists)
+}
+
+/// What to send to the phone: the template and the folder are its own.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PhoneRequest {
+    #[serde(default)]
+    ids: Vec<TrackId>,
+    #[serde(default)]
+    playlists: Vec<PlaylistId>,
+}
+
+/// Sends `request` to the phone at once (KAN-61), as « Envoyer vers un
+/// dossier… » does, a file there told apart by its name and size only; its
+/// progress comes as `phone-progress`. The files copied to a phone are
+/// then followed until they reach it.
+#[tauri::command(async)]
+pub fn phone_send<R: Runtime>(
+    request: PhoneRequest,
+    app: AppHandle<R>,
+    libraries: State<'_, Libraries>,
+    phone: State<'_, Phones>,
+) -> Result<SendReport, LibraryError> {
+    let phone = phone.get()?;
+    let sending = phone.sending()?;
+    // The phone's folder may have become a library since.
+    outside_libraries(&libraries, &sending.folder)?;
+    let request = SendRequest {
+        ids: request.ids,
+        playlists: if sending.playlists {
+            request.playlists
+        } else {
+            Vec::new()
+        },
+        template: sending.template,
+    };
+    let into = Destination {
+        folder: &sending.folder,
+        phone: true,
+    };
+    let report = libraries.get()?.send_to(&request, into, |progress| {
+        let _ = app.emit(PHONE_PROGRESS, progress);
+    })?;
+    if sending.followed {
+        phone.follow(report.written.clone(), crate::store::now_ms());
+    }
+    Ok(report)
 }
 
 /// What « Analyser le volume… » would do (KAN-35): what is measured, what
@@ -5457,6 +5579,155 @@ pub(crate) mod tests {
             invoke(&webview, "send_cancel", serde_json::json!({})).unwrap(),
             serde_json::Value::Null
         );
+    }
+
+    /// What Windows says of the files sent to the phone, in the tests:
+    /// on the phone only, as soon as written.
+    struct Arrived;
+
+    impl crate::library::phone::Cloud for Arrived {
+        fn synced(&self, _: &Path) -> crate::library::phone::Synced {
+            crate::library::phone::Synced::OnPhone { here: false }
+        }
+
+        fn free(&self, _: &Path) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// KAN-61: the phone Windows shows is chosen by its name; a folder can
+    /// be chosen in its place, never a library's. A sending goes to it at
+    /// once, by the phone's template, and its files are followed.
+    #[test]
+    fn music_is_sent_to_the_phone_windows_shows() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Musique");
+        fs::create_dir(&music).unwrap();
+        crate::library::track::tests::tagged_copy("tone.mp3", &music.join("a.mp3"), "A");
+        let libraries = libraries(dir.path());
+        add(&libraries, &Answer(Some(music.clone()))).unwrap();
+        libraries.get().unwrap().wait_idle();
+        let profile = dir.path().join("profile");
+        let phone_music = profile
+            .join("CrossDevice")
+            .join("Pixel 8")
+            .join("storage")
+            .join("Music");
+        fs::create_dir_all(&phone_music).unwrap();
+        let data = dir.path().join("phone-data");
+        fs::create_dir(&data).unwrap();
+
+        assert!(choose_phone_folder(&libraries, &Answer(None), &Phones(None)).is_err());
+        let (told, heard) = mpsc::channel();
+        let phones = Phones(Some(Phone::start(
+            &data,
+            Some(profile.clone()),
+            Arrived,
+            move |following| {
+                let _ = told.send(following);
+            },
+        )));
+        assert_eq!(
+            choose_phone_folder(&libraries, &Answer(None), &phones),
+            Ok(None)
+        );
+        assert!(matches!(
+            choose_phone_folder(&libraries, &Answer(Some(music)), &phones),
+            Err(LibraryError::SendIntoLibrary { .. })
+        ));
+        let card = tempfile::tempdir().unwrap();
+        let state = choose_phone_folder(
+            &libraries,
+            &Answer(Some(card.path().to_path_buf())),
+            &phones,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(matches!(
+            state.to,
+            Some(crate::library::phone::Place::Folder { here: true, .. })
+        ));
+
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                phone_get,
+                phone_choose,
+                phone_set,
+                phone_send
+            ])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (progressed, progress) = mpsc::channel();
+        app.listen_any(PHONE_PROGRESS, move |event| {
+            let _ = progressed.send(event.payload().to_owned());
+        });
+        let id = libraries.get().unwrap().tracks().unwrap()[0].0;
+        app.manage(libraries);
+        app.manage(phones);
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let state = invoke(&webview, "phone_get", serde_json::json!({})).unwrap();
+        assert_eq!(state["phones"], serde_json::json!(["Pixel 8"]));
+        assert_eq!(state["to"]["kind"], "folder");
+        let state = invoke(
+            &webview,
+            "phone_choose",
+            serde_json::json!({ "name": "Pixel 8" }),
+        )
+        .unwrap();
+        assert_eq!(state["to"]["name"], "Pixel 8");
+        assert!(
+            invoke(
+                &webview,
+                "phone_choose",
+                serde_json::json!({ "name": "Autre" })
+            )
+            .is_err()
+        );
+        assert!(
+            invoke(
+                &webview,
+                "phone_set",
+                serde_json::json!({ "template": "{album}", "playlists": true })
+            )
+            .is_err()
+        );
+        let state = invoke(
+            &webview,
+            "phone_set",
+            serde_json::json!({ "template": "{titre}", "playlists": false }),
+        )
+        .unwrap();
+        assert_eq!(state["playlists"], false);
+
+        let report = invoke(
+            &webview,
+            "phone_send",
+            serde_json::json!({ "request": { "ids": [id], "playlists": [] } }),
+        )
+        .unwrap();
+        assert_eq!(report["copied"], 1);
+        assert!(report.get("written").is_none());
+        assert!(phone_music.join("A.mp3").is_file());
+        assert!(progress.recv_timeout(Duration::from_secs(10)).is_ok());
+        let freed = std::iter::from_fn(|| heard.recv_timeout(Duration::from_secs(10)).ok())
+            .find(|f| f.freed == 1);
+        assert!(freed.is_some());
+
+        // The phone unlinked: said, nothing sent.
+        fs::remove_dir_all(profile.join("CrossDevice").join("Pixel 8")).unwrap();
+        let away = invoke(
+            &webview,
+            "phone_send",
+            serde_json::json!({ "request": { "ids": [id] } }),
+        )
+        .unwrap_err();
+        assert_eq!(away["code"], "phone_away");
     }
 
     /// The loudness through Tauri (KAN-35): an album previewed, measured and

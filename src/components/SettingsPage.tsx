@@ -12,6 +12,7 @@ import { LibrarySettings } from "./LibrarySettings";
 import { MarksSettings } from "./MarksSettings";
 import { OnlineSettings } from "./OnlineSettings";
 import { PlayerSettings } from "./PlayerSettings";
+import { PhoneSettings } from "./PhoneSettings";
 import { PlaylistSettings } from "./PlaylistSettings";
 
 interface Props {
@@ -53,6 +54,7 @@ export function SettingsPage({ version, onInstall }: Props) {
       <MarksSettings />
 
       <PlaylistSettings settings={settings} save={save} />
+      <PhoneSettings />
 
       <OnlineSettings settings={settings} save={save} />
 

@@ -38,7 +38,9 @@ describe("Tidying's texts", () => {
     );
     expect(templateProblemText({ problem: "unbalanced" })).toMatch(/pas fermé/);
     expect(templateProblemText({ problem: "no_file_name" })).toMatch(/nom du fichier/);
-    expect(templateProblemText({ problem: "no_title" })).toMatch(/\{titre\} ou \{piste\}/);
+    expect(templateProblemText({ problem: "no_title" })).toMatch(
+      /\{titre\}, \{piste\} ou \{nom du fichier\}/,
+    );
   });
 
   it("says why a file stays", () => {

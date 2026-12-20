@@ -281,6 +281,15 @@ pub enum LibraryError {
     SendIntoLibrary {
         name: String,
     },
+    /// No phone to send to (KAN-61): none linked to Windows, none chosen.
+    NoPhone,
+    /// The phone, or the folder chosen in its place, is not there: the
+    /// phone unlinked, a card taken out (KAN-61).
+    PhoneAway {
+        name: String,
+    },
+    /// The phone named is not one Windows shows (KAN-61).
+    UnknownPhone,
     /// A file could not be written (the export of the errors).
     /// The search of tags online is off (KAN-30): the user has not turned
     /// it on.
@@ -374,6 +383,9 @@ impl fmt::Display for LibraryError {
             Self::LoudnessBusy => f.write_str("the loudness of tracks is already being analysed"),
             Self::NoSendFolder => f.write_str("no folder chosen to send to"),
             Self::SendIntoLibrary { name } => write!(f, "the folder is in the library {name}"),
+            Self::NoPhone => f.write_str("no phone to send to"),
+            Self::PhoneAway { name } => write!(f, "{name} is not there"),
+            Self::UnknownPhone => f.write_str("no such phone"),
             Self::NoCoverChange => f.write_str("no change of covers to undo"),
             Self::InvalidLighten => f.write_str("nothing to make the covers lighter with"),
             Self::OnlineOff => f.write_str("the search of tags online is off"),

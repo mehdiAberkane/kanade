@@ -23,6 +23,7 @@ import { MixButton } from "./MixButton";
 import { PlayAll } from "./PlayAll";
 import { PlayingMark } from "./PlayingMark";
 import { AddToPlaylist } from "./PlaylistChooser";
+import { SendToPhoneButton } from "./SendToPhone";
 
 const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
@@ -170,6 +171,9 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
                   Envoyer vers un dossier…
                 </button>
               )}
+              <SendToPhoneButton
+                target={() => ({ tracks: album.tracks.map((t) => t.track), title })}
+              />
               {analysing && (
                 <button
                   type="button"

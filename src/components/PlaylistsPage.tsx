@@ -32,6 +32,7 @@ import { NameForm } from "./NameForm";
 import { PlayAll } from "./PlayAll";
 import { PlaylistNav, PlaylistThumb } from "./SideLists";
 import { RuleEditor } from "./RuleEditor";
+import { SendToPhoneButton } from "./SendToPhone";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
@@ -720,6 +721,9 @@ function PlaylistHeader(props: HeaderProps) {
         <button type="button" className="btn" disabled={tracks.length === 0} onClick={props.onSend}>
           Envoyer vers un dossier…
         </button>
+        <SendToPhoneButton
+          target={() => ({ tracks, playlists: [props.playlist.id], title: props.playlist.name })}
+        />
         {tracks.some((t) => t.rating > 0) && (
           <button type="button" className="btn" onClick={props.onRate}>
             Écrire les notes dans les fichiers…
@@ -994,6 +998,7 @@ function AutoView({ list, byId, loading, onCopy, onSend, table }: AutoProps) {
           >
             Envoyer vers un dossier…
           </button>
+          <SendToPhoneButton target={() => ({ tracks, title: list.name })} />
         </div>
       </header>
       {loading ? (

@@ -167,6 +167,10 @@ describe("Fake tidying", () => {
     expect(pairs(preview([1], String.raw`{genre}\{format} {disque}\{titre}`))).toEqual([
       [String.raw`Rip\t1.FLAC`, String.raw`Jazz\_\So What.flac`, null],
     ]);
+    // KAN-61: the file's own name kept.
+    expect(pairs(preview([2], String.raw`{genre}\{nom du fichier}`))).toEqual([
+      [String.raw`Rip\t2.mp3`, String.raw`Jazz\t2.mp3`, null],
+    ]);
   });
 
   it("leaves out brackets whose field is empty, and takes no ids as none", () => {

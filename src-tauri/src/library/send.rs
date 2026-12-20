@@ -14,6 +14,10 @@
 //! A track's `.lrc` goes along (KAN-37), named like the track sent, by the
 //! same rules: Ongaku finds it there (ONG-29).
 //!
+//! To a phone's folder (KAN-61, phone.rs), a file already there is told
+//! apart by its name and its size only: Windows keeps most of the phone's
+//! files on the phone, and reading one would download it.
+//!
 //! What a sending needs from the index is read at once, then the index is
 //! let go before the disk is looked at (KAN-90): comparing the files of a
 //! key, or copying them, takes minutes, and every other command, the
@@ -50,6 +54,16 @@ const SAME_DATE_MS: i64 = 2_000;
 /// `SAME_DATE_MS`) are the same too, or the next sending would read the
 /// whole key and its sources again to compare them.
 const HOUR_MS: i64 = 3_600_000;
+
+/// Where a sending goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Destination<'a> {
+    pub folder: &'a Path,
+    /// A phone's folder (KAN-61): a file there is never read, the same
+    /// name and size is the same file; the template used is the phone's,
+    /// not kept as the last one of « Envoyer vers un dossier… ».
+    pub phone: bool,
+}
 
 /// What to send: tracks, and playlists with their tracks.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -160,6 +174,10 @@ pub struct SendReport {
     pub playlists_taken: Vec<String>,
     pub stopped: Option<SendStop>,
     pub cancelled: bool,
+    /// The tracks' files copied, at their place in the folder: a phone's
+    /// are followed until they reach it (KAN-61). Never shown.
+    #[serde(skip)]
+    pub written: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -231,10 +249,20 @@ fn wanted(index: &Index, request: &SendRequest) -> rusqlite::Result<Wanted> {
 
 /// Whether the file at `to` is the one of `from` (`from_meta`): the same
 /// size and date (a copy keeps the date; a FAT key may show it an hour
-/// off), else the same bytes.
-fn same_file(from: &Path, from_meta: &fs::Metadata, to: &Path, to_meta: &fs::Metadata) -> bool {
+/// off), else the same bytes. On a phone (KAN-61), the same size: its
+/// file is never read.
+fn same_file(
+    from: &Path,
+    from_meta: &fs::Metadata,
+    to: &Path,
+    to_meta: &fs::Metadata,
+    phone: bool,
+) -> bool {
     if from_meta.len() != to_meta.len() {
         return false;
+    }
+    if phone {
+        return true;
     }
     let apart = (FileStamp::of(from_meta).modified_ms - FileStamp::of(to_meta).modified_ms).abs();
     let close = apart <= SAME_DATE_MS || (apart - HOUR_MS).abs() <= SAME_DATE_MS;
@@ -245,9 +273,10 @@ fn file_hash(path: &Path) -> Option<u64> {
     fingerprint::fnv1a_of(fs::File::open(paths::for_io(path)).ok()?).ok()
 }
 
-/// The sending of `wanted` into `folder` with `template`, as things are on
+/// The sending of `wanted` into `to` with `template`, as things are on
 /// the disk. It takes no index: the disk is read with the index let go.
-fn plan(wanted: Wanted, template: &Template, folder: &Path) -> Plan {
+fn plan(wanted: Wanted, template: &Template, to: Destination<'_>) -> Plan {
+    let Destination { folder, phone } = to;
     let mut planned = Vec::new();
     let mut names = HashSet::new();
     for t in wanted.tracks {
@@ -268,7 +297,7 @@ fn plan(wanted: Wanted, template: &Template, folder: &Path) -> Plan {
                     ItemState::Twice
                 } else {
                     match fs::metadata(paths::for_io(&to)) {
-                        Ok(there) if same_file(&from, meta, &to, &there) => ItemState::There,
+                        Ok(there) if same_file(&from, meta, &to, &there, phone) => ItemState::There,
                         Ok(_) if left_by_kanade(&to) => ItemState::Copy,
                         Ok(_) => ItemState::Taken,
                         Err(_) => ItemState::Copy,
@@ -445,12 +474,15 @@ enum LyricsSent {
 /// Sends the `.lrc` `from` beside the track sent, named like it (`to`), by
 /// a track's rules: never over another file. A full or protected disk, or
 /// one unplugged, stops the whole sending.
-fn send_lyrics(from: &Path, to: &Path, folder: &Path) -> Result<LyricsSent, SendStop> {
+fn send_lyrics(from: &Path, to: &Path, into: Destination<'_>) -> Result<LyricsSent, SendStop> {
+    let folder = into.folder;
     let Ok(from_meta) = fs::metadata(paths::for_io(from)) else {
         return Ok(LyricsSent::Left);
     };
     match fs::metadata(paths::for_io(to)) {
-        Ok(there) if same_file(from, &from_meta, to, &there) => return Ok(LyricsSent::There),
+        Ok(there) if same_file(from, &from_meta, to, &there, into.phone) => {
+            return Ok(LyricsSent::There);
+        }
         Ok(_) if left_by_kanade(to) => {}
         Ok(_) => return Ok(LyricsSent::Left),
         Err(_) => {}
@@ -520,7 +552,14 @@ impl LibraryService {
         let template = tidy_changes::template(&request.template)?;
         // The index let go at the end of this line, before the disk is read.
         let wanted = wanted(&self.index(), request)?;
-        let plan = plan(wanted, &template, folder);
+        let plan = plan(
+            wanted,
+            &template,
+            Destination {
+                folder,
+                phone: false,
+            },
+        );
         let copying = plan
             .planned
             .iter()
@@ -540,24 +579,44 @@ impl LibraryService {
         })
     }
 
-    /// Sends `request` into `folder`: the plan made again, each file
-    /// copied, then the playlists written. `progress` hears where it
-    /// stands; `cancel_send` stops it after the file it is on.
+    /// Sends `request` into `folder` (« Envoyer vers un dossier… »).
     pub fn send(
         &self,
         request: &SendRequest,
         folder: &Path,
+        progress: impl FnMut(SendProgress),
+    ) -> Result<SendReport, LibraryError> {
+        self.send_to(
+            request,
+            Destination {
+                folder,
+                phone: false,
+            },
+            progress,
+        )
+    }
+
+    /// Sends `request` into `into`: the plan made again, each file copied,
+    /// then the playlists written. `progress` hears where it stands;
+    /// `cancel_send` stops it after the file it is on.
+    pub fn send_to(
+        &self,
+        request: &SendRequest,
+        into: Destination<'_>,
         mut progress: impl FnMut(SendProgress),
     ) -> Result<SendReport, LibraryError> {
+        let folder = into.folder;
         let template = tidy_changes::template(&request.template)?;
         let _running = self.files().start(Work::Send)?;
         let wanted = {
             let index = self.index();
             let wanted = wanted(&index, request)?;
-            index.save_json(TEMPLATE, &request.template)?;
+            if !into.phone {
+                index.save_json(TEMPLATE, &request.template)?;
+            }
             wanted
         };
-        let plan = plan(wanted, &template, folder);
+        let plan = plan(wanted, &template, into);
         let total = plan
             .planned
             .iter()
@@ -589,6 +648,7 @@ impl LibraryService {
                         Ok(()) => {
                             report.copied += 1;
                             report.copied_bytes += p.item.size;
+                            report.written.push(p.to.clone());
                             placed.insert(p.item.id, p);
                             true
                         }
@@ -617,7 +677,7 @@ impl LibraryService {
                 }
             };
             if let (true, Some(lrc)) = (sent, &p.lyrics) {
-                match send_lyrics(lrc, &lyrics_path(&p.to), folder) {
+                match send_lyrics(lrc, &lyrics_path(&p.to), into) {
                     Ok(LyricsSent::Copied) => report.lyrics += 1,
                     Ok(LyricsSent::There) => {}
                     Ok(LyricsSent::Left) => report.lyrics_left += 1,

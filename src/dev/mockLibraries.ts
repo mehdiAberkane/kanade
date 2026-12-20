@@ -35,7 +35,7 @@ import { mockHealthDetails } from "./mockHealth";
 import { closeTo, mixFrom } from "./mockMix";
 import { createMockDuplicates, NOT_MINE as NOT_A_DUPLICATE } from "./mockDuplicates";
 import { createMockLoudness, NOT_MINE as NOT_LOUDNESS } from "./mockLoudness";
-import { createMockSend, NOT_MINE as NOT_SENT } from "./mockSend";
+import { createMockSend, NOT_MINE as NOT_SENT, type PhoneScenario } from "./mockSend";
 import { createMockPlaylists, NOT_MINE as NOT_A_PLAYLIST } from "./mockPlaylists";
 import { createMockTags, NOT_MINE as NOT_A_TAG } from "./mockTags";
 import { createMockOnline, NOT_MINE as NOT_ONLINE, type OnlineScenario } from "./mockOnline";
@@ -290,6 +290,8 @@ export interface MockLibraryOptions {
   noListens?: boolean;
   /** Where the sending of the listens starts (KAN-95): no account at first. */
   listenBrainz?: ListenBrainzScenario;
+  /** The phone Windows shows (KAN-61): one linked at first. */
+  phone?: PhoneScenario;
 }
 
 export type MockLibraries = ReturnType<typeof createMockLibraries>;
@@ -304,6 +306,7 @@ export function createMockLibraries({
   wavesMs = 0,
   noListens = false,
   listenBrainz = "none",
+  phone = "here",
 }: MockLibraryOptions = {}) {
   const entries: Entry[] = scenario === "empty" ? [] : sample(Date.now());
   let nextId = entries.length + 1;
@@ -467,6 +470,7 @@ export function createMockLibraries({
     rowById,
     () => (lists.handle("playlists_get", undefined) as { playlists: PlaylistShape[] }).playlists,
     stepMs / 4,
+    phone,
   );
   const handed = createMockHanded({
     tracks: () => (entries[0] ? tracksOf(entries[0]) : []),

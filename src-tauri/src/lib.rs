@@ -196,6 +196,24 @@ pub fn run() {
                         })
                     }),
             ));
+            // The phone music is sent to, and the files on their way to it
+            // (KAN-61), followed on a thread of its own.
+            let handle = app.handle().clone();
+            app.manage(commands::Phones(
+                data.as_ref()
+                    .ok()
+                    .filter(|_| app.state::<Libraries>().0.is_some())
+                    .map(|data| {
+                        library::phone::Phone::start(
+                            data,
+                            std::env::var_os("USERPROFILE").map(PathBuf::from),
+                            library::phone::Windows,
+                            move |following| {
+                                let _ = handle.emit(commands::PHONE_FOLLOWING, following);
+                            },
+                        )
+                    }),
+            ));
             // Kanade's taskbar pins given the icon of its exe (KAN-68), off the
             // main thread; again before an update installs.
             let pins = pins::folder();
@@ -301,6 +319,11 @@ pub fn run() {
             commands::playlists_get,
             commands::playlists_edit,
             commands::playlist_rule_preview,
+            commands::phone_get,
+            commands::phone_choose,
+            commands::phone_pick_folder,
+            commands::phone_set,
+            commands::phone_send,
             commands::playlist_folder_get,
             commands::playlist_folder_pick,
             commands::playlist_folder_clear,

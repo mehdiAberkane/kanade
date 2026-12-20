@@ -15,6 +15,7 @@ export const TEMPLATE_FIELDS = [
   { token: "{titre}", label: "Titre" },
   { token: "{genre}", label: "Genre" },
   { token: "{format}", label: "Format" },
+  { token: "{nom du fichier}", label: "Nom du fichier" },
 ] as const;
 
 /** The event of a tidying's progress (commands.rs). */
@@ -99,7 +100,7 @@ export function templateProblemText(problem: TemplateProblem): string {
     case "no_file_name":
       return "Le modèle doit finir par le nom du fichier, après le dernier \\.";
     case "no_title":
-      return "Le nom du fichier doit contenir {titre} ou {piste} : sinon les morceaux d'un album auraient tous le même nom.";
+      return "Le nom du fichier doit contenir {titre}, {piste} ou {nom du fichier} : sinon les morceaux d'un album auraient tous le même nom.";
   }
 }
 

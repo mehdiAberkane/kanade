@@ -18,6 +18,7 @@ import { useTagEditing } from "../lib/useTagEditor";
 import { useTidying } from "../lib/useTidy";
 import { MIX_HINT } from "./MixButton";
 import { PlaylistChooser } from "./PlaylistChooser";
+import { SendToPhoneItem } from "./SendToPhone";
 
 interface Props {
   x: number;
@@ -464,6 +465,13 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               Envoyer vers un dossier…
             </button>
           )}
+          <SendToPhoneItem
+            target={() => ({
+              tracks,
+              title: tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
+            })}
+            onSent={onClose}
+          />
           {analysing && (
             <button
               type="button"
