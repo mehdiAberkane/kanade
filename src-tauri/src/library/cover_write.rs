@@ -212,7 +212,7 @@ macro_rules! front_file {
                 f.$set_other(with_front(tag, None));
             }
         )*
-        save(&f, $io)
+        save(&mut f, $io)
     }};
 }
 
@@ -223,7 +223,7 @@ macro_rules! front_ogg {
         let mut tag = f.remove_vorbis_comments();
         ogg_front(&mut tag, $cover);
         f.set_vorbis_comments(tag);
-        save(&f, $io)
+        save(&mut f, $io)
     }};
 }
 
@@ -259,7 +259,7 @@ fn edit_front(
             let mut f = Mp4File::read_from(io, parse_options(mode)).map_err(|e| unreadable(&e))?;
             let ilst = f.remove_ilst().unwrap_or_default();
             f.set_ilst(with_first(ilst, cover));
-            save(&f, io)
+            save(&mut f, io)
         }
         FileType::Flac => {
             let mut f = FlacFile::read_from(io, parse_options(mode)).map_err(|e| unreadable(&e))?;
@@ -271,7 +271,7 @@ fn edit_front(
                 f.set_id3v2(with_front(tag, None));
             }
             ogg_front(&mut f, cover);
-            save(&f, io)
+            save(&mut f, io)
         }
         FileType::Vorbis => front_ogg!(VorbisFile, io, mode, cover),
         FileType::Opus => front_ogg!(OpusFile, io, mode, cover),

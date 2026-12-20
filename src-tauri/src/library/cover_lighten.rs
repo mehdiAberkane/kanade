@@ -395,10 +395,10 @@ fn mp4_pictures(io: &mut fs::File, mode: ParsingMode, pictures: &[Picture]) -> R
         None => return Ok(()),
     };
     f.set_ilst(Ilst::default());
-    save_unpadded(&f, io)?;
+    save_unpadded(&mut f, io)?;
     let mut f = read(io)?;
     f.set_ilst(ilst);
-    save_unpadded(&f, io)
+    save_unpadded(&mut f, io)
 }
 
 /// The pictures `blocks` lists for the block `tag_type`, if it lists it.
@@ -461,7 +461,7 @@ macro_rules! pictures_file {
                 }
             }
         )+
-        save(&f, $io)
+        save(&mut f, $io)
     }};
 }
 
@@ -474,7 +474,7 @@ macro_rules! pictures_ogg {
             ogg_pictures(&mut tag, pictures);
             f.set_vorbis_comments(tag);
         }
-        save(&f, $io)
+        save(&mut f, $io)
     }};
 }
 
@@ -568,7 +568,7 @@ fn edit_pictures(
                     None => {}
                 }
             }
-            save(&f, io)
+            save(&mut f, io)
         }
         FileType::Vorbis => pictures_ogg!(VorbisFile, io, mode, blocks),
         FileType::Opus => pictures_ogg!(OpusFile, io, mode, blocks),

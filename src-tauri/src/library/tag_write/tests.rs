@@ -3,7 +3,8 @@ use crate::library::sound::tests::{
     add_id3v1_comment, id3v1, id3v1_comment, mp3_in_wav, riff_info,
 };
 use crate::library::track::tests::{
-    FIXTURES, PNG_1X1, fixture, mp3_with_id3, set_values, stamp_of, tagged_copy, tagged_copy_with,
+    FIXTURES, PNG_1X1, fixture, lyrics3v2, mp3_with_id3, set_values, stamp_of, tagged_copy,
+    tagged_copy_with,
 };
 use crate::library::track::{ReadError, read_track};
 use lofty::TextEncoding;
@@ -840,13 +841,63 @@ fn writes_an_mp3_whose_id3v1_has_no_year() {
     );
 }
 
+/// KAN-138: lofty 0.26 reads a Lyrics3v2 block, refuses strictly the
+/// indications field of two characters old taggers wrote, and writes the
+/// block again without the fields it does not know. Kanade checks the rest
+/// strictly and leaves the block as it was, even before an ID3v1 block
+/// with no year (the other exception).
 #[test]
-fn a_cut_file_ends_where_it_is_cut() {
-    let mut cut = Cut {
-        inner: io::Cursor::new(b"0123456789".to_vec()),
-        len: 6,
-        pos: 0,
-    };
+fn writes_an_mp3_and_keeps_its_lyrics3v2_block_byte_for_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, year, indications) in [
+        ("first.mp3", Some(1959), "00"),
+        ("later.mp3", Some(1959), "110"),
+        ("no-year.mp3", None, "10"),
+    ] {
+        let path = dir.path().join(name);
+        tagged_copy("tone.mp3", &path, "So What");
+        let mut id3v1 = Id3v1Tag::new();
+        id3v1.set_title("So What".to_owned());
+        id3v1.year = year;
+        id3v1.save_to_path(&path, WriteOptions::default()).unwrap();
+        let mut bytes = fs::read(&path).unwrap();
+        let id3v1 = bytes.split_off(bytes.len() - 128);
+        let block = lyrics3v2(&[
+            ("IND", indications),
+            ("LYR", "So what"),
+            ("EAL", "Kind of Blue (Legacy Edition)"),
+            ("CRC", "23FC3B11"),
+        ]);
+        bytes.extend_from_slice(&block);
+        bytes.extend(id3v1);
+        fs::write(&path, bytes).unwrap();
+
+        written(&path, &edit(&[(Title, "Blue in Green")]));
+        let bytes = fs::read(&path).unwrap();
+        let end = bytes.len() - 128;
+        assert_eq!(&bytes[end - block.len()..end], block, "{name}");
+        let file = MpegFile::read_from(
+            &mut fs::File::open(&path).unwrap(),
+            parse_options(ParsingMode::BestAttempt),
+        )
+        .unwrap();
+        assert_eq!(
+            file.id3v2().unwrap().title().as_deref(),
+            Some("Blue in Green"),
+            "{name}"
+        );
+        assert_eq!(
+            file.id3v1().unwrap().title().as_deref(),
+            Some("Blue in Green"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_file_read_without_some_bytes_ends_or_goes_on_past_them() {
+    let file = || io::Cursor::new(b"0123456789".to_vec());
+    let mut cut = Without::new(file(), 10, 6..10);
     let mut read = String::new();
     cut.read_to_string(&mut read).unwrap();
     assert_eq!(read, "012345");
@@ -854,6 +905,31 @@ fn a_cut_file_ends_where_it_is_cut() {
     assert_eq!(cut.seek(SeekFrom::Current(1)).unwrap(), 5);
     assert_eq!(cut.seek(SeekFrom::Start(1)).unwrap(), 1);
     assert!(cut.seek(SeekFrom::End(-7)).is_err());
+
+    // A block left out in the middle, read across in small steps.
+    let mut holed = Without::new(file(), 10, 3..7);
+    let mut read = Vec::new();
+    let mut step = [0; 2];
+    loop {
+        let n = holed.read(&mut step).unwrap();
+        if n == 0 {
+            break;
+        }
+        read.extend_from_slice(&step[..n]);
+    }
+    assert_eq!(read, b"012789");
+    holed.seek(SeekFrom::Start(2)).unwrap();
+    let mut rest = String::new();
+    holed.read_to_string(&mut rest).unwrap();
+    assert_eq!(rest, "2789");
+    assert_eq!(holed.seek(SeekFrom::End(0)).unwrap(), 6);
+
+    // A hole past the end of the file leaves it whole.
+    let mut whole = String::new();
+    Without::new(file(), 10, 12..20)
+        .read_to_string(&mut whole)
+        .unwrap();
+    assert_eq!(whole, "0123456789");
 }
 
 /// A 50 MB cover, which lofty reads all the same: kept as it was.
