@@ -1489,3 +1489,137 @@ fn a_giant_number_is_left_out() {
     assert_eq!(bounded_year(Some(2021)), Some(2021));
     assert_eq!(bounded_year(Some(10_000)), None);
 }
+
+/// How a test file writes its numbers with a zero before them (KAN-140):
+/// the track's « 03/12 » and the disc's « 01/02 », each block its own way.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Padded {
+    /// TRCK and TPOS, in an ID3v2.4 or ID3v2.3 block.
+    Id3v2 { v23: bool },
+    /// Track and Disc, in an APE block of an MP3.
+    Ape,
+    /// TRACKNUMBER « 03 » and its own TRACKTOTAL, DISCNUMBER « 01/02 ».
+    Vorbis,
+}
+
+/// The fixtures and blocks of KAN-140.
+pub(crate) const PADDED: &[(&str, Padded)] = &[
+    ("tone.mp3", Padded::Id3v2 { v23: false }),
+    ("tone.mp3", Padded::Id3v2 { v23: true }),
+    ("tone.mp3", Padded::Ape),
+    ("tone.wav", Padded::Id3v2 { v23: false }),
+    ("tone.flac", Padded::Vorbis),
+    ("tone.ogg", Padded::Vorbis),
+    ("tone.opus", Padded::Vorbis),
+];
+
+/// Writes into `path`, a fixture tagged by `tagged_copy`, its numbers with
+/// a zero before them, as `padded` says.
+pub(crate) fn pad_numbers(path: &Path, padded: Padded) {
+    use lofty::ape::{ApeItem, ApeTag};
+    use lofty::id3::v2::{Frame, FrameId, Id3v2Tag, TextInformationFrame};
+    use lofty::ogg::tag::VorbisComments;
+    fn pad_id3v2(tag: &mut Id3v2Tag) {
+        for (id, value) in [("TRCK", "03/12"), ("TPOS", "01/02")] {
+            tag.insert(Frame::Text(TextInformationFrame::new(
+                FrameId::new(id).unwrap().into_owned(),
+                lofty::TextEncoding::UTF8,
+                value.to_owned(),
+            )));
+        }
+    }
+    fn pad_vorbis(comments: &mut VorbisComments) {
+        for (key, value) in [
+            ("TRACKNUMBER", "03"),
+            ("TRACKTOTAL", "12"),
+            ("DISCNUMBER", "01/02"),
+        ] {
+            comments.insert(key.to_owned(), value.to_owned());
+        }
+    }
+    let options = ParseOptions::new().implicit_conversions(false);
+    let mut io = fs::File::open(path).unwrap();
+    let extension = path.extension().unwrap().to_str().unwrap();
+    match (padded, extension) {
+        (Padded::Id3v2 { v23 }, "mp3") => {
+            let mut file = lofty::mpeg::MpegFile::read_from(&mut io, options).unwrap();
+            pad_id3v2(file.id3v2_mut().unwrap());
+            drop(io);
+            let write = WriteOptions::default().use_id3v23(v23);
+            file.save_to_path(path, write).unwrap();
+        }
+        (Padded::Id3v2 { v23 }, "wav") => {
+            let mut file = lofty::iff::wav::WavFile::read_from(&mut io, options).unwrap();
+            pad_id3v2(file.id3v2_mut().unwrap());
+            drop(io);
+            let write = WriteOptions::default().use_id3v23(v23);
+            file.save_to_path(path, write).unwrap();
+        }
+        (Padded::Ape, "mp3") => {
+            drop(io);
+            let mut ape = ApeTag::new();
+            ape.set_title("So What".to_owned());
+            for (key, value) in [("Track", "03/12"), ("Disc", "01/02")] {
+                let item = ApeItem::new(key.to_owned(), ItemValue::Text(value.to_owned()));
+                ape.insert(item.unwrap());
+            }
+            ape.save_to_path(path, WriteOptions::default()).unwrap();
+        }
+        (Padded::Vorbis, "flac") => {
+            let mut file = lofty::flac::FlacFile::read_from(&mut io, options).unwrap();
+            pad_vorbis(file.vorbis_comments_mut().unwrap());
+            drop(io);
+            file.save_to_path(path, WriteOptions::default()).unwrap();
+        }
+        (Padded::Vorbis, "ogg") => {
+            let mut file = lofty::ogg::VorbisFile::read_from(&mut io, options).unwrap();
+            pad_vorbis(file.vorbis_comments_mut());
+            drop(io);
+            file.save_to_path(path, WriteOptions::default()).unwrap();
+        }
+        (Padded::Vorbis, "opus") => {
+            let mut file = lofty::ogg::OpusFile::read_from(&mut io, options).unwrap();
+            pad_vorbis(file.vorbis_comments_mut());
+            drop(io);
+            file.save_to_path(path, WriteOptions::default()).unwrap();
+        }
+        other => panic!("no such case: {other:?}"),
+    }
+    let written = numbers_written(path);
+    assert!(
+        written.iter().any(|field| field.ends_with("=03")),
+        "{written:?}"
+    );
+}
+
+/// The numbers of every block of the file as it writes them, lofty told
+/// not to read them as numbers.
+pub(crate) fn numbers_written(path: &Path) -> Vec<String> {
+    let file = lofty::probe::Probe::open(path)
+        .unwrap()
+        .options(ParseOptions::new().implicit_conversions(false))
+        .read()
+        .unwrap();
+    let mut fields: Vec<String> = file
+        .tags()
+        .iter()
+        .flat_map(|tag| {
+            tag.items()
+                .filter(|item| {
+                    matches!(
+                        item.key(),
+                        ItemKey::TrackNumber
+                            | ItemKey::TrackTotal
+                            | ItemKey::DiscNumber
+                            | ItemKey::DiscTotal
+                    )
+                })
+                .map(|item| {
+                    let value = item.value().text().unwrap_or_default();
+                    format!("{:?} {:?}={value}", tag.tag_type(), item.key())
+                })
+        })
+        .collect();
+    fields.sort();
+    fields
+}

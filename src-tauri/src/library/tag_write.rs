@@ -16,7 +16,8 @@
 //! their format is not written, since lofty would leave out what it skipped.
 //! MP3 tags are written as ID3v2.3, which every player reads. An ID3v1
 //! comment of 29 or 30 characters, which lofty cuts, is put back whole
-//! (KAN-132).
+//! (KAN-132), and a number written « 01 », which lofty writes « 1 », stays
+//! as it was (KAN-140, numbers.rs).
 
 use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
@@ -1142,6 +1143,8 @@ fn save_with<F: AudioFile + 'static>(
     file: &mut fs::File,
     options: WriteOptions,
 ) -> Result<(), Refusal> {
+    // A number written « 01 » stays so (KAN-140).
+    numbers::as_written(audio, file)?;
     // lofty writes the blocks it holds, and leaves the others as they are:
     // a Lyrics3 block stays byte for byte (KAN-138). lofty would write
     // again the indications field of a Lyrics3v2 block its own way, and
@@ -1353,6 +1356,8 @@ fn not_replaced(error: &io::Error) -> Refusal {
         in_use_or_failed(error)
     }
 }
+
+mod numbers;
 
 #[cfg(test)]
 mod tests;

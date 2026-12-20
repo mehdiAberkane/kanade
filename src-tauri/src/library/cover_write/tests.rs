@@ -372,3 +372,18 @@ fn keeps_the_ratings_of_every_block() {
         })
     );
 }
+
+/// KAN-140: a number written « 03 » stays so, the cover written.
+#[test]
+fn keeps_the_numbers_as_the_file_wrote_them() {
+    use crate::library::track::tests::{PADDED, numbers_written, pad_numbers};
+    let dir = tempfile::tempdir().unwrap();
+    for (i, (name, padded)) in PADDED.iter().enumerate() {
+        let path = dir.path().join(format!("{i}-{name}"));
+        tagged_copy(name, &path, "So What");
+        pad_numbers(&path, *padded);
+        let before = numbers_written(&path);
+        cover(&path, Some(&jpeg_cover(jpeg(200)))).expect("written");
+        assert_eq!(numbers_written(&path), before, "{name} {padded:?}");
+    }
+}

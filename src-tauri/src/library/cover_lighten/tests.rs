@@ -584,3 +584,32 @@ fn a_block_emptied_of_its_only_pictures_may_go() {
     let file = lofty::read_from_path(&path).unwrap();
     assert_eq!(file.tag(TagType::Id3v2).unwrap().pictures().len(), 1);
 }
+
+/// KAN-140: a number written « 03 » stays so, the pictures lightened.
+#[test]
+fn keeps_the_numbers_as_the_file_wrote_them() {
+    use crate::library::track::tests::{PADDED, numbers_written, pad_numbers};
+    let dir = tempfile::tempdir().unwrap();
+    let big = jpeg(&noise(1_300, 1_100));
+    for (i, (name, padded)) in PADDED.iter().enumerate() {
+        let path = dir.path().join(format!("{i}-{name}"));
+        fs::rename(
+            copy_with(
+                dir.path(),
+                name,
+                &[picture(
+                    PictureType::CoverFront,
+                    big.clone(),
+                    MimeType::Jpeg,
+                )],
+            ),
+            &path,
+        )
+        .unwrap();
+        pad_numbers(&path, *padded);
+        let before = numbers_written(&path);
+        let lightening = Lightening::default();
+        lighten(&path, &lightening, Some(800), Strip::None).expect("written");
+        assert_eq!(numbers_written(&path), before, "{name} {padded:?}");
+    }
+}

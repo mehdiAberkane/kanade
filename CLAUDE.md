@@ -1599,6 +1599,15 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     octets d'origine sont remis (`keep_id3v1_comment`, dans `write_copy`), pour les
     tags, les notes, les gains, les pochettes et l'allègement. Un numéro de piste écrit
     alors ne va pas dans ce bloc (pas de place), les autres l'ont.
+  - Numéros écrits avec un zéro devant, « 01 » ou « 03/12 » (KAN-140,
+    `tag_write/numbers.rs`) : lofty les réécrit « 1 ». En ID3v2 et en APE, c'est quand
+    il refait le bloc, et la vérification refusait le fichier (7 % des MP3 d'une vraie
+    bibliothèque). En Vorbis, c'est dès la lecture, et un FLAC ou un Ogg perdait son
+    zéro sans rien dire. Juste avant d'enregistrer (`save_with`), Kanade relit le
+    fichier sans conversion (`implicit_conversions(false)`) : un numéro et son total
+    qui ont toujours la même valeur reprennent le texte du fichier. Un numéro changé
+    s'écrit comme lofty l'écrit. Tags, notes, gains, pochettes et allègement passent
+    tous par là.
   - Chaque bloc présent (ID3v2, ID3v1, APE…) reçoit les mêmes valeurs, aucun n'est
     retiré ; le bloc principal est fait depuis les autres s'il manque. MP3 en ID3v2.3.
     La date de création du fichier est gardée, celle de modification change.
