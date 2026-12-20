@@ -21,6 +21,17 @@ describe("handleMockCommand", () => {
     expect(() => handleMockCommand("scan_library")).toThrow(/No mock/);
   });
 
+  it("starts the new version as the same page, without its scenario", () => {
+    const replace = vi.fn();
+    vi.stubGlobal("window", { location: { pathname: "/mini.html", replace } });
+    try {
+      expect(handleMockCommand("plugin:process|restart")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(replace).toHaveBeenCalledWith("/mini.html");
+  });
+
   it("keeps one sample appearance from a call to the next", () => {
     const dark = { theme: "dark" };
     handleMockCommand("appearance_set", { appearance: dark });

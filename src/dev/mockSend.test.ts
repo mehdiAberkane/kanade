@@ -137,6 +137,12 @@ describe("the fake phone (KAN-61)", () => {
     // Sent again: there already, nothing more to follow.
     const again = (await fake.handle("phone_send", { request: { ids: [1, 7] } })) as SendReport;
     expect([again.copied, again.there]).toEqual([0, 2]);
+    // Without its playlists: a playlist asked for is not written.
+    fake.handle("phone_set", { template: PHONE_TEMPLATE, playlists: false });
+    const bare = (await fake.handle("phone_send", {
+      request: { ids: [1], playlists: [7] },
+    })) as SendReport;
+    expect(bare.playlists).toEqual([]);
   });
 
   it("follows the files of each sending, those of the one before still on their way", async () => {
