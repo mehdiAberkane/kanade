@@ -13,9 +13,13 @@ use std::time::Duration;
 use opus::{Channels, Decoder};
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
-use symphonia::core::codecs::CODEC_TYPE_OPUS;
-use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
+use symphonia::core::codecs::CodecParameters;
+use symphonia::core::codecs::audio::AudioCodecParameters;
+use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Track};
 use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptions};
+use symphonia::core::packet::Packet;
+use symphonia::core::units::Timestamp;
 use symphonia::default::formats::OggReader;
 
 use super::Part;
@@ -82,7 +86,7 @@ impl Head {
 
 /// The sound of an Opus file, decoded as it is asked for.
 pub struct Opus {
-    pages: OggReader,
+    pages: OggReader<'static>,
     /// The stream of the file it plays.
     stream: u32,
     decoder: Decoder,
@@ -105,27 +109,14 @@ impl Opus {
     /// The Opus sound of the Ogg file `part`; none when it has none.
     pub fn open(part: Part) -> Option<Self> {
         let file = MediaSourceStream::new(Box::new(part), MediaSourceStreamOptions::default());
-        let pages = OggReader::try_new(file, &FormatOptions::default()).ok()?;
-        let track = pages
-            .tracks()
-            .iter()
-            .find(|track| track.codec_params.codec == CODEC_TYPE_OPUS)?;
-        let params = &track.codec_params;
+        let pages = OggReader::try_new(file, FormatOptions::default()).ok()?;
+        let (track, params) = pages.tracks().iter().find_map(opus_track)?;
         let head = Head::read(params.extra_data.as_deref()?)?;
-        let first = params.start_ts;
+        let first = frame_of(track.start_ts);
         let pre_skip = u64::from(head.pre_skip);
-        // Symphonia counts the frames decoded past the sound's end, as
-        // `padding`; in a sound of a single page, it takes them for a delay
-        // at its start, which then is not the header's.
-        let extra = params
-            .padding
-            .or(params
-                .delay
-                .filter(|delay| *delay != u32::from(head.pre_skip)))
-            .map_or(0, u64::from);
-        let end = params.n_frames.map_or(u64::MAX, |frames| {
-            first.saturating_add(frames).saturating_sub(extra)
-        });
+        // Symphonia gives the last page's granule position, where the sound
+        // ends (RFC 7845, 4): the frames decoded past it are not heard.
+        let end = track.num_frames.unwrap_or(u64::MAX);
         let start = first.saturating_add(pre_skip);
         let stream = track.id;
         let mut decoder = Decoder::new(RATE, head.channels).ok()?;
@@ -151,21 +142,21 @@ impl Opus {
         while self.at < self.heard.end {
             // The end of the file, a damaged one, or another sound chained
             // after this one.
-            let Ok(packet) = self.pages.next_packet() else {
+            let Ok(Some(packet)) = self.pages.next_packet() else {
                 return false;
             };
-            if packet.track_id() != self.stream || packet.data.is_empty() {
+            if packet.track_id != self.stream || packet.data.is_empty() {
                 continue;
             }
             // Later than expected after a page that is lost, or a packet that
             // says no length.
-            let first = self.at.max(packet.ts);
+            let first = self.at.max(frame_of(packet.pts));
             // A packet that is not decoded leaves its place empty.
             let Ok(frames) = self
                 .decoder
                 .decode_float(&packet.data, &mut self.packet, false)
             else {
-                self.at = first.saturating_add(packet.dur);
+                self.at = first.saturating_add(decoded(&packet));
                 continue;
             };
             self.at = first.saturating_add(frames as u64);
@@ -223,18 +214,48 @@ impl Source for Opus {
             .pages
             .seek(
                 SeekMode::Accurate,
-                SeekTo::TimeStamp {
-                    ts: wanted.saturating_sub(PRE_ROLL).max(self.first),
+                SeekTo::Timestamp {
+                    ts: timestamp(wanted.saturating_sub(PRE_ROLL).max(self.first)),
                     track_id: self.stream,
                 },
             )
             .map_err(failed)?;
         self.decoder.reset_state().map_err(failed)?;
-        self.at = landed.actual_ts;
+        self.at = frame_of(landed.actual_ts);
         self.from = wanted;
         self.left = 0..0;
         Ok(())
     }
+}
+
+/// A track of Opus sound, with its parameters.
+fn opus_track(track: &Track) -> Option<(&Track, &AudioCodecParameters)> {
+    match &track.codec_params {
+        Some(CodecParameters::Audio(params)) if params.codec == CODEC_ID_OPUS => {
+            Some((track, params))
+        }
+        _ => None,
+    }
+}
+
+/// The frame a timestamp of the stream stands for: at 48 kHz, one tick is
+/// one frame. Before the start, the start.
+fn frame_of(ts: Timestamp) -> u64 {
+    u64::try_from(ts.get()).unwrap_or(0)
+}
+
+fn timestamp(frame: u64) -> Timestamp {
+    Timestamp::new(i64::try_from(frame).unwrap_or(i64::MAX))
+}
+
+/// The frames a packet decodes to: Symphonia takes from its duration those
+/// it says are not heard, which Kanade counts itself.
+fn decoded(packet: &Packet) -> u64 {
+    packet
+        .dur
+        .get()
+        .saturating_add(packet.trim_start.get())
+        .saturating_add(packet.trim_end.get())
 }
 
 fn failed(error: impl std::error::Error + Send + Sync + 'static) -> SeekError {

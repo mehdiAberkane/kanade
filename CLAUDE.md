@@ -343,10 +343,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     manquantes sont refaites (étape 24).
 - Opus (KAN-101, `library/sound/opus.rs`) : Symphonia ne le décode pas. Elle sort les
   paquets du fichier Ogg, libopus (1.6.1) les décode.
+  - Symphonia 0.6 (KAN-139) pour ce seul usage, la dépendance directe de Kanade (option
+    `ogg`). Tout le reste du son passe par rodio 0.23, qui garde la sienne, la 0.5 :
+    deux versions dans Kanade (`symphonia`, `-core`, `-format-ogg`, `-metadata`),
+    signalées par cargo-deny sans échec. Elles se rejoignent quand rodio passe à la
+    0.6 : vérifier alors `cargo tree -d`. La 0.6.1 ne décode toujours pas l'Opus.
+  - En 0.6, la fin du son est la position de la dernière page (`num_frames` de la
+    piste, RFC 7845), le début `start_ts` ; un paquet dit sa durée sans ce que
+    Symphonia coupe (`trim_start`, `trim_end`), que Kanade compte lui-même (`decoded`).
   - Crate `opus` 0.4 (MIT ou Apache-2.0), qui amène `opusic-sys` (le source de libopus,
     BSD-3-Clause, pareil à celui de Xiph) ; leur code `unsafe` reste chez elles.
-    Aucun décodeur tout en Rust n'est prêt (étude sur la carte, 13/12/2026) ; à revoir
-    quand Symphonia lira l'Opus.
+    Aucun décodeur tout en Rust n'est prêt (étude sur la carte, 13/12/2026, revu avec
+    Symphonia 0.6.1 le 20/12/2026) ; à revoir quand Symphonia lira l'Opus.
   - Construire Kanade demande donc CMake (README). Sur ce PC, son chemin est dans
     `.cargo/config.toml`, ignoré par git ; les runners de GitHub l'ont dans le `PATH`.
   - Lu par tout ce qui passe par `sound::open` : le lecteur, l'empreinte, l'analyse du
