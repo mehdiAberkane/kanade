@@ -996,13 +996,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Ouverts depuis l'Explorateur (double clic, « Ouvrir avec ») : les arguments de la
     ligne de commande. Une seule instance (`tauri-plugin-single-instance`, le premier
     plugin) : un deuxième lancement passe ses fichiers au Kanade ouvert. Ils jouent à
-    la place de la file. L'avis de ceux du lancement attend que la fenêtre le demande
+    la place de la file. Ceux du lancement attendent que la fenêtre les demande
     (`handed_unseen`).
+  - L'avis en bas à droite (`DropZone.tsx`, `unplayedLines`) ne dit que ce qui ne joue
+    pas (KAN-142) : un format non lu, des éléments ignorés, rien à lire, une erreur.
+    Quand tout joue, la barre du lecteur le montre : pas d'avis, ni « en lecture », ni
+    « lu de passage ». La même règle que `Played::whole`, côté Rust.
   - Une sélection ouverte d'un coup (KAN-135) : l'Explorateur lance Kanade une fois par
     fichier. Ceux arrivés moins de 500 ms après les précédents (`TOGETHER`) s'ajoutent
     donc à la file (la remplacent, si aucun des précédents ne joue), et l'avis les dit
-    ensemble. Deux doubles-clics à la suite sont plus espacés : chacun joue tout de
-    suite.
+    ensemble (`mergeOpened`, gardé sans lignes quand tout joue). Deux doubles-clics à
+    la suite sont plus espacés : chacun joue tout de suite.
     - Mesuré sur 15 fichiers : 5 à 32 ms d'une arrivée à l'autre, 216 ms au pire,
       processeur saturé. Compté à l'arrivée (`Handed::arrive`), avant toute lecture :
       un disque lent n'allonge pas le délai. Joués dans l'ordre des arrivées

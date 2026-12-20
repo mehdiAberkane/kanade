@@ -123,25 +123,14 @@ function ignoredLine(ignored: number): string[] {
     : [];
 }
 
-/** What playing handed files did, in a few lines. */
-export function playedLines(played: Played): string[] {
+/**
+ * What playing handed files could not do, in a few lines: none when every
+ * file plays (KAN-142), as the player's bar shows them already, those out of
+ * every library too. As Rust's `Played::whole`, which makes Kanade's button
+ * blink in the taskbar otherwise: the window then has this to say.
+ */
+export function unplayedLines(played: Played): string[] {
   const lines: string[] = [];
-  if (played.played > 0) {
-    lines.push(
-      played.added
-        ? `${count(played.played, "morceau ajouté", "morceaux ajoutés")} à la file d'attente.`
-        : `${count(played.played, "morceau", "morceaux")} en lecture.`,
-    );
-  }
-  if (played.passing > 0) {
-    lines.push(
-      `${count(
-        played.passing,
-        "fichier hors des bibliothèques, lu de passage",
-        "fichiers hors des bibliothèques, lus de passage",
-      )} : ni favori, ni note, ni écoute comptée.`,
-    );
-  }
   if (played.unread > 0) {
     const first = played.firstUnread;
     const which =
@@ -153,7 +142,7 @@ export function playedLines(played: Played): string[] {
     lines.push(`${which} dans un format que le lecteur de Kanade ne lit pas.`);
   }
   lines.push(...ignoredLine(played.ignored));
-  if (lines.length === 0) lines.push("Aucun fichier audio à lire.");
+  if (lines.length === 0 && played.played === 0) lines.push("Aucun fichier audio à lire.");
   return lines;
 }
 

@@ -391,8 +391,10 @@ describe("Winamp's keys", () => {
     const app = await renderApp();
     await playing(app);
     await app.user.keyboard("l");
-    expect(await app.screen.findByText("3 morceaux en lecture.")).toBeTruthy();
     expect(await bar(app).findByText("Démo du salon")).toBeTruthy();
+    // Only the one that does not play is said (KAN-142).
+    expect(await app.screen.findByText(/ne lit pas\.$/)).toBeTruthy();
+    expect(app.screen.queryByText(/en lecture\.$/)).toBeNull();
     keypad(app, 0);
     await app.waitFor(() => {
       expect(calls.filter((c) => c.cmd === "files_open")).toHaveLength(2);

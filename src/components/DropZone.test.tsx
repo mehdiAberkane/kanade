@@ -132,10 +132,9 @@ describe("Files dropped on the window", () => {
     await app.act(() => emit("tauri://drag-drop", at(10, 20)));
     expect(veil()).toBeNull();
     await app.act(() => emit("files-dropped", { batch: 4 }));
+    // Only what does not play is said (KAN-142).
     await app.waitFor(() => {
       expect(lines()).toEqual([
-        "3 morceaux en lecture.",
-        "1 fichier hors des bibliothèques, lu de passage : ni favori, ni note, ni écoute comptée.",
         `« ${UNREAD} » est dans un format que le lecteur de Kanade ne lit pas.`,
       ]);
     });
@@ -282,7 +281,7 @@ describe("Files dropped on the window", () => {
     // No button for Windows' player then.
     expect(app.within(notice() as HTMLElement).getAllByRole("button")).toHaveLength(1);
 
-    // All played: no button for it either.
+    // All played: nothing to say, the notice before gone (KAN-142).
     play = () =>
       Promise.resolve({
         played: 2,
@@ -294,9 +293,9 @@ describe("Files dropped on the window", () => {
       });
     await drop(app, 10);
     await app.waitFor(() => {
-      expect(lines()).toEqual(["2 morceaux en lecture."]);
+      expect(notice()).toBeNull();
     });
-    expect(app.within(notice() as HTMLElement).getAllByRole("button")).toHaveLength(1);
+    expect(asked("handed_play")).toEqual([{ batch: 9 }, { batch: 10 }]);
   });
 
   it("leave an image to the cover window", async () => {
@@ -336,34 +335,32 @@ describe("Files opened from the Explorer", () => {
     ...more,
   });
 
-  it("are said when opened as the window starts, the launch's asked once it listens", async () => {
-    backend({
+  it("are heard as the window starts, the launch's asked once it listens", async () => {
+    const { asked } = backend({
       overrides: {
         // From this answer on, Rust tells the files opened: the window
         // listens already.
         handed_unseen: async () => {
           await emit("files-opened", opened({ passing: 1 }));
+          await emit("files-opened", opened({ unread: 1, firstUnread: "Live", added: true }));
           return null;
         },
       },
     });
     const app = await renderApp();
     await app.waitFor(() => {
-      expect(lines()).toEqual([
-        "1 morceau en lecture.",
-        "1 fichier hors des bibliothèques, lu de passage : ni favori, ni note, ni écoute comptée.",
-      ]);
+      expect(lines()).toEqual(["« Live » est dans un format que le lecteur de Kanade ne lit pas."]);
     });
+    expect(asked("handed_unseen")).toHaveLength(1);
   });
 
   it("play at once, those of a selection said together", async () => {
     const { asked } = backend({ openedAtLaunch: true });
     const app = await renderApp();
-    // Opened at launch, before the window listened.
+    // Opened at launch, before the window listened: only the file that does
+    // not play is said (KAN-142).
     await app.waitFor(() => {
       expect(lines()).toEqual([
-        "3 morceaux en lecture.",
-        "1 fichier hors des bibliothèques, lu de passage : ni favori, ni note, ni écoute comptée.",
         `« ${UNREAD} » est dans un format que le lecteur de Kanade ne lit pas.`,
       ]);
     });
@@ -376,11 +373,12 @@ describe("Files opened from the Explorer", () => {
       emit("files-opened", opened({ unread: 1, firstUnread: "Autre", ignored: 2, added: true })),
     );
     expect(lines()).toEqual([
-      "4 morceaux en lecture.",
-      "1 fichier hors des bibliothèques, lu de passage : ni favori, ni note, ni écoute comptée.",
       `2 fichiers, dont « ${UNREAD} », sont dans un format que le lecteur de Kanade ne lit pas.`,
       "2 éléments ignorés : ni un fichier audio, ni un dossier.",
     ]);
+    // Those after them that play leave what is said.
+    await app.act(() => emit("files-opened", opened({ added: true })));
+    expect(lines()).toHaveLength(2);
     await app.user.click(
       app
         .within(notice() as HTMLElement)
@@ -397,16 +395,19 @@ describe("Files opened from the Explorer", () => {
     await app.user.click(
       app.within(notice() as HTMLElement).getByRole("button", { name: "Fermer" }),
     );
-    // Added to the queue, the notice closed: said as added.
+    // Added to the queue, the notice closed: nothing to say.
     await app.act(() => emit("files-opened", opened({ added: true })));
-    expect(lines()).toEqual(["1 morceau ajouté à la file d'attente."]);
-    // Added to nothing shown, with one Windows' player can open.
+    expect(notice()).toBeNull();
+    // Opened later, with one Windows' player can open.
     await app.act(() =>
       emit("files-opened", opened({ batch: 8, played: 0, unread: 3, firstUnread: "Un" })),
     );
     expect(lines()).toEqual([
       "3 fichiers, dont « Un », sont dans un format que le lecteur de Kanade ne lit pas.",
     ]);
+    // Then others, which all play: what was said of those before goes.
+    await app.act(() => emit("files-opened", opened({ batch: 9, played: 2 })));
+    expect(notice()).toBeNull();
   });
 
   it("say what Windows' player did with the others", async () => {
