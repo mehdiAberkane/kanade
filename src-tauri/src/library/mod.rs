@@ -35,6 +35,7 @@ pub mod naming;
 pub mod ongaku;
 pub mod passing;
 pub mod paths;
+pub mod phone;
 pub mod playback;
 pub mod playlist_folder;
 pub mod playlists;

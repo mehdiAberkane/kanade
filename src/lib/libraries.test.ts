@@ -219,6 +219,15 @@ describe("errorText", () => {
     ],
     [{ code: "io", message: "denied" }, "Erreur de fichier : denied"],
     [{ code: "database", message: "locked" }, "Erreur de la base de Kanade : locked"],
+    [
+      { code: "no_phone" },
+      "Aucun téléphone relié à Windows : relie-le par « Appareils mobiles », ou choisis un dossier dans Réglages › Téléphone.",
+    ],
+    [
+      { code: "phone_away", name: "Pixel 8" },
+      "« Pixel 8 » n'est plus là : relie de nouveau le téléphone, ou rebranche la carte.",
+    ],
+    [{ code: "unknown_phone" }, "Ce téléphone n'est plus relié à Windows."],
   ])("tells %o in French", (error, text) => {
     expect(errorText(error)).toBe(text);
   });

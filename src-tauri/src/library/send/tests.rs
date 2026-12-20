@@ -448,6 +448,59 @@ fn compares_the_bytes_when_the_dates_differ_and_leaves_a_file_held_elsewhere() {
     assert!(!s.key.join(&sent.items[2].to).exists());
 }
 
+/// KAN-61: in a phone's folder, a file of the same name and size is the
+/// same file, never read (Windows would download it from the phone);
+/// another size is another file. The files copied are said, to be
+/// followed; the phone's template is not kept as the folder's.
+#[test]
+fn a_phones_folder_is_compared_by_name_and_size_only() {
+    let s = setup();
+    let ids = s.ids();
+    let request = SendRequest {
+        template: "{nom du fichier}".to_owned(),
+        ..s.request(ids.clone())
+    };
+    let source = |id| PathBuf::from(s.service.index().track(id).unwrap().unwrap().track.path);
+    // Sent before by Bluetooth: the same name and size, other bytes.
+    let first = source(ids[0]);
+    let mut bytes = fs::read(&first).unwrap();
+    bytes[0] ^= 0xFF;
+    let there = s.key.join(first.file_name().unwrap());
+    fs::write(&there, &bytes).unwrap();
+    // Another file of the same name as the second, of another size.
+    fs::write(s.key.join(source(ids[1]).file_name().unwrap()), b"other").unwrap();
+
+    let phone = Destination {
+        folder: &s.key,
+        phone: true,
+    };
+    let report = s.service.send_to(&request, phone, |_| {}).unwrap();
+    assert_eq!(report.there, 1);
+    assert_eq!(
+        report.left,
+        [Left {
+            id: ids[1],
+            failure: SendFailure::Taken
+        }]
+    );
+    assert_eq!(report.copied, FIXTURES.len() - 2);
+    assert_eq!(fs::read(&there).unwrap(), bytes);
+    let mut written = report.written;
+    written.sort();
+    let mut expected: Vec<PathBuf> = ids[2..]
+        .iter()
+        .map(|id| s.key.join(source(*id).file_name().unwrap()))
+        .collect();
+    expected.sort();
+    assert_eq!(written, expected);
+    assert_eq!(s.service.send_template().unwrap(), DEFAULT_TEMPLATE);
+
+    // The same sending again: everything there, nothing written.
+    let again = s.service.send_to(&request, phone, |_| {}).unwrap();
+    assert_eq!((again.copied, again.there), (0, FIXTURES.len() - 1));
+    assert!(again.written.is_empty());
+}
+
 /// A sending cut short (a key pulled out, Kanade closed) leaves the empty
 /// file that held a name, a copy half written beside it, a playlist begun:
 /// the next sending takes them back, where they were « taken » for ever.

@@ -7,7 +7,8 @@
 //! between `[` and `]` is left out when a field in it is empty (« 1959 - »
 //! goes with an unknown year). The fields are named in French, as the
 //! user types them: artiste de l'album, artiste, album, année, disque,
-//! piste, titre, genre, format.
+//! piste, titre, genre, format, and the file's own name without its
+//! extension (nom du fichier, KAN-61), to keep the name a file has.
 //!
 //! Tags come from anywhere: a title of `..\..\Windows` gives a name, never a
 //! way out of the library (each name is cleaned, and the caller checks the
@@ -72,6 +73,8 @@ enum Field {
     Title,
     Genre,
     Format,
+    /// The file's own name, without its extension (KAN-61).
+    FileName,
 }
 
 /// The fields, as the user types them between braces; the interface offers
@@ -86,6 +89,7 @@ const FIELDS: &[(&str, Field)] = &[
     ("titre", Field::Title),
     ("genre", Field::Genre),
     ("format", Field::Format),
+    ("nom du fichier", Field::FileName),
 ];
 
 impl Field {
@@ -112,8 +116,8 @@ pub enum TemplateError {
     Unbalanced,
     /// No file name: the template ends with `\`, or is empty.
     NoFileName,
-    /// A file name without the title nor the track: every track of an
-    /// album would get the same name.
+    /// A file name without the title, the track nor the file's own name:
+    /// every track of an album would get the same name.
     NoTitle,
 }
 
@@ -137,7 +141,10 @@ impl Template {
         let Some(file) = names.last().filter(|parts| !parts.is_empty()) else {
             return Err(TemplateError::NoFileName);
         };
-        if !mentions(file, Field::Title) && !mentions(file, Field::Track) {
+        if ![Field::Title, Field::Track, Field::FileName]
+            .into_iter()
+            .any(|field| mentions(file, field))
+        {
             return Err(TemplateError::NoTitle);
         }
         Ok(Self { names })
@@ -260,6 +267,9 @@ impl Values<'_> {
             }
             Field::Genre => text(&t.genre),
             Field::Format => t.format.clone(),
+            Field::FileName => std::path::Path::new(&t.path)
+                .file_stem()
+                .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned()),
         }
     }
 }
@@ -472,6 +482,21 @@ mod tests {
         );
     }
 
+    /// KAN-61: the name the file has, whatever its tags, as a phone's
+    /// folder already holds the files sent before.
+    #[test]
+    fn keeps_the_name_of_the_file() {
+        let t = kind_of_blue();
+        assert_eq!(path_of("{nom du fichier}", &t, false), "track01.flac");
+        assert_eq!(
+            path_of(r"{artiste}\{nom du fichier}", &t, false),
+            r"Miles Davis\track01.flac"
+        );
+        let mut odd = t;
+        odd.path = r"D:\Musique\CON .flac".into();
+        assert_eq!(path_of("{nom du fichier}", &odd, false), "_CON.flac");
+    }
+
     #[test]
     fn leaves_out_what_is_unknown_or_names_it() {
         // No year, no track: the brackets go.
@@ -681,6 +706,7 @@ mod tests {
             Err(TemplateError::NoTitle)
         );
         assert!(Template::parse(r"{artiste}\[{piste}]").is_ok());
+        assert!(Template::parse(r"{artiste}\{nom du fichier}").is_ok());
         let json = serde_json::to_value(TemplateError::UnknownField { name: "x".into() }).unwrap();
         assert_eq!(
             json,

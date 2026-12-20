@@ -49,6 +49,7 @@ const FIELDS: Record<string, Fill> = {
   titre: (row) => row[5],
   genre: (row) => row[12] ?? "",
   format: (row) => row[13],
+  "nom du fichier": (row) => row[4].slice(row[4].lastIndexOf("\\") + 1, row[4].lastIndexOf(".")),
 };
 
 /** Why the template cannot be used, as naming.rs says it. */
@@ -65,7 +66,9 @@ function problemOf(template: string): TemplateProblem | null {
   if (depth !== 0) return { problem: "unbalanced" };
   const file = template.slice(template.lastIndexOf("\\") + 1);
   if (file === "") return { problem: "no_file_name" };
-  return file.includes("{titre}") || file.includes("{piste}") ? null : { problem: "no_title" };
+  return ["{titre}", "{piste}", "{nom du fichier}"].some((field) => file.includes(field))
+    ? null
+    : { problem: "no_title" };
 }
 
 /** A name Windows takes. */

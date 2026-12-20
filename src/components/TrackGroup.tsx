@@ -13,6 +13,7 @@ import { Cover } from "./AlbumGrid";
 import { MixButton } from "./MixButton";
 import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
+import { SendToPhoneButton } from "./SendToPhone";
 
 /**
  * A row of album tiles that open the album; with `step`, that many at
@@ -133,6 +134,7 @@ export function GroupActions({
           Envoyer vers un dossier…
         </button>
       )}
+      <SendToPhoneButton target={() => ({ tracks, title })} />
       {analysing && (
         <button
           type="button"

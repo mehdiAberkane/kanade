@@ -82,7 +82,9 @@ Logiciel Windows pour gérer ses fichiers musique (MP3, FLAC, MP4/M4A, OGG…) :
   sinon, dont une de deux disques et une pirate avec la moitié des pistes ; les deux
   premières ont des images sur Cover Art Archive), et les fichiers ouverts depuis
   l'Explorateur : `?handed=opened` (au lancement : deux morceaux, un fichier hors des
-  bibliothèques, un WMA). Les raccourcis globaux, une fois activés, disent
+  bibliothèques, un WMA), et le téléphone : `?phone=none` (aucun relié à Windows) ou
+  `?phone=away` (celui choisi n'est plus relié) (« Pixel 8 » relié sinon ; ses fichiers
+  y arrivent trois par trois, « Choisir un autre dossier… » donne `F:\Musique`). Les raccourcis globaux, une fois activés, disent
   Ctrl+Alt+Origine pris par un autre programme ; L (ouvrir des fichiers) joue trois
   morceaux comme s'ils venaient de l'Explorateur. Dans
   Réglages, « Importer… » de la sauvegarde des données lit tour à tour celle d'un autre
@@ -1685,7 +1687,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   `tidy_changes.rs`, `tidy_journal.rs`, `src/lib/tidy.ts`, `TidyDialog.tsx`) : « Ranger
   le fichier… » du menu d'un morceau.
   - Modèle : les champs en français entre accolades (`{artiste de l'album}`, `{année}`,
-    `{piste}`, `{titre}`…), `\` entre les dossiers, `[…]` disparaît quand un champ y
+    `{piste}`, `{titre}`, `{nom du fichier}` : le sien, sans extension, KAN-61…). Un
+    modèle sans `{titre}`, `{piste}` ni `{nom du fichier}` est refusé. `\` entre les dossiers, `[…]` disparaît quand un champ y
     est vide. Trois modèles proposés (`naming::TEMPLATES`) et un modèle libre ; le
     dernier utilisé est gardé dans `settings`. La liste des champs existe des deux
     côtés : un test Rust vérifie qu'elles restent pareilles.
@@ -1775,7 +1778,47 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Place libre lue par la crate `fs4`.
   - Le `.lrc` d'un morceau envoyé le suit, sous son nouveau nom, par les mêmes règles
     (KAN-37).
-  - Synchronisation, MTP et conversion : KAN-60, KAN-61, KAN-62.
+  - Synchronisation, MTP et conversion : KAN-60, KAN-62. Le téléphone : KAN-61,
+    ci-dessous.
+- Envoyer vers le téléphone (KAN-61, `library/phone.rs`, `src/lib/phone.ts`,
+  `usePhone.ts`, `SendToPhone.tsx`, `PhoneNotice.tsx`, `PhoneSettings.tsx`) : « Envoyer
+  vers le téléphone » du menu d'un morceau ou d'une sélection, et des pages d'un album,
+  d'un artiste (genre, dossier) ou d'une liste.
+  - Le téléphone relié à Windows 11 par « Appareils mobiles » (app « Lien avec
+    Windows ») : un dossier synchronisé, comme OneDrive,
+    `%USERPROFILE%\CrossDevice\<téléphone>\storage\Music`. Un fichier écrit là reste
+    d'abord sur le PC, puis Windows le passe au téléphone quand il est joignable,
+    parfois des heures plus tard.
+  - Kanade trouve les téléphones (`phone::phones` : ceux de `CrossDevice` qui ont ce
+    dossier) et envoie au premier, sauf choix dans Réglages › Téléphone. L'interface
+    renvoie un nom que Rust a listé (`phone_choose`), jamais un chemin. « Choisir un
+    autre dossier… » (carte SD, dossier synchronisé) passe par le sélecteur côté Rust
+    (`phone_pick_folder`) ; une bibliothèque, ou un dossier qui en contient une, est
+    refusée (`outside_libraries`, comme l'envoi vers un dossier).
+  - Réglage dans `phone.json`, à côté de `kanade.db` (propre à ce PC, hors de la
+    sauvegarde) : la cible, le modèle des noms (par défaut `{nom du fichier}` : tout à
+    plat dans Musique, le nom du PC), les listes en M3U8 ou non, et les fichiers suivis.
+  - L'envoi est celui de KAN-34 (`send_to`, `Destination` avec `phone`) : rien
+    d'écrasé, chaque copie vérifiée, un envoi coupé repris. Mais un fichier déjà là se
+    reconnaît à son nom et sa taille seulement, jamais relu : le lire le ferait revenir
+    du téléphone. Le modèle utilisé n'est pas gardé pour « Envoyer vers un dossier… ».
+    Il part tout de suite, sans fenêtre (`phone_send`, progression `phone-progress`),
+    arrêté par `send_cancel` ; un avis en bas à droite (`.side-notices`, avec celui de
+    l'analyse du volume) dit où il en est, puis son bilan.
+  - Ensuite, chaque fichier copié vers un téléphone (pas vers un dossier choisi) est
+    suivi par un fil à lui (`Follower`), toutes les 30 s, d'après ce que Windows en
+    dit (trait `Cloud`, faux dans les tests), jamais en l'ouvrant :
+    `System.StorageProviderState` lu par le Shell (winsafe) : 1 sur le téléphone
+    seulement, 2 synchronisé, 3 épinglé ; un fichier sans point d'analyse n'est pas
+    encore pris. Arrivé, Kanade demande à Windows de libérer sa place sur le PC
+    (attribut `UNPINNED`, comme « Libérer de l'espace » de l'Explorateur). Pas arrivé
+    après 7 jours : laissé (`lost`). Réglages › Téléphone dit « 12 sur 18 arrivés »
+    (`phone-following`).
+  - Ce qui ne se vérifie qu'avec le vrai téléphone, à refaire après un changement de
+    Windows : la valeur « arrivé », la place libérée, et ce que Windows fait d'un
+    téléphone qui n'est plus relié (le dossier disparaît : « n'est pas relié »).
+  - Rien d'autre n'est écrit, changé ni supprimé sur le téléphone. Pas de place libre
+    montrée pour lui (Windows ne la dit pas). MTP et Bluetooth : hors de Kanade.
 - Volume égalisé, l'analyse (KAN-35, `library/loudness.rs`, `src/lib/loudness.ts`,
   `useLoudness.ts`, `LoudnessDialog.tsx`) : « Analyser le volume… » d'un morceau ou
   d'une sélection, d'un album, d'un artiste.

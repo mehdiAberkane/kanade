@@ -123,6 +123,9 @@ export type LibraryError =
   | { code: "send_busy" }
   | { code: "no_send_folder" }
   | { code: "send_into_library"; name: string }
+  | { code: "no_phone" }
+  | { code: "phone_away"; name: string }
+  | { code: "unknown_phone" }
   | { code: "loudness_busy" }
   | { code: "online_off" }
   | { code: "online"; error: NetError }
@@ -377,6 +380,12 @@ export function errorText(error: unknown): string {
       return "Choisis d'abord le dossier où envoyer la musique.";
     case "send_into_library":
       return `Ce dossier fait partie de la bibliothèque « ${error.name} » : choisis-en un autre (une clé, une carte, un dossier à part).`;
+    case "no_phone":
+      return "Aucun téléphone relié à Windows : relie-le par « Appareils mobiles », ou choisis un dossier dans Réglages › Téléphone.";
+    case "phone_away":
+      return `« ${error.name} » n'est plus là : relie de nouveau le téléphone, ou rebranche la carte.`;
+    case "unknown_phone":
+      return "Ce téléphone n'est plus relié à Windows.";
     case "loudness_busy":
       return "Le volume de morceaux est en cours d'analyse : attends la fin, ou arrête-la.";
     case "no_cover_change":
