@@ -524,7 +524,9 @@ function openFromExplorer() {
   expect(second.status).toBe(0);
 }
 
-// KAN-74: out of every library, it plays in passing.
+// KAN-74: out of every library, it plays in passing: in no list, so its title
+// in the player's bar leads nowhere. It plays: the corner of the window has
+// nothing to say (KAN-142).
 it("plays a file opened from the Explorer while it is open, in passing", async () => {
   await launch();
   openFromExplorer();
@@ -537,15 +539,13 @@ it("plays a file opened from the Explorer while it is open, in passing", async (
     },
     () => `« De passage » in the player's bar, got ${JSON.stringify(now)}`,
   );
-  let said = [];
-  await waitFor(
-    async () => {
-      said = await notice();
-      return said.some((line) => line.includes("lu de passage"));
-    },
-    () => `the file said played in passing, got ${JSON.stringify(said)}`,
+  const title = await kanade.run(
+    `return document.querySelector('section[aria-label="Lecteur"] .now-title').tagName;`,
   );
-  expect(said[0]).toBe("1 morceau en lecture.");
+  expect(title).toBe("SPAN");
+  // Rust tells the window the files opened just after the player plays them.
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  expect(await notice()).toEqual([]);
 });
 
 /** What the mini player shows: its title, once its page is there. */

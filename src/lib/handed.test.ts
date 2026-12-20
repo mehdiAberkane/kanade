@@ -3,7 +3,7 @@
 // of them (KAN-74). jsdom has no layout: each test says what the pointer is
 // over and where the band at the bottom is.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mergeOpened, playedLines, targetAt, type Opened } from "./handed";
+import { mergeOpened, targetAt, unplayedLines, type Opened } from "./handed";
 
 function element(attributes: Record<string, string>, box = new DOMRect(5, 6, 70, 80)) {
   const div = document.createElement("div");
@@ -97,14 +97,34 @@ describe("what the notice says", () => {
   });
 
   it("names the first file the player does not read, when Rust names it", () => {
-    expect(playedLines(opened({ unread: 1, firstUnread: "Live" }))).toEqual([
+    expect(unplayedLines(opened({ unread: 1, firstUnread: "Live" }))).toEqual([
       "« Live » est dans un format que le lecteur de Kanade ne lit pas.",
     ]);
-    expect(playedLines(opened({ unread: 1 }))).toEqual([
+    expect(unplayedLines(opened({ unread: 1 }))).toEqual([
       "1 fichier est dans un format que le lecteur de Kanade ne lit pas.",
     ]);
-    expect(playedLines(opened({ unread: 2 }))).toEqual([
+    expect(unplayedLines(opened({ unread: 2 }))).toEqual([
       "2 fichiers sont dans un format que le lecteur de Kanade ne lit pas.",
     ]);
+  });
+
+  // KAN-142: the player's bar shows what plays.
+  it("says nothing when every file plays, in passing or added to the queue", () => {
+    expect(unplayedLines(opened({ played: 3 }))).toEqual([]);
+    expect(unplayedLines(opened({ played: 2, passing: 1 }))).toEqual([]);
+    expect(unplayedLines(opened({ played: 1, added: true }))).toEqual([]);
+  });
+
+  it("says only what does not play, or that nothing does", () => {
+    expect(
+      unplayedLines(opened({ played: 2, passing: 1, unread: 1, firstUnread: "Live", ignored: 1 })),
+    ).toEqual([
+      "« Live » est dans un format que le lecteur de Kanade ne lit pas.",
+      "1 élément ignoré : ni un fichier audio, ni un dossier.",
+    ]);
+    expect(unplayedLines(opened({ ignored: 2 }))).toEqual([
+      "2 éléments ignorés : ni un fichier audio, ni un dossier.",
+    ]);
+    expect(unplayedLines(opened({}))).toEqual(["Aucun fichier audio à lire."]);
   });
 });

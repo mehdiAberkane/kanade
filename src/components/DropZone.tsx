@@ -7,9 +7,9 @@ import {
   HANDED_EVENTS,
   mergeOpened,
   outsideLines,
-  playedLines,
   targetAt,
   targetText,
+  unplayedLines,
   type Aim,
   type DropTarget,
   type Dropped,
@@ -36,7 +36,10 @@ interface DragFiles extends DragAt {
 /** What a drag over the window would do. */
 type Over = { kind: "cover" } | ({ kind: "files" } & Aim);
 
-/** What the corner notice says; `windows`: the batch Windows' player can open. */
+/**
+ * What the corner notice says, shown when it has lines; `windows`: the batch
+ * Windows' player can open.
+ */
 interface Notice {
   lines: string[];
   windows: number | null;
@@ -51,7 +54,7 @@ interface Notice {
  * become libraries. Windows hands the paths to the Rust side, which keeps
  * them as a batch: the window says only where they fell. An image becomes
  * the cover while a cover window is open (KAN-33). Files opened from the
- * Explorer play at once too, said here.
+ * Explorer play at once too. Only what does not play is said (KAN-142).
  */
 export function DropZone() {
   const playlists = usePlaylists();
@@ -71,7 +74,13 @@ export function DropZone() {
   const opened = useCallback((files: Opened) => {
     setNotice((shown) => {
       const all = files.added && shown?.opened ? mergeOpened(shown.opened, files) : files;
-      return { lines: playedLines(all), windows: all.unread > 0 ? all.batch : null, opened: all };
+      // Kept without lines when they all play: the next of their selection
+      // may not.
+      return {
+        lines: unplayedLines(all),
+        windows: all.unread > 0 ? all.batch : null,
+        opened: all,
+      };
     });
   }, []);
 
@@ -87,7 +96,7 @@ export function DropZone() {
       try {
         if (where.kind === "play") {
           const played = await invoke<Played>("handed_play", { batch });
-          say(playedLines(played), played.unread > 0 ? batch : null);
+          say(unplayedLines(played), played.unread > 0 ? batch : null);
         } else if (where.kind === "playlist" && edit) {
           const found = await invoke<HandedTracks>("handed_tracks", { batch });
           const lines: string[] = [];
@@ -211,7 +220,7 @@ export function DropZone() {
       >
         Écouter tout de suite
       </div>
-      {notice && (
+      {notice && notice.lines.length > 0 && (
         <div className="drop-notice" role="status">
           <ul>
             {notice.lines.map((line, i) => (
