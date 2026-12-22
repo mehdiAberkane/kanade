@@ -796,6 +796,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     qu'Ongaku, ONG-99), toujours le morceau d'avant. Au premier de la file, son début, ou
     le dernier si elle se répète (`Queue::has_before`). Gardé dans `Moment`, et dans la
     sauvegarde des données, comme la file sans fin.
+    - Un morceau d'avant qui ne peut pas être lu est passé en reculant (KAN-146,
+      `Engine::pass`), par la fin si la file se répète. S'il n'y en a aucun, le morceau
+      en cours reprend à son début. Mêmes arrêts qu'en avançant : trois introuvables ou
+      illisibles de suite, un format non lu ne compte pas.
   - Commandes : `audio_add` (lire, ensuite, à la fin), `audio_control` (les boutons),
     `audio_state`, `audio_queue` (une fenêtre de la file, dans son ordre : 50 000
     morceaux joués depuis une liste), `audio_queue_ids` (les seuls identifiants de
