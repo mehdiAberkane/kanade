@@ -39,6 +39,7 @@ type SettingId =
   | "crossfade"
   | "equalizer"
   | "endless"
+  | "alwaysPrevious"
   | "tidyTemplate"
   | "sendTemplate";
 
@@ -127,6 +128,7 @@ const SETTING_NAMES: Record<SettingId, string> = {
   crossfade: "le fondu enchaîné",
   equalizer: "l'égaliseur",
   endless: "la file sans fin",
+  alwaysPrevious: "le bouton « Précédent »",
   tidyTemplate: "le modèle de rangement",
   sendTemplate: "le modèle d'envoi vers un dossier",
 };

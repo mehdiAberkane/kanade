@@ -570,6 +570,93 @@ fn goes_back_to_the_start_or_to_the_track_before() {
     assert!(!e.playing(), "the end of the queue");
 }
 
+/// KAN-145: with the setting on, « Précédent » goes to the track before,
+/// wherever the current one is; to the start of the first one, or to the
+/// last when the queue repeats.
+#[test]
+fn always_goes_back_to_the_track_before_once_set() {
+    let (mut e, out) = engine(Shelf::default());
+    assert!(!e.state().always_previous, "off by default");
+    e.set_always_previous(true);
+    assert!(e.state().always_previous);
+    e.play(ids(&[1, 2, 3]), 2);
+    out.at(100_000);
+    e.previous();
+    assert_eq!(current(&e), Some(2));
+    assert_eq!(out.position(), Duration::ZERO);
+    assert!(e.playing());
+    // Pressed at once: the one before again.
+    e.previous();
+    assert_eq!(current(&e), Some(1));
+
+    // The first one: its start, still the same playback. It plays on, or
+    // stays paused.
+    play_on(&mut e, &out, 40_000);
+    assert_eq!(counted(&mut e), [Heard::Played(TrackId(1))]);
+    e.previous();
+    assert_eq!((current(&e), out.position()), (Some(1), Duration::ZERO));
+    assert!(e.playing());
+    play_on(&mut e, &out, 40_000);
+    assert_eq!(counted(&mut e), []);
+    e.pause();
+    e.previous();
+    assert_eq!((current(&e), out.position()), (Some(1), Duration::ZERO));
+    assert!(!e.playing());
+
+    // A queue that repeats goes round to its last track; one track alone
+    // starts again.
+    e.set_repeat(Repeat::All);
+    out.at(100_000);
+    e.previous();
+    assert_eq!(current(&e), Some(3));
+    e.play(ids(&[4]), 0);
+    out.at(100_000);
+    e.previous();
+    assert_eq!((current(&e), out.position()), (Some(4), Duration::ZERO));
+
+    // Never a skip.
+    assert_eq!(counted(&mut e), []);
+    // Off again: the start of the track first.
+    e.set_always_previous(false);
+    e.play(ids(&[1, 2]), 1);
+    out.at(10_000);
+    e.previous();
+    assert_eq!((current(&e), out.position()), (Some(2), Duration::ZERO));
+}
+
+/// KAN-145: the track before is the one that played before, shuffled too,
+/// and a crossfade under way does not get in the way.
+#[test]
+fn always_goes_back_shuffled_and_while_two_tracks_blend() {
+    let (mut e, out) = engine(Shelf::default());
+    e.set_always_previous(true);
+    e.play(ids(&[1, 2, 3, 4, 5, 6]), 0);
+    e.set_shuffle(true);
+    let mut played = vec![current(&e)];
+    for _ in 0..3 {
+        e.next();
+        played.push(current(&e));
+    }
+    played.pop();
+    while let Some(before) = played.pop() {
+        out.at(100_000);
+        e.previous();
+        assert_eq!(current(&e), before);
+    }
+
+    let (mut e, out) = blending(Shelf::default());
+    e.set_always_previous(true);
+    e.play(ids(&[1, 2]), 0);
+    out.at(176_000);
+    e.tick();
+    out.at(178_500);
+    e.tick();
+    assert_eq!(current(&e), Some(2), "the two play together");
+    e.previous();
+    assert_eq!(current(&e), Some(1));
+    assert!(e.playing());
+}
+
 #[test]
 fn pauses_seeks_and_sets_the_volume() {
     let (mut e, out) = engine(Shelf::default());
@@ -955,6 +1042,7 @@ fn starts_again_where_it_was_left_paused() {
     let (mut e, out) = engine(shelf.clone());
     e.set_volume(0.3);
     e.set_repeat(Repeat::All);
+    e.set_always_previous(true);
     e.play(ids(&[4, 5, 6]), 1);
     out.at(42_000);
     remember(&mut e);
@@ -965,6 +1053,7 @@ fn starts_again_where_it_was_left_paused() {
     assert!(!state.playing);
     assert_eq!(state.position_ms, 42_000);
     assert_eq!((state.volume, state.repeat), (0.3, Repeat::All));
+    assert!(state.always_previous);
     // Nothing opened until it plays; then from where it was.
     assert_eq!(out.sinks(), 0);
     again.toggle();

@@ -348,6 +348,12 @@ impl Queue {
         self.current()
     }
 
+    /// Whether `back` goes to another track.
+    pub fn has_before(&self, repeat: Repeat) -> bool {
+        self.at
+            .is_some_and(|at| at > 0 || (repeat == Repeat::All && self.order.len() > 1))
+    }
+
     /// Back one track; at the first, the last one when the queue repeats,
     /// else the first again.
     pub fn back(&mut self, repeat: Repeat) -> Option<TrackId> {

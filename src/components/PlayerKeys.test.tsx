@@ -294,6 +294,7 @@ describe("Winamp's keys", () => {
       equalizer: FLAT_EQUALIZER,
       sleep: null,
       endless: false,
+      alwaysPrevious: false,
       ended: false,
     });
     const track = {

@@ -200,6 +200,9 @@ pub struct Moment {
     /// Settings › Lecture › File sans fin (KAN-95): off by default, as in
     /// Ongaku.
     pub endless: bool,
+    /// Settings › Lecture › Bouton « Précédent » (KAN-145): off by default,
+    /// as in Ongaku (ONG-99).
+    pub always_previous: bool,
 }
 
 /// Where the player finds the tracks, and keeps what it remembers.
@@ -297,6 +300,7 @@ pub struct PlayerState {
     /// The queue played to its end, and waits there: « Continuer dans le
     /// même esprit » (KAN-95).
     pub ended: bool,
+    pub always_previous: bool,
 }
 
 /// A track in the sink, and the gain it plays with.
@@ -428,6 +432,9 @@ pub struct Engine<O: Output, L: Library> {
     asked: Option<u64>,
     /// The queue ended by itself, or by « Suivant » on its last track.
     ended: bool,
+    /// « Précédent » never starts the track again while one is before it
+    /// (KAN-145).
+    always_previous: bool,
 }
 
 impl<O: Output, L: Library> Engine<O, L> {
@@ -478,6 +485,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             endless: moment.endless,
             asked: None,
             ended: false,
+            always_previous: moment.always_previous,
         };
         engine.current = engine
             .queue
@@ -508,6 +516,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             sleep: self.sleep.clone(),
             endless: self.endless,
             ended: self.ended(),
+            always_previous: self.always_previous,
         }
     }
 
@@ -552,6 +561,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             crossfade: self.crossfade,
             equalizer: self.equalizer,
             endless: self.endless,
+            always_previous: self.always_previous,
         }
     }
 
@@ -655,9 +665,12 @@ impl<O: Output, L: Library> Engine<O, L> {
     }
 
     /// « Précédent »: the start of the track past a few seconds, else the
-    /// track before.
+    /// track before; always the track before with the setting on, while
+    /// there is one (KAN-145).
     pub fn previous(&mut self) {
-        if self.position() > RESTART_AFTER || self.queue.current().is_none() {
+        let restart = self.position() > RESTART_AFTER
+            && !(self.always_previous && self.queue.has_before(self.repeat));
+        if restart || self.queue.current().is_none() {
             self.seek(Duration::ZERO);
             return;
         }
@@ -741,6 +754,11 @@ impl<O: Output, L: Library> Engine<O, L> {
     pub fn set_endless(&mut self, on: bool) {
         self.endless = on;
         self.asked = None;
+    }
+
+    /// Settings › Lecture › Bouton « Précédent » (KAN-145).
+    pub fn set_always_previous(&mut self, on: bool) {
+        self.always_previous = on;
     }
 
     /// Whether an endless queue needs more tracks (KAN-95): it plays, few

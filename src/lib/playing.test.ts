@@ -33,6 +33,7 @@ const state = (over: Partial<PlayerState>): PlayerState => ({
   equalizer: FLAT_EQUALIZER,
   sleep: null,
   endless: false,
+  alwaysPrevious: false,
   ended: false,
   ...over,
 });
