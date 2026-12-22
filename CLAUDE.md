@@ -268,10 +268,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       la retient. `cargo update -p tauri-plugin-window-state --precise <version>` la
       nomme ; l'ajouter à la première commande. Pour la 2.13, c'était
       `file_icon_provider`, qui partage avec Tauri des crates de GTK (Linux).
-  - Une majeure qu'on ne prend pas s'écrit dans `ignore`, avec ce qu'elle attend :
+  - Une version qu'on ne prend pas s'écrit dans `ignore`, avec ce qu'elle attend :
     `notify` 9 (licence Boost, plus bas), TypeScript à partir de 6.1 (typescript-eslint
-    s'arrête à 6.0). Regarder si la raison tient encore en montant typescript-eslint ou
-    `deny.toml`.
+    s'arrête à 6.0), jsdom à partir de 31.3 (KAN-143 : les tests qui montrent une image
+    échouent avec Vitest 5.1.2, corrigé dans une version à venir ; monter alors les deux
+    ensemble et retirer le `~` de `package.json`). Regarder si la raison tient encore en
+    montant typescript-eslint, Vitest ou `deny.toml`.
 - La partie Rust de la CI tourne sur Windows (job `rust`), comme l'app : pas de paquets
   système à installer pour Tauri. L'interface tourne sur Ubuntu (job `interface`), en
   parallèle.
