@@ -289,6 +289,7 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
       gain: null,
       stopAfter: false,
       endless: false,
+      alwaysPrevious: false,
       ended: false,
       origin: null,
       crossfade: { seconds: 2, albumsGapless: true },

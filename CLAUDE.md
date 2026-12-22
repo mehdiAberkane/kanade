@@ -790,6 +790,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       pause (`load_current`, `play`) : il s'éteindrait en fondu, audible.
   - Sortie et bibliothèque derrière des traits (`Output`, `Library`) : faux dans les
     tests, `Speakers::silent()` pour les commandes. Aucun test ne sort de son du PC.
+  - « Précédent » (`Engine::previous`, seul chemin de tous ses boutons et touches) :
+    au-delà de 3 s (`RESTART_AFTER`), le début du morceau ; avec le réglage
+    `always_previous` (KAN-145, `PreviousSettings.tsx`, désactivé par défaut, le même
+    qu'Ongaku, ONG-99), toujours le morceau d'avant. Au premier de la file, son début, ou
+    le dernier si elle se répète (`Queue::has_before`). Gardé dans `Moment`, et dans la
+    sauvegarde des données, comme la file sans fin.
   - Commandes : `audio_add` (lire, ensuite, à la fin), `audio_control` (les boutons),
     `audio_state`, `audio_queue` (une fenêtre de la file, dans son ordre : 50 000
     morceaux joués depuis une liste), `audio_queue_ids` (les seuls identifiants de

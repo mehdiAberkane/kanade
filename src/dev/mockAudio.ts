@@ -149,6 +149,8 @@ export function createMockAudio(
   /** Settings › Lecture › File sans fin, and a queue that ended (KAN-95). */
   let endless = false;
   let ended = false;
+  /** Settings › Lecture › Bouton « Précédent » (KAN-145). */
+  let alwaysPrevious = false;
   /** The clock of the bands while the window looks (KAN-79), and the flat frame told. */
   let waves: ReturnType<typeof setInterval> | null = null;
   let flatTold = false;
@@ -178,6 +180,7 @@ export function createMockAudio(
       sleep,
       endless,
       ended: ended && !playing && at !== null && at === queue.length - 1,
+      alwaysPrevious,
     };
   }
 
@@ -395,10 +398,12 @@ export function createMockAudio(
         step(1, true);
         break;
       }
-      case "previous":
-        if (positionMs > 3000) fresh();
+      case "previous": {
+        const before = at !== null && (at > 0 || (repeat === "all" && queue.length > 1));
+        if (positionMs > 3000 && !(alwaysPrevious && before)) fresh();
         else step(-1, true);
         break;
+      }
       case "seek":
         positionMs = sent.ms;
         break;
@@ -507,6 +512,9 @@ export function createMockAudio(
       }
       case "endless":
         endless = sent.on;
+        break;
+      case "alwaysPrevious":
+        alwaysPrevious = sent.on;
         break;
     }
     told();

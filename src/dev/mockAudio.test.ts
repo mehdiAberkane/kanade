@@ -280,6 +280,21 @@ describe("the fake built-in player", () => {
     expect(control({ action: "next" }).at).toBe(0);
   });
 
+  it("always goes to the track before once set, as engine.rs (KAN-145)", async () => {
+    const { player, control } = await setup([row(1), row(2), row(3)]);
+    player.handle("audio_add", { ids: [1, 2, 3], start: 2, mode: "play" });
+    control({ action: "seek", ms: 9000 });
+    expect(control({ action: "alwaysPrevious", on: true }).alwaysPrevious).toBe(true);
+    expect(control({ action: "previous" })).toMatchObject({ at: 1, positionMs: 0 });
+    expect(control({ action: "previous" }).at).toBe(0);
+    // The first one: its start, or the last when the queue repeats.
+    control({ action: "seek", ms: 9000 });
+    expect(control({ action: "previous" })).toMatchObject({ at: 0, positionMs: 0 });
+    control({ action: "repeat", repeat: "all" });
+    control({ action: "seek", ms: 9000 });
+    expect(control({ action: "previous" }).at).toBe(2);
+  });
+
   it("plays from the start, stops, and stops after the track (KAN-75)", async () => {
     const rows = [row(1, { durationMs: 600_000 }), row(2, { durationMs: 250 }), row(3)];
     const { player, control, state } = await setup(rows);

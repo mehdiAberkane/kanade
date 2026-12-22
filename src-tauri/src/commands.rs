@@ -1004,6 +1004,10 @@ pub enum Control {
     Endless {
         on: bool,
     },
+    /// Settings › Lecture › Bouton « Précédent » (KAN-145).
+    AlwaysPrevious {
+        on: bool,
+    },
 }
 
 /// Whether the queue has `id` at `position`, when the row named it.
@@ -1042,6 +1046,7 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::Equalizer { equalizer } => engine.set_equalizer(equalizer),
         Control::Sleep { sleep } => engine.set_sleep(sleep),
         Control::Endless { on } => engine.set_endless(on),
+        Control::AlwaysPrevious { on } => engine.set_always_previous(on),
     }
 }
 
@@ -1238,7 +1243,7 @@ fn preview_backup(
 }
 
 /// Brings in these parts of the backup read, all or nothing; the built-in
-/// player takes its leveling, crossfade, equalizer and endless queue through
+/// player takes its own settings (leveling, crossfade, equalizer…) through
 /// `tune`. What was done.
 fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
     libraries: &Libraries,
@@ -1255,6 +1260,7 @@ fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
                 || plan.crossfade.is_some()
                 || plan.equalizer.is_some()
                 || plan.endless.is_some()
+                || plan.always_previous.is_some()
             {
                 tune(&|engine| {
                     if let Some(leveling) = plan.leveling {
@@ -1268,6 +1274,9 @@ fn import_backup<O: crate::audio::Output, L: crate::audio::Library>(
                     }
                     if let Some(endless) = plan.endless {
                         engine.set_endless(endless);
+                    }
+                    if let Some(on) = plan.always_previous {
+                        engine.set_always_previous(on);
                     }
                 });
             }
@@ -3412,8 +3421,8 @@ pub(crate) mod tests {
     /// A track of the backup under a library already here, its file not
     /// there yet: it comes in missing while the scans of that library wait,
     /// and its file put back is found under the same id. The leveling, the
-    /// crossfade, the equalizer and the endless queue go to the built-in
-    /// player.
+    /// crossfade, the equalizer, the endless queue and « Précédent » go to
+    /// the built-in player.
     #[test]
     fn a_track_not_there_yet_comes_in_missing_under_a_library_already_here() {
         let dir = tempfile::tempdir().unwrap();
@@ -3447,6 +3456,7 @@ pub(crate) mod tests {
                 crossfade,
                 equalizer,
                 endless: true,
+                always_previous: true,
                 ..crate::audio::Moment::default()
             },
             None,
@@ -3479,7 +3489,7 @@ pub(crate) mod tests {
             (state.leveling, state.crossfade, state.equalizer),
             (leveling, crossfade, equalizer)
         );
-        assert!(state.endless);
+        assert!(state.endless && state.always_previous);
         let rows = service.tracks().unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].2 != 0 && rows[0].21, "missing, a favourite");
@@ -4599,6 +4609,9 @@ pub(crate) mod tests {
         let state = control(serde_json::json!({ "action": "endless", "on": true }));
         assert_eq!(state["shuffle"], false);
         assert_eq!(state["endless"], true);
+        assert_eq!(state["alwaysPrevious"], false);
+        let state = control(serde_json::json!({ "action": "alwaysPrevious", "on": true }));
+        assert_eq!(state["alwaysPrevious"], true);
         let name = state["origin"]["name"].as_str().unwrap();
         assert_eq!(name.chars().count(), crate::library::track::MAX_TAG_CHARS);
         assert_eq!(call("audio_continue", serde_json::json!({})), 0, "it plays");

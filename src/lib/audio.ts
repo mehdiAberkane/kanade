@@ -111,6 +111,8 @@ export interface PlayerState {
   endless: boolean;
   /** The queue played to its end: « Continuer dans le même esprit » (KAN-95). */
   ended: boolean;
+  /** Settings › Lecture › Bouton « Précédent » (KAN-145). */
+  alwaysPrevious: boolean;
 }
 
 /** Settings › Lecture › Fondu enchaîné (KAN-92; audio/crossfade.rs). */
@@ -254,7 +256,9 @@ export type Control =
   /** The sleep timer, null to turn it off (KAN-92). */
   | { action: "sleep"; sleep: Sleep | null }
   /** Tracks added as the queue runs out (KAN-95). */
-  | { action: "endless"; on: boolean };
+  | { action: "endless"; on: boolean }
+  /** « Précédent » always goes to the track before (KAN-145). */
+  | { action: "alwaysPrevious"; on: boolean };
 
 /**
  * Where tracks go: instead of the queue, after the track playing, at its

@@ -14,6 +14,7 @@ import { OnlineSettings } from "./OnlineSettings";
 import { PlayerSettings } from "./PlayerSettings";
 import { PhoneSettings } from "./PhoneSettings";
 import { PlaylistSettings } from "./PlaylistSettings";
+import { PreviousSettings } from "./PreviousSettings";
 
 interface Props {
   /** Installed version, from the Rust side; empty until it answers. */
@@ -48,6 +49,8 @@ export function SettingsPage({ version, onInstall }: Props) {
       <EqualizerSettings />
 
       <EndlessSettings />
+
+      <PreviousSettings />
 
       <KeysSettings />
 
