@@ -666,7 +666,8 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     /// « Précédent »: the start of the track past a few seconds, else the
     /// track before; always the track before with the setting on, while
-    /// there is one (KAN-145).
+    /// there is one (KAN-145). One that cannot be played is passed going
+    /// back (KAN-146).
     pub fn previous(&mut self) {
         let restart = self.position() > RESTART_AFTER
             && !(self.always_previous && self.queue.has_before(self.repeat));
@@ -674,8 +675,11 @@ impl<O: Output, L: Library> Engine<O, L> {
             self.seek(Duration::ZERO);
             return;
         }
-        let back = self.queue.back(self.repeat);
-        self.go_to(back);
+        let from = self.queue.position();
+        self.queue.back(self.repeat);
+        self.failures = 0;
+        self.load_going(Duration::ZERO, true, from);
+        self.follow_listening(true);
     }
 
     /// Plays the track at `position` in the queue.
@@ -1165,6 +1169,13 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// if `play`. Never played then paused: the pause would fade out a sound
     /// that had just started (KAN-76).
     fn load_current(&mut self, at: Duration, play: bool) {
+        self.load_going(at, play, None);
+    }
+
+    /// As `load_current`. A track that cannot be played is passed: the queue
+    /// goes on, or back when it went back from the track at `back_from`
+    /// (KAN-146).
+    fn load_going(&mut self, at: Duration, play: bool, mut back_from: Option<usize>) {
         self.let_out();
         if play {
             self.ended = false;
@@ -1201,7 +1212,7 @@ impl<O: Output, L: Library> Engine<O, L> {
                 // follow each other (KAN-101), but once around it.
                 Err(NotLoaded::Format) => {
                     unread += 1;
-                    if unread >= self.queue.tracks().len() || self.advance_queue(true).is_none() {
+                    if unread >= self.queue.tracks().len() || self.pass(&mut back_from).is_none() {
                         break;
                     }
                 }
@@ -1212,13 +1223,30 @@ impl<O: Output, L: Library> Engine<O, L> {
                         self.playing = false;
                         return;
                     }
-                    if self.advance_queue(true).is_none() {
+                    if self.pass(&mut back_from).is_none() {
                         break;
                     }
                 }
             }
         }
         self.playing = false;
+    }
+
+    /// The queue moves off its current track, which cannot be played: on to
+    /// the next one, or back once more until it is where it went back from
+    /// (nothing before it plays, or once around), and on from there.
+    fn pass(&mut self, back_from: &mut Option<usize>) -> Option<TrackId> {
+        if self.queue.position() == *back_from {
+            *back_from = None;
+        }
+        let Some(from) = *back_from else {
+            return self.advance_queue(true);
+        };
+        if self.queue.has_before(self.repeat) {
+            self.queue.back(self.repeat)
+        } else {
+            self.queue.jump(from)
+        }
     }
 
     /// Plays `id` (the queue's current track), or stops at the end.

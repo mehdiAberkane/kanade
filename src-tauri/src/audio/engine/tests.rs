@@ -657,6 +657,169 @@ fn always_goes_back_shuffled_and_while_two_tracks_blend() {
     assert!(e.playing());
 }
 
+/// A shelf without the files of `gone`, those of `unread` in a format the
+/// player does not read.
+fn shelf_without(gone: &[i64], unread: &[i64]) -> Shelf {
+    let gone = gone.iter().map(|&id| (id, Skip::Gone));
+    let unread = unread.iter().map(|&id| (id, Skip::Format));
+    Shelf {
+        skip: gone.chain(unread).collect(),
+        ..Shelf::default()
+    }
+}
+
+fn passed(id: i64, reason: SkipReason) -> Notice {
+    Notice::Skipped {
+        id: TrackId(id),
+        title: format!("Track {id}"),
+        reason,
+    }
+}
+
+/// KAN-146: a track before that cannot be played is passed going back, not
+/// back to the one that was playing; whether it is gone, damaged or in a
+/// format not read, and with the setting of KAN-145 on or off.
+#[test]
+fn goes_back_past_what_cannot_be_played() {
+    for always in [false, true] {
+        let (mut e, out) = engine(shelf_without(&[2], &[6, 7, 8]));
+        out.sound().broken.push(PathBuf::from("3.flac"));
+        e.set_always_previous(always);
+        let at = if always { 100_000 } else { 1_000 };
+
+        // One gone, then two that cannot be read.
+        e.play(ids(&[1, 2, 4]), 2);
+        out.at(at);
+        e.previous();
+        assert_eq!((current(&e), out.position()), (Some(1), Duration::ZERO));
+        assert!(e.playing());
+        assert_eq!(e.state().notice, Some(passed(2, SkipReason::Gone)));
+        e.play(ids(&[1, 2, 3, 4]), 3);
+        out.at(at);
+        e.previous();
+        assert_eq!(current(&e), Some(1));
+        assert!(e.playing());
+        assert_eq!(e.state().notice, Some(passed(2, SkipReason::Gone)));
+
+        // Formats not read, as many as they are (KAN-101).
+        e.play(ids(&[5, 6, 7, 8, 9]), 4);
+        out.at(at);
+        e.previous();
+        assert_eq!(current(&e), Some(5));
+        assert!(e.playing());
+        assert_eq!(e.state().notice, Some(passed(6, SkipReason::Format)));
+
+        // From there on, « Suivant » passes them again; none of them, nor
+        // « Précédent », is a skip.
+        assert_eq!(counted(&mut e), []);
+        play_on(&mut e, &out, 40_000);
+        e.next();
+        assert_eq!(current(&e), Some(9));
+        assert_eq!(counted(&mut e), [Heard::Played(TrackId(5))]);
+    }
+}
+
+/// KAN-146: nothing before that can be played, the current track starts
+/// again; the queue repeated, it goes round by its end first, once.
+#[test]
+fn going_back_ends_where_it_started() {
+    let (mut e, out) = engine(shelf_without(&[1, 2], &[3]));
+    e.set_always_previous(true);
+    e.play(ids(&[1, 3, 4, 5]), 2);
+    out.at(100_000);
+    e.previous();
+    assert_eq!((current(&e), out.position()), (Some(4), Duration::ZERO));
+    assert_eq!(e.state().at, Some(2));
+    assert!(e.playing());
+    assert_eq!(e.state().notice, Some(passed(1, SkipReason::Gone)));
+    // Each press counts its own: two gone each time never add up to three.
+    for _ in 0..3 {
+        e.play(ids(&[1, 2, 4]), 2);
+        e.previous();
+        e.previous();
+        assert_eq!(current(&e), Some(4));
+        assert!(e.playing());
+    }
+    // « Répéter un » does not go round, as before.
+    e.set_repeat(Repeat::One);
+    e.play(ids(&[1, 4, 5]), 1);
+    e.previous();
+    assert_eq!(current(&e), Some(4));
+
+    e.set_repeat(Repeat::All);
+    e.play(ids(&[1, 3, 4, 5, 2]), 2);
+    e.previous();
+    assert_eq!(current(&e), Some(5), "by the end, past the last one");
+    assert_eq!(e.state().notice, Some(passed(2, SkipReason::Gone)));
+    // Alone among what cannot be played: once around, then itself.
+    e.play(ids(&[3, 1, 4, 3, 2, 3]), 2);
+    out.at(100_000);
+    e.previous();
+    assert_eq!((current(&e), out.position()), (Some(4), Duration::ZERO));
+    assert_eq!(e.state().at, Some(2));
+    assert!(e.playing());
+}
+
+/// KAN-146: going back, three in a row that are gone or damaged stop the
+/// player, as going on; the next press goes on back from there. A queue
+/// where nothing plays stops too.
+#[test]
+fn going_back_stops_as_going_on_does() {
+    let (mut e, out) = engine(shelf_without(&[2, 3, 4], &[6, 7, 8]));
+    e.play(ids(&[1, 2, 3, 6, 4, 5]), 5);
+    e.previous();
+    assert!(!e.playing());
+    assert_eq!(e.state().notice, Some(Notice::Stopped));
+    assert_eq!(e.state().at, Some(1), "the third one");
+    assert!(out.queued().is_empty());
+    e.previous();
+    assert_eq!(current(&e), Some(1));
+    assert!(e.playing());
+
+    for repeat in [Repeat::Off, Repeat::All, Repeat::One] {
+        e.set_repeat(repeat);
+        e.play(ids(&[6, 7, 8]), 2);
+        assert!(!e.playing());
+        e.previous();
+        assert!(!e.playing());
+        assert!(matches!(e.state().notice, Some(Notice::Skipped { .. })));
+    }
+
+    // The current one gone meanwhile, and nothing before it: the queue goes
+    // on, as « Lecture » does, and does not turn back again.
+    e.set_repeat(Repeat::Off);
+    e.play(ids(&[7, 1, 2, 5]), 1);
+    out.sound().broken.push(PathBuf::from("1.flac"));
+    e.previous();
+    assert_eq!(current(&e), Some(5));
+    assert!(e.playing());
+}
+
+/// KAN-146: shuffled, back is the order it played in.
+#[test]
+fn goes_back_past_what_cannot_be_played_shuffled() {
+    for repeat in [Repeat::Off, Repeat::All] {
+        let (mut e, out) = engine(shelf_without(&[3], &[5, 7]));
+        e.set_always_previous(true);
+        e.set_repeat(repeat);
+        e.play(ids(&[1, 2, 3, 4, 5, 6, 7, 8]), 0);
+        e.set_shuffle(true);
+        let mut played = vec![current(&e)];
+        for _ in 0..4 {
+            e.next();
+            assert!(e.playing());
+            played.push(current(&e));
+        }
+        played.pop();
+        while let Some(before) = played.pop() {
+            out.at(100_000);
+            e.previous();
+            assert_eq!(current(&e), before);
+            assert!(e.playing());
+        }
+    }
+}
+
 #[test]
 fn pauses_seeks_and_sets_the_volume() {
     let (mut e, out) = engine(Shelf::default());
