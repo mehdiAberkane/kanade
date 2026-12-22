@@ -255,14 +255,14 @@ pub struct FileStamp {
 }
 
 impl FileStamp {
-    pub fn of(metadata: &fs::Metadata) -> Self {
-        let modified_ms = metadata
-            .modified()
+    pub fn of(details: &impl super::paths::Details) -> Self {
+        let modified_ms = details
+            .modified_at()
             .ok()
             .and_then(ms_since_epoch)
             .unwrap_or(0);
         Self {
-            size: metadata.len(),
+            size: details.size(),
             modified_ms,
         }
     }

@@ -468,7 +468,10 @@ pub fn scan_folder_with(
 
     let excluded = control.excluded;
     // A folder left out is not walked at all; a file left out by its
-    // extension is passed over.
+    // extension is passed over. A folder made a link while its library is
+    // walked is not gone through either (KAN-144): walkdir opens each one
+    // from the folder above, kept open. `max_open` would have it go by the
+    // paths again: left without a limit, it keeps one open per level.
     let walk = WalkDir::new(root)
         .follow_links(false)
         .into_iter()
@@ -1348,6 +1351,56 @@ mod tests {
         let report = scan(&mut index, dir.path());
         assert_eq!((report.moved, report.added, report.missing), (0, 1, 2));
         assert_ne!(id_of(&index, &back), a);
+    }
+
+    /// KAN-144: a folder made a junction while its library is walked, once
+    /// the folder above has listed it. What the junction leads to is not the
+    /// library's, and the tracks of the folder are not gone for it.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_made_a_junction_during_the_walk_is_not_gone_through() {
+        // The walk is still at the files next to it, or just before it.
+        let moments: [fn(&ScanProgress) -> bool; 2] =
+            [|p| p.seen > 0, |p| p.folder.ends_with("Untagged")];
+        for reached in moments {
+            let dir = library();
+            let outside = tempfile::tempdir().unwrap();
+            tagged_copy(FIXTURES[0].0, &outside.path().join("dehors.mp3"), "Dehors");
+            let mut index = Index::open_in_memory().unwrap();
+            scan(&mut index, dir.path());
+            let folder = dir.path().join("Untagged");
+            let raw = id_of(&index, &folder.join("raw.flac"));
+
+            let aside = tempfile::tempdir().unwrap();
+            let mut swapped = false;
+            let never = AtomicBool::new(false);
+            let mut control = ScanControl {
+                read_online_only: false,
+                cancel: &never,
+                progress: &mut |progress| {
+                    if !swapped && reached(progress) {
+                        swapped = true;
+                        fs::rename(&folder, aside.path().join("Untagged")).unwrap();
+                        paths::junction(&folder, outside.path());
+                    }
+                },
+                excluded: &Excluded::default(),
+            };
+            let report = scan_folder_with(&mut index, dir.path(), NOW, &mut control).unwrap();
+            assert!(swapped);
+            assert_eq!((report.added, report.missing), (0, 0), "{report:?}");
+            assert!(
+                report.errors.iter().any(|e| e.path.ends_with("Untagged")),
+                "{:?}",
+                report.errors
+            );
+            assert_eq!(status_of(&index, raw), TrackStatus::Present);
+
+            // The next one sees a junction, like any other: left alone, and
+            // the track is missing.
+            let report = scan(&mut index, dir.path());
+            assert_eq!((report.added, report.missing), (0, 1), "{report:?}");
+        }
     }
 
     /// The cost of a first scan, then of the prints after it, on

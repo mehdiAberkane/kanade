@@ -404,6 +404,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `symlink_metadata`, qui lit un lien sans le suivre), puis vérifie le dossier tel que
     Windows le résout juste avant de le relire (`still_under`). Un morceau sous aucune
     bibliothèque sort de l'index à la fin de chaque scan complet (`forget_strays`).
+  - Un dossier remplacé par une jonction pendant le parcours n'est pas traversé non plus
+    (KAN-144) : walkdir 3 ouvre chaque dossier depuis celui du dessus, qu'il garde ouvert,
+    et dit illisible celui qui a changé. Ne pas lui donner de `max_open` : il repasserait
+    par les chemins. Il a son propre type `Metadata` : `is_online_only` et `FileStamp::of`
+    prennent les deux (trait `Details` de `paths.rs`). walkdir 2 reste dans `Cargo.lock`
+    par Tauri et `notify` (deux versions, signalées par cargo-deny sans échec).
   - Les scans tournent sur un fil à part (`library/scanner.rs`), un à la fois, avec
     progression (événements Tauri) et annulation. Retirer ou déplacer une bibliothèque
     passe par `Scanner::without_scan_of`, pour qu'aucun scan ne réécrive ses morceaux.

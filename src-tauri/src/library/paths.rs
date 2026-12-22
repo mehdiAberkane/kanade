@@ -9,6 +9,7 @@
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 
 /// The reference form of a folder: the full path the disk resolves it to
 /// (real case, long names, links followed, a mapped network drive as its
@@ -232,20 +233,62 @@ pub fn trimmed_by_windows(path: &Path) -> bool {
     })
 }
 
+/// What Kanade reads of a file's metadata: those of `std::fs`, or those of
+/// walkdir, which has a type of its own since its version 3 (KAN-144).
+pub trait Details {
+    /// The attributes Windows gives the file; none elsewhere.
+    fn attributes(&self) -> u32;
+    fn size(&self) -> u64;
+    fn modified_at(&self) -> io::Result<SystemTime>;
+}
+
+impl Details for fs::Metadata {
+    #[cfg(windows)]
+    fn attributes(&self) -> u32 {
+        std::os::windows::fs::MetadataExt::file_attributes(self)
+    }
+
+    #[cfg(not(windows))]
+    fn attributes(&self) -> u32 {
+        0
+    }
+
+    fn size(&self) -> u64 {
+        self.len()
+    }
+
+    fn modified_at(&self) -> io::Result<SystemTime> {
+        self.modified()
+    }
+}
+
+impl Details for walkdir::Metadata {
+    #[cfg(windows)]
+    fn attributes(&self) -> u32 {
+        walkdir::os::windows::MetadataExt::file_attributes(self)
+    }
+
+    #[cfg(not(windows))]
+    fn attributes(&self) -> u32 {
+        0
+    }
+
+    fn size(&self) -> u64 {
+        self.len()
+    }
+
+    fn modified_at(&self) -> io::Result<SystemTime> {
+        self.modified()
+    }
+}
+
 /// Whether a file is only in the cloud (OneDrive, Google Drive...):
 /// reading it would download it. Told by its attributes, without opening it.
-#[cfg(windows)]
-pub fn is_online_only(metadata: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
+pub fn is_online_only(details: &impl Details) -> bool {
     const OFFLINE: u32 = 0x1000;
     const RECALL_ON_OPEN: u32 = 0x4_0000;
     const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
-    metadata.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
-}
-
-#[cfg(not(windows))]
-pub fn is_online_only(_metadata: &fs::Metadata) -> bool {
-    false
+    details.attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
 }
 
 /// A junction at `link` to `target`, as `mklink /J` makes it: no right is
