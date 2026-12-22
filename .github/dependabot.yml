@@ -8,8 +8,8 @@
 # cannot pass from one side alone. Its pull request says that it is out; both
 # sides are then raised together by hand (see CLAUDE.md).
 #
-# A major left aside is written under `ignore`, with what it waits for. These
-# rules do not hide the versions before it.
+# A version left aside is written under `ignore`, with what it waits for.
+# These rules do not hide the versions before it.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -39,6 +39,13 @@ updates:
       # does not install them together. Goes when it takes a newer one.
       - dependency-name: typescript
         versions: [">=6.1.0"]
+      # jsdom 31.3 moved a file that Vitest reads: the tests that show a
+      # picture (`URL.createObjectURL`) fail with Vitest 5.1.2. Goes, with the
+      # `~` of package.json, once the version of Vitest that has
+      # https://github.com/vitest-dev/vitest/pull/12353 is out: raise both
+      # together.
+      - dependency-name: jsdom
+        versions: [">=31.3.0"]
 
   - package-ecosystem: cargo
     directory: /src-tauri
