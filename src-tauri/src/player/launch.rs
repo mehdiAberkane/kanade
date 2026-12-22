@@ -122,48 +122,35 @@ mod tests {
     }
 
     /// A real program, run with a name that a shell would read as two
-    /// commands: it gets the whole name as one argument.
+    /// commands: it gets the whole name as one argument. `fsutil` makes a
+    /// file of the name it is given, and nothing when given too many. A small
+    /// program of Windows, not PowerShell, too slow to start on a busy
+    /// machine: once on GitHub, 30 s were not enough (KAN-147).
     #[test]
     fn starts_a_program_with_each_file_one_argument() {
         let dir = tempfile::tempdir().unwrap();
-        let out = dir.path().join("out.txt");
-        // A script that writes what it was given, then stops.
-        let script = dir.path().join("echo.ps1");
-        fs::write(
-            &script,
-            "param($Name, $To)\r\nSet-Content -LiteralPath $To -Value $Name\r\n",
-        )
-        .unwrap();
-        let program = windows_program(
-            r"System32\WindowsPowerShell\v1.0\powershell.exe",
-            windows_folder().as_deref(),
-        )
-        .unwrap();
+        let file = dir.path().join("a & b %PATH% c.mp3");
+        let program = windows_program(r"System32\fsutil.exe", windows_folder().as_deref()).unwrap();
         let args: Vec<OsString> = vec![
-            "-NoProfile".into(),
-            "-ExecutionPolicy".into(),
-            "Bypass".into(),
-            "-File".into(),
-            script.into(),
-            "a & b %PATH% c.mp3".into(),
-            out.clone().into(),
+            "file".into(),
+            "createnew".into(),
+            file.clone().into(),
+            "0".into(),
         ];
         System.spawn(&program, &args).unwrap();
-        let mut read = String::new();
-        // Up to 30 s: on a busy machine, PowerShell took more than 10 s to
-        // start (seen on GitHub while a release built).
-        for _ in 0..300 {
-            // Set-Content makes the file empty first, then writes: waiting
-            // for the file alone can read it in between (seen on GitHub).
-            if let Ok(text) = fs::read_to_string(&out)
-                && !text.is_empty()
-            {
-                read = text;
+        // Up to 30 s, for a busy machine: Kanade does not wait for the
+        // programs it starts. The file is there whole, or not at all.
+        for _ in 0..1_500 {
+            if file.exists() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert!(read.starts_with("a & b %PATH%"), "{read:?}");
+        let made: Vec<OsString> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(made, ["a & b %PATH% c.mp3"]);
         assert!(
             System
                 .spawn(Path::new(r"C:\Absent\nothing.exe"), &[])
