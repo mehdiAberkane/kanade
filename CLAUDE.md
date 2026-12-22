@@ -2165,5 +2165,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     de la barre des tâches à 100 % (on y lit le disque et la feuille).
   - Essayer des icônes sans toucher à Kanade : une petite app Windows par icône, qui la
     donne comme Tauri le fait (l'image de 256 px en petite icône, que Windows réduit).
+  - Les trois autres de l'essai sont gardées dans `src/assets/icons`, au choix de
+    l'utilisateur (`vinyl-square.ico`, `enso-square.ico`, `enso-plain.ico`, de 16 à
+    256 px). Rien ne les utilise, elles ne vont pas dans l'app : ne pas les supprimer. Les
+    deux carrées ont un liseré clair dans les coins, à refaire avant de s'en servir.
   - L'icône sert aussi à la pastille de Windows quand un morceau n'a pas de pochette
     (`media.rs`, `128x128@2x.png`).
