@@ -60,6 +60,14 @@ winsafe = { version = "0.0.29", features = ["shell"] }
 # Apache-2.0). Neither Symphonia nor libopus (below) decodes WMA, APE,
 # WavPack nor Musepack: those go to Windows' own player (chosen on 27/11/2026).
 rodio = { version = "0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav", "symphonia-alac", "symphonia-aiff"] }
+# cpal itself, for `realtime` (KAN-149), which rodio leaves off: the sound
+# card's thread is given Windows' audio priority, or a build that keeps the
+# processor busy cuts the sound. At rodio's version, so that there is one cpal.
+# It brings audio_thread_priority (MPL-2.0, read through before taking it on
+# 23/12/2026): its unsafe code (AvSetMmThreadCharacteristicsW) stays in the
+# crate, and on Windows it needs only crates already here (windows-sys 0.61,
+# cfg-if, log).
+cpal = { version = "0.18.2", features = ["realtime"] }
 # Opus (KAN-101, library/sound/opus.rs): the packets taken out of the Ogg file
 # by Symphonia 0.6 (KAN-139: rodio keeps its own 0.5 for the rest of the sound,
 # until it moves too), then decoded by libopus, the reference decoder,

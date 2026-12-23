@@ -197,12 +197,20 @@ fn opens_windows_output_or_says_there_is_none() {
 
 #[test]
 fn tells_a_device_gone_from_windows_moving_to_another() {
-    use rodio::cpal::ErrorKind;
+    use cpal::{Error, ErrorKind};
     // Errors after which the stream plays on are not a lost output.
     let lost = AtomicBool::new(false);
-    for kind in [ErrorKind::Xrun, ErrorKind::RealtimeDenied] {
-        raise(&lost, kind);
-        assert!(!lost.load(Ordering::SeqCst), "{kind:?}");
+    for error in [
+        ErrorKind::Xrun.into(),
+        ErrorKind::RealtimeDenied.into(),
+        // As cpal says it when Windows refuses both ways to the priority.
+        Error::with_message(
+            ErrorKind::BackendError,
+            "Failed to promote audio thread to real-time priority: Access is denied.",
+        ),
+    ] {
+        raise(&lost, &error);
+        assert!(!lost.load(Ordering::SeqCst), "{error:?}");
     }
     for kind in [
         ErrorKind::StreamInvalidated,
@@ -211,7 +219,10 @@ fn tells_a_device_gone_from_windows_moving_to_another() {
         ErrorKind::BackendError,
     ] {
         let lost = AtomicBool::new(false);
-        raise(&lost, kind);
+        raise(
+            &lost,
+            &Error::with_message(kind, "Failed to get current padding"),
+        );
         assert!(lost.load(Ordering::SeqCst), "{kind:?}");
     }
     assert_eq!(change(true, Duration::from_secs(60)), Change::Moved);
@@ -219,8 +230,133 @@ fn tells_a_device_gone_from_windows_moving_to_another() {
     // Lost again just after it was opened: paused, not opened in a loop.
     assert_eq!(change(true, Duration::from_secs(1)), Change::Gone);
     // A device Windows does not know is not there.
-    let unknown: rodio::cpal::DeviceId = "wasapi:{none}".parse().unwrap();
+    let unknown: cpal::DeviceId = "wasapi:{none}".parse().unwrap();
     assert!(!still_there(&unknown));
+}
+
+/// The sound card's thread asks Windows for its audio priority only with
+/// cpal's `realtime`, which no other sign gives away once it is lost: the
+/// sound plays, until the processor is busy (KAN-149). One cpal only, or
+/// rodio would open the output with its own, without it.
+#[test]
+fn the_sound_card_is_served_with_the_audio_priority() {
+    let lock = include_str!("../../Cargo.lock").replace("\r\n", "\n");
+    let cpal: Vec<_> = lock
+        .split("[[package]]")
+        .filter(|package| package.contains("\nname = \"cpal\"\n"))
+        .collect();
+    assert_eq!(cpal.len(), 1, "{cpal:#?}");
+    assert!(cpal[0].contains("\"audio_thread_priority\""), "{}", cpal[0]);
+}
+
+/// The sound taken by the sound card, and when: from one of its turns to the
+/// next, and how long each takes.
+struct Turns<S> {
+    sound: S,
+    last: std::time::Instant,
+    /// (since the turn before, spent on this one), in milliseconds.
+    turns: Arc<Mutex<Vec<(f64, f64)>>>,
+}
+
+impl<S: Source> Iterator for Turns<S> {
+    type Item = rodio::Sample;
+
+    fn next(&mut self) -> Option<rodio::Sample> {
+        let asked = std::time::Instant::now();
+        let away = (asked - self.last).as_secs_f64() * 1000.0;
+        let sample = self.sound.next();
+        self.last = std::time::Instant::now();
+        let spent = (self.last - asked).as_secs_f64() * 1000.0;
+        let mut turns = self.turns.lock().unwrap();
+        match turns.last_mut() {
+            Some(turn) if away < 1.0 => turn.1 += away + spent,
+            _ => turns.push((away, spent)),
+        }
+        sample
+    }
+}
+
+impl<S: Source> Source for Turns<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.sound.current_span_len()
+    }
+
+    fn channels(&self) -> rodio::ChannelCount {
+        self.sound.channels()
+    }
+
+    fn sample_rate(&self) -> rodio::SampleRate {
+        self.sound.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// How late the sound card is served while the processor is busy, through
+/// all of Kanade's own chain (KAN-149): 20 s of silence on the real output,
+/// with `KANADE_BUSY` threads that never rest (4). A turn later than the
+/// sound in hand is a cut. Built, then started on one core, so that the rest
+/// of the PC is left alone:
+/// `cmd /c start /affinity 800 /b /wait <the test's exe> --ignored late_turns --nocapture`
+#[test]
+#[ignore = "a measure, on the real output"]
+fn late_turns() {
+    let busy = std::env::var("KANADE_BUSY").map_or(4, |count| count.parse().unwrap());
+    // Opened again, as once headphones are plugged in: a new thread of cpal's.
+    drop(open().unwrap());
+    let opened = open().unwrap();
+    let config = opened.sink.config();
+    let (channels, rate) = (config.channel_count(), config.sample_rate());
+    let cpal::BufferSize::Fixed(in_hand) = *config.buffer_size() else {
+        panic!("the output says no size");
+    };
+    let in_hand = f64::from(in_hand) * 1000.0 / f64::from(rate.get());
+    // At a CD's rate, through an equalizer that is on: all the work there is.
+    let tone = Arc::new(Tone::default());
+    tone.set(&Equalizer {
+        on: true,
+        gains: [3.0; equalizer::BANDS],
+        ..Equalizer::default()
+    });
+    let (mut speaker, held) = Speaker::new(Arc::clone(&opened.lost), Arc::default(), tone);
+    let stereo = rodio::ChannelCount::new(2).unwrap();
+    let cd = rodio::SampleRate::new(44_100).unwrap();
+    let silence = rodio::buffer::SamplesBuffer::new(stereo, cd, vec![0.0; 44_100 * 2 * 25]);
+    speaker.queue(Ahead::patient(silence).unwrap(), &Level::new(1.0));
+    speaker.play();
+    let turns = Arc::new(Mutex::new(Vec::with_capacity(10_000)));
+    let stop = AtomicBool::new(false);
+    thread::scope(|s| {
+        for _ in 0..busy {
+            s.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            });
+        }
+        opened.sink.mixer().add(Turns {
+            sound: Converted::new(held, channels, rate),
+            last: std::time::Instant::now(),
+            turns: Arc::clone(&turns),
+        });
+        thread::sleep(Duration::from_secs(20));
+        stop.store(true, Ordering::Relaxed);
+    });
+    let turns = turns.lock().unwrap();
+    let spent: f64 = turns.iter().map(|turn| turn.1).sum();
+    let mut away: Vec<_> = turns.iter().map(|turn| turn.0).collect();
+    away.sort_by(f64::total_cmp);
+    println!(
+        "{busy} busy threads, {in_hand:.0} ms in hand: {} turns, median {:.1} ms, worst {:.1} ms, {} cuts, {:.2} % of a core",
+        away.len(),
+        away[away.len() / 2],
+        away[away.len() - 1],
+        away.iter().filter(|away| **away > in_hand).count(),
+        spent / 200.0,
+    );
+    assert!(!opened.lost.load(Ordering::SeqCst));
 }
 
 #[test]
