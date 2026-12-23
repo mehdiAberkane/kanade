@@ -41,10 +41,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
-use rodio::cpal::{
-    self,
-    traits::{DeviceTrait, HostTrait},
-};
+use cpal::traits::{DeviceTrait, HostTrait};
 use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 use ahead::Ahead;
@@ -129,14 +126,22 @@ fn no_output(error: impl std::fmt::Display) -> AudioError {
     }
 }
 
+/// How cpal's message starts when its thread is refused the audio priority
+/// (KAN-149). When Windows refuses both ways cpal asks for it, the kind says
+/// no more than `BackendError`, as for a stream that stopped.
+const PRIORITY_REFUSED: &str = "Failed to promote audio thread";
+
 /// cpal's error on the output's stream: `lost` is raised when the sound no
 /// longer reaches the device it was opened on, after anything but a late
 /// buffer or a priority refused, after which the stream plays on.
-fn raise(lost: &AtomicBool, kind: cpal::ErrorKind) {
-    if !matches!(
-        kind,
+fn raise(lost: &AtomicBool, error: &cpal::Error) {
+    let plays_on = matches!(
+        error.kind(),
         cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
-    ) {
+    ) || error
+        .message()
+        .is_some_and(|message| message.starts_with(PRIORITY_REFUSED));
+    if !plays_on {
         lost.store(true, Ordering::SeqCst);
     }
 }
@@ -155,7 +160,10 @@ fn change(there: bool, opened_for: Duration) -> Change {
     }
 }
 
-/// Opens Windows' default output, and the flag its errors raise.
+/// Opens Windows' default output, and the flag its errors raise. Its thread
+/// has Windows' audio priority (cpal's `realtime`, KAN-149): it is woken on
+/// time however busy the processor is, before the 50 ms of sound the card
+/// has in hand run out.
 fn open() -> Result<Opened, AudioError> {
     let device = cpal::default_host()
         .default_output_device()
@@ -166,7 +174,7 @@ fn open() -> Result<Opened, AudioError> {
     let raised = Arc::clone(&lost);
     let mut sink = DeviceSinkBuilder::from_device(device)
         .map_err(no_output)?
-        .with_error_callback(move |error: cpal::Error| raise(&raised, error.kind()))
+        .with_error_callback(move |error: cpal::Error| raise(&raised, &error))
         .open_stream()
         .map_err(no_output)?;
     sink.log_on_drop(false);

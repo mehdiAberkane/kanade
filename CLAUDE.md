@@ -750,6 +750,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     fait par ce fil ; une panique du décodeur y termine le morceau.
     Un test qui lit le son l'ouvre par `Ahead::patient` (`Speaker::append` le fait) : il
     attend le son 60 s, sinon un runner chargé lui donne du silence (KAN-120).
+  - Priorité du fil de la carte son (KAN-149) : celle que Windows garde à l'audio
+    (classe « Audio »). En priorité normale, une compilation qui met le processeur à
+    100 % le réveillait trop tard, et le son coupait.
+    - Donnée par l'option `realtime` de cpal, que rodio n'active pas : d'où `cpal` dans
+      `Cargo.toml`, à la version de celui de rodio (les monter ensemble). Kanade nomme
+      `cpal`, jamais `rodio::cpal` : deux versions ne compilent pas. Le test
+      `the_sound_card_is_served_with_the_audio_priority` échoue si l'option se perd.
+    - Une priorité refusée n'arrête pas la lecture (`raise`, `PRIORITY_REFUSED`) : cpal
+      en essaie deux, et la seconde refusée ne se reconnaît qu'à son message.
+    - Ce fil passe donc avant tout le reste du PC : ce qui y tourne reste court, sans
+      attente active. Celui qui décode garde la priorité normale, ses 3 s suffisent.
+    - Mesuré en release (`late_turns`, à lancer à la main : du silence sur la vraie
+      sortie, un seul cœur surchargé), 20 s par essai : jusqu'à 26 coupures et 552 ms de
+      retard avant ; aucune et 10,6 ms après. 6 % d'un cœur au plus, égaliseur et
+      conversion compris.
   - Fréquence de la sortie (KAN-134, `audio/convert.rs`) : Windows joue presque toujours
     en 48 kHz, la musique est surtout en 44,1 kHz. Kanade convertit lui-même, pour que
     rodio n'ait rien à convertir : rodio 0.23 le fait par interpolation linéaire, et
@@ -852,9 +867,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - la sauvegarde des données ne lit que `Moment` (`player_moment`).
   - Sortie changée (KAN-55, `Output::changed`, `Speakers` dans `audio/mod.rs`) : cpal
     signale que la sortie de Windows a changé ou que son appareil est parti (toute
-    erreur sauf `Xrun` et `RealtimeDenied`). Le son est retenu aussitôt (`Held` : du
-    silence, la position ne bouge pas), puis le moteur, au tic suivant, demande ce
-    qu'il en est (`Change`) :
+    erreur sauf `Xrun` et une priorité refusée, KAN-149). Le son est retenu aussitôt
+    (`Held` : du silence, la position ne bouge pas), puis le moteur, au tic suivant,
+    demande ce qu'il en est (`Change`) :
     - l'appareil joué est toujours là (casque branché, Windows passe dessus) : en
       lecture, le morceau est rechargé là où il était, sur la nouvelle sortie
       (`reload`, une coupure de l'ordre du quart de seconde) ;
