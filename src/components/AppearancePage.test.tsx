@@ -454,6 +454,41 @@ describe("the Appearance page", () => {
     expect(root().dataset.glass).toBeUndefined();
   });
 
+  it("gives the panels straight corners, and keeps them (KAN-150)", async () => {
+    backend();
+    const { screen, user, waitFor, within, view } = await openAppearance();
+    const corners = () => screen.getByRole("radiogroup", { name: "Coins des panneaux" });
+    const corner = (name: string) => within(corners()).getByRole("radio", { name });
+    expect(corner("Arrondis")).toHaveProperty("checked", true);
+    expect(root().dataset.corners).toBeUndefined();
+
+    await user.click(corner("Droits"));
+    expect(root().dataset.corners).toBe("square");
+    expect(corner("Droits")).toHaveProperty("checked", true);
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ corners: "square" });
+    });
+
+    // Terminal has no others: the page says so, the choice stays.
+    const terminal = /La palette Terminal n'a que des coins droits/;
+    expect(screen.queryByText(terminal)).toBeNull();
+    await user.click(screen.getByRole("radio", { name: /^Terminal/ }));
+    expect(screen.getByText(terminal)).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: /^Base/ }));
+    expect(root().dataset.corners).toBe("square");
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ palette: "base" });
+    });
+
+    // A restart: there from the first render, then as kept.
+    view.unmount();
+    root().removeAttribute("data-corners");
+    const again = await openAppearance();
+    expect(root().dataset.corners).toBe("square");
+    await again.user.click(corner("Arrondis"));
+    expect(root().dataset.corners).toBeUndefined();
+  });
+
   it("shows the image kept at the last launch", async () => {
     backend();
     appearance.handle("background_set", JPEG);

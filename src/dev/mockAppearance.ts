@@ -4,6 +4,7 @@
 // Mica (KAN-46), which the preview imitates on the page itself.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import {
+  CORNERS,
   DEFAULT_APPEARANCE,
   FONTS,
   LAYOUTS,
@@ -79,6 +80,7 @@ export function sanitize(sent: Partial<Appearance> | undefined): Appearance {
     waves: s.waves !== false,
     transparency: oneOf(s.transparency, TRANSPARENCIES, d.transparency),
     palette: oneOf(s.palette, PALETTES, d.palette),
+    corners: oneOf(s.corners, CORNERS, d.corners),
   };
 }
 

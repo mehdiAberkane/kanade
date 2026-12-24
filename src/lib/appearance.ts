@@ -13,6 +13,8 @@ export type NeonSpeed = "slow" | "medium" | "fast";
 export type Layout = "library" | "classic";
 /** How much of a background the panels let through (KAN-116). */
 export type Transparency = "low" | "glass" | "high";
+/** The corners of the window's panels (KAN-150). */
+export type Corners = "round" | "square";
 /**
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
  * Kanade's own, Momiji and Shibuya (KAN-130).
@@ -62,6 +64,8 @@ export interface Appearance {
   transparency: Transparency;
   /** The colours and patterns of the page (KAN-117): one of PALETTES. */
   palette: PaletteId;
+  /** The corners of the panels (KAN-150): one of CORNERS. */
+  corners: Corners;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -81,6 +85,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   waves: true,
   transparency: "glass",
   palette: "base",
+  corners: "round",
 };
 
 /** The layouts of the window (KAN-66), the Rust side knows the same ids. */
@@ -96,6 +101,16 @@ export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
     label: "Classique",
     detail: "Les pages dans une barre en haut, chaque page avec sa propre colonne.",
   },
+];
+
+/**
+ * The corners of the panels and of the blocks on the page (KAN-150), the Rust
+ * side knows the same ids. Round: as the palette has them, straight in
+ * Terminal. Buttons, covers, menus and dialogs keep their own.
+ */
+export const CORNERS: { id: Corners; label: string }[] = [
+  { id: "round", label: "Arrondis" },
+  { id: "square", label: "Droits" },
 ];
 
 /**
@@ -1036,6 +1051,7 @@ export function applyAppearance(
   toggle(root, "density", appearance.compact ? "compact" : null);
   toggle(root, "motion", appearance.reduceMotion ? "reduce" : null);
   root.dataset.layout = appearance.layout;
+  toggle(root, "corners", appearance.corners === "square" ? "square" : null);
   set("--accent", accent);
   set("--accent-text", accentText);
   set("--font", fontFamily(appearance.font));
@@ -1112,6 +1128,7 @@ function checkedAppearance(value: unknown): Appearance {
     waves: flag(given.waves, fallback.waves),
     transparency: oneOf(given.transparency, TRANSPARENCIES, fallback.transparency),
     palette: oneOf(given.palette, PALETTES, fallback.palette),
+    corners: oneOf(given.corners, CORNERS, fallback.corners),
   };
 }
 

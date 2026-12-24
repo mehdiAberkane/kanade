@@ -2368,6 +2368,31 @@ main {
   }
 }
 
+/* Straight corners (KAN-150): the window's panels and the blocks on the page,
+   in both layouts. Buttons, covers, menus and dialogs keep theirs. Before
+   any corner a palette gives them (themes.css: Manga's have more weight than
+   this rule), hence !important, as Terminal does. A new block on the page
+   goes here too. */
+:root[data-corners="square"]
+  :is(
+    .library-side,
+    .center-column,
+    .now-column,
+    .now-playing,
+    .side-panel,
+    .now-card,
+    .track-scroll,
+    .settings-section,
+    .library-card,
+    .empty,
+    .stats-section,
+    .health-check,
+    .health-issue,
+    .dup-group
+  ) {
+  border-radius: 0 !important;
+}
+
 /* Over a background, the page lets it through: panels a little transparent
    and blurred behind, so the text stays on a calm surface. Légère (KAN-116):
    the panel at 84 %, opaque enough that grey text keeps 4.5:1 in the worst

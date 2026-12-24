@@ -5,6 +5,7 @@ import {
   ACCENTS,
   accentColors,
   choosePalette,
+  CORNERS,
   FONTS,
   LAYOUTS,
   NEON_COLORS,
@@ -136,6 +137,34 @@ export function AppearancePage() {
             </label>
           ))}
         </div>
+      </Section>
+
+      <Section title="Coins des panneaux" disabled={!loaded}>
+        <div className="choice-row" role="radiogroup" aria-label="Coins des panneaux">
+          {CORNERS.map((c) => (
+            <label key={c.id} className="choice">
+              <input
+                type="radio"
+                name="corners"
+                checked={appearance.corners === c.id}
+                onChange={() => {
+                  update({ corners: c.id });
+                }}
+              />
+              {c.label}
+            </label>
+          ))}
+        </div>
+        <p className="hint">
+          Ceux des colonnes, du lecteur et des encadrés de la page. Les boutons, les pochettes et
+          les menus gardent leurs petits arrondis.
+        </p>
+        {palette.id === "terminal" && (
+          <p className="hint">
+            La palette Terminal n'a que des coins droits : les arrondis reviennent avec une autre
+            palette.
+          </p>
+        )}
       </Section>
 
       <Section title="Thème" disabled={!loaded}>
