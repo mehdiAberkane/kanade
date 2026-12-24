@@ -1,6 +1,6 @@
 // The Appearance page (KAN-44): each change shows at once and is kept from
 // one launch to the next (AppearanceProvider).
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ACCENTS,
   accentColors,
@@ -23,11 +23,54 @@ import {
   TRANSPARENCIES,
   ZOOM_LEVELS,
   type Appearance,
+  type Layout,
   type Palette,
   type Theme,
 } from "../lib/appearance";
 import { useAppearance } from "../lib/useAppearance";
 import { ArrangementSettings } from "./ArrangementSettings";
+
+/** A layout just chosen: the page may be another one by the time it shows. */
+let layoutChosen = false;
+
+function LayoutChoice({
+  layout,
+  onChange,
+}: {
+  layout: Layout;
+  onChange: (layout: Layout) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+
+  // Modules and the classic layout draw the page anew (KAN-157): the choice
+  // comes back in view, with the keyboard, as in the layouts that keep it.
+  // Once AppearanceProvider has applied the layout: it scrolls to its place.
+  useEffect(() => {
+    if (!layoutChosen) return;
+    layoutChosen = false;
+    list.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+  }, [layout]);
+
+  return (
+    <div ref={list} className="font-list" role="radiogroup" aria-label="Disposition">
+      {LAYOUTS.map((l) => (
+        <label key={l.id} className="choice font-choice">
+          <input
+            type="radio"
+            name="layout"
+            checked={layout === l.id}
+            onChange={() => {
+              layoutChosen = true;
+              onChange(l.id);
+            }}
+          />
+          <span>{l.label}</span>
+          <span className="hint">{l.detail}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 export function AppearancePage() {
   const {
@@ -122,22 +165,12 @@ export function AppearancePage() {
       </Section>
 
       <Section title="Disposition" disabled={!loaded}>
-        <div className="font-list" role="radiogroup" aria-label="Disposition">
-          {LAYOUTS.map((l) => (
-            <label key={l.id} className="choice font-choice">
-              <input
-                type="radio"
-                name="layout"
-                checked={appearance.layout === l.id}
-                onChange={() => {
-                  update({ layout: l.id });
-                }}
-              />
-              <span>{l.label}</span>
-              <span className="hint">{l.detail}</span>
-            </label>
-          ))}
-        </div>
+        <LayoutChoice
+          layout={appearance.layout}
+          onChange={(layout) => {
+            update({ layout });
+          }}
+        />
         {appearance.layout === "library" && (
           <ArrangementSettings
             arrangement={appearance.arrangement}

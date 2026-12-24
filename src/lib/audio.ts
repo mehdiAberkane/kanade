@@ -367,6 +367,9 @@ export function followPlayer(heard: (state: PlayerState) => void): () => void {
   };
 }
 
+/** What `useAudio` gives, for the parts that share one. */
+export type Audio = ReturnType<typeof useAudio>;
+
 /** The player's state, and its buttons. Null without a player (no database). */
 export function useAudio() {
   const [state, setState] = useState<PlayerState | null>(null);

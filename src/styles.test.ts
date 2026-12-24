@@ -179,13 +179,14 @@ describe("the blocks of Platine", () => {
     expect(styleOf(".nav-btn").textShadow).toBe(styleOf(".pages-tabs").textShadow);
   });
 
-  it.each(LOOKS.filter((look) => look.layout === "deck"))(
-    "show the page open: $palette",
+  it.each(LOOKS.filter((look) => look.layout === "deck" || look.layout === "modules"))(
+    "show the page open: $palette, $layout",
     (look) => {
-      show(
-        `<nav class="pages-tabs">
+      const tabs = `<nav class="pages-tabs">
           <button class="nav-btn active">Musique</button><button class="nav-btn">Santé</button>
-        </nav>`,
+        </nav>`;
+      show(
+        look.layout === "deck" ? tabs : `<section class="module center-column">${tabs}</section>`,
         [app, themes],
         look.appearance,
         "dark",
@@ -195,6 +196,87 @@ describe("the blocks of Platine", () => {
       expect(backgroundColor).not.toBe(styleOf(".nav-btn:not(.active)").backgroundColor);
     },
   );
+});
+
+describe("the blocks of Modules", () => {
+  const BLOCKS = `<div class="app app-library">
+    <aside class="library-side"></aside>
+    <div class="center-column" id="page"></div>
+    <div class="modules">
+      <div class="modules-column">
+        <section class="module" id="player" data-grows>
+          <header class="module-title"></header>
+          <div class="module-body"><button class="module-btn"></button></div>
+        </section>
+      </div>
+      <div class="modules-column">
+        <section class="module center-column" id="library">
+          <nav class="pages-tabs"></nav>
+        </section>
+      </div>
+      <div class="modules-column" id="none" hidden>
+        <section class="module" id="hidden" data-grows hidden></section>
+        <section class="module center-column">
+          <div class="module-body" id="folded" hidden></div>
+        </section>
+      </div>
+    </div>
+  </div>`;
+  const modes = LOOKS.filter((look) => look.layout === "modules").flatMap((look) =>
+    look.modes.map((theme) => ({ ...look, theme })),
+  );
+
+  // KAN-157: a palette names the panels one by one.
+  it.each(modes)("are dressed as the médiathèque's panels: $palette, $theme", (look) => {
+    show(BLOCKS, [app, themes], look.appearance, look.theme);
+    const dress = (selector: string) => {
+      const { background, border, borderRadius, boxShadow } = styleOf(selector);
+      return { background, border, borderRadius, boxShadow };
+    };
+    const [side, page] = [dress(".library-side"), dress("#page")];
+    expect(dress("#library")).toEqual(page);
+    // Papier's paper is on the lists of its left column only.
+    if (look.palette === "papier") delete (side as Partial<typeof side>).background;
+    expect(dress("#player")).toMatchObject(side);
+    // The pages lie on it, without a panel of their own.
+    const tabs = () => {
+      const { background, borderTopWidth, borderRadius, boxShadow } =
+        styleOf("#library .pages-tabs");
+      return { background, borderTopWidth, borderRadius, boxShadow };
+    };
+    const plain = tabs();
+    expect(plain).toMatchObject({ borderTopWidth: "0px", borderRadius: "0px" });
+    expect(plain.background).toBe("rgba(0, 0, 0, 0)");
+    root.setAttribute("data-backdrop", "");
+    expect(tabs()).toEqual(plain);
+  });
+
+  it("take no room hidden, nor what is folded", () => {
+    const { appearance } = modes[0];
+    show(BLOCKS, [app, themes], appearance, "dark");
+    for (const id of ["none", "hidden", "folded"]) {
+      expect([id, styleOf(`#${id}`).display]).toEqual([id, "none"]);
+    }
+    expect(styleOf("#player").display).toBe("flex");
+  });
+
+  it("are glass over an image, with a halo on « Forte »", () => {
+    const { appearance } = modes[0];
+    show(BLOCKS, [BUTTONS, app, themes], { ...appearance, transparency: "high" }, "dark");
+    root.setAttribute("data-backdrop", "");
+    root.setAttribute("data-glass", "high");
+    root.style.setProperty("--glass-tint", "#000000");
+    expect(styleOf("#player").background).toBe(styleOf(".library-side").background);
+    expect(styleOf("#player").textShadow).toContain("0px 0px 5px");
+    expect(styleOf("#player .module-btn").textShadow).toBe(styleOf("#player").textShadow);
+  });
+
+  it("have their edges in high contrast", () => {
+    const { appearance } = modes[0];
+    show(BLOCKS, [app, themes], { ...appearance, highContrast: true }, "dark");
+    expect(styleOf("#player").border).toBe(styleOf(".library-side").border);
+    expect(styleOf("#player").borderTopWidth).not.toBe("0px");
+  });
 });
 
 describe("the tabs of a page", () => {
@@ -354,6 +436,12 @@ describe("the corners of the panels", () => {
         <header class="topbar"><nav class="pages-tabs"></nav></header>
         <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
       </div>`,
+    modules: `<div class="app app-library"><div class="modules">
+        <div class="modules-column"><section class="module"></section></div>
+        <div class="modules-column">
+          <section class="module center-column"><main>${BLOCKS}${KEPT}</main></section>
+        </div>
+      </div></div>`,
     classic: `<div class="app">
         <main><nav class="side-panel"></nav>${BLOCKS}${KEPT}</main>
         <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
@@ -363,6 +451,7 @@ describe("the corners of the panels", () => {
   const PANELS: Record<Layout, string[]> = {
     library: [".library-side", ".center-column", ".now-column", ".now-card", ".now-playing"],
     deck: [".now-deck", ".pages-tabs", ".center-column"],
+    modules: [".module", ".center-column"],
     classic: [".side-panel"],
   };
   const ON_PAGE = [
@@ -407,6 +496,7 @@ describe("the drawings of Matsuri", () => {
     expect(places).toEqual([
       ["library", "0px", "0px"],
       ["deck", "0px", "0px"],
+      ["modules", "0px", "0px"],
       ["classic", "3rem", "5rem"],
     ]);
   });
@@ -423,6 +513,7 @@ describe("the drawings of Hi-fi 70", () => {
     expect(dials).toEqual([
       ["library", true],
       ["deck", true],
+      ["modules", true],
       ["classic", false],
     ]);
   });
@@ -442,6 +533,7 @@ describe("the drawings of Aurore", () => {
     expect(places).toEqual([
       ["library", "0px", false],
       ["deck", "0px", false],
+      ["modules", "0px", false],
       ["classic", "3rem", true],
     ]);
   });

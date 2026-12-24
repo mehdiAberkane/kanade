@@ -1,5 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { isSleep, SLEEP_CHOICES, sleepText, type Control, type Sleeping } from "../lib/audio";
+import { placeMenu } from "../lib/menuPlace";
 import { useNow } from "../lib/usePlayerSetting";
 
 const ITEMS = "[role=menuitem], [role=menuitemradio]";
@@ -13,15 +22,33 @@ export function SleepMenu({
   sleep,
   control,
   glyph,
+  floating = false,
 }: {
   sleep: Sleeping | null;
   control: (sent: Control) => void;
   /** The button's icon, as the bar draws them. */
   glyph: ReactNode;
+  /**
+   * Its choices are drawn on the window itself, where there is room under or
+   * over the button: a block (KAN-157) would cut them at its edges.
+   */
+  floating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+
+  // Before the focus goes to it: the page scrolls to nothing.
+  useLayoutEffect(() => {
+    if (!open || !floating || !menu.current || !button.current) return;
+    const { left, bottom } = button.current.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height, style } = menu.current;
+    const view = { width: window.innerWidth, height: window.innerHeight };
+    const at = placeMenu(left, bottom, { width, height }, view);
+    style.left = `${String(at.left)}px`;
+    style.top = `${String(at.top)}px`;
+    style.maxHeight = `${String(at.maxHeight)}px`;
+  }, [open, floating]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,6 +87,43 @@ export function SleepMenu({
     }
   }
 
+  const choices = open && (
+    <div
+      ref={menu}
+      className={floating ? "sleep-choices floating" : "sleep-choices"}
+      role="menu"
+      tabIndex={-1}
+      aria-label="Arrêter la lecture"
+      onKeyDown={onKeyDown}
+    >
+      {SLEEP_CHOICES.map((choice) => (
+        <button
+          key={choice.label}
+          type="button"
+          role="menuitemradio"
+          aria-checked={isSleep(sleep, choice.sleep)}
+          tabIndex={-1}
+          onClick={() => {
+            choose({ action: "sleep", sleep: choice.sleep });
+          }}
+        >
+          {choice.label}
+        </button>
+      ))}
+      {sleep && (
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          onClick={() => {
+            choose({ action: "sleep", sleep: null });
+          }}
+        >
+          Désactiver la minuterie
+        </button>
+      )}
+    </div>
+  );
   return (
     <div className="sleep-menu">
       <button
@@ -76,43 +140,7 @@ export function SleepMenu({
       >
         {glyph}
       </button>
-      {open && (
-        <div
-          ref={menu}
-          className="sleep-choices"
-          role="menu"
-          tabIndex={-1}
-          aria-label="Arrêter la lecture"
-          onKeyDown={onKeyDown}
-        >
-          {SLEEP_CHOICES.map((choice) => (
-            <button
-              key={choice.label}
-              type="button"
-              role="menuitemradio"
-              aria-checked={isSleep(sleep, choice.sleep)}
-              tabIndex={-1}
-              onClick={() => {
-                choose({ action: "sleep", sleep: choice.sleep });
-              }}
-            >
-              {choice.label}
-            </button>
-          ))}
-          {sleep && (
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                choose({ action: "sleep", sleep: null });
-              }}
-            >
-              Désactiver la minuterie
-            </button>
-          )}
-        </div>
-      )}
+      {choices && floating ? createPortal(choices, document.body) : choices}
     </div>
   );
 }

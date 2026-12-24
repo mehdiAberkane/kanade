@@ -9,6 +9,7 @@ import {
   FIRST_ARRANGEMENT,
   type Arrangement,
 } from "./arrangement";
+import { checkedModules, FIRST_MODULES, type Modules } from "./modules";
 import { contrast, mix, readableOn, toHex } from "./color";
 
 export type ThemeChoice = "system" | "light" | "dark";
@@ -16,7 +17,7 @@ export type Theme = "light" | "dark";
 export type FontChoice = "segoe" | "georgia" | "atkinson" | "nunito" | "mono";
 export type NeonSpeed = "slow" | "medium" | "fast";
 /** The médiathèque, columns around the page (KAN-66), or the pages in a bar. */
-export type Layout = "library" | "deck" | "classic";
+export type Layout = "library" | "deck" | "modules" | "classic";
 /** How much of a background the panels let through (KAN-116). */
 export type Transparency = "low" | "glass" | "high";
 /** The corners of the window's panels (KAN-150). */
@@ -78,6 +79,8 @@ export interface Appearance {
   corners: Corners;
   /** Where the médiathèque's blocks are, and its columns' widths (KAN-155). */
   arrangement: Arrangement;
+  /** The blocks of the Modules layout: where, folded, hidden (KAN-157). */
+  modules: Modules;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -99,11 +102,13 @@ export const DEFAULT_APPEARANCE: Appearance = {
   palette: "base",
   corners: "round",
   arrangement: FIRST_ARRANGEMENT,
+  modules: FIRST_MODULES,
 };
 
 /**
- * The layouts of the window (KAN-66, KAN-156), the Rust side knows the same
- * ids. Platine has the médiathèque's look and its parts, placed otherwise.
+ * The layouts of the window (KAN-66, KAN-156, KAN-157), the Rust side knows
+ * the same ids. Platine and Modules have the médiathèque's look and its
+ * parts, placed otherwise.
  */
 export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
   {
@@ -117,6 +122,12 @@ export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
     label: "Platine",
     detail:
       "Le lecteur en grand à gauche, avec une grosse pochette et la suite. Les pages, les bibliothèques et les listes au-dessus de la musique.",
+  },
+  {
+    id: "modules",
+    label: "Modules",
+    detail:
+      "Le lecteur, l'égaliseur, la file d'attente et la bibliothèque en blocs. Chacun se déplace, se replie ou se cache.",
   },
   {
     id: "classic",
@@ -1265,6 +1276,7 @@ function checkedAppearance(value: unknown): Appearance {
     palette: oneOf(given.palette, PALETTES, fallback.palette),
     corners: oneOf(given.corners, CORNERS, fallback.corners),
     arrangement: checkedArrangement(given.arrangement),
+    modules: checkedModules(given.modules),
   };
 }
 

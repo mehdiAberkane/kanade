@@ -48,11 +48,11 @@
   background-attachment: fixed;
 }
 
-:root[data-palette]:not([data-backdrop]) .app-library > :is(.library-side, .now-column) {
+:root[data-palette]:not([data-backdrop]) .app-library :is(.library-side, .now-column, .module) {
   background: var(--panel-pattern, none), var(--panel);
 }
 
-:root[data-palette]:not([data-backdrop]) .app-library > .center-column {
+:root[data-palette]:not([data-backdrop]) .app-library .center-column {
   background:
     var(--decor, none), var(--panel-pattern, none),
     linear-gradient(
@@ -130,12 +130,12 @@
   color-scheme: dark;
 }
 
-:root[data-palette="neon"] .app-library > :is(.library-side, .now-column) {
+:root[data-palette="neon"] .app-library :is(.library-side, .now-column, .module) {
   border: 1px solid var(--accent);
   box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
-:root[data-palette="neon"] .app-library > .center-column {
+:root[data-palette="neon"] .app-library .center-column {
   border: 1px solid var(--neon-cyan);
   box-shadow: 0 0 7px color-mix(in srgb, var(--neon-cyan) 38%, transparent);
 }
@@ -188,17 +188,23 @@
   color-scheme: light;
 }
 
-:root[data-palette="manga"] .app-library > :is(.library-side, .center-column, .now-column),
+:root[data-palette="manga"] .app-library :is(.library-side, .center-column, .now-column, .module),
 :root[data-palette="manga"][data-layout="classic"] :is(.side-panel, .settings-section) {
   border: 3px solid var(--manga-ink);
   border-radius: 2px 6px 3px 7px;
   box-shadow: 4px 4px 0 var(--manga-ink);
 }
 
-/* Room for the shadow at the edge of the window. */
+/* Room for the shadow at the edge of the window, and of a column of blocks,
+   which cuts what is out of it. */
 :root[data-palette="manga"] .app-library {
   padding-right: calc(var(--frame-gap) + 4px);
   padding-bottom: calc(var(--frame-gap) + 4px);
+}
+
+:root[data-palette="manga"] .modules-column {
+  margin: 0 -4px -4px 0;
+  padding: 0 4px 4px 0;
 }
 
 :root[data-palette="manga"] :is(h1, h2) {
@@ -470,7 +476,7 @@
 }
 
 /* The page, darker than the panels beside it: what reads on them reads on it. */
-:root[data-palette="momiji"] .app-library > .center-column {
+:root[data-palette="momiji"] .app-library .center-column {
   --panel: #1f0c0d;
 }
 
@@ -552,8 +558,9 @@
 
 :root[data-palette="shibuya"]
   .app-library
-  > :is(.library-side, .center-column, .now-column, .now-playing),
-:root[data-palette="shibuya"] .app-library :is(.search-pill, .mediatheque-btn, .pages-tabs),
+  :is(.library-side, .center-column, .now-column, .module, .now-playing),
+:root[data-palette="shibuya"] .app-library :is(.search-pill, .mediatheque-btn),
+:root[data-palette="shibuya"] .app-library .topbar .pages-tabs,
 :root[data-palette="shibuya"][data-layout="classic"]
   :is(.side-panel, .settings-section, .track-scroll) {
   border: 1px solid var(--glass-edge);
@@ -604,7 +611,7 @@
    the main colour, so the fireworks and the northern lights stand out. */
 :root:is([data-palette="matsuri"], [data-palette="aurore"]):not([data-backdrop])
   .app-library
-  > .center-column {
+  .center-column {
   background: var(--decor), linear-gradient(to bottom, var(--bg), var(--panel) 18rem), var(--panel);
 }
 
@@ -668,7 +675,7 @@
 /* The faceplate's edge, where the light catches it. */
 :root[data-palette="hifi"]
   .app-library
-  > :is(.library-side, .center-column, .now-column, .now-playing) {
+  :is(.library-side, .center-column, .now-column, .module, .now-playing) {
   box-shadow:
     inset 0 1px 0 rgb(255 224 170 / 0.16),
     0 1px 3px rgb(0 0 0 / 0.5);
@@ -757,7 +764,7 @@
     [data-palette="hifi"],
     [data-palette="aurore"]
   )
-  :is(.now-playing, .now-tall)
+  :is(.now-playing, .now-tall, .now-block)
   .now-play,
 :root:is(
     [data-palette="momiji"],
@@ -766,7 +773,7 @@
     [data-palette="hifi"],
     [data-palette="aurore"]
   )
-  :is(.now-playing, .now-tall)
+  :is(.now-playing, .now-tall, .now-block)
   .now-play:hover:not(:disabled) {
   background: linear-gradient(
     135deg,

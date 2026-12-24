@@ -3,9 +3,10 @@
 //! zoom, the layout of the window (KAN-66), the size of the text, Mica and
 //! the cover as the background (KAN-46), how see-through the panels are over
 //! a background (KAN-116), the palette (KAN-117), the corners of the panels
-//! (KAN-150), where the médiathèque's blocks are (KAN-155). Kept as one
-//! JSON value in `settings`, like the views of the lists; the background
-//! image itself is a file apart (`background.rs`).
+//! (KAN-150), where the médiathèque's blocks are (KAN-155) and those of the
+//! Modules layout (KAN-157). Kept as one JSON value in `settings`, like the
+//! views of the lists; the background image itself is a file apart
+//! (`background.rs`).
 //!
 //! The interface applies all of it; this side only keeps what it sends,
 //! made safe: a value it does not know gives way to the default.
@@ -28,8 +29,9 @@ const PALETTES: &[&str] = &[
 ];
 const NEON_SPEEDS: &[&str] = &["slow", "medium", "fast"];
 /// The médiathèque (columns around the page, KAN-66), Platine (the player in
-/// a large column, KAN-156), or the classic one (pages in a bar at the top).
-const LAYOUTS: &[&str] = &["library", "deck", "classic"];
+/// a large column, KAN-156), Modules (blocks to move, KAN-157), or the
+/// classic one (pages in a bar at the top).
+const LAYOUTS: &[&str] = &["library", "deck", "modules", "classic"];
 /// How much of a background the panels let through (KAN-116): « Légère »,
 /// « Verre » (the default) or « Forte »; the interface works out the rest
 /// (src/lib/appearance.ts, `TRANSPARENCIES`).
@@ -46,6 +48,10 @@ const MENU_PLACES: &[&str] = &["left", "right"];
 /// narrower in a narrow window (src/App.css).
 const MENU_WIDTHS: std::ops::RangeInclusive<u16> = 180..=480;
 const NOW_WIDTHS: std::ops::RangeInclusive<u16> = 220..=520;
+/// The blocks of the Modules layout (KAN-157, src/lib/modules.ts), in three
+/// columns at most.
+const MODULES: &[&str] = &["player", "equalizer", "queue", "library"];
+const MOST_COLUMNS: usize = 3;
 /// The violet Kanade had before it could change.
 const DEFAULT_ACCENT: &str = "#7c3aed";
 /// How much the veil over a background image hides it, in percent.
@@ -76,7 +82,8 @@ pub struct Appearance {
     pub neon: Neon,
     /// In percent.
     pub zoom: u16,
-    /// "library" (the default), "deck" (Platine, KAN-156) or "classic".
+    /// "library" (the default), "deck" (Platine, KAN-156), "modules"
+    /// (KAN-157) or "classic".
     pub layout: String,
     /// The text alone, in percent: one of `TEXT_SIZES`, 100 by default.
     pub text_size: u16,
@@ -95,6 +102,21 @@ pub struct Appearance {
     /// One of `CORNERS`, "round" by default, kept appearances included.
     pub corners: String,
     pub arrangement: Arrangement,
+    pub modules: Modules,
+}
+
+/// The blocks of the Modules layout (KAN-157); the other layouts do not use
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Modules {
+    /// From left to right, each from top to bottom; every one of `MODULES`
+    /// once.
+    pub columns: Vec<Vec<String>>,
+    /// Only their title is shown.
+    pub folded: Vec<String>,
+    /// Not shown; their place is kept for their return.
+    pub hidden: Vec<String>,
 }
 
 /// Where the blocks of the médiathèque are, and how wide its columns
@@ -144,6 +166,18 @@ impl Default for Appearance {
             palette: "base".to_owned(),
             corners: "round".to_owned(),
             arrangement: Arrangement::default(),
+            modules: Modules::default(),
+        }
+    }
+}
+
+impl Default for Modules {
+    fn default() -> Self {
+        let ids = |ids: &[&str]| ids.iter().map(|&id| id.to_owned()).collect();
+        Self {
+            columns: vec![ids(&["player", "equalizer", "queue"]), ids(&["library"])],
+            folded: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 }
@@ -218,6 +252,36 @@ impl Appearance {
             palette: one_of(self.palette, PALETTES, &default.palette),
             corners: one_of(self.corners, CORNERS, &default.corners),
             arrangement: self.arrangement.sanitized(),
+            modules: self.modules.sanitized(),
+        }
+    }
+}
+
+impl Modules {
+    /// Columns that do not hold every module once give way to the first
+    /// ones, with nothing folded nor hidden.
+    fn sanitized(self) -> Self {
+        let mut held: Vec<&str> = self.columns.iter().flatten().map(String::as_str).collect();
+        held.sort_unstable();
+        let mut wanted = MODULES.to_vec();
+        wanted.sort_unstable();
+        if held != wanted
+            || self.columns.len() > MOST_COLUMNS
+            || self.columns.iter().any(Vec::is_empty)
+        {
+            return Self::default();
+        }
+        let known = |ids: &[String]| {
+            MODULES
+                .iter()
+                .filter(|id| ids.iter().any(|kept| kept == *id))
+                .map(|&id| id.to_owned())
+                .collect()
+        };
+        Self {
+            folded: known(&self.folded),
+            hidden: known(&self.hidden),
+            columns: self.columns,
         }
     }
 }
@@ -270,6 +334,10 @@ mod tests {
         Index::open_in_memory().unwrap()
     }
 
+    fn ids(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|&id| id.to_owned()).collect()
+    }
+
     #[test]
     fn default_until_saved_then_as_saved() {
         let mut index = index();
@@ -301,6 +369,15 @@ mod tests {
                 menu: "right".to_owned(),
                 menu_width: Some(260),
                 now_width: Some(400),
+            },
+            modules: Modules {
+                columns: vec![
+                    ids(&["library"]),
+                    ids(&["queue", "player"]),
+                    ids(&["equalizer"]),
+                ],
+                folded: ids(&["queue"]),
+                hidden: ids(&["equalizer"]),
             },
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
@@ -382,6 +459,39 @@ mod tests {
         assert_eq!(small.zoom, *ZOOMS.start());
     }
 
+    /// KAN-157: every block has one place, or they all go back to theirs.
+    #[test]
+    fn a_damaged_arrangement_of_the_blocks_gives_way_to_the_first() {
+        let kept = |columns: &[&[&str]]| {
+            Modules {
+                columns: columns.iter().map(|column| ids(column)).collect(),
+                folded: ids(&["queue", "waves", "player"]),
+                hidden: ids(&["library", "library"]),
+            }
+            .sanitized()
+        };
+        assert_eq!(
+            kept(&[&["library", "queue"], &["equalizer", "player"]]),
+            Modules {
+                columns: vec![ids(&["library", "queue"]), ids(&["equalizer", "player"])],
+                folded: ids(&["player", "queue"]),
+                hidden: ids(&["library"]),
+            },
+            "in the blocks' own order, without what is unknown"
+        );
+        let all_damaged: [&[&[&str]]; 6] = [
+            &[],
+            &[&["player", "equalizer"], &["library"]],
+            &[&["player", "equalizer", "queue"], &["library", "player"]],
+            &[&["player", "equalizer", "queue"], &["library", "waves"]],
+            &[&["player", "equalizer", "queue"], &["library"], &[]],
+            &[&["player"], &["equalizer"], &["queue"], &["library"]],
+        ];
+        for damaged in all_damaged {
+            assert_eq!(kept(damaged), Modules::default(), "{damaged:?}");
+        }
+    }
+
     /// The sizes of the text the Appearance page offers
     /// (src/lib/appearance.ts): the two lists stay the same.
     #[test]
@@ -417,7 +527,8 @@ mod tests {
 
     /// The layouts, transparencies, fonts, palettes, corners and places the
     /// Appearance page offers (src/lib/appearance.ts, src/lib/arrangement.ts):
-    /// the lists stay the same on both sides, and the widths.
+    /// the lists stay the same on both sides, and the widths. And the blocks
+    /// of the Modules layout (src/lib/modules.ts).
     #[test]
     fn the_interface_offers_the_same_choices() {
         assert_eq!(offered_ids("LAYOUTS"), LAYOUTS);
@@ -432,6 +543,18 @@ mod tests {
             let limits = format!("  {column}: [{}, {}],", widths.start(), widths.end());
             assert!(arrangement.contains(&limits), "{limits}");
         }
+        let modules = include_str!("../../../src/lib/modules.ts");
+        assert_eq!(ids_in(modules, "MODULES"), MODULES);
+        assert!(modules.contains(&format!("const MOST_COLUMNS = {MOST_COLUMNS};")));
+        let first = Modules::default().columns;
+        let written = serde_json::to_string(&first)
+            .unwrap()
+            .replace("\",\"", "\", \"");
+        let written = written.replace("],[", "], [");
+        assert!(
+            modules.contains(&format!("columns: {written},")),
+            "{written}"
+        );
     }
 
     /// The colours the interface checks (src/lib/appearance.ts, the
@@ -525,7 +648,8 @@ mod tests {
         // KAN-46: the text at its size, no Mica, no cover behind; before
         // KAN-116: the panels in Verre, more see-through than they were;
         // before KAN-150: their corners round, as they were; before KAN-155:
-        // the menu on the left and the player at the bottom, as they were.
+        // the menu on the left and the player at the bottom, as they were;
+        // before KAN-157: the blocks of Modules in their first places.
         assert_eq!(
             index.appearance().unwrap(),
             Appearance {

@@ -40,6 +40,14 @@ describe("the fake appearance", () => {
         palette: "terminal",
         corners: "square",
         arrangement: { player: "left", menu: "right", menuWidth: 5, nowWidth: null },
+        modules: {
+          columns: [
+            ["library", "queue"],
+            ["equalizer", "player"],
+          ],
+          folded: ["queue", "waves", "player"],
+          hidden: [],
+        },
       },
     });
     expect(kept).toEqual({
@@ -61,6 +69,14 @@ describe("the fake appearance", () => {
       palette: "terminal",
       corners: "square",
       arrangement: { player: "left", menu: "right", menuWidth: 180, nowWidth: null },
+      modules: {
+        columns: [
+          ["library", "queue"],
+          ["equalizer", "player"],
+        ],
+        folded: ["player", "queue"],
+        hidden: [],
+      },
     });
     expect(mock.handle("appearance_get")).toEqual(kept);
     expect(sanitize(undefined)).toEqual(DEFAULT_APPEARANCE);
@@ -79,6 +95,8 @@ describe("the fake appearance", () => {
     expect(sanitize({ palette: "aurora" } as never).palette).toBe("base");
     // Round unless straight corners are chosen (KAN-150).
     expect(sanitize({ corners: "bevelled" } as never).corners).toBe("round");
+    // Each block of Modules has one place, or all their first one (KAN-157).
+    expect(sanitize({ modules: { columns: [["player"]] } } as never)).toEqual(DEFAULT_APPEARANCE);
   });
 
   it("keeps a JPEG as the background, refuses anything else", async () => {

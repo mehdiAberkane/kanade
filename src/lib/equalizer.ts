@@ -86,9 +86,19 @@ export function bandLabel(hz: number): string {
   return hz >= 1_000 ? `${String(hz / 1_000)} kHz` : `${String(hz)} Hz`;
 }
 
+/** « 31 », « 1k », « 16k »: under a narrow band. */
+export function shortBand(hz: number): string {
+  return hz >= 1_000 ? `${String(hz / 1_000)}k` : String(hz);
+}
+
+/** « +3 », « −4,5 », « 0 »: over a narrow band. */
+export function shortGain(db: number): string {
+  if (db === 0) return "0";
+  const text = Math.abs(db).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  return `${db > 0 ? "+" : "−"}${text}`;
+}
+
 /** « +3 dB », « −4,5 dB », « 0 dB ». */
 export function gainLabel(db: number): string {
-  if (db === 0) return "0 dB";
-  const text = Math.abs(db).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-  return `${db > 0 ? "+" : "−"}${text} dB`;
+  return `${shortGain(db)} dB`;
 }

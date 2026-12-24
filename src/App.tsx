@@ -15,6 +15,8 @@ import { LibrariesPage } from "./components/LibrariesPage";
 import { LoudnessDialog, LoudnessNotice } from "./components/LoudnessDialog";
 import { PhoneNotice } from "./components/PhoneNotice";
 import { Mediatheque, MediathequeButton } from "./components/Mediatheque";
+import { ModulesFrame } from "./components/ModulesFrame";
+import { ModulesMenu } from "./components/ModulesMenu";
 import { NowSide } from "./components/NowSide";
 import { PlayerKeys } from "./components/PlayerKeys";
 import { PlayingMark } from "./components/PlayingMark";
@@ -43,6 +45,7 @@ import { statusLine } from "./lib/updater";
 import { useAppearance } from "./lib/useAppearance";
 import { LoudnessContext, useLoudness } from "./lib/useLoudness";
 import { useMediaQuery } from "./lib/useMediaQuery";
+import { useOpenLibrary } from "./lib/useModules";
 import { PhoneContext, usePhone } from "./lib/usePhone";
 import { playingFrom, PlayingContext, useFollowPlaying } from "./lib/playing";
 import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
@@ -86,7 +89,10 @@ function App() {
   );
 }
 
-/** The window: the médiathèque's columns (KAN-66), Platine's (KAN-156), or the classic bar. */
+/**
+ * The window: the médiathèque's columns (KAN-66), Platine's (KAN-156), the
+ * blocks of Modules (KAN-157), or the classic bar.
+ */
 function Frame() {
   const [version, setVersion] = useState("");
   const [history, setHistory] = useState<History>(START);
@@ -98,10 +104,15 @@ function Frame() {
   const libraryLayout = appearance.layout !== "classic";
   /** Platine (KAN-156): the player in a large column, the rest at its right. */
   const deck = appearance.layout === "deck";
+  /** Modules (KAN-157): the player, its equalizer, its queue and the library in blocks. */
+  const modules = appearance.layout === "modules";
+  /** Those two have the lists behind a button, and the pages as tabs. */
+  const tabbed = deck || modules;
+  const openLibrary = useOpenLibrary();
   const narrowDeck = useMediaQuery(noRoomForDeck(appearance.textSize));
   /** Where the médiathèque's blocks are (KAN-155). */
   const places = placesOf(appearance.arrangement, useMediaQuery(NO_ROOM_FOR_PLAYER));
-  const player = deck ? (narrowDeck ? "bottom" : "column") : places.player;
+  const player = modules ? "block" : deck ? (narrowDeck ? "bottom" : "column") : places.player;
   const [nowColumn, setNowColumn] = useState(storedNowColumn);
   /** The update window: notes, then the go to install. */
   const [confirming, setConfirming] = useState(false);
@@ -128,12 +139,15 @@ function Frame() {
       place,
       go: (to) => {
         setHistory((h) => goTo(h, placeOf(to)));
+        openLibrary();
       },
       back: () => {
         setHistory((h) => step(h, -1));
+        openLibrary();
       },
       forward: () => {
         setHistory((h) => step(h, 1));
+        openLibrary();
       },
       canBack: history.at > 0,
       canForward: history.at < history.places.length - 1,
@@ -141,6 +155,7 @@ function Frame() {
       askSearch: () => {
         setHistory((h) => goTo(h, HOME));
         setSearchAsked((n) => n + 1);
+        openLibrary();
       },
       searchAsked,
       takeSearch: () => {
@@ -150,7 +165,7 @@ function Frame() {
       },
       searchSlot,
     }),
-    [history, place, searchAsked, searchSlot],
+    [history, place, searchAsked, searchSlot, openLibrary],
   );
 
   useEffect(() => {
@@ -160,6 +175,14 @@ function Frame() {
         setVersion("");
       });
   }, []);
+
+  // The search field, in the top bar, looks through a list to be seen.
+  useEffect(() => {
+    searchSlot?.addEventListener("focusin", openLibrary);
+    return () => {
+      searchSlot?.removeEventListener("focusin", openLibrary);
+    };
+  }, [searchSlot, openLibrary]);
 
   // Alt+← and Alt+→, and the mouse's side buttons, as in a browser.
   useEffect(() => {
@@ -281,6 +304,12 @@ function Frame() {
   const beside = (from: number, to?: number) =>
     columns.slice(from, to).map((column) => column !== "page" && columnOf(column));
   const pageAt = columns.indexOf("page");
+  /** The pages over the page, in Platine and in Modules. */
+  const tabs = (
+    <nav className="pages-tabs" aria-label="Pages">
+      {pageButtons}
+    </nav>
+  );
 
   return (
     <NavigationContext.Provider value={navigation}>
@@ -291,14 +320,14 @@ function Frame() {
               <div
                 className={`app${libraryLayout ? " app-library" : ""}`}
                 data-player={libraryLayout ? player : undefined}
-                data-menu={libraryLayout && !deck ? places.menu : undefined}
-                data-now={libraryLayout && !deck ? places.now : undefined}
+                data-menu={libraryLayout && !tabbed ? places.menu : undefined}
+                data-now={libraryLayout && !tabbed ? places.now : undefined}
               >
                 {libraryLayout ? (
                   <>
                     {deck && player === "column" && <NowPlaying deck />}
                     <header className="topbar">
-                      {!deck && <span className="brand">Kanade</span>}
+                      {!tabbed && <span className="brand">Kanade</span>}
                       <div className="history-btns">
                         <button
                           type="button"
@@ -321,10 +350,10 @@ function Frame() {
                           <Icon name="forward" />
                         </button>
                       </div>
-                      {deck && <MediathequeButton />}
+                      {tabbed && <MediathequeButton />}
                       <div className="top-center">
-                        {/* In Platine, « Musique » is right under it. */}
-                        {!deck && (
+                        {/* Over the pages' tabs, « Musique » is right under it. */}
+                        {!tabbed && (
                           <button
                             type="button"
                             className="round-btn home-btn"
@@ -353,22 +382,35 @@ function Frame() {
                         )}
                       </div>
                       <UpdateButton onOpen={confirm} />
-                      {deck && (
-                        <nav className="pages-tabs" aria-label="Pages">
-                          {pageButtons}
-                        </nav>
-                      )}
+                      {modules && <ModulesMenu />}
+                      {deck && tabs}
                     </header>
-                    {player === "top" && bar}
-                    {/* The page stays the same element wherever the blocks go: it
-                        keeps its scroll, and the focus on its choices. */}
-                    {beside(0, pageAt)}
-                    <div className="center-column">
-                      <DatabaseBanner />
-                      {main}
-                    </div>
-                    {beside(pageAt + 1)}
-                    {player === "bottom" && bar}
+                    {modules ? (
+                      <>
+                        <DatabaseBanner />
+                        <ModulesFrame
+                          library={
+                            <>
+                              {tabs}
+                              {main}
+                            </>
+                          }
+                        />
+                      </>
+                    ) : (
+                      <>
+                        {player === "top" && bar}
+                        {/* The page stays the same element wherever the blocks go:
+                            it keeps its scroll, and the focus on its choices. */}
+                        {beside(0, pageAt)}
+                        <div className="center-column">
+                          <DatabaseBanner />
+                          {main}
+                        </div>
+                        {beside(pageAt + 1)}
+                        {player === "bottom" && bar}
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
