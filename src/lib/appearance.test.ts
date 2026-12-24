@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import firsDrawing from "../assets/aurore-firs.svg?raw";
+import lightsDrawing from "../assets/aurore-lights.svg?raw";
 import dialsDrawing from "../assets/hifi-dials.svg?raw";
 import walnutDrawing from "../assets/hifi-walnut.svg?raw";
 import fireworksDrawing from "../assets/matsuri-fireworks.svg?raw";
@@ -365,6 +367,7 @@ describe("the palettes (KAN-117)", () => {
       "shibuya",
       "matsuri",
       "hifi",
+      "aurore",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -378,6 +381,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("shibuya").modes).toEqual(["dark"]);
     expect(paletteOf("matsuri").modes).toEqual(["dark"]);
     expect(paletteOf("hifi").modes).toEqual(["dark"]);
+    expect(paletteOf("aurore").modes).toEqual(["dark"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -663,8 +667,8 @@ describe("Momiji and Shibuya (KAN-130)", () => {
     expect(neon?.tint).toBe("#000000");
   });
 
-  it("are made in one click from the ready-made themes, as Matsuri and Hi-fi 70 are", () => {
-    for (const id of ["momiji", "shibuya", "matsuri", "hifi"] as const) {
+  it("are made in one click from the ready-made themes, as Kanade's others are", () => {
+    for (const id of ["momiji", "shibuya", "matsuri", "hifi", "aurore"] as const) {
       const preset = PRESETS.find((p) => p.id === id);
       expect(preset?.set.palette).toBe(id);
       expect(preset?.set.accent).toBe(paletteOf(id).accent.light);
@@ -726,6 +730,45 @@ describe("Hi-fi 70 (KAN-153)", () => {
     // Cream: grey text would not read on them.
     expect(themes.split("hifi-dials-lit.svg")).toHaveLength(2);
     expect(themes).toMatch(/\.topbar::after \{\s*content: "";[^}]*hifi-dials-lit\.svg/);
+  });
+});
+
+describe("Aurore (KAN-154)", () => {
+  const aurore = paletteOf("aurore");
+  const c = surfacesOf({ palette: "aurore", highContrast: false }, "dark");
+
+  it.each([
+    ["the northern lights", lightsDrawing, 4],
+    ["the hills and the firs", firsDrawing, 3],
+  ])("keeps grey text and its own green readable over %s", (_, drawing, least) => {
+    const colours = coloursOf(drawing);
+    expect(colours.length).toBeGreaterThanOrEqual(least);
+    // A veil is see-through, and one lies over the other: a mix of its colours
+    // and the sky's, never brighter than the brightest of them.
+    for (const colour of colours)
+      for (const text of [c.muted, aurore.accent.dark])
+        expect(contrast(text, colour), `${text} on ${colour}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("tells a success from its main colour, both green", () => {
+    const hue = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const most = Math.max(r, g, b);
+      expect(g, hex).toBe(most);
+      return 120 + (60 * (b - r)) / (most - Math.min(r, g, b));
+    };
+    expect(Math.abs(hue(c.ok) - hue(aurore.accent.dark))).toBeGreaterThan(50);
+  });
+
+  it("goes on with the ground of its firs under the bar of the player", () => {
+    // The classic layout: a band of the colour of the hill, under the drawing.
+    const hill = /linear-gradient\((#[0-9a-f]{6}), \1\) center bottom/.exec(themes)?.[1];
+    expect(coloursOf(firsDrawing)).toContain(hill);
+    // Two empty rows end the drawing, kept out of sight: without them, its
+    // ground showed as a thin line over the firs.
+    expect(firsDrawing).toContain("viewBox='0 0 640 152'");
+    expect(firsDrawing.match(/V150H0Z/g)).toHaveLength(2);
+    expect(themes).toContain('url("./assets/aurore-firs.svg") center bottom -2px');
   });
 });
 

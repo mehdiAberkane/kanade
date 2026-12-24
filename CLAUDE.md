@@ -1462,8 +1462,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
-  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-152 et KAN-153, plus bas) :
-  Momiji, Shibuya, Matsuri et Hi-fi 70.
+  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-152 à KAN-154, plus bas) :
+  Momiji, Shibuya, Matsuri, Hi-fi 70 et Aurore.
   - Une palette a ses modes : Néon, Terminal et celles de Kanade sombres seulement,
     Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
     toujours sombre, prend Base à la place de Papier (`alwaysDark`).
@@ -1482,7 +1482,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
     si on ne l'a pas changée (`choosePalette`).
   - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji,
-    Shibuya, Matsuri et Hi-fi 70 la leur, les autres Base.
+    Shibuya, Matsuri, Hi-fi 70 et Aurore la leur, les autres Base.
   - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
     passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
     dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
@@ -1518,8 +1518,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests vérifient le texte sur chaque couleur du SVG, saturée, sous chaque voile.
     Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
     barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
-  - Les deux, Matsuri et Hi-fi 70 : un trait de la couleur principale devant la page ouverte et la
-    liste choisie, et les boutons de lecture qui luisent.
+  - Les deux, Matsuri, Hi-fi 70 et Aurore : un trait de la couleur principale devant la page
+    ouverte et la liste choisie, et les boutons de lecture qui luisent.
 - Matsuri (KAN-152, un des aperçus choisis par l'utilisateur) : un soir de fête d'été au
   Japon. Deux dessins de `draw.py` dans `--decor`, sur la page :
   - des feux d'artifice en haut à droite (`matsuri-fireworks.svg`), sur un ciel plus
@@ -1552,6 +1552,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   son est déjà là, par `player-scope`).
   - Un dessin ajouté pendant que l'aperçu tourne : écrire le SVG avant la règle CSS qui le
     nomme, sinon Vite garde une adresse fausse jusqu'à sa relance.
+- Aurore (KAN-154, un des mêmes aperçus) : une nuit polaire. Deux dessins de `draw.py` dans
+  `--decor`, sur le ciel sombre de Matsuri (la même règle, sans le bandeau de la couleur
+  principale) :
+  - l'aurore en haut à droite (`aurore-lights.svg`), deux voiles faits de rayons, violets
+    puis verts vers le bas. Chaque voile sort du noir par sa gauche, sous le titre ;
+  - des collines et des sapins en bas (`aurore-firs.svg`), répétés depuis le milieu. Le
+    dessin finit par deux lignes vides, tenues hors de la page (`bottom -2px`) : Chromium
+    mêle la dernière ligne d'une image répétée à sa première, et le sol se voyait en un fin
+    trait au-dessus des sapins ;
+  - en disposition classique, l'aurore commence sous la barre des pages (`--sky-top`), et
+    une bande de la couleur de la colline continue le sol sous la barre du lecteur.
+
+  Couleurs des dessins : la même règle que Matsuri (4,5:1 pour le texte gris et le vert).
+  Le vert des succès tire sur le jaune, pour ne pas se confondre avec le vert principal.
+  Rien ne bouge.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.

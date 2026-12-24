@@ -18,7 +18,7 @@ export type Corners = "round" | "square";
 /**
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
  * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152), Hi-fi 70
- * (KAN-153).
+ * (KAN-153), Aurore (KAN-154).
  */
 export type PaletteId =
   | "base"
@@ -32,7 +32,8 @@ export type PaletteId =
   | "momiji"
   | "shibuya"
   | "matsuri"
-  | "hifi";
+  | "hifi"
+  | "aurore";
 
 export interface Neon {
   enabled: boolean;
@@ -627,6 +628,30 @@ export const PALETTES: Palette[] = [
     },
     waves: ["#f2a83a", "#f07f3c", "#f6dca0"],
   },
+  {
+    id: "aurore",
+    label: "Aurore",
+    detail:
+      "Une nuit polaire : voiles verts et violets d'une aurore boréale, sapins noirs à l'horizon. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#0b6b4a", dark: "#5fe0a8" },
+    surfaces: {
+      dark: {
+        bg: "#06111a",
+        panel: "#0f1f2a",
+        border: "#2c4654",
+        text: "#e6f5f2",
+        muted: "#93b3b4",
+        error: "#ff9fa6",
+        ok: "#c5e88a",
+        warningBg: "#3b3f34",
+        errorBg: "#3f2c38",
+        dangerText: "#06111a",
+        onAccent: "#06111a",
+      },
+    },
+    waves: ["#5fe0a8", "#45cfe0", "#a98bff"],
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -858,6 +883,19 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "hifi",
+    },
+  },
+  {
+    id: "aurore",
+    name: "Aurore",
+    detail: "La palette Aurore, une nuit polaire",
+    set: {
+      theme: "dark",
+      accent: "#0b6b4a",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "aurore",
     },
   },
   {
