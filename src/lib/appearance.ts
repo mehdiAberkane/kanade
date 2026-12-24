@@ -17,7 +17,7 @@ export type Transparency = "low" | "glass" | "high";
 export type Corners = "round" | "square";
 /**
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
- * Kanade's own, Momiji and Shibuya (KAN-130).
+ * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152).
  */
 export type PaletteId =
   | "base"
@@ -29,7 +29,8 @@ export type PaletteId =
   | "sakura"
   | "ocean"
   | "momiji"
-  | "shibuya";
+  | "shibuya"
+  | "matsuri";
 
 export interface Neon {
   enabled: boolean;
@@ -255,7 +256,7 @@ export interface Scene {
 /**
  * A palette (KAN-117): the colours and patterns of the page, in the modes it
  * has, after Todoom's (same ids; colours held to Kanade's contrast), but
- * Momiji and Shibuya. Its own rules and drawings are in src/themes.css,
+ * Kanade's own at the end. Its own rules and drawings are in src/themes.css,
  * under data-palette on <html>.
  */
 export interface Palette {
@@ -576,6 +577,30 @@ export const PALETTES: Palette[] = [
     waves: ["#4fdcf5", "#a78bfa", "#f472d0"],
     scene: { url: shibuya, brightest: 186, tint: "#071426" },
   },
+  {
+    id: "matsuri",
+    label: "Matsuri",
+    detail:
+      "Un soir de fête d'été au Japon : nuit indigo, guirlande de lanternes rouges et feux d'artifice. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#a8430c", dark: "#ff8a4a" },
+    surfaces: {
+      dark: {
+        bg: "#0c0c24",
+        panel: "#191a3c",
+        border: "#3d3e72",
+        text: "#f5eefc",
+        muted: "#aeaad0",
+        error: "#ff9fb2",
+        ok: "#8fe6b4",
+        warningBg: "#4a3e37",
+        errorBg: "#54283c",
+        dangerText: "#1c0f14",
+        onAccent: "#1c0f14",
+      },
+    },
+    waves: ["#ff5d8f", "#ff8a4a", "#ffd166"],
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -781,6 +806,19 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "shibuya",
+    },
+  },
+  {
+    id: "matsuri",
+    name: "Matsuri",
+    detail: "La palette Matsuri, un soir de fête d'été",
+    set: {
+      theme: "dark",
+      accent: "#a8430c",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "matsuri",
     },
   },
   {

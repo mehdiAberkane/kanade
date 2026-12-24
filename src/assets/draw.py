@@ -1,7 +1,8 @@
-# Draws the pictures of two palettes (KAN-130), as SVG beside this file:
-# the maple branch of Momiji and the rainy street of Shibuya. Run it again
-# after a change: `python src/assets/draw.py`. Nothing random from one run to
-# the next (the seeds are fixed), so a change shows as itself in a diff.
+# Draws the pictures of Kanade's own palettes, as SVG beside this file: the
+# maple branch of Momiji and the rainy street of Shibuya (KAN-130), the
+# fireworks and the lanterns of Matsuri (KAN-152). Run it again after a
+# change: `python src/assets/draw.py`. Nothing random from one run to the
+# next (the seeds are fixed), so a change shows as itself in a diff.
 #
 # The street lies under text: no colour of it may be brighter than the grey
 # the interface counts on (`scene.brightest` of PALETTES, lib/appearance.ts;
@@ -276,6 +277,92 @@ def shibuya():
     write("shibuya.svg", WIDTH, HEIGHT, "\n".join(body), defs)
 
 
+# --- Matsuri: a summer festival at night ----------------------------------
+
+# Text passes over both pictures: each colour is dark enough for the grey
+# text, and for the palette's own orange, to read on it (appearance.test.ts).
+LANTERN, GOLD, ROSE, VIOLET, WIRE = "#771e14", "#573800", "#721c4e", "#472d84", "#3b3965"
+INK = "#250a12"
+
+
+def burst(x, y, radius, rays, colours, inner=0.16):
+    """A firework: trails that widen away from its heart, sparks past them."""
+    paths = {colour: "" for colour in colours}
+    for i in range(rays):
+        colour = colours[i % len(colours)]
+        turn = 2 * math.pi * (i + 0.5) / rays
+        out = (math.sin(turn), -math.cos(turn))
+        side = (-out[1], out[0])
+        # One trail in two is shorter.
+        reach = radius * (1 if i % 2 == 0 else 0.72)
+        width = radius * 0.02 + 0.5
+
+        def at(distance, aside=0.0):
+            # The far end falls a little, as sparks do.
+            fall = 0.1 * radius * (distance / radius) ** 3
+            return f"{num(x + out[0] * distance + side[0] * aside)} {num(y + out[1] * distance + side[1] * aside + fall)}"
+
+        paths[colour] += (
+            f"M{at(radius * inner)}L{at(reach * 0.7, width)}L{at(reach * 0.78)}"
+            f"L{at(reach * 0.7, -width)}Z"
+        )
+        for far, size in ((0.88, 0.022), (1.0, 0.03)):
+            dot = radius * size + 0.4
+            paths[colour] += (
+                f"M{at(reach * far, dot)}a{num(dot)} {num(dot)} 0 1 0 {num(-2 * dot * side[0])} "
+                f"{num(-2 * dot * side[1])}a{num(dot)} {num(dot)} 0 1 0 {num(2 * dot * side[0])} "
+                f"{num(2 * dot * side[1])}z"
+            )
+    return "".join(f"<path fill='{colour}' d='{path}'/>" for colour, path in paths.items())
+
+
+def fireworks():
+    body = [
+        burst(300, 118, 104, 28, [ROSE, GOLD]),
+        burst(300, 118, 44, 14, [VIOLET], 0.3),
+        burst(128, 78, 58, 20, [GOLD, VIOLET]),
+        burst(196, 208, 40, 16, [ROSE]),
+        # The trails they rose by.
+        f"<path d='M300 262C303 226 302 190 300 160M130 214C126 180 126 150 128 116' fill='none' "
+        f"stroke='{WIRE}' stroke-width='1.6' stroke-linecap='round' stroke-dasharray='1 7'/>",
+    ]
+    write("matsuri-fireworks.svg", 420, 270, "\n".join(body))
+
+
+def lanterns():
+    """One stretch of a garland, four lanterns on it; the next one takes up where it ends."""
+    width, height, top, sag = 640, 150, 6, 62
+    defs = (
+        f"<radialGradient id='h'><stop offset='.35' stop-color='{LANTERN}' stop-opacity='.55'/>"
+        f"<stop offset='1' stop-color='{LANTERN}' stop-opacity='0'/></radialGradient>\n"
+        f"<radialGradient id='p' cy='.55' r='.62'><stop offset='.45' stop-color='{LANTERN}'/>"
+        f"<stop offset='1' stop-color='#54121a'/></radialGradient>\n"
+        # Its light, its paper, the hoops, the two rims, its tassel.
+        "<g id='l'><circle cy='38' r='50' fill='url(#h)'/>"
+        "<path d='M-15 12Q-31 38 -15 64H15Q31 38 15 12Z' fill='url(#p)'/>"
+        f"<path d='M-19 20H19M-22 29H22M-23 38H23M-22 47H22M-19 56H19' stroke='{INK}' "
+        "stroke-opacity='.55' stroke-width='1.2'/>"
+        f"<path d='M-13 7H13V13H-13ZM-13 63H13V69H-13Z' fill='{GOLD}'/>"
+        f"<path d='M0 0V7M0 69V80' stroke='{GOLD}' stroke-width='2'/>"
+        f"<text y='46' font-size='24' fill='{INK}'>祭</text></g>"
+    )
+    body = [
+        f"<path d='M0 {top}Q{width / 2:g} {top + 2 * sag} {width} {top}' fill='none' "
+        f"stroke='{WIRE}' stroke-width='2.5'/>",
+        "<g font-family=\"'Yu Gothic UI','Yu Gothic',Meiryo,sans-serif\" font-weight='700' "
+        "text-anchor='middle'>",
+    ]
+    for i in range(4):
+        x = width * (i + 0.5) / 4
+        along = x / width
+        y = top + 2 * along * (1 - along) * 2 * sag
+        body.append(f"<use href='#l' x='{num(x)}' y='{num(y)}'/>")
+    body.append("</g>")
+    write("matsuri-lanterns.svg", width, height, "\n".join(body), defs)
+
+
 if __name__ == "__main__":
     momiji()
     shibuya()
+    fireworks()
+    lanterns()

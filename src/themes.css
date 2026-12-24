@@ -1,5 +1,6 @@
 /* The palettes besides the base one: Todoom's (KAN-117, TOD-132 to
-   TOD-141), then Kanade's own, Momiji and Shibuya (KAN-130), at the end.
+   TOD-141), then Kanade's own at the end: Momiji and Shibuya (KAN-130),
+   Matsuri (KAN-152).
    One block of variables per mode, then the rules and drawings
    the variables cannot carry. A palette applies to <html> through
    data-palette (src/lib/appearance.ts, applyAppearance): never in high
@@ -571,14 +572,52 @@
   backdrop-filter: var(--glass-filter);
 }
 
-/* Both: a stroke of the main colour before the page open and the list
-   chosen, and the light of the play buttons. */
-:root:is([data-palette="momiji"], [data-palette="shibuya"])
+/* Matsuri (KAN-152): a summer festival in Japan, at night, dark only.
+   Indigo panels under a darker sky, where fireworks burst in the corner of
+   the page; red lanterns on a garland along its foot, one swag after
+   another from its middle (src/assets/draw.py, dim enough for the text that
+   passes over them). */
+:root[data-palette="matsuri"] {
+  --bg: #0c0c24;
+  --panel: #191a3c;
+  --border: #3d3e72;
+  --text: #f5eefc;
+  --muted: #aeaad0;
+  --error: #ff9fb2;
+  --ok: #8fe6b4;
+  --warning-bg: #4a3e37;
+  --error-bg: #54283c;
+  --danger-text: #1c0f14;
+  --frame-radius: 12px;
+  --sky-top: 0px;
+  --garland-foot: 0px;
+  --decor:
+    url("./assets/matsuri-fireworks.svg") right top var(--sky-top) / min(58%, 26rem) auto no-repeat,
+    url("./assets/matsuri-lanterns.svg") center bottom var(--garland-foot) / 40rem auto repeat-x;
+
+  color-scheme: dark;
+}
+
+/* Its page: the night sky at the top in place of the band of the main
+   colour, so the fireworks stand out. */
+:root[data-palette="matsuri"]:not([data-backdrop]) .app-library > .center-column {
+  background: var(--decor), linear-gradient(to bottom, var(--bg), var(--panel) 18rem), var(--panel);
+}
+
+/* The classic layout: the page lies under the pages' bar and the player's. */
+:root[data-palette="matsuri"]:not([data-layout="library"]) {
+  --sky-top: 3rem;
+  --garland-foot: 5rem;
+}
+
+/* Kanade's own three: a stroke of the main colour before the page open and
+   the list chosen, and the light of the play buttons. */
+:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
   :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"]) {
   position: relative;
 }
 
-:root:is([data-palette="momiji"], [data-palette="shibuya"])
+:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
   :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"])::before {
   content: "";
   position: absolute;
@@ -590,9 +629,11 @@
   background: var(--accent);
 }
 
-:root:is([data-palette="momiji"], [data-palette="shibuya"]) .play-big,
-:root:is([data-palette="momiji"], [data-palette="shibuya"]) .now-playing .now-play,
-:root:is([data-palette="momiji"], [data-palette="shibuya"])
+:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"]) .play-big,
+:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
+  .now-playing
+  .now-play,
+:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
   .now-playing
   .now-play:hover:not(:disabled) {
   background: linear-gradient(

@@ -2548,7 +2548,10 @@ fieldset.settings-section legend + * {
   gap: 0.5rem;
 }
 
+/* Positioned: its hidden radio stays in it, and in the page's scroll (it
+   made the window scroll too). */
 .palette-choice {
+  position: relative;
   display: grid;
   gap: 0.15rem;
   border: 1px solid var(--border);

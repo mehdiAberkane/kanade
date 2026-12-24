@@ -1,0 +1,14 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='640' height='150' viewBox='0 0 640 150'>
+<defs>
+<radialGradient id='h'><stop offset='.35' stop-color='#771e14' stop-opacity='.55'/><stop offset='1' stop-color='#771e14' stop-opacity='0'/></radialGradient>
+<radialGradient id='p' cy='.55' r='.62'><stop offset='.45' stop-color='#771e14'/><stop offset='1' stop-color='#54121a'/></radialGradient>
+<g id='l'><circle cy='38' r='50' fill='url(#h)'/><path d='M-15 12Q-31 38 -15 64H15Q31 38 15 12Z' fill='url(#p)'/><path d='M-19 20H19M-22 29H22M-23 38H23M-22 47H22M-19 56H19' stroke='#250a12' stroke-opacity='.55' stroke-width='1.2'/><path d='M-13 7H13V13H-13ZM-13 63H13V69H-13Z' fill='#573800'/><path d='M0 0V7M0 69V80' stroke='#573800' stroke-width='2'/><text y='46' font-size='24' fill='#250a12'>祭</text></g>
+</defs>
+<path d='M0 6Q320 130 640 6' fill='none' stroke='#3b3965' stroke-width='2.5'/>
+<g font-family="'Yu Gothic UI','Yu Gothic',Meiryo,sans-serif" font-weight='700' text-anchor='middle'>
+<use href='#l' x='80' y='33.1'/>
+<use href='#l' x='240' y='64.1'/>
+<use href='#l' x='400' y='64.1'/>
+<use href='#l' x='560' y='33.1'/>
+</g>
+</svg>
