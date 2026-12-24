@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AppearancePage } from "./components/AppearancePage";
 import { AppearanceProvider } from "./components/AppearanceProvider";
+import { ColumnEdge } from "./components/ColumnEdge";
 import { DatabaseBanner } from "./components/DatabaseBanner";
 import { NowPlaying } from "./components/NowPlaying";
 import { DropZone } from "./components/DropZone";
@@ -24,6 +25,7 @@ import { StatsPage, type TracksStart } from "./components/StatsPage";
 import { TracksProvider } from "./components/TracksProvider";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
+import { columnsOf, NO_ROOM_FOR_PLAYER, placesOf } from "./lib/arrangement";
 import {
   goTo,
   HOME,
@@ -38,8 +40,9 @@ import {
 import { useCoversFollowLibraries } from "./lib/covers";
 import { formatNumber } from "./lib/libraries";
 import { statusLine } from "./lib/updater";
-import { useLibraryLayout } from "./lib/useAppearance";
+import { useAppearance } from "./lib/useAppearance";
 import { LoudnessContext, useLoudness } from "./lib/useLoudness";
+import { useMediaQuery } from "./lib/useMediaQuery";
 import { PhoneContext, usePhone } from "./lib/usePhone";
 import { playingFrom, PlayingContext, useFollowPlaying } from "./lib/playing";
 import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
@@ -91,7 +94,10 @@ function Frame() {
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const searchTaken = useRef(0);
   const place = history.places[history.at];
-  const libraryLayout = useLibraryLayout();
+  const { appearance } = useAppearance();
+  const libraryLayout = appearance.layout === "library";
+  /** Where the médiathèque's blocks are (KAN-155). */
+  const places = placesOf(appearance.arrangement, useMediaQuery(NO_ROOM_FOR_PLAYER));
   const [nowColumn, setNowColumn] = useState(storedNowColumn);
   /** The update window: notes, then the go to install. */
   const [confirming, setConfirming] = useState(false);
@@ -226,13 +232,59 @@ function Frame() {
     </main>
   );
 
+  const bar = (
+    <NowPlaying
+      column={{
+        shown: nowColumn,
+        toggle: () => {
+          showNowColumn(!nowColumn);
+        },
+      }}
+    />
+  );
+  const menuEdge = <ColumnEdge column="menu" side={places.menu} label="Largeur du menu" />;
+  /** A column beside the page: the pages and lists, or what plays. */
+  const columnOf = (column: "menu" | "now") =>
+    column === "menu" ? (
+      <Fragment key={column}>
+        {places.menu === "right" && menuEdge}
+        <aside className="library-side">
+          <nav className="pages-nav" aria-label="Pages">
+            {pageButtons}
+          </nav>
+          <Mediatheque />
+        </aside>
+        {places.menu === "left" && menuEdge}
+      </Fragment>
+    ) : places.player === "column" ? (
+      <NowPlaying key="player" tall={places.now} />
+    ) : (
+      <NowSide
+        key={column}
+        open={nowColumn}
+        side={places.now}
+        onClose={() => {
+          showNowColumn(false);
+        }}
+      />
+    );
+  const columns = columnsOf(places);
+  const beside = (from: number, to?: number) =>
+    columns.slice(from, to).map((column) => column !== "page" && columnOf(column));
+  const pageAt = columns.indexOf("page");
+
   return (
     <NavigationContext.Provider value={navigation}>
       <PlayingContext.Provider value={playing}>
         <PlaylistsContext.Provider value={playlists}>
           <LoudnessContext.Provider value={loudness.analysing}>
             <PhoneContext.Provider value={phone.phoning}>
-              <div className={`app${libraryLayout ? " app-library" : ""}`}>
+              <div
+                className={`app${libraryLayout ? " app-library" : ""}`}
+                data-player={libraryLayout ? places.player : undefined}
+                data-menu={libraryLayout ? places.menu : undefined}
+                data-now={libraryLayout ? places.now : undefined}
+              >
                 {libraryLayout ? (
                   <>
                     <header className="topbar">
@@ -288,30 +340,16 @@ function Frame() {
                       </div>
                       <UpdateButton onOpen={confirm} />
                     </header>
-                    <aside className="library-side">
-                      <nav className="pages-nav" aria-label="Pages">
-                        {pageButtons}
-                      </nav>
-                      <Mediatheque />
-                    </aside>
+                    {places.player === "top" && bar}
+                    {/* The page stays the same element wherever the blocks go: it
+                        keeps its scroll, and the focus on its choices. */}
+                    {beside(0, pageAt)}
                     <div className="center-column">
                       <DatabaseBanner />
                       {main}
                     </div>
-                    <NowSide
-                      open={nowColumn}
-                      onClose={() => {
-                        showNowColumn(false);
-                      }}
-                    />
-                    <NowPlaying
-                      column={{
-                        shown: nowColumn,
-                        toggle: () => {
-                          showNowColumn(!nowColumn);
-                        },
-                      }}
-                    />
+                    {beside(pageAt + 1)}
+                    {places.player === "bottom" && bar}
                   </>
                 ) : (
                   <>

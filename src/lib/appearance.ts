@@ -3,6 +3,12 @@
 // attributes and CSS variables that App.css reads). Kept by the Rust side
 // (`library/appearance.rs`), which knows the same lists.
 import shibuya from "../assets/shibuya.svg";
+import {
+  applyWidths,
+  checkedArrangement,
+  FIRST_ARRANGEMENT,
+  type Arrangement,
+} from "./arrangement";
 import { contrast, mix, readableOn, toHex } from "./color";
 
 export type ThemeChoice = "system" | "light" | "dark";
@@ -70,6 +76,8 @@ export interface Appearance {
   palette: PaletteId;
   /** The corners of the panels (KAN-150): one of CORNERS. */
   corners: Corners;
+  /** Where the médiathèque's blocks are, and its columns' widths (KAN-155). */
+  arrangement: Arrangement;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -90,6 +98,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   transparency: "glass",
   palette: "base",
   corners: "round",
+  arrangement: FIRST_ARRANGEMENT,
 };
 
 /** The layouts of the window (KAN-66), the Rust side knows the same ids. */
@@ -98,7 +107,7 @@ export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
     id: "library",
     label: "Médiathèque",
     detail:
-      "Les pages, les bibliothèques et les listes dans une colonne à gauche, le morceau en cours à droite.",
+      "Les pages, les bibliothèques et les listes dans une colonne, le morceau en cours dans une autre. Chaque bloc se place où tu veux.",
   },
   {
     id: "classic",
@@ -1168,6 +1177,7 @@ export function applyAppearance(
   toggle(root, "motion", appearance.reduceMotion ? "reduce" : null);
   root.dataset.layout = appearance.layout;
   toggle(root, "corners", appearance.corners === "square" ? "square" : null);
+  applyWidths(root, appearance.arrangement);
   set("--accent", accent);
   set("--accent-text", accentText);
   set("--font", fontFamily(appearance.font));
@@ -1245,6 +1255,7 @@ function checkedAppearance(value: unknown): Appearance {
     transparency: oneOf(given.transparency, TRANSPARENCIES, fallback.transparency),
     palette: oneOf(given.palette, PALETTES, fallback.palette),
     corners: oneOf(given.corners, CORNERS, fallback.corners),
+    arrangement: checkedArrangement(given.arrangement),
   };
 }
 

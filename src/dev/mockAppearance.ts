@@ -16,6 +16,7 @@ import {
   type Appearance,
   type Neon,
 } from "../lib/appearance";
+import { checkedArrangement } from "../lib/arrangement";
 import { isHex } from "../lib/color";
 import { NOT_MINE } from "./mockLibraries";
 
@@ -81,6 +82,7 @@ export function sanitize(sent: Partial<Appearance> | undefined): Appearance {
     transparency: oneOf(s.transparency, TRANSPARENCIES, d.transparency),
     palette: oneOf(s.palette, PALETTES, d.palette),
     corners: oneOf(s.corners, CORNERS, d.corners),
+    arrangement: checkedArrangement(s.arrangement),
   };
 }
 

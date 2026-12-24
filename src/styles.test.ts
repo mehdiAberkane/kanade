@@ -18,6 +18,13 @@ import {
   type Layout,
   type Theme,
 } from "./lib/appearance";
+import {
+  columnsOf,
+  FIRST_ARRANGEMENT,
+  MENU_PLACES,
+  placesOf,
+  PLAYER_PLACES,
+} from "./lib/arrangement";
 import { COLUMNS } from "./lib/tracks";
 
 const root = document.documentElement;
@@ -62,6 +69,70 @@ afterEach(() => {
   document.body.innerHTML = "";
   root.removeAttribute("style");
   for (const name of root.getAttributeNames()) root.removeAttribute(name);
+});
+
+describe("the blocks of the médiathèque", () => {
+  // KAN-155: a block the grid has no place for would break it.
+  const cases = [600, 1000, 1300].flatMap((width) =>
+    PLAYER_PLACES.flatMap((player) =>
+      MENU_PLACES.flatMap((menu) =>
+        [true, false].map((plays) => ({ width, player: player.id, menu: menu.id, plays })),
+      ),
+    ),
+  );
+
+  /** App.css in a window this wide: jsdom's own keeps its first width. */
+  const inWindow = (width: number) =>
+    app.replace(/@media \(width (<|>=) (\d+)px\)/g, (_, than: string, limit: string) =>
+      (than === "<" ? width < Number(limit) : width >= Number(limit))
+        ? "@media all"
+        : "@media not all",
+    );
+
+  it.each(cases)(
+    "each have their place: $player, menu $menu, $width px, playing: $plays",
+    ({ width, player, menu, plays }) => {
+      const places = placesOf({ ...FIRST_ARRANGEMENT, player, menu }, width < 960);
+      const column = places.player === "column";
+      const bar = plays && !column ? '<section class="now-playing"></section>' : "";
+      const now = plays ? `<aside class="now-column ${column ? "now-tall" : ""}"></aside>` : "";
+      const blocks = columnsOf(places).map(
+        (name) =>
+          ({
+            menu: '<aside class="library-side"></aside><i class="column-edge" data-column="menu"></i>',
+            page: '<div class="center-column"></div>',
+            now: now && `${now}<i class="column-edge" data-column="now"></i>`,
+          })[name],
+      );
+      show(
+        `<div class="app app-library" data-player="${places.player}" data-menu="${places.menu}" data-now="${places.now}">
+          <header class="topbar"></header>${places.player === "top" ? bar : ""}
+          ${blocks.join("")}${places.player === "bottom" ? bar : ""}
+        </div>`,
+        [inWindow(width), themes],
+        DEFAULT_APPEARANCE,
+        "dark",
+      );
+      const grid = styleOf(".app");
+      const rows = [...grid.gridTemplateAreas.matchAll(/"([^"]+)"/g)].map((row) =>
+        row[1].split(" "),
+      );
+      // From top to bottom, then from left to right, as the elements come.
+      const shown = [...document.querySelectorAll<HTMLElement>(".app > *")]
+        .filter((block) => getComputedStyle(block).display !== "none")
+        .map((block) => getComputedStyle(block).gridArea.split(" ")[0]);
+      const seen = [...new Set(rows.flat())];
+      expect(seen.filter((area) => area !== "player" || bar)).toEqual([...new Set(shown)]);
+      // As many widths as columns, and the page takes what is left.
+      const widths = grid.gridTemplateColumns.match(/minmax\([^)]*\)|\S+/g) ?? [];
+      const columns = rows.find((row) => row.includes("center")) ?? [];
+      expect(rows.every((row) => row.length === widths.length)).toBe(true);
+      expect(widths[columns.indexOf("center")]).toMatch(/^minmax/);
+      expect(grid.gridTemplateRows.match(/minmax\([^)]*\)|\S+/g)).toHaveLength(rows.length);
+      // « En cours » gives way in a narrow window, the player never does.
+      expect(shown.includes("now")).toBe(plays && (column || width >= 1100));
+    },
+  );
 });
 
 describe("the tabs of a page", () => {

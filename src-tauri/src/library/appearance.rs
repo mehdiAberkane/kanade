@@ -3,8 +3,9 @@
 //! zoom, the layout of the window (KAN-66), the size of the text, Mica and
 //! the cover as the background (KAN-46), how see-through the panels are over
 //! a background (KAN-116), the palette (KAN-117), the corners of the panels
-//! (KAN-150). Kept as one JSON value in `settings`, like the views of the
-//! lists; the background image itself is a file apart (`background.rs`).
+//! (KAN-150), where the médiathèque's blocks are (KAN-155). Kept as one
+//! JSON value in `settings`, like the views of the lists; the background
+//! image itself is a file apart (`background.rs`).
 //!
 //! The interface applies all of it; this side only keeps what it sends,
 //! made safe: a value it does not know gives way to the default.
@@ -36,6 +37,15 @@ const TRANSPARENCIES: &[&str] = &["low", "glass", "high"];
 /// The corners of the panels (KAN-150): « Arrondis » (the default, as the
 /// palette has them) or « Droits ».
 const CORNERS: &[&str] = &["round", "square"];
+/// Where the player is in the médiathèque (KAN-155): a bar at the bottom (the
+/// default) or at the top, or a column at one side.
+const PLAYER_PLACES: &[&str] = &["bottom", "top", "left", "right"];
+/// Where the médiathèque's menu is, the « En cours » column at the other side.
+const MENU_PLACES: &[&str] = &["left", "right"];
+/// How wide the two columns may be, in pixels; the interface keeps them
+/// narrower in a narrow window (src/App.css).
+const MENU_WIDTHS: std::ops::RangeInclusive<u16> = 180..=480;
+const NOW_WIDTHS: std::ops::RangeInclusive<u16> = 220..=520;
 /// The violet Kanade had before it could change.
 const DEFAULT_ACCENT: &str = "#7c3aed";
 /// How much the veil over a background image hides it, in percent.
@@ -84,6 +94,22 @@ pub struct Appearance {
     pub palette: String,
     /// One of `CORNERS`, "round" by default, kept appearances included.
     pub corners: String,
+    pub arrangement: Arrangement,
+}
+
+/// Where the blocks of the médiathèque are, and how wide its columns
+/// (KAN-155); the classic layout does not use it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Arrangement {
+    /// One of `PLAYER_PLACES`.
+    pub player: String,
+    /// One of `MENU_PLACES`.
+    pub menu: String,
+    /// In pixels; none: as wide as the window has it.
+    pub menu_width: Option<u16>,
+    /// The « En cours » column's, or the player's when it is a column.
+    pub now_width: Option<u16>,
 }
 
 /// A light that sweeps across the background like a wave.
@@ -117,6 +143,18 @@ impl Default for Appearance {
             transparency: "glass".to_owned(),
             palette: "base".to_owned(),
             corners: "round".to_owned(),
+            arrangement: Arrangement::default(),
+        }
+    }
+}
+
+impl Default for Arrangement {
+    fn default() -> Self {
+        Self {
+            player: "bottom".to_owned(),
+            menu: "left".to_owned(),
+            menu_width: None,
+            now_width: None,
         }
     }
 }
@@ -179,6 +217,23 @@ impl Appearance {
             transparency: one_of(self.transparency, TRANSPARENCIES, &default.transparency),
             palette: one_of(self.palette, PALETTES, &default.palette),
             corners: one_of(self.corners, CORNERS, &default.corners),
+            arrangement: self.arrangement.sanitized(),
+        }
+    }
+}
+
+impl Arrangement {
+    fn sanitized(self) -> Self {
+        let default = Self::default();
+        Self {
+            player: one_of(self.player, PLAYER_PLACES, &default.player),
+            menu: one_of(self.menu, MENU_PLACES, &default.menu),
+            menu_width: self
+                .menu_width
+                .map(|width| width.clamp(*MENU_WIDTHS.start(), *MENU_WIDTHS.end())),
+            now_width: self
+                .now_width
+                .map(|width| width.clamp(*NOW_WIDTHS.start(), *NOW_WIDTHS.end())),
         }
     }
 }
@@ -241,6 +296,12 @@ mod tests {
             transparency: "high".to_owned(),
             palette: "sakura".to_owned(),
             corners: "square".to_owned(),
+            arrangement: Arrangement {
+                player: "right".to_owned(),
+                menu: "right".to_owned(),
+                menu_width: Some(260),
+                now_width: Some(400),
+            },
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
         assert_eq!(saved.accent, "#2563eb", "kept in lower case");
@@ -281,10 +342,25 @@ mod tests {
             text_size: 120,
             transparency: "opaque".to_owned(),
             corners: "bevelled".to_owned(),
+            arrangement: Arrangement {
+                player: "floating".to_owned(),
+                menu: "top".to_owned(),
+                menu_width: Some(5),
+                now_width: Some(9000),
+            },
             ..Appearance::default()
         }
         .sanitized();
         let default = Appearance::default();
+        assert_eq!(
+            odd.arrangement,
+            Arrangement {
+                menu_width: Some(*MENU_WIDTHS.start()),
+                now_width: Some(*NOW_WIDTHS.end()),
+                ..Arrangement::default()
+            },
+            "where they were at first, as wide as they may be"
+        );
         assert_eq!(odd.layout, default.layout);
         assert_eq!(odd.transparency, "glass");
         assert_eq!(odd.palette, "base");
@@ -325,7 +401,10 @@ mod tests {
 
     /// The ids of the list `name` declares in src/lib/appearance.ts.
     fn offered_ids(name: &str) -> Vec<&'static str> {
-        let interface = include_str!("../../../src/lib/appearance.ts");
+        ids_in(include_str!("../../../src/lib/appearance.ts"), name)
+    }
+
+    fn ids_in<'a>(interface: &'a str, name: &str) -> Vec<&'a str> {
         let declared = interface.find(&format!("export const {name}")).unwrap();
         let start = declared + interface[declared..].find("= [").unwrap();
         let end = start + interface[start..].find("\n];").unwrap();
@@ -336,14 +415,22 @@ mod tests {
             .collect()
     }
 
-    /// The transparencies, fonts, palettes and corners the Appearance page
-    /// offers (src/lib/appearance.ts): the lists stay the same on both sides.
+    /// The transparencies, fonts, palettes, corners and places the Appearance
+    /// page offers (src/lib/appearance.ts, src/lib/arrangement.ts): the lists
+    /// stay the same on both sides, and the widths.
     #[test]
     fn the_interface_offers_the_same_choices() {
         assert_eq!(offered_ids("TRANSPARENCIES"), TRANSPARENCIES);
         assert_eq!(offered_ids("FONTS"), FONTS);
         assert_eq!(offered_ids("PALETTES"), PALETTES);
         assert_eq!(offered_ids("CORNERS"), CORNERS);
+        let arrangement = include_str!("../../../src/lib/arrangement.ts");
+        assert_eq!(ids_in(arrangement, "PLAYER_PLACES"), PLAYER_PLACES);
+        assert_eq!(ids_in(arrangement, "MENU_PLACES"), MENU_PLACES);
+        for (column, widths) in [("menu", MENU_WIDTHS), ("now", NOW_WIDTHS)] {
+            let limits = format!("  {column}: [{}, {}],", widths.start(), widths.end());
+            assert!(arrangement.contains(&limits), "{limits}");
+        }
     }
 
     /// The colours the interface checks (src/lib/appearance.ts, the
@@ -436,7 +523,8 @@ mod tests {
         // Saved before KAN-66: the médiathèque, the new layout; before
         // KAN-46: the text at its size, no Mica, no cover behind; before
         // KAN-116: the panels in Verre, more see-through than they were;
-        // before KAN-150: their corners round, as they were.
+        // before KAN-150: their corners round, as they were; before KAN-155:
+        // the menu on the left and the player at the bottom, as they were.
         assert_eq!(
             index.appearance().unwrap(),
             Appearance {
@@ -447,6 +535,20 @@ mod tests {
         assert_eq!(index.appearance().unwrap().layout, "library");
         assert_eq!(index.appearance().unwrap().transparency, "glass");
         assert_eq!(index.appearance().unwrap().corners, "round");
+        // Only the place of the player, kept: the rest as at first.
+        index
+            .save_json(
+                APPEARANCE,
+                &serde_json::json!({ "arrangement": { "player": "top", "menuWidth": null } }),
+            )
+            .unwrap();
+        assert_eq!(
+            index.appearance().unwrap().arrangement,
+            Arrangement {
+                player: "top".to_owned(),
+                ..Arrangement::default()
+            }
+        );
         index
             .save_json(APPEARANCE, &serde_json::json!({ "zoom": "big" }))
             .unwrap();

@@ -489,6 +489,61 @@ describe("the Appearance page", () => {
     expect(root().dataset.corners).toBeUndefined();
   });
 
+  it("moves the médiathèque's blocks, keeps them, and puts them back (KAN-155)", async () => {
+    backend();
+    const { screen, user, waitFor, within, view } = await openAppearance();
+    const place = (group: string, name: string) =>
+      within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", { name });
+    const reset = () => screen.getByRole("button", { name: "Remettre la disposition d'origine" });
+    const picture = () =>
+      screen.getByRole("img", { name: /^De gauche à droite/ }).getAttribute("aria-label");
+    expect(place("Place du lecteur", "En bas")).toHaveProperty("checked", true);
+    expect(place("Place du menu", "À gauche")).toHaveProperty("checked", true);
+    expect(picture()).toBe(
+      "De gauche à droite : le menu, la page, « En cours », le lecteur en bas.",
+    );
+    expect(reset()).toHaveProperty("disabled", true);
+
+    await user.click(place("Place du lecteur", "En haut"));
+    await user.click(place("Place du menu", "À droite"));
+    expect(picture()).toBe(
+      "De gauche à droite : « En cours », la page, le menu, le lecteur en haut.",
+    );
+    const choice = place("Place du lecteur", "À droite");
+    await user.click(choice);
+    expect(picture()).toBe("De gauche à droite : la page, le menu, le lecteur.");
+    // The page is the same one, wherever the blocks go: the choice has the focus.
+    expect(document.activeElement).toBe(choice);
+    expect(screen.getByText(/Le lecteur en colonne montre aussi la pochette/)).toBeTruthy();
+
+    // The menu wider, by its edge.
+    screen.getByRole("separator", { name: "Largeur du menu" }).focus();
+    await user.keyboard("{ArrowLeft}");
+    const arrangement = { player: "right", menu: "right", menuWidth: 316, nowWidth: null };
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ arrangement });
+    });
+
+    // A restart: as they were left.
+    view.unmount();
+    root().removeAttribute("style");
+    await openAppearance();
+    expect(place("Place du lecteur", "À droite")).toHaveProperty("checked", true);
+    expect(place("Place du menu", "À droite")).toHaveProperty("checked", true);
+    expect(variable("--menu-chosen")).toBe("316px");
+
+    await user.click(reset());
+    expect(place("Place du lecteur", "En bas")).toHaveProperty("checked", true);
+    expect(place("Place du menu", "À gauche")).toHaveProperty("checked", true);
+    expect(variable("--menu-chosen")).toBe("");
+    expect(reset()).toHaveProperty("disabled", true);
+
+    // The classic layout has its own places.
+    await user.click(screen.getByRole("radio", { name: /^Classique/ }));
+    expect(screen.queryByRole("radiogroup", { name: "Place du lecteur" })).toBeNull();
+    expect(screen.queryByRole("separator")).toBeNull();
+  });
+
   it("shows the image kept at the last launch", async () => {
     backend();
     appearance.handle("background_set", JPEG);

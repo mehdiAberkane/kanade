@@ -39,6 +39,7 @@ describe("the fake appearance", () => {
         transparency: "high",
         palette: "terminal",
         corners: "square",
+        arrangement: { player: "left", menu: "right", menuWidth: 5, nowWidth: null },
       },
     });
     expect(kept).toEqual({
@@ -59,6 +60,7 @@ describe("the fake appearance", () => {
       transparency: "high",
       palette: "terminal",
       corners: "square",
+      arrangement: { player: "left", menu: "right", menuWidth: 180, nowWidth: null },
     });
     expect(mock.handle("appearance_get")).toEqual(kept);
     expect(sanitize(undefined)).toEqual(DEFAULT_APPEARANCE);
