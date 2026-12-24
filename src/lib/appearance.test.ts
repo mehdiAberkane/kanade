@@ -52,6 +52,7 @@ import {
   type Transparency,
 } from "./appearance";
 import { contrast, luminance, mix, toHex, type Rgb } from "./color";
+import type { Modules } from "./modules";
 
 /** The text colours of App.css, per theme and contrast. */
 const TEXT = {
@@ -553,7 +554,7 @@ describe("Momiji and Shibuya (KAN-130)", () => {
   /** Momiji's page, darker than its panels (themes.css). */
   const page = (() => {
     const rule = themes.slice(
-      themes.indexOf(':root[data-palette="momiji"] .app-library > .center-column {'),
+      themes.indexOf(':root[data-palette="momiji"] .app-library .center-column {'),
     );
     const found = /--panel: (#[0-9a-f]{6});/.exec(rule.slice(0, rule.indexOf("}")));
     if (!found) throw new Error("Momiji's page has its own panel");
@@ -960,6 +961,23 @@ describe("on the page", () => {
     } as const;
     cacheAppearance({ ...DEFAULT_APPEARANCE, arrangement });
     expect(cachedAppearance().arrangement).toEqual(arrangement);
+    // Those of Modules too, an arrangement damaged giving way (KAN-157).
+    expect(cachedAppearance().modules).toEqual(DEFAULT_APPEARANCE.modules);
+    const modules: Modules = {
+      columns: [["library"], ["queue", "player", "equalizer"]],
+      folded: ["queue"],
+      hidden: ["equalizer"],
+    };
+    cacheAppearance({ ...DEFAULT_APPEARANCE, layout: "modules", modules });
+    expect(cachedAppearance()).toMatchObject({ layout: "modules", modules });
+    localStorage.setItem(
+      "kanade.appearance",
+      JSON.stringify({ layout: "modules", modules: { ...modules, columns: [["library"]] } }),
+    );
+    expect(cachedAppearance()).toMatchObject({
+      layout: "modules",
+      modules: DEFAULT_APPEARANCE.modules,
+    });
     localStorage.setItem(
       "kanade.appearance",
       JSON.stringify({

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { clock, useAudio } from "../lib/audio";
@@ -16,6 +17,7 @@ import { goToSearch, useNavigation } from "../lib/navigation";
 import { useGoTo } from "../lib/reveal";
 import { switchTimeShown } from "../lib/timeShown";
 import { useTauriEvents } from "../lib/useLibraries";
+import { useOpenLibrary } from "../lib/useModules";
 import { useBuiltinChosen } from "../lib/usePlayer";
 
 /**
@@ -29,6 +31,7 @@ export function PlayerKeys() {
   const builtin = useBuiltinChosen();
   const navigation = useNavigation();
   const { showPlaying } = useGoTo();
+  const openLibrary = useOpenLibrary();
   const [shown, setShown] = useState<"help" | "time" | null>(null);
 
   useEffect(() => {
@@ -46,6 +49,9 @@ export function PlayerKeys() {
           goToSearch(navigation);
           break;
         case "jump":
+          // Its block first, folded or hidden (KAN-157): the list opens a
+          // field that takes the focus at once.
+          flushSync(openLibrary);
           askJump();
           break;
         case "open":
@@ -71,7 +77,7 @@ export function PlayerKeys() {
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [state, builtin, control, navigation, showPlaying]);
+  }, [state, builtin, control, navigation, showPlaying, openLibrary]);
 
   useTauriEvents(
     useCallback(

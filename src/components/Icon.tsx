@@ -19,6 +19,7 @@ const PATHS = {
   locate:
     "M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM12 2v3M12 19v3M2 12h3M19 12h3M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
   down: "M6 9l6 6 6-6",
+  up: "M6 15l6-6 6 6",
   plus: "M12 5v14M5 12h14",
   close: "M6 6l12 12M18 6L6 18",
   panel: "M4 4h16v16H4ZM15 4v16",
@@ -41,6 +42,9 @@ const PATHS = {
   pin: "M12 17v5M9 3h6l-1 6 4 4H6l4-4Z",
   /** The sleep timer (KAN-92): a crescent moon. */
   sleep: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z",
+  /** The blocks of the Modules layout (KAN-157), and what moves one. */
+  modules: "M4 4h7v7H4ZM4 15h7v5H4ZM15 4h5v16h-5Z",
+  grip: "M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01",
   /** Back to the main window. */
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
 } as const;

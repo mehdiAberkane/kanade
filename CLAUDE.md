@@ -1568,8 +1568,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le vert des succès tire sur le jaune, pour ne pas se confondre avec le vert principal.
   Rien ne bouge.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
-  médiathèque par défaut, Platine (KAN-156, plus bas) et la classique (pages dans une
-  barre en haut) en option. Thème sombre par défaut depuis.
+  médiathèque par défaut, Platine (KAN-156) et Modules (KAN-157), plus bas, et la
+  classique (pages dans une barre en haut) en option. Thème sombre par défaut depuis.
   - Où en est la fenêtre : `src/lib/navigation.ts` (la page, la bibliothèque ou la liste
     choisie, un morceau à montrer, KAN-93), tenu par `App` avec l'historique :
     « Précédent », « Suivant », Alt+←/→, boutons latéraux de la souris, 50 places. Les
@@ -1623,6 +1623,33 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       lecteur redevient la barre du bas.
     - Le menu (`MediathequeButton`) porte le nom de ce que la page montre et ouvre
       `Mediatheque`, la même que dans la colonne de gauche.
+  - Modules (KAN-157, `layout: "modules"`, `src/lib/modules.ts`, `ModulesFrame.tsx`,
+    `ModulesMenu.tsx`) : le lecteur, l'égaliseur, la file d'attente et la bibliothèque
+    (les pages et la page) en blocs, dans une à trois colonnes. La barre du haut est
+    celle de Platine, avec le menu « Modules » au bout.
+    - Champ `modules` de l'apparence : les colonnes (chaque bloc une fois), les blocs
+      repliés, les blocs cachés. Vérifié des deux côtés : abîmé, tout revient à la
+      disposition d'origine. Tout ce qui décide d'une place est une fonction pure de
+      `modules.ts`.
+    - Un bloc se déplace par sa barre de titre (évènements de pointeur) : un trait dit où
+      il irait, les autres ne bougent qu'au dépôt. Au clavier : les flèches sur sa poignée
+      (`spotAfter`), et sa place est dite.
+    - La bibliothèque est toujours montée, repliée ou cachée comprise, et React ne la
+      déplace jamais (`column` met les autres blocs avant et après elle) : la page garde
+      son défilement et ce qui y est choisi. Un seul `useAudio` pour les trois autres :
+      déplacés, ils ne clignotent pas.
+    - Ce qui mène à une page, à la recherche ou à « / » rouvre la bibliothèque
+      (`useOpenLibrary`) : un nouveau chemin vers une page passe par `useNavigation`, qui
+      le fait.
+    - Dans une colonne, les listes (file, bibliothèque) prennent la hauteur qui reste,
+      sinon le lecteur, dont la pochette grandit (`growing`) ; trop basse, la colonne
+      défile. Fenêtre étroite : moins de colonnes (`fitted`), sans changer ce qui est
+      gardé.
+    - Un bloc coupe ce qui en sort : un menu ouvert dedans est monté sur `document.body`
+      (`floating` de `SleepMenu`).
+    - Les blocs s'habillent comme les panneaux de la médiathèque, dans `App.css` et chaque
+      palette (`.module`, `.app-library .center-column` sans `>`) : une nouvelle palette
+      les nomme aussi, sinon `src/styles.test.ts` échoue.
   - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
     de la page : changer ces nombres = refaire les tests de contraste de
     `appearance.test.ts`.

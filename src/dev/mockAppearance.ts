@@ -18,6 +18,7 @@ import {
 } from "../lib/appearance";
 import { checkedArrangement } from "../lib/arrangement";
 import { isHex } from "../lib/color";
+import { checkedModules } from "../lib/modules";
 import { NOT_MINE } from "./mockLibraries";
 
 export interface MockAppearance {
@@ -83,6 +84,7 @@ export function sanitize(sent: Partial<Appearance> | undefined): Appearance {
     palette: oneOf(s.palette, PALETTES, d.palette),
     corners: oneOf(s.corners, CORNERS, d.corners),
     arrangement: checkedArrangement(s.arrangement),
+    modules: checkedModules(s.modules),
   };
 }
 

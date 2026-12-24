@@ -2379,6 +2379,7 @@ main {
     .center-column,
     .now-column,
     .now-playing,
+    .module,
     .pages-tabs,
     .side-panel,
     .now-card,
@@ -4352,8 +4353,8 @@ fieldset.settings-section legend + * {
    left, the page in the middle, the track playing on the right, the player
    along the bottom; rounded panels on a dark gradient tinted by the main
    colour (or on the background image, the neon). Platine
-   (data-layout="deck", at the end of this part) has the same look and its
-   own places; data-layout="classic" keeps the bar of pages at the top, as
+   (data-layout="deck") and Modules (data-layout="modules"), at the end of
+   this part, have the same look and their own places; data-layout="classic" keeps the bar of pages at the top, as
    before.
 
    Where the blocks are is chosen (KAN-155, src/lib/arrangement.ts):
@@ -4504,14 +4505,15 @@ fieldset.settings-section legend + * {
 
 .app-library > .library-side,
 .app-library > .center-column,
-.app-library > .now-column {
+.app-library > .now-column,
+.app-library .module {
   min-height: 0;
   overflow: hidden;
   border-radius: var(--frame-radius);
   background: var(--panel);
 }
 
-:root[data-contrast="high"] .app-library > :is(.library-side, .center-column, .now-column) {
+:root[data-contrast="high"] .app-library :is(.library-side, .center-column, .now-column, .module) {
   border: 1px solid var(--border);
 }
 
@@ -4813,7 +4815,7 @@ fieldset.settings-section legend + * {
   flex-direction: column;
 }
 
-.app-library > .center-column {
+.app-library .center-column {
   background: linear-gradient(
       to bottom,
       color-mix(in srgb, var(--accent) 14%, var(--panel)),
@@ -4822,7 +4824,7 @@ fieldset.settings-section legend + * {
     var(--panel);
 }
 
-:root[data-contrast="high"] .app-library > .center-column {
+:root[data-contrast="high"] .app-library .center-column {
   background: var(--panel);
 }
 
@@ -5273,7 +5275,7 @@ fieldset.settings-section legend + * {
   padding-top: var(--frame-gap);
 }
 
-:root[data-layout="deck"] .topbar {
+:root:is([data-layout="deck"], [data-layout="modules"]) .topbar {
   position: relative;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -5284,7 +5286,7 @@ fieldset.settings-section legend + * {
   margin-top: 0.5rem;
 }
 
-:root[data-layout="deck"] .top-center {
+:root:is([data-layout="deck"], [data-layout="modules"]) .top-center {
   flex: 1 1 14rem;
 }
 
@@ -5505,6 +5507,319 @@ fieldset.settings-section legend + * {
   }
 }
 
+/* --- Modules (KAN-157) --------------------------------------------------
+   The player, the equalizer, the queue and the library as blocks stacked in
+   one to three columns (ModulesFrame.tsx). In a column, the blocks with a
+   list take the height the others leave; in a window too low for them all,
+   the column scrolls. */
+:root[data-layout="modules"] .app-library {
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-layout="modules"] .topbar {
+  margin-top: 0.5rem;
+}
+
+/* Under its button, at the other end of the bar. */
+.modules-btn + .chooser-popover {
+  right: 0;
+  left: auto;
+  flex-direction: column;
+  width: min(18rem, 100%);
+  overflow-y: auto;
+  padding: 0.75rem;
+}
+
+.modules-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.modules-menu .hint {
+  margin: 0.25rem 0;
+}
+
+.modules {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: var(--frame-gap);
+  min-height: 0;
+}
+
+.modules.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.modules [hidden] {
+  display: none;
+}
+
+.modules-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--frame-gap);
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.modules-column[data-width="side"] {
+  flex: 0 0 clamp(16.5rem, 27vw, 24rem);
+}
+
+.modules-column[data-width="folded"] {
+  flex: 0 0 14rem;
+}
+
+.modules-none {
+  margin: auto;
+}
+
+/* Where the block dragged would go. */
+.modules-line {
+  position: absolute;
+  z-index: 5;
+  border-radius: 999px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.module {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+/* No lower than what is useful: the column scrolls then. */
+.app-library .module[data-grows] {
+  flex: 1 1 0;
+  min-height: 15rem;
+}
+
+.app-library .module.center-column[data-grows] {
+  flex-grow: 2;
+  min-height: min(28rem, 100%);
+}
+
+.app-library .module[data-module="player"][data-grows] {
+  min-height: 26rem;
+}
+
+.module[data-dragged] {
+  opacity: 0.5;
+}
+
+.module-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding: 0 0.35rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.modules.dragging .module-title {
+  cursor: inherit;
+}
+
+.module-title h2 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-title .nav-count {
+  flex: none;
+  margin: 0;
+}
+
+.module-title h2 ~ .module-btn {
+  margin-left: 0;
+}
+
+.module-title :is(h2, .nav-count):has(+ .module-btn) {
+  margin-right: auto;
+}
+
+.module-grip,
+.module-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: none;
+  border-radius: 6px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  cursor: inherit;
+}
+
+.module-grip .icon {
+  stroke-width: 3;
+}
+
+.module-btn {
+  cursor: pointer;
+}
+
+.module-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+:is(.module-grip, .module-btn, .modules-btn):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.module-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The pages, on the library's own panel. */
+.module .pages-tabs {
+  flex: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 0 0.75rem 0.35rem;
+  background: none;
+}
+
+/* The player: Platine's when it has the height for a large cover, else the
+   bar's parts one under the other. */
+.now-block {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.now-block .now-body {
+  gap: 0.4rem;
+  padding: 0.25rem 0.9rem 0.75rem;
+}
+
+.now-block .now-track {
+  flex: none;
+}
+
+.now-block .now-titles {
+  flex: 1;
+}
+
+.now-block .now-center {
+  gap: 0.25rem;
+}
+
+.now-block :is(.now-buttons, .now-progress) {
+  position: relative;
+}
+
+.now-block .now-buttons {
+  flex-wrap: wrap;
+  order: 1;
+  justify-content: center;
+}
+
+.now-block .now-volume {
+  flex: 1;
+  min-width: 3rem;
+}
+
+.now-block-empty {
+  padding: 0.25rem 0.9rem 0.75rem;
+}
+
+.now-block-empty .hint {
+  margin: 0.25rem 0 0;
+}
+
+/* The queue: its list scrolls, the rest stays. */
+.queue-block {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 0.6rem 0.6rem;
+}
+
+.queue-block .queue-head {
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.queue-block .btn {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.queue-block :is(.playing-from, .hint) {
+  margin: 0.35rem 0.4rem 0;
+}
+
+.queue-none {
+  margin: 0;
+  padding: 0.25rem 0.9rem 0.75rem;
+}
+
+/* The equalizer: its ten bands in the width of the column. */
+.eq-block {
+  display: flex;
+  flex: 1;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 0 0.9rem;
+  padding: 0.1rem 0.9rem 0.6rem;
+}
+
+.eq-block .settings-row {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.eq-block .eq-bands {
+  flex: 1 0 100%;
+  gap: 0;
+  margin: 0.15rem 0 0;
+}
+
+.eq-block .eq-band {
+  flex: 1;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.eq-block .eq-slider {
+  width: 1.25rem;
+  height: 5.5rem;
+}
+
+.module[data-grows] .eq-slider {
+  height: clamp(5.5rem, 40vh, 16rem);
+}
+
 /* Over a background image or the neon: the panels let it through. */
 :root[data-backdrop]:not([data-layout="classic"]) body {
   background: transparent;
@@ -5518,13 +5833,14 @@ fieldset.settings-section legend + * {
   background: transparent;
 }
 
-:root[data-backdrop] .app-library > :is(.library-side, .center-column, .now-column),
+:root[data-backdrop] .app-library :is(.library-side, .center-column, .now-column, .module),
 :root[data-backdrop] .app-library :is(.search-pill, .home-btn, .pages-tabs, .mediatheque-btn) {
   background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
   backdrop-filter: var(--glass-filter);
 }
 
 :root[data-backdrop] .app-library .topbar,
+:root[data-backdrop] .app-library .module .pages-tabs,
 :root[data-backdrop] .app-library .track-scroll {
   background: none;
   backdrop-filter: none;
@@ -5545,7 +5861,7 @@ fieldset.settings-section legend + * {
    what the glass lets through. Not on what has a solid surface of its own. */
 :root[data-backdrop][data-glass="high"]
   .app-library
-  > :is(.library-side, .center-column, .now-column),
+  :is(.library-side, .center-column, .now-column, .module),
 :root[data-backdrop][data-glass="high"] .app-library main,
 :root[data-backdrop][data-glass="high"] .pages-tabs,
 :root[data-backdrop][data-glass="high"]
@@ -5566,7 +5882,7 @@ fieldset.settings-section legend + * {
 /* A button takes no shadow from the text around it (the browser's own
    style): those on the glass do, the pages' and lists' entries. */
 :root[data-backdrop][data-glass="high"]
-  :is(.library-side, .center-column, .now-column, .pages-tabs, .side-panel, .track-scroll)
+  :is(.library-side, .center-column, .now-column, .module, .pages-tabs, .side-panel, .track-scroll)
   button {
   text-shadow: inherit;
 }
@@ -5880,6 +6196,14 @@ fieldset.settings-section legend + * {
   box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
 }
 
+/* Of a block (KAN-157): placed in the window by SleepMenu. */
+.sleep-choices.floating {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 20;
+  overflow-y: auto;
+}
+
 .sleep-choices button {
   display: flex;
   justify-content: space-between;
@@ -5929,6 +6253,7 @@ fieldset.settings-section legend + * {
 .eq-slider {
   width: 1.5rem;
   height: 8rem;
+  accent-color: var(--accent);
   writing-mode: vertical-lr;
   direction: rtl;
 }

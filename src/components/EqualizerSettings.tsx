@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useAudio } from "../lib/audio";
+import { useAudio, type Audio } from "../lib/audio";
 import {
   bandLabel,
   EQ_FREQUENCIES,
@@ -8,6 +8,8 @@ import {
   gainLabel,
   PRESET_IDS,
   presetLabel,
+  shortBand,
+  shortGain,
   withBand,
   withPreset,
   type Equalizer,
@@ -25,7 +27,36 @@ const CHOSEN = PRESET_IDS.filter(
  * player, raised or lowered, and presets. Heard at once.
  */
 export function EqualizerSettings() {
-  const { state, control, error } = useAudio();
+  return (
+    <div className="settings-section">
+      <h2>Égaliseur</h2>
+      <p className="hint">
+        Renforce ou atténue les basses, les médiums ou les aigus du lecteur intégré, après le volume
+        égalisé. Le volume baisse d'autant qu'une bande monte : le son ne sature pas. Les fichiers
+        ne changent pas.
+      </p>
+      <Controls audio={useAudio()} />
+    </div>
+  );
+}
+
+/** The same as a block of the Modules layout (KAN-157), in a narrow column. */
+export function EqualizerBlock({ audio }: { audio: Audio }) {
+  return (
+    <div className="eq-block">
+      <Controls audio={audio} narrow />
+    </div>
+  );
+}
+
+function Controls({
+  audio: { state, control, error },
+  narrow = false,
+}: {
+  audio: Audio;
+  /** Fewer words: a screen reader still says them, and the bands' units. */
+  narrow?: boolean;
+}) {
   const send = useCallback(
     (equalizer: Equalizer) => {
       control({ action: "equalizer", equalizer });
@@ -37,13 +68,7 @@ export function EqualizerSettings() {
   const shown = equalizer ?? FLAT_EQUALIZER;
 
   return (
-    <div className="settings-section">
-      <h2>Égaliseur</h2>
-      <p className="hint">
-        Renforce ou atténue les basses, les médiums ou les aigus du lecteur intégré, après le volume
-        égalisé. Le volume baisse d'autant qu'une bande monte : le son ne sature pas. Les fichiers
-        ne changent pas.
-      </p>
+    <>
       <label className="settings-row">
         <input
           type="checkbox"
@@ -56,7 +81,8 @@ export function EqualizerSettings() {
         Activer l'égaliseur
       </label>
       <label className="settings-row">
-        Préréglage
+        {/* Beside the switch in a block, where the presets speak for themselves. */}
+        <span className={narrow ? "sr-only" : undefined}>Préréglage</span>
         <select
           value={shown.preset}
           disabled={!equalizer}
@@ -83,7 +109,7 @@ export function EqualizerSettings() {
           return (
             <div key={hz} className="eq-band">
               <span className="eq-gain" aria-hidden="true">
-                {gainLabel(db)}
+                {narrow ? shortGain(db) : gainLabel(db)}
               </span>
               <input
                 type="range"
@@ -101,7 +127,7 @@ export function EqualizerSettings() {
                 }}
               />
               <span className="eq-hz" aria-hidden="true">
-                {bandLabel(hz)}
+                {narrow ? shortBand(hz) : bandLabel(hz)}
               </span>
             </div>
           );
@@ -112,7 +138,7 @@ export function EqualizerSettings() {
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 }
 

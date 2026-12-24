@@ -68,7 +68,8 @@ export function useRowHeight(list: keyof typeof ROW_HEIGHTS): number {
 }
 
 /**
- * The médiathèque's layout (KAN-66) or Platine (KAN-156), which has its look:
+ * The médiathèque's layout (KAN-66), or Platine and Modules (KAN-156,
+ * KAN-157), which have its look:
  * the lists chosen outside the page, the search in the top bar. Rather than
  * the classic one.
  */

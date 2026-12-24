@@ -565,6 +565,36 @@ describe("the Appearance page", () => {
     expect(root().dataset.layout).toBe("deck");
   });
 
+  it("keeps the layout chosen under the keyboard, the page drawn anew or not (KAN-157)", async () => {
+    backend();
+    const { screen, user, waitFor, view } = await openAppearance();
+    const choice = (name: RegExp) => screen.getByRole("radio", { name });
+    for (const [name, id] of [
+      [/^Modules/, "modules"],
+      [/^Classique/, "classic"],
+      [/^Modules/, "modules"],
+      [/^Platine/, "deck"],
+      [/^Médiathèque/, "library"],
+      [/^Modules/, "modules"],
+    ] as const) {
+      await user.click(choice(name));
+      expect(root().dataset.layout).toBe(id);
+      expect(choice(name)).toHaveProperty("checked", true);
+      expect(document.activeElement).toBe(choice(name));
+    }
+    expect(screen.queryByRole("radiogroup", { name: "Place du lecteur" })).toBeNull();
+    // Another choice: the page left and opened again takes no focus.
+    await user.click(screen.getByRole("button", { name: "Santé" }));
+    await user.click(screen.getByRole("button", { name: "Apparence" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Apparence" }));
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ layout: "modules" });
+    });
+    view.unmount();
+    await openAppearance();
+    expect(choice(/^Modules/)).toHaveProperty("checked", true);
+  });
+
   it("shows the image kept at the last launch", async () => {
     backend();
     appearance.handle("background_set", JPEG);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   appliedText,
@@ -8,6 +8,7 @@ import {
   REPEAT_LABELS,
   useAudio,
   usePosition,
+  type Audio,
   type Control,
   type Playable,
   type PlayerState,
@@ -36,6 +37,17 @@ import { SleepLeft, SleepMenu } from "./SleepMenu";
 import { DRAG_EDGE, DRAG_START } from "./TrackTable";
 import { Waves } from "./Waves";
 
+interface Place {
+  /** The médiathèque's « En cours » column (KAN-66), and its button here. */
+  column?: { shown: boolean; toggle: () => void };
+  /** Platine's column, at the left. */
+  deck?: boolean;
+  /** The side of the window it is a column at. */
+  tall?: Side;
+  /** A block of the Modules layout, its cover as large as it can be or small. */
+  block?: "big" | "small";
+}
+
 /**
  * The built-in player's bar, at the bottom of every page (KAN-8), or at the
  * top: the track playing with its cover, the buttons, where it is, the
@@ -44,19 +56,25 @@ import { Waves } from "./Waves";
  * Platine's, larger (KAN-156). Hidden until something is in the queue, except
  * in Platine.
  */
-export function NowPlaying({
+export function NowPlaying(place: Omit<Place, "block">) {
+  return <Player audio={useAudio()} {...place} />;
+}
+
+/**
+ * The same as a block of the Modules layout (KAN-157), which has the queue in
+ * another. `big`: it has the height for a large cover.
+ */
+export function PlayerBlock({ audio, big }: { audio: Audio; big: boolean }) {
+  return <Player audio={audio} block={big ? "big" : "small"} />;
+}
+
+function Player({
+  audio: { state, control, error },
   column,
   deck = false,
   tall = deck ? "left" : undefined,
-}: {
-  /** The médiathèque's « En cours » column (KAN-66), and its button here. */
-  column?: { shown: boolean; toggle: () => void };
-  /** Platine's column, at the left. */
-  deck?: boolean;
-  /** The side of the window it is a column at. */
-  tall?: Side;
-} = {}) {
-  const { state, control, error } = useAudio();
+  block,
+}: Place & { audio: Audio }) {
   const [queueOpen, setQueueOpen] = useState(false);
   /** « Continuer dans le même esprit » found nothing, for this queue. */
   const [notFound, setNotFound] = useState<{ version: number; text: string } | null>(null);
@@ -69,8 +87,10 @@ export function NowPlaying({
   const waves = appearance.waves && !appearance.reduceMotion && !fewer;
   // « Montrer le morceau en cours » (KAN-93), Maj+J too.
   const { showPlaying } = useGoTo();
-  if (!state || (state.current === null && state.queueLength === 0))
+  if (!state || (state.current === null && state.queueLength === 0)) {
+    if (block) return state && <EmptyBlock />;
     return deck ? <EmptyDeck known={state !== null} /> : null;
+  }
   const { current, queueVersion: version } = state;
   // Said of the queue it was asked for only.
   const unchanged = notFound?.version === version && state.ended;
@@ -89,15 +109,19 @@ export function NowPlaying({
   }
 
   const behind = waves && <Waves colours={wavesOf(appearance)} />;
+  /** The cover large, over the rest. */
+  const large = tall !== undefined || block === "big";
+  /** The waves behind the whole player rather than its buttons. */
+  const wide = deck || block === "big";
   const parts = (
     <>
-      {current && tall && (
+      {current && large && (
         <div className="now-cover-space">
           <BigCover track={current} />
         </div>
       )}
       <div className="now-track">
-        {current && !tall && <NowCover track={current} />}
+        {current && !large && <NowCover track={current} />}
         <div className="now-titles">
           {current ? (
             <GoToLink track={current} kind="album" text={titleOf(current)} className="now-title" />
@@ -124,7 +148,7 @@ export function NowPlaying({
       </div>
       {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
-        {tall && !deck && behind}
+        {(tall ?? block) && !wide && behind}
         <div className="now-buttons">
           <button
             type="button"
@@ -237,7 +261,12 @@ export function NowPlaying({
             control({ action: "volume", volume: Number(event.target.value) / 100 });
           }}
         />
-        <SleepMenu sleep={state.sleep} control={control} glyph={glyph("sleep", "🌙")} />
+        <SleepMenu
+          sleep={state.sleep}
+          control={control}
+          glyph={glyph("sleep", "🌙")}
+          floating={block !== undefined}
+        />
         {column && (
           <button
             type="button"
@@ -263,19 +292,21 @@ export function NowPlaying({
         >
           {glyph("mini", "⧉")}
         </button>
-        <button
-          type="button"
-          className="now-btn"
-          aria-label="File d'attente"
-          aria-expanded={queueOpen}
-          title="File d'attente"
-          onClick={() => {
-            setQueueOpen(!queueOpen);
-          }}
-        >
-          {glyph("queue", "☰")}
-          <span className="now-count">{formatNumber(state.queueLength)}</span>
-        </button>
+        {!block && (
+          <button
+            type="button"
+            className="now-btn"
+            aria-label="File d'attente"
+            aria-expanded={queueOpen}
+            title="File d'attente"
+            onClick={() => {
+              setQueueOpen(!queueOpen);
+            }}
+          >
+            {glyph("queue", "☰")}
+            <span className="now-count">{formatNumber(state.queueLength)}</span>
+          </button>
+        )}
       </div>
       {(problem ?? state.notice) && (
         <p className="now-notice" role="status">
@@ -297,6 +328,15 @@ export function NowPlaying({
     />
   );
 
+  if (block) {
+    // Dressed as a column (App.css, the palettes), Platine's when it is large.
+    return (
+      <div className={block === "big" ? "now-block now-tall now-deck" : "now-block"}>
+        {wide && behind}
+        <div className="now-body">{parts}</div>
+      </div>
+    );
+  }
   // Files dropped on it play at once (KAN-74, DropZone).
   if (!tall) {
     return (
@@ -319,7 +359,7 @@ export function NowPlaying({
         data-side={tall}
         data-drop="play"
       >
-        {deck && behind}
+        {wide && behind}
         {/* It scrolls in a low window; the queue and the menu open beside it. */}
         <div className="now-body">
           {parts}
@@ -364,6 +404,21 @@ function EmptyDeck({ known }: { known: boolean }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** The player's block with nothing in the queue, or with another player. */
+function EmptyBlock() {
+  const builtin = useBuiltinChosen();
+  return (
+    <div className="now-block-empty">
+      <span className="now-title">Rien en cours</span>
+      <p className="hint">
+        {builtin
+          ? "Double-clique sur un morceau, ou dépose des fichiers ici."
+          : "Un autre lecteur est choisi : les morceaux s'ouvrent dans le sien. Il se change dans Réglages › Lecture."}
+      </p>
+    </div>
   );
 }
 
@@ -480,9 +535,19 @@ function swallowClick() {
   }, 0);
 }
 
+/** The queue as a block of the Modules layout (KAN-157), always shown. */
+export function QueueBlock({ audio: { state, control } }: { audio: Audio }) {
+  if (!state) return null;
+  if (state.queueLength === 0) {
+    return <p className="hint queue-none">La file d'attente est vide.</p>;
+  }
+  return <QueuePanel state={state} control={control} />;
+}
+
 /**
  * The queue around the track playing (a list of 50,000 is shown a part at a
- * time): the track playing marked, each one to play, move or remove.
+ * time): the track playing marked, each one to play, move or remove. Opened
+ * by the player's button and closed (`onClose`), or a block that stays.
  */
 function QueuePanel({
   state,
@@ -491,15 +556,18 @@ function QueuePanel({
 }: {
   state: PlayerState;
   control: (c: Control) => void;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
-  const [entries, setEntries] = useState<Playable[] | null>(null);
+  /** The part shown, and where it starts: `from` until the next one comes. */
+  const [part, setPart] = useState<{ from: number; entries: Playable[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Naming the playlist the queue is saved as (KAN-31). */
   const [saving, setSaving] = useState(false);
   const playlists = usePlaylists();
   const panel = useRef<HTMLDivElement>(null);
-  const from = Math.max(0, (state.at ?? 0) - BEFORE);
+  const list = useRef<HTMLOListElement>(null);
+  const wanted = Math.max(0, (state.at ?? 0) - BEFORE);
+  const from = part?.from ?? wanted;
   const version = state.queueVersion;
   const [dragged, setDragged] = useState<Dragged | null>(null);
   /** Ends a drag going on: the panel closed under it moves nothing. */
@@ -565,16 +633,32 @@ function QueuePanel({
   useEffect(
     () =>
       whileLive(
-        invoke<Playable[]>("audio_queue", { from, count: BEFORE + AFTER }),
-        setEntries,
+        invoke<Playable[]>("audio_queue", { from: wanted, count: BEFORE + AFTER }),
+        (entries) => {
+          setPart({ from: wanted, entries });
+        },
         (e) => {
           setError(errorText(e));
         },
       ),
-    [from, version],
+    [wanted, version],
   );
 
+  // A block follows the track playing: it comes under the one before it, once
+  // the part around it is there (the rows of the last one are others).
+  const playing = `${String(state.at)}:${String(state.current?.id)}`;
+  const followed = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (onClose || part?.from !== wanted || !list.current || followed.current === playing) return;
+    const row = list.current.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!row) return;
+    followed.current = playing;
+    const above = row.getBoundingClientRect().top - list.current.getBoundingClientRect().top;
+    list.current.scrollTop += above - row.offsetHeight;
+  }, [onClose, part, wanted, playing]);
+
   useEffect(() => {
+    if (!onClose) return;
     panel.current?.focus();
     // Escape closes it, and the page under it does not go back too.
     const onKey = (event: KeyboardEvent) => {
@@ -590,18 +674,18 @@ function QueuePanel({
   }, [onClose]);
 
   const last = state.queueLength - 1;
-  const shown = entries?.length ?? 0;
+  const shown = part?.entries.length ?? 0;
   const after = state.queueLength - from - shown;
   return (
     <div
       ref={panel}
-      className="queue-panel"
-      role="dialog"
-      aria-label="File d'attente"
-      tabIndex={-1}
+      className={onClose ? "queue-panel" : "queue-block"}
+      role={onClose && "dialog"}
+      aria-label={onClose && "File d'attente"}
+      tabIndex={onClose && -1}
     >
       <div className="queue-head">
-        <h2>File d'attente</h2>
+        {onClose && <h2>File d'attente</h2>}
         {playlists && (
           <button
             type="button"
@@ -622,9 +706,11 @@ function QueuePanel({
         >
           Vider
         </button>
-        <button type="button" className="btn" onClick={onClose}>
-          Fermer
-        </button>
+        {onClose && (
+          <button type="button" className="btn" onClick={onClose}>
+            Fermer
+          </button>
+        )}
       </div>
       <PlayingFrom origin={state.origin} onGo={onClose} />
       {saving && playlists && (
@@ -653,12 +739,13 @@ function QueuePanel({
         <p className="hint">{count(from, "morceau joué avant", "morceaux joués avant")}</p>
       )}
       <ol
+        ref={list}
         className={dragged ? "queue-list dragging" : "queue-list"}
         start={from + 1}
         data-from={from}
         onPointerDown={onPointerDown}
       >
-        {entries?.map((track, n) => {
+        {part?.entries.map((track, n) => {
           const i = from + n;
           const mark =
             dragged?.before === i
