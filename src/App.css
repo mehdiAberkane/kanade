@@ -2726,6 +2726,85 @@ fieldset.settings-section legend + * {
   min-width: 5rem;
 }
 
+/* The médiathèque's blocks (KAN-155): the choices, and the window in small. */
+.arrangement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  align-items: flex-start;
+  margin-top: 1rem;
+}
+
+.arrangement > .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.arrangement-choices {
+  flex: 1 1 14rem;
+}
+
+.arrangement-choices > h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+
+.arrangement-picture {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 15rem;
+  aspect-ratio: 3 / 2;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--bg);
+  font-size: 0.7rem;
+}
+
+.arrangement-picture span {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+
+.arrangement-picture > span:not(.picture-columns),
+.picture-columns > span {
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.arrangement-picture > .picture-top {
+  height: 0.6rem;
+}
+
+.arrangement-picture > .picture-player {
+  height: 1.5rem;
+}
+
+.arrangement-picture > .picture-columns {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 4px;
+  border-radius: 0;
+}
+
+.picture-columns > span {
+  flex: 0 0 auto;
+}
+
+.picture-columns > .picture-page {
+  flex: 1;
+}
+
+.arrangement-picture .picture-player:not(.picture-columns) {
+  border-color: var(--accent);
+}
+
 /* Windows' own high contrast: its colours win; the selection and the chosen
    swatch still show. */
 @media (forced-colors: active) {
@@ -4272,13 +4351,20 @@ fieldset.settings-section legend + * {
    left, the page in the middle, the track playing on the right, the player
    along the bottom; rounded panels on a dark gradient tinted by the main
    colour (or on the background image, the neon). data-layout="classic"
-   keeps the bar of pages at the top, as before. */
+   keeps the bar of pages at the top, as before.
+
+   Where the blocks are is chosen (KAN-155, src/lib/arrangement.ts):
+   data-player, « bottom », « top » or « column »; data-menu and data-now, the
+   side of the menu and of the column across the page, « En cours » or the
+   player. The page's elements come in the order they are seen. A width
+   chosen (--menu-chosen, --now-chosen on <html>) is kept to what leaves
+   room for the page. */
 
 :root[data-layout="library"] {
   --frame-gap: 8px;
   --frame-radius: 12px;
-  --side-width: 300px;
-  --now-width: 320px;
+  --side-width: min(var(--menu-chosen, 300px), 30vw);
+  --now-width: min(var(--now-chosen, 320px), 30vw);
   --hover: color-mix(in srgb, var(--text) 8%, transparent);
   --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
 }
@@ -4318,23 +4404,34 @@ fieldset.settings-section legend + * {
 
 .app-library {
   display: grid;
+  /* The rows, for the player's place: the bar of the top, the columns, the
+     player's bar. */
+  --row-top: "top top";
+  --row-columns: "side center";
+  --row-player: "player player";
+
   grid-template-columns: var(--side-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "top top"
-    "side center"
-    "player player";
+  grid-template-areas: var(--row-top) var(--row-columns) var(--row-player);
   gap: var(--frame-gap);
   box-sizing: border-box;
   padding: 0 var(--frame-gap) var(--frame-gap);
 }
 
-.app-library:has(> .now-column) {
-  grid-template-columns: var(--side-width) minmax(0, 1fr) var(--now-width);
-  grid-template-areas:
-    "top top top"
-    "side center now"
-    "player player player";
+.app-library[data-menu="right"] {
+  --row-columns: "center side";
+
+  grid-template-columns: minmax(0, 1fr) var(--side-width);
+}
+
+.app-library[data-player="top"]:has(> .now-playing) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: var(--row-top) var(--row-player) var(--row-columns);
+}
+
+.app-library[data-player="column"] {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: var(--row-top) var(--row-columns);
 }
 
 .app-library > .topbar {
@@ -4355,6 +4452,51 @@ fieldset.settings-section legend + * {
 
 .app-library > .now-playing {
   grid-area: player;
+}
+
+/* The edge of a column (KAN-155), in the gap beside it, under the queue's
+   panel where it opens over it. */
+.column-edge {
+  position: relative;
+  z-index: 1;
+  justify-self: end;
+  width: var(--frame-gap);
+  margin-right: calc(-1 * var(--frame-gap));
+  border-radius: 999px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.column-edge[data-column="menu"] {
+  grid-area: side;
+}
+
+.column-edge[data-column="now"] {
+  grid-area: now;
+}
+
+.column-edge[data-side="right"] {
+  justify-self: start;
+  margin-right: 0;
+  margin-left: calc(-1 * var(--frame-gap));
+}
+
+.column-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0.5rem calc(50% - 1.5px);
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: 0;
+}
+
+.column-edge:is(:hover, :focus-visible, .dragging)::after {
+  opacity: 1;
+}
+
+.column-edge:focus-visible {
+  outline: 2px solid var(--accent);
 }
 
 .app-library > .library-side,
@@ -4904,30 +5046,200 @@ fieldset.settings-section legend + * {
   color: var(--panel);
 }
 
-/* A narrow window: the « En cours » column gives way to the page. After
-   the column's own rules: left in the grid without its place, it would
-   break it. */
+/* The player as a column (KAN-155): the « En cours » column with the buttons
+   in it. Above the page, for its queue and its menu, which open over it. */
+.app-library > .now-tall {
+  position: relative;
+  z-index: 10;
+  overflow: visible;
+  padding: 0;
+}
+
+.now-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+  min-height: 0;
+  border-radius: inherit;
+  padding: 1rem;
+}
+
+.now-tall .now-track {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem 0.5rem;
+}
+
+/* Smaller in a low window, so that the buttons stay in it. */
+.now-tall .now-column-frame {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, max(8rem, 100vh - 27rem));
+}
+
+.now-tall .now-title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.now-tall .now-artist {
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 1rem;
+}
+
+.now-tall .now-artist > .now-dot {
+  display: none;
+}
+
+.now-tall .now-center {
+  flex: none;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
+/* Over the waves, which are behind them only. */
+.now-tall :is(.now-buttons, .now-progress) {
+  position: relative;
+}
+
+.now-tall .now-buttons {
+  flex-wrap: wrap;
+  order: 1;
+  justify-content: center;
+}
+
+/* Not the place its menu opens from: that is the column. */
+.now-tall :is(.now-side, .sleep-menu) {
+  position: static;
+}
+
+.now-tall .now-side {
+  flex: none;
+  justify-content: center;
+}
+
+.now-tall .now-volume {
+  flex: 1;
+  min-width: 3rem;
+}
+
+.now-tall .now-card {
+  flex: none;
+}
+
+/* The button of « En cours »: its column drawn at the side it is. */
+.app-library[data-now="left"] .now-panel svg {
+  transform: scaleX(-1);
+}
+
+/* The queue and the sleep timer's menu open away from the edge of the window
+   they would leave: under a bar at the top, beside a column. */
+.app-library[data-player="top"] :is(.queue-panel, .sleep-choices) {
+  top: calc(100% + 0.5rem);
+  bottom: auto;
+}
+
+.now-tall :is(.queue-panel, .sleep-choices) {
+  right: auto;
+  bottom: 0;
+  left: calc(100% + var(--frame-gap));
+}
+
+.now-tall[data-side="right"] :is(.queue-panel, .sleep-choices) {
+  right: calc(100% + var(--frame-gap));
+  left: auto;
+}
+
+.now-tall .queue-panel {
+  width: min(26rem, calc(100vw - var(--now-width) - 3 * var(--frame-gap)));
+  max-height: 100%;
+  box-sizing: border-box;
+}
+
+/* What is said at the foot of the window stays clear of the player: over its
+   bar at the bottom, beside its column at the right. */
+.app-library:not([data-player="bottom"]) :is(.playlist-notice, .side-notices, .drop-notice) {
+  bottom: 1.25rem;
+}
+
+.app-library[data-player="column"][data-now="right"]:has(> .now-tall)
+  :is(.side-notices, .drop-notice, .update-notice-zone) {
+  right: calc(var(--now-width) + 2 * var(--frame-gap) + 0.5rem);
+}
+
+/* The page between two columns: the menu and « En cours », in a window wide
+   enough, or the menu and the player. */
+@media (width >= 1100px) {
+  .app-library:has(> .now-column) {
+    --row-top: "top top top";
+    --row-columns: "side center now";
+    --row-player: "player player player";
+
+    grid-template-columns: var(--side-width) minmax(0, 1fr) var(--now-width);
+  }
+
+  .app-library[data-menu="right"]:has(> .now-column) {
+    --row-columns: "now center side";
+
+    grid-template-columns: var(--now-width) minmax(0, 1fr) var(--side-width);
+  }
+}
+
+/* A narrow window: the « En cours » column gives way to the page. */
 @media (width < 1100px) {
   :root[data-layout="library"] {
-    --side-width: 240px;
+    --side-width: min(var(--menu-chosen, 240px), 40vw);
   }
 
-  .app-library:has(> .now-column) {
-    grid-template-columns: var(--side-width) minmax(0, 1fr);
-    grid-template-areas:
-      "top top"
-      "side center"
-      "player player";
-  }
-
-  .app-library > .now-column {
+  .app-library > .now-column:not(.now-tall),
+  .app-library:not([data-player="column"]) > .column-edge[data-column="now"] {
     display: none;
   }
+
+  .app-library[data-player="column"] {
+    --side-width: min(var(--menu-chosen, 240px), 28vw);
+    --now-width: min(var(--now-chosen, 280px), 28vw);
+  }
+}
+
+.app-library:has(> .now-tall) {
+  --row-top: "top top top";
+}
+
+.app-library[data-menu="left"][data-now="right"]:has(> .now-tall) {
+  --row-columns: "side center now";
+
+  grid-template-columns: var(--side-width) minmax(0, 1fr) var(--now-width);
+}
+
+.app-library[data-menu="right"][data-now="left"]:has(> .now-tall) {
+  --row-columns: "now center side";
+
+  grid-template-columns: var(--now-width) minmax(0, 1fr) var(--side-width);
+}
+
+.app-library[data-menu="left"][data-now="left"]:has(> .now-tall) {
+  --row-columns: "now side center";
+
+  grid-template-columns: var(--now-width) var(--side-width) minmax(0, 1fr);
+}
+
+.app-library[data-menu="right"][data-now="right"]:has(> .now-tall) {
+  --row-columns: "center side now";
+
+  grid-template-columns: minmax(0, 1fr) var(--side-width) var(--now-width);
 }
 
 @media (width < 760px) {
   :root[data-layout="library"] {
-    --side-width: 200px;
+    --side-width: min(var(--menu-chosen, 200px), max(200px, 40vw));
   }
 }
 
@@ -5419,8 +5731,11 @@ fieldset.settings-section legend + * {
 
 /* --- What the built-in player plays (KAN-96) ---------------------------- */
 
-/* The speaker beside the track it has, and beside the list it plays from. */
+/* The speaker beside the track it has, and beside the list it plays from.
+   Positioned, for its hidden text: placed from the page instead, that text
+   made the whole window scroll under a list longer than it. */
 .playing-mark {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;

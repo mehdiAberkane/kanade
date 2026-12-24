@@ -13,6 +13,7 @@ import {
   type PlayerState,
 } from "../lib/audio";
 import { wavesOf } from "../lib/appearance";
+import type { Side } from "../lib/arrangement";
 import { useCover } from "../lib/covers";
 import { useAppearance, useLibraryLayout } from "../lib/useAppearance";
 import { count, errorText, formatNumber } from "../lib/libraries";
@@ -23,9 +24,11 @@ import { openMini } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { usePlaylists } from "../lib/usePlaylists";
 import { useGoTo } from "../lib/reveal";
+import { ColumnEdge } from "./ColumnEdge";
 import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
+import { BigCover, Coming } from "./NowSide";
 import { PlayElsewhere } from "./PlayElsewhere";
 import { PlayingFrom } from "./PlayingFrom";
 import { SleepLeft, SleepMenu } from "./SleepMenu";
@@ -33,15 +36,20 @@ import { DRAG_EDGE, DRAG_START } from "./TrackTable";
 import { Waves } from "./Waves";
 
 /**
- * The built-in player's bar, at the bottom of every page (KAN-8): the track
- * playing with its cover, the buttons, where it is, the volume, and the
- * queue. Hidden until something is in the queue.
+ * The built-in player's bar, at the bottom of every page (KAN-8), or at the
+ * top: the track playing with its cover, the buttons, where it is, the
+ * volume, and the queue. Or the same in a column at one side of the
+ * médiathèque, its cover large and what comes next under it (KAN-155).
+ * Hidden until something is in the queue.
  */
 export function NowPlaying({
   column,
+  tall,
 }: {
   /** The médiathèque's « En cours » column (KAN-66), and its button here. */
   column?: { shown: boolean; toggle: () => void };
+  /** The side of the window it is a column at. */
+  tall?: Side;
 } = {}) {
   const { state, control, error } = useAudio();
   const [queueOpen, setQueueOpen] = useState(false);
@@ -74,12 +82,11 @@ export function NowPlaying({
     );
   }
 
-  return (
-    // Files dropped on it play at once (KAN-74, DropZone).
-    <section className="now-playing" aria-label="Lecteur" data-drop="play">
-      {waves && <Waves colours={wavesOf(appearance)} />}
+  const behind = waves && <Waves colours={wavesOf(appearance)} />;
+  const parts = (
+    <>
       <div className="now-track">
-        {current && <NowCover track={current} />}
+        {current && (tall ? <BigCover track={current} /> : <NowCover track={current} />)}
         <div className="now-titles">
           {current ? (
             <GoToLink track={current} kind="album" text={titleOf(current)} className="now-title" />
@@ -104,7 +111,9 @@ export function NowPlaying({
           </button>
         )}
       </div>
+      {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
+        {tall && behind}
         <div className="now-buttons">
           <button
             type="button"
@@ -221,7 +230,7 @@ export function NowPlaying({
         {column && (
           <button
             type="button"
-            className="now-btn"
+            className="now-btn now-panel"
             aria-label="Colonne En cours"
             aria-pressed={column.shown}
             title={column.shown ? "Masquer la colonne En cours" : "Afficher la colonne En cours"}
@@ -265,16 +274,48 @@ export function NowPlaying({
           )}
         </p>
       )}
-      {queueOpen && (
-        <QueuePanel
-          state={state}
-          control={control}
-          onClose={() => {
-            setQueueOpen(false);
-          }}
-        />
-      )}
-    </section>
+    </>
+  );
+  const queue = queueOpen && (
+    <QueuePanel
+      state={state}
+      control={control}
+      onClose={() => {
+        setQueueOpen(false);
+      }}
+    />
+  );
+
+  // Files dropped on it play at once (KAN-74, DropZone).
+  if (!tall) {
+    return (
+      <section className="now-playing" aria-label="Lecteur" data-drop="play">
+        {behind}
+        {parts}
+        {queue}
+      </section>
+    );
+  }
+  const edge = <ColumnEdge column="now" side={tall} label="Largeur du lecteur" />;
+  return (
+    <>
+      {tall === "right" && edge}
+      {/* A column of the médiathèque as « En cours » is, for the palettes too. */}
+      <section
+        className="now-column now-tall"
+        aria-label="Lecteur"
+        data-side={tall}
+        data-drop="play"
+      >
+        {/* It scrolls in a low window; the queue and the menu open beside it. */}
+        <div className="now-body">
+          {parts}
+          <Coming state={state} />
+        </div>
+        {queue}
+      </section>
+      {tall === "left" && edge}
+    </>
   );
 }
 

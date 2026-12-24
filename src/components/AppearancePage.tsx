@@ -27,6 +27,7 @@ import {
   type Theme,
 } from "../lib/appearance";
 import { useAppearance } from "../lib/useAppearance";
+import { ArrangementSettings } from "./ArrangementSettings";
 
 export function AppearancePage() {
   const {
@@ -137,6 +138,14 @@ export function AppearancePage() {
             </label>
           ))}
         </div>
+        {appearance.layout === "library" && (
+          <ArrangementSettings
+            arrangement={appearance.arrangement}
+            onChange={(arrangement) => {
+              update({ arrangement });
+            }}
+          />
+        )}
       </Section>
 
       <Section title="Coins des panneaux" disabled={!loaded}>

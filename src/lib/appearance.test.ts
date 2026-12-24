@@ -888,7 +888,14 @@ describe("on the page", () => {
     applyAppearance(root, { ...chosen, corners: "square" }, "dark");
     expect(root.dataset.corners).toBe("square");
 
+    // The widths of the médiathèque's columns, once chosen (KAN-155).
+    expect(variable("--now-chosen")).toBe("");
+    const arrangement = { ...DEFAULT_APPEARANCE.arrangement, nowWidth: 400 };
+    applyAppearance(root, { ...chosen, arrangement }, "dark");
+    expect(variable("--now-chosen")).toBe("400px");
+
     applyAppearance(root, { ...DEFAULT_APPEARANCE, layout: "classic" }, "light");
+    expect(variable("--now-chosen")).toBe("");
     expect(root.dataset.corners).toBeUndefined();
     expect(root.dataset.layout).toBe("classic");
     expect(root.dataset.contrast).toBeUndefined();
@@ -944,6 +951,15 @@ describe("on the page", () => {
     }
     cacheAppearance({ ...DEFAULT_APPEARANCE, corners: "square" });
     expect(cachedAppearance().corners).toBe("square");
+    // The blocks where they were at first, unless moved (KAN-155).
+    expect(cachedAppearance().arrangement).toEqual(DEFAULT_APPEARANCE.arrangement);
+    const arrangement = {
+      ...DEFAULT_APPEARANCE.arrangement,
+      player: "top",
+      menuWidth: 250,
+    } as const;
+    cacheAppearance({ ...DEFAULT_APPEARANCE, arrangement });
+    expect(cachedAppearance().arrangement).toEqual(arrangement);
     localStorage.setItem(
       "kanade.appearance",
       JSON.stringify({

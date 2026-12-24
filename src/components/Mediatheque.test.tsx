@@ -9,17 +9,28 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
+import type { Arrangement } from "../lib/arrangement";
 
 let libraries: MockLibraries | undefined;
 
 type Override = (args: InvokeArgs | undefined) => unknown;
 
 /** The fake Rust side, the appearance in `layout`. */
-function backend(options: { layout?: Layout; overrides?: Partial<Record<string, Override>> } = {}) {
+function backend(
+  options: {
+    layout?: Layout;
+    arrangement?: Partial<Arrangement>;
+    overrides?: Partial<Record<string, Override>>;
+  } = {},
+) {
   const calls: { cmd: string; args: InvokeArgs | undefined }[] = [];
   libraries = createMockLibraries({ scenario: "sample", stepMs: 400, trackScale: 0.0002 });
   const mock = libraries;
-  const appearance = { ...DEFAULT_APPEARANCE, layout: options.layout ?? "library" };
+  const appearance = {
+    ...DEFAULT_APPEARANCE,
+    layout: options.layout ?? "library",
+    arrangement: { ...DEFAULT_APPEARANCE.arrangement, ...options.arrangement },
+  };
   // As the window's storage keeps it: the layout from the first render.
   cacheAppearance(appearance);
   mockIPC(
@@ -376,6 +387,102 @@ describe("its « Ensuite »", () => {
       expect(calls.some((c) => c.cmd === "audio_coming")).toBe(true);
     });
     expect(app.within(column).queryByRole("region", { name: "Ensuite" })).toBeNull();
+  });
+});
+
+describe("its blocks where they are chosen (KAN-155)", () => {
+  /** The blocks as the keyboard and a screen reader meet them. */
+  const blocks = (app: App) =>
+    [...(app.view.container.querySelector(".app-library")?.children ?? [])].flatMap((element) => {
+      if (element.matches(".topbar")) return ["top"];
+      if (element.matches("main, .center-column")) return ["page"];
+      const label = element.getAttribute("aria-label");
+      if (element.matches(".library-side")) return ["menu"];
+      return element.matches(".now-column, .now-playing, .column-edge") && label ? [label] : [];
+    });
+  const EDGE = "Largeur du menu";
+  const NOW_EDGE = "Largeur de la colonne En cours";
+  const PLAYER_EDGE = "Largeur du lecteur";
+
+  it.each<[Partial<Arrangement>, string[]]>([
+    [{}, ["top", "menu", EDGE, "page", NOW_EDGE, "En cours", "Lecteur"]],
+    [{ menu: "right" }, ["top", "En cours", NOW_EDGE, "page", EDGE, "menu", "Lecteur"]],
+    [{ player: "top" }, ["top", "Lecteur", "menu", EDGE, "page", NOW_EDGE, "En cours"]],
+    [{ player: "left" }, ["top", "Lecteur", PLAYER_EDGE, "menu", EDGE, "page"]],
+    [{ player: "right" }, ["top", "menu", EDGE, "page", PLAYER_EDGE, "Lecteur"]],
+    [{ player: "right", menu: "right" }, ["top", "page", EDGE, "menu", PLAYER_EDGE, "Lecteur"]],
+  ])("come in the order they are seen: %o", async (arrangement, order) => {
+    backend({ arrangement });
+    const app = await renderApp();
+    const list = await rows(app);
+    // Nothing plays: neither the player nor « En cours ».
+    expect(blocks(app)).toEqual(
+      order.filter((block) => ["top", "menu", EDGE, "page"].includes(block)),
+    );
+    await app.user.dblClick(list[0]);
+    await app.screen.findByRole("region", { name: "Lecteur" });
+    expect(blocks(app)).toEqual(order);
+  });
+
+  it("makes the player a column, with the cover and what comes next in it", async () => {
+    backend({ arrangement: { player: "right" } });
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[1]);
+    const player = await app.screen.findByRole("region", { name: "Lecteur" });
+    // Files dropped on it play at once, as on the bar.
+    expect(player.dataset.drop).toBe("play");
+    const inPlayer = app.within(player);
+    const next = await inPlayer.findByRole("region", { name: "Ensuite" });
+    expect(app.within(next).getAllByRole("listitem")).toHaveLength(3);
+    expect(player.querySelector(".now-column-cover")).toBeTruthy();
+    expect(inPlayer.getByText(/^Depuis/)).toBeTruthy();
+    for (const name of ["Précédent", "Pause", "Suivant", "Couper le son", "Mini-lecteur"])
+      expect(inPlayer.getByRole("button", { name })).toBeTruthy();
+    expect(inPlayer.getByRole("slider", { name: "Position dans le morceau" })).toBeTruthy();
+    // « En cours » says nothing more: neither it nor its button.
+    expect(app.screen.queryByRole("complementary", { name: "En cours" })).toBeNull();
+    expect(inPlayer.queryByRole("button", { name: "Colonne En cours" })).toBeNull();
+
+    // The queue opens from it.
+    await app.user.click(inPlayer.getByRole("button", { name: "File d'attente" }));
+    const queue = await inPlayer.findByRole("dialog", { name: "File d'attente" });
+    await app.user.click(app.within(queue).getByRole("button", { name: "Fermer" }));
+    expect(inPlayer.queryByRole("dialog", { name: "File d'attente" })).toBeNull();
+  });
+
+  it("makes it a bar again in a window with no room for its column", async () => {
+    const real = window.matchMedia.bind(window);
+    const changed = new Set<(event: MediaQueryListEvent) => void>();
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+      const list = real(query);
+      if (query === "(width < 960px)")
+        list.addEventListener = ((_: string, listener: (event: MediaQueryListEvent) => void) => {
+          changed.add(listener);
+        }) as typeof list.addEventListener;
+      return list;
+    });
+    backend({ arrangement: { player: "left" } });
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[0]);
+    await app.screen.findByRole("region", { name: "Lecteur" });
+    expect(blocks(app)).toEqual(["top", "Lecteur", PLAYER_EDGE, "menu", EDGE, "page"]);
+    const narrower = (matches: boolean) => {
+      app.act(() => {
+        for (const listener of changed) listener({ matches } as MediaQueryListEvent);
+      });
+    };
+    narrower(true);
+    // Moved, the player asks again what it plays.
+    await app.waitFor(() => {
+      expect(blocks(app)).toEqual(["top", "menu", EDGE, "page", NOW_EDGE, "En cours", "Lecteur"]);
+    });
+    // Wide again: at the side chosen.
+    narrower(false);
+    await app.waitFor(() => {
+      expect(blocks(app)).toEqual(["top", "Lecteur", PLAYER_EDGE, "menu", EDGE, "page"]);
+    });
   });
 });
 

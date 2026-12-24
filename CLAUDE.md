@@ -1584,6 +1584,26 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     joueront (`audio_coming`, redemandés quand la file, l'aléatoire ou la répétition
     changent). Masquée par son ✕ ou le bouton du lecteur, gardé dans le stockage du
     navigateur (`kanade.nowColumn`) ; sous 1 100 px, elle laisse la place à la page.
+  - Place des blocs (KAN-155, `src/lib/arrangement.ts`, `ArrangementSettings.tsx`,
+    `ColumnEdge.tsx`, champ `arrangement` de l'apparence) : le lecteur en bas (par
+    défaut), en haut, ou en colonne à gauche ou à droite ; le menu à gauche ou à droite,
+    « En cours » en face. La classique ne s'en sert pas.
+    - `placesOf` et `columnsOf` disent l'ordre des colonnes, et `App` place les éléments
+      dans cet ordre : le clavier les parcourt comme on les voit. La page garde sa place
+      dans l'arbre de React (son défilement, le choix sous le clavier). La grille suit
+      par `data-player`, `data-menu` et `data-now` sur `.app-library`. Un nouveau bloc,
+      ou une nouvelle place : `src/styles.test.ts` vérifie que chacun a la sienne, pour
+      chaque combinaison et trois largeurs de fenêtre.
+    - Le lecteur en colonne (`tall` de `NowPlaying`, `.now-column.now-tall` : les palettes
+      l'habillent comme « En cours ») montre la grande pochette et « Ensuite »
+      (`BigCover` et `Coming` de `NowSide.tsx`), et remplace la colonne « En cours ». Sous
+      960 px (`NO_ROOM_FOR_PLAYER`), il redevient une barre en bas.
+    - La file d'attente et la minuterie s'ouvrent vers la page : sous la barre du haut, à
+      côté de la colonne. Seul `.now-body` y défile, jamais `.now-tall`, qui les couperait.
+    - Largeurs : tirer le bord d'une colonne, ←/→ dessus, double clic pour celle
+      d'origine. Gardées en pixels (`WIDTHS`, les mêmes des deux côtés ; `null` : celle
+      de la fenêtre), posées en `--menu-chosen` et `--now-chosen`, bornées par la CSS
+      dans une fenêtre étroite.
   - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
     de la page : changer ces nombres = refaire les tests de contraste de
     `appearance.test.ts`.
