@@ -135,6 +135,29 @@ export function loadCover(id: number, version: number, size: CoverSize): Promise
   return promise;
 }
 
+/**
+ * The large cover of the track `id`, for a background: the last one stays
+ * until the next is ready, so that it does not blink. Null without a track
+ * (`id` null) or without a cover.
+ */
+export function useLastCover(id: number | null): string | null {
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (id === null) {
+      setShown(null);
+      return;
+    }
+    let live = true;
+    void loadCover(id, 0, "large").then((url) => {
+      if (live) setShown(url);
+    });
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return id === null ? null : shown;
+}
+
 /** The cover's URL; null for none, undefined while it is being made. */
 export function useCover(id: number, version: number, size: CoverSize): string | null | undefined {
   const key = `${id}:${version}:${size}`;

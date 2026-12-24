@@ -3331,7 +3331,8 @@ fieldset.settings-section legend + * {
 .now-playing {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  /* The volume and its buttons never go over the player's (KAN-158). */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(max-content, 1fr);
   align-items: center;
   gap: 0.25rem 1rem;
   border-top: 1px solid var(--border);
@@ -3529,6 +3530,17 @@ fieldset.settings-section legend + * {
 .now-volume {
   width: 6rem;
   accent-color: var(--accent);
+}
+
+/* In a narrow window, the title keeps the room the volume can spare. */
+@media (width < 960px) {
+  .now-playing {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) max-content;
+  }
+
+  .now-volume {
+    width: 4rem;
+  }
 }
 
 .now-count {

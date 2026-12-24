@@ -42,11 +42,16 @@ export function mix(a: string, b: string, amount: number): string {
 
 /**
  * `hex`, darkened (toward black) or lightened (toward white) just enough to
- * reach `ratio` against `surface`; unchanged when it already does.
+ * reach `ratio` against `surface`; unchanged when it already does. `toward`:
+ * the way to go on a middling surface, where both could do.
  */
-export function readableOn(hex: string, surface: string, ratio: number): string {
+export function readableOn(
+  hex: string,
+  surface: string,
+  ratio: number,
+  toward = luminance(surface) > 0.5 ? "#000000" : "#ffffff",
+): string {
   if (contrast(hex, surface) >= ratio) return hex;
-  const toward = luminance(surface) > 0.5 ? "#000000" : "#ffffff";
   for (let step = 1; step <= 50; step++) {
     const candidate = mix(toward, hex, step / 50);
     if (contrast(candidate, surface) >= ratio) return candidate;

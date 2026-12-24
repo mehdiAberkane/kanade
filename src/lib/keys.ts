@@ -24,6 +24,8 @@ export type KeyAction =
   | { kind: "clock" }
   /** F1: the list of the keys. */
   | { kind: "help" }
+  /** F11: the Scène, the music over the whole screen (KAN-158). */
+  | { kind: "stage" }
   /** Maj+J: the track playing, in the list it is played from (KAN-93). */
   | { kind: "reveal" };
 
@@ -134,6 +136,9 @@ export function keyAction(
   if (press.altKey) return null;
   const letter = press.key.toLowerCase();
   if (press.key === "F1" && !ctrl && !press.shiftKey) return { kind: "help" };
+  if (press.key === "F11" && !ctrl && !press.shiftKey) {
+    return builtin && !press.repeat ? { kind: "stage" } : null;
+  }
   // Ctrl+F from anywhere, a field included.
   if (ctrl && !press.shiftKey && letter === "f") return { kind: "search" };
   if (focus === "text") return null;
@@ -184,6 +189,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "Maj+J", does: "Montrer le morceau en cours, dans la liste d'où il est lu" },
   { keys: "Ctrl+J", does: "Aller à un temps du morceau" },
   { keys: "Ctrl+T", does: "Temps restant ou durée du morceau" },
+  { keys: "F11", does: "Scène : la musique en plein écran, et retour" },
   { keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },
   { keys: "F1", does: "Cette liste" },
 ];

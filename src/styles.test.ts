@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import app from "./App.css?raw";
 import mini from "./mini.css?raw";
+import stage from "./stage.css?raw";
 import themes from "./themes.css?raw";
 import {
   DEFAULT_APPEARANCE,
@@ -550,6 +551,53 @@ describe("the cards of the palettes", () => {
     );
     expect(styleOf(".sr-only").position).toBe("absolute");
     expect(styleOf(".palette-choice").position).toBe("relative");
+  });
+});
+
+describe("the Scène (KAN-158)", () => {
+  const STAGE = `<div class="app app-library" style="visibility: hidden">
+      <main><button class="behind"></button></main><div class="drop-strip drop-strip-shown"></div>
+    </div>
+    <div class="stage">
+      <div class="stage-main"><div class="stage-side">
+        <h1 class="stage-title">Un</h1>
+        <div class="stage-fades"><div class="now-buttons"><button class="now-btn"></button></div></div>
+      </div></div>
+      <button class="now-btn stage-fades stage-close"></button>
+    </div>`;
+  const SHEETS = [BUTTONS, app, stage, themes];
+
+  it("fades what is there to be used once nothing moves, and takes no click there", () => {
+    show(STAGE, SHEETS, DEFAULT_APPEARANCE, "dark");
+    const fades = () =>
+      [".stage-side .stage-fades", ".stage-close"].map((selector) => {
+        const { opacity, pointerEvents } = styleOf(selector);
+        return [opacity || "1", pointerEvents || "auto"];
+      });
+    expect(fades()).toEqual(Array(2).fill(["1", "auto"]));
+    document.querySelector(".stage")?.setAttribute("data-still", "true");
+    expect(fades()).toEqual(Array(2).fill(["0", "none"]));
+    // The pointer goes everywhere, and the title stays.
+    for (const selector of [".stage", ".stage-title", ".now-btn"])
+      expect(styleOf(selector).cursor).toBe("none");
+    expect(styleOf(".stage-title").opacity || "1").toBe("1");
+  });
+
+  it("hides the page behind, but for the band dropped files go to", () => {
+    show(STAGE, SHEETS, DEFAULT_APPEARANCE, "dark");
+    expect(styleOf(".behind").visibility).toBe("hidden");
+    expect(styleOf(".drop-strip").visibility).toBe("visible");
+    // Over it: the page has no layer of its own to keep the band in.
+    expect(styleOf(".app").position || "static").toBe("static");
+    expect(Number(styleOf(".drop-strip").zIndex)).toBeGreaterThan(Number(styleOf(".stage").zIndex));
+    // Its size kept, the page may be larger than the screen: nothing scrolls.
+    expect(styleOf(":root").overflow).toBe("hidden");
+  });
+
+  it.each(LOOKS)("has the heading of its palette: $palette, $layout", (look) => {
+    show(STAGE, SHEETS, look.appearance, look.modes[0]);
+    show(STAGE + "<h2></h2>", SHEETS, look.appearance, look.modes[0]);
+    expect(styleOf(".stage-title").fontFamily).toBe(styleOf("h2").fontFamily);
   });
 });
 

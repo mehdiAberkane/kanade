@@ -4,7 +4,7 @@
 // a restart, from the database.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, expect, inject, it } from "vitest";
 import { Session, waitFor } from "./webdriver.mjs";
 
@@ -621,4 +621,88 @@ it("opens the mini player in Kanade's place, and brings Kanade back from it", as
     () => `the mini player closed, got ${JSON.stringify(open)}`,
   );
   await waitFor(mainShown, "the main window shown again");
+});
+
+/** The main window as Tauri sees it: its size, and whether it covers the screen. */
+function place() {
+  return kanade.run(`
+    const ask = (what) =>
+      window.__TAURI_INTERNALS__.invoke("plugin:window|" + what, { label: "main" });
+    return Promise.all([ask("inner_size"), ask("is_fullscreen")]).then(([size, full]) => ({
+      width: size.width,
+      height: size.height,
+      full,
+    }));
+  `);
+}
+
+/** Waits for the window to be this one, and says what it was otherwise. */
+async function placed(expected, what) {
+  let seen = null;
+  await waitFor(
+    async () => {
+      seen = await place();
+      return Object.entries(expected).every(([name, value]) => seen[name] === value);
+    },
+    () => `${what}: ${JSON.stringify(expected)}, got ${JSON.stringify(seen)}`,
+  );
+}
+
+/** Closes Kanade as its title bar or Alt+F4 does, and waits for its end. */
+function closeWindow() {
+  const script =
+    "Get-Process kanade | Where-Object Path -eq $env:KANADE_APP | " +
+    "ForEach-Object { $_.CloseMainWindow(); $_.WaitForExit(15000) }";
+  const closed = spawnSync("powershell.exe", ["-NoProfile", "-Command", script], {
+    env: { ...process.env, KANADE_APP: resolve(inject("app")) },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  expect(closed.stdout.trim().split(/\s+/)).toEqual(["True", "True"]);
+}
+
+// KAN-158: the Scène covers the whole screen, which only a real window does,
+// and gives the window its size back; so does Kanade closed from the Scène,
+// at its next launch.
+it("covers the screen with the Scène, and finds the window's size again", async () => {
+  await launch();
+  await listed();
+  const before = await place();
+  expect(before.full).toBe(false);
+  const stage = () =>
+    kanade.run(`return document.querySelector(".stage .stage-title")?.textContent ?? null;`);
+  const press = (key) =>
+    kanade.run(
+      `document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", { key: arguments[0], bubbles: true, cancelable: true }),
+      );`,
+      key,
+    );
+
+  const title = await kanade.run(`
+    const row = document.querySelector('[role="row"][aria-rowindex="2"]');
+    row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    return row.querySelector('[role="gridcell"]').firstChild.textContent;
+  `);
+  await waitFor(async () => (await nowPlaying())?.title === title, `« ${title} » playing`);
+  await kanade.run(
+    `document.querySelector('section[aria-label="Lecteur"] [aria-label="Scène"]').click();`,
+  );
+  await placed({ full: true }, "the window over the whole screen");
+  expect(await stage()).toBe(title);
+
+  await press("Escape");
+  await placed(before, "the window back at its size");
+  await waitFor(async () => (await stage()) === null, "the page shown again");
+
+  await press("F11");
+  await placed({ full: true }, "the window over the whole screen again");
+  closeWindow();
+  // The app is gone already: nothing is left to end but the driver's session.
+  await kanade.quit().catch(() => undefined);
+  kanade = null;
+  await launch();
+  await listed();
+  await placed(before, "the window at its size after a restart");
+  expect(await stage()).toBeNull();
 });

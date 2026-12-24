@@ -17,6 +17,7 @@ import {
   cacheAppearance,
   cachedAppearance,
   choosePalette,
+  coverLook,
   DEFAULT_APPEARANCE,
   fontFamily,
   FONTS,
@@ -340,6 +341,46 @@ describe("the glass of the panels (KAN-116)", () => {
     expect(root.dataset.glass).toBeUndefined();
     expect(root.style.getPropertyValue("--glass")).toBe("");
     expect(root.style.getPropertyValue("--glass-tint")).toBe("");
+  });
+});
+
+describe("the Scène over the cover (KAN-158)", () => {
+  /** What the glass lies on at worst: a white cover under the veil, or a black one. */
+  const under = (theme: Theme, dim: number) =>
+    theme === "dark" ? mix("#000000", "#ffffff", dim / 100) : mix("#ffffff", "#000000", dim / 100);
+
+  it("keeps the text at 4.5:1 and the buttons at 3:1 on any cover, whatever is chosen", () => {
+    for (const palette of PALETTES) {
+      for (const theme of palette.modes) {
+        for (const dim of [0, 30, 60, 90]) {
+          for (const accent of [palette.accent.light, ...FREE]) {
+            const chosen: Appearance = {
+              ...DEFAULT_APPEARANCE,
+              palette: palette.id,
+              accent,
+              backgroundDim: dim,
+              // Neither changes it: the cover hides what is behind the window.
+              transparency: "low",
+              neon: { ...DEFAULT_APPEARANCE.neon, enabled: true },
+            };
+            const look = coverLook(chosen, theme);
+            const [, tint, percent] = /(#\w{6}) (\d+)%/.exec(look?.glass ?? "") ?? [];
+            const worst = mix(tint, under(theme, dim), Number(percent) / 100);
+            const at = `${palette.id} ${theme} ${String(dim)} % ${accent}`;
+            const { text } = surfacesOf({ palette: palette.id, highContrast: false }, theme);
+            expect(contrast(text, worst), at).toBeGreaterThanOrEqual(4.5);
+            expect(contrast(look?.accent ?? "", worst), at).toBeGreaterThanOrEqual(3);
+            expect(contrast(look?.accent ?? "", look?.accentText ?? ""), at).toBeGreaterThanOrEqual(
+              4.5,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("shows no cover in high contrast", () => {
+    expect(coverLook({ ...DEFAULT_APPEARANCE, highContrast: true }, "dark")).toBeNull();
   });
 });
 

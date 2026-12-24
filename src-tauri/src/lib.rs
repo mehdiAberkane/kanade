@@ -122,6 +122,9 @@ pub fn run() {
     builder
         // Restarts Kanade once an update is installed.
         .plugin(tauri_plugin_process::init())
+        // Kanade closed from the Scène (KAN-158): before the next one, which
+        // keeps the window's place.
+        .plugin(window::scene_plugin())
         // The main window back where it was closed, at its size (KAN-67).
         .plugin(window::place_plugin())
         // Winamp's keys anywhere in Windows (KAN-75), taken only once the
@@ -368,6 +371,7 @@ pub fn run() {
             commands::background_set,
             commands::background_clear,
             window::window_mica,
+            window::window_full_screen,
             mini::mini_open,
             handed::handed_play,
             handed::handed_tracks,

@@ -1131,6 +1131,34 @@ export function glassOf(
   };
 }
 
+/** Contrast asked of what is not text: the drawing of a button, a bar (WCAG 1.4.11). */
+const DRAWN_RATIO = 3;
+
+/**
+ * The Scène over the blurred cover of the track (KAN-158): Forte's glass on
+ * all of it, whatever the transparency chosen. Just enough for the text to
+ * read on any cover, all of it in the colour of the text; the main colour,
+ * which draws the buttons and the bar there, never text, shows on it too.
+ * Null in high contrast: no picture.
+ */
+export function coverLook(
+  appearance: Appearance,
+  theme: Theme,
+): { glass: string; accent: string; accentText: string } | null {
+  const neon = { ...appearance.neon, enabled: false };
+  const forte = { ...appearance, neon, transparency: "high" } as const;
+  const glass = glassOf(forte, theme, { image: true, mica: false });
+  if (!glass) return null;
+  const opacity = String(Math.round(glass.opacity * 100));
+  const { accent, accentText } = accentColors(appearance, theme);
+  return {
+    glass: `color-mix(in srgb, ${glass.tint} ${opacity}%, transparent)`,
+    // As the theme goes: what is written on it stays readable.
+    accent: readableOn(accent, glass.worst, DRAWN_RATIO, theme === "dark" ? "#ffffff" : "#000000"),
+    accentText,
+  };
+}
+
 /**
  * The glass over a palette's scene (KAN-130), a dark one: in the scene's own
  * tint, just enough for its brightest colour under the veil.

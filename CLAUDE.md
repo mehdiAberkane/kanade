@@ -988,7 +988,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la touche Stop du clavier : pause en fondu, puis stop), `stop_after` (Ctrl+V : le
     suivant attend à son début, une fois ; dit sur la barre du lecteur, que ✕ annule),
     `seek_by` (±5 s, ←/→).
-  - Maj+J : montrer le morceau en cours dans sa liste (KAN-93, plus bas).
+  - Maj+J : montrer le morceau en cours dans sa liste (KAN-93, plus bas). F11 : la Scène
+    (KAN-158, plus bas).
   - Ctrl+J : aller à un temps (`parseTime` : « 83 », « 1:23 », « 1:02:03 »). Ctrl+T ou
     un clic sur le temps : temps restant ou durée, gardé dans le stockage du navigateur
     (`kanade.timeShown`, `timeShown.ts`).
@@ -2184,6 +2185,32 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     de départ (`FIRST_SIZE`, celle de `tauri.conf.json`) si elle n'y tient plus
     (`keep_in_view`, au lancement). Une fenêtre agrandie est laissée à Windows. Le
     mini-lecteur aussi, à chaque ouverture, à sa taille.
+- Scène (KAN-158, `src/lib/stage.ts`, `Stage.tsx`, `src/stage.css`, `window.rs`) : la
+  musique en plein écran. « Stage » dans le code, où `scene` est le décor d'une palette.
+  - F11, le bouton de la barre du lecteur ; F11, Échap ou sa croix pour en sortir. Avec le
+    lecteur intégré seulement.
+  - Une page posée sur `.app`, qui reste montée derrière, cachée (`visibility`) et figée à
+    sa taille : ses listes gardent leur place. `leave(suite)` attend que la fenêtre ait
+    repris sa taille (600 ms au plus) avant de la remontrer, puis rend le clavier ou fait la
+    suite. Ce qui mène à une page depuis la Scène passe par `leave` (la recherche, Maj+J).
+    `.app` reste sans position : sinon le bandeau de dépôt passerait sous la Scène.
+  - Sans `aria-modal` : les touches du lecteur s'arrêtent devant une fenêtre modale.
+  - Le plein écran est une commande (`window_full_screen`), pas une permission de Tauri :
+    celle-ci laisserait la page le faire à n'importe quelle fenêtre. Refusé, la Scène se
+    montre dans la fenêtre.
+  - Kanade fermé depuis la Scène : le plugin de la place des fenêtres garderait la taille de
+    l'écran. `scene_plugin` quitte donc le plein écran avant, à la fermeture et à l'arrêt ;
+    il est monté avant `place_plugin`, qui écrit après lui.
+  - Fond : la pochette floutée sous le voile, et le verre de « Forte », quelle que soit la
+    transparence choisie (`coverLook`). Tout le texte y a donc la couleur du texte, jamais le
+    gris ; la couleur principale n'y dessine que des boutons et la barre (3:1). Sans
+    pochette, le décor de la palette ou l'image choisie. En contraste élevé, rien.
+  - Les boutons (`PlayerButtons.tsx`, ceux de la barre), la position et la souris
+    s'effacent après 3 s sans rien bouger, sauf un bouton pris au clavier. Le morceau
+    suivant est annoncé 15 s avant la fin, si le lecteur y va de lui-même.
+  - Une seule paire d'ondes à la fois par fenêtre (`audio_scope`) : celles de la barre
+    s'arrêtent sur la Scène.
+  - L'écran peut s'éteindre : Kanade n'empêche pas sa mise en veille.
 - Mini-lecteur (KAN-78, `src-tauri/src/mini.rs`, `mini.html`, `src/mini.tsx`,
   `MiniPlayer.tsx`, `src/lib/mini.ts`, `src/mini.css`) : une petite fenêtre sans cadre,
   coins arrondis, qui pilote le lecteur intégré à la place de Kanade.

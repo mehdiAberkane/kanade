@@ -45,6 +45,8 @@ const PATHS = {
   /** The blocks of the Modules layout (KAN-157), and what moves one. */
   modules: "M4 4h7v7H4ZM4 15h7v5H4ZM15 4h5v16h-5Z",
   grip: "M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01",
+  /** The Scène (KAN-158): the corners of the whole screen. */
+  stage: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   /** Back to the main window. */
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
 } as const;

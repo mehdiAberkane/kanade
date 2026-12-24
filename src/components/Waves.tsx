@@ -4,12 +4,19 @@ import { listen } from "@tauri-apps/api/event";
 import { BANDS, drawWaves, ease, SCOPE_EVENT, WAVE_COLOURS } from "../lib/scope";
 
 /**
- * The sound's waves behind the player's bar (KAN-79): the Rust side
+ * The sound's waves behind the player's bar (KAN-79), or large on the Scène
+ * (KAN-158), `thickness` times as thick: the Rust side
  * measures the sound while they are shown and the window is seen; they are
  * drawn at the screen's pace while the sound moves them, and no more once
  * they are still.
  */
-export function Waves({ colours = WAVE_COLOURS }: { colours?: readonly string[] }) {
+export function Waves({
+  colours = WAVE_COLOURS,
+  thickness = 1,
+}: {
+  colours?: readonly string[];
+  thickness?: number;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // The palette's colours (KAN-117), read by the next frame: a new palette
   // does not start the measure again.
@@ -37,7 +44,8 @@ export function Waves({ colours = WAVE_COLOURS }: { colours?: readonly string[] 
         element.width = width;
         element.height = height;
       }
-      drawWaves(context, shown, { width, height, ratio }, time / 1000, shades.current);
+      const size = { width, height, ratio: ratio * thickness };
+      drawWaves(context, shown, size, time / 1000, shades.current);
       // Still: nothing more to draw until the sound comes back.
       if (shown.some((level) => level > 0)) frame = requestAnimationFrame(draw);
       else last = null;
@@ -66,7 +74,7 @@ export function Waves({ colours = WAVE_COLOURS }: { colours?: readonly string[] 
       if (frame !== null) cancelAnimationFrame(frame);
       look(false);
     };
-  }, []);
+  }, [thickness]);
 
   return <canvas ref={canvas} className="now-waves" aria-hidden="true" />;
 }

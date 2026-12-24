@@ -15,6 +15,7 @@ import {
 } from "../lib/keys";
 import { goToSearch, useNavigation } from "../lib/navigation";
 import { useGoTo } from "../lib/reveal";
+import { useStage } from "../lib/stage";
 import { switchTimeShown } from "../lib/timeShown";
 import { useTauriEvents } from "../lib/useLibraries";
 import { useOpenLibrary } from "../lib/useModules";
@@ -32,6 +33,8 @@ export function PlayerKeys() {
   const navigation = useNavigation();
   const { showPlaying } = useGoTo();
   const openLibrary = useOpenLibrary();
+  // On the Scène (KAN-158), what looks for a track goes back to the page.
+  const { open: onStage, toggle: toggleStage, leave: leaveStage } = useStage();
   const [shown, setShown] = useState<"help" | "time" | null>(null);
 
   useEffect(() => {
@@ -46,9 +49,16 @@ export function PlayerKeys() {
           control(action.control);
           break;
         case "search":
-          goToSearch(navigation);
+          leaveStage(() => {
+            goToSearch(navigation);
+          });
+          break;
+        case "stage":
+          toggleStage();
           break;
         case "jump":
+          // It moves in the list shown: the Scène has none.
+          if (onStage) break;
           // Its block first, folded or hidden (KAN-157): the list opens a
           // field that takes the focus at once.
           flushSync(openLibrary);
@@ -65,7 +75,7 @@ export function PlayerKeys() {
           switchTimeShown();
           break;
         case "reveal":
-          showPlaying?.();
+          leaveStage(() => showPlaying?.());
           break;
         case "time":
         case "help":
@@ -77,16 +87,28 @@ export function PlayerKeys() {
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [state, builtin, control, navigation, showPlaying, openLibrary]);
+  }, [
+    state,
+    builtin,
+    control,
+    navigation,
+    showPlaying,
+    openLibrary,
+    onStage,
+    toggleStage,
+    leaveStage,
+  ]);
 
   useTauriEvents(
     useCallback(
       () => [
         listen(HOTKEY_SEARCH, () => {
-          goToSearch(navigation);
+          leaveStage(() => {
+            goToSearch(navigation);
+          });
         }),
       ],
-      [navigation],
+      [navigation, leaveStage],
     ),
   );
 
