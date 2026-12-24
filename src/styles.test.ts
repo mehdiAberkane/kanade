@@ -262,6 +262,24 @@ describe("the drawings of Hi-fi 70", () => {
   });
 });
 
+describe("the drawings of Aurore", () => {
+  // KAN-154: the pages' bar and the player's lie over the classic page.
+  it("clear the two bars of the classic layout, and only there", () => {
+    const places = LOOKS.filter((look) => look.palette === "aurore").map((look) => {
+      show("", [app, themes], look.appearance, "dark");
+      const root = styleOf(":root");
+      const decor = root.getPropertyValue("--decor");
+      expect(decor).toContain("aurore-lights.svg");
+      expect(decor).toContain("aurore-firs.svg");
+      return [look.layout, root.getPropertyValue("--sky-top").trim(), decor.includes("4rem")];
+    });
+    expect(places).toEqual([
+      ["library", "0px", false],
+      ["classic", "3rem", true],
+    ]);
+  });
+});
+
 describe("the cards of the palettes", () => {
   // KAN-152: hidden radios placed from the window made it scroll too.
   it("hold their hidden radio", () => {

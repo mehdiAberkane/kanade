@@ -1,9 +1,10 @@
 # Draws the pictures of Kanade's own palettes, as SVG beside this file: the
 # maple branch of Momiji and the rainy street of Shibuya (KAN-130), the
 # fireworks and the lanterns of Matsuri (KAN-152), the walnut and the dials
-# of Hi-fi 70 (KAN-153). Run it again after a change: `python
-# src/assets/draw.py`. Nothing random from one run to the next (the seeds are
-# fixed), so a change shows as itself in a diff.
+# of Hi-fi 70 (KAN-153), the northern lights and the firs of Aurore (KAN-154).
+# Run it again after a change: `python src/assets/draw.py`. Nothing random
+# from one run to the next (the seeds are fixed), so a change shows as itself
+# in a diff.
 #
 # The street lies under text: no colour of it may be brighter than the grey
 # the interface counts on (`scene.brightest` of PALETTES, lib/appearance.ts;
@@ -459,6 +460,129 @@ def dials(file, light):
     write(file, 520, 142, "\n".join(body), defs)
 
 
+# --- Aurore: northern lights over the firs --------------------------------
+
+# Lists and titles pass over them: each colour is dark enough for the grey
+# text to read on it (appearance.test.ts).
+VEIL_GREEN, VEIL_TEAL, VEIL_PURPLE, STAR = "#044a31", "#094751", "#492a93", "#33434e"
+HILL, FAR_HILL, FIR = "#17464a", "#133740", "#040b11"
+
+
+def curtain(rng, left, right, foot, tall, light):
+    """A veil of light, ray by ray: `foot` and `tall` give the foot of each
+    and its height, `light` the gradient it is painted with. It comes out of
+    the dark from its left, where the title is."""
+    step = 7
+    rays = []
+    folds = [(rng.uniform(0.05, 0.09), rng.uniform(0, 6)), (rng.uniform(0.15, 0.24), rng.uniform(0, 6))]
+    for x in range(left, right, step):
+        shine = 0.72 + sum(0.14 * math.sin(n * x + p) for n, p in folds) + rng.uniform(-0.06, 0.06)
+        shown = min(1, (x - left) / (0.42 * (right - left)))
+        shine = min(1, shine) * shown * shown * (3 - 2 * shown)
+        height = tall(x) * (1 + 0.1 * math.sin(folds[1][0] * x) + rng.uniform(-0.05, 0.05))
+        # A little wider than its step, so no gap shows between two of them.
+        rays.append(
+            f"<rect x='{x}' y='{num(foot(x) - height)}' width='{step + 0.4}' height='{num(height)}' "
+            f"opacity='{shine:.2f}'/>"
+        )
+    return f"<g fill='url(#{light})'>{''.join(rays)}</g>"
+
+
+def aurora():
+    width, height = 760, 300
+    rng = random.Random(154)
+    defs = (
+        # From the top of a ray to its foot, where it is the brightest.
+        "<linearGradient id='g' x2='0' y2='1'>"
+        f"<stop offset='0' stop-color='{VEIL_PURPLE}' stop-opacity='0'/><stop offset='.42' stop-color='{VEIL_PURPLE}'/>"
+        f"<stop offset='.72' stop-color='{VEIL_TEAL}'/><stop offset='.92' stop-color='{VEIL_GREEN}'/>"
+        f"<stop offset='1' stop-color='{VEIL_GREEN}' stop-opacity='0'/></linearGradient>\n"
+        "<linearGradient id='v' x2='0' y2='1'>"
+        f"<stop offset='0' stop-color='{VEIL_PURPLE}' stop-opacity='0'/><stop offset='.6' stop-color='{VEIL_PURPLE}'/>"
+        f"<stop offset='.9' stop-color='{VEIL_TEAL}'/><stop offset='1' stop-color='{VEIL_TEAL}' stop-opacity='0'/>"
+        "</linearGradient>"
+    )
+    stars = "".join(
+        f"M{num(rng.uniform(20, width - 10))} {num(rng.uniform(8, 210))}h.01" for _ in range(34)
+    )
+    body = [
+        f"<path d='{stars}' stroke='{STAR}' stroke-width='2' stroke-linecap='round'/>",
+        curtain(
+            rng, 190, width,
+            lambda x: 118 + 34 * math.sin(x / 88 + 0.6) + 10 * math.sin(x / 31),
+            lambda x: 150 + 26 * math.sin(x / 120),
+            "v",
+        ),
+        curtain(
+            rng, 20, width,
+            lambda x: 196 + 40 * math.sin(x / 105 + 2.4) + 9 * math.sin(x / 37 + 1),
+            lambda x: 168 + 34 * math.sin(x / 90 + 1),
+            "g",
+        ),
+    ]
+    write("aurore-lights.svg", width, height, "\n".join(body), defs)
+
+
+def fir(x, foot, tall):
+    """The outline of a fir, tier under tier."""
+    tiers = 5 if tall > 44 else 4
+    side = []
+    for i in range(1, tiers + 1):
+        down = tall * (0.1 + 0.84 * i / tiers)
+        out = tall * 0.24 * (i / tiers) ** 0.85
+        # The tip of a branch, then back towards the trunk, a little higher.
+        side += [(out, down), (out * 0.52, down - tall * 0.035)]
+    side[-1] = (tall * 0.035, tall * 0.94)
+    side.append((tall * 0.035, tall + 4))
+    top = foot - tall
+    points = [(0, 0)] + side + [(-a, b) for a, b in reversed(side)]
+    return "M" + "L".join(f"{num(x + a)} {num(top + b)}" for a, b in points) + "Z"
+
+
+def firs():
+    """One stretch of the horizon, its firs in a group over each end; the next
+    one takes up where it ends."""
+    width, height = 640, 150
+    # Empty rows under the ground, left out of sight by the page: scaled, the
+    # last row of a picture that repeats bleeds over its first, as a thin line
+    # across the sky.
+    spare = 2
+
+    def near(x):
+        turn = 2 * math.pi * x / width
+        return 112 + 13 * math.cos(turn + 2.7) + 5 * math.sin(2 * turn)
+
+    def far(x):
+        turn = 2 * math.pi * x / width
+        return 98 + 14 * math.sin(turn + 0.8) + 6 * math.cos(3 * turn)
+
+    def ground(line, colour):
+        points = "L".join(f"{x} {num(line(x))}" for x in range(0, width + 1, 16))
+        return f"<path fill='{colour}' d='M{points}V{height}H0Z'/>"
+
+    rng = random.Random(7)
+    group, alone = "", ""
+    for x in range(-150, 190, 19):
+        # Taller towards the middle of the group.
+        size = max(0.0, 1 - abs(x - 14) / 190)
+        if rng.random() < 0.2:
+            continue
+        place = x + rng.uniform(-6, 6)
+        high = 20 + 58 * size * rng.uniform(0.62, 1)
+        # The group lies across the two ends of the stretch.
+        for shift in (0, width):
+            if -20 < place + shift < width + 20:
+                group += fir(place + shift, near(place) + 5, high)
+    for x in (262, 281, 296, 398, 412):
+        alone += fir(x, near(x) + 4, rng.uniform(16, 27))
+    body = [
+        ground(far, FAR_HILL),
+        ground(near, HILL),
+        f"<path fill='{FIR}' d='{group}{alone}'/>",
+    ]
+    write("aurore-firs.svg", width, height + spare, "\n".join(body))
+
+
 if __name__ == "__main__":
     momiji()
     shibuya()
@@ -467,3 +591,5 @@ if __name__ == "__main__":
     walnut()
     dials("hifi-dials.svg", DIM)
     dials("hifi-dials-lit.svg", LIT)
+    aurora()
+    firs()
