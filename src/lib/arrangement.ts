@@ -1,7 +1,8 @@
 // Where the médiathèque's blocks are and how wide its columns (KAN-155):
 // chosen on the Appearance page, or by dragging a column's edge. Kept with
 // the appearance by the Rust side (`library/appearance.rs`), which knows the
-// same places and widths. The classic layout does not use it.
+// same places and widths. Platine (KAN-156) and the classic layout have
+// their own.
 
 export type Side = "left" | "right";
 export type PlayerPlace = "bottom" | "top" | Side;
@@ -55,6 +56,12 @@ export const WIDTH_OF = {
 
 /** A window with no room for the player's column: it is a bar again. */
 export const NO_ROOM_FOR_PLAYER = "(width < 960px)";
+
+/**
+ * A window with no room for Platine's column (KAN-156), sooner with a larger
+ * text, `size` in percent.
+ */
+export const noRoomForDeck = (size: number) => `(width < ${String(Math.round(8.6 * size))}px)`;
 
 /** Where each block is shown, in a window with room for them all or not. */
 export interface Places {

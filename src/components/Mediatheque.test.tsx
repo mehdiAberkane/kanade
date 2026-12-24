@@ -8,7 +8,12 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
+import {
+  cacheAppearance,
+  DEFAULT_APPEARANCE,
+  type Appearance,
+  type Layout,
+} from "../lib/appearance";
 import type { Arrangement } from "../lib/arrangement";
 
 let libraries: MockLibraries | undefined;
@@ -20,6 +25,7 @@ function backend(
   options: {
     layout?: Layout;
     arrangement?: Partial<Arrangement>;
+    appearance?: Partial<Appearance>;
     overrides?: Partial<Record<string, Override>>;
   } = {},
 ) {
@@ -28,6 +34,7 @@ function backend(
   const mock = libraries;
   const appearance = {
     ...DEFAULT_APPEARANCE,
+    ...options.appearance,
     layout: options.layout ?? "library",
     arrangement: { ...DEFAULT_APPEARANCE.arrangement, ...options.arrangement },
   };
@@ -390,16 +397,36 @@ describe("its « Ensuite »", () => {
   });
 });
 
-describe("its blocks where they are chosen (KAN-155)", () => {
-  /** The blocks as the keyboard and a screen reader meet them. */
-  const blocks = (app: App) =>
-    [...(app.view.container.querySelector(".app-library")?.children ?? [])].flatMap((element) => {
-      if (element.matches(".topbar")) return ["top"];
-      if (element.matches("main, .center-column")) return ["page"];
-      const label = element.getAttribute("aria-label");
-      if (element.matches(".library-side")) return ["menu"];
-      return element.matches(".now-column, .now-playing, .column-edge") && label ? [label] : [];
+/** The blocks as the keyboard and a screen reader meet them. */
+const blocks = (app: App) =>
+  [...(app.view.container.querySelector(".app-library")?.children ?? [])].flatMap((element) => {
+    if (element.matches(".topbar")) return ["top"];
+    if (element.matches("main, .center-column")) return ["page"];
+    const label = element.getAttribute("aria-label");
+    if (element.matches(".library-side")) return ["menu"];
+    return element.matches(".now-column, .now-playing, .column-edge") && label ? [label] : [];
+  });
+
+/** The window's answer to this media query, changed as its width would. */
+function windowMatching(asked: string) {
+  const real = window.matchMedia.bind(window);
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+    const list = real(query);
+    if (query === asked)
+      list.addEventListener = ((_: string, listener: (event: MediaQueryListEvent) => void) => {
+        listeners.add(listener);
+      }) as typeof list.addEventListener;
+    return list;
+  });
+  return (app: App, matches: boolean) => {
+    app.act(() => {
+      for (const listener of listeners) listener({ matches } as MediaQueryListEvent);
     });
+  };
+}
+
+describe("its blocks where they are chosen (KAN-155)", () => {
   const EDGE = "Largeur du menu";
   const NOW_EDGE = "Largeur de la colonne En cours";
   const PLAYER_EDGE = "Largeur du lecteur";
@@ -452,38 +479,200 @@ describe("its blocks where they are chosen (KAN-155)", () => {
   });
 
   it("makes it a bar again in a window with no room for its column", async () => {
-    const real = window.matchMedia.bind(window);
-    const changed = new Set<(event: MediaQueryListEvent) => void>();
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
-      const list = real(query);
-      if (query === "(width < 960px)")
-        list.addEventListener = ((_: string, listener: (event: MediaQueryListEvent) => void) => {
-          changed.add(listener);
-        }) as typeof list.addEventListener;
-      return list;
-    });
+    const narrower = windowMatching("(width < 960px)");
     backend({ arrangement: { player: "left" } });
     const app = await renderApp();
     const list = await rows(app);
     await app.user.dblClick(list[0]);
     await app.screen.findByRole("region", { name: "Lecteur" });
     expect(blocks(app)).toEqual(["top", "Lecteur", PLAYER_EDGE, "menu", EDGE, "page"]);
-    const narrower = (matches: boolean) => {
-      app.act(() => {
-        for (const listener of changed) listener({ matches } as MediaQueryListEvent);
-      });
-    };
-    narrower(true);
+    narrower(app, true);
     // Moved, the player asks again what it plays.
     await app.waitFor(() => {
       expect(blocks(app)).toEqual(["top", "menu", EDGE, "page", NOW_EDGE, "En cours", "Lecteur"]);
     });
     // Wide again: at the side chosen.
-    narrower(false);
+    narrower(app, false);
     await app.waitFor(() => {
       expect(blocks(app)).toEqual(["top", "Lecteur", PLAYER_EDGE, "menu", EDGE, "page"]);
     });
   });
+});
+
+describe("Platine (KAN-156)", () => {
+  /** The button that names what the page shows, and its panel. */
+  const button = (app: App, name: string | RegExp) => app.screen.getByRole("button", { name });
+  const CHOOSE = " : choisir une bibliothèque ou une liste";
+  const panel = (app: App) => app.screen.queryByRole("group", { name: "Bibliothèques et listes" });
+
+  it("has the player in a large column at the left, before the pages", async () => {
+    const { calls } = backend({ layout: "deck" });
+    const app = await renderApp();
+    expect(document.documentElement.dataset.layout).toBe("deck");
+    const list = await rows(app);
+    // Its place is kept while nothing plays, and files dropped there play.
+    const empty = await app.screen.findByRole("region", { name: "Lecteur" });
+    expect(await app.within(empty).findByText("Rien en cours")).toBeTruthy();
+    expect(empty.dataset.drop).toBe("play");
+    expect(app.within(empty).queryByRole("button")).toBeNull();
+    expect(blocks(app)).toEqual(["Lecteur", "top", "page"]);
+
+    await app.user.dblClick(list[1]);
+    await app.screen.findByRole("button", { name: "File d'attente" });
+    const player = app.screen.getByRole("region", { name: "Lecteur" });
+    const inPlayer = app.within(player);
+    expect(player.querySelector(".now-column-cover")).toBeTruthy();
+    for (const name of [
+      "Lecture aléatoire",
+      "Précédent",
+      "Pause",
+      "Suivant",
+      /^Répéter/,
+      "Couper le son",
+      "Minuterie de mise en veille",
+      "Mini-lecteur",
+      "File d'attente",
+    ])
+      expect(inPlayer.getByRole("button", { name })).toBeTruthy();
+    expect(inPlayer.getByRole("slider", { name: "Position dans le morceau" })).toBeTruthy();
+    // As many of the next tracks as a tall window shows.
+    await inPlayer.findByRole("region", { name: "Ensuite" });
+    expect(calls.find((c) => c.cmd === "audio_coming")?.args).toMatchObject({ count: 12 });
+    // Nothing to widen, no « En cours » column, one player.
+    expect(blocks(app)).toEqual(["Lecteur", "top", "page"]);
+    expect(inPlayer.queryByRole("button", { name: "Colonne En cours" })).toBeNull();
+    expect(app.screen.queryByRole("separator")).toBeNull();
+  });
+
+  it("has the pages as tabs over the page", async () => {
+    backend({ layout: "deck" });
+    const app = await renderApp();
+    await rows(app);
+    const pages = side(app, "Pages");
+    expect(pages.getAllByRole("button").map((b) => b.textContent.replace(/[\d\s]+$/, ""))).toEqual([
+      "Musique",
+      "Favoris",
+      "Listes",
+      "Bibliothèques",
+      "Santé",
+      "Doublons",
+      "Statistiques",
+      "Apparence",
+      "Réglages",
+    ]);
+    await app.user.click(pages.getByRole("button", { name: "Santé" }));
+    expect(heading(app)).toBe("Santé");
+    expect(pages.getByRole("button", { name: "Santé" }).getAttribute("aria-current")).toBe("page");
+    // No library nor playlist there: the button says what it is for.
+    expect(button(app, "Bibliothèques et listes").textContent).toBe("Bibliothèques et listes");
+    await app.user.click(button(app, "Page précédente"));
+    expect(heading(app)).toBe("Toute la musique");
+    expect(button(app, `Toute la musique${CHOOSE}`)).toBeTruthy();
+  });
+
+  it("opens the libraries and the playlists from its button, by the keyboard too", async () => {
+    backend({ layout: "deck" });
+    const app = await renderApp();
+    await rows(app);
+    const all = button(app, `Toute la musique${CHOOSE}`);
+    expect(panel(app)).toBeNull();
+    all.focus();
+    await app.user.keyboard("{Enter}");
+    expect(all.getAttribute("aria-expanded")).toBe("true");
+    const libs = side(app, "Bibliothèques suivies");
+    await libs.findByRole("button", { name: /^Musique/ });
+    // Escape: closed, the focus back on it, the page as it was.
+    await app.user.keyboard("{Escape}");
+    expect(panel(app)).toBeNull();
+    expect(document.activeElement).toBe(all);
+    expect(heading(app)).toBe("Toute la musique");
+
+    // A library.
+    await app.user.click(all);
+    await app.user.click(
+      await side(app, "Bibliothèques suivies").findByRole("button", { name: /^Musique/ }),
+    );
+    expect(panel(app)).toBeNull();
+    await rows(app, "Musique");
+    expect(heading(app)).toBe("Musique");
+
+    // A playlist, a folder of playlists and an automatic one: each named.
+    for (const [choice, name] of [
+      [/^Dîner/, "Dîner"],
+      [/^Soirées/, "Soirées"],
+      [/^Top /, "Top 50"],
+    ] as const) {
+      await app.user.click(app.view.container.querySelector(".mediatheque-btn") as Element);
+      await app.user.click(
+        await side(app, "Listes de lecture").findByRole("button", { name: choice }),
+      );
+      expect(panel(app)).toBeNull();
+      expect(heading(app)).toBe(name);
+      expect(button(app, `${name}${CHOOSE}`)).toBeTruthy();
+    }
+    // The Listes page with none chosen: its first one.
+    await app.user.click(side(app, "Pages").getByRole("button", { name: "Listes" }));
+    expect(button(app, `${heading(app)}${CHOOSE}`)).toBeTruthy();
+  });
+
+  it("makes a playlist from there, and opens it", async () => {
+    backend({ layout: "deck" });
+    const app = await renderApp();
+    await rows(app);
+    await app.user.click(button(app, `Toute la musique${CHOOSE}`));
+    await app.user.click(await app.screen.findByRole("button", { name: "Créer une liste" }));
+    await app.user.type(app.screen.getByRole("textbox", { name: /Nom/ }), "Soir de neige{Enter}");
+    await app.waitFor(() => {
+      expect(heading(app)).toBe("Soir de neige");
+    });
+    expect(panel(app)).toBeNull();
+    expect(button(app, `Soir de neige${CHOOSE}`)).toBeTruthy();
+  });
+
+  it("leaves the room to the page with another player", async () => {
+    backend({
+      layout: "deck",
+      overrides: {
+        players_list: () => ({
+          detected: [],
+          chosen: { kind: "default", opensWith: null },
+        }),
+      },
+    });
+    const app = await renderApp();
+    await rows(app);
+    await app.waitFor(() => {
+      expect(blocks(app)).toEqual(["top", "page"]);
+    });
+  });
+
+  it.each([
+    [100, 860],
+    [130, 1118],
+  ])(
+    "makes it a bar at the bottom with no room for it, the text at %i %",
+    async (textSize, limit) => {
+      const narrower = windowMatching(`(width < ${String(limit)}px)`);
+      backend({ layout: "deck", appearance: { textSize } });
+      const app = await renderApp();
+      const list = await rows(app);
+      await app.user.dblClick(list[0]);
+      await app.screen.findByRole("button", { name: "File d'attente" });
+      const page = app.view.container.querySelector(".center-column");
+      narrower(app, true);
+      await app.waitFor(() => {
+        expect(blocks(app)).toEqual(["top", "page", "Lecteur"]);
+      });
+      // There is no « En cours » column to show or hide.
+      expect(app.screen.queryByRole("button", { name: "Colonne En cours" })).toBeNull();
+      // The page is the same one: its scroll and the focus are kept.
+      expect(app.view.container.querySelector(".center-column")).toBe(page);
+      narrower(app, false);
+      await app.waitFor(() => {
+        expect(blocks(app)).toEqual(["Lecteur", "top", "page"]);
+      });
+    },
+  );
 });
 
 describe("the classic layout", () => {

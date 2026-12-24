@@ -1,7 +1,7 @@
 // The médiathèque's « En cours » column (KAN-66), across the page from the
 // menu: the track playing, large, the list it is played from (KAN-96) and
 // what comes next. Hidden by its « × » or the player's button. Its cover and
-// « Ensuite » are the player's own when it is a column (KAN-155).
+// « Ensuite » are the player's own when it is a column (KAN-155, KAN-156).
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Side } from "../lib/arrangement";
@@ -81,8 +81,8 @@ export function NowSide({
   );
 }
 
-/** « Ensuite »: the next tracks, in the order they will play. */
-export function Coming({ state }: { state: PlayerState }) {
+/** « Ensuite »: the next tracks, `most` of them, in the order they will play. */
+export function Coming({ state, most = NEXT }: { state: PlayerState; most?: number }) {
   const { at, queueVersion: version, repeat } = state;
   // Repeated, the queue's start follows its end.
   const asked = `${String(at)}|${String(version)}|${repeat}`;
@@ -91,7 +91,7 @@ export function Coming({ state }: { state: PlayerState }) {
   useEffect(() => {
     if (at === null) return;
     // In the order they play, shuffled too: not the queue's (KAN-71).
-    invoke<Playable[]>("audio_coming", { count: NEXT }).then(
+    invoke<Playable[]>("audio_coming", { count: most }).then(
       (tracks) => {
         setNext({ asked, tracks });
       },
@@ -99,7 +99,7 @@ export function Coming({ state }: { state: PlayerState }) {
         // No queue to show: the column says nothing of it.
       },
     );
-  }, [at, asked]);
+  }, [at, asked, most]);
   const coming = next?.asked === asked ? next.tracks : [];
   if (coming.length === 0) return null;
 
@@ -120,7 +120,11 @@ export function Coming({ state }: { state: PlayerState }) {
 
 /** The cover of the track playing, as large as the column. */
 export function BigCover({ track }: { track: Playable }) {
-  const url = useCover(track.id, 0, "large");
+  return <CoverFrame url={useCover(track.id, 0, "large")} />;
+}
+
+/** Without a cover, or with nothing playing: a note in its place. */
+export function CoverFrame({ url }: { url: string | null | undefined }) {
   return (
     // What a palette draws around it: Papier's tape, Momiji's record.
     <div className="now-column-frame">

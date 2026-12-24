@@ -14,7 +14,7 @@ import { Icon, type IconName } from "./components/Icon";
 import { LibrariesPage } from "./components/LibrariesPage";
 import { LoudnessDialog, LoudnessNotice } from "./components/LoudnessDialog";
 import { PhoneNotice } from "./components/PhoneNotice";
-import { Mediatheque } from "./components/Mediatheque";
+import { Mediatheque, MediathequeButton } from "./components/Mediatheque";
 import { NowSide } from "./components/NowSide";
 import { PlayerKeys } from "./components/PlayerKeys";
 import { PlayingMark } from "./components/PlayingMark";
@@ -25,7 +25,7 @@ import { StatsPage, type TracksStart } from "./components/StatsPage";
 import { TracksProvider } from "./components/TracksProvider";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
-import { columnsOf, NO_ROOM_FOR_PLAYER, placesOf } from "./lib/arrangement";
+import { columnsOf, NO_ROOM_FOR_PLAYER, noRoomForDeck, placesOf } from "./lib/arrangement";
 import {
   goTo,
   HOME,
@@ -86,7 +86,7 @@ function App() {
   );
 }
 
-/** The window: the médiathèque's columns (KAN-66), or the classic bar. */
+/** The window: the médiathèque's columns (KAN-66), Platine's (KAN-156), or the classic bar. */
 function Frame() {
   const [version, setVersion] = useState("");
   const [history, setHistory] = useState<History>(START);
@@ -95,9 +95,13 @@ function Frame() {
   const searchTaken = useRef(0);
   const place = history.places[history.at];
   const { appearance } = useAppearance();
-  const libraryLayout = appearance.layout === "library";
+  const libraryLayout = appearance.layout !== "classic";
+  /** Platine (KAN-156): the player in a large column, the rest at its right. */
+  const deck = appearance.layout === "deck";
+  const narrowDeck = useMediaQuery(noRoomForDeck(appearance.textSize));
   /** Where the médiathèque's blocks are (KAN-155). */
   const places = placesOf(appearance.arrangement, useMediaQuery(NO_ROOM_FOR_PLAYER));
+  const player = deck ? (narrowDeck ? "bottom" : "column") : places.player;
   const [nowColumn, setNowColumn] = useState(storedNowColumn);
   /** The update window: notes, then the go to install. */
   const [confirming, setConfirming] = useState(false);
@@ -234,12 +238,17 @@ function Frame() {
 
   const bar = (
     <NowPlaying
-      column={{
-        shown: nowColumn,
-        toggle: () => {
-          showNowColumn(!nowColumn);
-        },
-      }}
+      column={
+        // Platine has no « En cours » column.
+        deck
+          ? undefined
+          : {
+              shown: nowColumn,
+              toggle: () => {
+                showNowColumn(!nowColumn);
+              },
+            }
+      }
     />
   );
   const menuEdge = <ColumnEdge column="menu" side={places.menu} label="Largeur du menu" />;
@@ -268,7 +277,7 @@ function Frame() {
         }}
       />
     );
-  const columns = columnsOf(places);
+  const columns = deck ? (["page"] as const) : columnsOf(places);
   const beside = (from: number, to?: number) =>
     columns.slice(from, to).map((column) => column !== "page" && columnOf(column));
   const pageAt = columns.indexOf("page");
@@ -281,14 +290,15 @@ function Frame() {
             <PhoneContext.Provider value={phone.phoning}>
               <div
                 className={`app${libraryLayout ? " app-library" : ""}`}
-                data-player={libraryLayout ? places.player : undefined}
-                data-menu={libraryLayout ? places.menu : undefined}
-                data-now={libraryLayout ? places.now : undefined}
+                data-player={libraryLayout ? player : undefined}
+                data-menu={libraryLayout && !deck ? places.menu : undefined}
+                data-now={libraryLayout && !deck ? places.now : undefined}
               >
                 {libraryLayout ? (
                   <>
+                    {deck && player === "column" && <NowPlaying deck />}
                     <header className="topbar">
-                      <span className="brand">Kanade</span>
+                      {!deck && <span className="brand">Kanade</span>}
                       <div className="history-btns">
                         <button
                           type="button"
@@ -311,18 +321,22 @@ function Frame() {
                           <Icon name="forward" />
                         </button>
                       </div>
+                      {deck && <MediathequeButton />}
                       <div className="top-center">
-                        <button
-                          type="button"
-                          className="round-btn home-btn"
-                          aria-label="Accueil : toute la musique"
-                          title="Accueil"
-                          onClick={() => {
-                            go(HOME);
-                          }}
-                        >
-                          <Icon name="home" size={22} />
-                        </button>
+                        {/* In Platine, « Musique » is right under it. */}
+                        {!deck && (
+                          <button
+                            type="button"
+                            className="round-btn home-btn"
+                            aria-label="Accueil : toute la musique"
+                            title="Accueil"
+                            onClick={() => {
+                              go(HOME);
+                            }}
+                          >
+                            <Icon name="home" size={22} />
+                          </button>
+                        )}
                         {/* On the music's page or the favourites', its search field comes here. */}
                         {page === "tracks" || page === "favorites" ? (
                           <div ref={setSearchSlot} className="top-search" />
@@ -339,8 +353,13 @@ function Frame() {
                         )}
                       </div>
                       <UpdateButton onOpen={confirm} />
+                      {deck && (
+                        <nav className="pages-tabs" aria-label="Pages">
+                          {pageButtons}
+                        </nav>
+                      )}
                     </header>
-                    {places.player === "top" && bar}
+                    {player === "top" && bar}
                     {/* The page stays the same element wherever the blocks go: it
                         keeps its scroll, and the focus on its choices. */}
                     {beside(0, pageAt)}
@@ -349,7 +368,7 @@ function Frame() {
                       {main}
                     </div>
                     {beside(pageAt + 1)}
-                    {places.player === "bottom" && bar}
+                    {player === "bottom" && bar}
                   </>
                 ) : (
                   <>
