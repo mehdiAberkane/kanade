@@ -2,9 +2,9 @@
 //! density, contrast, animations, the background's veil, the neon light, the
 //! zoom, the layout of the window (KAN-66), the size of the text, Mica and
 //! the cover as the background (KAN-46), how see-through the panels are over
-//! a background (KAN-116), the palette (KAN-117). Kept as one JSON value in
-//! `settings`, like the views of the lists; the background image itself is a
-//! file apart (`background.rs`).
+//! a background (KAN-116), the palette (KAN-117), the corners of the panels
+//! (KAN-150). Kept as one JSON value in `settings`, like the views of the
+//! lists; the background image itself is a file apart (`background.rs`).
 //!
 //! The interface applies all of it; this side only keeps what it sends,
 //! made safe: a value it does not know gives way to the default.
@@ -32,6 +32,9 @@ const LAYOUTS: &[&str] = &["library", "classic"];
 /// « Verre » (the default) or « Forte »; the interface works out the rest
 /// (src/lib/appearance.ts, `TRANSPARENCIES`).
 const TRANSPARENCIES: &[&str] = &["low", "glass", "high"];
+/// The corners of the panels (KAN-150): « Arrondis » (the default, as the
+/// palette has them) or « Droits ».
+const CORNERS: &[&str] = &["round", "square"];
 /// The violet Kanade had before it could change.
 const DEFAULT_ACCENT: &str = "#7c3aed";
 /// How much the veil over a background image hides it, in percent.
@@ -78,6 +81,8 @@ pub struct Appearance {
     pub transparency: String,
     /// One of `PALETTES`, "base" by default, kept appearances included.
     pub palette: String,
+    /// One of `CORNERS`, "round" by default, kept appearances included.
+    pub corners: String,
 }
 
 /// A light that sweeps across the background like a wave.
@@ -110,6 +115,7 @@ impl Default for Appearance {
             waves: true,
             transparency: "glass".to_owned(),
             palette: "base".to_owned(),
+            corners: "round".to_owned(),
         }
     }
 }
@@ -171,6 +177,7 @@ impl Appearance {
             waves: self.waves,
             transparency: one_of(self.transparency, TRANSPARENCIES, &default.transparency),
             palette: one_of(self.palette, PALETTES, &default.palette),
+            corners: one_of(self.corners, CORNERS, &default.corners),
         }
     }
 }
@@ -232,6 +239,7 @@ mod tests {
             waves: false,
             transparency: "high".to_owned(),
             palette: "sakura".to_owned(),
+            corners: "square".to_owned(),
         };
         let saved = index.save_appearance(chosen.clone()).unwrap();
         assert_eq!(saved.accent, "#2563eb", "kept in lower case");
@@ -271,6 +279,7 @@ mod tests {
             layout: "grid".to_owned(),
             text_size: 120,
             transparency: "opaque".to_owned(),
+            corners: "bevelled".to_owned(),
             ..Appearance::default()
         }
         .sanitized();
@@ -278,6 +287,7 @@ mod tests {
         assert_eq!(odd.layout, default.layout);
         assert_eq!(odd.transparency, "glass");
         assert_eq!(odd.palette, "base");
+        assert_eq!(odd.corners, "round");
         assert_eq!(odd.theme, default.theme);
         assert_eq!(odd.accent, default.accent);
         assert_eq!(odd.font, default.font);
@@ -325,13 +335,14 @@ mod tests {
             .collect()
     }
 
-    /// The transparencies, fonts and palettes the Appearance page offers
-    /// (src/lib/appearance.ts): the lists stay the same on both sides.
+    /// The transparencies, fonts, palettes and corners the Appearance page
+    /// offers (src/lib/appearance.ts): the lists stay the same on both sides.
     #[test]
     fn the_interface_offers_the_same_choices() {
         assert_eq!(offered_ids("TRANSPARENCIES"), TRANSPARENCIES);
         assert_eq!(offered_ids("FONTS"), FONTS);
         assert_eq!(offered_ids("PALETTES"), PALETTES);
+        assert_eq!(offered_ids("CORNERS"), CORNERS);
     }
 
     /// The colours the interface checks (src/lib/appearance.ts, the
@@ -423,7 +434,8 @@ mod tests {
             .unwrap();
         // Saved before KAN-66: the médiathèque, the new layout; before
         // KAN-46: the text at its size, no Mica, no cover behind; before
-        // KAN-116: the panels in Verre, more see-through than they were.
+        // KAN-116: the panels in Verre, more see-through than they were;
+        // before KAN-150: their corners round, as they were.
         assert_eq!(
             index.appearance().unwrap(),
             Appearance {
@@ -433,6 +445,7 @@ mod tests {
         );
         assert_eq!(index.appearance().unwrap().layout, "library");
         assert_eq!(index.appearance().unwrap().transparency, "glass");
+        assert_eq!(index.appearance().unwrap().corners, "round");
         index
             .save_json(APPEARANCE, &serde_json::json!({ "zoom": "big" }))
             .unwrap();

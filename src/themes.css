@@ -13,7 +13,8 @@
    drawings are SVG, inline or in src/assets) and nothing moves.
 
    What the palettes may set, past the colours:
-   --frame-radius   the corners of the médiathèque's panels;
+   --frame-radius   the corners of the médiathèque's panels, unless straight
+                    ones are chosen (KAN-150, App.css);
    --page-pattern   a drawing on the page, between the panels;
    --panel-pattern  a texture on the panels themselves (leaves, grain);
    --decor          a drawing in a corner of the page's panel (the

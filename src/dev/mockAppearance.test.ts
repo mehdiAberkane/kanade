@@ -38,6 +38,7 @@ describe("the fake appearance", () => {
         waves: false,
         transparency: "high",
         palette: "terminal",
+        corners: "square",
       },
     });
     expect(kept).toEqual({
@@ -57,6 +58,7 @@ describe("the fake appearance", () => {
       waves: false,
       transparency: "high",
       palette: "terminal",
+      corners: "square",
     });
     expect(mock.handle("appearance_get")).toEqual(kept);
     expect(sanitize(undefined)).toEqual(DEFAULT_APPEARANCE);
@@ -73,6 +75,8 @@ describe("the fake appearance", () => {
     expect(sanitize({ transparency: "opaque" } as never).transparency).toBe("glass");
     // A palette of Todoom's, the base one otherwise (KAN-117).
     expect(sanitize({ palette: "aurora" } as never).palette).toBe("base");
+    // Round unless straight corners are chosen (KAN-150).
+    expect(sanitize({ corners: "bevelled" } as never).corners).toBe("round");
   });
 
   it("keeps a JPEG as the background, refuses anything else", async () => {

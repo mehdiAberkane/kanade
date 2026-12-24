@@ -15,6 +15,7 @@ import {
   applyAppearance,
   choosePalette,
   type Appearance,
+  type Layout,
   type Theme,
 } from "./lib/appearance";
 import { COLUMNS } from "./lib/tracks";
@@ -171,6 +172,63 @@ describe("the headers of the list", () => {
   it("keep the letters of the other fonts as they are", () => {
     show(`<button class="sort-btn">Favori</button>`, [app, themes], DEFAULT_APPEARANCE, "dark");
     expect(parseFloat(styleOf(".sort-btn").letterSpacing) || 0).toBe(0);
+  });
+});
+
+describe("the corners of the panels", () => {
+  const BLOCKS = `
+    <div class="settings-section"></div><div class="library-card"></div>
+    <div class="empty"></div><div class="stats-section"></div>
+    <div class="health-check"></div><div class="health-issue"></div>
+    <div class="dup-group"></div><div class="track-scroll"></div>`;
+  const KEPT = `
+    <button class="btn"></button><img class="album-cover" alt="">
+    <div class="track-menu"></div><div class="dialog"></div>`;
+  const pageOf = (layout: Layout) =>
+    layout === "library"
+      ? `<div class="app app-library">
+          <aside class="library-side"></aside>
+          <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
+          <aside class="now-column"><section class="now-card"></section></aside>
+          <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
+        </div>`
+      : `<div class="app">
+          <main><nav class="side-panel"></nav>${BLOCKS}${KEPT}</main>
+          <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
+        </div>`;
+  /** What App.css and the palettes round, past the blocks on the page. */
+  const PANELS = {
+    library: [".library-side", ".center-column", ".now-column", ".now-card", ".now-playing"],
+    classic: [".side-panel"],
+  };
+  const ON_PAGE = [
+    ".settings-section",
+    ".library-card",
+    ".empty",
+    ".stats-section",
+    ".health-check",
+    ".health-issue",
+    ".dup-group",
+    ".track-scroll",
+  ];
+  const others = [".btn", ".album-cover", ".track-menu", ".dialog"];
+  const radii = (selectors: string[]) =>
+    selectors.map((selector) => [selector, styleOf(selector).borderRadius]);
+
+  // KAN-150: Manga's own corners have more weight than a plain rule.
+  it.each(LOOKS)("are straight when chosen, the rest as before: $palette, $layout", (look) => {
+    const panels = [...PANELS[look.layout], ...ON_PAGE];
+    show(pageOf(look.layout), [app, themes], look.appearance, "dark");
+    const round = radii(panels);
+    const kept = radii(others);
+    show(pageOf(look.layout), [app, themes], { ...look.appearance, corners: "square" }, "dark");
+    expect(radii(panels)).toEqual(panels.map((selector) => [selector, "0px"]));
+    expect(radii(others)).toEqual(kept);
+    // Terminal is straight all over, whatever is chosen.
+    const straight = round.filter(([, radius]) => radius === "0px").length;
+    if (look.palette === "terminal") expect(straight).toBe(panels.length);
+    else
+      expect(round.filter(([s]) => s !== ".side-panel").every(([, r]) => r !== "0px")).toBe(true);
   });
 });
 

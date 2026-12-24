@@ -1451,6 +1451,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sur `document.body` (KAN-136, `TrackMenu.tsx`, portail), placé par `placeMenu`
     (`src/lib/menuPlace.ts`) : à la souris, vers le haut ou la gauche quand la place
     manque, jamais hors de la fenêtre.
+- Coins des panneaux (KAN-150, réglage `corners` d'Apparence, `CORNERS` des deux côtés) :
+  « Arrondis » (par défaut : ceux de la palette, droits dans Terminal) ou « Droits »
+  (`data-corners="square"` sur `<html>`), dans les deux dispositions.
+  - Une seule règle d'`App.css` les rend droits, avec `!important` : les coins de Manga ont
+    plus de poids qu'elle. Elle nomme chaque panneau (les colonnes, la barre du lecteur) et
+    chaque encadré posé sur la page : un nouvel encadré s'y ajoute, et au test « the corners
+    of the panels » de `src/styles.test.ts`.
+  - Boutons, champs, pochettes, menus, fenêtres et mini-lecteur gardent les leurs.
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,

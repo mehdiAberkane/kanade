@@ -774,8 +774,12 @@ describe("on the page", () => {
     expect(variable("--track-row-height")).toBe("24px");
     expect(variable("--artist-row-height")).toBe("50px");
     expect(root.dataset.layout).toBe("library");
+    expect(root.dataset.corners).toBeUndefined();
+    applyAppearance(root, { ...chosen, corners: "square" }, "dark");
+    expect(root.dataset.corners).toBe("square");
 
     applyAppearance(root, { ...DEFAULT_APPEARANCE, layout: "classic" }, "light");
+    expect(root.dataset.corners).toBeUndefined();
     expect(root.dataset.layout).toBe("classic");
     expect(root.dataset.contrast).toBeUndefined();
     expect(root.dataset.density).toBeUndefined();
@@ -823,6 +827,13 @@ describe("on the page", () => {
     expect(cachedAppearance().palette).toBe("base");
     cacheAppearance({ ...DEFAULT_APPEARANCE, palette: "sakura", font: "mono" });
     expect(cachedAppearance()).toMatchObject({ palette: "sakura", font: "mono" });
+    // Corners it does not know, or none kept yet, are round (KAN-150).
+    for (const odd of [{ corners: "bevelled" }, { palette: "manga" }]) {
+      localStorage.setItem("kanade.appearance", JSON.stringify(odd));
+      expect(cachedAppearance().corners).toBe("round");
+    }
+    cacheAppearance({ ...DEFAULT_APPEARANCE, corners: "square" });
+    expect(cachedAppearance().corners).toBe("square");
     localStorage.setItem(
       "kanade.appearance",
       JSON.stringify({
