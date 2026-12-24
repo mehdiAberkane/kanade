@@ -232,6 +232,35 @@ describe("the corners of the panels", () => {
   });
 });
 
+describe("the drawings of Matsuri", () => {
+  // KAN-152: the pages' bar and the player's lie over the classic page.
+  it("clear the two bars of the classic layout, and only there", () => {
+    const places = LOOKS.filter((look) => look.palette === "matsuri").map((look) => {
+      show("", [app, themes], look.appearance, "dark");
+      const place = (name: string) => styleOf(":root").getPropertyValue(name).trim();
+      return [look.layout, place("--sky-top"), place("--garland-foot")];
+    });
+    expect(places).toEqual([
+      ["library", "0px", "0px"],
+      ["classic", "3rem", "5rem"],
+    ]);
+  });
+});
+
+describe("the cards of the palettes", () => {
+  // KAN-152: hidden radios placed from the window made it scroll too.
+  it("hold their hidden radio", () => {
+    show(
+      `<label class="palette-choice"><input type="radio" class="sr-only"></label>`,
+      [app, themes],
+      DEFAULT_APPEARANCE,
+      "dark",
+    );
+    expect(styleOf(".sr-only").position).toBe("absolute");
+    expect(styleOf(".palette-choice").position).toBe("relative");
+  });
+});
+
 describe("the cover playing", () => {
   const COVER = `<div class="app app-library"><aside class="now-column">
     <div class="now-column-frame"><img class="now-column-cover" alt=""></div>

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import fireworksDrawing from "../assets/matsuri-fireworks.svg?raw";
+import lanternsDrawing from "../assets/matsuri-lanterns.svg?raw";
 import momijiDrawing from "../assets/momiji.svg?raw";
 import shibuyaDrawing from "../assets/shibuya.svg?raw";
 import themes from "../themes.css?raw";
@@ -359,6 +361,7 @@ describe("the palettes (KAN-117)", () => {
       "ocean",
       "momiji",
       "shibuya",
+      "matsuri",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -370,6 +373,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("papier").modes).toEqual(["light"]);
     expect(paletteOf("momiji").modes).toEqual(["dark"]);
     expect(paletteOf("shibuya").modes).toEqual(["dark"]);
+    expect(paletteOf("matsuri").modes).toEqual(["dark"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -653,12 +657,39 @@ describe("Momiji and Shibuya (KAN-130)", () => {
     expect(neon?.tint).toBe("#000000");
   });
 
-  it("are made in one click from the ready-made themes", () => {
-    for (const id of ["momiji", "shibuya"] as const) {
+  it("are made in one click from the ready-made themes, as Matsuri is", () => {
+    for (const id of ["momiji", "shibuya", "matsuri"] as const) {
       const preset = PRESETS.find((p) => p.id === id);
       expect(preset?.set.palette).toBe(id);
       expect(preset?.set.accent).toBe(paletteOf(id).accent.light);
     }
+  });
+});
+
+describe("Matsuri (KAN-152)", () => {
+  const matsuri = paletteOf("matsuri");
+  const c = surfacesOf({ palette: "matsuri", highContrast: false }, "dark");
+
+  it.each([
+    ["the fireworks", fireworksDrawing, 4],
+    ["the lanterns", lanternsDrawing, 4],
+  ])("keeps grey text and its own orange readable over %s", (_, drawing, least) => {
+    const colours = coloursOf(drawing);
+    expect(colours.length).toBeGreaterThanOrEqual(least);
+    // Drawn as they are on the night sky or the panel, whose colours are
+    // checked with the other palettes'. What is see-through is a mix of the
+    // two, never brighter than the brighter one.
+    for (const colour of colours)
+      for (const text of [c.muted, matsuri.accent.dark])
+        expect(contrast(text, colour), `${text} on ${colour}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has its drawings on its page, not a scene behind the panels", () => {
+    expect(sceneOf({ palette: "matsuri", highContrast: false })).toBeNull();
+    const rule = themes.slice(themes.indexOf(':root[data-palette="matsuri"] {'));
+    const own = rule.slice(0, rule.indexOf("}"));
+    expect(own).toContain("matsuri-fireworks.svg");
+    expect(own).toContain("matsuri-lanterns.svg");
   });
 });
 

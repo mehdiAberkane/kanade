@@ -1462,15 +1462,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
-  Sakura, Océan ; puis celles de Kanade (KAN-130, plus bas) : Momiji et Shibuya.
-  - Une palette a ses modes : Néon, Terminal, Momiji et Shibuya sombres seulement,
+  Sakura, Océan ; puis celles de Kanade (KAN-130 et KAN-152, plus bas) : Momiji,
+  Shibuya et Matsuri.
+  - Une palette a ses modes : Néon, Terminal et celles de Kanade sombres seulement,
     Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
     toujours sombre, prend Base à la place de Papier (`alwaysDark`).
   - Chaque mode a ses couleurs (`surfaces` : fond, panneau, bordure, texte, texte gris,
     erreurs, succès…), écrites deux fois : dans `PALETTES`, d'où les tests calculent
     les contrastes, et dans `themes.css`, ce que la page montre. Le test Rust
-    `the_glass_checks_the_colours_the_page_shows` les compare. Changer une couleur =
-    la changer aux deux endroits, et refaire `appearance.test.ts`.
+    `the_glass_checks_the_colours_the_page_shows` les compare, et compte les modes
+    (`checked`) : une palette de plus y ajoute les siens. Changer une couleur = la
+    changer aux deux endroits, et refaire `appearance.test.ts`.
   - Lisibles comme le reste (`appearance.test.ts`) : texte, texte gris, erreurs et
     succès à 4,5:1 sur le panneau et le fond ; boutons, liens, ligne choisie, bandeau
     et barre du lecteur avec chaque couleur principale proposée et des couleurs libres
@@ -1479,8 +1481,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sa variante claire et sombre, `offeredAccent`), qui reste modifiable. Terminal
     propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
     si on ne l'a pas changée (`choosePalette`).
-  - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji
-    et Shibuya la leur, les autres Base.
+  - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji,
+    Shibuya et Matsuri la leur, les autres Base.
   - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
     passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
     dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
@@ -1516,8 +1518,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests vérifient le texte sur chaque couleur du SVG, saturée, sous chaque voile.
     Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
     barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
-  - Les deux : un trait de la couleur principale devant la page ouverte et la liste
-    choisie, et les boutons de lecture qui luisent.
+  - Les deux, et Matsuri : un trait de la couleur principale devant la page ouverte et la
+    liste choisie, et les boutons de lecture qui luisent.
+- Matsuri (KAN-152, un des aperçus choisis par l'utilisateur) : un soir de fête d'été au
+  Japon. Deux dessins de `draw.py` dans `--decor`, sur la page :
+  - des feux d'artifice en haut à droite (`matsuri-fireworks.svg`), sur un ciel plus
+    sombre que les panneaux, à la place du bandeau de la couleur principale : sur lui,
+    ils ne se verraient presque plus ;
+  - une guirlande de lanternes en bas (`matsuri-lanterns.svg`), quatre par ruban,
+    répétée depuis le milieu. Pas `background-repeat: round` : Chromium y place l'image
+    d'après sa hauteur d'avant l'ajustement, et la coupe en bas ;
+  - dans la disposition classique, ils s'écartent des deux barres (`--sky-top`,
+    `--garland-foot`).
+
+  Chaque couleur des dessins est opaque et assez sombre pour le texte gris et l'orange de
+  la palette (4,5:1, `appearance.test.ts`) : pas de couleur plus vive sans revoir ce calcul.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.
