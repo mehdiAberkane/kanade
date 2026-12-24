@@ -1,6 +1,6 @@
 /* The palettes besides the base one: Todoom's (KAN-117, TOD-132 to
    TOD-141), then Kanade's own at the end: Momiji and Shibuya (KAN-130),
-   Matsuri (KAN-152).
+   Matsuri (KAN-152), Hi-fi 70 (KAN-153).
    One block of variables per mode, then the rules and drawings
    the variables cannot carry. A palette applies to <html> through
    data-palette (src/lib/appearance.ts, applyAppearance): never in high
@@ -20,6 +20,8 @@
    --panel-pattern  a texture on the panels themselves (leaves, grain);
    --decor          a drawing in a corner of the page's panel (the
                     médiathèque's middle column, the classic page);
+   --halo           the halo of the text right on a background image, when
+                    the page's own colour is not dark enough (App.css);
    --font-heading   the titles' font. */
 
 /* What carries the drawings. Never over a background image, the neon light
@@ -610,14 +612,84 @@
   --garland-foot: 5rem;
 }
 
-/* Kanade's own three: a stroke of the main colour before the page open and
+/* Hi-fi 70 (KAN-153): an amplifier of the seventies, dark only. Its walnut
+   case is the page, lighter than the panels, its faceplate (--bg is the
+   lightest of its grain); two dials, dim enough for the text that passes
+   over them, at the foot of the page (src/assets/draw.py). The needles do
+   not move. */
+:root[data-palette="hifi"] {
+  --bg: #4f2e16;
+  --panel: #1d1612;
+  --border: #5e4834;
+  --text: #f6e8cf;
+  --muted: #b9a182;
+  --error: #ff9c86;
+  --ok: #a8d98a;
+  --warning-bg: #4a361c;
+  --error-bg: #4e2a22;
+  --danger-text: #1d1612;
+  --frame-radius: 4px;
+  --halo: var(--panel);
+  --page-pattern: url("./assets/hifi-walnut.svg");
+  --decor: url("./assets/hifi-dials.svg") center bottom 0.9rem / min(92%, 34rem) auto no-repeat;
+
+  color-scheme: dark;
+}
+
+/* The classic layout: its lists lie right on the wood, so the dials go to the
+   end of the pages' bar, small. In a place of their own, no text passes over
+   them: they are lit there. */
+:root[data-palette="hifi"]:not([data-layout="library"]) {
+  --decor: none;
+}
+
+/* Only in a window with room for them, where they still shrink before the
+   rest of the bar: the update's button keeps its one line. */
+@media (width >= 1250px) {
+  :root[data-palette="hifi"]:not([data-layout="library"], [data-backdrop]) .topbar::after {
+    content: "";
+    flex: 0 99999 8.1rem;
+    height: 2.2rem;
+    background: url("./assets/hifi-dials-lit.svg") right center / contain no-repeat;
+  }
+
+  /* The bar's room goes after the pages, the button beside the dials. */
+  :root[data-palette="hifi"]:not([data-layout="library"], [data-backdrop]) .topbar > .nav {
+    margin-right: auto;
+  }
+
+  :root[data-palette="hifi"]:not([data-layout="library"], [data-backdrop]) .topbar > .update-btn {
+    margin-left: 0;
+  }
+}
+
+/* The faceplate's edge, where the light catches it. */
+:root[data-palette="hifi"]
+  .app-library
+  > :is(.library-side, .center-column, .now-column, .now-playing) {
+  box-shadow:
+    inset 0 1px 0 rgb(255 224 170 / 0.16),
+    0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* Kanade's own four: a stroke of the main colour before the page open and
    the list chosen, and the light of the play buttons. */
-:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
+:root:is(
+    [data-palette="momiji"],
+    [data-palette="shibuya"],
+    [data-palette="matsuri"],
+    [data-palette="hifi"]
+  )
   :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"]) {
   position: relative;
 }
 
-:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
+:root:is(
+    [data-palette="momiji"],
+    [data-palette="shibuya"],
+    [data-palette="matsuri"],
+    [data-palette="hifi"]
+  )
   :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"])::before {
   content: "";
   position: absolute;
@@ -629,11 +701,27 @@
   background: var(--accent);
 }
 
-:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"]) .play-big,
-:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
+:root:is(
+    [data-palette="momiji"],
+    [data-palette="shibuya"],
+    [data-palette="matsuri"],
+    [data-palette="hifi"]
+  )
+  .play-big,
+:root:is(
+    [data-palette="momiji"],
+    [data-palette="shibuya"],
+    [data-palette="matsuri"],
+    [data-palette="hifi"]
+  )
   .now-playing
   .now-play,
-:root:is([data-palette="momiji"], [data-palette="shibuya"], [data-palette="matsuri"])
+:root:is(
+    [data-palette="momiji"],
+    [data-palette="shibuya"],
+    [data-palette="matsuri"],
+    [data-palette="hifi"]
+  )
   .now-playing
   .now-play:hover:not(:disabled) {
   background: linear-gradient(

@@ -1462,8 +1462,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
-  Sakura, Océan ; puis celles de Kanade (KAN-130 et KAN-152, plus bas) : Momiji,
-  Shibuya et Matsuri.
+  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-152 et KAN-153, plus bas) :
+  Momiji, Shibuya, Matsuri et Hi-fi 70.
   - Une palette a ses modes : Néon, Terminal et celles de Kanade sombres seulement,
     Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
     toujours sombre, prend Base à la place de Papier (`alwaysDark`).
@@ -1482,7 +1482,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
     si on ne l'a pas changée (`choosePalette`).
   - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji,
-    Shibuya et Matsuri la leur, les autres Base.
+    Shibuya, Matsuri et Hi-fi 70 la leur, les autres Base.
   - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
     passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
     dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
@@ -1518,7 +1518,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests vérifient le texte sur chaque couleur du SVG, saturée, sous chaque voile.
     Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
     barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
-  - Les deux, et Matsuri : un trait de la couleur principale devant la page ouverte et la
+  - Les deux, Matsuri et Hi-fi 70 : un trait de la couleur principale devant la page ouverte et la
     liste choisie, et les boutons de lecture qui luisent.
 - Matsuri (KAN-152, un des aperçus choisis par l'utilisateur) : un soir de fête d'été au
   Japon. Deux dessins de `draw.py` dans `--decor`, sur la page :
@@ -1533,6 +1533,25 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 
   Chaque couleur des dessins est opaque et assez sombre pour le texte gris et l'orange de
   la palette (4,5:1, `appearance.test.ts`) : pas de couleur plus vive sans revoir ce calcul.
+- Hi-fi 70 (KAN-153, un des mêmes aperçus) : un ampli des années 70. Trois dessins de
+  `draw.py` :
+  - le noyer (`hifi-walnut.svg`), la page elle-même (`--page-pattern`), qui se répète.
+    C'est la seule palette sombre dont la page est nettement plus claire que les
+    panneaux. Sa couleur `bg` est la plus claire des veines : ce qui se lit sur elle se
+    lit sur tout le bois. Pour elle, `accentColors` rend la couleur principale lisible
+    aussi sur la page (les liens de la disposition classique), et le halo du texte posé
+    sur une image prend la couleur des panneaux (`--halo`) ;
+  - deux cadrans à aiguille en bas de la page de la médiathèque (`hifi-dials.svg`,
+    `--decor`), assombris : les listes passent par-dessus ;
+  - les mêmes allumés, crème comme dans l'aperçu (`hifi-dials-lit.svg`), au bout de la
+    barre des pages en disposition classique. Aucun texte ne se lirait dessus : ils ont
+    leur propre place (`.topbar::after`), et rien d'autre ne les montre. Fenêtre de
+    1 250 px ou plus ; ils y rétrécissent avant le bouton de mise à jour.
+
+  Les aiguilles sont fixes. Les faire bouger avec la musique serait une autre fonction (le
+  son est déjà là, par `player-scope`).
+  - Un dessin ajouté pendant que l'aperçu tourne : écrire le SVG avant la règle CSS qui le
+    nomme, sinon Vite garde une adresse fausse jusqu'à sa relance.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
   sombre par défaut depuis.

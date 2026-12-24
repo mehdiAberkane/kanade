@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import dialsDrawing from "../assets/hifi-dials.svg?raw";
+import walnutDrawing from "../assets/hifi-walnut.svg?raw";
 import fireworksDrawing from "../assets/matsuri-fireworks.svg?raw";
 import lanternsDrawing from "../assets/matsuri-lanterns.svg?raw";
 import momijiDrawing from "../assets/momiji.svg?raw";
@@ -362,6 +364,7 @@ describe("the palettes (KAN-117)", () => {
       "momiji",
       "shibuya",
       "matsuri",
+      "hifi",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -374,6 +377,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("momiji").modes).toEqual(["dark"]);
     expect(paletteOf("shibuya").modes).toEqual(["dark"]);
     expect(paletteOf("matsuri").modes).toEqual(["dark"]);
+    expect(paletteOf("hifi").modes).toEqual(["dark"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -411,6 +415,8 @@ describe("the palettes (KAN-117)", () => {
         expect(shown.accentText, at).toBe(c.onAccent);
         expect(contrast(shown.accent, shown.accentText), at).toBeGreaterThanOrEqual(4.5);
         expect(contrast(shown.accent, c.panel), at).toBeGreaterThanOrEqual(4.5);
+        // Links right on the classic page: Hi-fi 70's is lighter than its panels.
+        expect(contrast(shown.accent, c.bg), at).toBeGreaterThanOrEqual(4.5);
         const row = selectedRow(shown.accent, mode, false, palette.id);
         expect(contrast(c.text, row), at).toBeGreaterThanOrEqual(4.5);
         // The médiathèque: the base palette's own darker panels there (App.css).
@@ -657,8 +663,8 @@ describe("Momiji and Shibuya (KAN-130)", () => {
     expect(neon?.tint).toBe("#000000");
   });
 
-  it("are made in one click from the ready-made themes, as Matsuri is", () => {
-    for (const id of ["momiji", "shibuya", "matsuri"] as const) {
+  it("are made in one click from the ready-made themes, as Matsuri and Hi-fi 70 are", () => {
+    for (const id of ["momiji", "shibuya", "matsuri", "hifi"] as const) {
       const preset = PRESETS.find((p) => p.id === id);
       expect(preset?.set.palette).toBe(id);
       expect(preset?.set.accent).toBe(paletteOf(id).accent.light);
@@ -690,6 +696,36 @@ describe("Matsuri (KAN-152)", () => {
     const own = rule.slice(0, rule.indexOf("}"));
     expect(own).toContain("matsuri-fireworks.svg");
     expect(own).toContain("matsuri-lanterns.svg");
+  });
+});
+
+describe("Hi-fi 70 (KAN-153)", () => {
+  const hifi = paletteOf("hifi");
+  const c = surfacesOf({ palette: "hifi", highContrast: false }, "dark");
+
+  it("has a page colour no part of its wood is lighter than", () => {
+    // What the other tests read on the page, they read on the whole of it.
+    const colours = coloursOf(walnutDrawing);
+    expect(colours).toContain(c.bg);
+    expect(colours.length).toBeGreaterThanOrEqual(4);
+    for (const colour of colours)
+      expect(luminance(colour), colour).toBeLessThanOrEqual(luminance(c.bg));
+    // Nothing see-through nor any other way to write a colour.
+    expect(walnutDrawing).not.toMatch(/opacity|rgb|hsl/);
+  });
+
+  it("keeps grey text and its own amber readable over the dials of its page", () => {
+    const colours = coloursOf(dialsDrawing);
+    expect(colours.length).toBeGreaterThanOrEqual(6);
+    for (const colour of colours)
+      for (const text of [c.muted, hifi.accent.dark])
+        expect(contrast(text, colour), `${text} on ${colour}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("lights its dials only in a place of their own, where no text passes", () => {
+    // Cream: grey text would not read on them.
+    expect(themes.split("hifi-dials-lit.svg")).toHaveLength(2);
+    expect(themes).toMatch(/\.topbar::after \{\s*content: "";[^}]*hifi-dials-lit\.svg/);
   });
 });
 
