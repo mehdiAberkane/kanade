@@ -2438,12 +2438,13 @@ main {
 }
 
 /* Text right on the background (titles, tabs, hints): a halo of the
-   theme's own colour around each letter. Not inside the panels. */
+   theme's own colour around each letter, or the palette's (--halo,
+   themes.css). Not inside the panels. */
 :root[data-backdrop] main {
   text-shadow:
-    0 0 2px var(--bg),
-    0 0 6px var(--bg),
-    0 0 12px var(--bg);
+    0 0 2px var(--halo, var(--bg)),
+    0 0 6px var(--halo, var(--bg)),
+    0 0 12px var(--halo, var(--bg));
 }
 
 /* The tabs are buttons, which take no shadow from the text around them
@@ -4962,9 +4963,9 @@ fieldset.settings-section legend + * {
 
 :root[data-backdrop] .app-library .topbar .brand {
   text-shadow:
-    0 0 2px var(--bg),
-    0 0 6px var(--bg),
-    0 0 12px var(--bg);
+    0 0 2px var(--halo, var(--bg)),
+    0 0 6px var(--halo, var(--bg)),
+    0 0 12px var(--halo, var(--bg));
 }
 
 /* Forte (KAN-116): the text in the panels gets a halo of the tint too, for

@@ -1,8 +1,9 @@
 # Draws the pictures of Kanade's own palettes, as SVG beside this file: the
 # maple branch of Momiji and the rainy street of Shibuya (KAN-130), the
-# fireworks and the lanterns of Matsuri (KAN-152). Run it again after a
-# change: `python src/assets/draw.py`. Nothing random from one run to the
-# next (the seeds are fixed), so a change shows as itself in a diff.
+# fireworks and the lanterns of Matsuri (KAN-152), the walnut and the dials
+# of Hi-fi 70 (KAN-153). Run it again after a change: `python
+# src/assets/draw.py`. Nothing random from one run to the next (the seeds are
+# fixed), so a change shows as itself in a diff.
 #
 # The street lies under text: no colour of it may be brighter than the grey
 # the interface counts on (`scene.brightest` of PALETTES, lib/appearance.ts;
@@ -361,8 +362,108 @@ def lanterns():
     write("matsuri-lanterns.svg", width, height, "\n".join(body), defs)
 
 
+# --- Hi-fi 70: an amplifier in its walnut case ----------------------------
+
+# The text of the classic layout lies right on the wood, and the lists of the
+# médiathèque pass over the dials: each colour is dark enough for the grey text
+# to read on it (appearance.test.ts). The palette's page colour is the
+# lightest of the grain: what reads on it reads on all of the wood.
+WALNUT = "#4a2b14"
+GRAIN = ["#3f2410", "#442712", "#442712", "#4f2e16"]
+FRAME, NEEDLE = "#0d0907", "#120c08"
+# The paper of the dials, its edge, the frame's line and the red zone: dim, or
+# lit where no text ever passes.
+DIM = ("#503610", "#33200c", "#49361f", "#6a1c10")
+LIT = ("#f7dfa8", "#d9993f", "#8a6a3c", "#c0341d")
+
+
+def walnut():
+    """Its grain, level lines that waver; the picture repeats both ways."""
+    width, height, step = 960, 320, 80
+    rng = random.Random(153)
+    paths = {}
+    y = 2.0
+    while y < height - 2:
+        colour, thick = rng.choice(GRAIN), rng.choice([0.8, 1.2, 1.2, 2, 3.4])
+        # Whole waves over the width: the end meets the start again.
+        waves = [(rng.choice([1, 2, 3]), rng.uniform(0, 2 * math.pi), rng.uniform(0.5, 2.2)) for _ in range(2)]
+
+        def at(x):
+            return y + sum(a * math.sin(2 * math.pi * n * x / width + p) for n, p, a in waves)
+
+        # Each stretch bends halfway between its ends (T goes on from Q).
+        path = f"M0 {num(at(0))}Q{step / 2:g} {num(at(step / 2))} {step} {num(at(step))}"
+        for x in range(2 * step, width + 1, step):
+            path += f"T{x} {num(at(x))}"
+        paths.setdefault((colour, thick), []).append(path)
+        y += rng.uniform(2.6, 8.5)
+    body = [rect(0, 0, width, height, WALNUT)]
+    for (colour, thick), lines in sorted(paths.items()):
+        body.append(f"<path d='{''.join(lines)}' fill='none' stroke='{colour}' stroke-width='{thick:g}'/>")
+    write("hifi-walnut.svg", width, height, "\n".join(body))
+
+
+def dial(x, name, level, light):
+    """A VU meter, 250 by 140, its needle at `level`, from 0 to 1."""
+    _, edge, brass, redline = light
+    # Around the needle's foot, below the glass.
+    cx, cy, radius, spread = x + 125, 168, 118, 48
+
+    def at(place, reach):
+        turn = math.radians(-spread + 2 * spread * place)
+        return f"{num(cx + reach * math.sin(turn))} {num(cy - reach * math.cos(turn))}"
+
+    def arc(start, end, reach):
+        return f"M{at(start, reach)}A{reach} {reach} 0 0 1 {at(end, reach)}"
+
+    zero = 0.72
+    marks = [(0.0, "20"), (0.2, "10"), (0.34, "7"), (0.46, "5"), (0.58, "3"), (zero, "0"), (0.86, "2"), (1.0, "3")]
+    ticks = "".join(f"M{at(place, radius)}L{at(place, radius + 7)}" for place, _ in marks)
+    between = "".join(
+        f"M{at((a + b) / 2, radius)}L{at((a + b) / 2, radius + 4)}" for (a, _), (b, _) in zip(marks, marks[1:])
+    )
+    out = [
+        f"<rect x='{x}' y='0' width='250' height='140' rx='7' fill='{FRAME}' stroke='{brass}' stroke-width='1.5'/>",
+        f"<rect x='{x + 9}' y='9' width='232' height='122' rx='3' fill='url(#lit)'/>",
+        f"<g fill='none' stroke='{NEEDLE}'><path d='{arc(0, zero, radius)}' stroke-width='1.4'/>"
+        f"<path d='{ticks}' stroke-width='1.8'/><path d='{between}' stroke-width='1'/></g>",
+        f"<path d='{arc(zero, 1, radius)}' fill='none' stroke='{redline}' stroke-width='6'/>",
+    ]
+    for place, text in marks:
+        px, py = at(place, radius + 13).split()
+        turn = -spread + 2 * spread * place
+        out.append(f"<text transform='translate({px} {py}) rotate({num(turn)})'>{text}</text>")
+    out += [
+        f"<text x='{cx}' y='96' font-size='17'>VU</text>",
+        f"<text x='{x + 24}' y='122' font-size='11'>{name}</text>",
+        # The needle, its shadow on the paper, and the hood over its foot.
+        f"<path d='M{num(cx + 3)} {cy + 2}L{at(level + 0.012, radius + 5)}' stroke='{edge}' stroke-width='2.4'/>",
+        f"<path d='M{cx} {cy}L{at(level, radius + 6)}' stroke='{NEEDLE}' stroke-width='1.8'/>",
+        f"<path d='M{cx - 34} 131a34 20 0 0 1 68 0z' fill='{FRAME}'/>",
+    ]
+    return "".join(out)
+
+
+def dials(file, light):
+    defs = (
+        "<radialGradient id='lit' cx='.5' cy='1' r='.95'>"
+        f"<stop offset='.25' stop-color='{light[0]}'/><stop offset='1' stop-color='{light[1]}'/></radialGradient>"
+    )
+    body = [
+        f"<g transform='translate(1 1)' font-family=\"'Segoe UI',Arial,sans-serif\" font-weight='600' "
+        f"font-size='10' text-anchor='middle' fill='{NEEDLE}'>",
+        dial(0, "L", 0.55, light),
+        dial(268, "R", 0.66, light),
+        "</g>",
+    ]
+    write(file, 520, 142, "\n".join(body), defs)
+
+
 if __name__ == "__main__":
     momiji()
     shibuya()
     fireworks()
     lanterns()
+    walnut()
+    dials("hifi-dials.svg", DIM)
+    dials("hifi-dials-lit.svg", LIT)

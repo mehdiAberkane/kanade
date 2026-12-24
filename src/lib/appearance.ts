@@ -17,7 +17,8 @@ export type Transparency = "low" | "glass" | "high";
 export type Corners = "round" | "square";
 /**
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
- * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152).
+ * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152), Hi-fi 70
+ * (KAN-153).
  */
 export type PaletteId =
   | "base"
@@ -30,7 +31,8 @@ export type PaletteId =
   | "ocean"
   | "momiji"
   | "shibuya"
-  | "matsuri";
+  | "matsuri"
+  | "hifi";
 
 export interface Neon {
   enabled: boolean;
@@ -601,6 +603,30 @@ export const PALETTES: Palette[] = [
     },
     waves: ["#ff5d8f", "#ff8a4a", "#ffd166"],
   },
+  {
+    id: "hifi",
+    label: "Hi-fi 70",
+    detail:
+      "Une chaîne hi-fi des années 70 : coffret en noyer, façade sombre et cadrans ambrés à aiguille. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#7a4d00", dark: "#f2a83a" },
+    surfaces: {
+      dark: {
+        bg: "#4f2e16",
+        panel: "#1d1612",
+        border: "#5e4834",
+        text: "#f6e8cf",
+        muted: "#b9a182",
+        error: "#ff9c86",
+        ok: "#a8d98a",
+        warningBg: "#4a361c",
+        errorBg: "#4e2a22",
+        dangerText: "#1d1612",
+        onAccent: "#1d1612",
+      },
+    },
+    waves: ["#f2a83a", "#f07f3c", "#f6dca0"],
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -822,6 +848,19 @@ export const PRESETS: {
     },
   },
   {
+    id: "hifi",
+    name: "Hi-fi 70",
+    detail: "La palette Hi-fi 70, bois et cadrans ambrés",
+    set: {
+      theme: "dark",
+      accent: "#7a4d00",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "hifi",
+    },
+  },
+  {
     id: "lisible",
     name: "Très lisible",
     detail: "Contraste élevé, police lisible",
@@ -920,7 +959,8 @@ export function offeredAccent(accent: string): { light: string; dark: string } |
  * The main colour as the theme shows it, and the text on it. On the light
  * theme it must read against the panels (white text on it, it on a white
  * page); on the dark one against the dark panels (dark text on it). The
- * panels are the palette's (KAN-117).
+ * panels are the palette's (KAN-117), and so is the page, where the classic
+ * layout has links: Hi-fi 70's wood is lighter than its panels (KAN-153).
  */
 export function accentColors(
   appearance: Pick<Appearance, "accent" | "highContrast"> & { palette?: PaletteId },
@@ -931,7 +971,7 @@ export function accentColors(
   const base = offered ? offered[theme] : appearance.accent;
   const surface = surfacesOf(appearance, theme);
   const ratio = textRatio(appearance.highContrast);
-  const onPanel = readableOn(base, surface.panel, ratio);
+  const onPanel = readableOn(readableOn(base, surface.panel, ratio), surface.bg, ratio);
   // On Verre, it reads on the worst the glass can look too (KAN-116): a touch
   // lighter on the dark theme, darker on the light one, only if it must.
   const accent = glass?.level === "glass" ? readableOn(onPanel, glass.worst, ratio) : onPanel;

@@ -247,6 +247,21 @@ describe("the drawings of Matsuri", () => {
   });
 });
 
+describe("the drawings of Hi-fi 70", () => {
+  // KAN-153: the lists of the classic layout lie right on the wood.
+  it("have the dials at the foot of the médiathèque's page only", () => {
+    const dials = LOOKS.filter((look) => look.palette === "hifi").map((look) => {
+      show("", [app, themes], look.appearance, "dark");
+      const root = styleOf(":root");
+      return [look.layout, root.getPropertyValue("--decor").includes("hifi-dials.svg")];
+    });
+    expect(dials).toEqual([
+      ["library", true],
+      ["classic", false],
+    ]);
+  });
+});
+
 describe("the cards of the palettes", () => {
   // KAN-152: hidden radios placed from the window made it scroll too.
   it("hold their hidden radio", () => {
