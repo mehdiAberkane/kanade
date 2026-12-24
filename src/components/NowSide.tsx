@@ -1,7 +1,8 @@
 // The médiathèque's « En cours » column (KAN-66), across the page from the
 // menu: the track playing, large, the list it is played from (KAN-96) and
 // what comes next. Hidden by its « × » or the player's button. Its cover and
-// « Ensuite » are the player's own when it is a column (KAN-155, KAN-156).
+// « Ensuite » are the player's own when it is a column (KAN-155, KAN-156),
+// and the Scène's (KAN-158).
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Side } from "../lib/arrangement";
@@ -14,6 +15,7 @@ import { PlayingFrom } from "./PlayingFrom";
 
 /** The tracks shown after the one playing. */
 const NEXT = 3;
+const NONE: Playable[] = [];
 
 const titleOf = (track: Playable) => track.title || "Morceau introuvable";
 
@@ -81,8 +83,8 @@ export function NowSide({
   );
 }
 
-/** « Ensuite »: the next tracks, `most` of them, in the order they will play. */
-export function Coming({ state, most = NEXT }: { state: PlayerState; most?: number }) {
+/** The next tracks, `most` of them, in the order they will play: none until told. */
+export function useComing(state: PlayerState, most: number): Playable[] {
   const { at, queueVersion: version, repeat } = state;
   // Repeated, the queue's start follows its end.
   const asked = `${String(at)}|${String(version)}|${repeat}`;
@@ -100,7 +102,12 @@ export function Coming({ state, most = NEXT }: { state: PlayerState; most?: numb
       },
     );
   }, [at, asked, most]);
-  const coming = next?.asked === asked ? next.tracks : [];
+  return next?.asked === asked ? next.tracks : NONE;
+}
+
+/** « Ensuite »: the next tracks, `most` of them. */
+export function Coming({ state, most = NEXT }: { state: PlayerState; most?: number }) {
+  const coming = useComing(state, most);
   if (coming.length === 0) return null;
 
   return (

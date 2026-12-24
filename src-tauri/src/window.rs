@@ -14,12 +14,15 @@
 //! Also Windows 11's Mica behind the window (KAN-46), which the Appearance
 //! page turns on: the window is made transparent (tauri.conf.json), and the
 //! page lets Mica through only once this side said Windows has it.
+//!
+//! And the full screen of the Scène (KAN-158), left before Kanade closes: the
+//! place kept is the window's own, never that of the full screen.
 
 use tauri::plugin::TauriPlugin;
 use tauri::window::{Effect, EffectsBuilder};
 use tauri::{
-    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, Runtime, UserAttentionType,
-    WebviewWindow,
+    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, RunEvent, Runtime,
+    UserAttentionType, WebviewWindow, WindowEvent,
 };
 use tauri_plugin_window_state::{Builder, StateFlags};
 
@@ -45,7 +48,7 @@ pub fn place_plugin<R: Runtime>() -> TauriPlugin<R> {
     Builder::new()
         // Not VISIBLE: a window closed while hidden must not open hidden
         // (the main window is, while the mini player shows).
-        // Not FULLSCREEN: Kanade has no full screen.
+        // Not FULLSCREEN: Kanade never opens in the Scène (KAN-158).
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
         .with_filter(kept)
         .build()
@@ -195,6 +198,74 @@ pub fn to_front<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// The main window over the whole screen it is on, or back as it was: the
+/// Scène (KAN-158). A command of Kanade rather than Tauri's own permission,
+/// which would let the page do it to any window. Refused by Windows, the
+/// window stays as it is, and the Scène shows in it.
+#[tauri::command]
+// Tauri hands a command its arguments by value, the window included.
+#[allow(clippy::needless_pass_by_value)]
+pub fn window_full_screen<R: Runtime>(window: WebviewWindow<R>, on: bool) {
+    let _ = window.set_fullscreen(on);
+}
+
+/// A window that may cover its screen: a trait, as Tauri's test windows never
+/// say they do.
+trait Covering {
+    fn covers(&self) -> bool;
+    fn uncover(&self);
+}
+
+impl<R: Runtime> Covering for WebviewWindow<R> {
+    fn covers(&self) -> bool {
+        self.is_fullscreen().unwrap_or(false)
+    }
+
+    fn uncover(&self) {
+        let _ = self.set_fullscreen(false);
+    }
+}
+
+/// Takes a window out of the full screen; says whether it was in it.
+fn uncovered(window: &impl Covering) -> bool {
+    let covering = window.covers();
+    if covering {
+        window.uncover();
+    }
+    covering
+}
+
+/// Kanade closed from the Scène (KAN-158). The places' plugin keeps the size
+/// the main window has as it closes, or as Windows ends its session: the
+/// window leaves the full screen first. To be registered before that plugin,
+/// which hears the end after this one.
+pub fn scene_plugin<R: Runtime>() -> TauriPlugin<R> {
+    tauri::plugin::Builder::new("scene")
+        .on_event(|app, event| match event {
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::CloseRequested { api, .. },
+                ..
+            } if label == MAIN => {
+                // The plugin has heard this close already, with the size of
+                // the full screen: the window closes again, at its own.
+                if let Some(window) = app.get_webview_window(MAIN)
+                    && uncovered(&window)
+                    && window.close().is_ok()
+                {
+                    api.prevent_close();
+                }
+            }
+            RunEvent::Exit => {
+                if let Some(window) = app.get_webview_window(MAIN) {
+                    uncovered(&window);
+                }
+            }
+            _ => {}
+        })
+        .build()
+}
+
 /// Where Windows keeps its build number.
 const CURRENT_VERSION: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 /// The first build of Windows 11, the first with Mica.
@@ -238,6 +309,9 @@ fn set_mica<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use super::*;
     use crate::player::registry::tests::FakeRegistry;
 
@@ -378,6 +452,70 @@ mod tests {
         );
     }
 
+    /// A window over its screen, or not, and how often it was taken out.
+    struct Shown {
+        covering: Cell<bool>,
+        taken_out: Cell<u32>,
+    }
+
+    impl Covering for Shown {
+        fn covers(&self) -> bool {
+            self.covering.get()
+        }
+
+        fn uncover(&self) {
+            self.covering.set(false);
+            self.taken_out.set(self.taken_out.get() + 1);
+        }
+    }
+
+    /// Closed from the Scène, the window closes a second time, once out of
+    /// the full screen: never a third.
+    #[test]
+    fn a_window_leaves_the_full_screen_once_before_it_closes() {
+        let window = Shown {
+            covering: Cell::new(true),
+            taken_out: Cell::new(0),
+        };
+        assert!(uncovered(&window));
+        assert!(!uncovered(&window));
+        assert_eq!(window.taken_out.get(), 1);
+    }
+
+    /// Outside the Scène, a close is left as it is, and so is the end.
+    #[test]
+    fn a_window_in_its_place_closes_at_once() {
+        let app = tauri::test::mock_builder()
+            .plugin(scene_plugin())
+            .invoke_handler(tauri::generate_handler![window_full_screen])
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, MAIN, tauri::WebviewUrl::default())
+            .build()
+            .unwrap();
+        for on in [true, false] {
+            assert!(
+                tauri::test::get_ipc_response(
+                    &window,
+                    request("window_full_screen", serde_json::json!({ "on": on })),
+                )
+                .is_ok()
+            );
+        }
+        let closes = Rc::new(Cell::new(0));
+        let heard = Rc::clone(&closes);
+        // Until its only window is closed.
+        app.run_return(move |_, event| match event {
+            RunEvent::Ready => window.close().unwrap(),
+            RunEvent::WindowEvent {
+                event: WindowEvent::CloseRequested { .. },
+                ..
+            } => heard.set(heard.get() + 1),
+            _ => {}
+        });
+        assert_eq!(closes.get(), 1);
+    }
+
     fn windows(build: &str) -> FakeRegistry {
         let mut registry = FakeRegistry::default();
         registry.set(Root::Machine, CURRENT_VERSION, "CurrentBuildNumber", build);
@@ -413,6 +551,19 @@ mod tests {
         }
     }
 
+    /// What the page sends for a command.
+    fn request(command: &str, body: serde_json::Value) -> tauri::webview::InvokeRequest {
+        tauri::webview::InvokeRequest {
+            cmd: command.into(),
+            callback: tauri::ipc::CallbackFn(0),
+            error: tauri::ipc::CallbackFn(1),
+            url: "http://tauri.localhost".parse().unwrap(),
+            body: tauri::ipc::InvokeBody::Json(body),
+            headers: tauri::http::HeaderMap::default(),
+            invoke_key: tauri::test::INVOKE_KEY.to_owned(),
+        }
+    }
+
     /// The command itself, on this PC's Windows, whatever it is.
     #[test]
     fn the_command_says_what_this_windows_has() {
@@ -425,17 +576,10 @@ mod tests {
             .unwrap();
         let answer = tauri::test::get_ipc_response(
             &window,
-            tauri::webview::InvokeRequest {
-                cmd: "window_mica".into(),
-                callback: tauri::ipc::CallbackFn(0),
-                error: tauri::ipc::CallbackFn(1),
-                url: "http://tauri.localhost".parse().unwrap(),
-                body: tauri::ipc::InvokeBody::Json(
-                    serde_json::json!({ "on": false, "dark": true }),
-                ),
-                headers: tauri::http::HeaderMap::default(),
-                invoke_key: tauri::test::INVOKE_KEY.to_owned(),
-            },
+            request(
+                "window_mica",
+                serde_json::json!({ "on": false, "dark": true }),
+            ),
         )
         .unwrap();
         assert_eq!(

@@ -37,5 +37,9 @@ describe("colours", () => {
     expect(luminance(navy)).toBeGreaterThan(luminance("#1e3a8a"));
     // Out of reach on a mid grey: the furthest it can go.
     expect(readableOn("#808080", "#808080", 21)).toBe("#ffffff");
+    // The way asked for, where both would do.
+    const dark = readableOn("#7f7f7f", "#808080", 3, "#000000");
+    expect(contrast(dark, "#808080")).toBeGreaterThanOrEqual(3);
+    expect(luminance(dark)).toBeLessThan(luminance("#7f7f7f"));
   });
 });

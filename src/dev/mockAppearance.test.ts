@@ -99,6 +99,15 @@ describe("the fake appearance", () => {
     expect(sanitize({ modules: { columns: [["player"]] } } as never)).toEqual(DEFAULT_APPEARANCE);
   });
 
+  it("notes the full screen the Scène asks for (KAN-158)", () => {
+    const mock = createMockAppearance();
+    expect(mock.window.fullScreen).toBe(false);
+    expect(mock.handle("window_full_screen", { on: true })).toBeNull();
+    expect(mock.window.fullScreen).toBe(true);
+    mock.handle("window_full_screen", { on: false });
+    expect(mock.window.fullScreen).toBe(false);
+  });
+
   it("keeps a JPEG as the background, refuses anything else", async () => {
     const mock = createMockAppearance();
     expect(mock.handle("background_get")).toEqual(new Uint8Array());
@@ -120,7 +129,7 @@ describe("the fake appearance", () => {
     const mock = createMockAppearance({ zoomsPage: true });
     mock.handle("plugin:window|set_theme", { value: "dark" });
     mock.handle("plugin:webview|set_webview_zoom", { value: 1.5 });
-    expect(mock.window).toEqual({ theme: "dark", zoom: 1.5, mica: null });
+    expect(mock.window).toEqual({ theme: "dark", zoom: 1.5, fullScreen: false, mica: null });
     expect(document.documentElement.style.getPropertyValue("zoom")).toBe("1.5");
     mock.handle("plugin:window|set_theme", {});
     expect(mock.window.theme).toBeNull();

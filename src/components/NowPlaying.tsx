@@ -3,9 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   appliedText,
   clock,
-  nextRepeat,
   noticeText,
-  REPEAT_LABELS,
   useAudio,
   usePosition,
   type Audio,
@@ -26,14 +24,16 @@ import { useMediaQuery } from "../lib/useMediaQuery";
 import { useBuiltinChosen } from "../lib/usePlayer";
 import { usePlaylists } from "../lib/usePlaylists";
 import { useGoTo } from "../lib/reveal";
+import { useStage } from "../lib/stage";
 import { ColumnEdge } from "./ColumnEdge";
 import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { BigCover, Coming, CoverFrame } from "./NowSide";
 import { PlayElsewhere } from "./PlayElsewhere";
+import { PlayerButtons, useGoOn } from "./PlayerButtons";
 import { PlayingFrom } from "./PlayingFrom";
-import { SleepLeft, SleepMenu } from "./SleepMenu";
+import { SleepMenu } from "./SleepMenu";
 import { DRAG_EDGE, DRAG_START } from "./TrackTable";
 import { Waves } from "./Waves";
 
@@ -76,37 +76,25 @@ function Player({
   block,
 }: Place & { audio: Audio }) {
   const [queueOpen, setQueueOpen] = useState(false);
-  /** « Continuer dans le même esprit » found nothing, for this queue. */
-  const [notFound, setNotFound] = useState<{ version: number; text: string } | null>(null);
+  const { goOn, problem: notFound } = useGoOn(state);
   // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
   const icons = useLibraryLayout();
   const glyph = (name: IconName, text: string) => (icons ? <Icon name={name} size={18} /> : text);
   // The sound's waves behind it (KAN-79), unless animations are fewer.
   const { appearance } = useAppearance();
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const waves = appearance.waves && !appearance.reduceMotion && !fewer;
+  // Not behind the Scène, which has its own (KAN-158): the sound is measured
+  // for one place of the window at a time.
+  const stage = useStage();
+  const waves = appearance.waves && !appearance.reduceMotion && !fewer && !stage.open;
   // « Montrer le morceau en cours » (KAN-93), Maj+J too.
   const { showPlaying } = useGoTo();
   if (!state || (state.current === null && state.queueLength === 0)) {
     if (block) return state && <EmptyBlock />;
     return deck ? <EmptyDeck known={state !== null} /> : null;
   }
-  const { current, queueVersion: version } = state;
-  // Said of the queue it was asked for only.
-  const unchanged = notFound?.version === version && state.ended;
-  const problem = error ?? (unchanged ? notFound.text : null);
-
-  function goOn() {
-    setNotFound(null);
-    invoke<number>("audio_continue").then(
-      (added) => {
-        if (added === 0) setNotFound({ version, text: "Aucun autre morceau à ajouter." });
-      },
-      (e: unknown) => {
-        setNotFound({ version, text: errorText(e) });
-      },
-    );
-  }
+  const { current } = state;
+  const problem = error ?? notFound;
 
   const behind = waves && <Waves colours={wavesOf(appearance)} />;
   /** The cover large, over the rest. */
@@ -149,91 +137,7 @@ function Player({
       {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
         {(tall ?? block) && !wide && behind}
-        <div className="now-buttons">
-          <button
-            type="button"
-            className="now-btn"
-            aria-label="Lecture aléatoire"
-            aria-pressed={state.shuffle}
-            title="Lecture aléatoire"
-            onClick={() => {
-              control({ action: "shuffle", shuffle: !state.shuffle });
-            }}
-          >
-            {glyph("shuffle", "⤮")}
-          </button>
-          <button
-            type="button"
-            className="now-btn"
-            aria-label="Précédent"
-            title="Précédent"
-            onClick={() => {
-              control({ action: "previous" });
-            }}
-          >
-            {glyph("previous", "⏮")}
-          </button>
-          <button
-            type="button"
-            className="now-btn now-play"
-            aria-label={state.playing ? "Pause" : "Lecture"}
-            title={state.playing ? "Pause" : "Lecture"}
-            disabled={current === null}
-            onClick={() => {
-              control({ action: "toggle" });
-            }}
-          >
-            {state.playing ? glyph("pause", "⏸") : glyph("play", "▶")}
-          </button>
-          <button
-            type="button"
-            className="now-btn"
-            aria-label="Suivant"
-            title="Suivant"
-            onClick={() => {
-              control({ action: "next" });
-            }}
-          >
-            {glyph("next", "⏭")}
-          </button>
-          <button
-            type="button"
-            className={`now-btn${state.repeat === "one" ? " now-repeat-one" : ""}`}
-            aria-label={REPEAT_LABELS[state.repeat]}
-            aria-pressed={state.repeat !== "off"}
-            title={REPEAT_LABELS[state.repeat]}
-            onClick={() => {
-              control({ action: "repeat", repeat: nextRepeat(state.repeat) });
-            }}
-          >
-            {state.repeat === "one" ? glyph("repeatOne", "🔂") : glyph("repeat", "🔁")}
-          </button>
-          {state.stopAfter && (
-            // Ctrl+V (KAN-75): said, and undone here.
-            <button
-              type="button"
-              className="now-stop-after"
-              title="Ne plus s'arrêter après ce morceau (Ctrl+V)"
-              onClick={() => {
-                control({ action: "stopAfter", on: false });
-              }}
-            >
-              Arrêt après ce morceau <span aria-hidden="true">✕</span>
-            </button>
-          )}
-          {state.sleep && <SleepLeft sleep={state.sleep} control={control} />}
-          {state.ended && (
-            // KAN-95: the queue is over; tracks close to its last one go on.
-            <button
-              type="button"
-              className="now-stop-after"
-              title="Ajouter des morceaux proches du dernier, et les lire"
-              onClick={goOn}
-            >
-              Continuer dans le même esprit
-            </button>
-          )}
-        </div>
+        <PlayerButtons state={state} control={control} glyph={glyph} onGoOn={goOn} />
         <Progress state={state} control={control} />
       </div>
       <div className="now-side">
@@ -291,6 +195,15 @@ function Player({
           }}
         >
           {glyph("mini", "⧉")}
+        </button>
+        <button
+          type="button"
+          className="now-btn"
+          aria-label="Scène"
+          title="Scène : la musique en plein écran (F11)"
+          onClick={stage.toggle}
+        >
+          {glyph("stage", "⛶")}
         </button>
         {!block && (
           <button

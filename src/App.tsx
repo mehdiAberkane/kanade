@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AppearancePage } from "./components/AppearancePage";
 import { AppearanceProvider } from "./components/AppearanceProvider";
@@ -23,6 +23,7 @@ import { PlayingMark } from "./components/PlayingMark";
 import { PlaylistNotice } from "./components/PlaylistNotice";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
+import { Stage } from "./components/Stage";
 import { StatsPage, type TracksStart } from "./components/StatsPage";
 import { TracksProvider } from "./components/TracksProvider";
 import { TracksPage } from "./components/TracksPage";
@@ -41,6 +42,7 @@ import {
 } from "./lib/navigation";
 import { useCoversFollowLibraries } from "./lib/covers";
 import { formatNumber } from "./lib/libraries";
+import { StageContext, useStageState } from "./lib/stage";
 import { statusLine } from "./lib/updater";
 import { useAppearance } from "./lib/useAppearance";
 import { LoudnessContext, useLoudness } from "./lib/useLoudness";
@@ -52,6 +54,7 @@ import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useFavoriteCount } from "./lib/useTracks";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
 import "./App.css";
+import "./stage.css";
 // After App.css: a palette's block wins over the base one (KAN-117).
 import "./themes.css";
 
@@ -114,6 +117,13 @@ function Frame() {
   const places = placesOf(appearance.arrangement, useMediaQuery(NO_ROOM_FOR_PLAYER));
   const player = modules ? "block" : deck ? (narrowDeck ? "bottom" : "column") : places.player;
   const [nowColumn, setNowColumn] = useState(storedNowColumn);
+  /** The Scène (KAN-158), over the whole of this. */
+  const frame = useRef<HTMLDivElement>(null);
+  const { stage, behind } = useStageState(frame);
+  const { open: onStage, leave: leaveStage } = stage;
+  const backToPage = useCallback(() => {
+    leaveStage();
+  }, [leaveStage]);
   /** The update window: notes, then the go to install. */
   const [confirming, setConfirming] = useState(false);
   const confirm = () => {
@@ -184,8 +194,10 @@ function Frame() {
     };
   }, [searchSlot, openLibrary]);
 
-  // Alt+← and Alt+→, and the mouse's side buttons, as in a browser.
+  // Alt+← and Alt+→, and the mouse's side buttons, as in a browser. Not on
+  // the Scène: the page they would change is out of sight.
   useEffect(() => {
+    if (onStage) return;
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
       const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key] as -1 | 1 | undefined;
@@ -205,7 +217,7 @@ function Frame() {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mouseup", onMouse);
     };
-  }, []);
+  }, [onStage]);
 
   function showNowColumn(shown: boolean) {
     setNowColumn(shown);
@@ -317,154 +329,159 @@ function Frame() {
         <PlaylistsContext.Provider value={playlists}>
           <LoudnessContext.Provider value={loudness.analysing}>
             <PhoneContext.Provider value={phone.phoning}>
-              <div
-                className={`app${libraryLayout ? " app-library" : ""}`}
-                data-player={libraryLayout ? player : undefined}
-                data-menu={libraryLayout && !tabbed ? places.menu : undefined}
-                data-now={libraryLayout && !tabbed ? places.now : undefined}
-              >
-                {libraryLayout ? (
-                  <>
-                    {deck && player === "column" && <NowPlaying deck />}
-                    <header className="topbar">
-                      {!tabbed && <span className="brand">Kanade</span>}
-                      <div className="history-btns">
-                        <button
-                          type="button"
-                          className="round-btn"
-                          aria-label="Page précédente"
-                          title="Page précédente (Alt+←)"
-                          disabled={!navigation.canBack}
-                          onClick={navigation.back}
-                        >
-                          <Icon name="back" />
-                        </button>
-                        <button
-                          type="button"
-                          className="round-btn"
-                          aria-label="Page suivante"
-                          title="Page suivante (Alt+→)"
-                          disabled={!navigation.canForward}
-                          onClick={navigation.forward}
-                        >
-                          <Icon name="forward" />
-                        </button>
-                      </div>
-                      {tabbed && <MediathequeButton />}
-                      <div className="top-center">
-                        {/* Over the pages' tabs, « Musique » is right under it. */}
-                        {!tabbed && (
+              <StageContext.Provider value={stage}>
+                <div
+                  ref={frame}
+                  style={behind}
+                  className={`app${libraryLayout ? " app-library" : ""}`}
+                  data-player={libraryLayout ? player : undefined}
+                  data-menu={libraryLayout && !tabbed ? places.menu : undefined}
+                  data-now={libraryLayout && !tabbed ? places.now : undefined}
+                >
+                  {libraryLayout ? (
+                    <>
+                      {deck && player === "column" && <NowPlaying deck />}
+                      <header className="topbar">
+                        {!tabbed && <span className="brand">Kanade</span>}
+                        <div className="history-btns">
                           <button
                             type="button"
-                            className="round-btn home-btn"
-                            aria-label="Accueil : toute la musique"
-                            title="Accueil"
-                            onClick={() => {
-                              go(HOME);
-                            }}
+                            className="round-btn"
+                            aria-label="Page précédente"
+                            title="Page précédente (Alt+←)"
+                            disabled={!navigation.canBack}
+                            onClick={navigation.back}
                           >
-                            <Icon name="home" size={22} />
+                            <Icon name="back" />
                           </button>
-                        )}
-                        {/* On the music's page or the favourites', its search field comes here. */}
-                        {page === "tracks" || page === "favorites" ? (
-                          <div ref={setSearchSlot} className="top-search" />
-                        ) : (
                           <button
                             type="button"
-                            className="search-pill"
-                            onClick={navigation.askSearch}
+                            className="round-btn"
+                            aria-label="Page suivante"
+                            title="Page suivante (Alt+→)"
+                            disabled={!navigation.canForward}
+                            onClick={navigation.forward}
                           >
-                            <Icon name="search" />
-                            <span className="search-pill-text">Rechercher dans la musique</span>
-                            <kbd>Ctrl+F</kbd>
+                            <Icon name="forward" />
                           </button>
-                        )}
-                      </div>
-                      <UpdateButton onOpen={confirm} />
-                      {modules && <ModulesMenu />}
-                      {deck && tabs}
-                    </header>
-                    {modules ? (
-                      <>
-                        <DatabaseBanner />
-                        <ModulesFrame
-                          library={
-                            <>
-                              {tabs}
-                              {main}
-                            </>
-                          }
-                        />
-                      </>
-                    ) : (
-                      <>
-                        {player === "top" && bar}
-                        {/* The page stays the same element wherever the blocks go:
-                            it keeps its scroll, and the focus on its choices. */}
-                        {beside(0, pageAt)}
-                        <div className="center-column">
-                          <DatabaseBanner />
-                          {main}
                         </div>
-                        {beside(pageAt + 1)}
-                        {player === "bottom" && bar}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <header className="topbar">
-                      <span className="brand">Kanade</span>
-                      <nav className="nav">{pageButtons}</nav>
-                      <UpdateButton onOpen={confirm} />
-                    </header>
-                    <DatabaseBanner />
-                    {main}
-                    <NowPlaying />
-                  </>
-                )}
-                {/* Winamp's keys, F1 and Ctrl+J (KAN-75). */}
-                <PlayerKeys />
-                {/* What was added to a playlist, said for a moment. */}
-                <PlaylistNotice api={playlists} />
-                {/* What runs in the background, at the bottom right. */}
-                <div className="side-notices">
-                  {loudness.run && !loudness.shown && (
-                    <LoudnessNotice run={loudness.run} onShow={loudness.show} />
+                        {tabbed && <MediathequeButton />}
+                        <div className="top-center">
+                          {/* Over the pages' tabs, « Musique » is right under it. */}
+                          {!tabbed && (
+                            <button
+                              type="button"
+                              className="round-btn home-btn"
+                              aria-label="Accueil : toute la musique"
+                              title="Accueil"
+                              onClick={() => {
+                                go(HOME);
+                              }}
+                            >
+                              <Icon name="home" size={22} />
+                            </button>
+                          )}
+                          {/* On the music's page or the favourites', its search field comes here. */}
+                          {page === "tracks" || page === "favorites" ? (
+                            <div ref={setSearchSlot} className="top-search" />
+                          ) : (
+                            <button
+                              type="button"
+                              className="search-pill"
+                              onClick={navigation.askSearch}
+                            >
+                              <Icon name="search" />
+                              <span className="search-pill-text">Rechercher dans la musique</span>
+                              <kbd>Ctrl+F</kbd>
+                            </button>
+                          )}
+                        </div>
+                        <UpdateButton onOpen={confirm} />
+                        {modules && <ModulesMenu />}
+                        {deck && tabs}
+                      </header>
+                      {modules ? (
+                        <>
+                          <DatabaseBanner />
+                          <ModulesFrame
+                            library={
+                              <>
+                                {tabs}
+                                {main}
+                              </>
+                            }
+                          />
+                        </>
+                      ) : (
+                        <>
+                          {player === "top" && bar}
+                          {/* The page stays the same element wherever the blocks go:
+                            it keeps its scroll, and the focus on its choices. */}
+                          {beside(0, pageAt)}
+                          <div className="center-column">
+                            <DatabaseBanner />
+                            {main}
+                          </div>
+                          {beside(pageAt + 1)}
+                          {player === "bottom" && bar}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <header className="topbar">
+                        <span className="brand">Kanade</span>
+                        <nav className="nav">{pageButtons}</nav>
+                        <UpdateButton onOpen={confirm} />
+                      </header>
+                      <DatabaseBanner />
+                      {main}
+                      <NowPlaying />
+                    </>
                   )}
-                  {phone.run && (
-                    <PhoneNotice
-                      run={phone.run}
-                      shown={phone.shown}
-                      titles={phone.titles}
-                      onShow={phone.show}
-                      onCancel={phone.cancel}
-                      onDismiss={phone.dismiss}
+                  {/* What was added to a playlist, said for a moment. */}
+                  <PlaylistNotice api={playlists} />
+                  {/* What runs in the background, at the bottom right. */}
+                  <div className="side-notices">
+                    {loudness.run && !loudness.shown && (
+                      <LoudnessNotice run={loudness.run} onShow={loudness.show} />
+                    )}
+                    {phone.run && (
+                      <PhoneNotice
+                        run={phone.run}
+                        shown={phone.shown}
+                        titles={phone.titles}
+                        onShow={phone.show}
+                        onCancel={phone.cancel}
+                        onDismiss={phone.dismiss}
+                      />
+                    )}
+                  </div>
+                  {loudness.shown && loudness.target && (
+                    <LoudnessDialog
+                      target={loudness.target}
+                      run={loudness.run}
+                      titles={loudness.titles}
+                      onStart={(request, titles) => void loudness.start(request, titles)}
+                      onCancel={loudness.cancel}
+                      onClose={loudness.close}
+                    />
+                  )}
+                  <DropZone />
+                  <UpdateNotice onOpen={confirm} />
+                  {confirming && (
+                    <UpdateDialog
+                      version={version}
+                      onClose={() => {
+                        setConfirming(false);
+                      }}
                     />
                   )}
                 </div>
-                {loudness.shown && loudness.target && (
-                  <LoudnessDialog
-                    target={loudness.target}
-                    run={loudness.run}
-                    titles={loudness.titles}
-                    onStart={(request, titles) => void loudness.start(request, titles)}
-                    onCancel={loudness.cancel}
-                    onClose={loudness.close}
-                  />
-                )}
-                <DropZone />
-                <UpdateNotice onOpen={confirm} />
-                {confirming && (
-                  <UpdateDialog
-                    version={version}
-                    onClose={() => {
-                      setConfirming(false);
-                    }}
-                  />
-                )}
-              </div>
+                {onStage && <Stage onLeave={backToPage} />}
+                {/* Winamp's keys, F1 and Ctrl+J (KAN-75), over the Scène too. */}
+                <PlayerKeys />
+              </StageContext.Provider>
             </PhoneContext.Provider>
           </LoudnessContext.Provider>
         </PlaylistsContext.Provider>

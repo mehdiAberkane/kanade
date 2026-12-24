@@ -24,7 +24,13 @@ import { NOT_MINE } from "./mockLibraries";
 export interface MockAppearance {
   handle: (cmd: string, args?: InvokeArgs) => unknown;
   /** The calls that changed the window: its theme, its zoom and Mica. */
-  window: { theme: string | null; zoom: number; mica: { on: boolean; dark: boolean } | null };
+  window: {
+    theme: string | null;
+    zoom: number;
+    mica: { on: boolean; dark: boolean } | null;
+    /** Asked for by the Scène (KAN-158): the preview's own window does not grow. */
+    fullScreen: boolean;
+  };
 }
 
 /** `?background=light`: a light image to start with, to check the text on it. */
@@ -106,7 +112,12 @@ export function createMockAppearance(
   let appearance = DEFAULT_APPEARANCE;
   let background = options.background ?? new Uint8Array();
   const hasMica = options.mica ?? true;
-  const window: MockAppearance["window"] = { theme: null, zoom: 1, mica: null };
+  const window: MockAppearance["window"] = {
+    theme: null,
+    zoom: 1,
+    mica: null,
+    fullScreen: false,
+  };
 
   function handle(cmd: string, args?: InvokeArgs): unknown {
     const named = (args ?? {}) as Record<string, unknown>;
@@ -146,6 +157,9 @@ export function createMockAppearance(
             : "";
         return hasMica;
       }
+      case "window_full_screen":
+        window.fullScreen = named.on === true;
+        return null;
       default:
         return NOT_MINE;
     }

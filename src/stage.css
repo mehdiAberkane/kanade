@@ -1,0 +1,342 @@
+/* The Scène (KAN-158): the music over the whole screen, sized by the screen
+   rather than by the text, to be read from far. From top to bottom: the cover
+   and the titles, the position with the next track's line, the waves. */
+
+/* The page behind keeps the size of its window, larger maybe than the screen.
+   It is not positioned: the band for dropped files goes over the Scène. */
+:root:has(.stage) {
+  overflow: hidden;
+}
+
+.stage {
+  --stage-edge: clamp(1.25rem, 5vw, 7rem);
+
+  position: fixed;
+  inset: 0;
+  /* Over the page, out of sight behind it; under the windows of the keys. */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: clamp(1.25rem, 5vh, 4rem) var(--stage-edge) 0;
+  overflow: hidden;
+  background: var(--decor, none), var(--page-pattern, none), var(--bg);
+  color: var(--text);
+  outline: none;
+}
+
+/* The base palette has no drawing: a glow of the main colour from the top, as
+   its page has. */
+:root:not([data-palette], [data-contrast="high"]) .stage {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--accent) 14%, var(--bg)),
+    var(--bg) 60vh
+  );
+}
+
+/* Over the user's image, the neon, a palette's street or Mica: glass, as the
+   panels are (App.css). */
+:root[data-backdrop] .stage.stage {
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+}
+
+:root[data-backdrop][data-glass="high"] .stage {
+  text-shadow:
+    0 0 2px var(--halo, var(--bg)),
+    0 0 6px var(--halo, var(--bg)),
+    0 0 12px var(--halo, var(--bg));
+}
+
+/* The cover, blurred: it hides whatever is behind the window's page. */
+.stage-behind {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* Blurred with the screen's size: colours, never the picture's shapes. */
+.stage-behind .backdrop-image {
+  filter: blur(max(48px, 7vw)) saturate(1.2);
+}
+
+.stage-behind .backdrop-image + .backdrop-image {
+  animation: stage-in 900ms ease-out;
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* --- What fades once nothing moves --------------------------------------- */
+
+.stage-fades {
+  transition: opacity 500ms;
+}
+
+.stage[data-still],
+.stage[data-still] * {
+  cursor: none;
+}
+
+/* Out of sight, a button takes no click: the first one brings it back. */
+.stage[data-still] .stage-fades {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* --- The cover and the titles ------------------------------------------- */
+
+.stage-main {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 6rem);
+  min-height: 0;
+}
+
+/* As large as the height left allows, and never over the titles' half. */
+.stage-cover {
+  display: grid;
+  flex: none;
+  place-items: center start;
+  height: 100%;
+  width: min(42vw, 62vh);
+  container-type: size;
+}
+
+.stage-cover .now-column-frame {
+  width: min(100cqw, 100cqh);
+}
+
+.stage-cover .now-column-cover {
+  box-shadow: 0 1.5vh 6vh rgb(0 0 0 / 0.35);
+}
+
+.stage-cover .now-cover-none {
+  background: var(--panel);
+}
+
+.stage-cover .now-cover-none .icon {
+  width: 30%;
+  height: 30%;
+}
+
+.stage-side {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(0.4rem, 1.4vh, 1.25rem);
+  min-width: 0;
+  max-height: 100%;
+}
+
+.stage-title,
+.stage-artist,
+.stage-album {
+  display: -webkit-box;
+  flex: none;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+}
+
+.stage-title {
+  --stage-size: clamp(2rem, min(6vw, 11vh), 8rem);
+
+  padding-block: 0.05em;
+  font-size: var(--stage-size);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  -webkit-line-clamp: 3;
+}
+
+.stage-title[data-size="long"] {
+  font-size: calc(var(--stage-size) * 0.72);
+}
+
+.stage-title[data-size="longer"] {
+  font-size: calc(var(--stage-size) * 0.5);
+  -webkit-line-clamp: 4;
+}
+
+.stage-artist {
+  font-size: clamp(1.25rem, min(2.6vw, 5vh), 3.4rem);
+  font-weight: 600;
+  line-height: 1.2;
+  -webkit-line-clamp: 2;
+}
+
+.stage-album,
+.stage-notice {
+  font-size: clamp(1rem, min(1.5vw, 3vh), 2rem);
+  line-height: 1.3;
+}
+
+.stage-album {
+  -webkit-line-clamp: 2;
+}
+
+.stage-notice {
+  margin: 0;
+}
+
+/* --- The buttons, as large as the rest ----------------------------------- */
+
+.stage-buttons {
+  margin-top: clamp(0.5rem, 2vh, 2rem);
+}
+
+.stage .now-buttons {
+  flex-wrap: wrap;
+  gap: clamp(0.35rem, 1vw, 1.25rem);
+}
+
+.stage .now-btn {
+  --stage-btn: clamp(2.5rem, min(3.6vw, 6.4vh), 4.75rem);
+
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--stage-btn);
+  height: var(--stage-btn);
+  border-radius: 50%;
+  padding: 0;
+  color: var(--text);
+}
+
+.stage .now-btn .icon {
+  width: 52%;
+  height: 52%;
+}
+
+.stage .now-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.stage .now-btn[aria-pressed="true"] {
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+}
+
+.stage .now-play,
+.stage .now-play:hover:not(:disabled) {
+  width: calc(var(--stage-btn) * 1.35);
+  height: calc(var(--stage-btn) * 1.35);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.stage .now-stop-after {
+  padding: 0.2rem 0.9rem;
+  font-size: clamp(0.9rem, 1.2vw, 1.4rem);
+}
+
+.stage .stage-close {
+  position: absolute;
+  top: clamp(0.75rem, 2.5vh, 2rem);
+  right: clamp(0.75rem, 2vw, 2.5rem);
+}
+
+/* --- The position, then the next track ----------------------------------- */
+
+.stage-foot {
+  flex: none;
+  padding-block: clamp(0.5rem, 2vh, 1.75rem) clamp(0.5rem, 2vh, 1.5rem);
+}
+
+.stage .now-progress {
+  gap: clamp(0.5rem, 1.2vw, 1.5rem);
+}
+
+.stage .now-time {
+  min-width: 4ch;
+  color: var(--text);
+  font-size: clamp(0.9rem, 1.3vw, 1.6rem);
+}
+
+.stage-next {
+  min-height: 1.4em;
+  margin: 0.3em 0 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: clamp(1rem, min(1.5vw, 3vh), 2rem);
+  line-height: 1.4;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-announced {
+  animation: stage-in 900ms ease-out;
+}
+
+/* --- The waves, from side to side ---------------------------------------- */
+
+.stage-waves {
+  position: relative;
+  flex: none;
+  height: 24vh;
+  margin-inline: calc(-1 * var(--stage-edge));
+}
+
+.stage-waves .now-waves {
+  opacity: 0.9;
+}
+
+/* A small screen, or one whose scale leaves little height. */
+@media (height < 640px) {
+  .stage-title[data-size="longer"] {
+    -webkit-line-clamp: 3;
+  }
+
+  .stage-artist,
+  .stage-album {
+    -webkit-line-clamp: 1;
+  }
+
+  .stage-waves {
+    height: 13vh;
+  }
+}
+
+/* A screen on its side, or a narrow window: one above the other. */
+@media (max-aspect-ratio: 1) {
+  .stage-main {
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .stage-cover {
+    flex: 0 1 auto;
+    justify-items: center;
+    width: 100%;
+    height: min(80vw, 45vh);
+    min-height: 0;
+  }
+
+  .stage-title {
+    --stage-size: clamp(2rem, min(9vw, 8vh), 8rem);
+  }
+
+  .stage-side {
+    flex: none;
+    align-items: center;
+    max-width: 100%;
+    max-height: none;
+    text-align: center;
+  }
+
+  .stage .now-buttons {
+    justify-content: center;
+  }
+}

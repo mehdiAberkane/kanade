@@ -215,6 +215,17 @@ describe("keyAction", () => {
     expect(act(press("a", { ctrlKey: true }))).toBeNull();
   });
 
+  it("opens the Scène with F11, from a field too, for Kanade's own player (KAN-158)", () => {
+    expect(act(press("F11"))).toEqual({ kind: "stage" });
+    expect(keyAction(press("F11"), "text", playing, true)).toEqual({ kind: "stage" });
+    // With nothing playing too: it says so.
+    expect(keyAction(press("F11"), "other", null, true)).toEqual({ kind: "stage" });
+    expect(act(press("F11", { repeat: true }))).toBeNull();
+    expect(act(press("F11", { ctrlKey: true }))).toBeNull();
+    expect(act(press("F11", { shiftKey: true }))).toBeNull();
+    expect(keyAction(press("F11"), "other", playing, false)).toBeNull();
+  });
+
   it("answers the search, F1 and the clock whatever the player", () => {
     const other = (p: Press, focus: Focus = "other") => keyAction(p, focus, playing, false);
     expect(other(press("j"))).toEqual({ kind: "search" });

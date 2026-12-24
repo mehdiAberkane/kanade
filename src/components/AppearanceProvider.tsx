@@ -28,7 +28,7 @@ import {
 } from "../lib/appearance";
 import { followPlayer, type Playable } from "../lib/audio";
 import { DATA_IMPORTED } from "../lib/backup";
-import { loadCover, toBlob } from "../lib/covers";
+import { toBlob, useLastCover } from "../lib/covers";
 import { ImageError, imageToBackground } from "../lib/image";
 import { errorText } from "../lib/libraries";
 import { AppearanceContext, type AppearanceState } from "../lib/useAppearance";
@@ -299,12 +299,10 @@ function useMica(on: boolean, dark: boolean): { supported: boolean | null; shown
 
 /**
  * The cover of the track loaded in the player, playing or paused, while
- * `wanted` (KAN-46): null without a track or a cover. The previous cover
- * stays until the next one is ready, so the background does not blink.
+ * `wanted` (KAN-46): null without a track or a cover.
  */
 function useLoadedCover(wanted: boolean): string | null {
   const [track, setTrack] = useState<Playable | null>(null);
-  const [shown, setShown] = useState<string | null>(null);
 
   useEffect(() => {
     // The track is shown only while wanted: an answer that comes after the
@@ -315,22 +313,7 @@ function useLoadedCover(wanted: boolean): string | null {
     });
   }, [wanted]);
 
-  const id = wanted && track?.hasCover ? track.id : null;
-  useEffect(() => {
-    if (id === null) {
-      setShown(null);
-      return;
-    }
-    let live = true;
-    void loadCover(id, 0, "large").then((url) => {
-      if (live) setShown(url);
-    });
-    return () => {
-      live = false;
-    };
-  }, [id]);
-
-  return id === null ? null : shown;
+  return useLastCover(wanted && track?.hasCover ? track.id : null);
 }
 
 /** The background image: read at launch, replaced or removed from the page. */
