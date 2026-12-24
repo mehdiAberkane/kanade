@@ -22,13 +22,14 @@ import { addedText, nameTaken } from "../lib/playlists";
 import { switchTimeShown, useTimeShown } from "../lib/timeShown";
 import { openMini } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
+import { useBuiltinChosen } from "../lib/usePlayer";
 import { usePlaylists } from "../lib/usePlaylists";
 import { useGoTo } from "../lib/reveal";
 import { ColumnEdge } from "./ColumnEdge";
 import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
-import { BigCover, Coming } from "./NowSide";
+import { BigCover, Coming, CoverFrame } from "./NowSide";
 import { PlayElsewhere } from "./PlayElsewhere";
 import { PlayingFrom } from "./PlayingFrom";
 import { SleepLeft, SleepMenu } from "./SleepMenu";
@@ -39,15 +40,19 @@ import { Waves } from "./Waves";
  * The built-in player's bar, at the bottom of every page (KAN-8), or at the
  * top: the track playing with its cover, the buttons, where it is, the
  * volume, and the queue. Or the same in a column at one side of the
- * médiathèque, its cover large and what comes next under it (KAN-155).
- * Hidden until something is in the queue.
+ * médiathèque, its cover large and what comes next under it (KAN-155), or in
+ * Platine's, larger (KAN-156). Hidden until something is in the queue, except
+ * in Platine.
  */
 export function NowPlaying({
   column,
-  tall,
+  deck = false,
+  tall = deck ? "left" : undefined,
 }: {
   /** The médiathèque's « En cours » column (KAN-66), and its button here. */
   column?: { shown: boolean; toggle: () => void };
+  /** Platine's column, at the left. */
+  deck?: boolean;
   /** The side of the window it is a column at. */
   tall?: Side;
 } = {}) {
@@ -64,7 +69,8 @@ export function NowPlaying({
   const waves = appearance.waves && !appearance.reduceMotion && !fewer;
   // « Montrer le morceau en cours » (KAN-93), Maj+J too.
   const { showPlaying } = useGoTo();
-  if (!state || (state.current === null && state.queueLength === 0)) return null;
+  if (!state || (state.current === null && state.queueLength === 0))
+    return deck ? <EmptyDeck known={state !== null} /> : null;
   const { current, queueVersion: version } = state;
   // Said of the queue it was asked for only.
   const unchanged = notFound?.version === version && state.ended;
@@ -85,8 +91,13 @@ export function NowPlaying({
   const behind = waves && <Waves colours={wavesOf(appearance)} />;
   const parts = (
     <>
+      {current && tall && (
+        <div className="now-cover-space">
+          <BigCover track={current} />
+        </div>
+      )}
       <div className="now-track">
-        {current && (tall ? <BigCover track={current} /> : <NowCover track={current} />)}
+        {current && !tall && <NowCover track={current} />}
         <div className="now-titles">
           {current ? (
             <GoToLink track={current} kind="album" text={titleOf(current)} className="now-title" />
@@ -113,7 +124,7 @@ export function NowPlaying({
       </div>
       {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
-        {tall && behind}
+        {tall && !deck && behind}
         <div className="now-buttons">
           <button
             type="button"
@@ -296,21 +307,23 @@ export function NowPlaying({
       </section>
     );
   }
-  const edge = <ColumnEdge column="now" side={tall} label="Largeur du lecteur" />;
+  // Platine's column follows the window's width.
+  const edge = !deck && <ColumnEdge column="now" side={tall} label="Largeur du lecteur" />;
   return (
     <>
       {tall === "right" && edge}
       {/* A column of the médiathèque as « En cours » is, for the palettes too. */}
       <section
-        className="now-column now-tall"
+        className={deck ? "now-column now-tall now-deck" : "now-column now-tall"}
         aria-label="Lecteur"
         data-side={tall}
         data-drop="play"
       >
+        {deck && behind}
         {/* It scrolls in a low window; the queue and the menu open beside it. */}
         <div className="now-body">
           {parts}
-          <Coming state={state} />
+          <Coming state={state} most={deck ? DECK_NEXT : undefined} />
         </div>
         {queue}
       </section>
@@ -320,6 +333,39 @@ export function NowPlaying({
 }
 
 const titleOf = (track: Playable) => track.title || "Morceau introuvable";
+
+/** The next tracks asked for in Platine: as many as fit are shown (App.css). */
+const DECK_NEXT = 12;
+
+/**
+ * Platine's column with nothing in the queue: its place is kept, and files
+ * dropped on it play. Not with another player, which leaves it to the page.
+ * `known`: the player has answered, and has nothing to play.
+ */
+function EmptyDeck({ known }: { known: boolean }) {
+  const builtin = useBuiltinChosen();
+  if (!builtin) return null;
+  return (
+    <section
+      className="now-column now-tall now-deck"
+      aria-label="Lecteur"
+      data-side="left"
+      data-drop="play"
+    >
+      <div className="now-body">
+        <div className="now-cover-space">
+          <CoverFrame url={null} />
+        </div>
+        {known && (
+          <div className="now-titles">
+            <span className="now-title">Rien en cours</span>
+            <p className="hint">Double-clique sur un morceau, ou dépose des fichiers ici.</p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function NowCover({ track }: { track: Playable }) {
   const url = useCover(track.id, 0, "small");

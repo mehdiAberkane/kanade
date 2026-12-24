@@ -31,7 +31,7 @@
   background-attachment: fixed;
 }
 
-:root[data-palette][data-layout="library"]:not([data-backdrop]) body {
+:root[data-palette]:not([data-layout="classic"]):not([data-backdrop]) body {
   background:
     var(--page-pattern, none),
     radial-gradient(
@@ -140,7 +140,7 @@
   box-shadow: 0 0 7px color-mix(in srgb, var(--neon-cyan) 38%, transparent);
 }
 
-:root[data-palette="neon"]:not([data-layout="library"]) :is(.topbar, .side-panel) {
+:root[data-palette="neon"][data-layout="classic"] :is(.topbar, .side-panel) {
   border-color: var(--accent);
 }
 
@@ -189,7 +189,7 @@
 }
 
 :root[data-palette="manga"] .app-library > :is(.library-side, .center-column, .now-column),
-:root[data-palette="manga"]:not([data-layout="library"]) :is(.side-panel, .settings-section) {
+:root[data-palette="manga"][data-layout="classic"] :is(.side-panel, .settings-section) {
   border: 3px solid var(--manga-ink);
   border-radius: 2px 6px 3px 7px;
   box-shadow: 4px 4px 0 var(--manga-ink);
@@ -553,8 +553,8 @@
 :root[data-palette="shibuya"]
   .app-library
   > :is(.library-side, .center-column, .now-column, .now-playing),
-:root[data-palette="shibuya"] .app-library .search-pill,
-:root[data-palette="shibuya"]:not([data-layout="library"])
+:root[data-palette="shibuya"] .app-library :is(.search-pill, .mediatheque-btn, .pages-tabs),
+:root[data-palette="shibuya"][data-layout="classic"]
   :is(.side-panel, .settings-section, .track-scroll) {
   border: 1px solid var(--glass-edge);
 }
@@ -609,7 +609,7 @@
 }
 
 /* The classic layout: the page lies under the pages' bar and the player's. */
-:root[data-palette="matsuri"]:not([data-layout="library"]) {
+:root[data-palette="matsuri"][data-layout="classic"] {
   --sky-top: 3rem;
   --garland-foot: 5rem;
 }
@@ -641,14 +641,14 @@
 /* The classic layout: its lists lie right on the wood, so the dials go to the
    end of the pages' bar, small. In a place of their own, no text passes over
    them: they are lit there. */
-:root[data-palette="hifi"]:not([data-layout="library"]) {
+:root[data-palette="hifi"][data-layout="classic"] {
   --decor: none;
 }
 
 /* Only in a window with room for them, where they still shrink before the
    rest of the bar: the update's button keeps its one line. */
 @media (width >= 1250px) {
-  :root[data-palette="hifi"]:not([data-layout="library"], [data-backdrop]) .topbar::after {
+  :root[data-palette="hifi"][data-layout="classic"]:not([data-backdrop]) .topbar::after {
     content: "";
     flex: 0 99999 8.1rem;
     height: 2.2rem;
@@ -656,11 +656,11 @@
   }
 
   /* The bar's room goes after the pages, the button beside the dials. */
-  :root[data-palette="hifi"]:not([data-layout="library"], [data-backdrop]) .topbar > .nav {
+  :root[data-palette="hifi"][data-layout="classic"]:not([data-backdrop]) .topbar > .nav {
     margin-right: auto;
   }
 
-  :root[data-palette="hifi"]:not([data-layout="library"], [data-backdrop]) .topbar > .update-btn {
+  :root[data-palette="hifi"][data-layout="classic"]:not([data-backdrop]) .topbar > .update-btn {
     margin-left: 0;
   }
 }
@@ -702,7 +702,7 @@
 
 /* The classic layout: the page lies under the pages' bar and the player's,
    when there is one: the ground goes on to the foot of the window. */
-:root[data-palette="aurore"]:not([data-layout="library"]) {
+:root[data-palette="aurore"][data-layout="classic"] {
   --sky-top: 3rem;
   --decor:
     url("./assets/aurore-lights.svg") right top var(--sky-top) / min(92%, max(50rem, 55%)) auto
@@ -757,7 +757,7 @@
     [data-palette="hifi"],
     [data-palette="aurore"]
   )
-  .now-playing
+  :is(.now-playing, .now-tall)
   .now-play,
 :root:is(
     [data-palette="momiji"],
@@ -766,7 +766,7 @@
     [data-palette="hifi"],
     [data-palette="aurore"]
   )
-  .now-playing
+  :is(.now-playing, .now-tall)
   .now-play:hover:not(:disabled) {
   background: linear-gradient(
     135deg,

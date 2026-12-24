@@ -544,6 +544,27 @@ describe("the Appearance page", () => {
     expect(screen.queryByRole("separator")).toBeNull();
   });
 
+  it("changes the layout to Platine at once, and keeps it (KAN-156)", async () => {
+    backend();
+    const { screen, user, waitFor, view } = await openAppearance();
+    const platine = () => screen.getByRole("radio", { name: /^Platine/ });
+    expect(platine()).toHaveProperty("checked", false);
+    await user.click(platine());
+    expect(root().dataset.layout).toBe("deck");
+    // The page is the same one: the choice has the focus.
+    expect(document.activeElement).toBe(platine());
+    expect(platine()).toHaveProperty("checked", true);
+    // Its blocks have their own places.
+    expect(screen.queryByRole("radiogroup", { name: "Place du lecteur" })).toBeNull();
+    await waitFor(() => {
+      expect(appearance.handle("appearance_get")).toMatchObject({ layout: "deck" });
+    });
+    view.unmount();
+    await openAppearance();
+    expect(platine()).toHaveProperty("checked", true);
+    expect(root().dataset.layout).toBe("deck");
+  });
+
   it("shows the image kept at the last launch", async () => {
     backend();
     appearance.handle("background_set", JPEG);

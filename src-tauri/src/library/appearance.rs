@@ -27,9 +27,9 @@ const PALETTES: &[&str] = &[
     "matsuri", "hifi", "aurore",
 ];
 const NEON_SPEEDS: &[&str] = &["slow", "medium", "fast"];
-/// The médiathèque (columns around the page, KAN-66), or the classic one
-/// (pages in a bar at the top).
-const LAYOUTS: &[&str] = &["library", "classic"];
+/// The médiathèque (columns around the page, KAN-66), Platine (the player in
+/// a large column, KAN-156), or the classic one (pages in a bar at the top).
+const LAYOUTS: &[&str] = &["library", "deck", "classic"];
 /// How much of a background the panels let through (KAN-116): « Légère »,
 /// « Verre » (the default) or « Forte »; the interface works out the rest
 /// (src/lib/appearance.ts, `TRANSPARENCIES`).
@@ -76,7 +76,7 @@ pub struct Appearance {
     pub neon: Neon,
     /// In percent.
     pub zoom: u16,
-    /// "library" (the default) or "classic".
+    /// "library" (the default), "deck" (Platine, KAN-156) or "classic".
     pub layout: String,
     /// The text alone, in percent: one of `TEXT_SIZES`, 100 by default.
     pub text_size: u16,
@@ -98,7 +98,7 @@ pub struct Appearance {
 }
 
 /// Where the blocks of the médiathèque are, and how wide its columns
-/// (KAN-155); the classic layout does not use it.
+/// (KAN-155); the other layouts do not use it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Arrangement {
@@ -415,11 +415,12 @@ mod tests {
             .collect()
     }
 
-    /// The transparencies, fonts, palettes, corners and places the Appearance
-    /// page offers (src/lib/appearance.ts, src/lib/arrangement.ts): the lists
-    /// stay the same on both sides, and the widths.
+    /// The layouts, transparencies, fonts, palettes, corners and places the
+    /// Appearance page offers (src/lib/appearance.ts, src/lib/arrangement.ts):
+    /// the lists stay the same on both sides, and the widths.
     #[test]
     fn the_interface_offers_the_same_choices() {
+        assert_eq!(offered_ids("LAYOUTS"), LAYOUTS);
         assert_eq!(offered_ids("TRANSPARENCIES"), TRANSPARENCIES);
         assert_eq!(offered_ids("FONTS"), FONTS);
         assert_eq!(offered_ids("PALETTES"), PALETTES);

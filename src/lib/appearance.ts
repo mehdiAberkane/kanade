@@ -16,7 +16,7 @@ export type Theme = "light" | "dark";
 export type FontChoice = "segoe" | "georgia" | "atkinson" | "nunito" | "mono";
 export type NeonSpeed = "slow" | "medium" | "fast";
 /** The médiathèque, columns around the page (KAN-66), or the pages in a bar. */
-export type Layout = "library" | "classic";
+export type Layout = "library" | "deck" | "classic";
 /** How much of a background the panels let through (KAN-116). */
 export type Transparency = "low" | "glass" | "high";
 /** The corners of the window's panels (KAN-150). */
@@ -101,13 +101,22 @@ export const DEFAULT_APPEARANCE: Appearance = {
   arrangement: FIRST_ARRANGEMENT,
 };
 
-/** The layouts of the window (KAN-66), the Rust side knows the same ids. */
+/**
+ * The layouts of the window (KAN-66, KAN-156), the Rust side knows the same
+ * ids. Platine has the médiathèque's look and its parts, placed otherwise.
+ */
 export const LAYOUTS: { id: Layout; label: string; detail: string }[] = [
   {
     id: "library",
     label: "Médiathèque",
     detail:
       "Les pages, les bibliothèques et les listes dans une colonne, le morceau en cours dans une autre. Chaque bloc se place où tu veux.",
+  },
+  {
+    id: "deck",
+    label: "Platine",
+    detail:
+      "Le lecteur en grand à gauche, avec une grosse pochette et la suite. Les pages, les bibliothèques et les listes au-dessus de la musique.",
   },
   {
     id: "classic",

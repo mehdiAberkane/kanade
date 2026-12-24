@@ -1453,7 +1453,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     manque, jamais hors de la fenêtre.
 - Coins des panneaux (KAN-150, réglage `corners` d'Apparence, `CORNERS` des deux côtés) :
   « Arrondis » (par défaut : ceux de la palette, droits dans Terminal) ou « Droits »
-  (`data-corners="square"` sur `<html>`), dans les deux dispositions.
+  (`data-corners="square"` sur `<html>`), dans chaque disposition.
   - Une seule règle d'`App.css` les rend droits, avec `!important` : les coins de Manga ont
     plus de poids qu'elle. Elle nomme chaque panneau (les colonnes, la barre du lecteur) et
     chaque encadré posé sur la page : un nouvel encadré s'y ajoute, et au test « the corners
@@ -1568,12 +1568,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le vert des succès tire sur le jaune, pour ne pas se confondre avec le vert principal.
   Rien ne bouge.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
-  médiathèque par défaut, la classique (pages dans une barre en haut) en option. Thème
-  sombre par défaut depuis.
+  médiathèque par défaut, Platine (KAN-156, plus bas) et la classique (pages dans une
+  barre en haut) en option. Thème sombre par défaut depuis.
   - Où en est la fenêtre : `src/lib/navigation.ts` (la page, la bibliothèque ou la liste
     choisie, un morceau à montrer, KAN-93), tenu par `App` avec l'historique :
     « Précédent », « Suivant », Alt+←/→, boutons latéraux de la souris, 50 places. Les
-    pages Musique et Listes y lisent leur choix, dans les deux dispositions.
+    pages Musique et Listes y lisent leur choix, dans chaque disposition.
   - Colonne de gauche : les pages, puis la médiathèque (`Mediatheque.tsx`), qui liste avec
     `LibraryNav` et `PlaylistNav` (`SideLists.tsx`), les mêmes que les colonnes des pages
     en classique. Le nombre de morceaux d'une bibliothèque y vient de `libraries_list` :
@@ -1604,6 +1604,25 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       d'origine. Gardées en pixels (`WIDTHS`, les mêmes des deux côtés ; `null` : celle
       de la fenêtre), posées en `--menu-chosen` et `--now-chosen`, bornées par la CSS
       dans une fenêtre étroite.
+  - Platine (KAN-156, `layout: "deck"`) : le lecteur en grande colonne à gauche, sur un
+    tiers de la fenêtre et toute sa hauteur ; à droite, l'historique, le menu des
+    bibliothèques et des listes, la recherche, les pages en onglets, puis la page.
+    - Elle partage le cadre de la médiathèque (`.app-library`) : une règle pour les deux
+      s'écrit `:not([data-layout="classic"])`, jamais `[data-layout="library"]`.
+      `useLibraryLayout` veut dire « pas la classique ». Ses blocs ne se déplacent pas et
+      sa colonne ne se tire pas (« Place des blocs » reste à la médiathèque).
+    - Le lecteur (`deck` de `NowPlaying`, `.now-column.now-tall.now-deck`) est celui de
+      KAN-155, en plus grand. La pochette prend la place que le reste lui laisse
+      (`.now-cover-space`, mesurée par la CSS), et cède la sienne aux boutons, puis à deux
+      morceaux d'« Ensuite » : aucun bouton ne sort d'une fenêtre basse ou au texte très
+      grand. « Ensuite » demande 12 morceaux et ne montre que ceux qui tiennent entiers.
+      Les ondes passent derrière la colonne d'un bord à l'autre.
+    - Rien en cours : la colonne reste (`EmptyDeck`), et des fichiers déposés dessus
+      jouent. Avec un autre lecteur choisi, elle laisse sa place à la page.
+    - Fenêtre étroite (`noRoomForDeck` : 860 px, plus tôt avec un texte plus grand) : le
+      lecteur redevient la barre du bas.
+    - Le menu (`MediathequeButton`) porte le nom de ce que la page montre et ouvre
+      `Mediatheque`, la même que dans la colonne de gauche.
   - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
     de la page : changer ces nombres = refaire les tests de contraste de
     `appearance.test.ts`.

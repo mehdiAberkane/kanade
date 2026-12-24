@@ -71,6 +71,32 @@ afterEach(() => {
   for (const name of root.getAttributeNames()) root.removeAttribute(name);
 });
 
+/** App.css in a window this wide: jsdom's own keeps its first width. */
+const inWindow = (width: number) =>
+  app.replace(/@media \(width (<|>=) (\d+)px\)/g, (_, than: string, limit: string) =>
+    (than === "<" ? width < Number(limit) : width >= Number(limit))
+      ? "@media all"
+      : "@media not all",
+  );
+
+/** Where the grid puts the blocks, from top to bottom and left to right. */
+function gridOf() {
+  const grid = styleOf(".app");
+  const rows = [...grid.gridTemplateAreas.matchAll(/"([^"]+)"/g)].map((row) => row[1].split(" "));
+  // As many widths as columns, as many heights as rows, and the page takes
+  // what is left.
+  const widths = grid.gridTemplateColumns.match(/(minmax|clamp)\([^)]*\)|\S+/g) ?? [];
+  const columns = rows.find((row) => row.includes("center")) ?? [];
+  expect(rows.every((row) => row.length === widths.length)).toBe(true);
+  expect(widths[columns.indexOf("center")]).toMatch(/^minmax/);
+  expect(grid.gridTemplateRows.match(/minmax\([^)]*\)|\S+/g)).toHaveLength(rows.length);
+  // The blocks shown, as the keyboard meets them.
+  const shown = [...document.querySelectorAll<HTMLElement>(".app > *")]
+    .filter((block) => getComputedStyle(block).display !== "none")
+    .map((block) => getComputedStyle(block).gridArea.split(" ")[0]);
+  return { seen: [...new Set(rows.flat())], shown: [...new Set(shown)] };
+}
+
 describe("the blocks of the médiathèque", () => {
   // KAN-155: a block the grid has no place for would break it.
   const cases = [600, 1000, 1300].flatMap((width) =>
@@ -80,14 +106,6 @@ describe("the blocks of the médiathèque", () => {
       ),
     ),
   );
-
-  /** App.css in a window this wide: jsdom's own keeps its first width. */
-  const inWindow = (width: number) =>
-    app.replace(/@media \(width (<|>=) (\d+)px\)/g, (_, than: string, limit: string) =>
-      (than === "<" ? width < Number(limit) : width >= Number(limit))
-        ? "@media all"
-        : "@media not all",
-    );
 
   it.each(cases)(
     "each have their place: $player, menu $menu, $width px, playing: $plays",
@@ -113,24 +131,68 @@ describe("the blocks of the médiathèque", () => {
         DEFAULT_APPEARANCE,
         "dark",
       );
-      const grid = styleOf(".app");
-      const rows = [...grid.gridTemplateAreas.matchAll(/"([^"]+)"/g)].map((row) =>
-        row[1].split(" "),
-      );
-      // From top to bottom, then from left to right, as the elements come.
-      const shown = [...document.querySelectorAll<HTMLElement>(".app > *")]
-        .filter((block) => getComputedStyle(block).display !== "none")
-        .map((block) => getComputedStyle(block).gridArea.split(" ")[0]);
-      const seen = [...new Set(rows.flat())];
-      expect(seen.filter((area) => area !== "player" || bar)).toEqual([...new Set(shown)]);
-      // As many widths as columns, and the page takes what is left.
-      const widths = grid.gridTemplateColumns.match(/minmax\([^)]*\)|\S+/g) ?? [];
-      const columns = rows.find((row) => row.includes("center")) ?? [];
-      expect(rows.every((row) => row.length === widths.length)).toBe(true);
-      expect(widths[columns.indexOf("center")]).toMatch(/^minmax/);
-      expect(grid.gridTemplateRows.match(/minmax\([^)]*\)|\S+/g)).toHaveLength(rows.length);
+      const { seen, shown } = gridOf();
+      expect(seen.filter((area) => area !== "player" || bar)).toEqual(shown);
       // « En cours » gives way in a narrow window, the player never does.
       expect(shown.includes("now")).toBe(plays && (column || width >= 1100));
+    },
+  );
+});
+
+describe("the blocks of Platine", () => {
+  const PAGE = `<header class="topbar"></header><div class="center-column"></div>`;
+  const COLUMN = `<section class="now-column now-tall now-deck"></section>`;
+  const deck = { ...DEFAULT_APPEARANCE, layout: "deck" as const };
+
+  // KAN-156: the médiathèque's grid gives way to its own at every width.
+  it.each<[string, string, string[]]>([
+    ["the player's column", `${COLUMN}${PAGE}`, ["now", "top", "center"]],
+    ["another player chosen", PAGE, ["top", "center"]],
+    [
+      "a narrow window",
+      `${PAGE}<section class="now-playing"></section>`,
+      ["top", "center", "player"],
+    ],
+  ])("each have their place: %s", (_, blocks, order) => {
+    for (const width of [600, 1000, 1300, 1800]) {
+      show(`<div class="app app-library">${blocks}</div>`, [inWindow(width), themes], deck, "dark");
+      const { seen, shown } = gridOf();
+      expect(shown).toEqual(order);
+      // The bar's row stays, empty, without a player.
+      expect(seen.filter((area) => area !== "player" || order.includes(area))).toEqual(order);
+    }
+  });
+
+  // KAN-116: on « Forte », the text on the glass holds by its halo.
+  it("give the pages' tabs the halo of the text on the glass", () => {
+    show(
+      `<nav class="pages-tabs"><button class="nav-btn">Santé</button></nav>`,
+      [BUTTONS, app, themes],
+      { ...deck, transparency: "high" },
+      "dark",
+    );
+    expect(styleOf(".nav-btn").textShadow).toBe("none");
+    root.setAttribute("data-backdrop", "");
+    root.setAttribute("data-glass", "high");
+    root.style.setProperty("--glass-tint", "#000000");
+    expect(styleOf(".pages-tabs").textShadow).toContain("0px 0px 5px");
+    expect(styleOf(".nav-btn").textShadow).toBe(styleOf(".pages-tabs").textShadow);
+  });
+
+  it.each(LOOKS.filter((look) => look.layout === "deck"))(
+    "show the page open: $palette",
+    (look) => {
+      show(
+        `<nav class="pages-tabs">
+          <button class="nav-btn active">Musique</button><button class="nav-btn">Santé</button>
+        </nav>`,
+        [app, themes],
+        look.appearance,
+        "dark",
+      );
+      const { backgroundColor, boxShadow } = styleOf(".nav-btn.active");
+      expect(boxShadow).toContain("inset");
+      expect(backgroundColor).not.toBe(styleOf(".nav-btn:not(.active)").backgroundColor);
     },
   );
 });
@@ -141,7 +203,7 @@ describe("the tabs of a page", () => {
 
   it.each(modes)("show the one chosen: $palette, $theme, $layout", (look) => {
     show(
-      `<div class="${look.layout === "library" ? "app app-library" : "app"}">
+      `<div class="${look.layout === "classic" ? "app" : "app app-library"}">
         <div class="view-tabs" role="tablist">
           <button role="tab" aria-selected="true">Morceaux</button>
           <button role="tab" aria-selected="false">Albums</button>
@@ -168,7 +230,7 @@ describe("a button that deletes", () => {
   // dark text on the dark panel.
   it.each(modes)("keeps its surface under its text: $palette, $theme, $layout", (look) => {
     show(
-      `<div class="${look.layout === "library" ? "app app-library" : "app"}">
+      `<div class="${look.layout === "classic" ? "app" : "app app-library"}">
         <button class="btn btn-danger">Envoyer</button>
       </div>`,
       [app, themes],
@@ -205,6 +267,31 @@ describe("the tabs over an image", () => {
       // Manga's is filled: no halo blurs the text on it.
       const own = look.palette === "manga" ? "none" : halo;
       expect(styleOf('[aria-selected="true"]').textShadow).toBe(own);
+    },
+  );
+});
+
+describe("the tabs on the glass", () => {
+  // KAN-156: a halo of the glass's colour blurred the text of the one filled.
+  it.each(LOOKS.filter((look) => look.layout !== "classic"))(
+    "have a halo on « Forte », not the one filled: $palette, $layout",
+    (look) => {
+      show(
+        `<div class="app app-library"><div class="center-column"><main>
+          <div class="view-tabs" role="tablist">
+            <button role="tab" aria-selected="true">Morceaux</button>
+            <button role="tab" aria-selected="false">Albums</button>
+          </div>
+        </main></div></div>`,
+        [BUTTONS, app, themes],
+        look.appearance,
+        "dark",
+      );
+      root.setAttribute("data-backdrop", "");
+      root.setAttribute("data-glass", "high");
+      root.style.setProperty("--glass-tint", "#000000");
+      expect(styleOf('[aria-selected="false"]').textShadow).toContain("0px 0px 5px");
+      expect(styleOf('[aria-selected="true"]').textShadow).toBe("none");
     },
   );
 });
@@ -255,21 +342,27 @@ describe("the corners of the panels", () => {
   const KEPT = `
     <button class="btn"></button><img class="album-cover" alt="">
     <div class="track-menu"></div><div class="dialog"></div>`;
-  const pageOf = (layout: Layout) =>
-    layout === "library"
-      ? `<div class="app app-library">
-          <aside class="library-side"></aside>
-          <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
-          <aside class="now-column"><section class="now-card"></section></aside>
-          <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
-        </div>`
-      : `<div class="app">
-          <main><nav class="side-panel"></nav>${BLOCKS}${KEPT}</main>
-          <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
-        </div>`;
+  const PAGES: Record<Layout, string> = {
+    library: `<div class="app app-library">
+        <aside class="library-side"></aside>
+        <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
+        <aside class="now-column"><section class="now-card"></section></aside>
+        <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
+      </div>`,
+    deck: `<div class="app app-library">
+        <section class="now-column now-tall now-deck"></section>
+        <header class="topbar"><nav class="pages-tabs"></nav></header>
+        <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
+      </div>`,
+    classic: `<div class="app">
+        <main><nav class="side-panel"></nav>${BLOCKS}${KEPT}</main>
+        <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
+      </div>`,
+  };
   /** What App.css and the palettes round, past the blocks on the page. */
-  const PANELS = {
+  const PANELS: Record<Layout, string[]> = {
     library: [".library-side", ".center-column", ".now-column", ".now-card", ".now-playing"],
+    deck: [".now-deck", ".pages-tabs", ".center-column"],
     classic: [".side-panel"],
   };
   const ON_PAGE = [
@@ -289,10 +382,10 @@ describe("the corners of the panels", () => {
   // KAN-150: Manga's own corners have more weight than a plain rule.
   it.each(LOOKS)("are straight when chosen, the rest as before: $palette, $layout", (look) => {
     const panels = [...PANELS[look.layout], ...ON_PAGE];
-    show(pageOf(look.layout), [app, themes], look.appearance, "dark");
+    show(PAGES[look.layout], [app, themes], look.appearance, "dark");
     const round = radii(panels);
     const kept = radii(others);
-    show(pageOf(look.layout), [app, themes], { ...look.appearance, corners: "square" }, "dark");
+    show(PAGES[look.layout], [app, themes], { ...look.appearance, corners: "square" }, "dark");
     expect(radii(panels)).toEqual(panels.map((selector) => [selector, "0px"]));
     expect(radii(others)).toEqual(kept);
     // Terminal is straight all over, whatever is chosen.
@@ -313,6 +406,7 @@ describe("the drawings of Matsuri", () => {
     });
     expect(places).toEqual([
       ["library", "0px", "0px"],
+      ["deck", "0px", "0px"],
       ["classic", "3rem", "5rem"],
     ]);
   });
@@ -320,7 +414,7 @@ describe("the drawings of Matsuri", () => {
 
 describe("the drawings of Hi-fi 70", () => {
   // KAN-153: the lists of the classic layout lie right on the wood.
-  it("have the dials at the foot of the médiathèque's page only", () => {
+  it("have the dials at the foot of the page's own panel only", () => {
     const dials = LOOKS.filter((look) => look.palette === "hifi").map((look) => {
       show("", [app, themes], look.appearance, "dark");
       const root = styleOf(":root");
@@ -328,6 +422,7 @@ describe("the drawings of Hi-fi 70", () => {
     });
     expect(dials).toEqual([
       ["library", true],
+      ["deck", true],
       ["classic", false],
     ]);
   });
@@ -346,6 +441,7 @@ describe("the drawings of Aurore", () => {
     });
     expect(places).toEqual([
       ["library", "0px", false],
+      ["deck", "0px", false],
       ["classic", "3rem", true],
     ]);
   });
@@ -372,7 +468,7 @@ describe("the cover playing", () => {
 
   // KAN-130: Momiji shows it as the label of a record.
   it("is a record's label in Momiji, and only there", () => {
-    for (const look of LOOKS.filter((l) => l.layout === "library")) {
+    for (const look of LOOKS.filter((l) => l.layout !== "classic")) {
       show(COVER, [app, themes], look.appearance, "dark");
       const round = [".now-column-frame", ".now-column-cover"].map(
         (selector) => styleOf(selector).borderRadius === "50%",

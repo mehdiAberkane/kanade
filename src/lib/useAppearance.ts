@@ -67,7 +67,11 @@ export function useRowHeight(list: keyof typeof ROW_HEIGHTS): number {
   return rowHeight(list, useAppearance().appearance);
 }
 
-/** The médiathèque's layout (KAN-66), rather than the classic one. */
+/**
+ * The médiathèque's layout (KAN-66) or Platine (KAN-156), which has its look:
+ * the lists chosen outside the page, the search in the top bar. Rather than
+ * the classic one.
+ */
 export function useLibraryLayout(): boolean {
-  return useAppearance().appearance.layout === "library";
+  return useAppearance().appearance.layout !== "classic";
 }
