@@ -10,8 +10,12 @@ import { useTauriEvents } from "./useLibraries";
 
 export type CoverSize = "small" | "large";
 
-/** Covers kept at most; the one unused the longest gives way (its URL is released). */
-const MAX_KEPT = 400;
+/**
+ * Covers kept at most, about 40 kB each; the one unused the longest gives way
+ * (its URL is released). More than a wall of the smallest tiles shows on a 4K
+ * screen (KAN-159).
+ */
+const MAX_KEPT = 1000;
 /** Covers asked at the same time. */
 const AT_ONCE = 6;
 
@@ -62,22 +66,46 @@ export function forgetCovers(): void {
 export function useCoversFollowLibraries(): void {
   useTauriEvents(useCallback(() => [listen(LIBRARY_EVENTS.changed, forgetCovers)], []));
 }
-let running = 0;
-const waiting: (() => void)[] = [];
 
-async function acquire(): Promise<void> {
-  if (running < AT_ONCE) {
-    running += 1;
-    return;
-  }
-  // The slot is handed over by release(): running stays the same.
-  await new Promise<void>((resolve) => waiting.push(resolve));
+/** How many tiles, or others, await each cover. */
+const wanted = new Map<string, number>();
+
+/** One more wants the cover `key`; what is returned says it no longer does. */
+function want(key: string): () => void {
+  wanted.set(key, (wanted.get(key) ?? 0) + 1);
+  return () => {
+    const left = Number(wanted.get(key)) - 1;
+    if (left > 0) wanted.set(key, left);
+    else wanted.delete(key);
+  };
 }
 
+let running = 0;
+const waiting: { key: string; answer: (read: boolean) => void }[] = [];
+
+/** Its turn to be read, or false: nobody wants it any more. */
+async function acquire(key: string): Promise<boolean> {
+  if (running < AT_ONCE) {
+    running += 1;
+    return true;
+  }
+  // The slot is handed over by release(): running stays the same.
+  return new Promise((answer) => waiting.push({ key, answer }));
+}
+
+/**
+ * To the next one still wanted: the tiles a fast scroll went past are not
+ * read before those on screen (KAN-159).
+ */
 function release() {
-  const next = waiting.shift();
-  if (next) next();
-  else running -= 1;
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    const read = wanted.has(next.key);
+    // Asked again later, it is another ask.
+    if (!read) asked.delete(next.key);
+    next.answer(read);
+    if (read) return;
+  }
+  running -= 1;
 }
 
 function remember(key: string, url: string | null) {
@@ -102,6 +130,11 @@ export function toBlob(bytes: ArrayBuffer | Uint8Array<ArrayBuffer> | number[]):
  * `version` (the file's date) makes a new cover come after a rescan.
  */
 export function loadCover(id: number, version: number, size: CoverSize): Promise<string | null> {
+  return ask(id, version, size).finally(want(`${id}:${version}:${size}`));
+}
+
+/** As loadCover, for who says by itself that it wants the cover, and until when. */
+function ask(id: number, version: number, size: CoverSize): Promise<string | null> {
   const key = `${id}:${version}:${size}`;
   if (kept.has(key)) {
     const url = kept.get(key) ?? null;
@@ -114,7 +147,7 @@ export function loadCover(id: number, version: number, size: CoverSize): Promise
   if (pending) return pending;
   const round = written;
   const promise = (async () => {
-    await acquire();
+    if (!(await acquire(key))) return undefined;
     try {
       const bytes = await invoke<ArrayBuffer | number[]>("track_cover", { id, size });
       const blob = toBlob(bytes);
@@ -126,6 +159,8 @@ export function loadCover(id: number, version: number, size: CoverSize): Promise
       release();
     }
   })().then((url) => {
+    // Not read: nobody is there to know.
+    if (url === undefined) return null;
     // Covers written meanwhile: this one may be the old one, not kept.
     if (version !== 0 || round === written) remember(key, url);
     if (asked.get(key) === promise) asked.delete(key);
@@ -166,11 +201,13 @@ export function useCover(id: number, version: number, size: CoverSize): string |
   const [found, setFound] = useState<{ key: string; url: string | null } | null>(null);
   useEffect(() => {
     let live = true;
-    void loadCover(id, version, size).then((url) => {
+    const leave = want(key);
+    void ask(id, version, size).then((url) => {
       if (live) setFound({ key, url });
     });
     return () => {
       live = false;
+      leave();
     };
   }, [id, version, size, key, round]);
   if (kept.has(key)) return kept.get(key);

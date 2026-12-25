@@ -196,8 +196,8 @@
 }
 
 /* Room for the shadow at the edge of the window, and of a column of blocks,
-   which cuts what is out of it. */
-:root[data-palette="manga"] .app-library {
+   which cuts what is out of it. The wall of covers goes to the edge. */
+:root[data-palette="manga"]:not([data-layout="wall"]) .app-library {
   padding-right: calc(var(--frame-gap) + 4px);
   padding-bottom: calc(var(--frame-gap) + 4px);
 }

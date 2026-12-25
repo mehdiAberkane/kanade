@@ -29,9 +29,9 @@ const PALETTES: &[&str] = &[
 ];
 const NEON_SPEEDS: &[&str] = &["slow", "medium", "fast"];
 /// The médiathèque (columns around the page, KAN-66), Platine (the player in
-/// a large column, KAN-156), Modules (blocks to move, KAN-157), or the
-/// classic one (pages in a bar at the top).
-const LAYOUTS: &[&str] = &["library", "deck", "modules", "classic"];
+/// a large column, KAN-156), Modules (blocks to move, KAN-157), the wall of
+/// covers (KAN-159), or the classic one (pages in a bar at the top).
+const LAYOUTS: &[&str] = &["library", "deck", "modules", "wall", "classic"];
 /// How much of a background the panels let through (KAN-116): « Légère »,
 /// « Verre » (the default) or « Forte »; the interface works out the rest
 /// (src/lib/appearance.ts, `TRANSPARENCIES`).
@@ -83,7 +83,7 @@ pub struct Appearance {
     /// In percent.
     pub zoom: u16,
     /// "library" (the default), "deck" (Platine, KAN-156), "modules"
-    /// (KAN-157) or "classic".
+    /// (KAN-157), "wall" (KAN-159) or "classic".
     pub layout: String,
     /// The text alone, in percent: one of `TEXT_SIZES`, 100 by default.
     pub text_size: u16,

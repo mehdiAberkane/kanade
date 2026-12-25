@@ -280,6 +280,111 @@ describe("the blocks of Modules", () => {
   });
 });
 
+describe("the wall of covers (KAN-159)", () => {
+  const PAGE = `<div class="app app-library">
+      <header class="topbar">
+        <button class="mediatheque-btn"></button>
+        <div class="history-btns"><button class="round-btn"></button></div>
+        <div class="top-center"><div class="top-search">
+          <input class="search-field" placeholder="Rechercher"><button class="btn">Filtres</button>
+        </div><button class="search-pill"></button></div>
+      </header>
+      <div class="wall"><div class="album-view"><div class="album-scroll">
+        <div class="album-tile focused"><span class="wall-plain"></span></div>
+        <div class="album-tile dim"><span class="wall-caption"></span></div>
+      </div></div></div>
+      <div class="wall-notes"><div class="filter-chips"><ul></ul><button></button></div></div>
+      <div class="wall-scrim"></div>
+      <section class="wall-panel"><button class="round-btn wall-close"></button>
+        <div class="center-column"></div></section>
+      <footer class="now-playing"></footer>
+      <p class="playlist-notice"></p>
+    </div>`;
+  const wall = { ...DEFAULT_APPEARANCE, layout: "wall" as const };
+  const looks = LOOKS.filter((look) => look.layout === "wall");
+
+  // A cover may be of any colour: nothing over it lets it through.
+  it.each(looks)("has what floats over the covers opaque: $palette", ({ appearance, modes }) => {
+    for (const theme of modes) {
+      show(PAGE, [app, themes], appearance, theme);
+      const over = [
+        ".now-playing",
+        ".center-column",
+        ".mediatheque-btn",
+        ".history-btns .round-btn",
+        ".wall-close",
+        ".search-field",
+        ".search-pill",
+      ];
+      const seen = over.map((selector) => {
+        const { backgroundColor } = styleOf(selector);
+        return [selector, /^(#|rgb\()/.test(backgroundColor)];
+      });
+      expect(seen).toEqual(over.map((selector) => [selector, true]));
+    }
+  });
+
+  it.each(looks)("goes from edge to edge: $palette", ({ appearance }) => {
+    show(PAGE, [app, themes], appearance, "dark");
+    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = styleOf(".app-library");
+    expect([paddingTop, paddingRight, paddingBottom, paddingLeft].map(parseFloat)).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(styleOf(".album-scroll").borderRadius).toBe("0px");
+    expect(styleOf(".album-tile").borderRadius).toBe("0px");
+  });
+
+  // A dialog opened from a page is inside it: held under nothing (KAN-66).
+  it("is under the rest, and keeps no page under it", () => {
+    show(PAGE, [app, themes], wall, "dark");
+    expect(styleOf(".wall").zIndex).toBe("0");
+    for (const selector of [".app", ".wall-panel", ".wall-panel > .center-column"]) {
+      const { zIndex, transform, backdropFilter } = styleOf(selector);
+      expect([selector, zIndex || "auto", transform || "none", backdropFilter || "none"]).toEqual([
+        selector,
+        "auto",
+        "none",
+        "none",
+      ]);
+    }
+  });
+
+  it("keeps its last row and the notices clear of the player, at every width", () => {
+    for (const [width, room] of [
+      [700, "11.5rem"],
+      [1300, "8rem"],
+    ] as const) {
+      show(PAGE, [inWindow(width), themes], wall, "dark");
+      expect(styleOf(".app-library").getPropertyValue("--pill-room")).toBe(room);
+      const rems = parseFloat(room);
+      expect(parseFloat(styleOf(".album-scroll").paddingBottom)).toBe(rems * 16);
+      expect(parseFloat(styleOf(".playlist-notice").bottom)).toBe((rems - 0.5) * 16);
+    }
+    document.querySelector(".now-playing")?.remove();
+    expect(parseFloat(styleOf(".album-scroll").paddingBottom) || 0).toBe(0);
+  });
+
+  it("puts the search away while it holds nothing", () => {
+    show(PAGE, [app, themes], wall, "dark");
+    expect(styleOf(".top-search .btn").display).toBe("none");
+    // Words alone: the field empties them itself.
+    expect(styleOf(".filter-chips").display).toBe("none");
+    const field = document.querySelector<HTMLInputElement>(".search-field");
+    field?.focus();
+    expect(styleOf(".top-search .btn").display).not.toBe("none");
+    document.querySelector(".filter-chips ul")?.append(document.createElement("li"));
+    expect(styleOf(".filter-chips").display).toBe("flex");
+  });
+
+  it("writes on an album without a cover in high contrast as in any other", () => {
+    show(PAGE, [app, themes], { ...wall, highContrast: true }, "light");
+    const { backgroundColor, color } = styleOf(".wall-plain");
+    expect([backgroundColor, color]).toEqual(["rgb(0, 0, 0)", "rgb(255, 255, 255)"]);
+    // An offline album's title is not faded with its cover.
+    expect(styleOf(".album-tile.dim").opacity).toBe("1");
+  });
+});
+
 describe("the tabs of a page", () => {
   // KAN-122: Manga's ink border covered the line under the tab chosen.
   const modes = LOOKS.flatMap((look) => look.modes.map((theme) => ({ ...look, theme })));
@@ -443,6 +548,13 @@ describe("the corners of the panels", () => {
           <section class="module center-column"><main>${BLOCKS}${KEPT}</main></section>
         </div>
       </div></div>`,
+    wall: `<div class="app app-library">
+        <div class="wall"></div>
+        <section class="wall-panel">
+          <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
+        </section>
+        <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
+      </div>`,
     classic: `<div class="app">
         <main><nav class="side-panel"></nav>${BLOCKS}${KEPT}</main>
         <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
@@ -453,6 +565,7 @@ describe("the corners of the panels", () => {
     library: [".library-side", ".center-column", ".now-column", ".now-card", ".now-playing"],
     deck: [".now-deck", ".pages-tabs", ".center-column"],
     modules: [".module", ".center-column"],
+    wall: [".center-column", ".now-playing"],
     classic: [".side-panel"],
   };
   const ON_PAGE = [
@@ -498,6 +611,7 @@ describe("the drawings of Matsuri", () => {
       ["library", "0px", "0px"],
       ["deck", "0px", "0px"],
       ["modules", "0px", "0px"],
+      ["wall", "0px", "0px"],
       ["classic", "3rem", "5rem"],
     ]);
   });
@@ -515,6 +629,7 @@ describe("the drawings of Hi-fi 70", () => {
       ["library", true],
       ["deck", true],
       ["modules", true],
+      ["wall", true],
       ["classic", false],
     ]);
   });
@@ -535,6 +650,7 @@ describe("the drawings of Aurore", () => {
       ["library", "0px", false],
       ["deck", "0px", false],
       ["modules", "0px", false],
+      ["wall", "0px", false],
       ["classic", "3rem", true],
     ]);
   });

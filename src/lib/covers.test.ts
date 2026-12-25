@@ -105,31 +105,111 @@ describe("loadCover", () => {
   it("gives way to the cover unused the longest (KAN-86)", async () => {
     mockIPC(() => JPEG());
     const { loadCover } = await fresh();
-    for (let id = 0; id < 400; id++) await loadCover(id, 0, "small");
+    for (let id = 0; id < 1000; id++) await loadCover(id, 0, "small");
     // The first, asked again (the player's), is kept; the second goes.
     await loadCover(0, 0, "small");
-    await loadCover(400, 0, "small");
+    await loadCover(1000, 0, "small");
     expect(released).toEqual(["blob:2"]);
     await loadCover(0, 0, "small");
-    expect(made).toHaveLength(401);
+    expect(made).toHaveLength(1001);
   });
 
-  it("keeps the last 400 covers and releases the older ones", async () => {
-    mockIPC((_, args) => ((args as { id: number }).id === 1000 ? new Uint8Array(0) : JPEG()));
+  it("keeps the last 1,000 covers and releases the older ones", async () => {
+    mockIPC((_, args) => ((args as { id: number }).id === 2000 ? new Uint8Array(0) : JPEG()));
     const { loadCover } = await fresh();
     // The oldest has no cover: nothing to release for it.
-    await loadCover(1000, 0, "small");
-    for (let id = 0; id < 401; id++) await loadCover(id, 0, "small");
+    await loadCover(2000, 0, "small");
+    for (let id = 0; id < 1001; id++) await loadCover(id, 0, "small");
     expect(released).toEqual(["blob:1"]);
     // The first is asked again; the second is still kept.
     await loadCover(1, 0, "small");
-    expect(made).toHaveLength(401);
+    expect(made).toHaveLength(1001);
     await loadCover(0, 0, "small");
-    expect(made).toHaveLength(402);
+    expect(made).toHaveLength(1002);
   });
 });
 
 describe("useCover", () => {
+  // A fast scroll goes past tiles before their turn comes (KAN-159).
+  it("leaves the covers nobody waits for any more, for those on screen", async () => {
+    const asked: number[] = [];
+    const answers: (() => void)[] = [];
+    mockIPC((_, args) => {
+      asked.push((args as { id: number }).id);
+      return new Promise((resolve) => {
+        answers.push(() => {
+          resolve(JPEG());
+        });
+      });
+    });
+    const covers = await fresh();
+    const { act, renderHook, waitFor } = await import("@testing-library/react");
+    const tile = (id: number) =>
+      renderHook((props: { id: number }) => covers.useCover(props.id, 0, "small"), {
+        initialProps: { id },
+      });
+    // Six are being read, four wait; two tiles show the same album.
+    for (let id = 0; id < 6; id++) tile(id);
+    const [gone, twice, again, back] = [6, 7, 7, 8].map(tile);
+    const kept = covers.loadCover(9, 0, "small");
+    gone.unmount();
+    twice.unmount();
+    back.unmount();
+    // The last comes back on screen before its turn: still in the queue.
+    const shown = tile(8);
+    for (let i = 0; i < 9; i++) {
+      await waitFor(() => {
+        expect(answers.length).toBeGreaterThan(i);
+      });
+      act(answers[i]);
+    }
+    await waitFor(() => {
+      expect(shown.result.current).toMatch(/^blob:/);
+    });
+    expect(again.result.current).toMatch(/^blob:/);
+    expect(await kept).toMatch(/^blob:/);
+    expect(asked).toEqual([0, 1, 2, 3, 4, 5, 7, 8, 9]);
+
+    // The one left is read when it is on screen again, with a turn of its own.
+    const late = tile(6);
+    await waitFor(() => {
+      expect(answers).toHaveLength(10);
+    });
+    act(answers[9]);
+    await waitFor(() => {
+      expect(late.result.current).toMatch(/^blob:/);
+    });
+  });
+
+  it("frees its turn when all those waiting are gone", async () => {
+    const answers: (() => void)[] = [];
+    mockIPC(
+      () =>
+        new Promise((resolve) => {
+          answers.push(() => {
+            resolve(JPEG());
+          });
+        }),
+    );
+    const covers = await fresh();
+    const { act, renderHook, waitFor } = await import("@testing-library/react");
+    const first = Array.from({ length: 6 }, (_, id) => covers.loadCover(id, 0, "small"));
+    const gone = [6, 7].map((id) => renderHook(() => covers.useCover(id, 0, "small")));
+    for (const tile of gone) tile.unmount();
+    await waitFor(() => {
+      expect(answers).toHaveLength(6);
+    });
+    for (const answer of answers.slice()) act(answer);
+    expect(await Promise.all(first)).toHaveLength(6);
+    // Six at a time again, none lost to those that left.
+    const next = Array.from({ length: 6 }, (_, i) => covers.loadCover(20 + i, 0, "small"));
+    await waitFor(() => {
+      expect(answers).toHaveLength(12);
+    });
+    for (const answer of answers.slice(6)) act(answer);
+    expect(await Promise.all(next)).toHaveLength(6);
+  });
+
   it("says loading, then the cover; a cover already kept comes at once", async () => {
     mockIPC(() => JPEG());
     const covers = await fresh();

@@ -1,0 +1,76 @@
+// The music of the library chosen, and what the search and the filters
+// leave of it: what the music's page shows, and the wall of covers (KAN-159).
+import { useEffect, useMemo, useState } from "react";
+import { ALL_MUSIC, cardState } from "./libraries";
+import type { Place } from "./navigation";
+import {
+  filterCount,
+  matcher,
+  NO_FILTERS,
+  readsMarks,
+  searchWords,
+  warmSearch,
+  type Filters,
+} from "./search";
+import type { Track } from "./tracks";
+import { useLibraries } from "./useLibraries";
+import { useMarksMemo } from "./useTracks";
+
+export function useMusic(place: Place, tracks: Track[] | null) {
+  const { libraries } = useLibraries();
+  const [query, setQuery] = useState("");
+  // Opened from a figure of the statistics: its filters (KAN-36).
+  const [filters, setFilters] = useState<Filters>(place.filters ?? NO_FILTERS);
+  const chosen = place.library;
+  // A library removed while shown: back to all of them, once they are read.
+  const library = libraries?.find((l) => l.id === chosen) ?? null;
+  const libraryId = libraries === null ? chosen : (library?.id ?? null);
+  const inLibrary = useMemo(() => {
+    const all = tracks ?? [];
+    return libraryId === null ? all : all.filter((t) => t.libraryId === libraryId);
+  }, [tracks, libraryId]);
+  // Each new list is made ready to search, a bit at a time.
+  useEffect(() => (tracks ? warmSearch(tracks) : undefined), [tracks]);
+  // « Ajoutés récemment » counts from when the list was read.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list, a new « now »
+  const now = useMemo(() => Date.now(), [tracks]);
+  const searching = searchWords(query).length > 0 || filterCount(filters) > 0;
+  // A heart filters again only with a filter that reads it (KAN-86).
+  const found = useMarksMemo(
+    () => (searching ? inLibrary.filter(matcher(query, filters, now)) : inLibrary),
+    [searching, inLibrary, query, filters, now],
+    searching && readsMarks(filters),
+  );
+  const offline = useMemo(
+    () => new Set((libraries ?? []).filter((l) => cardState(l) === "offline").map((l) => l.id)),
+    [libraries],
+  );
+
+  return {
+    libraries,
+    libraryId,
+    /** The library's name, or « Toute la musique ». */
+    label: library?.name ?? (libraryId === null ? ALL_MUSIC : ""),
+    state: library ? cardState(library) : null,
+    /** The libraries whose disk is not there: their tracks are greyed. */
+    offline,
+    query,
+    setQuery,
+    filters,
+    setFilters,
+    /** The search and the filters emptied. */
+    clear: () => {
+      setQuery("");
+      setFilters(NO_FILTERS);
+    },
+    searching,
+    now,
+    /** The tracks of the library chosen, before the search. */
+    inLibrary,
+    found,
+    /** Nothing to show: NoMusic says why. */
+    nothing: libraries?.length === 0 || tracks === null || found.length === 0,
+  };
+}
+
+export type Music = ReturnType<typeof useMusic>;

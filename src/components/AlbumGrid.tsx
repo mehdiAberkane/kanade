@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import {
   albumLine,
   ALBUM_SORTS,
@@ -8,6 +8,7 @@ import {
   type Album,
   type AlbumSortColumn,
   type AlbumView,
+  type Tiling,
 } from "../lib/albums";
 import { useCover } from "../lib/covers";
 import { nameStarts } from "../lib/jump";
@@ -15,7 +16,7 @@ import { formatNumber } from "../lib/libraries";
 import { JumpTo } from "./JumpTo";
 
 /** The title an album is shown by. */
-const titleOf = (album: Album) => album.title || NO_ALBUM;
+export const titleOf = (album: Album) => album.title || NO_ALBUM;
 
 /** Space between tiles, in pixels (also in App.css, .album-grid). */
 const GAP = 16;
@@ -26,24 +27,49 @@ const OVERSCAN = 2;
 /** jsdom and a hidden window have no size: a small screen's. */
 const FALLBACK = { width: 900, height: 600 };
 
-interface Props {
+/** Where a grid was left: the album focused and the scroll. */
+export interface GridPlace {
+  key: string | null;
+  scrollTop: number;
+}
+
+/** At its top, on its first album. */
+export const TOP: GridPlace = { key: null, scrollTop: 0 };
+
+/** The tiles of the « Albums » tab: at the size chosen, three lines under each. */
+function gridTiling(width: number, tile: number): Tiling {
+  const columns = Math.max(1, Math.floor((width + GAP) / (tile + GAP)));
+  return { columns, tile, gap: GAP, rowHeight: tile + TEXT_HEIGHT + GAP };
+}
+
+interface TilesProps {
   /** In the order shown. */
   albums: Album[];
-  view: AlbumView;
-  onView: (view: AlbumView) => void;
   /** Name of the grid, for screen readers. */
   label: string;
   /** Albums all in an offline library: greyed. */
   offline: Set<number>;
-  /** Where the grid was left: the album focused and the scroll. */
-  start: { key: string | null; scrollTop: number };
+  start: GridPlace;
   onOpen: (album: Album, scrollTop: number) => void;
+  /** How the tiles are laid in this width. */
+  tilingOf: (width: number) => Tiling;
+  /** What a tile shows, this wide. */
+  draw: (album: Album, tile: number) => ReactNode;
+  /** Each time the scroll or the album focused changes. */
+  onMoved?: (place: GridPlace) => void;
+  /** « / » goes to a title: one list at a time takes it. */
+  jumps?: boolean;
 }
 
-export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen }: Props) {
+/**
+ * The albums as tiles, only those on screen drawn: the grid of the
+ * « Albums » tab, or the wall of covers (KAN-159).
+ */
+export function AlbumTiles(props: TilesProps) {
+  const { albums, label, offline, start, onOpen, tilingOf, draw, onMoved, jumps = true } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(start.scrollTop);
-  const [size, setSize] = useState(FALLBACK);
+  const [measured, setMeasured] = useState<typeof FALLBACK | null>(null);
   const [focus, setFocus] = useState(() =>
     Math.max(
       0,
@@ -51,40 +77,62 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
     ),
   );
 
-  const tile = view.size;
-  const columns = Math.max(1, Math.floor((size.width + GAP) / (tile + GAP)));
-  const rowHeight = tile + TEXT_HEIGHT + GAP;
+  const size = measured ?? FALLBACK;
+  const { columns, tile, gap, rowHeight } = tilingOf(size.width);
   const rows = Math.ceil(albums.length / columns);
   const firstRow = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
   const lastRow = Math.min(rows, Math.ceil((scrollTop + size.height) / rowHeight) + OVERSCAN);
   const page = Math.max(1, Math.floor(size.height / rowHeight)) * columns;
   const current = Math.min(focus, albums.length - 1);
 
-  // The grid's size, followed as the window is resized.
-  useEffect(() => {
-    const element = scroller.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      setSize({
-        width: element.clientWidth || FALLBACK.width,
-        height: element.clientHeight || FALLBACK.height,
-      });
-    });
+  // The grid's size, before it is first seen, then followed as the window is
+  // resized. Hidden (a block of Modules folded), it keeps the one it had.
+  useLayoutEffect(() => {
+    // Set: the grid is drawn.
+    const element = scroller.current as HTMLDivElement;
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = element;
+      setMeasured((before) => (width > 0 && height > 0 ? { width, height } : (before ?? FALLBACK)));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => {
       observer.disconnect();
     };
   }, []);
 
-  // Back from an album: where the grid was, the keyboard on it.
+  // Other columns or other tiles: the albums at the top of the screen stay
+  // there, however far down the list.
+  const known = measured !== null;
+  const laid = useRef<{ columns: number; rowHeight: number } | null>(null);
+  useLayoutEffect(() => {
+    const before = laid.current;
+    laid.current = known ? { columns, rowHeight } : null;
+    if (before === null) return;
+    const row = Math.floor(scrollTop / before.rowHeight);
+    const into = scrollTop / before.rowHeight - row;
+    scrollTo((Math.floor((row * before.columns) / columns) + into) * rowHeight);
+    // The scroll is only read: it moves without changing the tiles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
+  }, [known, columns, rowHeight]);
+
+  // Back from an album: where the grid was, the keyboard on it unless
+  // something has it (the search field, over the wall).
   useEffect(() => {
     // Set: the grid is drawn.
     const element = scroller.current as HTMLDivElement;
     element.scrollTop = start.scrollTop;
-    if (start.key !== null) element.focus();
+    if (start.key !== null && document.activeElement === document.body) element.focus();
     // Once, as the grid comes back.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on mount only, as said
   }, []);
+
+  const { key: focused } = albums[current];
+  useEffect(() => {
+    onMoved?.({ key: focused, scrollTop });
+  }, [onMoved, focused, scrollTop]);
 
   function scrollTo(value: number) {
     const element = scroller.current as HTMLDivElement;
@@ -98,8 +146,11 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
     const next = Math.max(0, Math.min(albums.length - 1, index));
     setFocus(next);
     const top = Math.floor(next / columns) * rowHeight;
+    // Clear of what floats over its foot, the player on the wall (App.css).
+    const { paddingBottom } = getComputedStyle(scroller.current as HTMLDivElement);
+    const seen = size.height - (parseFloat(paddingBottom) || 0);
     if (top < scrollTop) scrollTo(top);
-    else if (top + rowHeight > scrollTop + size.height) scrollTo(top + rowHeight - size.height);
+    else if (top + rowHeight > scrollTop + seen) scrollTo(top + rowHeight - seen);
   }
 
   function onClick(event: MouseEvent) {
@@ -137,55 +188,7 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
   const count = albums.length;
 
   return (
-    <div className="album-view">
-      <div className="album-toolbar">
-        <span className="album-count">
-          {formatNumber(count)} {count > 1 ? "albums" : "album"}
-        </span>
-        <label>
-          Trier par{" "}
-          <select
-            value={view.sort.column}
-            onChange={(event) => {
-              onView({
-                ...view,
-                sort: { ...view.sort, column: event.target.value as AlbumSortColumn },
-              });
-            }}
-          >
-            {ALBUM_SORTS.map((s) => (
-              <option key={s.column} value={s.column}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="btn icon"
-          aria-pressed={view.sort.descending}
-          title="Ordre inverse"
-          onClick={() => {
-            onView({ ...view, sort: { ...view.sort, descending: !view.sort.descending } });
-          }}
-        >
-          <span aria-hidden="true">{view.sort.descending ? "▼" : "▲"}</span>
-          <span className="sr-only">Ordre décroissant</span>
-        </button>
-        <label>
-          Taille des pochettes{" "}
-          <input
-            type="range"
-            min={TILE_SIZES.min}
-            max={TILE_SIZES.max}
-            step={TILE_SIZES.step}
-            value={tile}
-            onChange={(event) => {
-              onView({ ...view, size: Number(event.target.value) });
-            }}
-          />
-        </label>
-      </div>
+    <>
       {/* The grid takes the keyboard; clicks on tiles reach it from them. */}
       <div
         ref={scroller}
@@ -211,7 +214,6 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
             const dim = album.tracks.every(
               (t) => t.track.status !== "present" || offline.has(t.track.libraryId),
             );
-            const title = titleOf(album);
             return (
               <div
                 key={album.key}
@@ -220,42 +222,127 @@ export function AlbumGrid({ albums, view, onView, label, offline, start, onOpen 
                 aria-selected={index === current}
                 aria-setsize={count}
                 aria-posinset={index + 1}
-                aria-label={`${title}, ${album.artist}, ${albumLine(album)}`}
+                aria-label={`${titleOf(album)}, ${album.artist}, ${albumLine(album)}`}
                 data-index={index}
                 className={`album-tile${index === current ? " focused" : ""}${dim ? " dim" : ""}`}
                 style={{
                   top: Math.floor(index / columns) * rowHeight,
-                  left: (index % columns) * (tile + GAP),
+                  left: (index % columns) * (tile + gap),
                   width: tile,
                 }}
               >
-                <Cover album={album} size={tile} />
-                <span className="album-title">
-                  {title}
-                  {album.distinction && (
-                    <span className="album-distinction"> ({album.distinction})</span>
-                  )}
-                </span>
-                <span className="album-artist">{album.artist}</span>
-                <span className="album-line">{albumLine(album)}</span>
+                {draw(album, tile)}
               </div>
             );
           })}
         </div>
       </div>
-      <JumpTo
-        label="Aller à l'album"
-        count={count}
-        at={current}
-        starts={(index, wanted) => nameStarts(titleOf(albums[index]), wanted)}
-        nameOf={(index) => titleOf(albums[index])}
-        onJump={(index) => {
-          setFocus(index);
-          // In the middle of the grid.
-          const top = Math.floor(index / columns) * rowHeight;
-          scrollTo(top - Math.floor((size.height - rowHeight) / 2));
+      {jumps && (
+        <JumpTo
+          label="Aller à l'album"
+          count={count}
+          at={current}
+          starts={(index, wanted) => nameStarts(titleOf(albums[index]), wanted)}
+          nameOf={(index) => titleOf(albums[index])}
+          onJump={(index) => {
+            setFocus(index);
+            // In the middle of the grid.
+            const top = Math.floor(index / columns) * rowHeight;
+            scrollTo(top - Math.floor((size.height - rowHeight) / 2));
+          }}
+          list={scroller}
+        />
+      )}
+    </>
+  );
+}
+
+interface ViewProps {
+  view: AlbumView;
+  onView: (view: AlbumView) => void;
+}
+
+/** The order of the albums and the size of their covers. */
+export function AlbumViewControls({ view, onView }: ViewProps) {
+  return (
+    <>
+      <label>
+        Trier par{" "}
+        <select
+          value={view.sort.column}
+          onChange={(event) => {
+            onView({
+              ...view,
+              sort: { ...view.sort, column: event.target.value as AlbumSortColumn },
+            });
+          }}
+        >
+          {ALBUM_SORTS.map((s) => (
+            <option key={s.column} value={s.column}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="btn icon"
+        aria-pressed={view.sort.descending}
+        title="Ordre inverse"
+        onClick={() => {
+          onView({ ...view, sort: { ...view.sort, descending: !view.sort.descending } });
         }}
-        list={scroller}
+      >
+        <span aria-hidden="true">{view.sort.descending ? "▼" : "▲"}</span>
+        <span className="sr-only">Ordre décroissant</span>
+      </button>
+      <label>
+        Taille des pochettes{" "}
+        <input
+          type="range"
+          min={TILE_SIZES.min}
+          max={TILE_SIZES.max}
+          step={TILE_SIZES.step}
+          value={view.size}
+          onChange={(event) => {
+            onView({ ...view, size: Number(event.target.value) });
+          }}
+        />
+      </label>
+    </>
+  );
+}
+
+type GridProps = Pick<TilesProps, "albums" | "label" | "offline" | "start" | "onOpen"> & ViewProps;
+
+/** The « Albums » tab: how many there are, their order and size, the tiles. */
+export function AlbumGrid({ albums, view, onView, ...rest }: GridProps) {
+  const count = albums.length;
+  return (
+    <div className="album-view">
+      <div className="album-toolbar">
+        <span className="album-count">
+          {formatNumber(count)} {count > 1 ? "albums" : "album"}
+        </span>
+        <AlbumViewControls view={view} onView={onView} />
+      </div>
+      <AlbumTiles
+        albums={albums}
+        {...rest}
+        tilingOf={(width) => gridTiling(width, view.size)}
+        draw={(album, tile) => (
+          <>
+            <Cover album={album} size={tile} />
+            <span className="album-title">
+              {titleOf(album)}
+              {album.distinction && (
+                <span className="album-distinction"> ({album.distinction})</span>
+              )}
+            </span>
+            <span className="album-artist">{album.artist}</span>
+            <span className="album-line">{albumLine(album)}</span>
+          </>
+        )}
       />
     </div>
   );

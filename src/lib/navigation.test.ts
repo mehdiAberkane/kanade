@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { goTo, HOME, KEPT_PLACES, placeOf, samePlace, START, step, type Place } from "./navigation";
+import {
+  goTo,
+  HOME,
+  isWall,
+  KEPT_PLACES,
+  placeOf,
+  samePlace,
+  START,
+  step,
+  wallPlace,
+  type Place,
+} from "./navigation";
 import { NO_FILTERS } from "./search";
 
 const library = (id: number): Place => placeOf({ page: "tracks", library: id });
@@ -44,5 +55,42 @@ describe("the places gone to (KAN-66)", () => {
     expect(history.places).toHaveLength(KEPT_PLACES + 1);
     expect(history.at).toBe(KEPT_PLACES);
     expect(history.places[KEPT_PLACES]).toEqual(library(KEPT_PLACES + 10));
+  });
+});
+
+describe("the wall of covers (KAN-159)", () => {
+  const album = placeOf({ page: "tracks", library: 2, reveal: { kind: "album", track: 9 } });
+  const listed = placeOf({ page: "tracks", library: 2, listed: true });
+
+  it("is the music, with an album open over it or not", () => {
+    expect([HOME, library(2), album].map(isWall)).toEqual([true, true, true]);
+    const over = [
+      listed,
+      placeOf({ page: "health" }),
+      placeOf({ page: "tracks", filters: NO_FILTERS }),
+      placeOf({ page: "tracks", reveal: { kind: "artist", track: 9 } }),
+      placeOf({ page: "tracks", reveal: { kind: "track", track: 9 } }),
+    ];
+    expect(over.map(isWall)).toEqual(over.map(() => false));
+  });
+
+  it("stays behind the pages open over it as it was last", () => {
+    expect(wallPlace(START)).toBe(HOME);
+    let history = goTo(goTo(goTo(START, library(2)), listed), placeOf({ page: "stats" }));
+    expect(wallPlace(history)).toEqual(library(2));
+    // Of what is behind only, not of what « Suivant » would bring back.
+    history = step(step(step(goTo(START, album), -1), 1), -1);
+    expect(wallPlace(history)).toBe(HOME);
+    // The oldest places are dropped: with none left, all the music.
+    let long = START;
+    for (let i = 0; i <= KEPT_PLACES; i++) {
+      long = goTo(long, placeOf({ page: i % 2 ? "health" : "stats" }));
+    }
+    expect(wallPlace(long)).toBe(HOME);
+  });
+
+  it("is another place than the music's own page over it", () => {
+    expect(samePlace(library(2), listed)).toBe(false);
+    expect(samePlace(listed, placeOf({ page: "tracks", library: 2, listed: true }))).toBe(true);
   });
 });

@@ -358,6 +358,16 @@ export interface AlbumView {
   size: number;
 }
 
+/** How the tiles of a grid are laid in its width, in pixels. */
+export interface Tiling {
+  columns: number;
+  /** A tile's width, its cover's. */
+  tile: number;
+  gap: number;
+  /** From the top of a row to the next one's. */
+  rowHeight: number;
+}
+
 /** Widths a tile may take, as the Rust side bounds them. */
 export const TILE_SIZES = { min: 120, max: 320, step: 20 };
 
