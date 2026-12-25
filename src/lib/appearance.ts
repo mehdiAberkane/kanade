@@ -25,7 +25,7 @@ export type Corners = "round" | "square";
 /**
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
  * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152), Hi-fi 70
- * (KAN-153), Aurore (KAN-154).
+ * (KAN-153), Aurore (KAN-154), Kintsugi (KAN-151).
  */
 export type PaletteId =
   | "base"
@@ -40,7 +40,8 @@ export type PaletteId =
   | "shibuya"
   | "matsuri"
   | "hifi"
-  | "aurore";
+  | "aurore"
+  | "kintsugi";
 
 export interface Neon {
   enabled: boolean;
@@ -687,6 +688,30 @@ export const PALETTES: Palette[] = [
     },
     waves: ["#5fe0a8", "#45cfe0", "#a98bff"],
   },
+  {
+    id: "kintsugi",
+    label: "Kintsugi",
+    detail:
+      "La laque japonaise réparée à l'or : panneaux presque noirs, traversés de fines fissures dorées. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#7d5a14", dark: "#d8a94e" },
+    surfaces: {
+      dark: {
+        bg: "#070606",
+        panel: "#171413",
+        border: "#3d342b",
+        text: "#f1eae0",
+        muted: "#a89c8c",
+        error: "#ff9f94",
+        ok: "#a3d39c",
+        warningBg: "#40331a",
+        errorBg: "#45261f",
+        dangerText: "#171413",
+        onAccent: "#171413",
+      },
+    },
+    waves: ["#d8a94e", "#b9752f", "#f3dca2"],
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -931,6 +956,19 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "aurore",
+    },
+  },
+  {
+    id: "kintsugi",
+    name: "Kintsugi",
+    detail: "La palette Kintsugi, la laque réparée à l'or",
+    set: {
+      theme: "dark",
+      accent: "#7d5a14",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "kintsugi",
     },
   },
   {

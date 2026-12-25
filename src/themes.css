@@ -1,6 +1,7 @@
 /* The palettes besides the base one: Todoom's (KAN-117, TOD-132 to
    TOD-141), then Kanade's own at the end: Momiji and Shibuya (KAN-130),
-   Matsuri (KAN-152), Hi-fi 70 (KAN-153), Aurore (KAN-154).
+   Matsuri (KAN-152), Hi-fi 70 (KAN-153), Aurore (KAN-154), Kintsugi
+   (KAN-151).
    One block of variables per mode, then the rules and drawings
    the variables cannot carry. A palette applies to <html> through
    data-palette (src/lib/appearance.ts, applyAppearance): never in high
@@ -607,9 +608,12 @@
   color-scheme: dark;
 }
 
-/* Its page, and Aurore's: the night sky at the top in place of the band of
-   the main colour, so the fireworks and the northern lights stand out. */
-:root:is([data-palette="matsuri"], [data-palette="aurore"]):not([data-backdrop])
+/* Its page, Aurore's and Kintsugi's: darker at the top, in place of the band
+   of the main colour, so the fireworks, the northern lights and the gold
+   stand out. */
+:root:is([data-palette="matsuri"], [data-palette="aurore"], [data-palette="kintsugi"]):not(
+    [data-backdrop]
+  )
   .app-library
   .center-column {
   background: var(--decor), linear-gradient(to bottom, var(--bg), var(--panel) 18rem), var(--panel);
@@ -718,14 +722,59 @@
     url("./assets/aurore-firs.svg") center bottom calc(4rem - 3px) / 40rem auto repeat-x;
 }
 
-/* Kanade's own five: a stroke of the main colour before the page open and
+/* Kintsugi (KAN-151): lacquer mended with gold, dark only. Panels of black
+   lacquer on a page darker still; its cracks, one in the corner of the page
+   and a long one along its foot (src/assets/draw.py), of a gold dim enough
+   for the text that passes over them. */
+:root[data-palette="kintsugi"] {
+  --bg: #070606;
+  --panel: #171413;
+  --border: #3d342b;
+  --text: #f1eae0;
+  --muted: #a89c8c;
+  --error: #ff9f94;
+  --ok: #a3d39c;
+  --warning-bg: #40331a;
+  --error-bg: #45261f;
+  --danger-text: #171413;
+  --frame-radius: 6px;
+  --crack-top: 0px;
+  --crack-foot: 0.6rem;
+  --decor:
+    url("./assets/kintsugi-corner.svg") right top var(--crack-top) / min(60%, 26rem) auto no-repeat,
+    url("./assets/kintsugi-long.svg") right bottom var(--crack-foot) / min(100%, 75rem) auto
+      no-repeat;
+
+  color-scheme: dark;
+}
+
+/* The calmest of them: a page left black, the panels edged with a thread of
+   gold. On the wall of covers, they keep their shadow instead. */
+:root[data-palette="kintsugi"]:not([data-layout="classic"]):not([data-backdrop]) body {
+  background: var(--bg);
+}
+
+:root[data-palette="kintsugi"]:not([data-layout="wall"])
+  .app-library
+  :is(.library-side, .center-column, .now-column, .module, .now-playing) {
+  box-shadow: inset 0 0 0 1px rgb(216 169 78 / 0.24);
+}
+
+/* The classic layout: the page lies under the pages' bar and the player's. */
+:root[data-palette="kintsugi"][data-layout="classic"] {
+  --crack-top: 3rem;
+  --crack-foot: 5rem;
+}
+
+/* Kanade's own six: a stroke of the main colour before the page open and
    the list chosen, and the light of the play buttons. */
 :root:is(
     [data-palette="momiji"],
     [data-palette="shibuya"],
     [data-palette="matsuri"],
     [data-palette="hifi"],
-    [data-palette="aurore"]
+    [data-palette="aurore"],
+    [data-palette="kintsugi"]
   )
   :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"]) {
   position: relative;
@@ -736,7 +785,8 @@
     [data-palette="shibuya"],
     [data-palette="matsuri"],
     [data-palette="hifi"],
-    [data-palette="aurore"]
+    [data-palette="aurore"],
+    [data-palette="kintsugi"]
   )
   :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"])::before {
   content: "";
@@ -754,7 +804,8 @@
     [data-palette="shibuya"],
     [data-palette="matsuri"],
     [data-palette="hifi"],
-    [data-palette="aurore"]
+    [data-palette="aurore"],
+    [data-palette="kintsugi"]
   )
   .play-big,
 :root:is(
@@ -762,7 +813,8 @@
     [data-palette="shibuya"],
     [data-palette="matsuri"],
     [data-palette="hifi"],
-    [data-palette="aurore"]
+    [data-palette="aurore"],
+    [data-palette="kintsugi"]
   )
   :is(.now-playing, .now-tall, .now-block)
   .now-play,
@@ -771,7 +823,8 @@
     [data-palette="shibuya"],
     [data-palette="matsuri"],
     [data-palette="hifi"],
-    [data-palette="aurore"]
+    [data-palette="aurore"],
+    [data-palette="kintsugi"]
   )
   :is(.now-playing, .now-tall, .now-block)
   .now-play:hover:not(:disabled) {

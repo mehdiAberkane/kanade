@@ -656,6 +656,42 @@ describe("the drawings of Aurore", () => {
   });
 });
 
+describe("the drawings of Kintsugi", () => {
+  const looks = LOOKS.filter((look) => look.palette === "kintsugi");
+
+  // KAN-151: the pages' bar and the player's lie over the classic page.
+  it("clear the two bars of the classic layout, and only there", () => {
+    const places = looks.map((look) => {
+      show("", [app, themes], look.appearance, "dark");
+      const root = styleOf(":root");
+      const decor = root.getPropertyValue("--decor");
+      expect(decor).toContain("kintsugi-corner.svg");
+      expect(decor).toContain("kintsugi-long.svg");
+      const place = (name: string) => root.getPropertyValue(name).trim();
+      return [look.layout, place("--crack-top"), place("--crack-foot")];
+    });
+    expect(places).toEqual([
+      ["library", "0px", "0.6rem"],
+      ["deck", "0px", "0.6rem"],
+      ["modules", "0px", "0.6rem"],
+      ["wall", "0px", "0.6rem"],
+      ["classic", "3rem", "5rem"],
+    ]);
+  });
+
+  it("have a thread of gold around the panels, but over the wall, where they float", () => {
+    const page = `<div class="app app-library">
+      <section class="center-column"></section><footer class="now-playing"></footer></div>`;
+    for (const look of looks.filter((l) => l.layout !== "classic")) {
+      show(page, [app, themes], look.appearance, "dark");
+      for (const panel of [".center-column", ".now-playing"]) {
+        const threaded = styleOf(panel).boxShadow.includes("216");
+        expect(threaded, `${look.layout} ${panel}`).toBe(look.layout !== "wall");
+      }
+    }
+  });
+});
+
 describe("the cards of the palettes", () => {
   // KAN-152: hidden radios placed from the window made it scroll too.
   it("hold their hidden radio", () => {

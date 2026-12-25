@@ -1466,8 +1466,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
-  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-152 à KAN-154, plus bas) :
-  Momiji, Shibuya, Matsuri, Hi-fi 70 et Aurore.
+  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-151 à KAN-154, plus bas) :
+  Momiji, Shibuya, Matsuri, Hi-fi 70, Aurore et Kintsugi.
   - Une palette a ses modes : Néon, Terminal et celles de Kanade sombres seulement,
     Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
     toujours sombre, prend Base à la place de Papier (`alwaysDark`).
@@ -1486,7 +1486,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
     si on ne l'a pas changée (`choosePalette`).
   - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji,
-    Shibuya, Matsuri, Hi-fi 70 et Aurore la leur, les autres Base.
+    Shibuya, Matsuri, Hi-fi 70, Aurore et Kintsugi la leur, les autres Base.
   - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
     passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
     dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
@@ -1522,8 +1522,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests vérifient le texte sur chaque couleur du SVG, saturée, sous chaque voile.
     Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
     barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
-  - Les deux, Matsuri, Hi-fi 70 et Aurore : un trait de la couleur principale devant la page
-    ouverte et la liste choisie, et les boutons de lecture qui luisent.
+  - Les deux, Matsuri, Hi-fi 70, Aurore et Kintsugi : un trait de la couleur principale
+    devant la page ouverte et la liste choisie, et les boutons de lecture qui luisent.
 - Matsuri (KAN-152, un des aperçus choisis par l'utilisateur) : un soir de fête d'été au
   Japon. Deux dessins de `draw.py` dans `--decor`, sur la page :
   - des feux d'artifice en haut à droite (`matsuri-fireworks.svg`), sur un ciel plus
@@ -1571,6 +1571,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Couleurs des dessins : la même règle que Matsuri (4,5:1 pour le texte gris et le vert).
   Le vert des succès tire sur le jaune, pour ne pas se confondre avec le vert principal.
   Rien ne bouge.
+- Kintsugi (KAN-151, un des mêmes aperçus) : la laque japonaise réparée à l'or, la plus
+  sobre. Une page vraiment noire (sans la lueur de la couleur principale) et des panneaux de
+  laque, bordés d'un fil d'or ; sur le mur de pochettes, ils gardent leur ombre à la place.
+  Deux dessins de `draw.py` dans `--decor`, sur le haut sombre de Matsuri :
+  - une fissure en haut à droite (`kintsugi-corner.svg`), qui sépare un éclat du bord ;
+  - une longue en bas (`kintsugi-long.svg`), depuis le bord droit, de plus en plus fine vers
+    la gauche. Elle ne se répète pas : au-delà de 75 rem, elle s'arrête en pointe ;
+  - en disposition classique, elles s'écartent des deux barres (`--crack-top`,
+    `--crack-foot`).
+
+  L'or des fissures (`#49300a`) est le plus clair que le texte gris permet (4,5:1) : elles
+  passent sous des listes. L'or vif reste à la couleur principale et au fil des panneaux.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, Platine (KAN-156), Modules (KAN-157) et le Mur de pochettes
   (KAN-159), plus bas, et la classique (pages dans une barre en haut) en option. Thème
