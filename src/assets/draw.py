@@ -1,7 +1,8 @@
 # Draws the pictures of Kanade's own palettes, as SVG beside this file: the
 # maple branch of Momiji and the rainy street of Shibuya (KAN-130), the
 # fireworks and the lanterns of Matsuri (KAN-152), the walnut and the dials
-# of Hi-fi 70 (KAN-153), the northern lights and the firs of Aurore (KAN-154).
+# of Hi-fi 70 (KAN-153), the northern lights and the firs of Aurore (KAN-154),
+# the golden cracks of Kintsugi (KAN-151).
 # Run it again after a change: `python src/assets/draw.py`. Nothing random
 # from one run to the next (the seeds are fixed), so a change shows as itself
 # in a diff.
@@ -583,6 +584,88 @@ def firs():
     write("aurore-firs.svg", width, height + spare, "\n".join(body))
 
 
+# --- Kintsugi: lacquer mended with gold -----------------------------------
+
+# Lists and titles pass over the cracks: their gold is dim enough for the grey
+# text, and for the palette's own gold, to read on it (appearance.test.ts).
+MEND, MEND_EDGE = "#49300a", "#2e2010"
+
+
+def crack(rng, points, start, end):
+    """A crack through `points`, broken into short straight runs, as an
+    outline: `start` and `end` give its width at each end (0: a point)."""
+    # Each run breaks in two, a little aside, until they are short.
+    line = list(points)
+    for _ in range(2):
+        broken = [line[0]]
+        for (ax, ay), (bx, by) in zip(line, line[1:]):
+            long = math.hypot(bx - ax, by - ay)
+            if long > 30:
+                part, aside = rng.uniform(0.3, 0.7), rng.uniform(-0.08, 0.08)
+                broken.append((ax + (bx - ax) * part - (by - ay) * aside, ay + (by - ay) * part + (bx - ax) * aside))
+            broken.append((bx, by))
+        line = broken
+    left, right = [], []
+    for i, (x, y) in enumerate(line):
+        (ax, ay), (bx, by) = line[max(0, i - 1)], line[min(len(line) - 1, i + 1)]
+        long = math.hypot(bx - ax, by - ay)
+        along = i / (len(line) - 1)
+        # The gold gathers here and there.
+        half = (start + (end - start) * along) / 2 * rng.uniform(0.7, 1.25)
+        aside = (-(by - ay) / long * half, (bx - ax) / long * half)
+        left.append((x + aside[0], y + aside[1]))
+        right.append((x - aside[0], y - aside[1]))
+    return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in left + right[::-1]) + "Z"
+
+
+def mended(name, width, height, seed, cracks, drops):
+    """The cracks, the gold of all of them as one shape, its edge under it."""
+    rng = random.Random(seed)
+    gold = "".join(crack(rng, *each) for each in cracks)
+    # Where two of them meet, a drop of gold.
+    for x, y, size in drops:
+        gold += f"M{num(x - size)} {num(y)}l{num(size * 0.8)} {num(-size * 0.9)} {num(size)} {num(size * 0.5)} {num(-size * 0.5)} {num(size * 1.1)}z"
+    write(
+        name,
+        width,
+        height,
+        f"<path fill='{MEND}' stroke='{MEND_EDGE}' stroke-width='1.6' stroke-linejoin='round' "
+        f"paint-order='stroke' d='{gold}'/>",
+    )
+
+
+def kintsugi():
+    # From the top edge down, a branch to the right edge, another back up: a
+    # shard between them.
+    mended(
+        "kintsugi-corner.svg", 420, 250, 151,
+        [
+            ([(150, -4), (168, 46), (214, 78), (222, 128), (196, 178), (206, 236)], 4.6, 0),
+            ([(214, 78), (276, 98), (330, 68), (372, 78), (424, 38)], 3.4, 4.6),
+            ([(330, 68), (320, 32), (344, -4)], 2.6, 2.6),
+            ([(222, 128), (270, 156), (300, 206)], 2.6, 0),
+        ],
+        [(214, 78, 5), (330, 68, 4)],
+    )
+    # A long one from the right edge, thinner and thinner to the left.
+    mended(
+        "kintsugi-long.svg", 1200, 190, 1510,
+        [
+            (
+                [(1204, 58), (1130, 88), (1064, 68), (962, 120), (900, 104), (772, 58), (716, 84),
+                 (612, 72), (520, 128), (440, 116), (330, 82), (268, 100), (150, 76), (60, 106), (0, 98)],
+                5.4, 0,
+            ),
+            ([(962, 120), (946, 152), (976, 194)], 3.6, 3.2),
+            ([(946, 152), (902, 170), (868, 160)], 2.2, 0),
+            ([(1064, 68), (1086, 38), (1070, 8)], 2.8, 0),
+            ([(772, 58), (746, 32), (762, 4)], 2.6, 0),
+            ([(520, 128), (538, 158), (510, 186)], 2.6, 0),
+        ],
+        [(962, 120, 5.4), (772, 58, 4), (520, 128, 3.6), (1064, 68, 3.6)],
+    )
+
+
 if __name__ == "__main__":
     momiji()
     shibuya()
@@ -593,3 +676,4 @@ if __name__ == "__main__":
     dials("hifi-dials-lit.svg", LIT)
     aurora()
     firs()
+    kintsugi()

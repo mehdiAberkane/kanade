@@ -4,6 +4,8 @@ import firsDrawing from "../assets/aurore-firs.svg?raw";
 import lightsDrawing from "../assets/aurore-lights.svg?raw";
 import dialsDrawing from "../assets/hifi-dials.svg?raw";
 import walnutDrawing from "../assets/hifi-walnut.svg?raw";
+import cornerDrawing from "../assets/kintsugi-corner.svg?raw";
+import longDrawing from "../assets/kintsugi-long.svg?raw";
 import fireworksDrawing from "../assets/matsuri-fireworks.svg?raw";
 import lanternsDrawing from "../assets/matsuri-lanterns.svg?raw";
 import momijiDrawing from "../assets/momiji.svg?raw";
@@ -410,6 +412,7 @@ describe("the palettes (KAN-117)", () => {
       "matsuri",
       "hifi",
       "aurore",
+      "kintsugi",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -424,6 +427,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("matsuri").modes).toEqual(["dark"]);
     expect(paletteOf("hifi").modes).toEqual(["dark"]);
     expect(paletteOf("aurore").modes).toEqual(["dark"]);
+    expect(paletteOf("kintsugi").modes).toEqual(["dark"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -710,7 +714,7 @@ describe("Momiji and Shibuya (KAN-130)", () => {
   });
 
   it("are made in one click from the ready-made themes, as Kanade's others are", () => {
-    for (const id of ["momiji", "shibuya", "matsuri", "hifi", "aurore"] as const) {
+    for (const id of ["momiji", "shibuya", "matsuri", "hifi", "aurore", "kintsugi"] as const) {
       const preset = PRESETS.find((p) => p.id === id);
       expect(preset?.set.palette).toBe(id);
       expect(preset?.set.accent).toBe(paletteOf(id).accent.light);
@@ -811,6 +815,40 @@ describe("Aurore (KAN-154)", () => {
     expect(firsDrawing).toContain("viewBox='0 0 640 152'");
     expect(firsDrawing.match(/V150H0Z/g)).toHaveLength(2);
     expect(themes).toContain('url("./assets/aurore-firs.svg") center bottom -2px');
+  });
+});
+
+describe("Kintsugi (KAN-151)", () => {
+  const kintsugi = paletteOf("kintsugi");
+  const c = surfacesOf({ palette: "kintsugi", highContrast: false }, "dark");
+
+  it.each([
+    ["the corner's crack", cornerDrawing],
+    ["the long crack", longDrawing],
+  ])("keeps grey text and its own gold readable over %s", (_, drawing) => {
+    // The gold and its edge, and no other way to write a colour.
+    const colours = coloursOf(drawing);
+    expect(colours).toHaveLength(2);
+    expect(drawing).not.toMatch(/opacity|rgb|hsl|currentColor/);
+    for (const colour of colours)
+      for (const text of [c.muted, kintsugi.accent.dark])
+        expect(contrast(text, colour), `${text} on ${colour}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has cracks that show on its lacquer, and end past the edges they run to", () => {
+    for (const [drawing, right] of [
+      [cornerDrawing, 420],
+      [longDrawing, 1200],
+    ] as const) {
+      const gold = Math.max(...coloursOf(drawing).map(luminance));
+      expect((gold + 0.05) / (luminance(c.panel) + 0.05)).toBeGreaterThan(1.4);
+      const across = [...drawing.matchAll(/[ML](-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
+      expect(Math.max(...across)).toBeGreaterThan(right);
+    }
+  });
+
+  it("has a page darker than its panels", () => {
+    expect(luminance(c.bg)).toBeLessThan(luminance(c.panel));
   });
 });
 
