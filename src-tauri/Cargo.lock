@@ -2302,7 +2302,7 @@ dependencies = [
 
 [[package]]
 name = "kanade"
-version = "0.21.2"
+version = "0.22.0"
 dependencies = [
  "cpal",
  "ebur128",
