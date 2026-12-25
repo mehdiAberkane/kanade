@@ -1,6 +1,7 @@
 use std::f64::consts::TAU;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 
 use rodio::Source;
@@ -27,23 +28,27 @@ fn pull(output: &mut impl Source, ms: u64) -> f32 {
 }
 
 /// Seeks `speaker` to `ms` while its sound is pulled, as the output would.
-/// The sound is pulled once the seek is asked only: on a busy machine its
-/// thread may start late, and the track would end before.
+///
+/// A little sound is enough: rodio looks for a seek every 5 ms of it. On a
+/// busy machine, the thread that seeks may be late to ask, or to go on once
+/// answered. Pulled without a pause meanwhile, the track would end, and the
+/// next one play (KAN-160): so the seek is waited for after each piece, longer
+/// and longer.
 fn seek_while_pulled(speaker: &Speaker, output: &mut impl Source, ms: u64) {
-    let asked = AtomicBool::new(false);
+    let (done, answer) = mpsc::channel();
+    let mut wait = Duration::from_millis(1);
     thread::scope(|s| {
-        let seeking = s.spawn(|| {
-            asked.store(true, Ordering::SeqCst);
-            speaker.seek(Duration::from_millis(ms))
-        });
-        while !seeking.is_finished() {
-            if asked.load(Ordering::SeqCst) {
-                pull(output, 5);
-            } else {
-                thread::yield_now();
+        s.spawn(move || done.send(speaker.seek(Duration::from_millis(ms))));
+        loop {
+            pull(output, 5);
+            match answer.recv_timeout(wait) {
+                Ok(sought) => break sought.unwrap(),
+                Err(RecvTimeoutError::Timeout) => {
+                    wait = (wait * 2).min(Duration::from_millis(250));
+                }
+                Err(RecvTimeoutError::Disconnected) => panic!("the seek panicked"),
             }
         }
-        seeking.join().unwrap().unwrap();
     });
 }
 
