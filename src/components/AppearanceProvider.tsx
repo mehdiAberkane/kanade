@@ -169,18 +169,25 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, [zoomBy, zoomTo]);
 
   const background = useBackground();
-  const cover = useLoadedCover(appearance.coverBackground);
+  // The wall of covers (KAN-159) is its own background: nothing behind it,
+  // and its panels lie on covers, not on an image the veil dims.
+  const wall = appearance.layout === "wall";
+  const cover = useLoadedCover(appearance.coverBackground && !wall);
   // The palette's own picture (KAN-130), when there is no other.
-  const own = cover ?? background.url;
-  const scene = own === null ? sceneOf(appearance) : null;
+  const own = wall ? null : (cover ?? background.url);
+  const scene = own === null && !wall ? sceneOf(appearance) : null;
   const image = own ?? scene?.url ?? null;
-  const { supported: micaSupported, shown: micaShown } = useMica(appearance.mica, theme === "dark");
+  const neon = appearance.neon.enabled && !wall;
+  const { supported: micaSupported, shown: micaShown } = useMica(
+    appearance.mica && !wall,
+    theme === "dark",
+  );
   // The page lets Mica through only once the Rust side has put it: else the
   // window, transparent, would show the desktop as it is.
   const mica = micaShown && image === null;
   // Something behind the page: its panels let it through (App.css), as
   // much as the transparency chosen keeps the text readable (KAN-116).
-  const backdrop = image !== null || appearance.neon.enabled || mica;
+  const backdrop = image !== null || neon || mica;
   const hasImage = image !== null;
   const glass = useMemo(
     () => (backdrop ? glassOf(appearance, theme, { image: hasImage, mica, scene }) : null),
@@ -242,7 +249,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppearanceContext.Provider value={value}>
-      {(image !== null || appearance.neon.enabled) && (
+      {(image !== null || neon) && (
         <div className="backdrop" aria-hidden="true">
           {image && (
             <>
@@ -253,7 +260,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
               <div className="backdrop-veil" />
             </>
           )}
-          {appearance.neon.enabled && (
+          {neon && (
             <div className="neon">
               <span />
               <span />

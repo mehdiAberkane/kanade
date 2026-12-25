@@ -42,7 +42,7 @@ function LayoutChoice({
 }) {
   const list = useRef<HTMLDivElement>(null);
 
-  // Modules and the classic layout draw the page anew (KAN-157): the choice
+  // Some layouts draw the page anew (Modules, the wall, the classic one): the choice
   // comes back in view, with the keyboard, as in the layouts that keep it.
   // Once AppearanceProvider has applied the layout: it scrolls to its place.
   useEffect(() => {
@@ -178,6 +178,12 @@ export function AppearancePage() {
               update({ arrangement });
             }}
           />
+        )}
+        {appearance.layout === "wall" && (
+          <p className="hint">
+            Les pochettes tiennent lieu de fond : l'image, le néon et Mica reviennent avec une autre
+            disposition.
+          </p>
         )}
       </Section>
 

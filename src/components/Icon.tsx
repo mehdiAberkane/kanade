@@ -44,6 +44,9 @@ const PATHS = {
   sleep: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z",
   /** The blocks of the Modules layout (KAN-157), and what moves one. */
   modules: "M4 4h7v7H4ZM4 15h7v5H4ZM15 4h5v16h-5Z",
+  /** The wall of covers (KAN-159), and what opens its menu. */
+  wall: "M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z",
+  menu: "M4 6h16M4 12h16M4 18h16",
   grip: "M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01",
   /** The Scène (KAN-158): the corners of the whole screen. */
   stage: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",

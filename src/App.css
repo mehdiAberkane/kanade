@@ -2645,6 +2645,15 @@ fieldset.settings-section legend + * {
   gap: 0.4rem;
 }
 
+.font-list + .hint {
+  margin-top: 0.75rem;
+}
+
+/* The name on one line, what it is beside it. */
+.font-choice > span:not(.hint) {
+  flex: none;
+}
+
 .font-choice span:first-of-type {
   font-size: 1.05rem;
 }
@@ -4365,9 +4374,10 @@ fieldset.settings-section legend + * {
    left, the page in the middle, the track playing on the right, the player
    along the bottom; rounded panels on a dark gradient tinted by the main
    colour (or on the background image, the neon). Platine
-   (data-layout="deck") and Modules (data-layout="modules"), at the end of
-   this part, have the same look and their own places; data-layout="classic" keeps the bar of pages at the top, as
-   before.
+   (data-layout="deck"), Modules (data-layout="modules") and the wall of
+   covers (data-layout="wall"), at the end of this part, have the same look
+   and their own places; data-layout="classic" keeps the bar of pages at the
+   top, as before.
 
    Where the blocks are is chosen (KAN-155, src/lib/arrangement.ts):
    data-player, « bottom », « top » or « column »; data-menu and data-now, the
@@ -5287,7 +5297,7 @@ fieldset.settings-section legend + * {
   padding-top: var(--frame-gap);
 }
 
-:root:is([data-layout="deck"], [data-layout="modules"]) .topbar {
+:root:is([data-layout="deck"], [data-layout="modules"], [data-layout="wall"]) .topbar {
   position: relative;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -5830,6 +5840,423 @@ fieldset.settings-section legend + * {
 
 .module[data-grows] .eq-slider {
   height: clamp(5.5rem, 40vh, 16rem);
+}
+
+/* --- The wall of covers (KAN-159) ---------------------------------------
+   The albums from edge to edge, behind everything; over them, a button and
+   the search at the top, the player in a pill at the foot, and between the
+   two the panel of what is open. All of it on opaque surfaces: a cover may
+   be of any colour. */
+:root[data-layout="wall"] .app-library {
+  /* What the player takes at the foot of the window. */
+  --pill-room: 8rem;
+
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "notes" "center" "player";
+  gap: 0;
+  padding: 0;
+}
+
+/* Its own layer, under the rest: the tiles are placed one by one. */
+.wall {
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1 / -1 / -1;
+  min-height: 0;
+}
+
+/* The tile the keyboard is on says it, not the whole window. */
+.wall .album-scroll {
+  border-radius: 0;
+  outline: none;
+}
+
+/* The last row is never left under the player (AlbumGrid.tsx reads this). */
+.app-library:has(> .now-playing) .wall .album-scroll {
+  padding-bottom: var(--pill-room);
+}
+
+.wall .album-tile {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--raised);
+  container-type: inline-size;
+}
+
+.wall-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Its colour, and white text: readable on each (wall.test.ts). */
+.wall-plain {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.35rem;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.75rem;
+  background: var(--tile);
+  color: #ffffff;
+  text-align: center;
+}
+
+:root[data-contrast="high"] .wall-plain {
+  border: 1px solid #ffffff;
+  background: #000000;
+}
+
+/* Its disk is not there: greyed, what is written on it as readable as ever. */
+.wall .album-tile.dim {
+  opacity: 1;
+}
+
+.wall .dim .wall-cover {
+  opacity: 0.4;
+}
+
+.wall .dim :is(.wall-cover, .wall-plain) {
+  filter: grayscale(0.85);
+}
+
+.wall-title,
+.wall-artist {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.wall-title {
+  font-weight: 700;
+  line-height: 1.2;
+  -webkit-line-clamp: 2;
+}
+
+.wall-artist {
+  font-size: 0.85rem;
+  line-height: 1.3;
+  -webkit-line-clamp: 1;
+}
+
+.wall-plain .wall-title {
+  font-size: clamp(0.95rem, 12cqw, 1.9rem);
+  -webkit-line-clamp: 3;
+}
+
+.wall-plain .wall-artist {
+  -webkit-line-clamp: 2;
+}
+
+/* Who it is, on the cover looked at: white on a black that keeps it readable
+   on a white cover. */
+.wall-caption {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 1.75rem 0.6rem 0.5rem;
+  background: linear-gradient(to top, rgb(0 0 0 / 78%) calc(100% - 1.75rem), transparent);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.wall .album-tile:hover .wall-caption,
+.wall .album-scroll:focus .focused .wall-caption,
+.wall .album-view:has(> .jump-to) .focused .wall-caption {
+  opacity: 1;
+}
+
+/* Two lines, the accent and the panel it reads on: one of them shows on any
+   cover. */
+.wall .album-scroll .album-tile.focused {
+  outline: none;
+}
+
+.wall .album-scroll:focus .focused::after,
+.wall .album-view:has(> .jump-to) .focused::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--accent);
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+
+.app-library:has(> .now-playing) .wall .jump-to {
+  bottom: var(--pill-room);
+}
+
+.wall-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 1rem;
+}
+
+.wall-empty .empty {
+  max-width: 34rem;
+}
+
+/* The top: what is not a button lets the clicks through to the covers. */
+:root[data-layout="wall"] .app-library > .topbar {
+  z-index: 5;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0.75rem 0;
+  padding: 0;
+}
+
+:root[data-layout="wall"] .topbar,
+:root[data-layout="wall"] .top-center,
+.wall-notes {
+  pointer-events: none;
+}
+
+:root[data-layout="wall"] :is(.topbar, .top-center) > *,
+.wall-notes > * {
+  pointer-events: auto;
+}
+
+:root[data-layout="wall"] .top-center {
+  flex: 0 1 38rem;
+  margin: 0 auto 0 0;
+}
+
+:root[data-layout="wall"] .topbar .round-btn,
+:root[data-layout="wall"] :is(.mediatheque-btn, .search-pill, .search-field),
+:root[data-layout="wall"] .top-search .btn {
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+
+:root[data-layout="wall"] .topbar .round-btn,
+:root[data-layout="wall"] .top-search .btn:not(.btn-primary) {
+  background: var(--panel);
+}
+
+:root[data-layout="wall"] .topbar .history-btns .round-btn {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+/* Only a history button off: dimmed, still on its own surface. */
+:root[data-layout="wall"] .topbar .round-btn:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+
+:root[data-layout="wall"] .topbar .round-btn:disabled .icon {
+  opacity: 0.45;
+}
+
+/* The search: a button until it is used, then its field, for as long as it
+   holds something. */
+:root[data-layout="wall"] .top-search:empty {
+  display: none;
+}
+
+:root[data-layout="wall"]
+  .top-search:not(:focus-within):has(.search-field:placeholder-shown):not(
+    :has(.btn-primary, [aria-expanded="true"])
+  ) {
+  flex: none;
+  width: 2.75rem;
+}
+
+:root[data-layout="wall"]
+  .top-search:not(:focus-within):has(.search-field:placeholder-shown):not(
+    :has(.btn-primary, [aria-expanded="true"])
+  )
+  .btn {
+  display: none;
+}
+
+:root[data-layout="wall"]
+  .top-search:not(:focus-within):has(.search-field:placeholder-shown):not(
+    :has(.btn-primary, [aria-expanded="true"])
+  )
+  .search-field {
+  padding: 0 0 0 2.75rem;
+  cursor: pointer;
+}
+
+:root[data-layout="wall"] .search-bar-top .icon-search {
+  left: 0.75rem;
+}
+
+:root[data-layout="wall"] .search-pill {
+  flex: none;
+  justify-content: center;
+  width: 2.75rem;
+  padding: 0;
+}
+
+:root[data-layout="wall"] .search-pill kbd {
+  display: none;
+}
+
+:root[data-layout="wall"] .search-pill-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The menu: the pages and the wall's own choices, then the médiathèque. */
+:root[data-layout="wall"] .topbar .chooser-popover {
+  left: 0;
+  width: min(42rem, 100%);
+  max-height: min(42rem, 100vh - 5rem);
+  padding: 0.5rem;
+}
+
+.wall-menu {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 0.75rem;
+  min-height: 0;
+}
+
+.wall-menu-pages {
+  overflow-y: auto;
+}
+
+.wall-menu .mediatheque {
+  padding-top: 0;
+}
+
+.wall-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem;
+}
+
+@media (width < 700px) {
+  .wall-menu {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .wall-menu > * {
+    overflow: visible;
+  }
+}
+
+/* What the wall has to say, under the top; what Kanade says of its database
+   is over what dims the wall too. */
+.wall-notes {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  grid-area: notes;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+}
+
+.wall-notes > * {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0.5rem 0 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.4rem 0.9rem;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+
+.wall-notes > :not(.banner, .notice) {
+  background: var(--panel);
+}
+
+/* Only words are searched: their own field empties them. */
+.wall-notes > .filter-chips:not(:has(li)) {
+  display: none;
+}
+
+/* What is open over it: a panel between the top and the player, the wall
+   dimmed around it. */
+.wall-scrim {
+  position: relative;
+  grid-area: 1 / 1 / -1 / -1;
+  background: rgb(0 0 0 / 55%);
+}
+
+.wall-panel {
+  position: relative;
+  display: grid;
+  grid-area: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  margin: 0.75rem clamp(0.75rem, 5vw, 6rem);
+}
+
+.app-library > .wall-panel > .center-column {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--frame-radius);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+}
+
+/* On its corner, clear of what the page has there. */
+.app-library .wall-close {
+  position: absolute;
+  top: -0.6rem;
+  right: -0.6rem;
+  z-index: 5;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+
+.wall-album {
+  padding: 1rem 1.25rem;
+}
+
+/* The player: a pill, on its own surface. */
+:root[data-layout="wall"] .app-library > .now-playing {
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(100% - 1.5rem, 64rem);
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--frame-radius) * 3);
+  padding: 0.6rem 1.5rem;
+  background: var(--panel);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 45%);
+}
+
+/* No room for all of it on one line: its buttons under the track. */
+@media (width < 900px) {
+  :root[data-layout="wall"] .app-library {
+    --pill-room: 11.5rem;
+  }
+
+  :root[data-layout="wall"] .app-library > .now-playing {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  :root[data-layout="wall"] .now-center {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+.app-library:has(> .wall):has(> .now-playing) :is(.playlist-notice, .side-notices, .drop-notice) {
+  bottom: calc(var(--pill-room) - 0.5rem);
 }
 
 /* Over a background image or the neon: the panels let it through. */

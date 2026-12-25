@@ -329,9 +329,14 @@ export function useListSettings() {
   return { ignoreArticles, groupFeaturing };
 }
 
+/** A view changed, said to whoever shows the same one. */
+const VIEW_CHANGED = "kanade:view";
+
 /**
  * A view the user arranges (columns, sort, size), read from the Rust side
- * once and saved there after each change, once the user stops.
+ * once and saved there after each change, once the user stops. The same
+ * wherever it is shown at a time: the wall of covers, its menu and the
+ * « Albums » tab open over it (KAN-159).
  */
 function useKeptView<T>(
   get: string,
@@ -366,10 +371,24 @@ function useKeptView<T>(
     };
   }, [set, view]);
 
-  const update = useCallback((next: T) => {
-    changed.current = true;
-    setView(next);
-  }, []);
+  useEffect(() => {
+    const follow = (event: Event) => {
+      const said = (event as CustomEvent<{ set: string; view: T }>).detail;
+      if (said.set === set) setView(said.view);
+    };
+    window.addEventListener(VIEW_CHANGED, follow);
+    return () => {
+      window.removeEventListener(VIEW_CHANGED, follow);
+    };
+  }, [set]);
+
+  const update = useCallback(
+    (next: T) => {
+      changed.current = true;
+      window.dispatchEvent(new CustomEvent(VIEW_CHANGED, { detail: { set, view: next } }));
+    },
+    [set],
+  );
 
   return { view, update };
 }

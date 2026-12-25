@@ -28,14 +28,20 @@ import { StatsPage, type TracksStart } from "./components/StatsPage";
 import { TracksProvider } from "./components/TracksProvider";
 import { TracksPage } from "./components/TracksPage";
 import { UpdateDialog } from "./components/UpdateDialog";
+import { Wall } from "./components/Wall";
+import { WallMenu } from "./components/WallMenu";
+import { WallPanel } from "./components/WallPanel";
 import { columnsOf, NO_ROOM_FOR_PLAYER, noRoomForDeck, placesOf } from "./lib/arrangement";
 import {
   goTo,
   HOME,
+  isWall,
   NavigationContext,
   placeOf,
   START,
   step,
+  wallPlace,
+  type Destination,
   type History,
   type Navigation,
   type Page,
@@ -94,7 +100,7 @@ function App() {
 
 /**
  * The window: the médiathèque's columns (KAN-66), Platine's (KAN-156), the
- * blocks of Modules (KAN-157), or the classic bar.
+ * blocks of Modules (KAN-157), the wall of covers (KAN-159), or the classic bar.
  */
 function Frame() {
   const [version, setVersion] = useState("");
@@ -111,11 +117,20 @@ function Frame() {
   const modules = appearance.layout === "modules";
   /** Those two have the lists behind a button, and the pages as tabs. */
   const tabbed = deck || modules;
+  /** The wall of covers (KAN-159): the pages open over it. */
+  const wall = appearance.layout === "wall";
+  const covered = wall && !isWall(place);
   const openLibrary = useOpenLibrary();
   const narrowDeck = useMediaQuery(noRoomForDeck(appearance.textSize));
   /** Where the médiathèque's blocks are (KAN-155). */
   const places = placesOf(appearance.arrangement, useMediaQuery(NO_ROOM_FOR_PLAYER));
-  const player = modules ? "block" : deck ? (narrowDeck ? "bottom" : "column") : places.player;
+  const player = modules
+    ? "block"
+    : wall || (deck && narrowDeck)
+      ? "bottom"
+      : deck
+        ? "column"
+        : places.player;
   const [nowColumn, setNowColumn] = useState(storedNowColumn);
   /** The Scène (KAN-158), over the whole of this. */
   const frame = useRef<HTMLDivElement>(null);
@@ -144,13 +159,17 @@ function Frame() {
   // the libraries (KAN-89).
   useCoversFollowLibraries();
 
+  const go = useCallback(
+    (to: Destination) => {
+      setHistory((h) => goTo(h, placeOf(to)));
+      openLibrary();
+    },
+    [openLibrary],
+  );
   const navigation = useMemo<Navigation>(
     () => ({
       place,
-      go: (to) => {
-        setHistory((h) => goTo(h, placeOf(to)));
-        openLibrary();
-      },
+      go,
       back: () => {
         setHistory((h) => step(h, -1));
         openLibrary();
@@ -175,8 +194,22 @@ function Frame() {
       },
       searchSlot,
     }),
-    [history, place, searchAsked, searchSlot, openLibrary],
+    [history, place, go, searchAsked, searchSlot, openLibrary],
   );
+  /** Behind a page, the wall stays as it was, its search field put away. */
+  const behindPage = useMemo<Navigation>(
+    () => ({
+      ...navigation,
+      place: wallPlace(history),
+      searchSlot: covered ? null : searchSlot,
+    }),
+    [navigation, history, covered, searchSlot],
+  );
+  const wallLibrary = behindPage.place.library;
+  /** What was open over the wall goes: an album, or a page. */
+  const backToWall = useCallback(() => {
+    go({ page: "tracks", library: wallLibrary });
+  }, [go, wallLibrary]);
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -229,22 +262,27 @@ function Frame() {
   }
 
   const { page } = place;
-  const go = navigation.go;
-  const pageButtons = PAGES.map((p) => (
-    <NavButton
-      key={p.page}
-      current={page}
-      page={p.page}
-      icon={libraryLayout ? p.icon : undefined}
-      count={p.page === "favorites" ? favorites : null}
-      playing={p.page === "favorites" ? playingFrom(playing, { kind: "favorites" }) : null}
-      onSelect={(next) => {
-        go({ page: next });
-      }}
-    >
-      {p.label}
-    </NavButton>
-  ));
+  /** `onChosen`: once one is, the menu of the wall closes. */
+  const pageButtons = (onChosen?: () => void) =>
+    PAGES.map((p) => (
+      <NavButton
+        key={p.page}
+        active={p.page === page && (!wall || covered)}
+        icon={libraryLayout ? p.icon : undefined}
+        count={p.page === "favorites" ? favorites : null}
+        playing={p.page === "favorites" ? playingFrom(playing, { kind: "favorites" }) : null}
+        onSelect={() => {
+          // Over the wall, the music's page has its lists: tracks, artists…
+          if (wall && p.page === "tracks") go({ page: p.page, library: wallLibrary, listed: true });
+          else go({ page: p.page });
+          onChosen?.();
+        }}
+      >
+        {p.label}
+      </NavButton>
+    ));
+
+  const pageLabel = PAGES.filter((p) => p.page === page).map((p) => p.label)[0];
 
   /** The list, on the tracks a figure or a report counts. */
   const showTracks = (start: TracksStart) => {
@@ -274,8 +312,8 @@ function Frame() {
   const bar = (
     <NowPlaying
       column={
-        // Platine has no « En cours » column.
-        deck
+        // Neither Platine nor the wall has an « En cours » column.
+        deck || wall
           ? undefined
           : {
               shown: nowColumn,
@@ -294,7 +332,7 @@ function Frame() {
         {places.menu === "right" && menuEdge}
         <aside className="library-side">
           <nav className="pages-nav" aria-label="Pages">
-            {pageButtons}
+            {pageButtons()}
           </nav>
           <Mediatheque />
         </aside>
@@ -319,7 +357,7 @@ function Frame() {
   /** The pages over the page, in Platine and in Modules. */
   const tabs = (
     <nav className="pages-tabs" aria-label="Pages">
-      {pageButtons}
+      {pageButtons()}
     </nav>
   );
 
@@ -335,40 +373,64 @@ function Frame() {
                   style={behind}
                   className={`app${libraryLayout ? " app-library" : ""}`}
                   data-player={libraryLayout ? player : undefined}
-                  data-menu={libraryLayout && !tabbed ? places.menu : undefined}
-                  data-now={libraryLayout && !tabbed ? places.now : undefined}
+                  data-menu={libraryLayout && !tabbed && !wall ? places.menu : undefined}
+                  data-now={libraryLayout && !tabbed && !wall ? places.now : undefined}
                 >
                   {libraryLayout ? (
                     <>
                       {deck && player === "column" && <NowPlaying deck />}
                       <header className="topbar">
-                        {!tabbed && <span className="brand">Kanade</span>}
-                        <div className="history-btns">
-                          <button
-                            type="button"
-                            className="round-btn"
-                            aria-label="Page précédente"
-                            title="Page précédente (Alt+←)"
-                            disabled={!navigation.canBack}
-                            onClick={navigation.back}
-                          >
-                            <Icon name="back" />
-                          </button>
-                          <button
-                            type="button"
-                            className="round-btn"
-                            aria-label="Page suivante"
-                            title="Page suivante (Alt+→)"
-                            disabled={!navigation.canForward}
-                            onClick={navigation.forward}
-                          >
-                            <Icon name="forward" />
-                          </button>
-                        </div>
+                        {!tabbed && !wall && <span className="brand">Kanade</span>}
+                        {wall && (
+                          <WallMenu
+                            page={covered ? pageLabel : null}
+                            pages={(close) => (
+                              <>
+                                <NavButton
+                                  active={!covered}
+                                  icon="wall"
+                                  onSelect={() => {
+                                    backToWall();
+                                    close();
+                                  }}
+                                >
+                                  Mur de pochettes
+                                </NavButton>
+                                {pageButtons(close)}
+                              </>
+                            )}
+                          />
+                        )}
+                        {/* Nothing over the covers: nor over the wall's. */}
+                        {(!wall || covered || place.reveal) && (
+                          <div className="history-btns">
+                            <button
+                              type="button"
+                              className="round-btn"
+                              aria-label="Page précédente"
+                              title="Page précédente (Alt+←)"
+                              disabled={!navigation.canBack}
+                              onClick={navigation.back}
+                            >
+                              <Icon name="back" />
+                            </button>
+                            <button
+                              type="button"
+                              className="round-btn"
+                              aria-label="Page suivante"
+                              title="Page suivante (Alt+→)"
+                              disabled={!navigation.canForward}
+                              onClick={navigation.forward}
+                            >
+                              <Icon name="forward" />
+                            </button>
+                          </div>
+                        )}
                         {tabbed && <MediathequeButton />}
                         <div className="top-center">
-                          {/* Over the pages' tabs, « Musique » is right under it. */}
-                          {!tabbed && (
+                          {/* Over the pages' tabs, « Musique » is right under it;
+                            the wall's menu starts with the wall. */}
+                          {!tabbed && !wall && (
                             <button
                               type="button"
                               className="round-btn home-btn"
@@ -412,6 +474,18 @@ function Frame() {
                             }
                           />
                         </>
+                      ) : wall ? (
+                        <>
+                          <NavigationContext.Provider value={behindPage}>
+                            <Wall covered={covered} />
+                          </NavigationContext.Provider>
+                          {covered && (
+                            <WallPanel label={pageLabel} onClose={backToWall}>
+                              {main}
+                            </WallPanel>
+                          )}
+                          {bar}
+                        </>
                       ) : (
                         <>
                           {player === "top" && bar}
@@ -431,7 +505,7 @@ function Frame() {
                     <>
                       <header className="topbar">
                         <span className="brand">Kanade</span>
-                        <nav className="nav">{pageButtons}</nav>
+                        <nav className="nav">{pageButtons()}</nav>
                         <UpdateButton onOpen={confirm} />
                       </header>
                       <DatabaseBanner />
@@ -491,25 +565,23 @@ function Frame() {
 }
 
 function NavButton(props: {
-  current: Page;
-  page: Page;
+  /** The page shown is this one. */
+  active: boolean;
   icon?: IconName;
   /** A number said beside the name: the favourites'. Not shown at 0. */
   count?: number | null;
   /** The player's queue comes from the page's list: the favourites (KAN-96). */
   playing?: "playing" | "paused" | null;
-  onSelect: (page: Page) => void;
+  onSelect: () => void;
   children: string;
 }) {
-  const active = props.current === props.page;
+  const { active } = props;
   const count = props.count ?? 0;
   return (
     <button
       className={`nav-btn${active ? " active" : ""}`}
       aria-current={active ? "page" : undefined}
-      onClick={() => {
-        props.onSelect(props.page);
-      }}
+      onClick={props.onSelect}
     >
       {props.icon && <Icon name={props.icon} />}
       {props.icon ? <span>{props.children}</span> : props.children}

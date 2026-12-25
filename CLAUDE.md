@@ -1317,7 +1317,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - elle est gardée dans `cache\covers` (pas dans `kanade.db`), avec les morceaux
     disparus ou modifiés purgés au lancement ;
   - une image est bornée avant décodage (32 Mo, 8 000 px) et une panique est rattrapée ;
-  - l'interface demande 6 pochettes à la fois et en garde 400 ;
+  - l'interface demande 6 pochettes à la fois et en garde 1 000 (plus que n'en montre un
+    écran 4K rempli des plus petites, environ 40 Mo). Celles qui attendent leur tour
+    alors que plus rien à l'écran ne les demande sont laissées (`wanted`, KAN-159) : un
+    défilement rapide n'attend pas les tuiles déjà passées ;
   - pas de cache des albums sans pochette ni de limite aux décodages côté Rust (KAN-107) :
     redemander un album sans pochette coûte 0,2 ms (5 ms au pire, sur 1 660 vrais
     albums), et un cache tairait un `cover.jpg` ajouté depuis ;
@@ -1569,8 +1572,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   Le vert des succès tire sur le jaune, pour ne pas se confondre avec le vert principal.
   Rien ne bouge.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
-  médiathèque par défaut, Platine (KAN-156) et Modules (KAN-157), plus bas, et la
-  classique (pages dans une barre en haut) en option. Thème sombre par défaut depuis.
+  médiathèque par défaut, Platine (KAN-156), Modules (KAN-157) et le Mur de pochettes
+  (KAN-159), plus bas, et la classique (pages dans une barre en haut) en option. Thème
+  sombre par défaut depuis.
   - Où en est la fenêtre : `src/lib/navigation.ts` (la page, la bibliothèque ou la liste
     choisie, un morceau à montrer, KAN-93), tenu par `App` avec l'historique :
     « Précédent », « Suivant », Alt+←/→, boutons latéraux de la souris, 50 places. Les
@@ -1651,6 +1655,30 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Les blocs s'habillent comme les panneaux de la médiathèque, dans `App.css` et chaque
       palette (`.module`, `.app-library .center-column` sans `>`) : une nouvelle palette
       les nomme aussi, sinon `src/styles.test.ts` échoue.
+  - Mur de pochettes (KAN-159, `layout: "wall"`, `src/lib/wall.ts`, `Wall.tsx`,
+    `WallPanel.tsx`, `WallMenu.tsx`) : les albums d'un bord à l'autre de la fenêtre, le
+    lecteur en pastille par-dessus ; en haut à gauche, un bouton (pages, bibliothèques,
+    listes, ordre et taille des pochettes) et la recherche.
+    - Le mur est toujours monté : un album, une page ou les listes de la musique s'ouvrent
+      par-dessus, dans un `WallPanel`, et le mur est `inert` derrière. Ce qui est ouvert
+      vient de la place seule (`isWall`, `wallPlace` de `navigation.ts`), donc
+      « Précédent » marche. « Musique » y est une page comme les autres (`listed`).
+    - `AlbumTiles` (`AlbumGrid.tsx`) est la grille des deux : l'onglet Albums et le mur,
+      chacun avec sa façon de ranger les tuiles (`tilingOf`) et de les dessiner (`draw`).
+      Ordre et taille sont communs, suivis d'une vue à l'autre (`useKeptView`).
+    - `useMusic` (bibliothèque, recherche, filtres) est commun à la page Musique et au
+      mur, `NoMusic` aussi.
+    - Rien ne se voit derrière le mur (`AppearanceProvider`) : ni image, ni pochette en
+      fond, ni néon, ni Mica. Tout ce qui flotte sur les pochettes est donc opaque (le
+      verre n'est calculé que pour une image sous le voile) : un test de
+      `src/styles.test.ts` le vérifie pour chaque palette.
+    - `.wall-panel` ne fait pas de contexte d'empilement (ni `z-index`, ni filtre) : les
+      fenêtres ouvertes depuis une page sont dedans.
+    - `--pill-room` : la place du lecteur en bas, laissée sous la dernière rangée. La
+      grille la lit (`paddingBottom`) pour que la tuile prise au clavier ne soit jamais
+      dessous.
+    - Un album sans pochette a une couleur à lui (`tileColour`), son titre en blanc dessus
+      (7:1, `wall.test.ts`).
   - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
     de la page : changer ces nombres = refaire les tests de contraste de
     `appearance.test.ts`.

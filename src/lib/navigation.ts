@@ -42,6 +42,12 @@ export interface Place {
   filters?: Filters;
   /** A track to bring forward there (KAN-93). */
   reveal?: Reveal;
+  /**
+   * The music's page itself, its lists and its tabs, asked for on the wall of
+   * covers (KAN-159), which is there in its place. The other layouts have
+   * no use for it.
+   */
+  listed?: boolean;
 }
 
 export interface History {
@@ -70,7 +76,32 @@ export function samePlace(a: Place, b: Place): boolean {
     a.filters === undefined &&
     b.filters === undefined &&
     a.reveal === undefined &&
-    b.reveal === undefined
+    b.reveal === undefined &&
+    a.listed === b.listed
+  );
+}
+
+/**
+ * In the wall of covers (KAN-159), whether a place is the wall itself: the
+ * music, with an album open over it or not. The rest opens over the wall: the
+ * other pages, and the music's lists of tracks, of artists…
+ */
+export function isWall({ page, listed, filters, reveal }: Place): boolean {
+  return (
+    page === "tracks" &&
+    !listed &&
+    filters === undefined &&
+    (reveal === undefined || reveal.kind === "album")
+  );
+}
+
+/** What the wall shows behind a page open over it: as it was left. */
+export function wallPlace({ places, at }: History): Place {
+  return (
+    places
+      .slice(0, at + 1)
+      .reverse()
+      .find(isWall) ?? HOME
   );
 }
 
