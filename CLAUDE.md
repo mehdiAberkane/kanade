@@ -750,6 +750,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     fait par ce fil ; une panique du décodeur y termine le morceau.
     Un test qui lit le son l'ouvre par `Ahead::patient` (`Speaker::append` le fait) : il
     attend le son 60 s, sinon un runner chargé lui donne du silence (KAN-120).
+    Un test qui va ailleurs dans un morceau passe par `seek_while_pulled` (KAN-160) : le
+    son n'y est tiré que par petits bouts, sinon le morceau finit avant que le fil du
+    saut ait demandé, ou repris la main.
   - Priorité du fil de la carte son (KAN-149) : celle que Windows garde à l'audio
     (classe « Audio »). En priorité normale, une compilation qui met le processeur à
     100 % le réveillait trop tard, et le son coupait.
