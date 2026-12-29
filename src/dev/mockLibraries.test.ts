@@ -362,6 +362,7 @@ describe("fake tracks", () => {
       groupFeaturing: true,
       onlineLookup: false,
       autoListSize: 50,
+      followPlaying: true,
     });
     expect(await invoke("backup_before_update")).toBeNull();
   });
@@ -500,6 +501,7 @@ describe("installMockBackend", () => {
       groupFeaturing: true,
       onlineLookup: false,
       autoListSize: 50,
+      followPlaying: true,
     });
   });
 });

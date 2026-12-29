@@ -194,6 +194,8 @@ export interface Settings {
   onlineLookup: boolean;
   /** The tracks of each automatic playlist (KAN-57): 25, 50, 100 or 200. */
   autoListSize: number;
+  /** The list on the page goes to each new track of the player (KAN-163). */
+  followPlaying: boolean;
 }
 
 /** The events the Rust side sends (commands.rs). */

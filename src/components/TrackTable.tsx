@@ -21,6 +21,7 @@ import { JumpTo } from "./JumpTo";
 import { ListExport } from "./ListExport";
 import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
+import { useFollows } from "../lib/follow";
 import { trackStarts } from "../lib/jump";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { usePlayback } from "../lib/player";
@@ -178,6 +179,8 @@ export function TrackTable({
   const playback = usePlayback();
   /** The track the player has, marked wherever it is listed (KAN-96). */
   const playing = usePlaying();
+  /** Whether the list goes to it by itself (KAN-163). */
+  const follows = useFollows();
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
@@ -219,8 +222,20 @@ export function TrackTable({
     };
   }, []);
 
+  const indexOf = useMemo(() => new Map(tracks.map((t, i) => [t.id, i])), [tracks]);
+  /** The last track brought forward: each one once. */
+  const shown = useRef<Reveal | null>(null);
+
+  /** The row at `index` seen whole: under the header, over the foot of the list. */
+  function onScreen(index: number, from: number, tall: number): boolean {
+    const top = index * rowHeight - from;
+    return top >= 0 && top <= tall - 2 * rowHeight;
+  }
+
   // The list changes under the user (a scan adds tracks): the first row on
-  // screen stays where it is.
+  // screen stays where it is; or the track the list went to, while it is on
+  // screen (KAN-163): a page just opened is sorted again as its sort is read.
+  // At its top, a list without that track stays there.
   const anchor = useRef<{ id: number; index: number } | null>(null);
   /**
    * The tracks of a playlist moved by the user (Alt+↑/↓, a drag): the next
@@ -246,7 +261,10 @@ export function TrackTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on a new list only, as said
   }, [tracks]);
   useLayoutEffect(() => {
-    const top = Math.floor(scrollTop / rowHeight);
+    const gone = [shown.current?.track, follows ? playing.id : null]
+      .map((id) => indexOf.get(id ?? Number.NaN))
+      .find((index) => index !== undefined && onScreen(index, scrollTop, height));
+    const top = gone ?? (scrollTop > 0 ? Math.floor(scrollTop / rowHeight) : tracks.length);
     anchor.current = top < tracks.length ? { id: tracks[top].id, index: top } : null;
   });
 
@@ -274,7 +292,6 @@ export function TrackTable({
     scrollTo(index * rowHeight - Math.floor((seen - 2 * rowHeight) / 2));
   }
 
-  const indexOf = useMemo(() => new Map(tracks.map((t, i) => [t.id, i])), [tracks]);
   // The focused track may have left the list (a scan removed it): no focus.
   const focusIndex = indexOf.get(selection.focus ?? Number.NaN) ?? -1;
   const selected = useMemo(
@@ -282,8 +299,31 @@ export function TrackTable({
     [tracks, selection.ids],
   );
 
-  /** The last track brought forward: each one once. */
-  const shown = useRef<Reveal | null>(null);
+  /**
+   * The track of the player the list last went to by itself (KAN-163): each
+   * one once, as it comes or as the list is opened. The user scrolls as they
+   * like in between.
+   */
+  const followed = useRef<number | null>(null);
+  // At every render, as most have nothing to do: one that could not be gone
+  // to (not in this list, a row being dragged, a menu open) waits for the
+  // next. Before the one below: a track asked for wins.
+  useLayoutEffect(() => {
+    if (playing.id === followed.current) return;
+    if (playing.id === null) {
+      followed.current = null;
+      return;
+    }
+    const index = indexOf.get(playing.id);
+    if (!follows || index === undefined || menu !== null || dropAt !== null) return;
+    const element = scroller.current as HTMLDivElement;
+    // Folded in Modules (KAN-157): nothing scrolls out of sight. Unfolded,
+    // the list is measured, so drawn again.
+    if (element.closest("[hidden]")) return;
+    followed.current = playing.id;
+    if (!onScreen(index, element.scrollTop, element.clientHeight || height)) center(index);
+  });
+
   useLayoutEffect(() => {
     if (show === null || shown.current === show) return;
     const index = indexOf.get(show.track);

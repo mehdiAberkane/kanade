@@ -176,6 +176,9 @@ pub struct Settings {
     /// Tracks of each automatic playlist (KAN-57): 25, 50, 100 or 200, as
     /// Ongaku offers.
     pub auto_list_size: u32,
+    /// The list shown goes to each new track of the player (KAN-163): on by
+    /// default.
+    pub follow_playing: bool,
 }
 
 impl Default for Settings {
@@ -187,6 +190,7 @@ impl Default for Settings {
             group_featuring: true,
             online_lookup: false,
             auto_list_size: DEFAULT_AUTO_SIZE,
+            follow_playing: true,
         }
     }
 }
@@ -197,6 +201,7 @@ const CHECK_UPDATES: &str = "check_updates";
 const GROUP_FEATURING: &str = "group_featuring";
 const ONLINE_LOOKUP: &str = "online_lookup";
 const AUTO_LIST_SIZE: &str = "auto_list_size";
+const FOLLOW_PLAYING: &str = "follow_playing";
 
 /// A size of the automatic playlists Kanade offers, else the default.
 fn auto_size(size: u32) -> u32 {
@@ -210,7 +215,7 @@ fn auto_size(size: u32) -> u32 {
 impl Settings {
     /// The rows of `settings` that keep them, as `save_settings` writes
     /// them.
-    pub(super) fn rows(&self) -> [(&'static str, String); 6] {
+    pub(super) fn rows(&self) -> [(&'static str, String); 7] {
         [
             (SCAN_ON_STARTUP, self.scan_on_startup.to_string()),
             (IGNORE_ARTICLES, self.ignore_articles.to_string()),
@@ -218,6 +223,7 @@ impl Settings {
             (GROUP_FEATURING, self.group_featuring.to_string()),
             (ONLINE_LOOKUP, self.online_lookup.to_string()),
             (AUTO_LIST_SIZE, auto_size(self.auto_list_size).to_string()),
+            (FOLLOW_PLAYING, self.follow_playing.to_string()),
         ]
     }
 }
@@ -502,6 +508,7 @@ impl Index {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(DEFAULT_AUTO_SIZE),
             ),
+            follow_playing: on(FOLLOW_PLAYING)?,
         })
     }
 
@@ -1124,6 +1131,7 @@ mod tests {
         assert!(Settings::default().ignore_articles);
         assert!(Settings::default().check_updates);
         assert!(Settings::default().group_featuring);
+        assert!(Settings::default().follow_playing);
         assert!(!Settings::default().online_lookup, "asked of the user");
         let off = Settings {
             scan_on_startup: false,
@@ -1132,6 +1140,7 @@ mod tests {
             group_featuring: false,
             online_lookup: false,
             auto_list_size: 25,
+            follow_playing: false,
         };
         index.save_settings(&off).unwrap();
         assert_eq!(index.settings().unwrap(), off);
@@ -1142,6 +1151,7 @@ mod tests {
             group_featuring: true,
             online_lookup: true,
             auto_list_size: 200,
+            follow_playing: true,
         };
         index.save_settings(&mixed).unwrap();
         assert_eq!(index.settings().unwrap(), mixed);
@@ -1214,6 +1224,7 @@ mod tests {
                 group_featuring: true,
                 online_lookup: false,
                 auto_list_size: 50,
+                follow_playing: true,
             }
         );
         assert_eq!(
@@ -1224,7 +1235,8 @@ mod tests {
                 "checkUpdates": true,
                 "groupFeaturing": true,
                 "onlineLookup": false,
-                "autoListSize": 50
+                "autoListSize": 50,
+                "followPlaying": true
             })
         );
     }

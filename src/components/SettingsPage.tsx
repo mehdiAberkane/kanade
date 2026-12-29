@@ -5,6 +5,7 @@ import { BackupSettings } from "./BackupSettings";
 import { CrossfadeSettings } from "./CrossfadeSettings";
 import { EndlessSettings } from "./EndlessSettings";
 import { EqualizerSettings } from "./EqualizerSettings";
+import { FollowSettings } from "./FollowSettings";
 import { KeysSettings } from "./KeysSettings";
 import { LevelingSettings } from "./LevelingSettings";
 import { ListenBrainzSettings } from "./ListenBrainzSettings";
@@ -51,6 +52,8 @@ export function SettingsPage({ version, onInstall }: Props) {
       <EndlessSettings />
 
       <PreviousSettings />
+
+      <FollowSettings settings={settings} save={save} />
 
       <KeysSettings />
 

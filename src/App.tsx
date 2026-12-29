@@ -47,6 +47,7 @@ import {
   type Page,
 } from "./lib/navigation";
 import { useCoversFollowLibraries } from "./lib/covers";
+import { FollowContext, useFollowSetting } from "./lib/follow";
 import { formatNumber } from "./lib/libraries";
 import { StageContext, useStageState } from "./lib/stage";
 import { statusLine } from "./lib/updater";
@@ -89,11 +90,15 @@ function storedNowColumn(): boolean {
 }
 
 function App() {
+  /** Whether the lists go to each new track of the player (KAN-163). */
+  const follows = useFollowSetting();
   return (
     <AppearanceProvider>
-      <TracksProvider>
-        <Frame />
-      </TracksProvider>
+      <FollowContext.Provider value={follows}>
+        <TracksProvider>
+          <Frame />
+        </TracksProvider>
+      </FollowContext.Provider>
     </AppearanceProvider>
   );
 }

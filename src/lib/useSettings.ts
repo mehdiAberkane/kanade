@@ -6,6 +6,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { DATA_IMPORTED } from "./backup";
 import { errorText, type Settings } from "./libraries";
 
+/** The settings were saved: whoever keeps one of them reads it again (KAN-163). */
+export const SETTINGS_SAVED = "kanade:settings";
+
 export function useSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -31,6 +34,7 @@ export function useSettings() {
     setFailure(null);
     try {
       await invoke("settings_set", { settings: next });
+      window.dispatchEvent(new Event(SETTINGS_SAVED));
     } catch (e) {
       setSettings(before);
       setFailure(errorText(e));
