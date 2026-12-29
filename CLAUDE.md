@@ -922,6 +922,22 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Depuis la liste « Rock » » dans la colonne « En cours » et la file d'attente :
     un clic y mène ; un album ou un artiste est seulement dit ; une liste supprimée
     depuis, rien.
+- La liste suit le morceau en cours (KAN-163, `src/lib/follow.ts`, `FollowSettings.tsx`) :
+  réglage `followPlaying` (Réglages › Lecture, activé par défaut, dans `Settings`), lu une
+  fois par `App` et donné aux listes par `FollowContext`.
+  - `TrackTable` : à chaque nouveau morceau (`playing.id`), et à l'ouverture de la liste,
+    la ligne va au milieu si on ne la voit pas en entier. Une fois par morceau
+    (`followed`) : entre deux, l'utilisateur défile comme il veut. Ni le choix ni le
+    clavier ne changent, contrairement à « Montrer le morceau en cours ».
+  - Attend la fin d'un glisser, d'un menu ouvert, ou que la bibliothèque repliée de
+    Modules soit dépliée. Un morceau absent de la liste ne fait rien bouger ; il est
+    montré dès qu'elle le contient (recherche vidée).
+  - Quand la liste change, ce qui ne bouge pas à l'écran est le morceau en cours s'il est
+    visible, sinon la première ligne (`anchor`) ; tout en haut, elle y reste. Une page
+    s'ouvre avant que son tri soit lu : sans cela, le morceau partait avec lui.
+  - Page d'un album : ses lignes sont toutes dessinées, `goToRow` trouve ce qui défile
+    (pas le même élément sur le mur). 5 000 pistes dessinées au plus (`FOLLOWED`).
+  - Sans animation : la liste saute à sa place, d'un bout à l'autre de 50 000 morceaux.
 - Aller à l'album, à l'artiste, au morceau en cours (KAN-93, `src/lib/reveal.ts`,
   `GoToLink.tsx`) :
   - Une place peut montrer un morceau (`reveal` de `Place`, `navigation.ts`) : son

@@ -9,6 +9,7 @@ import {
   type AlbumTrack,
 } from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
+import { goToRow, useFollows } from "../lib/follow";
 import { errorText, formatNumber } from "../lib/libraries";
 import { tidyNames } from "../lib/names";
 import { OriginContext } from "../lib/player";
@@ -32,6 +33,9 @@ const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" }
  * album » of an unknown artist may hold tens of thousands of them.
  */
 const PAGE = 500;
+
+/** Tracks drawn at most to go to the one playing (KAN-163): beyond, it stays undrawn. */
+const FOLLOWED = 5_000;
 
 /** « la piste 3 », « les pistes 3 et 5 », « les pistes 2, 3 et 7 ». */
 function missingText(numbers: number[]): string {
@@ -64,7 +68,12 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   const discs = useMemo(() => new Set(album.tracks.map((t) => t.disc)).size, [album]);
   // As many shown for another album as at first; kept when the list is read again.
   const [drawn, setDrawn] = useState({ key: album.key, limit: PAGE });
-  const limit = drawn.key === album.key ? drawn.limit : PAGE;
+  const playing = usePlaying();
+  const follows = useFollows();
+  const at = follows ? album.tracks.findIndex((t) => t.track.id === playing.id) : -1;
+  // As far as the track playing, when the page goes to it (KAN-163).
+  const reached = at < FOLLOWED ? Math.ceil((at + 1) / PAGE) * PAGE : 0;
+  const limit = Math.max(reached, drawn.key === album.key ? drawn.limit : PAGE);
   // The tracks drawn, disc by disc in the album's order.
   const byDisc = useMemo(() => {
     const groups = new Map<number, AlbumTrack[]>();
@@ -77,7 +86,6 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   }, [album, limit]);
   const more = Math.min(PAGE, album.tracks.length - limit);
   const title = album.title || NO_ALBUM;
-  const playing = usePlaying();
   // What is played from here comes from the album (KAN-96).
   const origin = useMemo<PlayOrigin>(
     () => ({ kind: "album", title, artist: album.artist }),
@@ -100,6 +108,13 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
       document.removeEventListener("keydown", onKey);
     };
   }, [onBack]);
+
+  // The page goes to each new track of the album, as the lists do (KAN-163).
+  // After the focus above, which brings the top of the page.
+  const current = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (follows && current.current) goToRow(current.current);
+  }, [follows, playing.id, album.key]);
 
   async function reveal() {
     setStatus(null);
@@ -244,7 +259,11 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
                   const now = track.id === playing.id;
                   const classes = [dim ? "dim" : "", now ? "current-track" : ""].join(" ").trim();
                   return (
-                    <li key={track.id} className={classes || undefined}>
+                    <li
+                      key={track.id}
+                      ref={now ? current : undefined}
+                      className={classes || undefined}
+                    >
                       <span className="num">{track.track ?? ""}</span>
                       <span className="album-track-title">
                         {track.title}

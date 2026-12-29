@@ -490,6 +490,7 @@ describe("Settings › Bibliothèques", () => {
           groupFeaturing: true,
           onlineLookup: false,
           autoListSize: 50,
+          followPlaying: true,
         },
       },
     });
@@ -515,6 +516,7 @@ describe("Settings › Bibliothèques", () => {
           groupFeaturing: true,
           onlineLookup: false,
           autoListSize: 50,
+          followPlaying: true,
         },
       },
     });

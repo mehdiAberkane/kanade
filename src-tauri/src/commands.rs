@@ -6287,7 +6287,8 @@ pub(crate) mod tests {
                 "checkUpdates": true,
                 "groupFeaturing": true,
                 "onlineLookup": false,
-                "autoListSize": 50
+                "autoListSize": 50,
+                "followPlaying": true
             })
         );
         invoke(
@@ -6304,7 +6305,8 @@ pub(crate) mod tests {
                 "checkUpdates": false,
                 "groupFeaturing": true,
                 "onlineLookup": false,
-                "autoListSize": 50
+                "autoListSize": 50,
+                "followPlaying": true
             })
         );
 
