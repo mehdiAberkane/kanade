@@ -9,6 +9,7 @@ import { useLastCover } from "../lib/covers";
 import { windowOpen } from "../lib/keys";
 import { useAppearance } from "../lib/useAppearance";
 import { useMediaQuery } from "../lib/useMediaQuery";
+import { FavoriteButton } from "./FavoriteButton";
 import { Icon } from "./Icon";
 import { Progress } from "./NowPlaying";
 import { BigCover, CoverFrame, useComing } from "./NowSide";
@@ -92,7 +93,9 @@ export function Stage({ onLeave }: { onLeave: () => void }) {
                 control={control}
                 glyph={(name) => <Icon name={name} />}
                 onGoOn={goOn}
-              />
+              >
+                <FavoriteButton id={current?.id ?? null} className="now-btn now-heart" />
+              </PlayerButtons>
             </div>
           )}
         </div>

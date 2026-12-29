@@ -36,12 +36,15 @@ export function PlayerButtons({
   control,
   glyph,
   onGoOn,
+  children,
 }: {
   state: PlayerState;
   control: (sent: Control) => void;
   /** What a button shows: an icon, or a character in the classic layout. */
   glyph: (name: IconName, text: string) => ReactNode;
   onGoOn: () => void;
+  /** One more button after them: the Scène's heart (KAN-162). */
+  children?: ReactNode;
 }) {
   return (
     <div className="now-buttons">
@@ -103,6 +106,7 @@ export function PlayerButtons({
       >
         {state.repeat === "one" ? glyph("repeatOne", "🔂") : glyph("repeat", "🔁")}
       </button>
+      {children}
       {state.stopAfter && (
         // Ctrl+V (KAN-75): said, and undone here.
         <button

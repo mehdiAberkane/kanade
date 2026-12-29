@@ -317,6 +317,29 @@ describe("The Scène", () => {
 });
 
 describe("What the Scène shows", () => {
+  it("has the track's heart with the player's buttons (KAN-162)", async () => {
+    const { stage, now, told } = await onStage({}, { track_favorite: () => false });
+    const heart = stage.getByRole("button", { name: "Favori" });
+    await vi.waitFor(() => {
+      expect(heart.hasAttribute("disabled")).toBe(false);
+    });
+    // Among them: it fades as they do.
+    const buttons = stage.getByRole("button", { name: "Suivant" }).parentElement;
+    expect(heart.parentElement).toBe(buttons);
+    expect(heart.closest(".stage-fades")).not.toBeNull();
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.click(heart);
+    expect(heart.getAttribute("aria-pressed")).toBe("true");
+    expect(told("tracks_mark")).toEqual([{ ids: [TRACK.id], favorite: true, rating: null }]);
+
+    // Read in passing, then nothing at all: off.
+    await now({ current: { ...TRACK, id: -1 } });
+    expect(heart.hasAttribute("disabled")).toBe(true);
+    await now({ current: null });
+    expect(heart.hasAttribute("disabled")).toBe(true);
+    expect(heart.getAttribute("title")).toBe("Ajouter aux favoris");
+  });
+
   it("is the track, its title smaller the longer it is", async () => {
     const { stage, now } = await onStage();
     const heading = () => stage.getByRole("heading");

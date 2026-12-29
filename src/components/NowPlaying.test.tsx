@@ -39,6 +39,39 @@ function refuse(error: unknown): () => Promise<never> {
   return () => Promise.reject(error);
 }
 
+/** The player on a track of its own, paused. */
+const stateOf = (id: number): PlayerState => ({
+  current: {
+    id,
+    title: "Un",
+    artist: "Les Pluies",
+    album: "Orages",
+    durationMs: 180_000,
+    hasCover: false,
+    skip: null,
+  },
+  playing: false,
+  positionMs: 0,
+  volume: 1,
+  muted: false,
+  repeat: "off",
+  shuffle: false,
+  queueLength: 1,
+  queueVersion: 1,
+  at: 0,
+  notice: null,
+  leveling: { mode: "auto", preampDb: 0, fallbackDb: -6 },
+  gain: null,
+  stopAfter: false,
+  endless: false,
+  alwaysPrevious: false,
+  ended: false,
+  origin: null,
+  crossfade: { seconds: 2, albumsGapless: true },
+  equalizer: FLAT_EQUALIZER,
+  sleep: null,
+});
+
 async function renderApp() {
   vi.resetModules();
   const rtl = await import("@testing-library/react");
@@ -383,6 +416,88 @@ describe("Built-in player", () => {
     await app.user.click(panel.getByRole("button", { name: "Fermer" }));
     await app.user.click(on.getByRole("button", { name: "Suivant" }));
     expect(await on.findByText("Erreur de la base de Kanade : locked")).toBeTruthy();
+  });
+
+  it("sets the track playing's favourite, one with its row's and the page's count (KAN-162)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[0]);
+    await app.screen.findByRole("region", { name: "Lecteur" });
+    const heart = bar(app).getByRole("button", { name: "Favori" });
+    const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
+    const inRow = (row: HTMLElement) => app.within(row).getByRole("button", { name: "Favori" });
+    // Said once there are some.
+    const favorites = () => {
+      const entry = app.screen.getByRole("button", { name: /^Favoris/ });
+      return Number(/\d+/.exec(entry.textContent)?.[0] ?? 0);
+    };
+    await app.waitFor(() => {
+      expect(heart.hasAttribute("disabled")).toBe(false);
+    });
+    const [was, count] = [pressed(heart), favorites()];
+    expect(pressed(inRow(list[0]))).toBe(was);
+    expect(heart.querySelector(".icon-heart")).toBeTruthy();
+
+    // Its heart, with the keyboard: the row's and the count follow.
+    heart.focus();
+    await app.user.keyboard("{Enter}");
+    expect(pressed(heart)).toBe(!was);
+    await app.waitFor(() => {
+      expect(pressed(inRow(list[0]))).toBe(!was);
+      expect(favorites()).toBe(was ? count - 1 : count + 1);
+    });
+    // The row's: its own follows.
+    await app.user.click(inRow(list[0]));
+    await app.waitFor(() => {
+      expect(pressed(heart)).toBe(was);
+    });
+    expect(calls.filter((c) => c.cmd === "tracks_mark")).toHaveLength(2);
+
+    // The next track has its own, and the button keeps the keyboard.
+    heart.focus();
+    app.fireEvent.click(bar(app).getByRole("button", { name: "Suivant" }));
+    await app.waitFor(() => {
+      expect(bar(app).getByText(titleOf(list[1]))).toBeTruthy();
+      expect(pressed(heart)).toBe(pressed(inRow(list[1])));
+    });
+    expect(document.activeElement).toBe(heart);
+  });
+
+  it("is a character's heart in the classic layout, off for a file out of the libraries (KAN-162)", async () => {
+    const appearance = createMockAppearance();
+    appearance.handle("appearance_set", {
+      appearance: { ...DEFAULT_APPEARANCE, layout: "classic" },
+    });
+    let on = true;
+    let id = 5;
+    const { calls } = backend(
+      {
+        audio_state: () => stateOf(id),
+        track_favorite: () => on,
+      },
+      appearance,
+    );
+    const app = await renderApp();
+    await app.screen.findByRole("region", { name: "Lecteur" });
+    const heart = bar(app).getByRole("button", { name: "Favori" });
+    await app.waitFor(() => {
+      expect(heart.textContent).toBe("♥");
+    });
+    expect(heart.getAttribute("title")).toBe("Retirer des favoris");
+    on = false;
+    await app.user.click(heart);
+    expect(heart.textContent).toBe("♡");
+    expect(heart.getAttribute("title")).toBe("Ajouter aux favoris");
+
+    id = -1;
+    await app.act(() => emit(PLAYER_EVENTS.state, stateOf(id)));
+    expect(heart.hasAttribute("disabled")).toBe(true);
+    expect(heart.getAttribute("title")).toBe(
+      "Pas de favori pour un fichier hors des bibliothèques",
+    );
+    expect(app.screen.queryByRole("button", { name: "Montrer le morceau en cours" })).toBeNull();
+    expect(calls.filter((c) => c.cmd === "track_favorite")).toHaveLength(1);
   });
 
   it("hears the player's position and state as it plays", async () => {
