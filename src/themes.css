@@ -518,6 +518,11 @@
   isolation: isolate;
 }
 
+/* As far out as the médiathèque's larger cover asks (KAN-161). */
+:root[data-palette="momiji"][data-layout="library"] .now-playing .now-cover-frame {
+  margin-right: calc(var(--player-size) * 0.51);
+}
+
 :root[data-palette="momiji"] .now-cover-frame::after {
   content: "";
   position: absolute;

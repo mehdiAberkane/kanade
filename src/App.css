@@ -5076,6 +5076,133 @@ fieldset.settings-section legend + * {
   color: var(--panel);
 }
 
+/* The médiathèque's bar, 80 % taller than the other layouts' (KAN-161), to be
+   read and aimed at from further away. Everything in it follows its cover,
+   which gives way in a narrow or low window, down to the size it had. */
+:root[data-layout="library"] .app-library {
+  --player-size: clamp(56px, min(13vw - 3rem, 14vh), 6.9rem);
+  --volume-size: max(4rem, var(--player-size) * 1.15);
+}
+
+:root[data-layout="library"] .app-library > .now-playing {
+  column-gap: 1.25rem;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) minmax(max-content, 1.5fr);
+  padding: 0.7rem 1rem;
+}
+
+:root[data-layout="library"] .now-playing .now-track {
+  gap: calc(var(--player-size) * 0.14);
+}
+
+:root[data-layout="library"] .now-playing .now-cover {
+  width: var(--player-size);
+  height: var(--player-size);
+}
+
+:root[data-layout="library"] .now-playing .now-cover-none {
+  font-size: calc(var(--player-size) * 0.35);
+}
+
+:root[data-layout="library"] .now-playing .now-title {
+  font-size: max(1rem, var(--player-size) * 0.2);
+}
+
+:root[data-layout="library"] .now-playing .now-artist {
+  font-size: max(0.85rem, var(--player-size) * 0.145);
+}
+
+:root[data-layout="library"] .now-playing .now-center {
+  gap: calc(var(--player-size) * 0.06);
+}
+
+/* What is said beside them goes under them, where there is no room. */
+:root[data-layout="library"] .now-playing .now-buttons {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem max(0.4rem, var(--player-size) * 0.12);
+}
+
+:root[data-layout="library"] .now-playing .now-btn .icon {
+  width: max(18px, var(--player-size) * 0.2);
+  height: max(18px, var(--player-size) * 0.2);
+}
+
+:root[data-layout="library"] .now-playing .now-buttons .now-btn .icon {
+  width: max(18px, var(--player-size) * 0.26);
+  height: max(18px, var(--player-size) * 0.26);
+}
+
+:root[data-layout="library"] .now-playing .now-play {
+  width: max(2.4rem, var(--player-size) * 0.54);
+  height: max(2.4rem, var(--player-size) * 0.54);
+}
+
+:root[data-layout="library"] .now-playing .now-time {
+  min-width: 4ch;
+  font-size: max(0.8rem, var(--player-size) * 0.135);
+}
+
+:root[data-layout="library"] .now-playing .now-volume {
+  width: var(--volume-size);
+}
+
+:root[data-layout="library"] .now-playing .now-count {
+  font-size: max(0.75rem, var(--player-size) * 0.125);
+}
+
+/* What is said at the foot of the window, over it. */
+:root[data-layout="library"]
+  .app-library[data-player="bottom"]:has(> .now-playing)
+  :is(.playlist-notice, .side-notices, .drop-notice) {
+  bottom: calc(var(--player-size) + 2rem + var(--frame-gap));
+}
+
+/* « En cours », shorter by as much: its cover gives way before it scrolls. */
+:root[data-layout="library"] .now-column:not(.now-tall) .now-column-frame {
+  width: min(100%, max(12rem, 100vh - 39.2rem - 3 * var(--frame-gap)));
+  margin-inline: auto;
+}
+
+@media (width < 1200px) {
+  :root[data-layout="library"] .app-library > .now-playing {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.6fr) max-content;
+  }
+}
+
+/* Its buttons on one line for as long as they can be. */
+@media (width < 900px) {
+  :root[data-layout="library"] .app-library > .now-playing {
+    column-gap: 0.6rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) max-content;
+    padding: 0.5rem 0.75rem;
+  }
+
+  :root[data-layout="library"] .now-playing .now-side {
+    gap: 0;
+  }
+}
+
+/* At its full height. The browser's own sliders only grow by a zoom, and
+   the album has a line of its own. */
+@media (width >= 1200px) and (height >= 760px) {
+  :root[data-layout="library"] .now-playing :is(.now-progress input, .now-volume) {
+    zoom: 1.35;
+  }
+
+  :root[data-layout="library"] .now-playing .now-volume {
+    width: calc(var(--volume-size) / 1.35);
+  }
+
+  :root[data-layout="library"] .now-playing .now-artist {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  :root[data-layout="library"] .now-playing .now-artist > .now-dot {
+    display: none;
+  }
+}
+
 /* The player as a column (KAN-155): the « En cours » column with the buttons
    in it. Above the page, for its queue and its menu, which open over it. */
 .app-library > .now-tall {

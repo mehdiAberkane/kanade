@@ -1604,6 +1604,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     joueront (`audio_coming`, redemandés quand la file, l'aléatoire ou la répétition
     changent). Masquée par son ✕ ou le bouton du lecteur, gardé dans le stockage du
     navigateur (`kanade.nowColumn`) ; sous 1 100 px, elle laisse la place à la page.
+  - La barre du lecteur de la médiathèque (KAN-161) est 80 % plus haute que celle des
+    autres dispositions (133 px contre 74), au choix de l'utilisateur. Tout y suit la
+    taille de la pochette, `--player-size`, qui suit le texte et cède dans une fenêtre
+    étroite ou basse, jusqu'aux 56 px d'avant. Ses règles sont les seules écrites
+    `[data-layout="library"]`. Les curseurs du navigateur ne grossissent que par `zoom`.
+    Un bouton de plus dans la barre : revoir 800, 960 et 1 200 px de large, texte à 130 %
+    compris (rien l'un sur l'autre, le titre lisible).
   - Place des blocs (KAN-155, `src/lib/arrangement.ts`, `ArrangementSettings.tsx`,
     `ColumnEdge.tsx`, champ `arrangement` de l'apparence) : le lecteur en bas (par
     défaut), en haut, ou en colonne à gauche ou à droite ; le menu à gauche ou à droite,
