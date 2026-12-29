@@ -1127,6 +1127,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - une colonne d'une nouvelle version se place après celle qu'elle suit par défaut
     (`completeView`) ;
   - lire et écrire les notes dans les fichiers : KAN-49, ci-dessous.
+- Cœur du morceau en cours (KAN-162, `src/lib/favorite.ts`, `FavoriteButton.tsx`) : le
+  même bouton dans le lecteur de chaque disposition, sur la Scène (parmi les boutons du
+  lecteur, `children` de `PlayerButtons`) et dans le mini-lecteur.
+  - `useFavorite` : `track_favorite` par identifiant, puis `tracks_mark`. Il suit
+    `tracks-marked` (un cœur mis d'ailleurs) et relit à `libraries-changed` (un import, un
+    doublon qui passe son favori). Une réponse plus ancienne qu'un changement est laissée.
+  - Au morceau suivant, il montre le cœur d'avant jusqu'à la réponse, sans rien pouvoir y
+    changer : désactivé un instant, il clignoterait et perdrait le clavier.
+  - Grisé pour un morceau lu de passage (identifiant négatif), et sans base.
+  - Dans la barre, le cœur et « Montrer le morceau en cours » (`.now-marks`) se mettent
+    l'un sur l'autre quand la place manque au titre (`@container now-track`, 20 rem). Un
+    bouton de plus à côté du titre va dans ce groupe.
 - Notes dans les fichiers (KAN-49, `library/rating.rs`, `docs/notes.md`) : les échelles
   par format et par programme sont dans `docs/notes.md`, et seul `rating.rs` les connaît.
   - Au scan, un morceau sans note dans Kanade prend celle de son fichier (`details`,
@@ -2298,8 +2310,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (morceau passé, sortie débranchée) prend la place de l'artiste.
   - Les ondes sont demandées par fenêtre (`SoundScope`, par libellé) : la fenêtre
     cachée ne les arrête pas pour l'autre.
-  - Cœur : `track_favorite` (par identifiant), puis `tracks_mark` ; il suit
-    `tracks-marked`. Un morceau lu de passage (identifiant négatif) n'en a pas.
+  - Cœur : celui du lecteur (KAN-162). Un morceau lu de passage n'en a pas.
   - Fichiers déposés dessus : joués tout de suite, côté Rust (`mini::dropped`,
     `handed::play_dropped`), sans évènement : `listen` de chaque fenêtre reçoit tous
     les évènements, la fenêtre principale cachée les aurait aussi.

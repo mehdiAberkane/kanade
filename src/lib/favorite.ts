@@ -1,0 +1,73 @@
+// The heart of the track playing: in the player and on the Scène (KAN-162),
+// and in the mini player (KAN-78). The same favourite as in the lists, set
+// from any of them: the Rust side tells both windows (TRACKS_MARKED).
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { LIBRARY_EVENTS } from "./libraries";
+import { TRACKS_MARKED, type Marked } from "./marks";
+import { useTauriEvents } from "./useLibraries";
+
+/**
+ * Whether track `id` is a favourite, and its heart to set it; null for no
+ * track, for one read in passing (KAN-74: no favourite), and without a
+ * database. The last track's is given until this one's is read: the heart
+ * does not go off and on again at each track, nor lose the keyboard.
+ */
+export function useFavorite(id: number | null) {
+  const [favorite, setFavorite] = useState<{ id: number; on: boolean | null } | null>(null);
+  const marked = id !== null && id >= 0;
+  /** Counts what was read or set: an answer asked for before is left. */
+  const asked = useRef(0);
+
+  const read = useCallback(() => {
+    if (id === null || !marked) return;
+    asked.current += 1;
+    const mine = asked.current;
+    invoke<boolean>("track_favorite", { id }).then(
+      (on) => {
+        if (asked.current === mine) setFavorite({ id, on });
+      },
+      () => {
+        // No database: no heart.
+        if (asked.current === mine) setFavorite({ id, on: null });
+      },
+    );
+  }, [id, marked]);
+
+  useEffect(() => {
+    read();
+    return () => {
+      asked.current += 1;
+    };
+  }, [read]);
+
+  useTauriEvents(
+    useCallback(
+      () => [
+        listen<Marked>(TRACKS_MARKED, ({ payload }) => {
+          if (payload.favorite === null || id === null || !payload.ids.includes(id)) return;
+          asked.current += 1;
+          setFavorite({ id, on: payload.favorite });
+        }),
+        // An import, or a duplicate's favourite passed on to it: not said by itself.
+        listen(LIBRARY_EVENTS.changed, read),
+      ],
+      [id, read],
+    ),
+  );
+
+  const on = marked ? (favorite?.on ?? null) : null;
+  const known = favorite?.id === id;
+  const toggle = useCallback(() => {
+    if (id === null || on === null || !known) return;
+    asked.current += 1;
+    setFavorite({ id, on: !on });
+    invoke("tracks_mark", { ids: [id], favorite: !on, rating: null }).catch(() => {
+      // Refused: as it was, unless another track plays by now.
+      setFavorite((now) => (now?.id === id ? { id, on } : now));
+    });
+  }, [id, on, known]);
+
+  return { favorite: on, toggle };
+}

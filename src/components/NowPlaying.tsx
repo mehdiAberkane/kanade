@@ -26,6 +26,7 @@ import { usePlaylists } from "../lib/usePlaylists";
 import { useGoTo } from "../lib/reveal";
 import { useStage } from "../lib/stage";
 import { ColumnEdge } from "./ColumnEdge";
+import { FavoriteButton } from "./FavoriteButton";
 import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
@@ -122,16 +123,25 @@ function Player({
             {current?.album && <GoToLink track={current} kind="album" text={current.album} />}
           </span>
         </div>
-        {showPlaying && (
-          <button
-            type="button"
-            className="now-btn now-locate"
-            aria-label="Montrer le morceau en cours"
-            title="Montrer le morceau en cours, dans la liste d'où il est lu (Maj+J)"
-            onClick={showPlaying}
-          >
-            {glyph("locate", "◎")}
-          </button>
+        {current && (
+          <div className="now-marks">
+            <FavoriteButton
+              id={current.id}
+              className="now-btn now-heart"
+              glyph={icons ? undefined : (on) => (on ? "♥" : "♡")}
+            />
+            {showPlaying && (
+              <button
+                type="button"
+                className="now-btn"
+                aria-label="Montrer le morceau en cours"
+                title="Montrer le morceau en cours, dans la liste d'où il est lu (Maj+J)"
+                onClick={showPlaying}
+              >
+                {glyph("locate", "◎")}
+              </button>
+            )}
+          </div>
         )}
       </div>
       {tall && <PlayingFrom origin={state.origin} />}

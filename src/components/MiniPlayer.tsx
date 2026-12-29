@@ -11,9 +11,10 @@ import {
 import { alwaysDark, cachedAppearance, wavesOf } from "../lib/appearance";
 import { useCover } from "../lib/covers";
 import { focusOf, keyAction } from "../lib/keys";
-import { closeMini, onTop, pin, useFavorite } from "../lib/mini";
+import { closeMini, onTop, pin } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useNow } from "../lib/usePlayerSetting";
+import { FavoriteButton } from "./FavoriteButton";
 import { Icon } from "./Icon";
 import { Progress } from "./NowPlaying";
 import { Waves } from "./Waves";
@@ -32,7 +33,6 @@ export function MiniPlayer() {
   const idle = current === null;
   const shuffle = state?.shuffle ?? false;
   const repeat = state?.repeat ?? "off";
-  const { favorite, toggle } = useFavorite(current?.id ?? null);
   const [pinned, setPinned] = useState(onTop);
   // The waves behind it (KAN-79), as the main window chose them; read once.
   const [appearance] = useState(() => alwaysDark(cachedAppearance()));
@@ -174,17 +174,7 @@ export function MiniPlayer() {
         >
           <Icon name={repeat === "one" ? "repeatOne" : "repeat"} size={18} />
         </button>
-        <button
-          type="button"
-          className="mini-btn mini-heart"
-          aria-label="Favori"
-          aria-pressed={favorite ?? false}
-          title={favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
-          disabled={favorite === null}
-          onClick={toggle}
-        >
-          <Icon name="heart" size={18} filled={favorite ?? false} />
-        </button>
+        <FavoriteButton id={current?.id ?? null} className="mini-btn mini-heart" />
       </div>
     </main>
   );

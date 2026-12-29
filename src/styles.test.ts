@@ -140,6 +140,23 @@ describe("the blocks of the médiathèque", () => {
   );
 });
 
+describe("the heart of the track playing (KAN-162)", () => {
+  // The classic layout underlines a button that is on: not a full heart.
+  it.each(LAYOUTS.map(({ id }) => id))("says it by its colour alone: %s", (layout) => {
+    show(
+      `<div class="app${layout === "classic" ? "" : " app-library"}"><footer class="now-playing">
+        <button class="now-btn now-heart" aria-pressed="true"></button>
+        <i style="color: var(--accent)"></i></footer></div>`,
+      [app, themes],
+      { ...DEFAULT_APPEARANCE, layout },
+      "dark",
+    );
+    const heart = styleOf(".now-heart");
+    expect(heart.color).toBe(styleOf("i").color);
+    expect([heart.boxShadow, heart.backgroundImage]).toEqual(["none", "none"]);
+  });
+});
+
 describe("the médiathèque's bar", () => {
   const page = (player: string) => `<div class="app app-library" data-player="${player}">
       <footer class="now-playing"><div class="now-track"><span class="now-cover-frame">
