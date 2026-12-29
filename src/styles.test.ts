@@ -140,6 +140,39 @@ describe("the blocks of the médiathèque", () => {
   );
 });
 
+describe("the médiathèque's bar", () => {
+  const page = (player: string) => `<div class="app app-library" data-player="${player}">
+      <footer class="now-playing"><div class="now-track"><span class="now-cover-frame">
+        <span class="now-cover"></span></span></div>
+        <div class="now-buttons"><button class="now-btn now-play"></button></div>
+        <div class="now-progress"><input type="range"></div></footer>
+      <p class="playlist-notice"></p><p class="side-notices"></p><p class="drop-notice"></p>
+    </div>`;
+  /** jsdom's window: 1024 px by 768. */
+  const SIZE = 0.13 * 1024 - 3 * 16;
+
+  // KAN-161: 80 % taller, in this layout alone.
+  it.each(LAYOUTS.map(({ id }) => id))("is the only one with a large cover: %s", (layout) => {
+    const large = layout === "library";
+    show(page("bottom"), [app, themes], { ...DEFAULT_APPEARANCE, layout }, "dark");
+    const { width, height } = styleOf(".now-cover");
+    expect([parseFloat(width), parseFloat(height)]).toEqual(large ? [SIZE, SIZE] : [56, 56]);
+    const play = parseFloat(styleOf(".now-play").width);
+    if (large) expect(play).toBeCloseTo(SIZE * 0.54);
+    else expect(play).toBe(2.4 * 16);
+  });
+
+  it("has the notices over it, or at the foot of the window when it is at the top", () => {
+    for (const notice of [".playlist-notice", ".side-notices", ".drop-notice"]) {
+      show(page("bottom"), [app, themes], DEFAULT_APPEARANCE, "dark");
+      // Over its cover, its padding and the window's edge.
+      expect(parseFloat(styleOf(notice).bottom)).toBeCloseTo(SIZE + 2 * 16 + 8);
+      show(page("top"), [app, themes], DEFAULT_APPEARANCE, "dark");
+      expect(parseFloat(styleOf(notice).bottom)).toBe(1.25 * 16);
+    }
+  });
+});
+
 describe("the blocks of Platine", () => {
   const PAGE = `<header class="topbar"></header><div class="center-column"></div>`;
   const COLUMN = `<section class="now-column now-tall now-deck"></section>`;
