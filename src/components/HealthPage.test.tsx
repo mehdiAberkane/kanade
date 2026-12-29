@@ -557,6 +557,33 @@ describe("the Santé page", () => {
     expect(app.screen.queryByRole("status")).toBeNull();
   });
 
+  it("lists the files that do not read before their reasons are known (KAN-102)", async () => {
+    const tracks = [row({ title: "Vide", status: 1, size: 0 }), row()];
+    let answer: (details: HealthDetails) => void = () => undefined;
+    backend(tracks, {
+      health_details: () =>
+        new Promise<HealthDetails>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const app = await openHealth();
+    await app.user.click(await line(app, "Fichiers illisibles"));
+    // Listed, without a reason nor a way to the bin yet.
+    expect(report(app, "Vide").getByText(tracks[0][4])).toBeTruthy();
+    const send = { name: "Envoyer à la corbeille…" };
+    expect(report(app, "Vide").queryByRole("button", send)).toBeNull();
+    app.act(() => {
+      answer({
+        tracks: [],
+        unreadable: [[tracks[0][0], "Fichier vide", true]],
+        template: null,
+        misnamed: [],
+      });
+    });
+    expect(await app.screen.findByText("Fichier vide")).toBeTruthy();
+    expect(report(app, "Vide").getByRole("button", send)).toBeTruthy();
+  });
+
   it("says why a file stays when the bin refuses it (KAN-102)", async () => {
     nextId = 8;
     const tracks = [row({ title: "Vide", status: 1, size: 0 })];
