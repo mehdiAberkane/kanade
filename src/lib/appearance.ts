@@ -26,7 +26,7 @@ export type Corners = "round" | "square";
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
  * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152), Hi-fi 70
  * (KAN-153), Aurore (KAN-154), Kintsugi (KAN-151), Dernier train (KAN-223),
- * Sentō (KAN-224).
+ * Sentō (KAN-224), Kabuki (KAN-225).
  */
 export type PaletteId =
   | "base"
@@ -44,7 +44,8 @@ export type PaletteId =
   | "aurore"
   | "kintsugi"
   | "train"
-  | "sento";
+  | "sento"
+  | "kabuki";
 
 export interface Neon {
   enabled: boolean;
@@ -786,6 +787,31 @@ export const PALETTES: Palette[] = [
     },
     waves: ["#2148b0", "#3fb0c9", "#ffd147"],
   },
+  {
+    id: "kabuki",
+    label: "Kabuki",
+    own: true,
+    detail:
+      "Le rideau du théâtre kabuki, à bandes noires, orange et vertes, derrière des panneaux sobres. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#4f6a17", dark: "#bfce6c" },
+    surfaces: {
+      dark: {
+        bg: "#17130f",
+        panel: "#211c17",
+        border: "#4b4036",
+        text: "#f7f0e2",
+        muted: "#bfb19b",
+        error: "#ff9d8a",
+        ok: "#9fd8a8",
+        warningBg: "#473620",
+        errorBg: "#4f2a20",
+        dangerText: "#1b1a0c",
+        onAccent: "#1b1a0c",
+      },
+    },
+    waves: ["#e06a34", "#bfce6c", "#f7f0e2"],
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -1069,6 +1095,19 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "sento",
+    },
+  },
+  {
+    id: "kabuki",
+    name: "Kabuki",
+    detail: "La palette Kabuki, le rideau de scène à trois couleurs",
+    set: {
+      theme: "dark",
+      accent: "#4f6a17",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "kabuki",
     },
   },
   {

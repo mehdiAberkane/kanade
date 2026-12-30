@@ -1,7 +1,8 @@
 /* The palettes besides the base one: Todoom's (KAN-117, TOD-132 to
    TOD-141), then Kanade's own at the end: Momiji and Shibuya (KAN-130),
    Matsuri (KAN-152), Hi-fi 70 (KAN-153), Aurore (KAN-154), Kintsugi
-   (KAN-151), Dernier train (KAN-223), Sentō (KAN-224).
+   (KAN-151), Dernier train (KAN-223), Sentō (KAN-224),
+   Kabuki (KAN-225).
    One block of variables per mode, then the rules and drawings
    the variables cannot carry. A palette applies to <html> through
    data-palette (src/lib/appearance.ts, applyAppearance): never in high
@@ -962,12 +963,7 @@
     var(--panel);
 }
 
-/* What lies right on the tiles, or on the painting, has a ground of its own. */
-:root[data-palette="sento"]:not([data-backdrop]) .app-library .now-playing,
-:root[data-palette="sento"]:not([data-backdrop])
-  .app-library
-  .topbar
-  :is(.brand, .round-btn, .search-field, .btn:not(.btn-primary)),
+/* The painting passes under the tabs and the buttons in outline. */
 :root[data-palette="sento"]:not([data-backdrop])
   .app-library
   .center-column
@@ -977,32 +973,130 @@
 
 :root[data-palette="sento"]:not([data-backdrop])
   .app-library
+  .center-column
+  .view-tabs
+  [role="tab"]:not([aria-selected="true"]) {
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+}
+
+/* Kabuki (KAN-225): the theatre's curtain, dark only. Its three stripes, black,
+   persimmon and green, hang in folds behind the whole window; the panels before
+   it are plain, under a warm light. */
+:root[data-palette="kabuki"] {
+  --bg: #17130f;
+  --panel: #211c17;
+  --border: #4b4036;
+  --text: #f7f0e2;
+  --muted: #bfb19b;
+  --error: #ff9d8a;
+  --ok: #9fd8a8;
+  --warning-bg: #473620;
+  --error-bg: #4f2a20;
+  --danger-text: #1b1a0c;
+  --frame-radius: 6px;
+  --stripe: 5.75rem;
+  --stripes: repeating-linear-gradient(
+    90deg,
+    #1a1613 0 var(--stripe),
+    #a8481f 0 calc(var(--stripe) * 2),
+    #4a6638 0 calc(var(--stripe) * 3)
+  );
+  --play: var(--accent);
+  --play-glow: none;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="kabuki"]:not([data-layout="classic"]):not([data-backdrop]) body {
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.28), transparent 5rem),
+    repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.42) 0,
+      transparent 1rem,
+      rgb(255 255 255 / 0.09) 1.9rem,
+      transparent 2.6rem,
+      rgb(0 0 0 / 0.3) 3.4rem,
+      transparent 4.2rem,
+      rgb(255 255 255 / 0.06) 4.9rem,
+      rgb(0 0 0 / 0.42) var(--stripe)
+    ),
+    var(--stripes);
+}
+
+/* The classic layout: its lists lie right on the page, so the curtain is drawn
+   up, a band along the foot of the pages' bar. */
+:root[data-palette="kabuki"][data-layout="classic"]:not([data-backdrop]) .topbar {
+  --stripe: 2.5rem;
+
+  border-bottom: none;
+  padding-bottom: calc(0.5rem + 7px);
+  background:
+    repeating-linear-gradient(
+        90deg,
+        #1a1613 0 var(--stripe),
+        #a8481f 0 calc(var(--stripe) * 2),
+        #4a6638 0 calc(var(--stripe) * 3)
+      )
+      left bottom / 100% 7px no-repeat,
+    var(--panel);
+}
+
+:root[data-palette="kabuki"]:not([data-backdrop]) .app-library .center-column {
+  background:
+    radial-gradient(ellipse 60% 15rem at 50% 0, rgb(255 226 170 / 0.13), transparent), var(--panel);
+}
+
+/* The panels stand before the curtain. On the wall of covers, they keep their
+   own shadow. */
+:root[data-palette="kabuki"]:not([data-layout="wall"])
+  .app-library
+  :is(.library-side, .center-column, .now-column, .module, .now-playing) {
+  box-shadow: 0 2px 14px rgb(0 0 0 / 0.55);
+}
+
+/* What lies right on the tiles of Sentō or the curtain of Kabuki has a ground
+   of its own. */
+:root:is([data-palette="sento"], [data-palette="kabuki"]):not([data-backdrop])
+  .app-library
+  .now-playing,
+:root:is([data-palette="sento"], [data-palette="kabuki"]):not([data-backdrop])
+  .app-library
+  .topbar
+  :is(.brand, .round-btn, .search-field, .btn:not(.btn-primary)) {
+  background: var(--panel);
+}
+
+:root:is([data-palette="sento"], [data-palette="kabuki"]):not([data-backdrop])
+  .app-library
   .topbar
   .round-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 16%, var(--panel));
 }
 
 /* A history button off: dimmed, still on its ground. */
-:root[data-palette="sento"]:not([data-backdrop]) .app-library .topbar .round-btn:disabled {
+:root:is([data-palette="sento"], [data-palette="kabuki"]):not([data-backdrop])
+  .app-library
+  .topbar
+  .round-btn:disabled {
   opacity: 1;
   color: var(--muted);
 }
 
-:root[data-palette="sento"]:not([data-backdrop]) .app-library .topbar .round-btn:disabled .icon {
+:root:is([data-palette="sento"], [data-palette="kabuki"]):not([data-backdrop])
+  .app-library
+  .topbar
+  .round-btn:disabled
+  .icon {
   opacity: 0.45;
 }
 
-:root[data-palette="sento"]:not([data-backdrop]) .app-library .topbar .brand {
+:root:is([data-palette="sento"], [data-palette="kabuki"]):not([data-backdrop])
+  .app-library
+  .topbar
+  .brand {
   border-radius: 999px;
   padding: 0.25rem 0.8rem;
-}
-
-:root[data-palette="sento"]:not([data-backdrop])
-  .app-library
-  .center-column
-  .view-tabs
-  [role="tab"]:not([aria-selected="true"]) {
-  background: color-mix(in srgb, var(--panel) 72%, transparent);
 }
 
 /* Kanade's own (data-own): a stroke of the main colour before the page open
