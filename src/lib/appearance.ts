@@ -25,7 +25,8 @@ export type Corners = "round" | "square";
 /**
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
  * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152), Hi-fi 70
- * (KAN-153), Aurore (KAN-154), Kintsugi (KAN-151), Dernier train (KAN-223).
+ * (KAN-153), Aurore (KAN-154), Kintsugi (KAN-151), Dernier train (KAN-223),
+ * Sentō (KAN-224).
  */
 export type PaletteId =
   | "base"
@@ -42,7 +43,8 @@ export type PaletteId =
   | "hifi"
   | "aurore"
   | "kintsugi"
-  | "train";
+  | "train"
+  | "sento";
 
 export interface Neon {
   enabled: boolean;
@@ -746,6 +748,44 @@ export const PALETTES: Palette[] = [
     },
     waves: ["#ffd23f", "#eef6f8", "#ffd23f"],
   },
+  {
+    id: "sento",
+    label: "Sentō",
+    own: true,
+    detail:
+      "Le bain public japonais : carrelage bleu, mont Fuji peint sur le mur et seau jaune. Le jour ou la nuit.",
+    modes: ["dark", "light"],
+    accent: { light: "#1c3d9e", dark: "#ffd147" },
+    surfaces: {
+      dark: {
+        bg: "#0f2f38",
+        panel: "#16323c",
+        border: "#3a6470",
+        text: "#eef8f8",
+        muted: "#b8d2d7",
+        error: "#ffb6ae",
+        ok: "#a6e8bc",
+        warningBg: "#414531",
+        errorBg: "#443540",
+        dangerText: "#10262d",
+        onAccent: "#10262d",
+      },
+      light: {
+        bg: "#e2f1f4",
+        panel: "#fbfefe",
+        border: "#b9dce3",
+        text: "#0f3440",
+        muted: "#2f4f59",
+        error: "#961a14",
+        ok: "#0f5630",
+        warningBg: "#f6e6b8",
+        errorBg: "#f8dbd8",
+        dangerText: "#ffffff",
+        onAccent: "#ffffff",
+      },
+    },
+    waves: ["#2148b0", "#3fb0c9", "#ffd147"],
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -1016,6 +1056,19 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "train",
+    },
+  },
+  {
+    id: "sento",
+    name: "Sentō",
+    detail: "La palette Sentō, le bain public et le mont Fuji",
+    set: {
+      theme: "light",
+      accent: "#1c3d9e",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "sento",
     },
   },
   {

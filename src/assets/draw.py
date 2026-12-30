@@ -3,7 +3,7 @@
 # fireworks and the lanterns of Matsuri (KAN-152), the walnut and the dials
 # of Hi-fi 70 (KAN-153), the northern lights and the firs of Aurore (KAN-154),
 # the golden cracks of Kintsugi (KAN-151), the platform's edge of Dernier train
-# (KAN-223).
+# (KAN-223), the tiles and the painted wall of Sentō (KAN-224).
 # Run it again after a change: `python src/assets/draw.py`. Nothing random
 # from one run to the next (the seeds are fixed), so a change shows as itself
 # in a diff.
@@ -24,10 +24,11 @@ def num(value):
     return text[:-2] if text.endswith(".0") else text
 
 
-def write(name, width, height, body, defs=""):
+def write(name, width, height, body, defs="", fills=None):
+    fit = f" preserveAspectRatio='{fills}'" if fills else ""
     svg = (
         f"<svg xmlns='http://www.w3.org/2000/svg' width='{width}' height='{height}' "
-        f"viewBox='0 0 {width} {height}'>\n"
+        f"viewBox='0 0 {width} {height}'{fit}>\n"
     )
     if defs:
         svg += f"<defs>\n{defs}\n</defs>\n"
@@ -681,6 +682,107 @@ def tactile():
     write("train-tactile.svg", 40, 20, body)
 
 
+# --- Sentō: the tiles of a public bath, and the wall painted over them -----
+
+
+def tiles(name, one, other, joint, shine):
+    """Four glazed tiles, which repeat."""
+    side = 30
+    body = f"<rect width='60' height='60' fill='{joint}'/>"
+    for row in range(2):
+        for column in range(2):
+            x, y = column * side, row * side
+            fill = one if (row + column) % 2 else other
+            body += f"<rect x='{x + 1}' y='{y + 1}' width='28' height='28' rx='2' fill='{fill}'/>"
+            body += f"<path d='M{x + 4} {num(y + 4.5)}h18' stroke='{shine}' stroke-width='1.6'/>"
+    write(name, 60, 60, body)
+
+
+def pine(x, y, size, needles, trunk):
+    """A pine bent by the wind: its trunk, four layers of needles."""
+    s = size
+    body = (
+        f"<path d='M{num(x)} {num(y)}q{num(-4 * s)} {num(-22 * s)} {num(3 * s)} {num(-44 * s)}' "
+        f"stroke='{trunk}' stroke-width='{num(4 * s)}' fill='none'/>"
+    )
+    for dx, dy, wide in ((-13, -26, 17), (13, -34, 18), (-5, -46, 19), (6, -56, 13)):
+        body += (
+            f"<path d='M{num(x + (dx - wide) * s)} {num(y + dy * s)}"
+            f"q{num(wide * s)} {num(-17 * s)} {num(2 * wide * s)} 0"
+            f"q{num(-wide * s)} {num(5 * s)} {num(-2 * wide * s)} 0z' fill='{needles}'/>"
+        )
+    return body
+
+
+def cloud(x, y, size, fill):
+    """A flat cloud, as sign painters do them."""
+    s = size
+    return (
+        f"<path d='M{num(x)} {num(y)}h{num(150 * s)}"
+        f"a{num(11 * s)} {num(11 * s)} 0 0 0 0 {num(-22 * s)}h{num(-20 * s)}"
+        f"a{num(20 * s)} {num(20 * s)} 0 0 0 {num(-38 * s)} {num(-8 * s)}"
+        f"a{num(15 * s)} {num(15 * s)} 0 0 0 {num(-27 * s)} {num(8 * s)}h{num(-60 * s)}"
+        f"a{num(11 * s)} {num(11 * s)} 0 0 0 0 {num(22 * s)}z' fill='{fill}'/>"
+    )
+
+
+def mural(name, c):
+    """Mount Fuji over the sea. Its right end stays in sight, whatever the width."""
+    wide, high, shore = 1200, 380, 258
+    defs = (
+        f"<linearGradient id='s' x2='0' y2='1'><stop stop-color='{c['sky']}'/>"
+        f"<stop offset='.75' stop-color='{c['haze']}'/></linearGradient>"
+    )
+    body = f"<rect width='{wide}' height='{high}' fill='url(#s)'/>"
+    for x, y, size in ((560, 92, 1), (1010, 70, 0.8), (300, 150, 0.7)):
+        body += cloud(x, y, size, c["cloud"])
+    # Its long slopes, the side in the shade, the snow in tongues.
+    body += (
+        "<path d='M470 262C640 246 740 150 822 62q10-8 22-5 16 5 32 0 12-3 21 5"
+        f"C980 150 1080 246 1250 262z' fill='{c['fuji']}'/>"
+        f"<path d='M860 57C930 120 990 220 1250 262L897 262Q868 160 860 57z' fill='{c['shade']}'/>"
+        "<path d='M822 62q10-8 22-5 16 5 32 0 12-3 21 5 28 31 56 58l-17 26-15-22-13 40-19-46-15 32"
+        f"-16-34-18 44-14-38-20 24-10-24q24-28 46-60z' fill='{c['snow']}'/>"
+    )
+    for x, y, size in ((640, 196, 0.9), (930, 214, 1.05)):
+        body += cloud(x, y, size, c["cloud"])
+    body += f"<rect y='{shore}' width='{wide}' height='{high - shore}' fill='{c['sea']}'/>"
+    waves = (
+        (60, 284, 90), (210, 300, 60), (380, 278, 120), (560, 308, 80), (700, 286, 110),
+        (880, 312, 70), (1010, 290, 100), (130, 330, 110), (330, 346, 70), (500, 338, 100),
+        (760, 344, 120), (980, 340, 80), (1100, 318, 60),
+    )
+    path = "".join(f"M{x} {y}h{length}" for x, y, length in waves)
+    body += f"<path d='{path}' stroke='{c['foam']}' stroke-width='3'/>"
+    body += f"<path d='M1020 300q50-26 120-20t90 14v46H1010z' fill='{c['rock']}'/>"
+    body += pine(1070, 286, 1.25, c["pine"], c["trunk"]) + pine(1135, 284, 1.5, c["pine"], c["trunk"])
+    body += f"<path d='M500 276q26-12 64-8t44 10z' fill='{c['rock']}'/>"
+    body += pine(556, 270, 0.62, c["pine"], c["trunk"])
+    # The joints of the tiles it is painted on.
+    joints = "".join(f"M{x} 0V{high}" for x in range(38, wide, 38))
+    joints += "".join(f"M0 {y}H{wide}" for y in range(38, high, 38))
+    body += f"<path d='{joints}' stroke='{c['joint']}' stroke-width='1.4' stroke-opacity='.5'/>"
+    write(name, wide, high, body, defs, "xMaxYMin slice")
+
+
+def sento():
+    # The text of the page passes over the painting: each colour is as near to
+    # a real one as the grey, the errors, the successes and the main colour let
+    # it be (4.5:1, appearance.test.ts).
+    tiles("sento-tiles-light.svg", "#9fd3de", "#93cbd8", "#eaf6f7", "#c5e7ed")
+    tiles("sento-tiles-dark.svg", "#16444f", "#133d48", "#0a242c", "#205260")
+    mural("sento-mural-light.svg", dict(
+        sky="#cdeaf3", haze="#eef8f8", cloud="#ffffff", fuji="#a9cfe6", shade="#9ac4df",
+        snow="#ffffff", sea="#a8dbe3", foam="#e8f8fa", rock="#c6d3c4", pine="#9ec9a7",
+        trunk="#cbbcae", joint="#ffffff",
+    ))
+    mural("sento-mural-dark.svg", dict(
+        sky="#0f2740", haze="#1d4152", cloud="#2c4f60", fuji="#1c3d63", shade="#163352",
+        snow="#3d5663", sea="#17454f", foam="#295a63", rock="#24423c", pine="#285445",
+        trunk="#4a3a30", joint="#0c2028",
+    ))
+
+
 if __name__ == "__main__":
     momiji()
     shibuya()
@@ -693,3 +795,4 @@ if __name__ == "__main__":
     firs()
     kintsugi()
     tactile()
+    sento()

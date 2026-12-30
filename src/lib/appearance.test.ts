@@ -9,6 +9,10 @@ import longDrawing from "../assets/kintsugi-long.svg?raw";
 import fireworksDrawing from "../assets/matsuri-fireworks.svg?raw";
 import lanternsDrawing from "../assets/matsuri-lanterns.svg?raw";
 import momijiDrawing from "../assets/momiji.svg?raw";
+import nightMural from "../assets/sento-mural-dark.svg?raw";
+import dayMural from "../assets/sento-mural-light.svg?raw";
+import nightTiles from "../assets/sento-tiles-dark.svg?raw";
+import dayTiles from "../assets/sento-tiles-light.svg?raw";
 import shibuyaDrawing from "../assets/shibuya.svg?raw";
 import themes from "../themes.css?raw";
 import {
@@ -414,6 +418,7 @@ describe("the palettes (KAN-117)", () => {
       "aurore",
       "kintsugi",
       "train",
+      "sento",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -430,6 +435,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("aurore").modes).toEqual(["dark"]);
     expect(paletteOf("kintsugi").modes).toEqual(["dark"]);
     expect(paletteOf("train").modes).toEqual(["dark"]);
+    expect(paletteOf("sento").modes).toEqual(["dark", "light"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -717,7 +723,16 @@ describe("Momiji and Shibuya (KAN-130)", () => {
 
   it("are made in one click from the ready-made themes, as Kanade's others are", () => {
     const own = PALETTES.filter((p) => p.own).map((p) => p.id);
-    expect(own).toEqual(["momiji", "shibuya", "matsuri", "hifi", "aurore", "kintsugi", "train"]);
+    expect(own).toEqual([
+      "momiji",
+      "shibuya",
+      "matsuri",
+      "hifi",
+      "aurore",
+      "kintsugi",
+      "train",
+      "sento",
+    ]);
     for (const id of own) {
       const preset = PRESETS.find((p) => p.id === id);
       expect(preset?.set.palette).toBe(id);
@@ -881,6 +896,37 @@ describe("Dernier train (KAN-223)", () => {
     for (const ground of [lit, top])
       for (const text of [c.text, c.muted, c.error, c.ok, train.accent.dark])
         expect(contrast(text, ground), `${text} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("Sentō (KAN-224)", () => {
+  const sento = paletteOf("sento");
+
+  it.each([
+    ["the painting by day", "light", dayMural, 10],
+    ["the painting by night", "dark", nightMural, 10],
+    // The classic layout's lists lie on them.
+    ["the tiles by day", "light", dayTiles, 4],
+    ["the tiles by night", "dark", nightTiles, 4],
+  ] as const)("keeps every text of the page readable over %s", (_, mode, drawing, least) => {
+    const colours = coloursOf(drawing);
+    expect(colours.length).toBeGreaterThanOrEqual(least);
+    const c = surfacesOf({ palette: "sento", highContrast: false }, mode);
+    for (const colour of colours)
+      for (const text of [c.text, c.muted, c.error, c.ok, sento.accent[mode]])
+        expect(contrast(text, colour), `${text} on ${colour}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has a yellow pail to play, by day and by night", () => {
+    const rules = themes.slice(themes.indexOf(':root[data-palette="sento"] {'));
+    const own = rules.slice(0, rules.indexOf("}"));
+    const [pail, sign] = ["play", "play-text"].map(
+      (name) => new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(own)?.[1] ?? "",
+    );
+    expect(contrast(sign, pail)).toBeGreaterThanOrEqual(7);
+    // The same in both: its light block does not change it.
+    const day = rules.slice(rules.indexOf('[data-theme="light"] {'));
+    expect(day.slice(0, day.indexOf("}"))).not.toContain("--play");
   });
 });
 
