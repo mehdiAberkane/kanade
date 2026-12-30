@@ -779,6 +779,49 @@ describe("the station of Dernier train (KAN-223)", () => {
   });
 });
 
+describe("the bath of Sentō (KAN-224)", () => {
+  const looks = LOOKS.filter((look) => look.palette === "sento");
+  const PAGE = `<div class="app app-library"><header class="topbar"><span class="brand"></span>
+        <button class="round-btn" id="back" disabled></button><button class="btn" id="filters">
+        </button><button class="btn btn-primary" id="update"></button></header>
+      <div class="center-column"><div class="view-tabs"><button role="tab" aria-selected="false">
+        </button></div><button class="btn" id="columns"></button>
+        <button class="btn btn-danger" id="bin"></button></div>
+      <footer class="now-playing"></footer></div>`;
+
+  it.each(looks.filter((look) => look.layout !== "classic"))(
+    "gives what lies on its tiles and its painting a ground: $layout",
+    (look) => {
+      for (const theme of look.modes) {
+        show(PAGE, [app, themes], look.appearance, theme);
+        const ground = styleOf(".now-playing").backgroundColor;
+        expect(ground).toMatch(/^(#|rgb\()/);
+        for (const selector of [".brand", "#back", "#filters", "#columns"])
+          expect([selector, styleOf(selector).backgroundColor]).toEqual([selector, ground]);
+        expect(styleOf("#back").opacity).toBe("1");
+        expect(styleOf('[role="tab"]').backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+        // What says more by its colour keeps it.
+        for (const selector of ["#update", "#bin"])
+          expect(styleOf(selector).backgroundColor).not.toBe(ground);
+      }
+    },
+  );
+
+  it("paints the wall over the tiles in the classic layout, and only there", () => {
+    const bands = looks.map((look) => {
+      show("", [app, themes], look.appearance, "light");
+      return [look.layout, styleOf(":root").getPropertyValue("--decor").includes("3rem")];
+    });
+    expect(bands).toEqual([
+      ["library", false],
+      ["deck", false],
+      ["modules", false],
+      ["wall", false],
+      ["classic", true],
+    ]);
+  });
+});
+
 describe("what is open and what plays (data-own)", () => {
   const PAGE = `<div class="app app-library"><nav class="pages-nav"><button class="nav-btn active">
       </button></nav><button class="play-big"></button>
