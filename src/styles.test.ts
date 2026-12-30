@@ -779,8 +779,9 @@ describe("the station of Dernier train (KAN-223)", () => {
   });
 });
 
-describe("the bath of Sentō (KAN-224)", () => {
-  const looks = LOOKS.filter((look) => look.palette === "sento");
+describe("what lies right on a drawing (KAN-224, KAN-225)", () => {
+  // The tiles of Sentō and its painted wall, the curtain of Kabuki.
+  const looks = LOOKS.filter((look) => look.palette === "sento" || look.palette === "kabuki");
   const PAGE = `<div class="app app-library"><header class="topbar"><span class="brand"></span>
         <button class="round-btn" id="back" disabled></button><button class="btn" id="filters">
         </button><button class="btn btn-primary" id="update"></button></header>
@@ -790,16 +791,18 @@ describe("the bath of Sentō (KAN-224)", () => {
       <footer class="now-playing"></footer></div>`;
 
   it.each(looks.filter((look) => look.layout !== "classic"))(
-    "gives what lies on its tiles and its painting a ground: $layout",
+    "has a ground of its own: $palette, $layout",
     (look) => {
+      // Only the wall of Sentō is painted under the page's own buttons.
+      const painted = look.palette === "sento";
       for (const theme of look.modes) {
         show(PAGE, [app, themes], look.appearance, theme);
         const ground = styleOf(".now-playing").backgroundColor;
         expect(ground).toMatch(/^(#|rgb\()/);
-        for (const selector of [".brand", "#back", "#filters", "#columns"])
+        for (const selector of [".brand", "#back", "#filters", ...(painted ? ["#columns"] : [])])
           expect([selector, styleOf(selector).backgroundColor]).toEqual([selector, ground]);
         expect(styleOf("#back").opacity).toBe("1");
-        expect(styleOf('[role="tab"]').backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+        if (painted) expect(styleOf('[role="tab"]').backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         // What says more by its colour keeps it.
         for (const selector of ["#update", "#bin"])
           expect(styleOf(selector).backgroundColor).not.toBe(ground);
@@ -808,10 +811,12 @@ describe("the bath of Sentō (KAN-224)", () => {
   );
 
   it("paints the wall over the tiles in the classic layout, and only there", () => {
-    const bands = looks.map((look) => {
-      show("", [app, themes], look.appearance, "light");
-      return [look.layout, styleOf(":root").getPropertyValue("--decor").includes("3rem")];
-    });
+    const bands = looks
+      .filter((look) => look.palette === "sento")
+      .map((look) => {
+        show("", [app, themes], look.appearance, "light");
+        return [look.layout, styleOf(":root").getPropertyValue("--decor").includes("3rem")];
+      });
     expect(bands).toEqual([
       ["library", false],
       ["deck", false],
@@ -819,6 +824,16 @@ describe("the bath of Sentō (KAN-224)", () => {
       ["wall", false],
       ["classic", true],
     ]);
+  });
+
+  it("draws the curtain up in the classic layout, clear of the pages' buttons", () => {
+    const [classic] = looks.filter((l) => l.palette === "kabuki" && l.layout === "classic");
+    show(PAGE.replace(" app-library", ""), [app, themes], classic.appearance, "dark");
+    const room = () => parseFloat(styleOf(".topbar").paddingBottom);
+    const drawn = room();
+    // Not over an image of the user's: the band is 7px high.
+    root.setAttribute("data-backdrop", "");
+    expect(drawn - room()).toBe(7);
   });
 });
 

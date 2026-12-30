@@ -419,6 +419,7 @@ describe("the palettes (KAN-117)", () => {
       "kintsugi",
       "train",
       "sento",
+      "kabuki",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -436,6 +437,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("kintsugi").modes).toEqual(["dark"]);
     expect(paletteOf("train").modes).toEqual(["dark"]);
     expect(paletteOf("sento").modes).toEqual(["dark", "light"]);
+    expect(paletteOf("kabuki").modes).toEqual(["dark"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -732,6 +734,7 @@ describe("Momiji and Shibuya (KAN-130)", () => {
       "kintsugi",
       "train",
       "sento",
+      "kabuki",
     ]);
     for (const id of own) {
       const preset = PRESETS.find((p) => p.id === id);
@@ -871,6 +874,14 @@ describe("Kintsugi (KAN-151)", () => {
   });
 });
 
+/** A panel at the brightest of the light its palette puts at its top. */
+function litPanel(rules: string, shape: string, panel: string): string {
+  const light = new RegExp(`${shape}, rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\)`).exec(rules);
+  if (!light) throw new Error("the page has its light");
+  const parts = light.slice(1, 4).map((part) => Number(part).toString(16).padStart(2, "0"));
+  return mix(`#${parts.join("")}`, panel, Number(light[4]));
+}
+
 describe("Dernier train (KAN-223)", () => {
   const train = paletteOf("train");
   const c = surfacesOf({ palette: "train", highContrast: false }, "dark");
@@ -884,13 +895,7 @@ describe("Dernier train (KAN-223)", () => {
 
   it("keeps its text readable under the lights of the platform", () => {
     // Over the page's panel, then at the top of the window.
-    const lamp = /ellipse 55% 13rem at 50% 0, rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/.exec(rules);
-    if (!lamp) throw new Error("the page has its light");
-    const white = `#${lamp
-      .slice(1, 4)
-      .map((part) => Number(part).toString(16).padStart(2, "0"))
-      .join("")}`;
-    const lit = mix(white, c.panel, Number(lamp[4]));
+    const lit = litPanel(rules, "ellipse 55% 13rem at 50% 0", c.panel);
     const top = /linear-gradient\(to bottom, (#[0-9a-f]{6}), transparent 9rem\)/.exec(rules)?.[1];
     if (!top) throw new Error("the window has its light");
     for (const ground of [lit, top])
@@ -927,6 +932,16 @@ describe("Sentō (KAN-224)", () => {
     // The same in both: its light block does not change it.
     const day = rules.slice(rules.indexOf('[data-theme="light"] {'));
     expect(day.slice(0, day.indexOf("}"))).not.toContain("--play");
+  });
+});
+
+describe("Kabuki (KAN-225)", () => {
+  it("keeps its text readable under the light of the stage", () => {
+    const rules = themes.slice(themes.indexOf(':root[data-palette="kabuki"] {'));
+    const c = surfacesOf({ palette: "kabuki", highContrast: false }, "dark");
+    const lit = litPanel(rules, "ellipse 60% 15rem at 50% 0", c.panel);
+    for (const text of [c.text, c.muted, c.error, c.ok, paletteOf("kabuki").accent.dark])
+      expect(contrast(text, lit), `${text} on ${lit}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 
