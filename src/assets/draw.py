@@ -3,7 +3,8 @@
 # fireworks and the lanterns of Matsuri (KAN-152), the walnut and the dials
 # of Hi-fi 70 (KAN-153), the northern lights and the firs of Aurore (KAN-154),
 # the golden cracks of Kintsugi (KAN-151), the platform's edge of Dernier train
-# (KAN-223), the tiles and the painted wall of Sentō (KAN-224).
+# (KAN-223), the tiles and the painted wall of Sentō (KAN-224), the stitches of
+# Sashiko (KAN-226).
 # Run it again after a change: `python src/assets/draw.py`. Nothing random
 # from one run to the next (the seeds are fixed), so a change shows as itself
 # in a diff.
@@ -783,6 +784,55 @@ def sento():
     ))
 
 
+# --- Sashiko: hemp leaves (asanoha), in running stitches ------------------
+
+
+def hemp_leaves(name, thread):
+    """A lattice of triangles, each joined to its middle, which repeats."""
+    side = 56
+    high = side * math.sqrt(3)
+    lines = set()
+
+    def line(a, b):
+        lines.add(tuple(sorted((round(x, 2), round(y, 2)) for x, y in (a, b))))
+
+    for row in range(-1, 3):
+        for column in range(-1, 3):
+            x, y = column * side + (row % 2) * side / 2, row * high / 2
+            corner, beside = (x, y), (x + side, y)
+            below, before = (x + side / 2, y + high / 2), (x - side / 2, y + high / 2)
+            for end in (beside, below, before):
+                line(corner, end)
+            for triangle in ((corner, beside, below), (corner, before, below)):
+                middle = (sum(p[0] for p in triangle) / 3, sum(p[1] for p in triangle) / 3)
+                for end in triangle:
+                    line(end, middle)
+    path = ""
+    for a, b in sorted(lines):
+        # Whole stitches, and a hole kept where the lines meet.
+        long = math.dist(a, b)
+        across, down = (b[0] - a[0]) / long, (b[1] - a[1]) / long
+        count = max(2, round(long / 8))
+        step = (long - 4) / count
+        stitch = step * 0.62
+        for i in range(count):
+            start = 2 + step * i + (step - stitch) / 2
+            end = start + stitch
+            ends = [(a[0] + across * t, a[1] + down * t) for t in (start, end)]
+            # Only what the tile shows.
+            if all(x < -2 or x > side + 2 or y < -2 or y > high + 2 for x, y in ends):
+                continue
+            path += "M{} {}L{} {}".format(*(num(v) for point in ends for v in point))
+    body = f"<path d='{path}' stroke='{thread}' stroke-width='1.7' stroke-linecap='round'/>"
+    write(name, side, num(high), body)
+
+
+def sashiko():
+    # Text passes over them: threads dim enough for it (4.5:1).
+    hemp_leaves("sashiko-dark.svg", "#3a507d")
+    hemp_leaves("sashiko-light.svg", "#c0cce1")
+
+
 if __name__ == "__main__":
     momiji()
     shibuya()
@@ -796,3 +846,4 @@ if __name__ == "__main__":
     kintsugi()
     tactile()
     sento()
+    sashiko()

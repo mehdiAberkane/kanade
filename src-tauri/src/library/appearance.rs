@@ -21,11 +21,11 @@ pub(super) const APPEARANCE: &str = "appearance";
 const THEMES: &[&str] = &["system", "light", "dark"];
 const FONTS: &[&str] = &["segoe", "atkinson", "nunito", "georgia", "mono"];
 /// Todoom's palettes (KAN-117), then Kanade's own (KAN-130, KAN-151 to
-/// KAN-154, KAN-223 to KAN-225): the window's colours, shapes and drawings
+/// KAN-154, KAN-223 to KAN-226): the window's colours, shapes and drawings
 /// (src/lib/appearance.ts, `PALETTES`; src/themes.css).
 const PALETTES: &[&str] = &[
     "base", "foret", "neon", "manga", "papier", "terminal", "sakura", "ocean", "momiji", "shibuya",
-    "matsuri", "hifi", "aurore", "kintsugi", "train", "sento", "kabuki",
+    "matsuri", "hifi", "aurore", "kintsugi", "train", "sento", "kabuki", "sashiko",
 ];
 const NEON_SPEEDS: &[&str] = &["slow", "medium", "fast"];
 /// The médiathèque (columns around the page, KAN-66), Platine (the player in
@@ -622,7 +622,7 @@ mod tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, 23, "each palette in each of its modes");
+        assert_eq!(checked, 25, "each palette in each of its modes");
         let saturate = after(interface, "export const GLASS_SATURATE = ", ';');
         assert!(
             page.contains(&format!("saturate({saturate})")),

@@ -837,6 +837,43 @@ describe("what lies right on a drawing (KAN-224, KAN-225)", () => {
   });
 });
 
+describe("the seams of Sashiko (KAN-226)", () => {
+  const looks = LOOKS.filter((look) => look.palette === "sashiko");
+  const PAGE = (layout: Layout) => `<div class="app${layout === "classic" ? "" : " app-library"}">
+      <nav class="library-side"></nav><main class="center-column"></main>
+      <aside class="now-column"></aside><section class="module"></section>
+      <section class="settings-section"></section><footer class="now-playing"></footer></div>`;
+
+  it.each(looks)("sews each panel along its edge: $layout", (look) => {
+    const classic = look.layout === "classic";
+    show(PAGE(look.layout), [app, themes], look.appearance, "dark");
+    const sewn = [
+      ".library-side",
+      ".center-column",
+      ".now-column",
+      ".module",
+      ".now-playing",
+      ".settings-section",
+    ].filter((selector) => styleOf(selector).outlineStyle === "dashed");
+    expect(sewn).toEqual(
+      classic
+        ? [".settings-section"]
+        : [".library-side", ".center-column", ".now-column", ".module", ".now-playing"],
+    );
+  });
+
+  it.each(looks.filter((look) => look.layout !== "classic"))(
+    "stops what scrolls in a panel before its seam: $layout",
+    (look) => {
+      show(PAGE(look.layout), [app, themes], look.appearance, "dark");
+      // The seam ends 6px inside the edge.
+      for (const selector of [".library-side", ".center-column", ".now-column", ".module"])
+        expect([selector, styleOf(selector).borderTopWidth]).toEqual([selector, "7px"]);
+      expect(styleOf(".center-column").outlineOffset).toBe("-6px");
+    },
+  );
+});
+
 describe("what is open and what plays (data-own)", () => {
   const PAGE = `<div class="app app-library"><nav class="pages-nav"><button class="nav-btn active">
       </button></nav><button class="play-big"></button>
