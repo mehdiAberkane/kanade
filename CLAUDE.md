@@ -1497,11 +1497,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
-  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-151 à KAN-154, KAN-223 à KAN-225,
-  plus bas) : Momiji, Shibuya, Matsuri, Hi-fi 70, Aurore, Kintsugi, Dernier train, Sentō et
-  Kabuki.
+  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-151 à KAN-154, KAN-223 à KAN-226,
+  plus bas) : Momiji, Shibuya, Matsuri, Hi-fi 70, Aurore, Kintsugi, Dernier train, Sentō,
+  Kabuki et Sashiko.
   - Une palette a ses modes : Néon, Terminal et celles de Kanade sombres seulement (sauf
-    Sentō), Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
+    Sentō et Sashiko), Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
     toujours sombre, prend Base à la place de Papier (`alwaysDark`).
   - Chaque mode a ses couleurs (`surfaces` : fond, panneau, bordure, texte, texte gris,
     erreurs, succès…), écrites deux fois : dans `PALETTES`, d'où les tests calculent
@@ -1518,8 +1518,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
     si on ne l'a pas changée (`choosePalette`).
   - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji,
-    Shibuya, Matsuri, Hi-fi 70, Aurore, Kintsugi, Dernier train, Sentō et Kabuki la
-    leur, les autres Base.
+    Shibuya, Matsuri, Hi-fi 70, Aurore, Kintsugi, Dernier train, Sentō, Kabuki et
+    Sashiko la leur, les autres Base.
   - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
     passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
     dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
@@ -1650,6 +1650,15 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - En disposition classique, dont les listes sont posées sur la page, le rideau est levé :
     une bande de 7 px au pied de la barre des pages.
   - La page est sous une lumière chaude ; le texte y garde 4,5:1 (`appearance.test.ts`).
+- Sashiko (KAN-226, la dernière des quatre) : la toile indigo des vêtements de travail
+  japonais, renforcée au fil blanc ; en clair, une toile écrue au fil bleu.
+  - Une couture le long de chaque panneau : un `outline` en pointillés, à 6 px du bord. Une
+    bordure transparente de 7 px (la marge de couture) arrête avant lui ce qui défile, barre
+    de défilement comprise. Un nouveau panneau s'ajoute aux deux règles, et au test de
+    `src/styles.test.ts`.
+  - Des feuilles de chanvre (`sashiko-*.svg`, de `draw.py`, un carreau qui se répète) dans le
+    coin en haut à droite de la page, qui s'effacent vers les listes. La couleur de leur fil
+    garde 4,5:1 avec tous les textes, dans les deux modes (`appearance.test.ts`).
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, Platine (KAN-156), Modules (KAN-157) et le Mur de pochettes
   (KAN-159), plus bas, et la classique (pages dans une barre en haut) en option. Thème

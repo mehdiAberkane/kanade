@@ -2,7 +2,7 @@
    TOD-141), then Kanade's own at the end: Momiji and Shibuya (KAN-130),
    Matsuri (KAN-152), Hi-fi 70 (KAN-153), Aurore (KAN-154), Kintsugi
    (KAN-151), Dernier train (KAN-223), Sentō (KAN-224),
-   Kabuki (KAN-225).
+   Kabuki (KAN-225), Sashiko (KAN-226).
    One block of variables per mode, then the rules and drawings
    the variables cannot carry. A palette applies to <html> through
    data-palette (src/lib/appearance.ts, applyAppearance): never in high
@@ -756,7 +756,10 @@
 
 /* The calmest of them: a page left black, the panels edged with a thread of
    gold. On the wall of covers, they keep their shadow instead. */
-:root[data-palette="kintsugi"]:not([data-layout="classic"]):not([data-backdrop]) body {
+:root:is([data-palette="kintsugi"], [data-palette="sashiko"]):not([data-layout="classic"]):not(
+    [data-backdrop]
+  )
+  body {
   background: var(--bg);
 }
 
@@ -1053,6 +1056,93 @@
   .app-library
   :is(.library-side, .center-column, .now-column, .module, .now-playing) {
   box-shadow: 0 2px 14px rgb(0 0 0 / 0.55);
+}
+
+/* Sashiko (KAN-226): the indigo cloth of Japanese work clothes, mended in white
+   running stitches; its light mode is raw cloth and blue thread. A seam runs
+   along each panel; hemp leaves are stitched in the corner of the page, and
+   fade towards the lists (src/assets/draw.py). */
+:root[data-palette="sashiko"] {
+  --bg: #16233f;
+  --panel: #223459;
+  --border: #4c638f;
+  --text: #f4f0e6;
+  --muted: #c0cbe0;
+  --error: #ffb3a8;
+  --ok: #aee0b4;
+  --warning-bg: #454552;
+  --error-bg: #4a3a55;
+  --danger-text: #16233f;
+  --frame-radius: 10px;
+  --thread: #efe8d6;
+  --leaves: url("./assets/sashiko-dark.svg");
+  --leaves-top: 0px;
+  --cloth: var(--panel);
+  --decor:
+    linear-gradient(to bottom, transparent 5rem, var(--cloth) 17rem),
+    linear-gradient(to right, var(--cloth) 18%, transparent 78%),
+    var(--leaves) right top var(--leaves-top);
+  --play: var(--accent);
+  --play-glow: none;
+
+  color-scheme: dark;
+}
+
+:root[data-palette="sashiko"][data-theme="light"] {
+  --bg: #dfe3ea;
+  --panel: #f8f7f3;
+  --border: #bcc6d8;
+  --text: #1a2a4d;
+  --muted: #46547a;
+  --error: #a0211a;
+  --ok: #14603a;
+  --warning-bg: #ece2c9;
+  --error-bg: #f0d6d2;
+  --danger-text: #ffffff;
+  --thread: #2f4f8f;
+  --leaves: url("./assets/sashiko-light.svg");
+
+  color-scheme: light;
+}
+
+/* The classic layout: the leaves are on the page itself, under its bar. */
+:root[data-palette="sashiko"][data-layout="classic"] {
+  --cloth: var(--bg);
+  --leaves-top: 3rem;
+}
+
+:root[data-palette="sashiko"]:not([data-backdrop]) .app-library .center-column {
+  background: var(--decor), var(--panel);
+  background-origin: border-box;
+}
+
+:root[data-palette="sashiko"]:not([data-backdrop]) .app-library .now-playing {
+  background: var(--panel);
+}
+
+/* The seam: inside the edge, where no panel has text. */
+:root[data-palette="sashiko"]
+  .app-library
+  :is(.library-side, .center-column, .now-column, .module, .now-playing),
+:root[data-palette="sashiko"][data-layout="classic"] .settings-section {
+  outline: 2px dashed color-mix(in srgb, var(--thread) 62%, var(--panel));
+  outline-offset: -6px;
+}
+
+/* The seam allowance: what scrolls in a panel stops before the thread, and so
+   does its scroll bar. The menu and « En cours » have it in their own margins. */
+:root[data-palette="sashiko"]
+  .app-library
+  :is(.library-side, .center-column, .now-column, .module) {
+  border: 7px solid transparent;
+}
+
+:root[data-palette="sashiko"] .app-library > .library-side {
+  padding: calc(0.5rem - 7px);
+}
+
+:root[data-palette="sashiko"] .app-library > .now-column:not(.now-tall) {
+  padding: calc(0.75rem - 7px) calc(1rem - 7px) calc(1rem - 7px);
 }
 
 /* What lies right on the tiles of Sentō or the curtain of Kabuki has a ground

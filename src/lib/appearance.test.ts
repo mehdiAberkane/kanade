@@ -13,6 +13,8 @@ import nightMural from "../assets/sento-mural-dark.svg?raw";
 import dayMural from "../assets/sento-mural-light.svg?raw";
 import nightTiles from "../assets/sento-tiles-dark.svg?raw";
 import dayTiles from "../assets/sento-tiles-light.svg?raw";
+import whiteThread from "../assets/sashiko-dark.svg?raw";
+import blueThread from "../assets/sashiko-light.svg?raw";
 import shibuyaDrawing from "../assets/shibuya.svg?raw";
 import themes from "../themes.css?raw";
 import {
@@ -420,6 +422,7 @@ describe("the palettes (KAN-117)", () => {
       "train",
       "sento",
       "kabuki",
+      "sashiko",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -438,6 +441,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("train").modes).toEqual(["dark"]);
     expect(paletteOf("sento").modes).toEqual(["dark", "light"]);
     expect(paletteOf("kabuki").modes).toEqual(["dark"]);
+    expect(paletteOf("sashiko").modes).toEqual(["dark", "light"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -735,6 +739,7 @@ describe("Momiji and Shibuya (KAN-130)", () => {
       "train",
       "sento",
       "kabuki",
+      "sashiko",
     ]);
     for (const id of own) {
       const preset = PRESETS.find((p) => p.id === id);
@@ -942,6 +947,19 @@ describe("Kabuki (KAN-225)", () => {
     const lit = litPanel(rules, "ellipse 60% 15rem at 50% 0", c.panel);
     for (const text of [c.text, c.muted, c.error, c.ok, paletteOf("kabuki").accent.dark])
       expect(contrast(text, lit), `${text} on ${lit}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("Sashiko (KAN-226)", () => {
+  it.each([
+    ["dark", whiteThread],
+    ["light", blueThread],
+  ] as const)("keeps every text of the page readable over its stitches: %s", (mode, drawing) => {
+    const threads = coloursOf(drawing);
+    expect(threads).toHaveLength(1);
+    const c = surfacesOf({ palette: "sashiko", highContrast: false }, mode);
+    for (const text of [c.text, c.muted, c.error, c.ok, paletteOf("sashiko").accent[mode]])
+      expect(contrast(text, threads[0]), `${text} on ${threads[0]}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

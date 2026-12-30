@@ -26,7 +26,7 @@ export type Corners = "round" | "square";
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
  * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152), Hi-fi 70
  * (KAN-153), Aurore (KAN-154), Kintsugi (KAN-151), Dernier train (KAN-223),
- * Sentō (KAN-224), Kabuki (KAN-225).
+ * Sentō (KAN-224), Kabuki (KAN-225), Sashiko (KAN-226).
  */
 export type PaletteId =
   | "base"
@@ -45,7 +45,8 @@ export type PaletteId =
   | "kintsugi"
   | "train"
   | "sento"
-  | "kabuki";
+  | "kabuki"
+  | "sashiko";
 
 export interface Neon {
   enabled: boolean;
@@ -812,6 +813,44 @@ export const PALETTES: Palette[] = [
     },
     waves: ["#e06a34", "#bfce6c", "#f7f0e2"],
   },
+  {
+    id: "sashiko",
+    label: "Sashiko",
+    own: true,
+    detail:
+      "La toile indigo des vêtements de travail japonais, renforcée au fil blanc. Le clair est une toile écrue au fil bleu.",
+    modes: ["dark", "light"],
+    accent: { light: "#274b93", dark: "#f0dcae" },
+    surfaces: {
+      dark: {
+        bg: "#16233f",
+        panel: "#223459",
+        border: "#4c638f",
+        text: "#f4f0e6",
+        muted: "#c0cbe0",
+        error: "#ffb3a8",
+        ok: "#aee0b4",
+        warningBg: "#454552",
+        errorBg: "#4a3a55",
+        dangerText: "#16233f",
+        onAccent: "#16233f",
+      },
+      light: {
+        bg: "#dfe3ea",
+        panel: "#f8f7f3",
+        border: "#bcc6d8",
+        text: "#1a2a4d",
+        muted: "#46547a",
+        error: "#a0211a",
+        ok: "#14603a",
+        warningBg: "#ece2c9",
+        errorBg: "#f0d6d2",
+        dangerText: "#ffffff",
+        onAccent: "#ffffff",
+      },
+    },
+    waves: ["#f0dcae", "#8fa8dc", "#f4f0e6"],
+  },
 ];
 
 /** High contrast (App.css): it comes before the palette, which it hides. */
@@ -1108,6 +1147,19 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "kabuki",
+    },
+  },
+  {
+    id: "sashiko",
+    name: "Sashiko",
+    detail: "La palette Sashiko, l'indigo cousu au fil blanc",
+    set: {
+      theme: "dark",
+      accent: "#274b93",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "sashiko",
     },
   },
   {
