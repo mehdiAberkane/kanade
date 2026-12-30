@@ -2,7 +2,8 @@
 # maple branch of Momiji and the rainy street of Shibuya (KAN-130), the
 # fireworks and the lanterns of Matsuri (KAN-152), the walnut and the dials
 # of Hi-fi 70 (KAN-153), the northern lights and the firs of Aurore (KAN-154),
-# the golden cracks of Kintsugi (KAN-151).
+# the golden cracks of Kintsugi (KAN-151), the platform's edge of Dernier train
+# (KAN-223).
 # Run it again after a change: `python src/assets/draw.py`. Nothing random
 # from one run to the next (the seeds are fixed), so a change shows as itself
 # in a diff.
@@ -666,6 +667,20 @@ def kintsugi():
     )
 
 
+# --- Dernier train: the yellow blocks along a platform's edge -------------
+
+
+def tactile():
+    """One block of the paving, its studs lit from above: it repeats."""
+    body = "<rect width='40' height='20' fill='#e3b516'/>"
+    body += "<path d='M0 0h40M0 0v20' stroke='#b48d08' stroke-width='1.6'/>"
+    for y in (5.5, 14.5):
+        for x in (5, 15, 25, 35):
+            body += f"<circle cx='{x}' cy='{num(y + 0.7)}' r='3' fill='#a98407'/>"
+            body += f"<circle cx='{x}' cy='{num(y)}' r='2.8' fill='#ffdb4d'/>"
+    write("train-tactile.svg", 40, 20, body)
+
+
 if __name__ == "__main__":
     momiji()
     shibuya()
@@ -677,3 +692,4 @@ if __name__ == "__main__":
     aurora()
     firs()
     kintsugi()
+    tactile()

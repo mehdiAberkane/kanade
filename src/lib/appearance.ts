@@ -25,7 +25,7 @@ export type Corners = "round" | "square";
 /**
  * A set of colours and patterns (src/themes.css): Todoom's (KAN-117), then
  * Kanade's own, Momiji and Shibuya (KAN-130), Matsuri (KAN-152), Hi-fi 70
- * (KAN-153), Aurore (KAN-154), Kintsugi (KAN-151).
+ * (KAN-153), Aurore (KAN-154), Kintsugi (KAN-151), Dernier train (KAN-223).
  */
 export type PaletteId =
   | "base"
@@ -41,7 +41,8 @@ export type PaletteId =
   | "matsuri"
   | "hifi"
   | "aurore"
-  | "kintsugi";
+  | "kintsugi"
+  | "train";
 
 export interface Neon {
   enabled: boolean;
@@ -312,6 +313,8 @@ export interface Palette {
   /** The colours of the sound's waves (KAN-79), from left to right. */
   waves: readonly [string, string, string];
   scene?: Scene;
+  /** Kanade's own: what is open and what plays stand out more (data-own). */
+  own?: true;
 }
 
 /** The palettes, in the order the Appearance page shows them; the first is the default. */
@@ -570,6 +573,7 @@ export const PALETTES: Palette[] = [
   {
     id: "momiji",
     label: "Momiji",
+    own: true,
     detail:
       "Les érables d'automne au Japon : bordeaux, orange et or, la pochette en disque vinyle. Sombre seulement.",
     modes: ["dark"],
@@ -594,6 +598,7 @@ export const PALETTES: Palette[] = [
   {
     id: "shibuya",
     label: "Shibuya",
+    own: true,
     detail:
       "Une nuit de pluie vue d'un café de Tokyo : enseignes au néon derrière des panneaux de verre. Sombre seulement.",
     modes: ["dark"],
@@ -619,6 +624,7 @@ export const PALETTES: Palette[] = [
   {
     id: "matsuri",
     label: "Matsuri",
+    own: true,
     detail:
       "Un soir de fête d'été au Japon : nuit indigo, guirlande de lanternes rouges et feux d'artifice. Sombre seulement.",
     modes: ["dark"],
@@ -643,6 +649,7 @@ export const PALETTES: Palette[] = [
   {
     id: "hifi",
     label: "Hi-fi 70",
+    own: true,
     detail:
       "Une chaîne hi-fi des années 70 : coffret en noyer, façade sombre et cadrans ambrés à aiguille. Sombre seulement.",
     modes: ["dark"],
@@ -667,6 +674,7 @@ export const PALETTES: Palette[] = [
   {
     id: "aurore",
     label: "Aurore",
+    own: true,
     detail:
       "Une nuit polaire : voiles verts et violets d'une aurore boréale, sapins noirs à l'horizon. Sombre seulement.",
     modes: ["dark"],
@@ -691,6 +699,7 @@ export const PALETTES: Palette[] = [
   {
     id: "kintsugi",
     label: "Kintsugi",
+    own: true,
     detail:
       "La laque japonaise réparée à l'or : panneaux presque noirs, traversés de fines fissures dorées. Sombre seulement.",
     modes: ["dark"],
@@ -711,6 +720,31 @@ export const PALETTES: Palette[] = [
       },
     },
     waves: ["#d8a94e", "#b9752f", "#f3dca2"],
+  },
+  {
+    id: "train",
+    label: "Dernier train",
+    own: true,
+    detail:
+      "Un quai de gare la nuit : le morceau en cours est la gare, la suite est la ligne. Sombre seulement.",
+    modes: ["dark"],
+    accent: { light: "#6b5900", dark: "#ffd23f" },
+    surfaces: {
+      dark: {
+        bg: "#181c1f",
+        panel: "#262c30",
+        border: "#47525a",
+        text: "#f3f6f7",
+        muted: "#bcc7cd",
+        error: "#ffb0a6",
+        ok: "#9be0b0",
+        warningBg: "#4a4022",
+        errorBg: "#4d302f",
+        dangerText: "#181c1f",
+        onAccent: "#181c1f",
+      },
+    },
+    waves: ["#ffd23f", "#eef6f8", "#ffd23f"],
   },
 ];
 
@@ -969,6 +1003,19 @@ export const PRESETS: {
       highContrast: false,
       neon: { enabled: false, color: "", speed: "medium" },
       palette: "kintsugi",
+    },
+  },
+  {
+    id: "train",
+    name: "Dernier train",
+    detail: "La palette Dernier train, un quai de gare la nuit",
+    set: {
+      theme: "dark",
+      accent: "#6b5900",
+      font: "segoe",
+      highContrast: false,
+      neon: { enabled: false, color: "", speed: "medium" },
+      palette: "train",
     },
   },
   {
@@ -1261,9 +1308,10 @@ export function applyAppearance(
     root.style.setProperty(name, value);
   };
   root.dataset.theme = theme;
-  const palette = shownPalette(appearance).id;
+  const palette = shownPalette(appearance);
   // The base palette is App.css itself; the others are src/themes.css.
-  toggle(root, "palette", palette === "base" ? null : palette);
+  toggle(root, "palette", palette.id === "base" ? null : palette.id);
+  toggle(root, "own", palette.own ? "true" : null);
   toggle(root, "contrast", appearance.highContrast ? "high" : null);
   toggle(root, "density", appearance.compact ? "compact" : null);
   toggle(root, "motion", appearance.reduceMotion ? "reduce" : null);

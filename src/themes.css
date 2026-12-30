@@ -1,7 +1,7 @@
 /* The palettes besides the base one: Todoom's (KAN-117, TOD-132 to
    TOD-141), then Kanade's own at the end: Momiji and Shibuya (KAN-130),
    Matsuri (KAN-152), Hi-fi 70 (KAN-153), Aurore (KAN-154), Kintsugi
-   (KAN-151).
+   (KAN-151), Dernier train (KAN-223).
    One block of variables per mode, then the rules and drawings
    the variables cannot carry. A palette applies to <html> through
    data-palette (src/lib/appearance.ts, applyAppearance): never in high
@@ -771,29 +771,144 @@
   --crack-foot: 5rem;
 }
 
-/* Kanade's own six: a stroke of the main colour before the page open and
-   the list chosen, and the light of the play buttons. */
-:root:is(
-    [data-palette="momiji"],
-    [data-palette="shibuya"],
-    [data-palette="matsuri"],
-    [data-palette="hifi"],
-    [data-palette="aurore"],
-    [data-palette="kintsugi"]
-  )
-  :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"]) {
+/* Dernier train (KAN-223): a station's platform at night, dark only. Panels
+   of asphalt under a cold light; the track playing is the station, its title
+   on a white sign over a strip of the main colour, and « Ensuite » is the
+   line, each track one of its stops. The yellow blocks of the platform's edge
+   run along the player's bar (src/assets/draw.py). */
+:root[data-palette="train"] {
+  --bg: #181c1f;
+  --panel: #262c30;
+  --border: #47525a;
+  --text: #f3f6f7;
+  --muted: #bcc7cd;
+  --error: #ffb0a6;
+  --ok: #9be0b0;
+  --warning-bg: #4a4022;
+  --error-bg: #4d302f;
+  --danger-text: #181c1f;
+  --frame-radius: 4px;
+  --page-pattern: linear-gradient(to bottom, #2b3338, transparent 9rem);
+  --sign: #fbfcfa;
+  --sign-text: #14181a;
+  --play: var(--accent);
+  --play-glow: none;
+
+  color-scheme: dark;
+}
+
+/* The platform's lights alone: no glow of the main colour. */
+:root[data-palette="train"]:not([data-layout="classic"]):not([data-backdrop]) body {
+  background: var(--page-pattern), var(--bg);
+}
+
+:root[data-palette="train"]:not([data-backdrop]) .app-library .center-column {
+  background:
+    radial-gradient(ellipse 55% 13rem at 50% 0, rgb(214 236 244 / 0.17), transparent), var(--panel);
+}
+
+/* The platform's edge, over the bar; the waves under it. */
+:root[data-palette="train"]:not([data-backdrop]) .now-playing {
+  --edge: 11px;
+
+  padding-top: calc(var(--edge) + 0.4rem);
+  background: linear-gradient(#1d2225, #15191b), var(--panel);
+}
+
+:root[data-palette="train"]:not([data-backdrop]) .app-library .now-playing {
+  padding-top: calc(var(--edge) + 0.5rem);
+}
+
+:root[data-palette="train"]:not([data-backdrop]) .now-playing::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--edge);
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  background: url("./assets/train-tactile.svg") left top / 22px 11px repeat-x;
+}
+
+:root[data-palette="train"]:not([data-backdrop]) .now-playing .now-waves {
+  top: var(--edge);
+  height: calc(100% - var(--edge));
+}
+
+/* The station's sign, in « En cours » and where the player is a column. */
+:root[data-palette="train"] :is(.now-column-titles, .now-tall .now-titles) {
+  border-radius: 3px;
+  padding: 0.7rem 0.85rem 1.35rem;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left bottom / 100% 0.6rem no-repeat,
+    var(--sign);
+  color: var(--sign-text);
+  text-align: center;
+  text-shadow: none;
+}
+
+:root[data-palette="train"] :is(.now-column-titles, .now-tall .now-titles) :is(*, .go-link) {
+  color: inherit;
+  text-align: inherit;
+  text-shadow: none;
+}
+
+:root[data-palette="train"] :is(.now-column-titles, .now-tall .now-titles) :focus-visible {
+  outline-color: var(--sign-text);
+}
+
+:root[data-palette="train"] .now-tall .now-artist {
+  justify-content: center;
+}
+
+/* The cover gives way to the sign and the platform's edge: the column still
+   shows the whole line. */
+:root[data-palette="train"][data-layout="library"] .now-column:not(.now-tall) .now-column-frame {
+  width: min(100%, max(10rem, 100vh - 42.4rem - 3 * var(--frame-gap)));
+}
+
+/* The line and its stops. */
+:root[data-palette="train"] .now-next li {
+  position: relative;
+  padding-left: 1.6rem;
+}
+
+:root[data-palette="train"] .now-next li::before,
+:root[data-palette="train"] .now-next li::after {
+  content: "";
+  position: absolute;
+}
+
+:root[data-palette="train"] .now-next li::before {
+  top: 0;
+  bottom: 0;
+  left: 0.3rem;
+  width: 0.35rem;
+  background: var(--accent);
+}
+
+:root[data-palette="train"] .now-next li:last-child::before {
+  bottom: 50%;
+}
+
+:root[data-palette="train"] .now-next li::after {
+  top: calc(50% - 0.45rem);
+  left: 0.02rem;
+  box-sizing: border-box;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 0.2rem solid var(--accent);
+  border-radius: 50%;
+  background: var(--sign);
+}
+
+/* Kanade's own (data-own): a stroke of the main colour before the page open
+   and the list chosen, and the play buttons in that colour, lit unless the
+   palette says otherwise (--play, --play-glow). */
+:root[data-own] :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"]) {
   position: relative;
 }
 
-:root:is(
-    [data-palette="momiji"],
-    [data-palette="shibuya"],
-    [data-palette="matsuri"],
-    [data-palette="hifi"],
-    [data-palette="aurore"],
-    [data-palette="kintsugi"]
-  )
-  :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"])::before {
+:root[data-own] :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"])::before {
   content: "";
   position: absolute;
   top: 20%;
@@ -804,40 +919,13 @@
   background: var(--accent);
 }
 
-:root:is(
-    [data-palette="momiji"],
-    [data-palette="shibuya"],
-    [data-palette="matsuri"],
-    [data-palette="hifi"],
-    [data-palette="aurore"],
-    [data-palette="kintsugi"]
-  )
-  .play-big,
-:root:is(
-    [data-palette="momiji"],
-    [data-palette="shibuya"],
-    [data-palette="matsuri"],
-    [data-palette="hifi"],
-    [data-palette="aurore"],
-    [data-palette="kintsugi"]
-  )
-  :is(.now-playing, .now-tall, .now-block)
-  .now-play,
-:root:is(
-    [data-palette="momiji"],
-    [data-palette="shibuya"],
-    [data-palette="matsuri"],
-    [data-palette="hifi"],
-    [data-palette="aurore"],
-    [data-palette="kintsugi"]
-  )
-  :is(.now-playing, .now-tall, .now-block)
-  .now-play:hover:not(:disabled) {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent) 72%, white),
-    var(--accent) 60%
+:root[data-own] .play-big,
+:root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play,
+:root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play:hover:not(:disabled) {
+  background: var(
+    --play,
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 72%, white), var(--accent) 60%)
   );
   color: var(--accent-text);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--play-glow, 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent));
 }

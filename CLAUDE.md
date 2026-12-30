@@ -1497,8 +1497,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,
-  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-151 à KAN-154, plus bas) :
-  Momiji, Shibuya, Matsuri, Hi-fi 70, Aurore et Kintsugi.
+  Sakura, Océan ; puis celles de Kanade (KAN-130, KAN-151 à KAN-154, KAN-223, plus bas) :
+  Momiji, Shibuya, Matsuri, Hi-fi 70, Aurore, Kintsugi et Dernier train.
   - Une palette a ses modes : Néon, Terminal et celles de Kanade sombres seulement,
     Papier clair seulement ; le thème choisi revient avec une autre (`themeOf`). Le mini-lecteur,
     toujours sombre, prend Base à la place de Papier (`alwaysDark`).
@@ -1517,7 +1517,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     propose sa police (« Chasse fixe », `mono`), rendue quand on change de palette
     si on ne l'a pas changée (`choosePalette`).
   - Les thèmes tout faits choisissent aussi leur palette : Néon, Papier, Forêt, Momiji,
-    Shibuya, Matsuri, Hi-fi 70, Aurore et Kintsugi la leur, les autres Base.
+    Shibuya, Matsuri, Hi-fi 70, Aurore, Kintsugi et Dernier train la leur, les autres Base.
   - `data-palette` sur `<html>` sauf pour Base, et jamais en contraste élevé, qui
     passe avant. `themes.css` vient après `App.css` (même spécificité, il gagne). Ses
     dessins passent par `--page-pattern`, `--panel-pattern` et `--decor` (le centre de
@@ -1553,8 +1553,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests vérifient le texte sur chaque couleur du SVG, saturée, sous chaque voile.
     Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
     barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
-  - Les deux, Matsuri, Hi-fi 70, Aurore et Kintsugi : un trait de la couleur principale
-    devant la page ouverte et la liste choisie, et les boutons de lecture qui luisent.
+  - Chaque palette de Kanade (`own` de `PALETTES`, `data-own` sur `<html>`) : un trait de la
+    couleur principale devant la page ouverte et la liste choisie, et les boutons de lecture
+    dans cette couleur, qui luisent. `--play` et `--play-glow` changent leur fond et leur lueur.
 - Matsuri (KAN-152, un des aperçus choisis par l'utilisateur) : un soir de fête d'été au
   Japon. Deux dessins de `draw.py` dans `--decor`, sur la page :
   - des feux d'artifice en haut à droite (`matsuri-fireworks.svg`), sur un ciel plus
@@ -1614,6 +1615,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 
   L'or des fissures (`#49300a`) est le plus clair que le texte gris permet (4,5:1) : elles
   passent sous des listes. L'or vif reste à la couleur principale et au fil des panneaux.
+- Dernier train (KAN-223, une des quatre palettes choisies le 30/12/2026 sur aperçus) : un
+  quai de gare la nuit. Ses dessins ne sont pas sous les listes mais sur le lecteur :
+  - le morceau en cours est la gare : son titre sur un panneau blanc (`--sign`), souligné de
+    la couleur principale, dans « En cours » et partout où le lecteur est une colonne
+    (Platine, Modules). Il reste sur une image de fond : il est opaque ;
+  - « Ensuite » est la ligne, chaque morceau un arrêt, dans la couleur principale ;
+  - la bande à picots du bord du quai (`train-tactile.svg`, de `draw.py`) au-dessus de la barre
+    du lecteur, toujours jaune. La barre en est plus haute d'autant (`--edge`) : la pochette
+    d'« En cours » cède la place, pour que la ligne entière se voie ;
+  - une lumière froide en haut de la page et de la fenêtre, à la place de la lueur de la
+    couleur principale.
 - Disposition (KAN-66, réglage `layout` d'Apparence, `data-layout` sur `<html>`) : la
   médiathèque par défaut, Platine (KAN-156), Modules (KAN-157) et le Mur de pochettes
   (KAN-159), plus bas, et la classique (pages dans une barre en haut) en option. Thème
