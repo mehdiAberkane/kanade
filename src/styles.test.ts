@@ -742,6 +742,69 @@ describe("the drawings of Kintsugi", () => {
   });
 });
 
+describe("the station of Dernier train (KAN-223)", () => {
+  const looks = LOOKS.filter((look) => look.palette === "train");
+  const PAGE = (layout: Layout) => `<div class="app${layout === "classic" ? "" : " app-library"}">
+      <aside class="now-column"><div class="now-column-titles"><p class="hint"><button
+        class="go-link">Album</button></p></div></aside>
+      <section class="now-column now-tall now-deck"><div class="now-body"><div class="now-track">
+        <div class="now-titles"><span class="now-artist">Artiste</span></div></div></div></section>
+      <footer class="now-playing"><canvas class="now-waves"></canvas><div class="now-titles">
+        </div></footer></div>`;
+  const EDGE = 11;
+
+  it.each(looks)("runs its yellow edge over the bar, clear of it: $layout", (look) => {
+    const paddingOf = () => parseFloat(styleOf(".now-playing").paddingTop);
+    show(PAGE(look.layout), [app, themes], look.appearance, "dark");
+    const edged = paddingOf();
+    expect(edged).toBeGreaterThan(EDGE + 6);
+    expect(styleOf(".now-waves").top).toBe(`${String(EDGE)}px`);
+    // Over an image, the bar is glass, without it.
+    root.setAttribute("data-backdrop", "");
+    expect(paddingOf()).toBeLessThan(edged - 6);
+    expect(styleOf(".now-waves").top).toBe("0px");
+  });
+
+  it("writes the title on its sign, in « En cours » and in a column, not in the bar", () => {
+    const { appearance } = looks[0];
+    show(PAGE("library"), [BUTTONS, app, themes], { ...appearance, transparency: "high" }, "dark");
+    root.setAttribute("data-backdrop", "");
+    root.setAttribute("data-glass", "high");
+    const ink = "rgb(20, 24, 26)";
+    for (const selector of [".now-column-titles", ".hint", ".go-link", ".now-tall .now-artist"]) {
+      const { color, textShadow, textAlign } = styleOf(selector);
+      expect([selector, color, textShadow, textAlign]).toEqual([selector, ink, "none", "center"]);
+    }
+    expect(styleOf(".now-playing .now-titles").color).not.toBe(ink);
+  });
+});
+
+describe("what is open and what plays (data-own)", () => {
+  const PAGE = `<div class="app app-library"><nav class="pages-nav"><button class="nav-btn active">
+      </button></nav><button class="play-big"></button>
+      <footer class="now-playing"><button class="now-btn now-play"></button></footer></div>`;
+
+  it.each(LOOKS.filter((look) => look.layout === "library"))(
+    "stand out in Kanade's own palettes, and only in them: $palette",
+    ({ palette, appearance, modes }) => {
+      const { own } = PALETTES.find((p) => p.id === palette) ?? {};
+      show(PAGE, [app, themes], appearance, modes[0]);
+      expect(root.dataset.own).toBe(own ? "true" : undefined);
+      expect(styleOf(".nav-btn").position === "relative").toBe(own === true);
+      // The page's button and the player's, dressed alike.
+      const [page, player] = [".play-big", ".now-play"].map((selector) => {
+        const { background, boxShadow } = styleOf(selector);
+        return { background, boxShadow };
+      });
+      if (own) expect(player).toEqual(page);
+      else expect(player).not.toEqual(page);
+      // High contrast comes first.
+      show(PAGE, [app, themes], { ...appearance, highContrast: true }, modes[0]);
+      expect(root.dataset.own).toBeUndefined();
+    },
+  );
+});
+
 describe("the cards of the palettes", () => {
   // KAN-152: hidden radios placed from the window made it scroll too.
   it("hold their hidden radio", () => {

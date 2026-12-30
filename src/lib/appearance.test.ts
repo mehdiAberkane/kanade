@@ -413,6 +413,7 @@ describe("the palettes (KAN-117)", () => {
       "hifi",
       "aurore",
       "kintsugi",
+      "train",
     ]);
     expect(PALETTES[0].id).toBe(DEFAULT_APPEARANCE.palette);
     for (const p of PALETTES) {
@@ -428,6 +429,7 @@ describe("the palettes (KAN-117)", () => {
     expect(paletteOf("hifi").modes).toEqual(["dark"]);
     expect(paletteOf("aurore").modes).toEqual(["dark"]);
     expect(paletteOf("kintsugi").modes).toEqual(["dark"]);
+    expect(paletteOf("train").modes).toEqual(["dark"]);
   });
 
   it("keep their colours of their own: one main colour each, never one of ACCENTS", () => {
@@ -714,7 +716,9 @@ describe("Momiji and Shibuya (KAN-130)", () => {
   });
 
   it("are made in one click from the ready-made themes, as Kanade's others are", () => {
-    for (const id of ["momiji", "shibuya", "matsuri", "hifi", "aurore", "kintsugi"] as const) {
+    const own = PALETTES.filter((p) => p.own).map((p) => p.id);
+    expect(own).toEqual(["momiji", "shibuya", "matsuri", "hifi", "aurore", "kintsugi", "train"]);
+    for (const id of own) {
       const preset = PRESETS.find((p) => p.id === id);
       expect(preset?.set.palette).toBe(id);
       expect(preset?.set.accent).toBe(paletteOf(id).accent.light);
@@ -849,6 +853,34 @@ describe("Kintsugi (KAN-151)", () => {
 
   it("has a page darker than its panels", () => {
     expect(luminance(c.bg)).toBeLessThan(luminance(c.panel));
+  });
+});
+
+describe("Dernier train (KAN-223)", () => {
+  const train = paletteOf("train");
+  const c = surfacesOf({ palette: "train", highContrast: false }, "dark");
+  const rules = themes.slice(themes.indexOf(':root[data-palette="train"] {'));
+  const valueOf = (name: string) => new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(rules)?.[1] ?? "";
+
+  it("has a white sign its text reads on, whatever the size", () => {
+    expect(luminance(valueOf("sign"))).toBeGreaterThan(0.9);
+    expect(contrast(valueOf("sign-text"), valueOf("sign"))).toBeGreaterThanOrEqual(7);
+  });
+
+  it("keeps its text readable under the lights of the platform", () => {
+    // Over the page's panel, then at the top of the window.
+    const lamp = /ellipse 55% 13rem at 50% 0, rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/.exec(rules);
+    if (!lamp) throw new Error("the page has its light");
+    const white = `#${lamp
+      .slice(1, 4)
+      .map((part) => Number(part).toString(16).padStart(2, "0"))
+      .join("")}`;
+    const lit = mix(white, c.panel, Number(lamp[4]));
+    const top = /linear-gradient\(to bottom, (#[0-9a-f]{6}), transparent 9rem\)/.exec(rules)?.[1];
+    if (!top) throw new Error("the window has its light");
+    for (const ground of [lit, top])
+      for (const text of [c.text, c.muted, c.error, c.ok, train.accent.dark])
+        expect(contrast(text, ground), `${text} on ${ground}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 
