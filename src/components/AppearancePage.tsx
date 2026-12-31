@@ -29,6 +29,7 @@ import {
 } from "../lib/appearance";
 import { useAppearance } from "../lib/useAppearance";
 import { ArrangementSettings } from "./ArrangementSettings";
+import { Slider } from "./Slider";
 
 /** A layout just chosen: the page may be another one by the time it shows. */
 let layoutChosen = false;
@@ -410,8 +411,7 @@ export function AppearancePage() {
         )}
         <label className="settings-row">
           Assombrissement
-          <input
-            type="range"
+          <Slider
             min={0}
             max={90}
             step={5}

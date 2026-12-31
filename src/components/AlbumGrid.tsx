@@ -14,6 +14,7 @@ import { useCover } from "../lib/covers";
 import { nameStarts } from "../lib/jump";
 import { formatNumber } from "../lib/libraries";
 import { JumpTo } from "./JumpTo";
+import { Slider } from "./Slider";
 
 /** The title an album is shown by. */
 export const titleOf = (album: Album) => album.title || NO_ALBUM;
@@ -298,8 +299,7 @@ export function AlbumViewControls({ view, onView }: ViewProps) {
       </button>
       <label>
         Taille des pochettes{" "}
-        <input
-          type="range"
+        <Slider
           min={TILE_SIZES.min}
           max={TILE_SIZES.max}
           step={TILE_SIZES.step}

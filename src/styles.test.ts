@@ -32,6 +32,7 @@ const root = document.documentElement;
 
 /** What a browser gives a button, and jsdom does not. */
 const BUTTONS = "button { text-shadow: none; }";
+const FIELDS = "input, select, textarea { font: 13px Arial; }";
 
 /** A page in this appearance, with the stylesheets in their order. */
 function show(html: string, sheets: string[], appearance: Appearance, theme: Theme) {
@@ -977,6 +978,43 @@ describe("the cover playing", () => {
         look.palette,
         Array(2).fill(look.palette === "momiji"),
       ]);
+    }
+  });
+});
+
+describe("the controls (KAN-197)", () => {
+  const PAGE = `
+    <div class="app app-library"><main class="center-column">
+      <select id="list"><option>Artiste</option></select>
+      <input id="field" type="text"><textarea id="text"></textarea>
+      <input id="tick" type="checkbox" checked><input id="choice" type="radio" checked>
+      <input id="hidden" class="sr-only" type="radio">
+      <input id="slide" class="slider" type="range">
+      <i id="accent" style="background-color: var(--accent)"></i>
+    </main></div>`;
+  const CONTROLS = ["#list", "#field", "#text", "#tick", "#choice", "#slide"];
+
+  it.each(LOOKS)("are Kanade's own in $palette, $layout", ({ modes, appearance }) => {
+    for (const theme of modes) {
+      show(PAGE, [FIELDS, app, themes], appearance, theme);
+      // The page's typeface, never the browser's.
+      const { fontFamily } = getComputedStyle(root);
+      expect(CONTROLS.map((selector) => styleOf(selector).fontFamily)).toEqual(
+        CONTROLS.map(() => fontFamily),
+      );
+      // Drawn here, a ticked one in the main colour.
+      for (const selector of ["#list", "#tick", "#choice", "#slide"]) {
+        expect([selector, styleOf(selector).getPropertyValue("appearance")]).toEqual([
+          selector,
+          "none",
+        ]);
+      }
+      const accent = styleOf("#accent").backgroundColor;
+      expect(accent).toMatch(/^(#|rgb)/);
+      expect(styleOf("#tick").backgroundColor).toBe(accent);
+      expect(styleOf("#choice").backgroundColor).toBe(accent);
+      // One only for the keyboard and a screen reader stays out of sight.
+      expect(styleOf("#hidden").width).toBe("1px");
     }
   });
 });

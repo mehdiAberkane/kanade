@@ -91,6 +91,192 @@ button {
   color: inherit;
 }
 
+/* --- Controls (KAN-197) -------------------------------------------------
+   The browser's own, their keyboard with them, drawn like the rest: in the
+   page's typeface and in the main colour. */
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* What is left to the browser, a progress bar. */
+:root {
+  accent-color: var(--accent);
+}
+
+/* A slider (Slider.tsx): what is behind the thumb is filled, from the least
+   value or from 0 dB. The thumb has its size under the mouse or the
+   keyboard, a smaller one at rest. */
+.slider {
+  --slider-track: 4px;
+  --slider-thumb: 12px;
+  --slider-rail: color-mix(in srgb, var(--text) 24%, transparent);
+  --slider-way: to right;
+
+  appearance: none;
+  box-sizing: border-box;
+  height: 1.25rem;
+  margin: 2px;
+  border-radius: 4px;
+  background: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track);
+  border-radius: 999px;
+  background: linear-gradient(
+    var(--slider-way),
+    var(--slider-rail) calc(var(--fill-from) * 100%),
+    var(--accent) calc(var(--fill-from) * 100%) calc(var(--fill-to) * 100%),
+    var(--slider-rail) calc(var(--fill-to) * 100%)
+  );
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  margin-block-start: calc((var(--slider-track) - var(--slider-thumb)) / 2);
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  scale: 0.7;
+}
+
+.slider:is(:hover, :focus-visible, :active):not(:disabled)::-webkit-slider-thumb {
+  scale: 1;
+}
+
+.slider:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+:root[data-contrast="high"] .slider {
+  --slider-rail: var(--muted);
+}
+
+/* A list of choices, as high as the buttons, its arrow in the text's colour. */
+select {
+  appearance: none;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.2rem 1.75rem 0.2rem 0.7rem;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%),
+    linear-gradient(-45deg, transparent 50%, currentcolor 50%);
+  background-position:
+    right calc(0.7rem + 4px) top 55%,
+    right 0.7rem top 55%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  color: var(--text);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+select:hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* Boxes to tick and buttons to choose one of several. */
+input:where([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.15rem 0.2rem;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  background: var(--bg);
+  vertical-align: -0.2em;
+  cursor: pointer;
+}
+
+input:where([type="radio"]) {
+  border-radius: 50%;
+}
+
+input:where([type="checkbox"], [type="radio"])::before {
+  content: "";
+  width: 0.65rem;
+  height: 0.65rem;
+  background: var(--accent-text);
+  clip-path: polygon(14% 46%, 3% 58%, 39% 92%, 98% 21%, 86% 10%, 38% 69%);
+  scale: 0;
+}
+
+input:where([type="radio"])::before {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  clip-path: none;
+}
+
+input:where([type="checkbox"], [type="radio"]):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input:where([type="checkbox"], [type="radio"]):checked::before {
+  scale: 1;
+}
+
+input:where([type="checkbox"], [type="radio"]):hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+input:where([type="checkbox"], [type="radio"]):focus-visible {
+  outline-offset: 2px;
+}
+
+input:where([type="checkbox"], [type="radio"]):disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Windows' own contrast themes take the colours away: theirs then. */
+@media (forced-colors: active) {
+  .slider,
+  select,
+  input:where([type="checkbox"], [type="radio"]) {
+    appearance: auto;
+  }
+
+  select {
+    background-image: none;
+  }
+
+  input:where([type="checkbox"], [type="radio"])::before {
+    content: none;
+  }
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -272,7 +458,6 @@ h1 {
 
 .scan-progress progress {
   width: 100%;
-  accent-color: var(--accent);
 }
 
 .notice {
@@ -1203,7 +1388,6 @@ main {
 .tag-progress {
   width: 100%;
   margin-top: 1rem;
-  accent-color: var(--accent);
 }
 
 .tag-refused {
@@ -1697,10 +1881,6 @@ main {
 .album-count {
   margin-right: auto;
   color: var(--muted);
-}
-
-.album-toolbar input[type="range"] {
-  vertical-align: middle;
 }
 
 .album-scroll {
@@ -3541,7 +3721,6 @@ fieldset.settings-section legend + * {
 .now-progress input {
   flex: 1;
   min-width: 0;
-  accent-color: var(--accent);
 }
 
 .now-time {
@@ -3554,7 +3733,6 @@ fieldset.settings-section legend + * {
 
 .now-volume {
   width: 6rem;
-  accent-color: var(--accent);
 }
 
 /* In a narrow window, the title keeps the room the volume can spare. */
@@ -3745,14 +3923,6 @@ fieldset.settings-section legend + * {
   gap: 0.35rem;
 }
 
-.playlist-folder select {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.3rem 0.4rem;
-  background: var(--bg);
-  color: var(--text);
-}
-
 .export-options {
   display: flex;
   flex-direction: column;
@@ -3769,7 +3939,6 @@ fieldset.settings-section legend + * {
 }
 
 .export-options input {
-  accent-color: var(--accent);
   margin-right: 0.4rem;
 }
 
@@ -3816,8 +3985,7 @@ fieldset.settings-section legend + * {
   font-size: 0.85rem;
 }
 
-.rule-editor input:not([type="checkbox"]),
-.rule-editor select {
+.rule-editor input:not([type="checkbox"]) {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.3rem 0.45rem;
@@ -3825,8 +3993,12 @@ fieldset.settings-section legend + * {
   color: var(--text);
 }
 
+/* As high as the fields beside them. */
+.rule-editor select {
+  min-height: 2.25rem;
+}
+
 .rule-editor input[type="checkbox"] {
-  accent-color: var(--accent);
   margin-right: 0.35rem;
 }
 
@@ -4166,8 +4338,6 @@ fieldset.settings-section legend + * {
 .online-covers-edition select {
   flex: 1 1 16rem;
   min-width: 0;
-  padding: 0.2rem 0.3rem;
-  font: inherit;
   font-size: 0.9rem;
 }
 
@@ -4273,10 +4443,6 @@ fieldset.settings-section legend + * {
   width: min(44rem, 100%);
   max-height: 90vh;
   overflow-y: auto;
-}
-
-.send-dialog select {
-  max-width: 100%;
 }
 
 .send-dialog progress {
@@ -5198,15 +5364,11 @@ fieldset.settings-section legend + * {
   }
 }
 
-/* At its full height. The browser's own sliders only grow by a zoom, and
-   the album has a line of its own. */
+/* At its full height: larger sliders, and the album on a line of its own. */
 @media (width >= 1200px) and (height >= 760px) {
-  :root[data-layout="library"] .now-playing :is(.now-progress input, .now-volume) {
-    zoom: 1.35;
-  }
-
-  :root[data-layout="library"] .now-playing .now-volume {
-    width: calc(var(--volume-size) / 1.35);
+  :root[data-layout="library"] .now-playing .slider {
+    --slider-track: 5px;
+    --slider-thumb: 16px;
   }
 
   :root[data-layout="library"] .now-playing .now-artist {
@@ -6658,7 +6820,13 @@ fieldset.settings-section legend + * {
   margin: 0 0 0.5rem;
 }
 
-/* The médiathèque's buttons: pills, in outline. */
+/* The médiathèque's buttons: pills, in outline; the lists of choices too,
+   unless they are among fields. */
+.app-library select:where(:not(.rule-editor *)) {
+  border-radius: 999px;
+  padding-left: 1rem;
+}
+
 .app-library .btn {
   border-radius: 999px;
   padding-inline: 1rem;
@@ -6833,9 +7001,10 @@ fieldset.settings-section legend + * {
 }
 
 .eq-slider {
+  --slider-way: to top;
+
   width: 1.5rem;
   height: 8rem;
-  accent-color: var(--accent);
   writing-mode: vertical-lr;
   direction: rtl;
 }

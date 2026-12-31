@@ -35,6 +35,7 @@ import { PlayElsewhere } from "./PlayElsewhere";
 import { PlayerButtons, useGoOn } from "./PlayerButtons";
 import { PlayingFrom } from "./PlayingFrom";
 import { SleepMenu } from "./SleepMenu";
+import { Slider } from "./Slider";
 import { DRAG_EDGE, DRAG_START } from "./TrackTable";
 import { Waves } from "./Waves";
 
@@ -163,8 +164,7 @@ function Player({
         >
           {state.muted || state.volume === 0 ? glyph("mute", "🔇") : glyph("volume", "🔊")}
         </button>
-        <input
-          type="range"
+        <Slider
           className="now-volume"
           aria-label="Volume"
           title={state.gain ? appliedText(state.gain) : undefined}
@@ -387,8 +387,7 @@ export function Progress({
   return (
     <div className="now-progress">
       <span className="now-time">{clock(at)}</span>
-      <input
-        type="range"
+      <Slider
         aria-label="Position dans le morceau"
         aria-valuetext={`${clock(at)} sur ${clock(duration)}`}
         min={0}
