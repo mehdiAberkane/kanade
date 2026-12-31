@@ -152,7 +152,7 @@ describe("the médiathèque", () => {
     const field = await app.within(app.screen.getByRole("banner")).findByRole("searchbox", {
       name: "Rechercher dans la musique",
     });
-    expect(field.getAttribute("placeholder")).toBe("Que veux-tu écouter ?");
+    expect(field.getAttribute("placeholder")).toBe("Titre, artiste, album, genre, compositeur…");
     // Its icon comes after it: over an image the field is glass, drawn over
     // what comes before it (KAN-122).
     const icon = field.parentElement?.querySelector(".icon-search");
@@ -170,11 +170,16 @@ describe("the médiathèque", () => {
     expect(await app.screen.findByText("Rien ne correspond à cette recherche ni à ces filtres."));
     expect(
       app.within(app.screen.getByRole("main")).getAllByRole("button", { name: "Tout effacer" }),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
 
     await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
     expect(app.screen.queryByRole("searchbox")).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: /^Rechercher dans la musique/ }));
+    // Any other page has the same words, and the same key.
+    await app.user.click(
+      app.screen.getByRole("button", {
+        name: /^Rechercher dans la musique : ?Titre, artiste, album, genre, compositeur… ?Ctrl\+F$/,
+      }),
+    );
     const again = await app.screen.findByRole("searchbox", { name: "Rechercher dans la musique" });
     await app.waitFor(() => {
       expect(document.activeElement).toBe(again);

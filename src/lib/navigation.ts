@@ -318,6 +318,21 @@ export function goToSearch(navigation: Navigation) {
   if (!taken) navigation.askSearch();
 }
 
+/** ↓ or Enter in the search field (KAN-173): the list of the page takes the keyboard. */
+export const LIST_KEY = "kanade:list";
+
+/**
+ * To the list of the page; without one (folders, an empty page), to the
+ * first thing of the tab.
+ */
+export function goToList() {
+  if (!window.dispatchEvent(new Event(LIST_KEY, { cancelable: true }))) return;
+  const [grid, button] = ["[role=grid]", "button"].map((what) =>
+    document.querySelector<HTMLElement>(`[role=tabpanel] ${what}`),
+  );
+  (grid ?? button)?.focus();
+}
+
 /** Outside App (a component tested alone): the music, and nowhere to go. */
 export const OUTSIDE: Navigation = {
   place: HOME,

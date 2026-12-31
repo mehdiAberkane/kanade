@@ -18,6 +18,7 @@ import {
 import { ColumnsMenu, type ColumnsAt } from "./ColumnsMenu";
 import { JumpTo } from "./JumpTo";
 import { ListExport } from "./ListExport";
+import { Marked } from "./Marked";
 import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
 import { useFollows } from "../lib/follow";
@@ -26,6 +27,7 @@ import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { isSearching, useNavigation, type Reveal } from "../lib/navigation";
 import { usePlaying } from "../lib/playing";
 import { dropBefore, stepBefore } from "../lib/playlists";
+import { searchWords } from "../lib/search";
 import { useCover } from "../lib/covers";
 import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
 import { rowAt, useTrackRows } from "../lib/useTrackRows";
@@ -39,6 +41,9 @@ const RESIZE_STEP = 16;
 export const DRAG_START = 5;
 /** Dragged this near the top or bottom, the list scrolls. */
 export const DRAG_EDGE = 32;
+
+/** The columns a search looks in (`haystack`); the path only for its file name. */
+const SEARCHED = new Set(["title", "artist", "albumArtist", "composer", "album", "genre"]);
 
 export const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
@@ -231,6 +236,9 @@ function PlacedTable({
     },
   });
   const { selection, setSelection, selected, focusIndex, indexOf, menu, listeners } = rows;
+
+  /** The words searched on the page, marked where the rows have them (KAN-173). */
+  const words = useMemo(() => searchWords(place.query ?? ""), [place.query]);
 
   // The viewport's height, followed as the window is resized.
   useEffect(() => {
@@ -706,7 +714,13 @@ function PlacedTable({
                         {c.text(track, context)}
                       </span>
                     ) : (
-                      <span className="cell-text">{c.text(track, context)}</span>
+                      <span className="cell-text">
+                        {SEARCHED.has(c.id) ? (
+                          <Marked text={c.text(track, context)} words={words} />
+                        ) : (
+                          c.text(track, context)
+                        )}
+                      </span>
                     )}
                     {c.id === "title" && flag && <span className="track-flag">{flag}</span>}
                     {/* Drawn before the title (App.css), said after it. */}

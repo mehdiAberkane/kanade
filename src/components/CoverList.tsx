@@ -1,16 +1,19 @@
 // A long list of names, each with its cover and a line under it: the
 // artists (KAN-5) and the genres (KAN-111). Only the rows on screen are
 // drawn; the arrows, the pages, Home and End move, Enter or a click opens.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import type { Album } from "../lib/albums";
 import { Cover, type GridPlace } from "./AlbumGrid";
 import { groupKey, useGroupPlay, type Group, type GroupMenuAsked } from "../lib/groups";
 import { nameStarts } from "../lib/jump";
+import { useNavigation } from "../lib/navigation";
+import { searchWords } from "../lib/search";
 import { useRowHeight } from "../lib/useAppearance";
 import { rowAt } from "../lib/useTrackRows";
 import { GroupMenu } from "./GroupMenu";
 import { JumpTo } from "./JumpTo";
+import { Marked } from "./Marked";
 import { onPlayButton, TilePlay } from "./TilePlay";
 
 /** Every row has this height: the list draws only the rows on screen. */
@@ -68,6 +71,9 @@ export function CoverList({
     ),
   );
   const groups = useGroupPlay();
+  /** The words searched on the page, marked in the names (KAN-173). */
+  const { query = "" } = useNavigation().place;
+  const words = useMemo(() => searchWords(query), [query]);
   const [menu, setMenu] = useState<GroupMenuAsked | null>(null);
   const current = Math.min(focus, entries.length - 1);
   const first = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
@@ -217,7 +223,9 @@ export function CoverList({
               >
                 <Cover album={entry.cover} size={44} />
                 <TilePlay group={entry} />
-                <span className="artist-name">{entry.name}</span>
+                <span className="artist-name">
+                  <Marked text={entry.name} words={words} />
+                </span>
                 <span className="artist-line">{entry.line}</span>
               </div>
             );

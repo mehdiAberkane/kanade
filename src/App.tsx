@@ -53,6 +53,7 @@ import {
   type Navigation,
   type Page,
 } from "./lib/navigation";
+import { SEARCH_HINT } from "./lib/search";
 import { useCoversFollowLibraries } from "./lib/covers";
 import { FollowContext, useFollowSetting } from "./lib/follow";
 import { useKeptScroll } from "./lib/keptScroll";
@@ -498,7 +499,8 @@ function Frame() {
                                 onClick={navigation.askSearch}
                               >
                                 <Icon name="search" />
-                                <span className="search-pill-text">Rechercher dans la musique</span>
+                                <span className="sr-only">Rechercher dans la musique : </span>
+                                <span className="search-pill-text">{SEARCH_HINT}</span>
                                 <kbd>Ctrl+F</kbd>
                               </button>
                             )}

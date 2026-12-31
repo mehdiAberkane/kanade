@@ -1,12 +1,16 @@
 // The music of the library chosen, and what the search and the filters
 // leave of it: what the music's page shows, and the wall of covers (KAN-159).
 import { useEffect, useMemo } from "react";
-import { ALL_MUSIC, cardState } from "./libraries";
+import { ALL_MUSIC, cardState, count } from "./libraries";
 import { isSearching, useNavigation, type Place } from "./navigation";
 import { matcher, NO_FILTERS, readsMarks, warmSearch } from "./search";
 import type { Track } from "./tracks";
 import { useLibraries } from "./useLibraries";
 import { useMarksMemo } from "./useTracks";
+
+/** « 12 morceaux », or « Aucun résultat ». */
+export const foundText = (n: number, one: string, many: string) =>
+  n === 0 ? "Aucun résultat" : count(n, one, many);
 
 export function useMusic(place: Place, tracks: Track[] | null) {
   const { libraries } = useLibraries();
@@ -47,6 +51,8 @@ export function useMusic(place: Place, tracks: Track[] | null) {
     offline,
     query,
     filters,
+    /** How much was found, said in the search field; null when nothing is searched. */
+    said: searching ? foundText(found.length, "morceau", "morceaux") : null,
     /** The search and the filters emptied. */
     clear: () => {
       search({ query: "", filters: NO_FILTERS });

@@ -643,6 +643,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Pas de SQL, donc rien de tapé n'atteint une requête.
   - Un panneau ou un menu qui se ferme sur Échap écoute en capture et marque la touche
     traitée, pour que la page dessous (un artiste, un album) ne recule pas aussi.
+  - Résultats (KAN-173, `src/lib/results.ts`, `FoundGroups.tsx`) : dès qu'un mot est tapé,
+    une rangée d'artistes et d'albums au-dessus de l'onglet, sauf ceux qu'il liste déjà ;
+    sur le Mur, les artistes. D'abord ce que la recherche nomme, artistes puis albums, puis
+    ceux des morceaux trouvés. Un clic ouvre la page entière (`useGoTo`), la recherche vidée ; « Précédent »
+    rend les résultats. Le nombre de cartes suit la largeur (`data-rank`).
+    - Une hauteur toujours pareille, et le nombre trouvé dans le champ (`said`) : rien ne
+      bouge pendant la frappe. Un nouvel élément de la recherche garde cette règle.
+    - Mots marqués dans les lignes : `Marked`, d'après `foundIn`, qui retrouve dans le texte
+      écrit ce que `searchText` compare. Une nouvelle liste qui se cherche l'utilise.
+    - Entrée ou ↓ dans le champ : `goToList` (`LIST_KEY`), que prend la liste montée par
+      son `JumpTo` ; sans elle, la première chose de l'onglet.
+    - Mesuré sur 50 000 morceaux : 9 à 47 ms par recherche ; la première fait les groupes
+      (200 ms), gardés ensuite.
 - Santé de la bibliothèque (KAN-28, page « Santé », `src/lib/health.ts`) : chaque contrôle
   est une fonction pure sur les mêmes lignes que la liste, calculée dans l'interface (pas
   de cache). Seule la présence d'une image de pochette dans un dossier est demandée au

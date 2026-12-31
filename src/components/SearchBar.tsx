@@ -1,8 +1,16 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useMarksMemo } from "../lib/useTracks";
-import { createPortal } from "react-dom";
-import { SEARCH_KEY, useNavigation } from "../lib/navigation";
-import { chips, facets, filterCount, genreLabels, NO_FILTERS, type Filters } from "../lib/search";
+import { createPortal, flushSync } from "react-dom";
+import { goToList, SEARCH_KEY, useNavigation } from "../lib/navigation";
+import {
+  chips,
+  facets,
+  filterCount,
+  genreLabels,
+  NO_FILTERS,
+  SEARCH_HINT,
+  type Filters,
+} from "../lib/search";
 import type { Track } from "../lib/tracks";
 import { FilterPanel } from "./FilterPanel";
 import { Icon } from "./Icon";
@@ -27,12 +35,17 @@ interface Props {
   slot?: HTMLElement | null;
   /** What the field searches, said to a screen reader. */
   label?: string;
+  /** What the empty field says. */
+  hint?: string;
+  /** How much was found, in the field: « 12 morceaux »; null when nothing is searched. */
+  said: string | null;
 }
 
 /**
  * The search field and the filters, above the three tabs: what they leave
  * is what the tracks, albums and artists show. Ctrl+F comes to the field,
- * Escape empties it.
+ * Escape empties it, Enter or ↓ goes to the list. Typing moves nothing of the
+ * page: what is said of the search is in the field (KAN-173).
  */
 export function SearchBar({
   tracks,
@@ -43,6 +56,8 @@ export function SearchBar({
   now,
   slot,
   label = "Rechercher dans la musique",
+  hint = SEARCH_HINT,
+  said,
 }: Props) {
   const [typed, setTyped] = useState(query);
   /** The last search sent: any other comes from outside (« Tout effacer »). */
@@ -111,7 +126,7 @@ export function SearchBar({
   // The panel closes on Escape and on a click elsewhere.
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // Not a step back of the page too.
       event.preventDefault();
@@ -136,33 +151,50 @@ export function SearchBar({
     onFilters(NO_FILTERS);
   }
 
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Enter" || (event.key === "ArrowDown" && !event.altKey)) {
+      event.preventDefault();
+      // The list of what is typed, without waiting for the pause.
+      if (typed !== sent.current) {
+        flushSync(() => {
+          send(typed);
+        });
+      }
+      goToList();
+      return;
+    }
+    // An Escape the panel took is not for the field.
+    if (event.key !== "Escape" || !typed || event.defaultPrevented) return;
+    // Emptied at once, and not a step back of the page.
+    event.preventDefault();
+    setTyped("");
+    send("");
+  }
+
   const row = (
     <div className="search-row">
-      <input
-        ref={field}
-        type="search"
-        className="search-field"
-        aria-label={label}
-        placeholder={
-          slot ? "Que veux-tu écouter ?" : "Rechercher un titre, un artiste, un album, un fichier…"
-        }
-        value={typed}
-        maxLength={500}
-        onChange={(event) => {
-          setTyped(event.target.value);
-        }}
-        onKeyDown={(event) => {
-          // An Escape the panel took is not for the field.
-          if (event.key !== "Escape" || !typed || event.defaultPrevented) return;
-          // Emptied at once, and not a step back of the page.
-          event.preventDefault();
-          setTyped("");
-          send("");
-        }}
-      />
-      {/* After the field, which is glass over an image: drawn first, the
-          icon would be under it (KAN-122). */}
-      {slot && <Icon name="search" />}
+      <div className="search-box">
+        <input
+          ref={field}
+          type="search"
+          className="search-field"
+          aria-label={label}
+          placeholder={hint}
+          value={typed}
+          maxLength={500}
+          onChange={(event) => {
+            setTyped(event.target.value);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        {/* After the field, which is glass over an image: drawn first, they
+            would be under it (KAN-122). */}
+        {slot && <Icon name="search" />}
+        <span className="search-end">
+          <span role="status">{said}</span>
+          <kbd title="Ctrl+F : revenir à la recherche">Ctrl+F</kbd>
+        </span>
+      </div>
       <button
         type="button"
         className={`btn${count > 0 ? " btn-primary" : ""}`}
@@ -181,7 +213,8 @@ export function SearchBar({
       <FilterPanel facets={offered} filters={filters} onFilters={onFilters} />
     </div>
   );
-  const active = (tags.length > 0 || query) && (
+  // Words alone are emptied in the field, by its cross or Escape.
+  const active = tags.length > 0 && (
     <div className="filter-chips">
       <ul aria-label="Filtres actifs">
         {tags.map((tag) => (
