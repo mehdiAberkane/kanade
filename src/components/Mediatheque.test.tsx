@@ -8,6 +8,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import {
   cacheAppearance,
   DEFAULT_APPEARANCE,
@@ -104,7 +105,7 @@ describe("the médiathèque", () => {
     expect(heading(app)).toBe("Musique");
     // The same place again adds nothing.
     await app.user.click(libs.getByRole("button", { name: /^Musique/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Santé" }));
+    await openPage(app, "Santé");
     expect(heading(app)).toBe("Santé");
 
     await app.user.click(back);
@@ -135,13 +136,128 @@ describe("the médiathèque", () => {
     app.fireEvent.mouseUp(document, { button: 0 });
     expect(heading(app)).toBe("Santé");
 
-    await app.user.click(app.screen.getByRole("button", { name: "Accueil : toute la musique" }));
+    await app.user.click(libs.getByRole("button", { name: /^Toute la musique/ }));
     expect(heading(app)).toBe("Toute la musique");
     await app.user.click(back);
     await app.user.click(back);
     await app.user.click(back);
     expect(heading(app)).toBe("Toute la musique");
     expect(back).toHaveProperty("disabled", true);
+  });
+
+  it("has the pages in three places: the music, its lists, and what is for now and then (KAN-171)", async () => {
+    backend();
+    const app = await renderApp();
+    await rows(app);
+    const names = (nav: string) =>
+      side(app, nav)
+        .getAllByRole("button")
+        .map((b) => b.textContent.replace(/[\d\s]+$/, ""));
+    expect(names("Pages")).toEqual(["Musique", "Favoris"]);
+    expect(names("Entretien et réglages")).toEqual(["Entretien", "Réglages"]);
+    const foot = side(app, "Entretien et réglages");
+    const upkeep = foot.getByRole("button", { name: "Entretien" });
+    expect(upkeep.getAttribute("aria-expanded")).toBe("false");
+    // By the keyboard: unfolded, its pages come next.
+    upkeep.focus();
+    await app.user.keyboard("{Enter}{Tab}");
+    expect(upkeep.getAttribute("aria-expanded")).toBe("true");
+    const pages = app.within(foot.getByRole("group", { name: "Entretien" }));
+    expect(pages.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Santé",
+      "Doublons",
+      "Statistiques",
+    ]);
+    expect(document.activeElement?.textContent).toBe("Santé");
+    await app.user.keyboard("{Enter}");
+    expect(heading(app)).toBe("Santé");
+    expect(pages.getByRole("button", { current: "page" }).textContent).toBe("Santé");
+    // Folded, « Entretien » says that the page shown is under it.
+    expect(upkeep.className).not.toContain("active");
+    await app.user.click(upkeep);
+    expect(foot.queryByRole("group")).toBeNull();
+    expect(upkeep.className).toContain("active");
+    await app.user.click(foot.getByRole("button", { name: "Réglages" }));
+    expect(heading(app)).toBe("Réglages");
+    expect(upkeep.className).not.toContain("active");
+  });
+
+  it("opens the libraries' and the playlists' pages from their names, and folds them (KAN-171)", async () => {
+    backend();
+    const app = await renderApp();
+    await rows(app);
+    const libs = side(app, "Bibliothèques suivies");
+    const lists = side(app, "Listes de lecture");
+    await lists.findByRole("button", { name: /^Apéro jazz/ });
+    const title = (name: string) => app.screen.getByRole("button", { name });
+    await app.user.click(title("Bibliothèques"));
+    expect(heading(app)).toBe("Bibliothèques");
+    expect(title("Bibliothèques").getAttribute("aria-current")).toBe("page");
+    await app.user.click(title("Listes"));
+    expect(heading(app)).toBe("Apéro jazz");
+    expect(title("Bibliothèques").getAttribute("aria-current")).toBeNull();
+    // On its page already, it stays on the playlist shown.
+    await app.user.click(lists.getByRole("button", { name: /^Dîner/ }));
+    await app.user.click(title("Listes"));
+    expect(heading(app)).toBe("Dîner");
+
+    await app.user.click(app.screen.getByRole("button", { name: "Replier les bibliothèques" }));
+    expect(libs.queryByRole("button", { name: /^Toute la musique/ })).toBeNull();
+    expect(title("Bibliothèques")).toBeTruthy();
+    expect(lists.getByRole("button", { name: /^Dîner/ })).toBeTruthy();
+    // Kept from one launch to the next, one apart from the other.
+    app.cleanup();
+    const again = await renderApp();
+    await side(again, "Listes de lecture").findByRole("button", { name: /^Dîner/ });
+    expect(
+      side(again, "Bibliothèques suivies").queryByRole("button", { name: /^Toute la musique/ }),
+    ).toBeNull();
+    await again.user.click(again.screen.getByRole("button", { name: "Déplier les bibliothèques" }));
+    expect(
+      side(again, "Bibliothèques suivies").getByRole("button", { name: /^Toute la musique/ }),
+    ).toBeTruthy();
+    await again.user.click(again.screen.getByRole("button", { name: "Replier les listes" }));
+    expect(side(again, "Listes de lecture").queryByRole("button", { name: /^Dîner/ })).toBeNull();
+    // Folded, a playlist is still made from there.
+    expect(again.screen.getByRole("button", { name: "Créer une liste" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+
+  it("folds as at first when the window's storage holds something else, or refuses", async () => {
+    for (const kept of ['{"libraries":"oui"}', "null", "[", "true"]) {
+      localStorage.setItem("kanade.folds", kept);
+      backend();
+      const app = await renderApp();
+      await rows(app);
+      expect(app.screen.getByRole("button", { name: "Replier les bibliothèques" })).toBeTruthy();
+      expect(app.screen.getByRole("button", { name: "Entretien", expanded: false })).toBeTruthy();
+      app.cleanup();
+    }
+    backend();
+    const app = await renderApp();
+    await rows(app);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("refused");
+    });
+    await app.user.click(app.screen.getByRole("button", { name: "Entretien" }));
+    expect(app.screen.getByRole("button", { name: "Santé" })).toBeTruthy();
+  });
+
+  it("keeps the way to their pages when neither can be read", async () => {
+    const refuse = () => Promise.reject(new Error("fermée"));
+    backend({ overrides: { libraries_list: refuse, playlists_get: refuse } });
+    const app = await renderApp();
+    expect(app.screen.getByRole("button", { name: "Créer une liste" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await app.user.click(app.screen.getByRole("button", { name: "Bibliothèques" }));
+    expect(heading(app)).toBe("Bibliothèques");
+    expect(await app.screen.findByRole("alert")).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Listes" }));
+    expect(await app.screen.findByRole("alert")).toBeTruthy();
   });
 
   it("searches the music from any page, in the top bar", async () => {
@@ -172,7 +288,7 @@ describe("the médiathèque", () => {
       app.within(app.screen.getByRole("main")).getAllByRole("button", { name: "Tout effacer" }),
     ).toHaveLength(1);
 
-    await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
+    await openPage(app, "Statistiques");
     expect(app.screen.queryByRole("searchbox")).toBeNull();
     // Any other page has the same words, and the same key.
     await app.user.click(
@@ -187,7 +303,7 @@ describe("the médiathèque", () => {
     expect(heading(app)).toBe("Toute la musique");
   });
 
-  it("lists the libraries and the playlists, one kind or both, and opens them", async () => {
+  it("lists the libraries and the playlists, and opens them", async () => {
     backend();
     const app = await renderApp();
     await rows(app);
@@ -195,15 +311,6 @@ describe("the médiathèque", () => {
     const playlist = await app.within(lists).findByRole("button", { name: /^Apéro jazz/ });
     expect(playlist.textContent).toMatch(/^Apéro jazzListe · \d+ morceaux$/);
     expect(playlist.querySelector(".side-thumb")).toBeTruthy();
-
-    const onlyLists = app.screen.getByRole("button", { name: "Seulement les listes" });
-    await app.user.click(onlyLists);
-    expect(onlyLists.getAttribute("aria-pressed")).toBe("true");
-    expect(app.screen.queryByRole("navigation", { name: "Bibliothèques suivies" })).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: "Seulement les bibliothèques" }));
-    expect(app.screen.queryByRole("navigation", { name: "Listes de lecture" })).toBeNull();
-    expect(app.screen.getByRole("navigation", { name: "Bibliothèques suivies" })).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: "Seulement les bibliothèques" }));
 
     await app.user.click(
       side(app, "Listes de lecture").getByRole("button", { name: /^Apéro jazz/ }),
@@ -562,7 +669,6 @@ describe("Platine (KAN-156)", () => {
       "Santé",
       "Doublons",
       "Statistiques",
-      "Apparence",
       "Réglages",
     ]);
     await app.user.click(pages.getByRole("button", { name: "Santé" }));
@@ -760,6 +866,7 @@ describe("outside the app", () => {
     const nav = result.current;
     expect(nav.place).toBe(HOME);
     nav.go({ page: "health" });
+    nav.open("health");
     for (const change of [nav.turn, nav.close, nav.search, nav.amend]) change({ query: "air" });
     nav.keep("scroll", 12);
     expect(nav.kept("scroll")).toBeUndefined();

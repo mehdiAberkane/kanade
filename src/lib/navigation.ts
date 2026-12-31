@@ -16,14 +16,10 @@ export type Page =
   | "health"
   | "duplicates"
   | "stats"
-  | "appearance"
   | "settings";
 
 /** The tabs of the music's page. */
 export type Tab = "tracks" | "albums" | "artists" | "genres" | "folders";
-
-/** The tabs of the Apparence page (KAN-179). */
-export type AppearanceTab = "theme" | "layout" | "comfort";
 
 /** A playlist, a folder of them or an automatic playlist (KAN-57), on the Listes page. */
 export type ChosenList =
@@ -50,8 +46,8 @@ export interface Place {
   list: ChosenList | null;
   /** The tab of the music's page; the tracks, or the one of `reveal`, when left out. */
   tab?: Tab;
-  /** The tab of the Apparence page, or where the Réglages one is; the first when left out. */
-  section?: AppearanceTab | SettingsPlace;
+  /** Where the Réglages page is; its first group when left out. */
+  section?: SettingsPlace;
   /** The search of the music's page or of the favourites', and its filters. */
   query?: string;
   filters?: Filters;
@@ -84,7 +80,7 @@ export interface History {
   made: number;
 }
 
-/** The music, all of it: where Kanade opens, and the « Accueil » button. */
+/** The music, all of it: where Kanade opens. */
 export const HOME: Place = { page: "tracks", library: null, list: null, tab: "tracks" };
 
 /** Places kept behind the one shown, at most. */
@@ -277,6 +273,8 @@ export interface Navigation {
   /** The number of the place shown: what is drawn for it is drawn anew for another. */
   id: number;
   go: (to: Destination) => void;
+  /** A page by its button: as it was left (returnTo); at its start from itself. */
+  open: (page: Page) => void;
   /** Another place, the one shown but for this: another tab, an album opened. */
   turn: (change: Partial<Place>) => void;
   /** What is open closed (closeIn). */
@@ -338,6 +336,7 @@ export const OUTSIDE: Navigation = {
   place: HOME,
   id: 0,
   go: () => undefined,
+  open: () => undefined,
   turn: () => undefined,
   close: () => undefined,
   search: () => undefined,

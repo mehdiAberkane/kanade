@@ -1,4 +1,4 @@
-// What the Apparence page is made of: a block of settings, a box to tick, a
+// What Réglages › Apparence is made of: a block of settings, a box to tick, a
 // choice among a few, a part that opens under its name.
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
@@ -8,7 +8,7 @@ export function Section(props: { title: string; disabled: boolean; children: Rea
   return (
     <fieldset className="settings-section" disabled={props.disabled}>
       <legend>
-        <h2>{props.title}</h2>
+        <h3>{props.title}</h3>
       </legend>
       {props.children}
     </fieldset>
@@ -95,7 +95,7 @@ export function Fold(props: {
   const { id, open } = props;
   return (
     <div className="fold">
-      <h3>
+      <h4>
         <button
           type="button"
           className="fold-head"
@@ -106,7 +106,7 @@ export function Fold(props: {
           <span>{props.title}</span> <span className="fold-value">{props.value}</span>
           <Icon name={open ? "up" : "down"} />
         </button>
-      </h3>
+      </h4>
       {open && (
         <div id={id} className="fold-body">
           {props.children}

@@ -10,6 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockDuplicates } from "../dev/mockDuplicates";
 import { mockHealthDetails } from "../dev/mockHealth";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import { ONLY_ID3V1, type HealthDetails } from "../lib/healthDetails";
 import { LIBRARY_EVENTS } from "../lib/libraries";
 import type { TrackRow } from "../lib/tracks";
@@ -148,8 +149,9 @@ async function openHealth() {
   const { default: App } = await import("../App");
   rtl.render(<App />);
   const user = userEvent.setup();
-  await user.click(rtl.screen.getByRole("button", { name: "Santé" }));
-  return { ...rtl, user };
+  const app = { ...rtl, user };
+  await openPage(app, "Santé");
+  return app;
 }
 
 type App = Awaited<ReturnType<typeof openHealth>>;

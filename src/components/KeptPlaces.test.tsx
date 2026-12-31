@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import { cacheAppearance, DEFAULT_APPEARANCE } from "../lib/appearance";
 import { useKeptScroll, useOpenedPage } from "../lib/keptScroll";
 import { NavigationContext, OUTSIDE } from "../lib/navigation";
@@ -31,12 +32,7 @@ async function renderApp() {
   const { default: App } = await import("../App");
   rtl.render(<App />);
   const user = userEvent.setup();
-  const page = (name: RegExp) =>
-    user.click(
-      rtl
-        .within(rtl.screen.getByRole("navigation", { name: "Pages" }))
-        .getByRole("button", { name }),
-    );
+  const page = (name: string) => openPage({ ...rtl, user }, name);
   const tab = (name: string) => user.click(rtl.screen.getByRole("tab", { name }));
   const back = () => user.click(rtl.screen.getByRole("button", { name: "Page précédente" }));
   const scroll = (list: HTMLElement, top: number) => {
@@ -88,9 +84,9 @@ describe("Coming back to a page (KAN-167)", () => {
       .within(await albums(app))
       .getAllByRole("option")
       .map((o) => o.getAttribute("aria-label"));
-    await app.page(/^Réglages/);
+    await app.page("Réglages");
     expect(app.screen.queryByRole("tab")).toBeNull();
-    await app.page(/^Musique/);
+    await app.page("Musique");
     expect(chosenTab(app)).toBe("Albums");
     expect((await field(app)).value).toBe("soleil");
     expect(
@@ -100,7 +96,7 @@ describe("Coming back to a page (KAN-167)", () => {
         .map((o) => o.getAttribute("aria-label")),
     ).toEqual(names);
     // « Musique » again: all the music, on the same tab, the search kept.
-    await app.page(/^Musique/);
+    await app.page("Musique");
     expect(chosenTab(app)).toBe("Albums");
     expect((await field(app)).value).toBe("soleil");
   });
@@ -108,8 +104,8 @@ describe("Coming back to a page (KAN-167)", () => {
   it("goes from an album to its grid, at the same height, and back into it", async () => {
     const app = await renderApp();
     await table(app);
-    await app.page(/^Réglages/);
-    await app.page(/^Musique/);
+    await app.page("Réglages");
+    await app.page("Musique");
     await app.tab("Albums");
     const grid = await albums(app);
     app.scroll(grid, 300);
@@ -142,8 +138,8 @@ describe("Coming back to a page (KAN-167)", () => {
     await app.user.click(row);
     const { index } = row.dataset;
     expect(list.scrollTop).toBe(3000);
-    await app.page(/^Réglages/);
-    await app.page(/^Musique/);
+    await app.page("Réglages");
+    await app.page("Musique");
     const returned = await table(app);
     expect(returned.scrollTop).toBe(3000);
     expect(app.within(returned).getByRole("row", { selected: true }).dataset.index).toBe(index);
@@ -177,13 +173,13 @@ describe("Coming back to a page (KAN-167)", () => {
       const heart = app.within(row).getByRole("button", { name: "Favori" });
       if (heart.getAttribute("aria-pressed") !== "true") await app.user.click(heart);
     }
-    await app.page(/^Favoris/);
+    await app.page("Favoris");
     const search = await field(app, "Rechercher dans les favoris");
     await app.user.type(search, "zzz");
     await app.waitFor(() => {
       expect(app.screen.queryByRole("grid")).toBeNull();
     });
-    await app.page(/^Statistiques/);
+    await app.page("Statistiques");
     await app.back();
     expect((await field(app, "Rechercher dans les favoris")).value).toBe("zzz");
     await app.user.click(app.screen.getAllByRole("button", { name: "Tout effacer" })[0]);

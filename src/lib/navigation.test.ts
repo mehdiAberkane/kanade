@@ -219,7 +219,7 @@ describe("what is kept from a place to another (KAN-167)", () => {
     // From another page as well.
     const away = go({ page: "tracks", library: 2 })(go({ page: "health" })(open));
     expect(now(away)).toMatchObject({ library: 2, tab: "artists", query: "air" });
-    // The « Accueil » button starts afresh; a track brought forward, without a
+    // What names its tab starts afresh; a track brought forward, without a
     // search that could hide it; a figure, with its own filters.
     expect(placeFrom(open, HOME)).toEqual(HOME);
     const track = { kind: "track", track: 9 } as const;

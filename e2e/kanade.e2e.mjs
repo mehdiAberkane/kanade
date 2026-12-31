@@ -178,7 +178,8 @@ function looks() {
 // (each session starts WebView2 with empty storage).
 it("keeps the theme and the zoom chosen, in the window too, after a restart", async () => {
   await launch();
-  await kanade.click(`//button[normalize-space()="Apparence"]`);
+  // It opens on Apparence › Thème (KAN-171).
+  await kanade.click(`//button[normalize-space()="Réglages"]`);
   await waitFor(
     () => kanade.run(`return !document.querySelector(".preset").matches(":disabled");`),
     "the appearance read from the database",
@@ -187,7 +188,7 @@ it("keeps the theme and the zoom chosen, in the window too, after a restart", as
   // Dark by default since the médiathèque (KAN-66): the light one is a change.
   await kanade.click(`//button[starts-with(normalize-space(), "Clair ou sombre")]`);
   await kanade.click(`//label[normalize-space()="Clair"]`);
-  await kanade.click(`//button[@role="tab"][normalize-space()="Confort"]`);
+  await kanade.click(`//button[normalize-space()="Confort"]`);
   await kanade.click(`//button[@aria-label="Zoom avant"]`);
   const zoomed = (now) => Math.abs(now.pixels / before.pixels - 1.1) < 0.02;
   let now = before;

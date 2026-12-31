@@ -11,6 +11,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 import { LIBRARY_EVENTS } from "../lib/libraries";
 import { TRACKS_MARKED, type Marked } from "../lib/marks";
@@ -423,10 +424,6 @@ describe("one list of tracks for the window (KAN-86)", () => {
   const listed = (calls: { cmd: string }[]) => calls.filter((c) => c.cmd === "tracks_list").length;
   const asked = (calls: { cmd: string }[], cmd: string) =>
     calls.filter((c) => c.cmd === cmd).length;
-  const go = async (app: App, page: string) => {
-    const pages = app.within(app.screen.getByRole("navigation", { name: "Pages" }));
-    await app.user.click(pages.getByRole("button", { name: page }));
-  };
   const music = (app: App) => app.screen.findByRole("grid", { name: "Toute la musique" });
   /** The music's titles, in the list's order. */
   const order = async (app: App) => {
@@ -443,9 +440,9 @@ describe("one list of tracks for the window (KAN-86)", () => {
     await music(app);
     await openFavorites(app);
     await titles(app, 4);
-    await go(app, "Statistiques");
+    await openPage(app, "Statistiques");
     await app.screen.findByRole("list", { name: "Favoris et notes" });
-    await go(app, "Musique");
+    await openPage(app, "Musique");
     await order(app);
     expect(listed(calls)).toBe(1);
 
@@ -455,11 +452,11 @@ describe("one list of tracks for the window (KAN-86)", () => {
       expect(listed(calls)).toBe(2);
     });
     // While none does: when the next one shows them, not before.
-    await go(app, "Réglages");
+    await openPage(app, "Réglages");
     await app.act(() => emit(LIBRARY_EVENTS.changed));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(listed(calls)).toBe(2);
-    await go(app, "Musique");
+    await openPage(app, "Musique");
     await app.waitFor(() => {
       expect(listed(calls)).toBe(3);
     });
@@ -513,7 +510,7 @@ describe("one list of tracks for the window (KAN-86)", () => {
   it("leaves the health checks and the statistics as they were for a heart, its count aside", async () => {
     const { calls, rows } = backend();
     const app = await renderApp();
-    await go(app, "Santé");
+    await openPage(app, "Santé");
     await app.screen.findByText(/des morceaux sans problème/);
     await app.waitFor(() => {
       expect(asked(calls, "health_details")).toBe(1);
@@ -529,7 +526,7 @@ describe("one list of tracks for the window (KAN-86)", () => {
     expect(asked(calls, "tracks_without_folder_cover")).toBe(covers);
 
     // The statistics count the hearts again, and only them.
-    await go(app, "Statistiques");
+    await openPage(app, "Statistiques");
     const favorites = async () => {
       const list = await app.screen.findByRole("list", { name: "Favoris et notes" });
       return app.within(list).getAllByRole("listitem")[0].textContent;

@@ -450,6 +450,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 :root:root
   :is(
     .side-item,
+    .side-title,
     .nav-btn,
     .side-panel li button,
     .menu-entry:not(.menu-greyed),
@@ -3274,7 +3275,12 @@ mark {
   pointer-events: none;
 }
 
-/* The Appearance page. */
+/* Réglages › Apparence. */
+.appearance-title {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
 fieldset.settings-section {
   min-inline-size: 0;
   margin: 0;
@@ -3410,7 +3416,7 @@ fieldset.settings-section legend + * {
   border-top: 1px solid var(--border);
 }
 
-.fold > h3 {
+.fold > h4 {
   margin: 0;
   font-size: var(--type-row);
 }
@@ -3453,7 +3459,7 @@ fieldset.settings-section legend + * {
   padding: var(--space-2) var(--space-2) var(--space-4);
 }
 
-.fold-body h4 {
+.fold-body h5 {
   margin: var(--space-4) 0 var(--space-2);
   font-size: var(--type-row);
 }
@@ -3590,7 +3596,7 @@ fieldset.settings-section legend + * {
   flex: 1 1 14rem;
 }
 
-.arrangement-choices > h3 {
+.arrangement-choices > h4 {
   margin: 0 0 0.4rem;
   font-size: 0.95rem;
 }
@@ -5344,7 +5350,7 @@ fieldset.settings-section legend + * {
   border: 1px solid var(--border);
 }
 
-/* The top bar: on the background, the history, home and the search. */
+/* The top bar: on the background, the history and the search. */
 .app-library .topbar {
   gap: 0.75rem;
   border: none;
@@ -5397,19 +5403,13 @@ fieldset.settings-section legend + * {
 
 .round-btn:focus-visible,
 .search-pill:focus-visible,
-.pill:focus-visible,
+.side-title:focus-visible,
 .mediatheque-btn:focus-visible,
 .pages-tabs .nav-btn:focus-visible,
 .side-item:focus-visible,
 .pages-nav .nav-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.home-btn {
-  width: 2.75rem;
-  height: 2.75rem;
-  background: var(--panel);
 }
 
 .search-pill {
@@ -5444,7 +5444,8 @@ fieldset.settings-section legend + * {
   margin-left: 0;
 }
 
-/* The left column: the pages, then the médiathèque. */
+/* The left column (KAN-171): the pages listened from, the médiathèque with
+   all the height left, then those one goes to now and then. */
 .library-side {
   display: flex;
   flex-direction: column;
@@ -5469,6 +5470,20 @@ fieldset.settings-section legend + * {
   text-align: left;
 }
 
+/* A narrow column, or a large text: the name gives way, not its icon. */
+.pages-nav .nav-btn > span:not(.nav-count),
+.side-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pages-nav .nav-btn > .icon,
+.side-title > .icon {
+  flex: none;
+}
+
 .pages-nav .nav-btn:hover {
   background: var(--hover);
 }
@@ -5482,60 +5497,93 @@ fieldset.settings-section legend + * {
   color: var(--accent);
 }
 
-.mediatheque {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.6rem;
-  min-height: 0;
-  padding-top: 0.75rem;
+/* One under the other, on a row of their own when they do not fit; the pages
+   of « Entretien » open over it, so that it stays under the mouse. */
+.side-foot {
+  flex-flow: row wrap;
+  border-top: 1px solid var(--border);
+  border-bottom: none;
+  padding: var(--space-2) 0 0;
 }
 
-.mediatheque-head {
+.side-foot > .nav-btn {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+.side-foot > .nav-btn > .icon:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.side-foot-pages {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  order: -1;
+}
+
+.mediatheque {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2) 0;
+  overflow: hidden auto;
+}
+
+.side-list + .side-list {
+  margin-top: var(--space-3);
+}
+
+.side-list > form {
+  padding: var(--space-1) var(--space-2);
+}
+
+/* Over each kind: its name opens its page, what is at its right acts here. */
+.side-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 0.5rem 0 0.75rem;
+  padding-right: var(--space-1);
 }
 
-.mediatheque-head h2 {
+.side-head h2 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--type-row);
 }
 
-.mediatheque > form {
-  padding: 0 0.5rem;
-}
-
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0 0.5rem;
-}
-
-.pill {
+.side-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
   border: none;
-  border-radius: 999px;
-  padding: 0.25rem 0.8rem;
-  background: var(--hover);
-  font-size: 0.875rem;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.pill:hover {
-  background: color-mix(in srgb, var(--text) 14%, transparent);
+.side-title:hover {
+  background: var(--hover);
 }
 
-.pill[aria-pressed="true"] {
-  background: var(--text);
-  color: var(--panel);
+.side-title .icon {
+  color: var(--muted);
 }
 
-.mediatheque-lists {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+.side-title[aria-current="page"],
+.side-title[aria-current="page"] .icon {
+  color: var(--accent);
+}
+
+.side-head .round-btn {
+  background: none;
+  color: var(--muted);
+}
+
+.side-head .round-btn:hover {
+  color: var(--text);
 }
 
 .side-list ul {
@@ -5555,7 +5603,7 @@ fieldset.settings-section legend + * {
   width: 100%;
   border: none;
   border-radius: 8px;
-  padding: 0.35rem 0.5rem;
+  padding: var(--space-1) var(--space-2);
   background: none;
   text-align: left;
   cursor: pointer;
@@ -5589,10 +5637,10 @@ fieldset.settings-section legend + * {
   display: grid;
   flex: none;
   place-items: center;
-  width: 3rem;
-  height: 3rem;
+  width: 2.5rem;
+  height: 2.5rem;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--round-small);
   background: var(--raised);
   color: var(--muted);
 }
@@ -6991,30 +7039,30 @@ fieldset.settings-section legend + * {
   margin: 0 auto 0 0;
 }
 
-:root[data-layout="wall"] .topbar .round-btn,
+:root[data-layout="wall"] .history-btns .round-btn,
 :root[data-layout="wall"] :is(.mediatheque-btn, .search-pill, .search-field),
 :root[data-layout="wall"] .top-search .btn {
   border: 1px solid var(--border);
   box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
 }
 
-:root[data-layout="wall"] .topbar .round-btn,
+:root[data-layout="wall"] .history-btns .round-btn,
 :root[data-layout="wall"] .top-search .btn:not(.btn-primary) {
   background: var(--panel);
 }
 
-:root[data-layout="wall"] .topbar .history-btns .round-btn {
+:root[data-layout="wall"] .history-btns .round-btn {
   width: 2.75rem;
   height: 2.75rem;
 }
 
 /* Only a history button off: dimmed, still on its own surface. */
-:root[data-layout="wall"] .topbar .round-btn:disabled {
+:root[data-layout="wall"] .history-btns .round-btn:disabled {
   opacity: 1;
   color: var(--muted);
 }
 
-:root[data-layout="wall"] .topbar .round-btn:disabled .icon {
+:root[data-layout="wall"] .history-btns .round-btn:disabled .icon {
   opacity: 0.45;
 }
 
@@ -7241,7 +7289,7 @@ fieldset.settings-section legend + * {
 }
 
 :root[data-backdrop] .app-library :is(.library-side, .center-column, .now-column, .module),
-:root[data-backdrop] .app-library :is(.search-pill, .home-btn, .pages-tabs, .mediatheque-btn) {
+:root[data-backdrop] .app-library :is(.search-pill, .pages-tabs, .mediatheque-btn) {
   background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
   backdrop-filter: var(--glass-filter);
 }

@@ -1,6 +1,6 @@
-// Apparence › Thème (KAN-179): the themes made in advance, each a whole
-// window in small, then what makes one, part by part. A palette, one of these
-// parts, shows as what it is: a few colours.
+// Réglages › Apparence › Thème (KAN-179): the themes made in advance, each a
+// whole window in small, then what makes one, part by part. A palette, one of
+// these parts, shows as what it is: a few colours.
 import { useId, useState, type ReactNode } from "react";
 import {
   ACCENTS,
@@ -216,6 +216,7 @@ function ThemePicture({ look, systemDark }: { look: Appearance; systemDark: bool
   const line = (x: number, y: number, width: number, fill: string) => (
     <rect x={x} y={y} width={width} height={2.5} rx={1.25} fill={fill} />
   );
+  const light = look.neon.color || accent;
   return (
     <svg className="theme-picture" viewBox="0 0 120 60" aria-hidden="true">
       <rect width={120} height={60} fill={colours.bg} />
@@ -225,9 +226,9 @@ function ThemePicture({ look, systemDark }: { look: Appearance; systemDark: bool
       {look.neon.enabled && (
         <>
           <linearGradient id={glow} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0.2" stopColor={look.neon.color || accent} stopOpacity={0} />
-            <stop offset="0.5" stopColor={look.neon.color || accent} stopOpacity={0.8} />
-            <stop offset="0.8" stopColor={look.neon.color || accent} stopOpacity={0} />
+            <stop offset="0.2" stopColor={light} stopOpacity={0} />
+            <stop offset="0.5" stopColor={light} stopOpacity={0.8} />
+            <stop offset="0.8" stopColor={light} stopOpacity={0} />
           </linearGradient>
           <rect width={120} height={60} fill={`url(#${glow})`} />
         </>

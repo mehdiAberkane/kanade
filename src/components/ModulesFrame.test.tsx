@@ -171,9 +171,8 @@ describe("the blocks", () => {
     const library = region("Bibliothèque");
     expect(library.getByRole("navigation", { name: "Pages" })).toBeTruthy();
     expect(library.getByRole("main")).toBeTruthy();
-    // The lists behind their button, no brand, no « Accueil », no other column.
+    // The lists behind their button, no brand, no other column.
     expect(button(app, /^Toute la musique : choisir/)).toBeTruthy();
-    expect(app.screen.queryByRole("button", { name: /^Accueil/ })).toBeNull();
     expect(app.screen.queryByRole("complementary")).toBeNull();
 
     await app.user.dblClick(list[1]);

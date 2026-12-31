@@ -10,6 +10,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { LIBRARY_EVENTS } from "../lib/libraries";
 import { LOUDNESS_EVENTS, type LoudnessReport } from "../lib/loudness";
 import { chooseIn } from "../dev/testMenus";
+import { openPage } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -136,7 +137,7 @@ describe("Analyser le volume", () => {
     await app.user.click(analyse.getByRole("button", { name: "Continuer en arrière-plan" }));
     expect(app.screen.queryByRole("dialog")).toBeNull();
     // Another page: the notice stays at the bottom.
-    await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
+    await openPage(app, "Statistiques");
     expect(
       await app.screen.findByText(/^Analyse du volume : 1 sur 4 fichiers analysés…/),
     ).toBeTruthy();

@@ -8,6 +8,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import { NO_HISTORY, type History } from "../lib/listening";
 import type { TrackRow } from "../lib/tracks";
 
@@ -123,8 +124,9 @@ async function openStats() {
   const { default: App } = await import("../App");
   rtl.render(<App />);
   const user = userEvent.setup();
-  await user.click(rtl.screen.getByRole("button", { name: "Statistiques" }));
-  return { ...rtl, user };
+  const app = { ...rtl, user };
+  await openPage(app, "Statistiques");
+  return app;
 }
 
 type App = Awaited<ReturnType<typeof openStats>>;
@@ -209,7 +211,7 @@ describe("Statistiques page", () => {
         .map((b) => b.textContent),
     ).toEqual(["Rock ×"]);
 
-    await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
+    await openPage(app, "Statistiques");
     await summary(app);
     await app.user.click(app.screen.getByRole("button", { name: "Favoris" }));
     expect(await app.screen.findByRole("list", { name: "Filtres actifs" })).toBeTruthy();
@@ -221,7 +223,7 @@ describe("Statistiques page", () => {
     await app.screen.findByRole("grid");
     expect(app.screen.queryByRole("list", { name: "Filtres actifs" })).toBeNull();
 
-    await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
+    await openPage(app, "Statistiques");
     await summary(app);
     for (const name of [
       "FLAC",
@@ -233,7 +235,7 @@ describe("Statistiques page", () => {
     ]) {
       await app.user.click(app.screen.getByRole("button", { name }));
       expect(await app.screen.findByRole("list", { name: "Filtres actifs" })).toBeTruthy();
-      await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
+      await openPage(app, "Statistiques");
       await summary(app);
     }
   });
@@ -504,7 +506,7 @@ describe("Statistiques page, the listens (KAN-50)", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["Jamais écoutés ×"]);
-    await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
+    await openPage(app, "Statistiques");
     await openListens(app);
     await app.user.click(await app.screen.findByRole("button", { name: "Voir les favoris" }));
     expect(

@@ -8,6 +8,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import type { PlayerState } from "../lib/audio";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 
@@ -113,7 +114,7 @@ describe("What plays, marked (KAN-96)", () => {
     expect(app.within(list[1]).getByText("En pause")).toBeTruthy();
 
     // From another page, « Depuis » goes back to it.
-    await app.user.click(side(app, "Pages").getByRole("button", { name: /^Statistiques/ }));
+    await openPage(app, "Statistiques");
     await app.user.click(column(app).getByRole("button", { name: "la bibliothèque « Musique »" }));
     const again = await rows(app, "Musique");
     expect(marked()).toEqual([again[1]]);

@@ -1074,7 +1074,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     <div class="app app-library">
       <aside class="library-side side-panel">
         <nav class="pages-nav"><button class="nav-btn"></button></nav>
-        <button class="pill"></button><button class="round-btn"></button>
+        <button class="side-title"></button><button class="round-btn"></button>
         <button class="side-item"></button>
       </aside>
       <main class="center-column">
@@ -1085,7 +1085,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <button class="btn-link"></button><button class="link-btn"></button>
         <button class="go-link"></button><button class="chip"></button>
         <button class="update-btn"></button><button class="preset"></button>
-        <div class="fold"><h3><button class="fold-head"></button></h3></div>
+        <div class="fold"><h4><button class="fold-head"></button></h4></div>
         <button class="health-check"></button><button class="play-big"></button>
         <div class="view-tabs"><button role="tab"></button></div>
         <div class="track-head" role="row"><button class="sort-btn"></button></div>
@@ -1110,7 +1110,7 @@ describe("the answers to a gesture (KAN-196)", () => {
   const CONTROLS = [
     ...ROWS,
     ".pages-nav .nav-btn",
-    ".pill",
+    ".side-title",
     ".round-btn",
     ".side-item",
     "#plain",
