@@ -100,6 +100,32 @@ function gridOf() {
   return { seen: [...new Set(rows.flat())], shown: [...new Set(shown)] };
 }
 
+describe("the window (KAN-164)", () => {
+  // Placed from the page, « Écouter » of the duplicates' table made the whole
+  // window scroll, both ways, to where it would be in the list unrolled.
+  it.each(LOOKS)("never scrolls, for a hidden text either: $palette, $layout", (look) => {
+    const library = look.layout === "classic" ? "app" : "app app-library";
+    show(
+      `<div class="${library}"><main class="center-column"><div class="page">
+        <div class="dup-scroll"><table class="dup-table"><tbody>
+          <tr><th><span class="sr-only"></span></th></tr></tbody></table></div>
+        <div class="group-actions"><button class="btn action-btn">
+          <span class="action-word"></span></button></div>
+        <div class="jump-to"><span class="sr-only"></span></div>
+      </div></main></div>`,
+      [app, themes],
+      look.appearance,
+      look.modes[0],
+    );
+    const holders = [...document.querySelectorAll(".sr-only, .action-word")].map(
+      ({ parentElement }) => getComputedStyle(parentElement as Element).position,
+    );
+    // The last one has a place of its own, which it keeps.
+    expect(holders).toEqual(["relative", "relative", "absolute"]);
+    expect([styleOf("html").overflow, styleOf("body").overflow]).toEqual(["hidden", "hidden"]);
+  });
+});
+
 describe("the blocks of the médiathèque", () => {
   // KAN-155: a block the grid has no place for would break it.
   const cases = [600, 1000, 1300].flatMap((width) =>
