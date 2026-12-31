@@ -28,10 +28,51 @@ export function searchWords(query: string): string[] {
   return searchText(query).split(" ").filter(Boolean);
 }
 
+/**
+ * Where the words of a search are in a text, as it is written: its parts
+ * from and up to, in order, none over another. « acdc » is all of « AC/DC ».
+ */
+export function foundIn(text: string, words: string[]): [number, number][] {
+  if (words.length === 0) return [];
+  // The text as `searchText` makes it, and where each of its letters was.
+  let plain = "";
+  const from: number[] = [];
+  const to: number[] = [];
+  let at = 0;
+  for (const char of text) {
+    const end = at + char.length;
+    const letters = /\s/.test(char) ? " " : searchText(char);
+    // An accent of its own goes with the letter before it.
+    if (letters === "" && /\p{M}/u.test(char) && to.length > 0) to[to.length - 1] = end;
+    plain += letters;
+    for (let i = 0; i < letters.length; i++) {
+      from.push(at);
+      to.push(end);
+    }
+    at = end;
+  }
+  const parts: [number, number][] = [];
+  for (const word of words) {
+    for (let i = plain.indexOf(word); i >= 0; i = plain.indexOf(word, i + word.length)) {
+      parts.push([from[i], to[i + word.length - 1]]);
+    }
+  }
+  const apart: [number, number][] = [];
+  for (const [start, end] of parts.sort((a, b) => a[0] - b[0])) {
+    const last = apart[apart.length - 1] as [number, number] | undefined;
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else apart.push([start, end]);
+  }
+  return apart;
+}
+
 function fileName(path: string): string {
   const end = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
   return path.slice(end + 1);
 }
+
+/** What a track is searched by, said in the empty field. */
+export const SEARCH_HINT = "Titre, artiste, album, genre, compositeur…";
 
 /** Each track's text, made once per track list. */
 const haystacks = new WeakMap<Track, string>();

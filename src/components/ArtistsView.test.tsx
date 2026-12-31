@@ -419,6 +419,55 @@ describe("Artists, odd cases", () => {
   });
 });
 
+describe("The artists a search proposes (KAN-173)", () => {
+  /** The cards above the tracks: the name, the line, when they are shown. */
+  const cards = () =>
+    [...document.querySelectorAll<HTMLElement>(".found-groups li")].map((li) => [
+      li.querySelector(".found-name")?.textContent,
+      li.querySelector(".found-line")?.textContent,
+      li.dataset.rank,
+    ]);
+
+  async function searched(text: string, said: string) {
+    backend();
+    const app = await renderApp();
+    await app.user.type(await app.screen.findByRole("searchbox"), text);
+    await app.screen.findByText(said);
+    return app;
+  }
+
+  it("has two at most, the second after two albums on a narrow page", async () => {
+    await searched("a", "9 morceaux");
+    expect(cards()).toEqual([
+      ["Abba", "Artiste · 1 album", "1"],
+      // Only on the compilation: their tracks.
+      ["Air", "Artiste · 1 morceau", "4"],
+      ["Abbey Road", "Album · The Beatles · 1969", "2"],
+      // Then by their tracks: those with most of them first.
+      ["Hits", "Album · Various Artists · 2000", "3"],
+      ["Kind of Blue", "Album · Miles Davis · 1959", "5"],
+      ["Gold", "Album · Abba · 1992", "6"],
+    ]);
+  });
+
+  it("has what it names before whose tracks it finds", async () => {
+    await searched("gold", "1 morceau");
+    expect(cards().map(([name]) => name)).toEqual(["Gold", "Abba"]);
+  });
+
+  it("proposes nobody for a track without tags", async () => {
+    await searched("nobody", "1 morceau");
+    expect(cards()).toEqual([]);
+  });
+
+  it("greys those whose disk is away, which do not play", async () => {
+    const app = await searched("zen", "1 morceau");
+    expect(cards().map(([name]) => name)).toEqual(["Zen", "Zazie"]);
+    expect(document.querySelectorAll(".found-groups li.dim")).toHaveLength(2);
+    expect(app.screen.queryByRole("button", { name: "Lire « Zen »" })).toBeNull();
+  });
+});
+
 describe("An artist played and filed from the list (KAN-174)", () => {
   async function opened() {
     const { calls } = backend();

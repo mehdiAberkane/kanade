@@ -4,6 +4,7 @@ import {
   chips,
   facets,
   filterCount,
+  foundIn,
   genreLabels,
   haystack,
   isActive,
@@ -93,6 +94,34 @@ describe("searchText", () => {
     expect(searchWords("  miles   BLUE ")).toEqual(["miles", "blue"]);
     expect(searchWords('"')).toEqual([]);
     expect(searchWords("x".repeat(10_000))).toEqual(["x".repeat(10_000)]);
+  });
+});
+
+describe("foundIn", () => {
+  /** The text, what is found of it between brackets. */
+  const marked = (text: string, query: string) => {
+    const parts = foundIn(text, searchWords(query));
+    return parts.reduceRight(
+      (all, [from, to]) => `${all.slice(0, from)}[${all.slice(from, to)}]${all.slice(to)}`,
+      text,
+    );
+  };
+
+  it("finds each word where it is, as the search compares them", () => {
+    expect(marked("Kind of Blue", "blue kind")).toBe("[Kind] of [Blue]");
+    expect(marked("Été indien, été noir", "ETE")).toBe("[Été] indien, [été] noir");
+    expect(marked("AC/DC 🎸 Live", "acdc live")).toBe("[AC/DC] 🎸 [Live]");
+    expect(marked("Milestones", "miles tones")).toBe("[Milestones]");
+    expect(marked("banana", "ana nan")).toBe("b[anan]a");
+    // An accent written apart is its letter's; an « œ » or an « ß » is one letter.
+    expect(marked("Noe\u0308l blanc", "noel")).toBe("[Noe\u0308l] blanc");
+    expect(marked("\u0308 Cœur", "cœur")).toBe("\u0308 [Cœur]");
+  });
+
+  it("finds nothing where there is nothing", () => {
+    expect(foundIn("Kind of Blue", [])).toEqual([]);
+    expect(foundIn("Kind of Blue", ["miles"])).toEqual([]);
+    expect(foundIn("", ["miles"])).toEqual([]);
   });
 });
 

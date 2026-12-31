@@ -1,6 +1,8 @@
 import { useMemo } from "react";
+import type { Artist } from "../lib/artists";
 import type { PlayOrigin } from "../lib/audio";
 import { tabOf, useNavigation, type Tab } from "../lib/navigation";
+import { searchWords } from "../lib/search";
 import { sortReadsMarks, sortTracks } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useAddLibrary, useLibraryContext, useWatchNews } from "../lib/useLibraries";
@@ -9,6 +11,7 @@ import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/u
 import { AlbumsView } from "./AlbumsView";
 import { ArtistsView } from "./ArtistsView";
 import { FoldersView } from "./FoldersView";
+import { FoundGroups } from "./FoundGroups";
 import { GenresView } from "./GenresView";
 import { NoMusic } from "./NoMusic";
 import { PlayAll } from "./PlayAll";
@@ -70,6 +73,12 @@ export function TracksPage() {
     () => shown.filter((t) => t.status === "present" && !offline.has(t.libraryId)).map((t) => t.id),
     [shown, offline],
   );
+  /** Words are searched, and nothing is open on the tab: the artists and albums they find. */
+  const opened =
+    place.group ?? place.album ?? (place.reveal?.kind === "track" ? null : place.reveal);
+  const named = !music.nothing && !opened && searchWords(music.query).length > 0;
+  const tracksOf = (artist: Artist) =>
+    sortTracks(artist.tracks, view.sort, { ignoreArticles, context }).map((t) => t.id);
   // What is played from here is said to come from the library shown (KAN-96).
   const origin = useMemo<PlayOrigin>(() => ({ kind: "library", id: libraryId }), [libraryId]);
 
@@ -194,6 +203,7 @@ export function TracksPage() {
               search({ filters });
             }}
             now={music.now}
+            said={music.said}
           />
         )}
         <TrackContexts actions={actions} mark={mark} origin={origin}>
@@ -223,6 +233,15 @@ export function TracksPage() {
             </p>
           )}
           <TabPanel name="view" tab={tab} className="view-panel">
+            {/* Not over a page opened from the results, nor those the tab lists. */}
+            {named && (
+              <FoundGroups
+                music={music}
+                kinds={{ artists: tab !== "artists", albums: tab !== "albums" }}
+                groupFeaturing={groupFeaturing}
+                tracksOf={tracksOf}
+              />
+            )}
             {main}
           </TabPanel>
         </TrackContexts>

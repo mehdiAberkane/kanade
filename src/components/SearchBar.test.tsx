@@ -179,8 +179,9 @@ describe("Search", () => {
     expect(
       await app.screen.findByText("Rien ne correspond à cette recherche ni à ces filtres."),
     ).toBeTruthy();
+    expect(app.screen.getAllByRole("status").map((s) => s.textContent)).toContain("Aucun résultat");
     // « Tout effacer » there empties the field too.
-    await app.user.click(app.screen.getAllByRole("button", { name: "Tout effacer" })[1]);
+    await app.user.click(app.screen.getByRole("button", { name: "Tout effacer" }));
     expect(field(app).value).toBe("");
     await app.waitFor(() => {
       expect(titles(app)).toHaveLength(4);
@@ -212,6 +213,149 @@ describe("Search", () => {
     await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
     expect(await app.screen.findByText("1 artiste")).toBeTruthy();
     expect(field(app).value).toBe("miles");
+  });
+});
+
+describe("What a search finds (KAN-173)", () => {
+  /** The artists and albums above the tracks. */
+  const named = (app: App) =>
+    app.screen.queryByRole("region", { name: "Artistes et albums trouvés" });
+  const cards = (app: App) =>
+    [...(named(app)?.querySelectorAll(".found-card") ?? [])].map((card) =>
+      [...card.children].slice(1).map((part) => part.textContent),
+    );
+  const said = (app: App) => field(app).parentElement?.querySelector("[role=status]")?.textContent;
+
+  it("shows the artists and the albums above the tracks, and how many there are", async () => {
+    backend();
+    const app = await renderApp();
+    expect(named(app)).toBeNull();
+    expect(said(app)).toBe("");
+    await search(app, "miles", 2);
+    expect(cards(app)).toEqual([
+      ["Miles Davis", "Artiste · 1 album"],
+      ["Kind of Blue", "Album · Miles Davis · 1959"],
+    ]);
+    expect(said(app)).toBe("2 morceaux");
+    // Nothing appears on the page but them: no line of its own over the tabs.
+    expect(app.screen.queryByRole("button", { name: "Tout effacer" })).toBeNull();
+    // The words are marked, wherever the rows have them.
+    const marks = () =>
+      [...document.querySelectorAll("[role=grid] mark, .found-groups mark")].map(
+        (m) => m.textContent,
+      );
+    expect(marks()).toEqual(["Miles", "Miles", "Miles"]);
+    await app.user.type(field(app), " gre");
+    await app.waitFor(() => {
+      expect(marks()).toEqual(["Miles", "Gre", "Miles"]);
+    });
+    expect(said(app)).toBe("1 morceau");
+    // By its track: its artist and its album.
+    expect(cards(app).map(([name]) => name)).toEqual(["Miles Davis", "Kind of Blue"]);
+    // Filters alone are no words: no artist to propose.
+    await app.user.clear(field(app));
+    await app.waitFor(() => {
+      expect(named(app)).toBeNull();
+    });
+  });
+
+  it("opens an artist's page in one click, all of it, and comes back to the results", async () => {
+    backend();
+    const app = await renderApp();
+    await search(app, "blue green", 1);
+    await app.user.click(app.screen.getByRole("button", { name: /^Miles Davis/ }));
+    const page = app.screen.getByRole("article", { name: "Miles Davis" });
+    // Their two tracks, not the only one found; the search is let go.
+    expect(app.within(page).getAllByRole("row")).toHaveLength(3);
+    expect(field(app).value).toBe("");
+    expect(named(app)).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
+    expect(field(app).value).toBe("blue green");
+    await app.user.click(app.screen.getByRole("button", { name: /^Kind of Blue/ }));
+    expect(app.screen.getByRole("article", { name: "Kind of Blue" })).toBeTruthy();
+  });
+
+  it("plays what it finds, and files it, as any album", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await search(app, "miles", 2);
+    const added = () => calls.filter((c) => c.cmd === "audio_add").map((c) => c.args);
+    await app.user.click(app.screen.getByRole("button", { name: "Lire « Miles Davis »" }));
+    expect(added()).toEqual([
+      expect.objectContaining({ ids: [1, 2], origin: { kind: "artist", name: "Miles Davis" } }),
+    ]);
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: app.screen.getByRole("button", { name: /^Kind of Blue/ }),
+    });
+    const menu = app.screen.getByRole("menu", { name: "Actions sur « Kind of Blue »" });
+    await app.user.click(app.within(menu).getByRole("menuitem", { name: "Lire ensuite" }));
+    expect(added()[1]).toMatchObject({ ids: [1, 2], mode: "next" });
+    expect(app.screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("proposes on each tab what the tab does not list", async () => {
+    backend();
+    const app = await renderApp();
+    await search(app, "miles", 2);
+    const tab = (name: string) => app.user.click(app.screen.getByRole("tab", { name }));
+    await tab("Albums");
+    expect(cards(app).map(([name]) => name)).toEqual(["Miles Davis"]);
+    await tab("Artistes");
+    expect(cards(app).map(([name]) => name)).toEqual(["Kind of Blue"]);
+    // Marked in the list of names too; gone from an artist's own page.
+    const list = app.screen.getByRole("listbox");
+    expect(list.querySelector("mark")?.textContent).toBe("Miles");
+    await app.user.click(app.within(list).getByRole("option"));
+    expect(app.screen.getByRole("article", { name: "Miles Davis" })).toBeTruthy();
+    expect(named(app)).toBeNull();
+  });
+
+  it("goes to the list with Enter or ↓, then plays with Enter", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = () => app.screen.getByRole("grid", { name: "Toute la musique" });
+    const row = () => list().getAttribute("aria-activedescendant");
+    // At once, without waiting for the pause of the typing.
+    await app.user.type(field(app), "miles{Enter}");
+    expect(titles(app)).toEqual(["Blue in Green", "So What"]);
+    expect(document.activeElement).toBe(list());
+    expect(row()).toBe("track-1");
+    await app.user.keyboard("{Enter}");
+    expect(calls.find((c) => c.cmd === "audio_add")?.args).toMatchObject({ ids: [1, 2], start: 0 });
+    // Back to the field, and to the row it was on.
+    await app.user.keyboard("{ArrowDown}{Control>}f{/Control}");
+    expect(document.activeElement).toBe(field(app));
+    await app.user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(list());
+    expect(row()).toBe("track-2");
+  });
+
+  it("goes to whatever a tab lists", async () => {
+    backend();
+    const app = await renderApp();
+    const tab = (name: string) => app.user.click(app.screen.getByRole("tab", { name }));
+    for (const name of ["Albums", "Artistes"]) {
+      await tab(name);
+      field(app).focus();
+      await app.user.keyboard("{ArrowDown}");
+      expect(document.activeElement).toBe(app.screen.getByRole("listbox"));
+    }
+    // An album open: its tracks.
+    await tab("Albums");
+    await app.user.click(app.screen.getByText("Kind of Blue"));
+    field(app).focus();
+    await app.user.keyboard("{ArrowDown}");
+    expect(document.activeElement?.getAttribute("role")).toBe("grid");
+    // Folders are buttons: the first of them.
+    await tab("Dossiers");
+    field(app).focus();
+    await app.user.keyboard("{Enter}");
+    expect(document.activeElement?.classList.contains("folder-row")).toBe(true);
+    // Alt+↓ is not for the field.
+    field(app).focus();
+    await app.user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(document.activeElement).toBe(field(app));
   });
 });
 

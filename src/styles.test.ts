@@ -354,7 +354,8 @@ describe("the wall of covers (KAN-159)", () => {
         <button class="mediatheque-btn"></button>
         <div class="history-btns"><button class="round-btn"></button></div>
         <div class="top-center"><div class="top-search">
-          <input class="search-field" placeholder="Rechercher"><button class="btn">Filtres</button>
+          <div class="search-box"><input class="search-field" placeholder="Rechercher">
+            <span class="search-end"></span></div><button class="btn">Filtres</button>
         </div><button class="search-pill"></button></div>
       </header>
       <div class="wall"><div class="album-view"><div class="album-scroll">
@@ -436,13 +437,11 @@ describe("the wall of covers (KAN-159)", () => {
   it("puts the search away while it holds nothing", () => {
     show(PAGE, [app, themes], wall, "dark");
     expect(styleOf(".top-search .btn").display).toBe("none");
-    // Words alone: the field empties them itself.
-    expect(styleOf(".filter-chips").display).toBe("none");
+    expect(styleOf(".search-end").display).toBe("none");
     const field = document.querySelector<HTMLInputElement>(".search-field");
     field?.focus();
     expect(styleOf(".top-search .btn").display).not.toBe("none");
-    document.querySelector(".filter-chips ul")?.append(document.createElement("li"));
-    expect(styleOf(".filter-chips").display).toBe("flex");
+    expect(styleOf(".search-end").display).toBe("flex");
   });
 
   it("writes on an album without a cover in high contrast as in any other", () => {
@@ -1093,7 +1092,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <div class="track-body"><div class="track-row" role="row"></div></div>
         <div class="artist-row"></div><button class="folder-row"></button>
         <ul class="album-tiles"><li><button class="tile-play"></button></li></ul>
-        <button class="folder-follow"></button>
+        <button class="folder-follow"></button><button class="found-card"></button>
       </main>
       <footer class="now-playing">
         <button class="now-btn"></button><button class="now-btn now-play"></button>
@@ -1130,6 +1129,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     "[role=tab]",
     ".sort-btn",
     ".folder-row",
+    ".found-card",
     ".folder-follow",
     ".now-btn:not(.now-play)",
     ".now-play",

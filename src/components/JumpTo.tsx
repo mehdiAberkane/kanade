@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, RefObject } from "react";
 import { flushSync } from "react-dom";
 import { findRow, JUMP_KEY } from "../lib/jump";
+import { LIST_KEY } from "../lib/navigation";
 import { searchText } from "../lib/search";
 
 interface Props {
@@ -47,6 +48,21 @@ export function JumpTo({ label, count, at, starts, nameOf, onJump, list }: Props
       window.removeEventListener(JUMP_KEY, onAsked);
     };
   }, [listed]);
+
+  // From the search field (KAN-173): on the row the keyboard was on, else the
+  // first. At every render, for the rows and the place of the list as it is.
+  useEffect(() => {
+    if (!listed) return;
+    const onAsked = (event: Event) => {
+      event.preventDefault();
+      if (at < 0) onJump(0);
+      list.current?.focus();
+    };
+    window.addEventListener(LIST_KEY, onAsked);
+    return () => {
+      window.removeEventListener(LIST_KEY, onAsked);
+    };
+  });
 
   if (box === null) return null;
 

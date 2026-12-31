@@ -13,6 +13,7 @@ import {
 } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
+import { foundText } from "../lib/useMusic";
 import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/useTracks";
 import { Icon } from "./Icon";
 import { PlayAll } from "./PlayAll";
@@ -169,6 +170,8 @@ export function FavoritesPage() {
           <SearchBar
             slot={libraryLayout ? searchSlot : undefined}
             label="Rechercher dans les favoris"
+            hint="Dans les favoris : titre, artiste, album…"
+            said={searching ? foundText(shown.length, "favori", "favoris") : null}
             tracks={listed}
             query={query}
             onQuery={(typed) => {

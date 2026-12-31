@@ -4,12 +4,15 @@ import { albumWith, groupAlbums, sortAlbums, type Album } from "../lib/albums";
 import { useCover } from "../lib/covers";
 import { useNavigation } from "../lib/navigation";
 import { useAddLibrary, useLibraryContext } from "../lib/useLibraries";
-import { useMusic } from "../lib/useMusic";
-import { useAlbumView, useListSettings, useTracks } from "../lib/useTracks";
+import { searchWords } from "../lib/search";
+import { sortTracks } from "../lib/tracks";
+import { foundText, useMusic } from "../lib/useMusic";
+import { useAlbumView, useListSettings, useTracks, useTrackView } from "../lib/useTracks";
 import { tileColour, wallTiling } from "../lib/wall";
 import { AlbumTiles, titleOf, TOP, type GridPlace } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
 import { DatabaseBanner } from "./DatabaseBanner";
+import { FoundGroups } from "./FoundGroups";
 import { NoMusic } from "./NoMusic";
 import { SearchBar } from "./SearchBar";
 import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
@@ -56,7 +59,8 @@ export function Wall({ covered }: { covered: boolean }) {
   const actions = useTrackActions(refresh);
   const { add, adding, refusal } = useAddLibrary();
   const { view } = useAlbumView();
-  const { ignoreArticles } = useListSettings();
+  const { view: list } = useTrackView();
+  const { ignoreArticles, groupFeaturing } = useListSettings();
   const music = useMusic(place, tracks);
   const context = useLibraryContext(music.libraries);
   const { found, inLibrary, libraryId, label, offline, searching } = music;
@@ -154,6 +158,18 @@ export function Wall({ covered }: { covered: boolean }) {
               search({ filters, reveal: undefined });
             }}
             now={music.now}
+            said={searching ? foundText(albums.length, "album", "albums") : null}
+          />
+        )}
+        {/* The wall has the albums: the artists found, over it. */}
+        {!over && !music.nothing && searchWords(music.query).length > 0 && (
+          <FoundGroups
+            music={music}
+            kinds={{ artists: true, albums: false }}
+            groupFeaturing={groupFeaturing}
+            tracksOf={(artist) =>
+              sortTracks(artist.tracks, list.sort, { ignoreArticles, context }).map((t) => t.id)
+            }
           />
         )}
         {!covered && (

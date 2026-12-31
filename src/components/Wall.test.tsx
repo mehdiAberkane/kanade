@@ -385,6 +385,27 @@ describe("the search over the wall", () => {
     expect(app.within(whole).getByText("Blue in Green")).toBeTruthy();
   });
 
+  it("proposes the artists it finds, over the covers (KAN-173)", async () => {
+    const { app } = await opened();
+    await app.user.type(search(app), "miles");
+    const found = await app.screen.findByRole("region", { name: "Artistes et albums trouvés" });
+    // The albums are the wall's.
+    expect(
+      app
+        .within(found)
+        .getAllByRole("button", { name: /^(?!Lire)/ })
+        .map((b) => b.textContent),
+    ).toEqual([expect.stringMatching(/Miles DavisArtiste · 1 album$/)]);
+    expect(search(app).parentElement?.querySelector("[role=status]")?.textContent).toBe("1 album");
+    // ↓ goes to the covers.
+    await app.user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(grid());
+    await app.user.click(app.within(found).getByRole("button", { name: "Lire « Miles Davis »" }));
+    await app.user.click(app.within(found).getByRole("button", { name: /^Miles Davis|^♪?Miles/ }));
+    expect(await app.screen.findByRole("article", { name: "Miles Davis" })).toBeTruthy();
+    expect(found.isConnected).toBe(false);
+  });
+
   it("says when nothing is found, and empties the search and the filters", async () => {
     const { app } = await opened();
     await app.user.type(search(app), "zzz");
