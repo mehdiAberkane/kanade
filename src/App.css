@@ -82,6 +82,65 @@
   --danger-text: #000000;
 }
 
+/* --- The scales (KAN-195) ----------------------------------------------
+   Everything that is not a colour: which step is for what is written in
+   docs/interface.md. A new rule takes one of these; scale.test.ts refuses a
+   value of its own, and lists the ones from before. */
+:root {
+  /* Text: a badge; a second line, a hint; a row; the page's; a section's
+     title; a page's title. 12, 13, 14, 16, 20 and 28 px. */
+  --type-small: 0.75rem;
+  --type-note: 0.8125rem;
+  --type-row: 0.875rem;
+  --type-body: 1rem;
+  --type-heading: 1.25rem;
+  --type-title: 1.75rem;
+
+  /* Space: 4, 8, 12, 16, 24 and 32 px. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Corners: what is small, a control or a card, a panel or a window. Fully
+     round is 999px, a disc 50%. */
+  --round-small: 4px;
+  --round: 8px;
+  --round-panel: 12px;
+
+  /* Shadows: a cover or a card lifted, a menu or a notice, a window. */
+  --shadow-lifted: 0 2px 10px rgb(0 0 0 / 28%);
+  --shadow-menu: 0 4px 16px rgb(0 0 0 / 20%);
+  --shadow-window: 0 8px 32px rgb(0 0 0 / 30%);
+
+  /* Height of a control: in a dense place, then everywhere else. */
+  --control-small: 1.75rem;
+  --control: 2rem;
+
+  /* Durations, and their curve: under the mouse and pressed; a menu; a
+     window, a panel, a notice (KAN-196). */
+  --time-hover: 120ms;
+  --time-menu: 180ms;
+  --time-panel: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* What is over what, over the whole window: a panel a page opens, what
+     the player opens, the notices, a menu, a window, files dragged in.
+     Inside one block, 1 is above its neighbours and -1 behind its text. */
+  --layer-panel: 4;
+  --layer-player: 10;
+  --layer-notice: 15;
+  --layer-menu: 18;
+  --layer-window: 20;
+  --layer-drop: 30;
+
+  /* Grounds: a row under the mouse, a card on a panel. */
+  --hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
+}
+
 body {
   margin: 0;
 }
@@ -169,7 +228,7 @@ select {
   appearance: none;
   box-sizing: border-box;
   max-width: 100%;
-  min-height: 2rem;
+  min-height: var(--control);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.2rem 1.75rem 0.2rem 0.7rem;
@@ -279,21 +338,14 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 /* --- Answers to a gesture (KAN-196) -------------------------------------
    Every control has three states of its own: under the mouse, pressed, under
-   the keyboard. Three durations and one curve for the whole of Kanade; with
-   fewer animations (data-motion, below), the states stay and nothing moves. */
+   the keyboard. With fewer animations (data-motion, below), the states stay
+   and nothing moves. */
 :root {
-  /* Under the mouse and pressed; a menu; a window, a panel, a notice. */
-  --time-hover: 120ms;
-  --time-menu: 180ms;
-  --time-panel: 240ms;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
-
   /* A button gives way under the press; the play buttons rise under the mouse. */
   --press: 0.95;
   --lift: 1.05;
 
-  /* A row under the mouse; a button, over whatever ground it has. */
-  --hover: color-mix(in srgb, var(--text) 8%, transparent);
+  /* A button under the mouse, over whatever ground it has. */
   --wash: inset 0 0 0 99rem var(--hover);
   /* A row pressed, too wide to give way. */
   --pressed: color-mix(in srgb, var(--text) 16%, transparent);
@@ -797,7 +849,7 @@ h1 {
   position: fixed;
   right: 1.25rem;
   bottom: 5rem;
-  z-index: 15;
+  z-index: var(--layer-notice);
   max-width: 28rem;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -822,7 +874,7 @@ h1 {
 .drop-overlay,
 .drop-strip,
 .drop-target {
-  z-index: 30;
+  z-index: var(--layer-drop);
 }
 
 /* The veil steps back when the files fall on the band or a playlist. */
@@ -1286,7 +1338,7 @@ main {
    TrackMenu.tsx at the pointer. */
 .track-menu {
   position: fixed;
-  z-index: 18;
+  z-index: var(--layer-menu);
   /* Its largest height and width, set at its place, count its border. */
   box-sizing: border-box;
   display: flex;
@@ -1297,7 +1349,7 @@ main {
   border-radius: 8px;
   padding: 0.25rem;
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-menu);
 }
 
 .track-menu [role="menuitem"] {
@@ -1429,7 +1481,7 @@ main {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: var(--layer-window);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1448,7 +1500,7 @@ main {
   border-radius: 10px;
   padding: 1.25rem 1.5rem;
   background: var(--panel);
-  box-shadow: 0 8px 32px rgb(0 0 0 / 30%);
+  box-shadow: var(--shadow-window);
 }
 
 .dialog h2 {
@@ -2127,7 +2179,7 @@ main {
 }
 
 .album-tile:hover .album-cover {
-  box-shadow: 0 2px 10px rgb(0 0 0 / 28%);
+  box-shadow: var(--shadow-lifted);
   filter: brightness(1.12);
 }
 
@@ -2506,7 +2558,7 @@ main {
 .filter-panel {
   position: absolute;
   right: 0;
-  z-index: 4;
+  z-index: var(--layer-panel);
   width: min(44rem, 100%);
   max-height: 70vh;
   overflow: auto;
@@ -2847,7 +2899,7 @@ main {
   position: fixed;
   top: 4rem;
   left: 50%;
-  z-index: 20;
+  z-index: var(--layer-window);
   transform: translateX(-50%);
   border-radius: 999px;
   padding: 0.35rem 1rem;
@@ -3660,7 +3712,7 @@ fieldset.settings-section legend + * {
   position: fixed;
   right: 1.25rem;
   bottom: 1.25rem;
-  z-index: 15;
+  z-index: var(--layer-notice);
 }
 
 .update-notice {
@@ -3671,7 +3723,7 @@ fieldset.settings-section legend + * {
   border-radius: 10px;
   padding: 0.6rem 0.6rem 0.6rem 1rem;
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-menu);
   font-size: 0.9rem;
 }
 
@@ -3944,7 +3996,7 @@ fieldset.settings-section legend + * {
   position: absolute;
   right: 1rem;
   bottom: calc(100% + 0.5rem);
-  z-index: 10;
+  z-index: var(--layer-player);
   display: flex;
   flex-direction: column;
   width: min(26rem, calc(100vw - 2rem));
@@ -4369,12 +4421,12 @@ fieldset.settings-section legend + * {
   position: absolute;
   top: calc(100% + 0.25rem);
   left: 0;
-  z-index: 10;
+  z-index: var(--layer-player);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.25rem;
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-menu);
 }
 
 .drop-line {
@@ -4391,14 +4443,14 @@ fieldset.settings-section legend + * {
   position: fixed;
   left: 50%;
   bottom: 5rem;
-  z-index: 15;
+  z-index: var(--layer-notice);
   margin: 0;
   transform: translateX(-50%);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 0.45rem 1rem;
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-menu);
   font-size: 0.9rem;
 }
 
@@ -4707,7 +4759,7 @@ fieldset.settings-section legend + * {
   position: fixed;
   right: 1rem;
   bottom: 5rem;
-  z-index: 15;
+  z-index: var(--layer-notice);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -4728,7 +4780,7 @@ fieldset.settings-section legend + * {
   border-radius: 999px;
   padding: 0.35rem 0.4rem 0.35rem 1rem;
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-menu);
   font-size: 0.9rem;
 }
 
@@ -4751,10 +4803,9 @@ fieldset.settings-section legend + * {
 
 :root:not([data-layout="classic"]) {
   --frame-gap: 8px;
-  --frame-radius: 12px;
+  --frame-radius: var(--round-panel);
   --side-width: min(var(--menu-chosen, 300px), 30vw);
   --now-width: min(var(--now-chosen, 320px), 30vw);
-  --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
 }
 
 /* Darker than the classic theme's panels, as music apps are: only more
@@ -5565,7 +5616,7 @@ fieldset.settings-section legend + * {
    in it. Above the page, for its queue and its menu, which open over it. */
 .app-library > .now-tall {
   position: relative;
-  z-index: 10;
+  z-index: var(--layer-player);
   overflow: visible;
   padding: 0;
 }
@@ -6918,7 +6969,7 @@ fieldset.settings-section legend + * {
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 4px;
-  background: var(--raised, var(--bg));
+  background: var(--raised);
   color: var(--muted);
   object-fit: cover;
 }
@@ -7111,7 +7162,7 @@ fieldset.settings-section legend + * {
   position: absolute;
   right: 0;
   bottom: calc(100% + 0.5rem);
-  z-index: 10;
+  z-index: var(--layer-player);
   display: flex;
   flex-direction: column;
   min-width: 15rem;
@@ -7119,14 +7170,14 @@ fieldset.settings-section legend + * {
   border-radius: 8px;
   padding: 0.25rem;
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-menu);
 }
 
 /* Of a block (KAN-157): placed in the window by SleepMenu. */
 .sleep-choices.floating {
   position: fixed;
   inset: 0 auto auto 0;
-  z-index: 20;
+  z-index: var(--layer-window);
   overflow-y: auto;
 }
 
