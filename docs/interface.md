@@ -1,0 +1,88 @@
+# Interface : les échelles, et quel niveau pour quoi
+
+Tout ce que l'interface mesure tient dans quelques valeurs, écrites une fois en tête
+d'`src/App.css` (« The scales », KAN-195). Une règle prend l'une d'elles, par sa variable.
+Les couleurs sont à part : elles viennent des palettes (`src/themes.css`).
+
+`src/scale.test.ts` lit les feuilles de style et refuse une valeur hors échelle. Il garde la
+liste de celles d'avant (`before`), avec leur nombre : elle ne fait que raccourcir. Ce qui a
+une raison de garder sa valeur (le dessin d'une palette, la Scène, dont les tailles suivent
+l'écran) est dans `own`.
+
+## Texte
+
+En `rem`, pour suivre la taille du texte d'Apparence.
+
+| Variable | Taille | Pour |
+| --- | --- | --- |
+| `--type-small` | 12 px | une étiquette, un nombre à côté d'un nom, une touche du clavier |
+| `--type-note` | 13 px | une seconde ligne (l'artiste sous un titre), une aide, un état |
+| `--type-row` | 14 px | une ligne de liste ou de menu, un bouton, un champ |
+| `--type-body` | 16 px | le texte de la page, le titre du morceau en cours |
+| `--type-heading` | 20 px | le titre d'une section, d'une fenêtre |
+| `--type-title` | 28 px | le titre de la page |
+
+## Espaces
+
+En `rem` aussi. Plus deux choses vont ensemble, plus l'espace est petit.
+
+| Variable | Taille | Pour |
+| --- | --- | --- |
+| `--space-1` | 4 px | dans un même bloc : une icône et son mot, un titre et sa seconde ligne |
+| `--space-2` | 8 px | entre deux contrôles d'une même rangée |
+| `--space-3` | 12 px | la marge intérieure d'une ligne, d'une carte dense |
+| `--space-4` | 16 px | la marge intérieure d'un panneau, entre deux cartes |
+| `--space-5` | 24 px | entre deux groupes d'une page |
+| `--space-6` | 32 px | entre deux sections |
+
+## Coins
+
+| Variable | Rayon | Pour |
+| --- | --- | --- |
+| `--round-small` | 4 px | une petite pochette, une étiquette, une case |
+| `--round` | 8 px | un contrôle, une carte, une pochette, un menu |
+| `--round-panel` | 12 px | un panneau, une fenêtre |
+
+`999px` fait une pastille, `50%` un disque.
+
+## Ombres
+
+Une ombre dit qu'une chose est au-dessus d'une autre : rien de posé sur la page n'en a.
+
+| Variable | Pour |
+| --- | --- |
+| `--shadow-lifted` | une pochette, un bouton de lecture |
+| `--shadow-menu` | un menu, un panneau ouvert par un bouton, un avis |
+| `--shadow-window` | une fenêtre |
+
+## Durées
+
+| Variable | Durée | Pour |
+| --- | --- | --- |
+| `--time-hover` | 120 ms | sous la souris, pressé |
+| `--time-menu` | 180 ms | un menu qui s'ouvre |
+| `--time-panel` | 240 ms | une fenêtre, un panneau, un avis |
+
+Toujours avec `--ease`. « Réduire les animations » les arrête toutes.
+
+## Niveaux
+
+Ce qui passe devant quoi, dans la fenêtre entière.
+
+| Variable | Pour |
+| --- | --- |
+| `--layer-panel` | un panneau qu'une page ouvre sur elle-même (les filtres) |
+| `--layer-player` | ce que le lecteur ouvre (la file d'attente, la minuterie) |
+| `--layer-notice` | un avis |
+| `--layer-menu` | le menu d'un clic droit |
+| `--layer-window` | une fenêtre |
+| `--layer-drop` | le bandeau des fichiers qu'on dépose |
+
+Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
+
+## Contrôles et fonds
+
+- `--control` (32 px) : la hauteur d'un bouton, d'un champ, d'une liste déroulante.
+  `--control-small` (28 px) : la même dans un endroit dense (une ligne, une barre d'outils).
+- `--raised` : une carte posée sur un panneau. `--hover` : une ligne sous la souris. Les deux
+  valent pour chaque disposition.

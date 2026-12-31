@@ -1452,6 +1452,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la densité et la taille du texte), partagée avec la CSS (`--track-row-height`) ;
   - polices livrées (Atkinson Hyperlegible, Nunito) : paquets `@fontsource` sous OFL,
     importés dans `main.tsx` (latin et latin-ext seulement).
+- Échelles de l'interface (KAN-195, « The scales » en tête d'`App.css`, règles dans
+  `docs/interface.md`) : tailles de texte, espaces, coins, ombres, durées, niveaux et
+  hauteurs de contrôle en variables. Une nouvelle règle en prend une, jamais une valeur à
+  elle : `src/scale.test.ts` la refuse.
+  - Il tient aussi la liste des valeurs d'avant (`before`), avec leur nombre : elle ne fait
+    que raccourcir. Une valeur qui a une raison de rester (le dessin d'une palette, la
+    Scène) va dans `own`.
+  - `--hover` et `--raised` valent pour chaque disposition.
 - Contrôles (KAN-197, « Controls » en tête d'`App.css`) : curseurs, listes déroulantes,
   cases et boutons radio sont ceux du navigateur, clavier compris, dessinés par Kanade dans
   la police de la page et la couleur principale, dans chaque palette et chaque disposition
