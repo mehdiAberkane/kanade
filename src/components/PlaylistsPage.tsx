@@ -20,7 +20,7 @@ import {
   type PlaylistFolder,
 } from "../lib/playlists";
 import { AUTO_SIZES, AUTO_TEXTS, newSeed, ruleSummary, type AutoList } from "../lib/rules";
-import { formatTotalDuration, totals, type Track } from "../lib/tracks";
+import { formatSize, formatTotalDuration, totals, type Track } from "../lib/tracks";
 import { useAlive } from "../lib/useAlive";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
@@ -286,6 +286,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             label={`Liste ${auto.name}`}
             fixedOrder
             show={show}
+            told
           />
         )}
       />
@@ -405,6 +406,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             label={`Liste ${playlist.name}`}
             fixedOrder
             show={show}
+            told
           />
         ) : (
           <TrackTable
@@ -416,6 +418,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             offline={offline}
             label={`Liste ${playlist.name}`}
             show={show}
+            told
             ordered={{
               onRemove: (ids) => void takeOut(playlist, ids),
               onMove: (ids, before) =>
@@ -785,6 +788,8 @@ function AutoView({ list, byId, loading, onCopy, table }: AutoProps) {
       >
         <p className="hint">
           {count(list.tracks.length, "morceau", "morceaux")} · {formatTotalDuration(sum.durationMs)}
+          {" · "}
+          {formatSize(sum.size)}
         </p>
         <p className="rule-summary">{AUTO_TEXTS[list.kind]}</p>
       </GroupHeader>

@@ -21,7 +21,7 @@ En `rem`, pour suivre la taille du texte d'Apparence.
 | `--type-body` | 16 px | le texte de la page, le titre du morceau en cours |
 | `--type-heading` | 20 px | le titre d'une section, d'une fenêtre |
 | `--type-title` | 28 px | le titre de la page |
-| `--type-page` | 44 px | le même titre, là où la place le permet (hors de la disposition classique) |
+| `--type-page` | 44 px | le titre d'un album, d'un artiste, d'une liste, là où la place le permet (hors de la disposition classique) |
 
 ## Espaces
 
@@ -124,6 +124,19 @@ Le même pour un album, un artiste, un genre, un dossier, une liste et les favor
   Échap revient à la dernière. Il dit ce qu'est la page : rien d'autre ne le répète.
 - **Dix pistes d'un album sans défiler** à 1 440 × 900, dans la médiathèque avec « En cours ».
   À revoir à chaque ligne ajoutée au-dessus des pistes.
+
+## Liste de morceaux
+
+La liste prend la page (KAN-168) : treize morceaux à 1 440 × 900 avec le lecteur et « En
+cours », huit à 1 024 × 680. À remesurer dès qu'une rangée s'ajoute au-dessus d'elle.
+
+- **Deux rangées au-dessus**, sur la page Musique : « Lire », le titre et les totaux ; puis les
+  onglets, et à droite les outils de la liste (« Exporter en CSV… », « Colonnes »).
+- **Les totaux sont dits une fois** : à côté du titre, ou dans l'en-tête de la page. Une
+  sélection a toujours les siens.
+- **Moins de place** : le titre garde la sienne, les totaux sont coupés ; les outils ne gardent
+  que leur icône.
+- **La liste va jusqu'au bas du panneau**, sans marge : ce qui y est défile.
 
 ## Menus du clic droit
 

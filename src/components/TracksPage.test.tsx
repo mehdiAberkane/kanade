@@ -13,7 +13,13 @@ import {
 } from "../dev/mockLibraries";
 import appCss from "../App.css?raw";
 import themesCss from "../themes.css?raw";
-import { DEFAULT_APPEARANCE, ROW_HEIGHTS, choosePalette } from "../lib/appearance";
+import {
+  cacheAppearance,
+  choosePalette,
+  DEFAULT_APPEARANCE,
+  ROW_HEIGHTS,
+  type Appearance,
+} from "../lib/appearance";
 import { PLAYER_EVENTS } from "../lib/audio";
 import { COLUMNS, type TrackRow, type TrackView } from "../lib/tracks";
 import { chooseIn, openSubMenu } from "../dev/testMenus";
@@ -641,12 +647,67 @@ describe("Sort and columns", () => {
     expect(panel()).toBeNull();
     expect(app.screen.queryByRole("menu")).toBeNull();
 
-    // From its button too, which closes it as well.
+    // From its button too, under it, wherever the window's new size puts it.
     const button = app.screen.getByRole("button", { name: "Colonnes" });
+    const sides = vi.spyOn(button, "getBoundingClientRect");
+    sides.mockReturnValue({ left: 200, right: 300, top: 40, bottom: 72 } as DOMRect);
     await app.user.click(button);
-    expect(panel()?.parentElement).not.toBe(document.body);
+    expect(panel()?.parentElement).toBe(document.body);
+    expect([panel()?.style.left, panel()?.style.top]).toEqual(["200px", "76px"]);
+    expect(document.activeElement).toBe(panel());
+    sides.mockReturnValue({ left: 120, right: 220, top: 40, bottom: 72 } as DOMRect);
+    app.fireEvent(window, new Event("resize"));
+    expect(panel()?.style.left).toBe("120px");
+    // The button closes it as well; « Fermer » gives it the keyboard back.
     await app.user.click(button);
     expect(panel()).toBeNull();
+    await app.user.click(button);
+    await app.user.click(app.screen.getByRole("button", { name: "Fermer" }));
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+describe("The totals and the tools of the list (KAN-168)", () => {
+  const TOOLS = ["Exporter en CSV…", "Colonnes"];
+  const totals = (app: App) => app.screen.queryByText(/^8 morceaux · /, { selector: "p" });
+
+  it("are beside the title and the tabs, no row of their own", async () => {
+    backend();
+    const app = await renderApp();
+    const list = await grid(app);
+    const title = app.screen.getByRole("heading", { level: 1, name: "Toute la musique" });
+    expect(title.parentElement?.contains(totals(app))).toBe(true);
+    // « Lire » of the page, on the same row.
+    expect(
+      app.within(title.parentElement as HTMLElement).getByRole("button", { name: /^Lire/ }),
+    ).toBeTruthy();
+    const tabs = app.screen.getByRole("tablist", { name: "Affichage" }).parentElement;
+    for (const name of TOOLS)
+      expect(tabs?.contains(app.screen.getByRole("button", { name }))).toBe(true);
+    // The list is the first thing under them.
+    expect(list.parentElement?.firstElementChild).toBe(list);
+
+    // They are the list's: another tab has none.
+    await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
+    expect(totals(app)).toBeNull();
+    for (const name of TOOLS) expect(app.screen.queryByRole("button", { name })).toBeNull();
+    await app.user.click(app.screen.getByRole("tab", { name: "Morceaux" }));
+    await grid(app);
+    expect(totals(app)).not.toBeNull();
+  });
+
+  it("are all in the row of the tabs in the classic layout, whose title is not drawn", async () => {
+    const appearance: Appearance = { ...DEFAULT_APPEARANCE, layout: "classic" };
+    cacheAppearance(appearance);
+    backend({ overrides: { appearance_get: () => appearance } });
+    const app = await renderApp();
+    await grid(app);
+    const row = app.screen.getByRole("tablist", { name: "Affichage" }).parentElement;
+    expect(app.screen.getByRole("heading", { level: 1 }).textContent).toBe("Musique");
+    expect(row?.contains(totals(app))).toBe(true);
+    for (const name of ["Lire « Toute la musique »", ...TOOLS])
+      expect(row?.contains(app.screen.getByRole("button", { name }))).toBe(true);
   });
 });
 

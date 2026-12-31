@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   columnById,
   columnTracks,
@@ -157,6 +158,19 @@ interface Props {
    * screen, the list taking the keyboard. Once for each one given.
    */
   show?: Reveal | null;
+  /**
+   * Where the page has a place for its tools and its totals (KAN-168), once
+   * they are drawn; without it, they are a row of their own over the list.
+   */
+  bar?: ListBar;
+  /** The page's heading says the totals: over the list, only the selection's. */
+  told?: boolean;
+}
+
+/** Where a list's tools go, and its totals. */
+interface ListBar {
+  tools: HTMLElement | null;
+  totals: HTMLElement | null;
 }
 
 /** Where the table of a place was left (KAN-167). */
@@ -183,6 +197,8 @@ function PlacedTable({
   ordered,
   fixedOrder = false,
   show = null,
+  bar,
+  told = false,
 }: Props) {
   /** In the playlist's order: no column sorts it. */
   const inOrder = ordered !== undefined || fixedOrder;
@@ -264,10 +280,13 @@ function PlacedTable({
   /** The last track brought forward: each one once, not again when gone back to. */
   const shown = useRef<Reveal | null>(back ? show : null);
 
+  /** How high the header is, over the rows. */
+  const headHeight = () => head.current?.offsetHeight || rowHeight;
+
   /** The row at `index` seen whole: under the header, over the foot of the list. */
   function onScreen(index: number, from: number, tall: number): boolean {
     const top = index * rowHeight - from;
-    return top >= 0 && top <= tall - 2 * rowHeight;
+    return top >= 0 && top <= tall - headHeight() - rowHeight;
   }
 
   // The list changes under the user (a scan adds tracks): the first row on
@@ -318,7 +337,7 @@ function PlacedTable({
   /** The row at `index` on screen, scrolling as little as needed. */
   function reveal(index: number) {
     const rowTop = index * rowHeight;
-    const visible = height - rowHeight; // under the header
+    const visible = height - headHeight();
     if (rowTop < scrollTop) scrollTo(rowTop);
     else if (rowTop + rowHeight > scrollTop + visible) scrollTo(rowTop + rowHeight - visible);
   }
@@ -327,7 +346,7 @@ function PlacedTable({
   function center(index: number) {
     // A list just drawn has not had its height measured yet: read it.
     const seen = (scroller.current as HTMLDivElement).clientHeight || height;
-    scrollTo(index * rowHeight - Math.floor((seen - 2 * rowHeight) / 2));
+    scrollTo(index * rowHeight - Math.floor((seen - headHeight() - rowHeight) / 2));
   }
 
   /**
@@ -543,21 +562,42 @@ function PlacedTable({
   const list = useMemo(() => totals(tracks), [tracks]);
   const drawn = tracks.slice(first, last);
 
+  const several = selected.length > 1;
+  const said = statusLine(list, several ? totals(selected) : null);
+  const status = (several || !told) && (
+    <p className="status-line" title={said}>
+      {said}
+    </p>
+  );
+  const tools = (
+    <>
+      <ListExport tracks={tracks} view={view} context={context} />
+      <ColumnsMenu
+        view={view}
+        onView={onView}
+        at={columnsAt}
+        onAt={setColumnsAt}
+        sorts={!inOrder}
+      />
+    </>
+  );
+
   return (
     <div
       className={`track-table${covered ? " track-table-covered" : ""}`}
       style={{ "--track-row-height": `${String(rowHeight)}px` } as CSSProperties}
     >
-      <div className="track-toolbar">
-        <ListExport tracks={tracks} view={view} context={context} />
-        <ColumnsMenu
-          view={view}
-          onView={onView}
-          at={columnsAt}
-          onAt={setColumnsAt}
-          sorts={!inOrder}
-        />
-      </div>
+      {bar ? (
+        <>
+          {bar.totals && createPortal(status, bar.totals)}
+          {bar.tools && createPortal(tools, bar.tools)}
+        </>
+      ) : (
+        <div className="track-toolbar">
+          {status}
+          <div className="list-tools">{tools}</div>
+        </div>
+      )}
       {/* The grid takes the keyboard; clicks on rows reach it from them. */}
       <div
         ref={scroller}
@@ -745,9 +785,6 @@ function PlacedTable({
         }}
         list={scroller}
       />
-      <p className="status-line">
-        {statusLine(list, selected.length > 1 ? totals(selected) : null)}
-      </p>
       {menu && (
         <TrackMenu
           x={menu.x}

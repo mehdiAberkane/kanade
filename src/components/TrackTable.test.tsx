@@ -3,7 +3,7 @@
 // gives them in the ordinary course: an empty list, a list that changes
 // under the focus, a column this version does not know.
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Reveal } from "../lib/navigation";
@@ -72,6 +72,7 @@ const many = (count: number) =>
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 describe("TrackTable", () => {
@@ -114,6 +115,17 @@ describe("TrackTable", () => {
     grid.focus();
     await userEvent.keyboard("{Enter}");
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("scrolls no further than its header asks, lower than a row (KAN-168)", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
+    render(table(many(100)));
+    const grid = screen.getByRole("grid", { name: "Musique" });
+    const { height } = (screen.getAllByRole("row")[1].parentElement as HTMLElement).style;
+    grid.focus();
+    await userEvent.keyboard("{End}");
+    // 600 pixels high in jsdom: the last row at its foot.
+    expect(grid.scrollTop).toBe(Number.parseInt(height, 10) - (600 - 20));
   });
 
   it("brings a track forward once it is listed, in the middle of the list (KAN-93)", () => {

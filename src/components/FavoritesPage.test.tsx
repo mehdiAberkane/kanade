@@ -205,9 +205,14 @@ describe("Favoris page", () => {
     expect(rows.map(titleOf)).toEqual(["Waterloo", "Cloud song", "Andy", "Gone"]);
     // The missing one and the offline library's greyed.
     expect(rows.map((r) => r.classList.contains("dim"))).toEqual([false, false, false, true]);
-    expect(
-      plain(app.screen.getByText(/^4 morceaux · /, { selector: ".status-line" }).textContent),
-    ).toBe("4 morceaux · 12:00 · 76,3 Mo");
+    // Said once, under the title: over the list, only a selection's (KAN-168).
+    const status = () => plain(document.querySelector(".status-line")?.textContent ?? "");
+    expect(status()).toBe("");
+    await app.user.click(rows[0]);
+    await app.user.keyboard("{Shift>}");
+    await app.user.click(rows[1]);
+    await app.user.keyboard("{/Shift}");
+    expect(status()).toBe("2 sélectionnés sur 4 morceaux · 6:00 · 38,1 Mo");
 
     // « Lire »: the favourites, in their order, with Kanade's player.
     await app.user.click(page.getByRole("button", { name: "Lire" }));

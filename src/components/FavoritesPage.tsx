@@ -132,6 +132,7 @@ export function FavoritesPage() {
         offline={offline}
         label="Favoris"
         show={show}
+        told={!searching}
       />
     );
   }

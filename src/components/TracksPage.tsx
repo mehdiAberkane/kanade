@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Artist } from "../lib/artists";
 import type { PlayOrigin } from "../lib/audio";
 import { tabOf, useNavigation, type Step, type Tab } from "../lib/navigation";
@@ -95,9 +95,15 @@ export function TracksPage() {
   const named = !music.nothing && !opened && searchWords(music.query).length > 0;
   const tracksOf = (artist: Artist) =>
     sortTracks(artist.tracks, view.sort, { ignoreArticles, context }).map((t) => t.id);
+  /** Where the list of tracks puts its totals, beside the title, and its tools, beside the tabs. */
+  const [totals, setTotals] = useState<HTMLElement | null>(null);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   // What is played from here is said to come from the library shown (KAN-96).
   const origin = useMemo<PlayOrigin>(() => ({ kind: "library", id: libraryId }), [libraryId]);
 
+  const play = inLibrary.length > 0 && (
+    <PlayAll ids={playable} label={searching ? "Lire les morceaux trouvés" : `Lire « ${label} »`} />
+  );
   let main;
   if (music.nothing) {
     main = (
@@ -175,6 +181,7 @@ export function TracksPage() {
         offline={offline}
         label={label}
         show={place.reveal?.kind === "track" ? place.reveal : null}
+        bar={{ tools, totals }}
       />
     );
   }
@@ -206,11 +213,6 @@ export function TracksPage() {
         </nav>
       )}
       <section className="tracks-main" aria-label={label}>
-        {!opened && (
-          <h1 className={libraryLayout ? "page-title" : "sr-only"}>
-            {libraryLayout ? label : "Musique"}
-          </h1>
-        )}
         {/* In the médiathèque, once its place in the top bar is there. */}
         {tracks !== null && libraries?.length !== 0 && (!libraryLayout || searchSlot) && (
           <SearchBar
@@ -229,15 +231,24 @@ export function TracksPage() {
           />
         )}
         <TrackContexts actions={actions} mark={mark} origin={origin}>
+          {!opened && libraryLayout && (
+            <div className="music-head">
+              {play}
+              <h1 className="page-title">{label}</h1>
+              <div ref={setTotals} className="list-totals" />
+            </div>
+          )}
           {!opened && (
             <div className="view-bar">
-              {inLibrary.length > 0 && (
-                <PlayAll
-                  ids={playable}
-                  label={searching ? "Lire les morceaux trouvés" : `Lire « ${label} »`}
-                />
+              {!libraryLayout && (
+                <>
+                  <h1 className="sr-only">Musique</h1>
+                  {play}
+                </>
               )}
               <Tabs name="view" label="Affichage" tabs={TABS} current={tab} onChoose={choose} />
+              {!libraryLayout && <div ref={setTotals} className="list-totals" />}
+              <div ref={setTools} className="list-tools" />
             </div>
           )}
           {error && (

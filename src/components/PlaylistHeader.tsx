@@ -1,7 +1,7 @@
 import { count } from "../lib/libraries";
 import type { ExportOptions, Playlist, PlaylistFolder } from "../lib/playlists";
 import type { Rule } from "../lib/rules";
-import { formatDate, formatTotalDuration, totals, type Track } from "../lib/tracks";
+import { formatDate, formatSize, formatTotalDuration, totals, type Track } from "../lib/tracks";
 import { Confirm, Dialog, DialogActions } from "./Dialog";
 import { useGroupEntries } from "./groupEntries";
 import { GroupActions, GroupHeader } from "./GroupHeader";
@@ -43,9 +43,11 @@ export function PlaylistHeader(props: Props) {
   const { playlist, tracks } = props;
   const { rule, name } = playlist;
   const entries = useGroupEntries(tracks, name, [playlist.id]);
+  const sum = totals(tracks);
   const line = [
     count(playlist.tracks.length, "morceau", "morceaux"),
-    formatTotalDuration(totals(tracks).durationMs),
+    formatTotalDuration(sum.durationMs),
+    formatSize(sum.size),
     `modifiée le ${formatDate(playlist.changedMs)}`,
   ];
   const more: MenuGroup[] = [
