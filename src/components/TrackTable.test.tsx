@@ -2,13 +2,14 @@
 // The table and the column chooser on their own, with what the page never
 // gives them in the ordinary course: an empty list, a list that changes
 // under the focus, a column this version does not know.
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Reveal } from "../lib/navigation";
 import { askJump } from "../lib/jump";
 import { defaultView, type Context, type Track, type TrackView } from "../lib/tracks";
-import { ColumnsMenu } from "./ColumnsMenu";
+import { ColumnsMenu, type ColumnsAt } from "./ColumnsMenu";
 import { TrackTable } from "./TrackTable";
 
 const context: Context = { libraryNames: new Map([[1, "Musique"]]) };
@@ -202,19 +203,25 @@ describe("ColumnsMenu", () => {
       ],
       sort: null,
     };
-    render(
-      <ColumnsMenu
-        view={view}
-        onView={(next) => {
-          changes.push(next);
-        }}
-      />,
-    );
+    function Menu() {
+      const [at, setAt] = useState<ColumnsAt>(null);
+      return (
+        <ColumnsMenu
+          view={view}
+          onView={(next) => {
+            changes.push(next);
+          }}
+          at={at}
+          onAt={setAt}
+        />
+      );
+    }
+    render(<Menu />);
     await userEvent.click(screen.getByRole("button", { name: "Colonnes" }));
     expect(screen.getByRole("checkbox", { name: "mood" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Descendre Titre" }));
     expect(changes[0].columns.map((c) => c.id)).toEqual(["mood", "title"]);
-    // Only Échap closes it.
+    // Of the keys, only Échap closes it.
     await userEvent.keyboard("a");
     expect(screen.queryByRole("checkbox", { name: "mood" })).toBeTruthy();
     await userEvent.keyboard("{Escape}");

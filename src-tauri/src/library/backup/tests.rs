@@ -1440,6 +1440,7 @@ fn the_columns_of_the_list_and_the_albums_grid_come_with_the_settings() {
             id: "title".into(),
             width: 320,
             visible: true,
+            chosen: None,
         }],
         sort: Some(SortPref {
             column: "artist".into(),

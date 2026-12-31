@@ -470,7 +470,7 @@ describe("Sort and columns", () => {
     backend({ overrides: { track_view_get: refuse("unreadable") } });
     const again = await renderApp();
     await grid(again);
-    expect(again.screen.getAllByRole("columnheader")).toHaveLength(10);
+    expect(again.screen.getAllByRole("columnheader")).toHaveLength(9);
   });
 
   it("shows the listens, and a track's as soon as the player tells them (KAN-48)", async () => {
@@ -534,7 +534,6 @@ describe("Sort and columns", () => {
       "Durée",
       "Année",
       "Note",
-      "Format",
       "Taille",
     ]);
     expect(app.screen.getByRole("row", { name: /Yesterday/ }).textContent).toContain("19,1 Mo");
@@ -555,6 +554,7 @@ describe("Sort and columns", () => {
     const app = await renderApp();
     await grid(app);
     const edge = () => app.screen.getByRole("button", { name: /^Largeur de la colonne Titre/ });
+    expect(edge().getAttribute("aria-label")).toBe("Largeur de la colonne Titre : automatique");
     edge().focus();
     await app.user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
     expect(edge().getAttribute("aria-label")).toBe("Largeur de la colonne Titre : 312 pixels");
@@ -569,6 +569,84 @@ describe("Sort and columns", () => {
     app.fireEvent.pointerUp(window);
     app.fireEvent.pointerMove(window, { clientX: 500 });
     expect(edge().getAttribute("aria-label")).toBe("Largeur de la colonne Titre : 40 pixels");
+
+    // KAN-189: a double click gives it its part of the room again.
+    await app.user.dblClick(edge());
+    expect(edge().getAttribute("aria-label")).toBe("Largeur de la colonne Titre : automatique");
+  });
+
+  it("moves a column by its header, without sorting by it (KAN-189)", async () => {
+    backend();
+    const app = await renderApp();
+    await grid(app);
+    const names = () => app.screen.getAllByRole("columnheader").map((h) => h.textContent);
+    const header = (name: string) => app.screen.getByRole("columnheader", { name });
+    // Each one 100 pixels wide, from the left.
+    const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+      return new DOMRect(at * 100, 0, 100, 30);
+    });
+    try {
+      const title = app.within(header("Titre")).getByRole("button", { name: "Titre" });
+      app.fireEvent.pointerDown(title, { clientX: 50, button: 0 });
+      // Hardly moved: still a click.
+      app.fireEvent.pointerMove(window, { clientX: 52 });
+      expect(header("Titre").className).toBe("");
+      app.fireEvent.pointerMove(window, { clientX: 320 });
+      expect(header("Album").className).toBe("drop-before");
+      app.fireEvent.pointerMove(window, { clientX: 5000 });
+      expect(header("Note").className).toBe("num drop-after");
+      app.fireEvent.pointerMove(window, { clientX: 320 });
+      app.fireEvent.pointerUp(window, { clientX: 320 });
+      app.fireEvent.click(title);
+      expect(names().slice(0, 4)).toEqual(["Favori", "Artiste", "Titre", "Album"]);
+      expect(header("Titre").getAttribute("aria-sort")).toBe("none");
+      expect(header("Album").className).toBe("");
+
+      // The right button drags nothing; a plain click sorts again.
+      app.fireEvent.pointerDown(title, { clientX: 250, button: 2 });
+      app.fireEvent.pointerMove(window, { clientX: 20 });
+      app.fireEvent.pointerDown(title, { clientX: 250, button: 0 });
+      app.fireEvent.pointerUp(window, { clientX: 250 });
+      app.fireEvent.click(title);
+      expect(names().slice(0, 4)).toEqual(["Favori", "Artiste", "Titre ▲", "Album"]);
+    } finally {
+      box.mockRestore();
+    }
+  });
+
+  it("opens the columns where a header is right-clicked, and closes them outside", async () => {
+    backend();
+    const app = await renderApp();
+    await grid(app);
+    const panel = () => app.screen.queryByRole("group", { name: "Colonnes de la liste" });
+    const header = app.screen.getByRole("columnheader", { name: "Artiste" });
+    app.fireEvent.contextMenu(header, { clientX: 300, clientY: 120 });
+    expect(panel()?.parentElement).toBe(document.body);
+    expect(panel()?.style.left).toBe("300px");
+    expect(panel()?.style.top).toBe("120px");
+    expect(document.activeElement).toBe(panel());
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    // A press in it keeps it open.
+    await app.user.click(app.screen.getByRole("checkbox", { name: "Genre" }));
+    expect(app.screen.queryByRole("columnheader", { name: "Genre" })).toBeNull();
+    expect(panel()).not.toBeNull();
+    await app.user.click(app.screen.getByRole("heading", { level: 1 }));
+    expect(panel()).toBeNull();
+
+    // Under the last row, a right click opens nothing.
+    app.fireEvent.contextMenu(app.screen.getByRole("grid"));
+    expect(panel()).toBeNull();
+    expect(app.screen.queryByRole("menu")).toBeNull();
+
+    // From its button too, which closes it as well.
+    const button = app.screen.getByRole("button", { name: "Colonnes" });
+    await app.user.click(button);
+    expect(panel()?.parentElement).not.toBe(document.body);
+    await app.user.click(button);
+    expect(panel()).toBeNull();
   });
 });
 

@@ -119,6 +119,19 @@ it("lists the tracks of a library added, and keeps them after a restart", async 
   );
   await kanade.click(`//button[normalize-space()="Ajouter un dossier…"]`);
 
+  // The format's column is not shown at first (KAN-189): chosen, it is kept too.
+  await allTracks();
+  await kanade.click(`//button[normalize-space()="Colonnes"]`);
+  await kanade.click(`//*[@aria-label="Colonnes de la liste"]//label[normalize-space()="Format"]`);
+  await kanade.click(`//button[normalize-space()="Colonnes"]`);
+  await waitFor(
+    () =>
+      kanade.run(`return window.__TAURI_INTERNALS__.invoke("track_view_get").then(
+        (view) => view !== null && view.columns.some((c) => c.id === "format" && c.visible),
+      );`),
+    "the column kept in the database",
+  );
+
   // Untagged files: the title is the file's name, the rest from the audio.
   const tracks = await allTracks();
   expect(tracks.map((t) => t.Format).sort()).toEqual([

@@ -264,7 +264,10 @@ export interface Context {
 interface Column {
   id: ColumnId;
   label: string;
+  /** Its width; of a column of text, its part of the room left (KAN-189). */
   width: number;
+  /** A column of text gives way down to this width; the others keep theirs. */
+  min?: number;
   /** Numbers align right. */
   numeric: boolean;
   /** How it sorts: as text (articles may be ignored), as numbers, or as albums. */
@@ -284,8 +287,24 @@ function column(
   value: Column["value"],
   text: Column["text"] = (track, context) => show(value(track, context)),
 ): Column {
-  return { id, label, width, numeric: sort === "number", sort, value, text };
+  return { id, label, width, min: LEAST[id], numeric: sort === "number", sort, value, text };
 }
+
+/**
+ * The columns of text, and the least each one takes (KAN-189): its name, and
+ * the first words of what it holds. The ten columns first shown hold, at
+ * their least, in a window of 1,440 px with « En cours » open.
+ */
+const LEAST: Partial<Record<ColumnId, number>> = {
+  title: 130,
+  artist: 80,
+  albumArtist: 136,
+  composer: 100,
+  album: 80,
+  genre: 58,
+  path: 160,
+  library: 104,
+};
 
 export const COLUMNS: Column[] = [
   column("title", "Titre", 280, "articles", (t) => t.title),
@@ -293,7 +312,7 @@ export const COLUMNS: Column[] = [
   column(
     "favorite",
     "Favori",
-    64,
+    60,
     "number",
     (t) => (t.favorite ? 1 : null),
     (t) => (t.favorite ? "♥" : ""),
@@ -303,22 +322,22 @@ export const COLUMNS: Column[] = [
   // KAN-26: hidden at first.
   column("composer", "Compositeur", 180, "articles", (t) => t.composer),
   column("album", "Album", 220, "album", (t) => t.album),
-  column("track", "N°", 56, "number", (t) => t.track),
+  column("track", "N°", 48, "number", (t) => t.track),
   column("disc", "Disque", 64, "number", (t) => t.disc),
   column(
     "duration",
     "Durée",
-    72,
+    62,
     "number",
     (t) => t.durationMs,
     (t) => formatDuration(t.durationMs),
   ),
-  column("year", "Année", 64, "number", (t) => t.year),
+  column("year", "Année", 60, "number", (t) => t.year),
   column("genre", "Genre", 140, "text", (t) => t.genre),
   column(
     "rating",
     "Note",
-    100,
+    88,
     "number",
     (t) => t.rating || null,
     (t) => "★".repeat(t.rating),
@@ -334,7 +353,7 @@ export const COLUMNS: Column[] = [
     (t) => formatDate(t.playedMs),
   ),
   column("skips", "Passages", 90, "number", (t) => t.skips || null),
-  column("format", "Format", 90, "text", (t) => t.format),
+  column("format", "Format", 64, "text", (t) => t.format),
   column(
     "bitrate",
     "Débit",
@@ -380,7 +399,17 @@ export function columnById(id: string): Column | undefined {
   return BY_ID.get(id as ColumnId);
 }
 
-/** The columns shown at first: the ones of the ticket. */
+/** Widths of a version before KAN-189 that were the default ones, not chosen. */
+const FORMER_WIDTHS: Partial<Record<ColumnId, number>> = {
+  favorite: 64,
+  track: 56,
+  duration: 72,
+  year: 64,
+  rating: 100,
+  format: 90,
+};
+
+/** The columns shown at first. */
 const DEFAULT_SHOWN = new Set<ColumnId>([
   "title",
   "favorite",
@@ -391,18 +420,23 @@ const DEFAULT_SHOWN = new Set<ColumnId>([
   "year",
   "genre",
   "rating",
-  "format",
 ]);
 
 /** Widths a column may take, in pixels, as the Rust side keeps them. */
-export const COLUMN_MIN = 40;
-export const COLUMN_MAX = 2000;
+const COLUMN_MIN = 40;
+const COLUMN_MAX = 2000;
 
 /** The list's layout, kept by the Rust side (track_view_get / _set). */
 interface ColumnPref {
   id: string;
+  /**
+   * In pixels when chosen; else what the column takes by default, or its
+   * part of the room left when it holds text.
+   */
   width: number;
   visible: boolean;
+  /** Set by the user (KAN-189): kept as it is. Absent from a layout before it. */
+  chosen?: boolean;
 }
 
 /** A column and its direction. */
@@ -424,9 +458,16 @@ export interface TrackView {
   sort: SortPref | null;
 }
 
+const firstPref = (c: Column): ColumnPref => ({
+  id: c.id,
+  width: c.width,
+  visible: DEFAULT_SHOWN.has(c.id),
+  chosen: false,
+});
+
 export function defaultView(): TrackView {
   return {
-    columns: COLUMNS.map((c) => ({ id: c.id, width: c.width, visible: DEFAULT_SHOWN.has(c.id) })),
+    columns: COLUMNS.map(firstPref),
     sort: null,
   };
 }
@@ -446,10 +487,101 @@ export function completeView(view: TrackView | null): TrackView {
     if (listed.has(c.id)) return;
     // The one before is there by now: kept, or put back just before.
     const after = i === 0 ? -1 : whole.findIndex((k) => k.id === COLUMNS[i - 1].id);
-    whole.splice(after + 1, 0, { id: c.id, width: c.width, visible: DEFAULT_SHOWN.has(c.id) });
+    whole.splice(after + 1, 0, firstPref(c));
   });
-  const columns = whole.map((c) => (c.id === "title" ? { ...c, visible: true } : c));
+  const columns = whole.map((c) => ({
+    ...keptWidth(c),
+    visible: c.id === "title" || c.visible,
+  }));
   return { columns, sort: knownSort(view.sort) };
+}
+
+/** The width of a column kept: the user's, or the one of this version. */
+function keptWidth(pref: ColumnPref): ColumnPref {
+  const def = columnById(pref.id) as Column;
+  // Before KAN-189, a width that was not the default one had been chosen.
+  const chosen = pref.chosen ?? (pref.width !== def.width && pref.width !== FORMER_WIDTHS[def.id]);
+  if (chosen || (def.min !== undefined && pref.chosen === false)) return { ...pref, chosen };
+  return { ...pref, width: def.width, chosen };
+}
+
+/**
+ * How the columns shown share the width of the list (KAN-189), for a grid:
+ * a width chosen as it is; numbers as wide as they need, following the size
+ * of the text; the columns of text the room left, each its part, down to the
+ * least it takes. `least` is the width under which the list scrolls. In a
+ * playlist, the title has its cover beside it (`covered`, KAN-66).
+ */
+export function columnTracks(
+  columns: Omit<ColumnPref, "visible">[],
+  covered = false,
+): { template: string; least: string } {
+  let pixels = 0;
+  let rems = 0;
+  const template = columns.map(({ id, width, chosen }) => {
+    const min = columnById(id)?.min;
+    if (chosen) {
+      pixels += width;
+      return `${String(width)}px`;
+    }
+    const cover = covered && id === "title" ? COVER : 0;
+    const rem = ((min ?? width) + cover) / 16;
+    rems += rem;
+    return min === undefined
+      ? `${String(rem)}rem`
+      : `minmax(${String(rem)}rem, ${String(width)}fr)`;
+  });
+  return { template: template.join(" "), least: `calc(${String(pixels)}px + ${String(rems)}rem)` };
+}
+
+/** The room a cover takes in a row: its width and what sets it apart. */
+const COVER = 50;
+
+const inRange = (width: number) => Math.round(Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, width)));
+
+/**
+ * The columns once the user has made one `to` pixels wide, `seen` being how
+ * wide each one shown was before. What is on its left stays where it is: the
+ * columns of text on its right give, or take, the difference.
+ */
+export function resizeColumn(
+  columns: ColumnPref[],
+  id: string,
+  to: number,
+  seen: Map<string, number>,
+): ColumnPref[] {
+  const at = columns.findIndex((c) => c.id === id);
+  const width = inRange(to);
+  const shares = (c: ColumnPref) =>
+    c.visible && !c.chosen && c.id !== id && columnById(c.id)?.min !== undefined;
+  const wide = (c: ColumnPref) => seen.get(c.id) ?? c.width;
+  const right = columns.filter((c, i) => i > at && shares(c)).reduce((sum, c) => sum + wide(c), 0);
+  const left = Math.max(0, right - (width - wide(columns[at])));
+  return columns.map((c, i) => {
+    if (c.id === id) return { ...c, width, chosen: true };
+    if (!shares(c)) return c;
+    return { ...c, width: inRange(i > at ? (wide(c) * left) / right : wide(c)) };
+  });
+}
+
+/** The columns with `id` back to the width it takes by itself. */
+export function releaseColumn(columns: ColumnPref[], id: string): ColumnPref[] {
+  const width = columnById(id)?.width;
+  return columns.map((c) =>
+    c.id === id && width !== undefined ? { ...c, width, chosen: false } : c,
+  );
+}
+
+/** The columns with `id` moved before that one, or after the last one shown (null). */
+export function moveColumn(columns: ColumnPref[], id: string, before: string | null): ColumnPref[] {
+  if (id === before) return columns;
+  const moved = columns.filter((c) => c.id === id);
+  const others = columns.filter((c) => c.id !== id);
+  const at =
+    before === null
+      ? others.map((c) => c.visible).lastIndexOf(true) + 1
+      : others.findIndex((c) => c.id === before);
+  return [...others.slice(0, at), ...moved, ...others.slice(at)];
 }
 
 const knownColumn = (key: SortKey) => BY_ID.has(key.column as ColumnId);

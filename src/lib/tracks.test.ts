@@ -25,6 +25,10 @@ import {
   type Context,
   type Track,
   type TrackRow,
+  columnTracks,
+  moveColumn,
+  releaseColumn,
+  resizeColumn,
 } from "./tracks";
 
 const context: Context = { libraryNames: new Map([[1, "Musique"]]) };
@@ -417,7 +421,7 @@ describe("sort", () => {
 });
 
 describe("columns", () => {
-  it("start with the ones of the ticket", () => {
+  it("start with nine of them", () => {
     const view = defaultView();
     expect(view.columns.filter((c) => c.visible).map((c) => c.id)).toEqual([
       "title",
@@ -429,7 +433,6 @@ describe("columns", () => {
       "year",
       "genre",
       "rating",
-      "format",
     ]);
     expect(completeView(null)).toEqual(view);
   });
@@ -444,8 +447,18 @@ describe("columns", () => {
       sort: { column: "gone", descending: false },
     });
     const ids = view.columns.map((c) => c.id);
-    expect(view.columns[0]).toEqual({ id: "path", width: 500, visible: true });
-    expect(view.columns[ids.indexOf("title")]).toEqual({ id: "title", width: 300, visible: true });
+    expect(view.columns[0]).toEqual({
+      id: "path",
+      width: 500,
+      visible: true,
+      chosen: true,
+    });
+    expect(view.columns[ids.indexOf("title")]).toEqual({
+      id: "title",
+      width: 300,
+      visible: true,
+      chosen: true,
+    });
     expect(view.columns).toHaveLength(COLUMNS.length);
     // A column the kept layout lacks is new: shown if it is by default.
     expect(view.columns.find((c) => c.id === "artist")?.visible).toBe(true);
@@ -485,7 +498,6 @@ describe("columns", () => {
       "year",
       "genre",
       "rating",
-      "format",
       "size",
     ]);
     expect(ids.indexOf("size")).toBe(ids.indexOf("replayGain") + 1);
@@ -495,6 +507,21 @@ describe("columns", () => {
     expect(
       completeView({ columns: [], sort: { column: "year", descending: true, then } }).sort,
     ).toEqual({ column: "year", descending: true });
+  });
+
+  it("tell a width chosen from the one of an older Kanade (KAN-189)", () => {
+    const kept = (id: string, width: number, chosen?: boolean) =>
+      completeView({ columns: [{ id, width, visible: true, chosen }], sort: null }).columns.find(
+        (c) => c.id === id,
+      );
+    // Kept before: the default width of then, or of now, was not chosen.
+    expect(kept("track", 56)).toMatchObject({ width: 48, chosen: false });
+    expect(kept("title", 280)).toMatchObject({ width: 280, chosen: false });
+    expect(kept("track", 70)).toMatchObject({ width: 70, chosen: true });
+    // Kept since: as it says; the part a column of text takes is its own.
+    expect(kept("title", 280, true)).toMatchObject({ width: 280, chosen: true });
+    expect(kept("title", 412, false)).toMatchObject({ width: 412, chosen: false });
+    expect(kept("track", 56, false)).toMatchObject({ width: 48, chosen: false });
   });
 
   it("keeps a second column it knows, other than the first (KAN-113)", () => {
@@ -612,5 +639,105 @@ describe("sortReadsMarks (KAN-86)", () => {
         then: { column: "year", descending: true },
       }),
     ).toBe(false);
+  });
+});
+
+describe("The width of the columns (KAN-189)", () => {
+  const pref = (id: string, width: number, chosen = false, visible = true) => ({
+    id,
+    width,
+    visible,
+    chosen,
+  });
+  const WIDTHS = (columns: { id: string; width: number }[]) =>
+    Object.fromEntries(columns.map((c) => [c.id, c.width]));
+
+  it("shares the room: numbers as they are, text down to its least", () => {
+    expect(columnTracks([pref("title", 280), pref("track", 48), pref("album", 300, true)])).toEqual(
+      {
+        template: "minmax(8.125rem, 280fr) 3rem 300px",
+        least: "calc(300px + 11.125rem)",
+      },
+    );
+    // A playlist's titles have their covers beside them.
+    expect(columnTracks([pref("title", 280), pref("album", 220)], true).template).toBe(
+      "minmax(11.25rem, 280fr) minmax(5rem, 220fr)",
+    );
+  });
+
+  // 731 pixels: what the list has at 1,440 with « En cours » open.
+  it("holds in a window of 1,440 pixels, « En cours » open", () => {
+    const shown = defaultView().columns.filter((c) => c.visible || c.id === "format");
+    expect(shown).toHaveLength(10);
+    const least = shown.reduce((sum, c) => {
+      const def = columnById(c.id);
+      return sum + (def?.min ?? def?.width ?? Number.NaN);
+    }, 0);
+    expect(least).toBeLessThanOrEqual(731);
+  });
+
+  const LIST = [
+    pref("title", 280),
+    pref("track", 48),
+    pref("artist", 200),
+    pref("composer", 100, false, false),
+    pref("album", 220),
+    pref("genre", 140),
+  ];
+  /** On screen: 700 pixels, 652 for the text. */
+  const SEEN = new Map([
+    ["title", 217],
+    ["track", 48],
+    ["artist", 155],
+    ["album", 180],
+    ["genre", 100],
+  ]);
+
+  it("takes from the text on the right what a column gains, the left where it is", () => {
+    const wider = resizeColumn(LIST, "artist", 225, SEEN);
+    expect(WIDTHS(wider)).toEqual({
+      title: 217,
+      track: 48,
+      artist: 225,
+      composer: 100,
+      album: 135,
+      genre: 75,
+    });
+    expect(wider.filter((c) => c.chosen).map((c) => c.id)).toEqual(["artist"]);
+    expect(WIDTHS(resizeColumn(LIST, "artist", 127, SEEN))).toMatchObject({
+      title: 217,
+      album: 198,
+      genre: 110,
+    });
+    // More than they have: they are at their least, and the list scrolls.
+    expect(WIDTHS(resizeColumn(LIST, "artist", 900, SEEN))).toMatchObject({ album: 40, genre: 40 });
+  });
+
+  it("keeps a width within its limits, and the ones chosen before", () => {
+    const [title] = resizeColumn(LIST, "title", 3, SEEN);
+    expect(title).toEqual(pref("title", 40, true));
+    expect(resizeColumn(LIST, "title", 9000, new Map())[0].width).toBe(2000);
+    const chosen = [pref("title", 300, true), pref("artist", 200), pref("year", 60)];
+    expect(WIDTHS(resizeColumn(chosen, "year", 90, new Map()))).toEqual({
+      title: 300,
+      artist: 200,
+      year: 90,
+    });
+  });
+
+  it("gives a column its own width back", () => {
+    const columns = [pref("title", 500, true), pref("gone", 90, true)];
+    expect(releaseColumn(columns, "title")).toEqual([pref("title", 280), columns[1]]);
+    expect(releaseColumn(columns, "gone")).toEqual(columns);
+  });
+
+  it("moves a column before another, or after the last one shown", () => {
+    const ids = (before: string | null, id = "title") =>
+      moveColumn([...LIST, pref("size", 90, false, false)], id, before).map((c) => c.id);
+    const [title, track, artist, composer, album, genre] = LIST.map((c) => c.id);
+    expect(ids("album")).toEqual([track, artist, composer, title, album, genre, "size"]);
+    expect(ids("title", "genre")).toEqual([genre, title, track, artist, composer, album, "size"]);
+    expect(ids(null)).toEqual([track, artist, composer, album, genre, title, "size"]);
+    expect(ids("title")).toEqual([title, track, artist, composer, album, genre, "size"]);
   });
 });

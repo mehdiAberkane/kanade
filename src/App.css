@@ -1175,6 +1175,17 @@ main {
   box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
 }
 
+/* Opened by a right click on a header: placed in the window by ColumnsMenu. */
+.columns-panel.floating {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: var(--layer-menu);
+}
+
+.columns-panel:focus {
+  outline: none;
+}
+
 .columns-panel ul {
   list-style: none;
   margin: 0 0 0.5rem;
@@ -1255,6 +1266,12 @@ main {
   text-overflow: ellipsis;
 }
 
+/* Cut with « … »: the cell itself, a flex box, would cut a letter in two. */
+.cell-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .track-row .num {
   justify-content: flex-end;
   font-variant-numeric: tabular-nums;
@@ -1262,6 +1279,20 @@ main {
 
 [role="columnheader"] {
   position: relative;
+}
+
+/* Where the header dragged goes (KAN-189): before this one, or after the last. */
+[role="columnheader"]:is(.drop-before, .drop-after) {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+[role="columnheader"].drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+/* Not to be sorted (a playlist), it can still be moved: the press is its cell's. */
+.sort-btn:disabled {
+  pointer-events: none;
 }
 
 .sort-btn {
