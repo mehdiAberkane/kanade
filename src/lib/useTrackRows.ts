@@ -5,6 +5,7 @@
 // place, `data-index`.
 import { useMemo, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
+import { isMenuKey } from "./groups";
 import { useMarks } from "./marks";
 import { usePlayback } from "./player";
 import { clickRow, moveTo, NO_SELECTION, selectAll, type Selection, type Track } from "./tracks";
@@ -146,7 +147,7 @@ export function useTrackRows({
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
       setSelection(selectAll(tracks, selection));
-    } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    } else if (isMenuKey(event)) {
       event.preventDefault();
       let next = selection;
       if (focusIndex < 0) {

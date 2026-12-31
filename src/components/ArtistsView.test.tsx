@@ -154,6 +154,9 @@ afterEach(async () => {
   clearMocks();
 });
 
+/** The buttons that open an album, not those that play it (KAN-174). */
+const NOT_PLAY = /^(?!Lire « )/;
+
 describe("Artists", () => {
   it("lists the album artists by name, the unknown and the compilations last", async () => {
     backend();
@@ -225,14 +228,14 @@ describe("Artists", () => {
     expect(
       app
         .within(own)
-        .getAllByRole("button")
+        .getAllByRole("button", { name: NOT_PLAY })
         .map((b) => b.textContent),
     ).toEqual(["♪Gold1992 · 1 piste"]);
     const other = inPage.getByRole("region", { name: "Apparaît aussi sur" });
     expect(
       app
         .within(other)
-        .getAllByRole("button")
+        .getAllByRole("button", { name: NOT_PLAY })
         .map((b) => b.textContent),
     ).toEqual(["♪Hits2000 · 2 pistes"]);
     const table = inPage.getByRole("grid", { name: "Morceaux de Abba" });
@@ -252,7 +255,7 @@ describe("Artists", () => {
     expect(
       app
         .within(own)
-        .getAllByRole("button")
+        .getAllByRole("button", { name: NOT_PLAY })
         .map((b) => b.textContent),
     ).toEqual(["♪Milestones1958 · 1 piste", "♪Kind of Blue1959 · 2 pistes"]);
     await app.user.click(app.within(own).getByText("Kind of Blue"));
@@ -410,6 +413,98 @@ describe("Artists, odd cases", () => {
     expect(app.screen.getByText("1 artiste")).toBeTruthy();
     await app.user.click(app.screen.getByText("Solo"));
     const own = app.screen.getByRole("region", { name: "Albums" });
-    expect(app.within(own).getByRole("button").textContent).toBe("♪Sans album1 piste");
+    expect(app.within(own).getByRole("button", { name: NOT_PLAY }).textContent).toBe(
+      "♪Sans album1 piste",
+    );
+  });
+});
+
+describe("An artist played and filed from the list (KAN-174)", () => {
+  async function opened() {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await artists(app);
+    const added = () => calls.filter((c) => c.cmd === "audio_add").map((c) => c.args);
+    return { app, list, added };
+  }
+  const menu = (app: App) => app.within(app.screen.getByRole("menu"));
+
+  it("plays an artist from their row, in the order of their page", async () => {
+    const { app, list, added } = await opened();
+    await app.user.click(app.within(list).getByTitle("Lire « Miles Davis »"));
+    expect(added()).toEqual([
+      expect.objectContaining({ mode: "play", origin: { kind: "artist", name: "Miles Davis" } }),
+    ]);
+    // The list stays, on their row.
+    expect(app.screen.getByRole("listbox")).toBe(list);
+    expect(focused(app, list)).toMatch(/^Miles Davis/);
+    await app.user.click(app.within(list).getByText("Miles Davis"));
+    const page = app.within(app.screen.getByRole("article", { name: "Miles Davis" }));
+    const button = page.getByRole<HTMLButtonElement>("button", { name: /^(Lire|Pause)$/ });
+    await app.user.click(button);
+    expect(added()[1]).toEqual(added()[0]);
+  });
+
+  it("opens the artist's menu on their row, from the mouse or the keyboard", async () => {
+    const { app, list, added } = await opened();
+    // Beside the rows: nothing.
+    app.fireEvent.contextMenu(list);
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    await app.user.pointer({ keys: "[MouseRight]", target: app.within(list).getByText("Abba") });
+    expect(app.screen.getByRole("menu", { name: "Actions sur « Abba »" })).toBeTruthy();
+    // No page to go to: they are what the list is of.
+    expect(
+      menu(app)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Lire", "Lire ensuite", "Ajouter à la file d'attente", "Ajouter à une liste…"]);
+    await app.user.click(menu(app).getByRole("menuitem", { name: "Ajouter à la file d'attente" }));
+    expect(added()).toEqual([expect.objectContaining({ mode: "last" })]);
+    expect(document.activeElement).toBe(list);
+
+    await app.user.keyboard("{Home}{ArrowDown}{Shift>}{F10}{/Shift}");
+    expect(app.screen.getByRole("menu").getAttribute("aria-label")).toBe(
+      `Actions sur « ${(focused(app, list) ?? "").split(",")[0]} »`,
+    );
+    await app.user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(list);
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(added()[1]).toMatchObject({ mode: "play", origin: { kind: "artist" } });
+  });
+
+  it("plays an album from the artist's page, and offers its other artists", async () => {
+    const { app, added } = await opened();
+    await app.user.click(app.screen.getByText("Abba"));
+    const own = () => app.within(app.screen.getByRole("region", { name: "Albums" }));
+    await app.user.click(own().getByRole("button", { name: "Lire « Gold »" }));
+    expect(added()).toEqual([
+      expect.objectContaining({
+        mode: "play",
+        origin: { kind: "album", title: "Gold", artist: "Abba" },
+      }),
+    ]);
+    expect(app.screen.getByRole("article", { name: "Abba" })).toBeTruthy();
+    // The keyboard goes from album to album; Ctrl+Enter plays.
+    const gold = own().getByRole("button", { name: NOT_PLAY });
+    gold.focus();
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(added()[1]).toEqual(added()[0]);
+    // Theirs: no way to the page one is on.
+    await app.user.keyboard("{ContextMenu}");
+    expect(menu(app).queryByRole("menuitem", { name: "Aller à l'artiste" })).toBeNull();
+    await app.user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(gold);
+    expect(app.screen.getByRole("article", { name: "Abba" })).toBeTruthy();
+    // An album they are a guest of: its artist.
+    const other = app.within(app.screen.getByRole("region", { name: "Apparaît aussi sur" }));
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: other.getByRole("button", { name: "Lire « Hits »" }),
+    });
+    await app.user.click(menu(app).getByRole("menuitem", { name: "Aller à l'artiste" }));
+    expect(app.screen.getByRole("article", { name: "Artistes divers" })).toBeTruthy();
+    // Enter alone still opens the album.
+    await app.user.click(app.screen.getByRole("button", { name: /^Hits/ }));
+    expect(app.screen.getByRole("article", { name: "Hits" })).toBeTruthy();
   });
 });

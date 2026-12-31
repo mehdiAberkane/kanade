@@ -5,18 +5,21 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import type { Album } from "../lib/albums";
 import { Cover, type GridPlace } from "./AlbumGrid";
-import { JumpTo } from "./JumpTo";
+import { groupKey, useGroupPlay, type Group, type GroupMenuAsked } from "../lib/groups";
 import { nameStarts } from "../lib/jump";
 import { useRowHeight } from "../lib/useAppearance";
+import { rowAt } from "../lib/useTrackRows";
+import { GroupMenu } from "./GroupMenu";
+import { JumpTo } from "./JumpTo";
+import { onPlayButton, TilePlay } from "./TilePlay";
 
 /** Every row has this height: the list draws only the rows on screen. */
 const OVERSCAN = 6;
 /** jsdom and a hidden window have no height: a small screen's. */
 const FALLBACK_HEIGHT = 600;
 
-interface CoverEntry {
+interface CoverEntry extends Group {
   key: string;
-  name: string;
   /** Under the name: « 2 albums · 24 morceaux ». */
   line: string;
   cover: Album;
@@ -64,6 +67,8 @@ export function CoverList({
       entries.findIndex((a) => a.key === start.key),
     ),
   );
+  const groups = useGroupPlay();
+  const [menu, setMenu] = useState<GroupMenuAsked | null>(null);
   const current = Math.min(focus, entries.length - 1);
   const first = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
   const last = Math.min(entries.length, Math.ceil((scrollTop + height) / rowHeight) + OVERSCAN);
@@ -115,11 +120,31 @@ export function CoverList({
   }
 
   function onClick(event: MouseEvent) {
-    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
-    if (!row) return;
-    const index = Number(row.dataset.index);
+    const index = rowAt(event);
+    if (index < 0) return;
     setFocus(index);
-    onOpen(index, scrollTop);
+    if (onPlayButton(event)) groups?.play(entries[index]);
+    else onOpen(index, scrollTop);
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    const index = rowAt(event);
+    if (index < 0) return;
+    event.preventDefault();
+    setFocus(index);
+    setMenu({ x: event.clientX, y: event.clientY, group: entries[index] });
+  }
+
+  /** The menu of the entry under the keyboard, under its name. */
+  function menuFromKeys() {
+    moveFocus(current);
+    const element = scroller.current as HTMLDivElement;
+    const box = element.getBoundingClientRect();
+    setMenu({
+      x: box.left + 64,
+      y: box.top + (current + 1) * rowHeight - element.scrollTop,
+      group: entries[current],
+    });
   }
 
   // The list is drawn for one entry at least.
@@ -135,10 +160,14 @@ export function CoverList({
     if (event.key in moves) {
       event.preventDefault();
       moveFocus(moves[event.key]);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      onOpen(current, scrollTop);
+      return;
     }
+    const asked = groupKey(event);
+    if (asked === null) return;
+    event.preventDefault();
+    if (asked === "open") onOpen(current, scrollTop);
+    else if (asked === "play") groups?.play(entries[current]);
+    else menuFromKeys();
     // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
     // first, they go to a name (JumpTo).
   }
@@ -152,7 +181,8 @@ export function CoverList({
       {/* The list takes the keyboard; clicks on rows reach it from them. */}
       <div
         ref={scroller}
-        className="artist-scroll"
+        // The row its menu is about stays marked.
+        className={menu ? "artist-scroll asked" : "artist-scroll"}
         role="listbox"
         aria-label={label}
         aria-activedescendant={
@@ -165,6 +195,7 @@ export function CoverList({
         }}
         onKeyDown={onKeyDown}
         onClick={onClick}
+        onContextMenu={onContextMenu}
       >
         <div className="artist-body" style={{ height: entries.length * rowHeight }}>
           {entries.slice(first, last).map((entry, k) => {
@@ -185,6 +216,7 @@ export function CoverList({
                 style={{ top: index * rowHeight }}
               >
                 <Cover album={entry.cover} size={44} />
+                <TilePlay group={entry} />
                 <span className="artist-name">{entry.name}</span>
                 <span className="artist-line">{entry.line}</span>
               </div>
@@ -205,6 +237,14 @@ export function CoverList({
         }}
         list={scroller}
       />
+      {menu && (
+        <GroupMenu
+          {...menu}
+          onClose={() => {
+            setMenu(null);
+          }}
+        />
+      )}
     </div>
   );
 }

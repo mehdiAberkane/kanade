@@ -112,6 +112,11 @@ export function Menu({
       aria-label={label}
       tabIndex={-1}
       onKeyDown={onKeyDown}
+      // The browser's own: Windows asks for it as the menu's key comes up,
+      // on what this menu has just given the keyboard to.
+      onContextMenu={(event) => {
+        event.preventDefault();
+      }}
     >
       {children}
     </div>,

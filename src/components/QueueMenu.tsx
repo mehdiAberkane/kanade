@@ -1,14 +1,7 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { jumpTo, QueueMenuContext, takeOut, type QueueMenuAsked } from "../lib/queue";
 import type { Track } from "../lib/tracks";
+import { useGiveBack } from "../lib/useGiveBack";
 import { useLibraries } from "../lib/useLibraries";
 import { trackIndex, TracksContext, type TrackStore } from "../lib/useTracks";
 import { Menu, MenuEntries, type MenuEntry } from "./Menu";
@@ -83,15 +76,7 @@ function RowMenu({
   const { x, y, rows, focus, title, length, under, onGo } = asked;
   const { libraries } = useLibraries();
   // The keyboard goes back to the row it was opened from.
-  const [from] = useState(() => document.activeElement as HTMLElement);
-  const closed = useRef(onClose);
-  useEffect(() => {
-    closed.current = onClose;
-  }, [onClose]);
-  const close = useCallback(() => {
-    closed.current();
-    from.focus({ preventScroll: true });
-  }, [from]);
+  const close = useGiveBack(onClose);
   // A track gone from Kanade, or one played in passing (KAN-74), is in no list.
   const index = trackIndex(tracks);
   const listed = useMemo(

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import {
   albumLine,
   ALBUM_SORTS,
@@ -11,10 +11,14 @@ import {
   type Tiling,
 } from "../lib/albums";
 import { useCover } from "../lib/covers";
+import { albumGroup, groupKey, useGroupPlay, type GroupMenuAsked } from "../lib/groups";
 import { nameStarts } from "../lib/jump";
 import { formatNumber } from "../lib/libraries";
+import { rowAt } from "../lib/useTrackRows";
+import { GroupMenu } from "./GroupMenu";
 import { JumpTo } from "./JumpTo";
 import { Slider } from "./Slider";
+import { onPlayButton, TilePlay } from "./TilePlay";
 
 /** The title an album is shown by. */
 export const titleOf = (album: Album) => album.title || NO_ALBUM;
@@ -77,6 +81,9 @@ export function AlbumTiles(props: TilesProps) {
       albums.findIndex((a) => a.key === start.key),
     ),
   );
+
+  const groups = useGroupPlay();
+  const [menu, setMenu] = useState<GroupMenuAsked | null>(null);
 
   const size = measured ?? FALLBACK;
   const { columns, tile, gap, rowHeight } = tilingOf(size.width);
@@ -155,11 +162,31 @@ export function AlbumTiles(props: TilesProps) {
   }
 
   function onClick(event: MouseEvent) {
-    const element = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
-    if (!element) return;
-    const index = Number(element.dataset.index);
+    const index = rowAt(event);
+    if (index < 0) return;
     setFocus(index);
-    onOpen(albums[index], scrollTop);
+    if (onPlayButton(event)) groups?.play(albumGroup(albums[index]));
+    else onOpen(albums[index], scrollTop);
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    const index = rowAt(event);
+    if (index < 0) return;
+    event.preventDefault();
+    setFocus(index);
+    setMenu({ x: event.clientX, y: event.clientY, group: albumGroup(albums[index]) });
+  }
+
+  /** The menu of the album under the keyboard, on its cover. */
+  function menuFromKeys() {
+    moveFocus(current);
+    const element = scroller.current as HTMLDivElement;
+    const box = element.getBoundingClientRect();
+    setMenu({
+      x: box.left + (current % columns) * (tile + gap) + tile / 2,
+      y: box.top + Math.floor(current / columns) * rowHeight - element.scrollTop + tile / 2,
+      group: albumGroup(albums[current]),
+    });
   }
 
   // The grid is drawn for one album at least (the page says when there is none).
@@ -177,10 +204,14 @@ export function AlbumTiles(props: TilesProps) {
     if (event.key in moves) {
       event.preventDefault();
       moveFocus(moves[event.key]);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      onOpen(albums[current], scrollTop);
+      return;
     }
+    const asked = groupKey(event);
+    if (asked === null) return;
+    event.preventDefault();
+    if (asked === "open") onOpen(albums[current], scrollTop);
+    else if (asked === "play") groups?.play(albumGroup(albums[current]));
+    else menuFromKeys();
     // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
     // first, they go to a title (JumpTo).
   }
@@ -193,7 +224,8 @@ export function AlbumTiles(props: TilesProps) {
       {/* The grid takes the keyboard; clicks on tiles reach it from them. */}
       <div
         ref={scroller}
-        className="album-scroll"
+        // The tile its menu is about stays marked.
+        className={menu ? "album-scroll asked" : "album-scroll"}
         role="listbox"
         aria-label={label}
         aria-activedescendant={
@@ -208,6 +240,7 @@ export function AlbumTiles(props: TilesProps) {
         }}
         onKeyDown={onKeyDown}
         onClick={onClick}
+        onContextMenu={onContextMenu}
       >
         <div className="album-body" style={{ height: rows * rowHeight }}>
           {shown.map((album, k) => {
@@ -226,13 +259,18 @@ export function AlbumTiles(props: TilesProps) {
                 aria-label={`${titleOf(album)}, ${album.artist}, ${albumLine(album)}`}
                 data-index={index}
                 className={`album-tile${index === current ? " focused" : ""}${dim ? " dim" : ""}`}
-                style={{
-                  top: Math.floor(index / columns) * rowHeight,
-                  left: (index % columns) * (tile + gap),
-                  width: tile,
-                }}
+                style={
+                  {
+                    top: Math.floor(index / columns) * rowHeight,
+                    left: (index % columns) * (tile + gap),
+                    width: tile,
+                    "--cover": `${String(tile)}px`,
+                  } as CSSProperties
+                }
               >
                 {draw(album, tile)}
+                {/* Nothing of it can play: no button. */}
+                {!dim && <TilePlay group={albumGroup(album)} />}
               </div>
             );
           })}
@@ -252,6 +290,14 @@ export function AlbumTiles(props: TilesProps) {
             scrollTo(top - Math.floor((size.height - rowHeight) / 2));
           }}
           list={scroller}
+        />
+      )}
+      {menu && (
+        <GroupMenu
+          {...menu}
+          onClose={() => {
+            setMenu(null);
+          }}
         />
       )}
     </>

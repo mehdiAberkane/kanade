@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { albumAround, groupAlbums, type Album } from "../lib/albums";
 import { genreLine, groupGenres, sortGenres } from "../lib/genres";
+import { lazily } from "../lib/groups";
 import { formatNumber } from "../lib/libraries";
 import { useNavigation } from "../lib/navigation";
-import type { Context, Track, TrackView } from "../lib/tracks";
+import { sortTracks, type Context, type Track, type TrackView } from "../lib/tracks";
 import { TOP, type GridPlace } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
 import { CoverList } from "./CoverList";
@@ -49,8 +50,13 @@ export function GenresView({
         line: genreLine(genre),
         cover: genre.cover,
         apart: genre.none,
+        origin: { kind: "genre" as const, name: genre.name },
+        // As its page plays them.
+        tracks: lazily(() =>
+          sortTracks(genre.tracks, view.sort, { ignoreArticles, context }).map((t) => t.id),
+        ),
       })),
-    [genres],
+    [genres, view.sort, ignoreArticles, context],
   );
   const { group, album: openedAlbum } = place;
   const genre = group === undefined ? undefined : genres.find((g) => g.key === group);

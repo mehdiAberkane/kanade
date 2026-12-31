@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from "../lib/albums";
-import type { PlayOrigin } from "../lib/audio";
+import { albumLine, missingTracks, VARIOUS_ARTISTS, type Album } from "../lib/albums";
 import { goToRow, useFollows } from "../lib/follow";
 import { useOpenedPage } from "../lib/keptScroll";
+import { albumGroup } from "../lib/groups";
 import { formatNumber } from "../lib/libraries";
 import { namesOf, tidyNames } from "../lib/names";
 import { useKeptState, useNavigation } from "../lib/navigation";
@@ -65,12 +65,8 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
   const reached = at < FOLLOWED ? Math.ceil((at + 1) / PAGE) * PAGE : 0;
   const limit = Math.max(reached, drawn);
   const more = Math.min(PAGE, album.tracks.length - limit);
-  const title = album.title || NO_ALBUM;
   // What is played from here comes from the album (KAN-96).
-  const origin = useMemo<PlayOrigin>(
-    () => ({ kind: "album", title, artist: album.artist }),
-    [title, album.artist],
-  );
+  const { name: title, origin } = useMemo(() => albumGroup(album), [album]);
   // Each track's artist, unless the album's says it all.
   const showArtists =
     album.artist === VARIOUS_ARTISTS ||

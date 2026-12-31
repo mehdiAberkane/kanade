@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { artistLine, type Artist } from "../lib/artists";
+import { lazily } from "../lib/groups";
 import { formatNumber } from "../lib/libraries";
 import type { GridPlace } from "./AlbumGrid";
 import { CoverList } from "./CoverList";
@@ -8,6 +9,8 @@ import { SettingBox } from "./SettingBox";
 interface Props {
   /** In the order shown. */
   artists: Artist[];
+  /** An artist's tracks, in the order they play on their page. */
+  tracksOf: (artist: Artist) => number[];
   /** The track-only artists are listed too. */
   showAll: boolean;
   onShowAll: (showAll: boolean) => void;
@@ -19,7 +22,16 @@ interface Props {
   onOpen: (artist: Artist, scrollTop: number) => void;
 }
 
-export function ArtistList({ artists, showAll, onShowAll, label, start, onMoved, onOpen }: Props) {
+export function ArtistList({
+  artists,
+  tracksOf,
+  showAll,
+  onShowAll,
+  label,
+  start,
+  onMoved,
+  onOpen,
+}: Props) {
   const entries = useMemo(
     () =>
       artists.map((artist) => ({
@@ -28,8 +40,10 @@ export function ArtistList({ artists, showAll, onShowAll, label, start, onMoved,
         line: artistLine(artist),
         cover: artist.cover,
         apart: artist.various || artist.unknown,
+        origin: { kind: "artist" as const, name: artist.name },
+        tracks: lazily(() => tracksOf(artist)),
       })),
-    [artists],
+    [artists, tracksOf],
   );
   const count = artists.length;
   return (

@@ -1092,6 +1092,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <div class="track-head" role="row"><button class="sort-btn"></button></div>
         <div class="track-body"><div class="track-row" role="row"></div></div>
         <div class="artist-row"></div><button class="folder-row"></button>
+        <ul class="album-tiles"><li><button class="tile-play"></button></li></ul>
         <button class="folder-follow"></button>
       </main>
       <footer class="now-playing">
@@ -1125,6 +1126,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".fold-head",
     ".health-check",
     ".play-big",
+    ".tile-play",
     "[role=tab]",
     ".sort-btn",
     ".folder-row",

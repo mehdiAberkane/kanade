@@ -177,7 +177,7 @@ describe("Genres", () => {
     expect(
       app
         .within(albums)
-        .getAllByRole("button")
+        .getAllByRole("button", { name: /^(?!Lire « )/ })
         .map((b) => b.querySelector(".album-title")?.textContent),
     ).toEqual(["Kind of Blue", "Milestones"]);
     const tracks = app.screen.getByRole("grid", { name: "Morceaux du genre Jazz" });
@@ -228,6 +228,18 @@ describe("Genres", () => {
     });
     const add = calls.find((c) => c.cmd === "audio_add");
     expect(add?.args).toMatchObject({ ids: [4, 5, 6], origin: { kind: "genre", name: "Électro" } });
+  });
+
+  it("plays a genre from its row, as its page does (KAN-174)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await genres(app);
+    await app.user.click(app.within(list).getByTitle("Lire « Électro »"));
+    expect(app.screen.getByRole("listbox")).toBe(list);
+    expect(calls.find((c) => c.cmd === "audio_add")?.args).toMatchObject({
+      ids: [4, 5, 6],
+      origin: { kind: "genre", name: "Électro" },
+    });
   });
 
   it("shows a genre's albums sixty at a time", async () => {
@@ -287,6 +299,16 @@ describe("AlbumTiles", () => {
     );
     render(<AlbumTiles albums={albums} onOpen={() => undefined} step={2} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    // Outside the app, no player nor playlists: the artist's page only (KAN-174).
+    expect(screen.queryByRole("button", { name: /^Lire/ })).toBeNull();
+    const [first] = screen.getAllByRole("button");
+    first.focus();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}{ContextMenu}");
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Aller à l'artiste",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(first);
     await userEvent.click(screen.getByRole("button", { name: "Afficher le dernier album" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });

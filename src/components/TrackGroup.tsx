@@ -1,8 +1,9 @@
 // What the page of an artist, a genre (KAN-111) and a folder (KAN-112)
 // share: their albums as tiles, a long list shown a part at a time, and what
 // can be done with all their tracks.
-import type { ReactNode } from "react";
-import { albumLine, NO_ALBUM, type Album } from "../lib/albums";
+import { useState, type ReactNode } from "react";
+import { albumLine, type Album } from "../lib/albums";
+import { albumGroup, groupButton, useGroupPlay, type GroupMenuAsked } from "../lib/groups";
 import { formatNumber } from "../lib/libraries";
 import { useKeptState } from "../lib/navigation";
 import type { Track } from "../lib/tracks";
@@ -11,10 +12,12 @@ import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
+import { GroupMenu } from "./GroupMenu";
 import { MixButton } from "./MixButton";
 import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
 import { SendToPhoneButton } from "./SendToPhone";
+import { TilePlay } from "./TilePlay";
 
 /**
  * A row of album tiles that open the album; with `step`, that many at
@@ -24,33 +27,52 @@ export function AlbumTiles({
   albums,
   onOpen,
   step,
+  artist,
 }: {
   albums: Album[];
   onOpen: (album: Album) => void;
   step?: number;
+  /** On an artist's page: their menus do not go to it. */
+  artist?: string;
 }) {
+  const groups = useGroupPlay();
+  const [menu, setMenu] = useState<GroupMenuAsked | null>(null);
   const [asked, setAsked] = useKeptState("tiles", step ?? 0);
   const shown = step === undefined ? albums.length : asked;
   const more = albums.length - shown;
   return (
     <>
       <ul className="album-tiles">
-        {albums.slice(0, shown).map((album) => (
-          <li key={album.key}>
-            <button
-              type="button"
-              className="album-tile-button"
-              onClick={() => {
-                onOpen(album);
-              }}
-            >
-              <Cover album={album} size={140} />
-              <span className="album-title">{album.title || NO_ALBUM}</span>
-              <span className="album-line">{albumLine(album)}</span>
-            </button>
-          </li>
-        ))}
+        {albums.slice(0, shown).map((album) => {
+          const group = albumGroup(album, artist);
+          const listeners = groupButton(group, groups?.play, setMenu);
+          return (
+            <li key={album.key}>
+              <button
+                type="button"
+                className="album-tile-button"
+                onClick={() => {
+                  onOpen(album);
+                }}
+                {...listeners}
+              >
+                <Cover album={album} size={140} />
+                <span className="album-title">{group.name}</span>
+                <span className="album-line">{albumLine(album)}</span>
+              </button>
+              <TilePlay group={group} onContextMenu={listeners.onContextMenu} />
+            </li>
+          );
+        })}
       </ul>
+      {menu && (
+        <GroupMenu
+          {...menu}
+          onClose={() => {
+            setMenu(null);
+          }}
+        />
+      )}
       {step !== undefined && (
         <ShowMore
           more={more}

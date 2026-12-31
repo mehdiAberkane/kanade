@@ -608,6 +608,132 @@ describe("Albums, odd cases", () => {
   });
 });
 
+describe("An album played and filed from the grid (KAN-174)", () => {
+  async function opened(overrides: Record<string, Override> = {}) {
+    const { calls } = backend({ overrides });
+    const app = await renderApp();
+    const grid = await albums(app);
+    const sent = (cmd: string) => calls.filter((c) => c.cmd === cmd).map((c) => c.args);
+    return { app, grid, sent };
+  }
+  const menu = (app: App) => app.within(app.screen.getByRole("menu"));
+  const entries = (app: App) =>
+    menu(app)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+
+  it("plays an album from its tile, and stays on the grid", async () => {
+    const { app, grid, sent } = await opened();
+    await app.user.click(app.within(grid).getByTitle("Lire « Kind of Blue »"));
+    expect(sent("audio_add")).toEqual([
+      expect.objectContaining({
+        ids: [1, 2, 3],
+        mode: "play",
+        origin: { kind: "album", title: "Kind of Blue", artist: "Miles Davis" },
+      }),
+    ]);
+    expect(app.screen.getByRole("listbox")).toBe(grid);
+    expect(focused(app, grid)).toMatch(/^Kind of Blue/);
+    // Nothing of the one whose disk is away can play.
+    expect(app.within(grid).queryByTitle(/« Zen »/)).toBeNull();
+  });
+
+  it("opens the album's menu: right click, the menu key, or Shift+F10", async () => {
+    const { app, grid, sent } = await opened();
+    // Beside the tiles: nothing.
+    app.fireEvent.contextMenu(grid);
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: app.within(grid).getByText("Kind of Blue"),
+    });
+    expect(app.screen.getByRole("menu", { name: "Actions sur « Kind of Blue »" })).toBeTruthy();
+    expect(entries(app)).toEqual([
+      "Lire",
+      "Lire ensuite",
+      "Ajouter à la file d'attente",
+      "Ajouter à une liste…",
+      "Aller à l'artiste",
+    ]);
+    // Its tile stays marked; the browser's own menu does not come over it.
+    expect(grid.classList.contains("asked")).toBe(true);
+    expect(app.fireEvent.contextMenu(app.screen.getByRole("menu"))).toBe(false);
+    await app.user.click(menu(app).getByRole("menuitem", { name: "Lire ensuite" }));
+    expect(sent("audio_add")).toEqual([expect.objectContaining({ ids: [1, 2, 3], mode: "next" })]);
+    expect(document.activeElement).toBe(grid);
+    expect(grid.classList.contains("asked")).toBe(false);
+
+    for (const keys of ["{ContextMenu}", "{Shift>}{F10}{/Shift}"]) {
+      await app.user.keyboard(keys);
+      expect(app.screen.getByRole("menu", { name: "Actions sur « Kind of Blue »" })).toBeTruthy();
+      await app.user.keyboard("{Escape}");
+      expect(app.screen.queryByRole("menu")).toBeNull();
+      expect(document.activeElement).toBe(grid);
+    }
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(sent("audio_add")[1]).toMatchObject({ ids: [1, 2, 3], mode: "play" });
+    // Another key is not the grid's.
+    await app.user.keyboard("m");
+    expect(app.screen.getByRole("listbox")).toBe(grid);
+  });
+
+  it("adds an album to a playlist, and to the queue, from the grid", async () => {
+    const { app, grid, sent } = await opened();
+    const ask = () =>
+      app.user.pointer({ keys: "[MouseRight]", target: app.within(grid).getByText("Abbey Road") });
+    await ask();
+    await app.user.click(menu(app).getByRole("menuitem", { name: "Ajouter à une liste…" }));
+    // The keyboard is on the lists offered.
+    expect(document.activeElement?.textContent).toBe("Nouvelle liste…");
+    await app.user.click(await menu(app).findByRole("menuitem", { name: /^Dîner/ }));
+    await app.waitFor(() => {
+      expect(app.screen.queryByRole("menu")).toBeNull();
+    });
+    expect(sent("playlists_edit")).toEqual([
+      { edit: expect.objectContaining({ kind: "add", tracks: [4, 5, 6] }) as unknown },
+    ]);
+    expect(document.activeElement).toBe(grid);
+    await ask();
+    await app.user.click(menu(app).getByRole("menuitem", { name: "Ajouter à la file d'attente" }));
+    expect(sent("audio_add")).toEqual([expect.objectContaining({ ids: [4, 5, 6], mode: "last" })]);
+  });
+
+  it("goes to each artist of an album of several", async () => {
+    nextId = 1;
+    const tracks = [
+      row({ title: "Un", album: "Duo", artist: "Guest", albumArtist: "Ella; Louis" }),
+      row({ title: "Deux", album: "Solo", artist: "Louis" }),
+    ];
+    backend({ tracks: () => tracks });
+    const app = await renderApp();
+    const grid = await albums(app);
+    await app.user.pointer({ keys: "[MouseRight]", target: app.within(grid).getByText("Duo") });
+    expect(entries(app).slice(-2)).toEqual(["Aller à « Ella »", "Aller à « Louis »"]);
+    await app.user.click(menu(app).getByRole("menuitem", { name: "Aller à « Louis »" }));
+    expect(app.screen.getByRole("article", { name: "Louis" })).toBeTruthy();
+  });
+
+  it("offers another player only what it can do", async () => {
+    const vlc = { id: "vlc", name: "VLC", path: "C:\\VLC\\vlc.exe", enqueue: false };
+    const { app, grid, sent } = await opened({
+      players_list: () => ({
+        chosen: { kind: "program", player: vlc, available: true },
+        detected: [vlc],
+      }),
+    });
+    await app.user.pointer({ keys: "[MouseRight]", target: app.within(grid).getByText("Zoo") });
+    await app.waitFor(() => {
+      expect(entries(app)).toEqual(["Lire avec VLC", "Ajouter à une liste…", "Aller à l'artiste"]);
+    });
+    await app.user.click(menu(app).getByRole("menuitem", { name: "Lire avec VLC" }));
+    await app.user.click(app.within(grid).getByTitle("Lire « Abbey Road »"));
+    expect(sent("tracks_play")).toEqual([
+      { ids: [7], enqueue: false, allowOnline: false },
+      { ids: [4, 5, 6], enqueue: false, allowOnline: false },
+    ]);
+  });
+});
+
 describe("An album's tracks (KAN-166)", () => {
   /** jsdom does not scroll: the rows brought on screen. */
   let brought: string[] = [];

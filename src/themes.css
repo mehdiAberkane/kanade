@@ -218,7 +218,7 @@
   text-transform: uppercase;
 }
 
-:root[data-palette="manga"] .play-big {
+:root[data-palette="manga"] :is(.play-big, .tile-play) {
   border: 2px solid var(--manga-ink);
   box-shadow: 3px 3px 0 var(--manga-ink);
 }
@@ -1207,7 +1207,7 @@
   background: var(--accent);
 }
 
-:root[data-own] .play-big,
+:root[data-own] :is(.play-big, .tile-play),
 :root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play,
 :root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play:hover:not(:disabled) {
   background: var(
