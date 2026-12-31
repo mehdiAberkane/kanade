@@ -14,17 +14,17 @@ import { NoMusic } from "./NoMusic";
 import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
 import { LibraryNav } from "./SideLists";
+import { TabPanel, Tabs } from "./Tabs";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
-const TABS: Tab[] = ["tracks", "albums", "artists", "genres", "folders"];
-const TAB_LABELS: Record<Tab, string> = {
-  tracks: "Morceaux",
-  albums: "Albums",
-  artists: "Artistes",
-  genres: "Genres",
-  folders: "Dossiers",
-};
+const TABS: { id: Tab; label: string }[] = [
+  { id: "tracks", label: "Morceaux" },
+  { id: "albums", label: "Albums" },
+  { id: "artists", label: "Artistes" },
+  { id: "genres", label: "Genres" },
+  { id: "folders", label: "Dossiers" },
+];
 
 /**
  * The music: « Toute la musique » and each library on the left (in the
@@ -204,33 +204,7 @@ export function TracksPage() {
                 label={searching ? "Lire les morceaux trouvés" : `Lire « ${label} »`}
               />
             )}
-            <div className="view-tabs" role="tablist" aria-label="Affichage">
-              {TABS.map((t) => (
-                <button
-                  key={t}
-                  id={`tab-${t}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t}
-                  aria-controls="view-panel"
-                  tabIndex={tab === t ? 0 : -1}
-                  onClick={() => {
-                    choose(t);
-                  }}
-                  onKeyDown={(event) => {
-                    // Left and right go from one tab to the other.
-                    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-                    if (step === undefined) return;
-                    event.preventDefault();
-                    const next = TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length];
-                    choose(next);
-                    document.getElementById(`tab-${next}`)?.focus();
-                  }}
-                >
-                  {TAB_LABELS[t]}
-                </button>
-              ))}
-            </div>
+            <Tabs name="view" label="Affichage" tabs={TABS} current={tab} onChoose={choose} />
             <p className="watch-news" role="status">
               {news}
             </p>
@@ -256,14 +230,9 @@ export function TracksPage() {
               « {label} » est hors ligne : ses morceaux restent, grisés, jusqu'à son retour.
             </p>
           )}
-          <div
-            className="view-panel"
-            id="view-panel"
-            role="tabpanel"
-            aria-labelledby={`tab-${tab}`}
-          >
+          <TabPanel name="view" tab={tab} className="view-panel">
             {main}
-          </div>
+          </TabPanel>
         </TrackContexts>
         <TrackDialogs actions={actions} />
       </section>

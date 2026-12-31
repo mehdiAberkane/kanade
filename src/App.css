@@ -360,7 +360,17 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   --error-hover: color-mix(in srgb, var(--error) 86%, white);
 }
 
-:where(button, select, input, [role="row"], .artist-row, .album-cover, .palette-choice, .swatch) {
+:where(
+  button,
+  select,
+  input,
+  [role="row"],
+  .artist-row,
+  .album-cover,
+  .palette-choice,
+  .layout-choice,
+  .swatch
+) {
   transition: var(--time-hover) var(--ease);
   transition-property: background-color, border-color, color, box-shadow, opacity, filter, scale;
 }
@@ -377,7 +387,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 :is(.btn, .tag-reset, .update-notice-close, .queue-play):hover:not(:disabled),
 :is(.preset, .health-check):hover:not([aria-pressed="true"]),
-.palette-choice:hover:not(:has(input:checked)),
+:is(.palette-choice, .layout-choice):hover:not(:has(input:checked)),
 .view-tabs [role="tab"]:hover:not([aria-selected="true"]) {
   box-shadow: var(--wash);
 }
@@ -421,7 +431,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 }
 
 /* Pressed: smaller and darker, or a row's ground more marked. */
-:is(button, .now-play, .palette-choice, .swatch):active:not(:disabled) {
+:is(button, .now-play, .palette-choice, .layout-choice, .swatch):active:not(:disabled) {
   filter: brightness(0.85);
   scale: var(--press);
 }
@@ -451,6 +461,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
     .artist-row,
     .health-check,
     .preset,
+    .fold-head,
     .track-body .track-row:not(.selected)
   ):active:not(:has(button:active)) {
   background-color: var(--pressed);
@@ -2956,127 +2967,176 @@ fieldset.settings-section legend + * {
   clear: left;
 }
 
-.preset-grid {
+.preset-grid,
+.layout-grid,
+.palette-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr));
+  gap: var(--space-2);
 }
 
-.preset {
+.layout-grid {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.palette-grid,
+.layout-grid {
+  margin-bottom: var(--space-3);
+}
+
+/* A choice drawn: a theme, a layout, a palette. Positioned: its hidden radio
+   stays in it, and in the page's scroll (it made the window scroll too). */
+.preset,
+.layout-choice,
+.palette-choice {
+  position: relative;
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 0.15rem 0.6rem;
+  align-content: start;
+  gap: var(--space-1);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 0.7rem;
+  border-radius: var(--round);
+  padding: var(--space-2);
   background: var(--bg);
   text-align: left;
   cursor: pointer;
 }
 
-.preset[aria-pressed="true"] {
+.preset[aria-pressed="true"],
+:is(.layout-choice, .palette-choice):has(input:checked) {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.preset-swatch {
-  grid-row: span 2;
-  width: 1.4rem;
-  height: 1.4rem;
-  border-radius: 50%;
-}
-
-.preset-name {
-  font-weight: 600;
-}
-
-.preset-detail {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-/* The palettes (KAN-117): a small picture of each, in its own colours. */
-.palette-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: 0.5rem;
-}
-
-/* Positioned: its hidden radio stays in it, and in the page's scroll (it
-   made the window scroll too). */
-.palette-choice {
-  position: relative;
-  display: grid;
-  gap: 0.15rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem;
-  background: var(--bg);
-  cursor: pointer;
-}
-
-.palette-choice:has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.palette-choice:has(input:focus-visible) {
+:is(.layout-choice, .palette-choice):has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.palette-picture {
-  display: flex;
-  align-items: flex-end;
-  height: 3.5rem;
-  margin-bottom: 0.25rem;
-  border-radius: 5px;
-  padding: 0.4rem 0.4rem 0;
-  background-position: center;
-  background-size: cover;
+.choice-name {
+  font-weight: 600;
 }
 
-.palette-panel {
-  position: relative;
-  display: grid;
-  align-content: start;
-  gap: 0.3rem;
+.choice-detail {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+/* A whole window in small: a theme's, in its own colours (ThemeSettings). */
+.theme-picture,
+.layout-picture {
+  display: block;
   width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  border: 1px solid;
-  border-bottom: none;
-  border-radius: 4px 4px 0 0;
-  padding: 0.45rem 0.5rem;
+  border-radius: var(--round-small);
 }
 
-.palette-line {
-  width: 70%;
-  height: 0.3rem;
-  border-radius: 999px;
+/* A layout's, in the colours shown (LayoutSettings). */
+.layout-picture {
+  margin-bottom: var(--space-1);
 }
 
-.palette-short {
-  width: 45%;
+.picture-block {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 0.75;
 }
 
-.palette-dot {
-  position: absolute;
-  right: 0.5rem;
-  bottom: 0.45rem;
+.picture-played {
+  fill: color-mix(in srgb, var(--accent) 28%, var(--panel));
+  stroke: var(--accent);
+}
+
+.picture-line {
+  fill: var(--muted);
+}
+
+.picture-cover {
+  fill: var(--accent);
+}
+
+.picture-tile {
+  fill: color-mix(in srgb, var(--accent) 70%, var(--panel));
+}
+
+.picture-tile-1 {
+  fill: color-mix(in srgb, var(--muted) 45%, var(--panel));
+}
+
+.picture-tile-2 {
+  fill: color-mix(in srgb, var(--accent) 35%, var(--panel));
+}
+
+.picture-tile-3 {
+  fill: color-mix(in srgb, var(--muted) 75%, var(--panel));
+}
+
+/* A palette (KAN-117): its colours side by side. */
+.palette-colours {
+  display: flex;
+  height: 1.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--round-small);
+}
+
+.palette-colours > span {
+  flex: 1;
+}
+
+/* A part closed under its name, what is chosen in it at the end of the row. */
+.fold {
+  border-top: 1px solid var(--border);
+}
+
+.fold > h3 {
+  margin: 0;
+  font-size: var(--type-row);
+}
+
+.fold-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 2.5rem;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-2);
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fold-head:hover {
+  background: var(--hover);
+}
+
+.fold-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.fold-colour {
   width: 1rem;
   height: 1rem;
   border-radius: 50%;
 }
 
-.palette-name {
-  font-weight: 600;
+.fold-body {
+  padding: var(--space-2) var(--space-2) var(--space-4);
 }
 
-.palette-detail {
-  color: var(--muted);
-  font-size: 0.8rem;
+.fold-body h4 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--type-row);
+}
+
+.appearance-reset {
+  margin-top: var(--space-4);
 }
 
 .choice-row {
@@ -3278,6 +3338,7 @@ fieldset.settings-section legend + * {
   }
 
   .swatch:has(input:checked),
+  :is(.layout-choice, .palette-choice):has(input:checked),
   .preset[aria-pressed="true"] {
     outline: 3px solid Highlight;
   }
@@ -3601,8 +3662,8 @@ fieldset.settings-section legend + * {
 
 /* --- Listening statistics (KAN-50) --------------------------------------- */
 
-.stats-tabs {
-  margin-bottom: 1rem;
+.page-tabs {
+  margin-bottom: var(--space-4);
 }
 
 .stats-year,

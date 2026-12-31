@@ -175,12 +175,14 @@ it("keeps the theme and the zoom chosen, in the window too, after a restart", as
   await launch();
   await kanade.click(`//button[normalize-space()="Apparence"]`);
   await waitFor(
-    () => kanade.run(`return !document.querySelector('input[name="theme"]').disabled;`),
+    () => kanade.run(`return !document.querySelector(".preset").matches(":disabled");`),
     "the appearance read from the database",
   );
   const before = await looks();
   // Dark by default since the médiathèque (KAN-66): the light one is a change.
+  await kanade.click(`//button[starts-with(normalize-space(), "Clair ou sombre")]`);
   await kanade.click(`//label[normalize-space()="Clair"]`);
+  await kanade.click(`//button[@role="tab"][normalize-space()="Confort"]`);
   await kanade.click(`//button[@aria-label="Zoom avant"]`);
   const zoomed = (now) => Math.abs(now.pixels / before.pixels - 1.1) < 0.02;
   let now = before;

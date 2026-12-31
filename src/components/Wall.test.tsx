@@ -598,6 +598,7 @@ describe("the background behind the wall", () => {
     const mica = calls.filter((c) => c.cmd === "window_mica");
     expect(mica.map((c) => (c.args as { on: boolean }).on)).not.toContain(true);
     await choose(app, "Apparence");
+    await app.user.click(app.screen.getByRole("tab", { name: "Disposition" }));
     expect(app.screen.getByText(/^Les pochettes tiennent lieu de fond/)).toBeTruthy();
     // Another layout has them back.
     await app.user.click(app.screen.getByRole("radio", { name: /^Médiathèque/ }));

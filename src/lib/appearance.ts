@@ -970,7 +970,7 @@ export const PRESETS: {
   {
     id: "kanade",
     name: "Kanade",
-    detail: "Sombre et violet, l'apparence par défaut",
+    detail: "Sombre et violet, par défaut",
     set: {
       theme: "dark",
       accent: "#7c3aed",
@@ -996,7 +996,7 @@ export const PRESETS: {
   {
     id: "neon",
     name: "Néon",
-    detail: "La palette Néon, une lumière cyan qui passe",
+    detail: "Une lumière cyan qui passe",
     set: {
       theme: "dark",
       accent: "#b5176f",
@@ -1009,7 +1009,7 @@ export const PRESETS: {
   {
     id: "papier",
     name: "Papier",
-    detail: "La palette Papier, à empattements",
+    detail: "Crème, encre bleue, à empattements",
     set: {
       theme: "light",
       accent: "#1f4fa8",
@@ -1022,7 +1022,7 @@ export const PRESETS: {
   {
     id: "foret",
     name: "Forêt",
-    detail: "La palette Forêt, arrondi",
+    detail: "Vert sapin et lumière ambre",
     set: {
       theme: "dark",
       accent: "#276b33",
@@ -1035,7 +1035,7 @@ export const PRESETS: {
   {
     id: "momiji",
     name: "Momiji",
-    detail: "La palette Momiji, l'automne au Japon",
+    detail: "L'automne au Japon",
     set: {
       theme: "dark",
       accent: "#b3380f",
@@ -1048,7 +1048,7 @@ export const PRESETS: {
   {
     id: "shibuya",
     name: "Shibuya",
-    detail: "La palette Shibuya, une nuit de pluie à Tokyo",
+    detail: "Une nuit de pluie à Tokyo",
     set: {
       theme: "dark",
       accent: "#0b6b82",
@@ -1061,7 +1061,7 @@ export const PRESETS: {
   {
     id: "matsuri",
     name: "Matsuri",
-    detail: "La palette Matsuri, un soir de fête d'été",
+    detail: "Un soir de fête d'été",
     set: {
       theme: "dark",
       accent: "#a8430c",
@@ -1074,7 +1074,7 @@ export const PRESETS: {
   {
     id: "hifi",
     name: "Hi-fi 70",
-    detail: "La palette Hi-fi 70, bois et cadrans ambrés",
+    detail: "Bois et cadrans ambrés",
     set: {
       theme: "dark",
       accent: "#7a4d00",
@@ -1087,7 +1087,7 @@ export const PRESETS: {
   {
     id: "aurore",
     name: "Aurore",
-    detail: "La palette Aurore, une nuit polaire",
+    detail: "Une nuit polaire",
     set: {
       theme: "dark",
       accent: "#0b6b4a",
@@ -1100,7 +1100,7 @@ export const PRESETS: {
   {
     id: "kintsugi",
     name: "Kintsugi",
-    detail: "La palette Kintsugi, la laque réparée à l'or",
+    detail: "La laque réparée à l'or",
     set: {
       theme: "dark",
       accent: "#7d5a14",
@@ -1113,7 +1113,7 @@ export const PRESETS: {
   {
     id: "train",
     name: "Dernier train",
-    detail: "La palette Dernier train, un quai de gare la nuit",
+    detail: "Un quai de gare la nuit",
     set: {
       theme: "dark",
       accent: "#6b5900",
@@ -1126,7 +1126,7 @@ export const PRESETS: {
   {
     id: "sento",
     name: "Sentō",
-    detail: "La palette Sentō, le bain public et le mont Fuji",
+    detail: "Le bain public et le mont Fuji",
     set: {
       theme: "light",
       accent: "#1c3d9e",
@@ -1139,7 +1139,7 @@ export const PRESETS: {
   {
     id: "kabuki",
     name: "Kabuki",
-    detail: "La palette Kabuki, le rideau de scène à trois couleurs",
+    detail: "Le rideau de scène à trois couleurs",
     set: {
       theme: "dark",
       accent: "#4f6a17",
@@ -1152,7 +1152,7 @@ export const PRESETS: {
   {
     id: "sashiko",
     name: "Sashiko",
-    detail: "La palette Sashiko, l'indigo cousu au fil blanc",
+    detail: "L'indigo cousu au fil blanc",
     set: {
       theme: "dark",
       accent: "#274b93",

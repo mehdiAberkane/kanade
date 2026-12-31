@@ -1468,6 +1468,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la densité et la taille du texte), partagée avec la CSS (`--track-row-height`) ;
   - polices livrées (Atkinson Hyperlegible, Nunito) : paquets `@fontsource` sous OFL,
     importés dans `main.tsx` (latin et latin-ext seulement).
+- Page Apparence en trois onglets (KAN-179, `AppearancePage.tsx`, l'onglet dans la place :
+  `section`) :
+  - « Thème » (`ThemeSettings.tsx`) : les thèmes tout faits, chacun une fenêtre dessinée dans
+    ses couleurs et sa police, puis « Personnaliser », une partie repliée par choix (`Fold`),
+    qui dit ce qui y est choisi. Une seule ouverte à la fois. Une palette y est montrée comme
+    ce qu'elle est : une rangée de couleurs.
+  - « Disposition » (`LayoutSettings.tsx`) : chaque disposition dessinée (`PICTURES`), le
+    lecteur dans la couleur principale ; une nouvelle disposition y ajoute son dessin.
+  - « Confort » (`ComfortSettings.tsx`) : taille du texte, zoom, lisibilité, animations.
+  - Aucun onglet ne dépasse deux écrans de haut à 1 440 × 900, une partie ouverte comprise
+    (1 770 px au plus, le fond d'écran).
+  - `Tabs` et `TabPanel` (`Tabs.tsx`) : les onglets de toutes les pages ; `Choices.tsx` : les
+    blocs, cases et choix de cette page.
 - Échelles de l'interface (KAN-195, « The scales » en tête d'`App.css`, règles dans
   `docs/interface.md`) : tailles de texte, espaces, coins, ombres, durées, niveaux et
   hauteurs de contrôle en variables. Une nouvelle règle en prend une, jamais une valeur à
