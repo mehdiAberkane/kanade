@@ -151,6 +151,11 @@ it("lists the tracks of a library added, and keeps them after a restart", async 
   // A restart: the library and its tracks come back from the database.
   await kanade.quit();
   await launch();
+  // The list may show before its columns are read: the one chosen comes then.
+  await waitFor(
+    async () => (await allTracks()).every((track) => "Format" in track),
+    "the column chosen, after a restart",
+  );
   expect(await allTracks()).toEqual(tracks);
   expect(await sideLibraries()).toEqual(["Toute la musique", libraryName]);
 });
