@@ -435,9 +435,9 @@ describe("a playlist that follows a folder (KAN-129)", () => {
     expect(chooser.getByRole("alert").textContent).toMatch(/« voiture »/);
     await app.user.clear(name);
     await app.user.type(name, "Mon Air{Enter}");
-    const said = await app.screen.findByText(
-      "Liste « Mon Air » créée : elle suit le dossier « Air ».",
-    );
+    expect(
+      await app.screen.findByText("Liste « Mon Air » créée : elle suit le dossier « Air »."),
+    ).toBeTruthy();
     expect(edits(calls)).toEqual([
       {
         kind: "createRule",
@@ -451,9 +451,9 @@ describe("a playlist that follows a folder (KAN-129)", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Suivre « Air » dans une liste",
     );
-    // Said longer than the others: time to go there.
+    // Time to go there.
     await app.act(() => vi.advanceTimersByTimeAsync(5_000));
-    await app.user.click(app.within(said).getByRole("button", { name: "Ouvrir la liste" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Ouvrir la liste" }));
     expect(await app.screen.findByRole("heading", { level: 1, name: "Mon Air" })).toBeTruthy();
     expect(app.screen.queryByText(/^Liste « Mon Air » créée/)).toBeNull();
     expect(app.screen.getByText(/^Dossier « Air »/).textContent).toBe(

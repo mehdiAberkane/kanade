@@ -294,8 +294,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     téléchargée, juste avant de la lancer (`download`, `update_installing`, `install`),
     Kanade garde la version quittée et celle visée (`updating` dans `settings`,
     `library/updating.rs`, hors de la sauvegarde des données). Relancé sur la version
-    quittée, il le dit une fois (`update_unfinished`), en bas à droite, avec
-    « Réessayer » (`UnfinishedUpdate` de `UpdateNotice.tsx`).
+    quittée, il le dit une fois (`update_unfinished`), par un avis avec « Réessayer »
+    (`UpdateNotice.tsx`).
 - Interface en français, code et commits en anglais.
 - Index des morceaux (`src-tauri/src/library`) : chaque morceau a un identifiant
   (`TrackId`) qui ne change pas quand son fichier est renommé ou déplacé, et qui n'est
@@ -379,11 +379,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Formats non lus (KAN-101 : WMA, APE, WavPack, Musepack) : une file qui en tient les
   passe sans compter vers les « trois de suite », qui restent aux fichiers introuvables
   ou illisibles ; une file faite d'eux seuls s'arrête après un tour.
-  - « Lire avec le lecteur de Windows » (`PlayElsewhere.tsx`, au nom du programme que
-    Windows ouvre) : sur l'avis de la barre du lecteur (`Notice::Skipped`, raison
-    `format`, avec l'identifiant du morceau) et sur celui des morceaux laissés en
-    ajoutant une sélection (`leftOut`, leurs identifiants). Il passe par `tracks_play`,
-    qui met Kanade en pause. Le mini-lecteur dit seulement l'avis.
+  - « Lire avec le lecteur de Windows » (`sayPassed` d'`elsewhere.ts`, au nom du programme
+    que Windows ouvre) : sur l'avis d'un morceau passé (`Notice::Skipped`, raison
+    `format`, avec l'identifiant du morceau ; `PlayerSays.tsx`) et sur celui des morceaux
+    laissés en ajoutant une sélection (`leftOut`, leurs identifiants). Il passe par
+    `tracks_play`, qui met Kanade en pause. Le mini-lecteur dit seulement l'avis.
   - Une lecture demandée sur l'un d'eux part du premier morceau lu après lui.
 - Bibliothèques (`library/libraries.rs`) : un morceau appartient à la bibliothèque dont la
   racine contient son chemin ; deux racines ne se chevauchent jamais (même dossier, l'un
@@ -712,7 +712,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un `.lrc` reste à côté : seul le fichier du morceau part.
   - Interface : `useBinning.ts` et `BinDialog.tsx`, montés par `TrackActions.tsx` comme le
     rangement ; `Trash.tsx` est commun aux pages Doublons et Santé. La fenêtre nomme les
-    listes faites à la main que les morceaux quittent (`leavingText`).
+    listes faites à la main que les morceaux quittent (`leavingText`). Tout est parti : un
+    avis avec « Annuler » (KAN-176) ; sinon elle dit ce qui reste, et pourquoi.
 - Liste en CSV (KAN-94, `src/lib/csv.ts`, `ListExport.tsx`, `tracks_save_csv`) :
   « Exporter en CSV… » à côté de « Colonnes », donc aussi dans Favoris et Listes.
   - Ce que le tableau montre : ses colonnes visibles, dans leur ordre, ses morceaux
@@ -854,6 +855,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Une ligne de la file nomme aussi son morceau (`id` de `jump`, `remove`, `move`) :
     Rust n'agit que s'il y est encore. Un second clic avant la nouvelle fenêtre de la
     file n'agit plus sur le morceau venu à sa place (KAN-89).
+  - « Vider » se défait (KAN-176, `refill`) : le moteur met de côté la file vidée, son
+    origine, sa place et si elle jouait (`Emptied`), jusqu'à ce qu'une autre joue. Gardée
+    en mémoire seulement : une relance l'oublie.
   - Une ligne de la file se glisse (KAN-114, `QueuePanel` de `NowPlaying.tsx`) : par
     les évènements de pointeur, comme le tableau d'une liste (mêmes seuils,
     `DRAG_START` et `DRAG_EDGE` de `TrackTable`). Lâchée, elle part en `move` avec
@@ -1290,8 +1294,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la liste le montre grisé avec ses derniers tags, et le retrouve avec son fichier.
     Retiré avec sa bibliothèque, il quitte ses listes ;
   - l'interface : `usePlaylistsState` dans `App`, atteint par `PlaylistsContext` (menu
-    d'un morceau, album, artiste, file d'attente). Ce qui est ajouté se dit en bas de la
-    fenêtre ;
+    d'un morceau, album, artiste, file d'attente). Ce qui est ajouté est dit par un avis ;
+  - ce qu'un changement retire (des morceaux, une liste, un dossier) se défait (KAN-176,
+    `playlists/undo.rs`) : la réponse donne un numéro (`undo`), que l'interface renvoie
+    (`PlaylistEdit::Undo`), rien d'autre. Les 10 derniers, en mémoire seulement, chacun une
+    fois. Une liste revient avec son identifiant ; des morceaux reviennent à leur place,
+    même si la liste a changé depuis ;
   - le tableau d'une liste (`ordered` de `TrackTable`) : pas de tri, Suppr retire,
     Alt+↑/↓ et le glisser déplacent ; seul un déplacement ramène la ligne choisie à
     l'écran, pas une relecture des listes ou des morceaux (KAN-89). Le glisser passe
@@ -1341,7 +1349,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       en Rust par une clé de texte (`path_key`, `natural_key`) qui suit le collator de
       l'interface. Comparée à lui sur 5 500 noms tirés au hasard : aucun écart ; un
       test garde les cas qui comptent. Changer le collator = la changer aussi.
-    - Le message du bas peut proposer d'ouvrir la liste (`say(texte, id)`, 8 s).
+    - L'avis peut proposer d'ouvrir la liste (`sayOf` d'`usePlaylists.ts`).
   - Les listes sont relues à `libraries-changed`, et 500 ms après le calme de
     `library-updated`, `track-heard` et `tracks-marked` (`usePlaylistsState`).
   - Listes automatiques : dans la colonne (`PlaylistNav`) seulement quand elles
@@ -1531,6 +1539,24 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     déroulante nomme aussi `.dialog` (`src/styles.test.ts` compare les deux).
   - `windows.test.tsx` ouvre chaque fenêtre et chaque question par l'app, et vérifie ses
     boutons et son focus : une nouvelle s'y ajoute.
+- Avis (KAN-176, `src/lib/notices.ts`, `Notices.tsx`, règles dans `docs/interface.md`) : un
+  seul endroit, en bas à droite au-dessus du lecteur, une seule durée (`NOTICE_MS`). Rien
+  d'autre ne dit la suite d'un geste, ni ne tient sa propre minuterie.
+  - `say` : un avis qui passe, dit de n'importe où (un module, pas un contexte). `key` : son
+    sujet, un seul avis par sujet. `useStanding` : un avis qui dure, tant que son composant
+    le donne (volume, téléphone, mise à jour, ce que la surveillance a trouvé).
+    `playerRefused` : une commande du lecteur refusée. `useAction` : un bouton dont le
+    travail finit par un mot (un export, un import).
+  - Ce qui reste sur la page : une erreur qui dure (une liste qui ne se lit pas).
+  - « Annuler » est l'action de l'avis (`action.run`, attendue). Elle peut être pressée une
+    fois la page quittée : ne rien y lire de la page, ou demander à `useAlive`.
+  - Tags et rangement : tout écrit, la fenêtre se ferme et un avis le dit ; quelque chose
+    laissé, elle reste et dit quoi (`isWhole`). Une annulation n'ouvre sa fenêtre que si
+    elle dure (`useQuiet`, 400 ms).
+  - Seul le texte est lu à voix haute (`.toast-text`, `role` `status` ou `alert`), pas les
+    boutons : un test y trouve le texte seul.
+  - Place : au-dessus de la barre du lecteur, de la pastille du mur, ou au pied de la Scène.
+    Opaque sur le mur, comme tout ce qui y flotte.
 - Réponse au geste (KAN-196, « Answers to a gesture » en tête d'`App.css`) : chaque contrôle
   a trois états à lui, sous la souris, pressé et sous le clavier, dans chaque palette et
   chaque disposition. `src/styles.test.ts` les compare (`CONTROLS`) : un nouveau genre de
@@ -2278,8 +2304,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     reconnaît à son nom et sa taille seulement, jamais relu : le lire le ferait revenir
     du téléphone. Le modèle utilisé n'est pas gardé pour « Envoyer vers un dossier… ».
     Il part tout de suite, sans fenêtre (`phone_send`, progression `phone-progress`),
-    arrêté par `send_cancel` ; un avis en bas à droite (`.side-notices`, avec celui de
-    l'analyse du volume) dit où il en est, puis son bilan.
+    arrêté par `send_cancel` ; un avis qui dure (`useStanding`, KAN-176) dit où il en est,
+    puis son bilan.
   - Ensuite, chaque fichier copié vers un téléphone (pas vers un dossier choisi) est
     suivi par un fil à lui (`Follower`), toutes les 30 s, d'après ce que Windows en
     dit (trait `Cloud`, faux dans les tests), jamais en l'ouvrant :

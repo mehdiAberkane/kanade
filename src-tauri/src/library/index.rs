@@ -18,6 +18,7 @@ use crate::store::{self, StoreError};
 use super::bin::SHOWN;
 use super::names::{self, MORE_NAMES_SQL};
 use super::paths;
+use super::playlists::Undos;
 use super::track::{FileStamp, READ_VERSION, ReadErrorKind, Track};
 use super::unreadable::ReadCause;
 
@@ -157,12 +158,17 @@ impl Changes {
 
 pub struct Index {
     pub(super) conn: Connection,
+    /// The playlists' last edits that can be undone (KAN-176).
+    pub(super) undos: Undos,
 }
 
 impl Index {
     /// The tracks of a database already opened and migrated (store::open).
     pub fn from_connection(conn: Connection) -> Self {
-        Self { conn }
+        Self {
+            conn,
+            undos: Undos::default(),
+        }
     }
 
     /// An index that lives in memory only, for tests.

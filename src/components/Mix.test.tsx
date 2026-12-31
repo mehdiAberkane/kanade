@@ -205,15 +205,12 @@ describe("« Continuer dans le même esprit » (KAN-95)", () => {
     const app = await renderApp();
     const button = await ended(app);
     await app.user.click(button);
-    expect(await bar(app).findByText("Aucun autre morceau à ajouter.")).toBeTruthy();
+    expect(await app.screen.findByText("Aucun autre morceau à ajouter.")).toBeTruthy();
     answer = refuse({ code: "database", message: "fermée" });
     await app.user.click(button);
-    expect(await bar(app).findByText(/fermée/)).toBeTruthy();
-    // Played again: no longer said.
-    await app.user.click(bar(app).getByRole("button", { name: "Lecture" }));
-    await app.waitFor(() => {
-      expect(bar(app).queryByText(/fermée/)).toBeNull();
-    });
+    expect(await app.screen.findByText(/fermée/)).toBeTruthy();
+    // One of the player's at a time.
+    expect(app.screen.queryByText("Aucun autre morceau à ajouter.")).toBeNull();
   });
 });
 

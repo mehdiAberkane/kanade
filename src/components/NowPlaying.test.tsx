@@ -200,6 +200,50 @@ describe("Built-in player", () => {
     });
   });
 
+  it("puts back a queue emptied, until another one plays (KAN-176)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    const empty = async () => {
+      await app.user.click(await bar(app).findByRole("button", { name: "File d'attente" }));
+      await app.user.click(app.screen.getByRole("button", { name: "Vider" }));
+    };
+    const undo = () => app.screen.queryByRole("button", { name: "Annuler" });
+    await app.user.dblClick(list[1]);
+    await empty();
+    expect(
+      await app.screen.findByText(`File d'attente vidée : ${String(list.length)} morceaux.`),
+    ).toBeTruthy();
+    await app.waitFor(() => {
+      expect(app.screen.queryByRole("region", { name: "Lecteur" })).toBeNull();
+    });
+    await app.user.click(undo() as HTMLElement);
+    // The same tracks, the one that played at its place.
+    expect(await bar(app).findByText(titleOf(list[1]))).toBeTruthy();
+    expect(bar(app).getByRole("button", { name: "File d'attente" }).textContent).toBe(
+      String(list.length),
+    );
+    expect(undo()).toBeNull();
+    // Its panel does not open by itself.
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+
+    await empty();
+    expect(await app.screen.findByText(/^File d'attente vidée/)).toBeTruthy();
+    await app.user.dblClick((await rows(app))[0]);
+    await app.waitFor(() => {
+      expect(undo()).toBeNull();
+    });
+    // Nothing to put back over another queue, nor twice.
+    const { invoke } = await import("@tauri-apps/api/core");
+    await app.act(() => invoke("audio_control", { control: { action: "refill" } }));
+    expect(bar(app).getByText(titleOf(list[0]))).toBeTruthy();
+    expect(
+      calls.filter(
+        (c) => (c.args as { control?: { action: string } }).control?.action === "refill",
+      ),
+    ).toHaveLength(2);
+  });
+
   it("acts on the track a row shows, even clicked again before the queue comes back (KAN-89)", async () => {
     const { calls } = backend();
     const app = await renderApp();
@@ -412,10 +456,10 @@ describe("Built-in player", () => {
     const asked = (cmd: string) => calls.filter((c) => c.cmd === cmd).map((c) => c.args);
     expect(asked("audio_queue")).toEqual([{ from: 80, count: 220 }]);
     expect(asked("audio_coming")).toEqual([]);
-    // A button refused: said in the bar.
+    // A button refused: said over the bar.
     await app.user.click(panel.getByRole("button", { name: "Fermer" }));
     await app.user.click(on.getByRole("button", { name: "Suivant" }));
-    expect(await on.findByText("Erreur de la base de Kanade : locked")).toBeTruthy();
+    expect(await app.screen.findByText("Erreur de la base de Kanade : locked")).toBeTruthy();
   });
 
   it("sets the track playing's favourite, one with its row's and the page's count (KAN-162)", async () => {
@@ -943,17 +987,14 @@ describe("Playing with Kanade's own player", () => {
     });
     const app = await renderApp();
     await app.user.dblClick((await rows(app))[0]);
-    const said = await app.screen.findByText(/^2 morceaux laissés de côté/);
-    await app.user.click(await app.within(said).findByRole("button", { name: "Lire avec VLC" }));
+    expect(await app.screen.findByText(/^2 morceaux laissés de côté/)).toBeTruthy();
+    await app.user.click(await app.screen.findByRole("button", { name: "Lire avec VLC" }));
     // Only on OneDrive: asked first.
-    await app.waitFor(() => {
-      expect(said.textContent).toMatch(/1 morceau n'est que sur OneDrive/);
-    });
+    expect(await app.screen.findByText(/^1 morceau n'est que sur OneDrive/)).toBeTruthy();
+    expect(app.screen.queryByText(/laissés de côté/)).toBeNull();
     online = 0;
-    await app.user.click(app.within(said).getByRole("button", { name: "Les lire" }));
-    await app.waitFor(() => {
-      expect(said.textContent).toMatch(/seul le premier est parti/);
-    });
+    await app.user.click(app.screen.getByRole("button", { name: "Les lire" }));
+    const said = await app.screen.findByText(/seul le premier est parti/);
     // What is left leads to where another player is chosen (KAN-178).
     expect(app.within(said).getByRole("button").textContent).toBe("Réglages › Lecture");
     expect(calls.filter((c) => c.cmd === "tracks_play").map((c) => c.args)).toEqual([
@@ -996,13 +1037,19 @@ describe("Playing with Kanade's own player", () => {
     };
     // A file gone is nothing another program plays.
     await passed(7, "gone");
-    expect(await bar(app).findByText(/« Andy » passé : fichier introuvable/)).toBeTruthy();
-    expect(bar(app).queryByRole("button", { name: /^Lire avec/ })).toBeNull();
+    expect(await app.screen.findByText(/« Andy » passé : fichier introuvable/)).toBeTruthy();
+    expect(app.screen.queryByRole("button", { name: /^Lire avec/ })).toBeNull();
 
     await passed(8, "format");
     const name = "Lire avec le lecteur de Windows";
-    await app.user.click(await bar(app).findByRole("button", { name }));
-    expect(await bar(app).findByText(/Andy\.wma/)).toBeTruthy();
+    // Told in every state until the next one: said once.
+    await app.user.click(await app.screen.findByRole("button", { name: "Fermer l'avis" }));
+    await passed(8, "format");
+    expect(app.screen.queryByRole("button", { name })).toBeNull();
+    await passed(7, "gone");
+    await passed(8, "format");
+    await app.user.click(await app.screen.findByRole("button", { name }));
+    expect(await app.screen.findByText(/Andy\.wma/)).toBeTruthy();
     expect(calls.find((c) => c.cmd === "tracks_play")?.args).toEqual({
       ids: [8],
       enqueue: false,
@@ -1011,8 +1058,8 @@ describe("Playing with Kanade's own player", () => {
     // Another track passed: offered in turn.
     gone = false;
     await passed(9, "format");
-    await app.user.click(await bar(app).findByRole("button", { name }));
-    expect(await bar(app).findByText(/C'est parti avec le lecteur de Windows\./)).toBeTruthy();
+    await app.user.click(await app.screen.findByRole("button", { name }));
+    expect(await app.screen.findByText(/C'est parti avec le lecteur de Windows\./)).toBeTruthy();
   });
 
   it("names the player chosen since in the settings, where the track would go", async () => {
@@ -1030,10 +1077,8 @@ describe("Playing with Kanade's own player", () => {
     const list = await rows(app);
     chosen = "program";
     await app.user.dblClick(list[0]);
-    const said = await app.screen.findByText(/^1 morceau laissé de côté/);
-    expect(
-      await app.within(said).findByRole("button", { name: "Lire avec foobar2000" }),
-    ).toBeTruthy();
+    expect(await app.screen.findByText(/^1 morceau laissé de côté/)).toBeTruthy();
+    expect(app.screen.getByRole("button", { name: "Lire avec foobar2000" })).toBeTruthy();
   });
 
   it("gives Windows' player the formats Kanade's own does not read", async () => {

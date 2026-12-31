@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   appliedText,
   clock,
-  noticeText,
+  lastingText,
   useAudio,
   usePosition,
   type Audio,
@@ -17,6 +17,7 @@ import { useCover } from "../lib/covers";
 import { useAppearance, useLibraryLayout } from "../lib/useAppearance";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { whileLive } from "../lib/live";
+import { EMPTIED, playerRefused, say } from "../lib/notices";
 import { addedText, nameTaken } from "../lib/playlists";
 import { switchTimeShown, useTimeShown } from "../lib/timeShown";
 import { openMini } from "../lib/mini";
@@ -31,8 +32,7 @@ import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { BigCover, Coming, CoverFrame } from "./NowSide";
-import { PlayElsewhere } from "./PlayElsewhere";
-import { PlayerButtons, useGoOn } from "./PlayerButtons";
+import { goOn, PlayerButtons } from "./PlayerButtons";
 import { PlayingFrom } from "./PlayingFrom";
 import { SettingsLinks } from "./SettingsLinks";
 import { SleepMenu } from "./SleepMenu";
@@ -60,7 +60,7 @@ interface Place {
  * in Platine.
  */
 export function NowPlaying(place: Omit<Place, "block">) {
-  return <Player audio={useAudio()} {...place} />;
+  return <Player audio={useAudio(playerRefused)} {...place} />;
 }
 
 /**
@@ -72,14 +72,13 @@ export function PlayerBlock({ audio, big }: { audio: Audio; big: boolean }) {
 }
 
 function Player({
-  audio: { state, control, error },
+  audio: { state, control },
   column,
   deck = false,
   tall = deck ? "left" : undefined,
   block,
 }: Place & { audio: Audio }) {
   const [queueOpen, setQueueOpen] = useState(false);
-  const { goOn, problem: notFound } = useGoOn(state);
   // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
   const icons = useLibraryLayout();
   const glyph = (name: IconName, text: string) => (icons ? <Icon name={name} size={18} /> : text);
@@ -97,7 +96,7 @@ function Player({
     return deck ? <EmptyDeck known={state !== null} /> : null;
   }
   const { current } = state;
-  const problem = error ?? notFound;
+  const lasting = lastingText(state);
 
   const behind = waves && <Waves colours={wavesOf(appearance)} />;
   /** The cover large, over the rest. */
@@ -232,12 +231,9 @@ function Player({
           </button>
         )}
       </div>
-      {(problem ?? state.notice) && (
+      {lasting && (
         <p className="now-notice" role="status">
-          {problem ?? (state.notice && noticeText(state.notice))}
-          {!problem && state.notice?.kind === "skipped" && state.notice.reason === "format" && (
-            <PlayElsewhere key={state.notice.id} ids={[state.notice.id]} />
-          )}
+          {lasting}
         </p>
       )}
     </>
@@ -627,6 +623,16 @@ function QueuePanel({
           className="btn"
           onClick={() => {
             control({ action: "clear" });
+            say({
+              key: EMPTIED,
+              text: `File d'attente vidée : ${count(state.queueLength, "morceau", "morceaux")}.`,
+              action: {
+                label: "Annuler",
+                run: () => invoke("audio_control", { control: { action: "refill" } }),
+              },
+            });
+            // Else it would open by itself over the next queue.
+            onClose?.();
           }}
         >
           Vider
@@ -647,7 +653,7 @@ function QueuePanel({
             // The whole queue, not only the part shown: its ids only.
             const tracks = await invoke<number[]>("audio_queue_ids");
             const outcome = await playlists.edit({ kind: "create", name, folder: null, tracks });
-            playlists.say(addedText(name, outcome));
+            say({ text: addedText(name, outcome) });
             setSaving(false);
           }}
           onCancel={() => {

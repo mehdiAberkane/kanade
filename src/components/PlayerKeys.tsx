@@ -14,6 +14,7 @@ import {
   type Shortcut,
 } from "../lib/keys";
 import { goToSearch, useNavigation } from "../lib/navigation";
+import { playerRefused } from "../lib/notices";
 import { useGoTo } from "../lib/reveal";
 import { useStage } from "../lib/stage";
 import { switchTimeShown } from "../lib/timeShown";
@@ -30,7 +31,7 @@ import { SettingsLinks } from "./SettingsLinks";
  * from any program (hotkeys.rs), comes to the search.
  */
 export function PlayerKeys() {
-  const { state, control } = useAudio();
+  const { state, control } = useAudio(playerRefused);
   const builtin = useBuiltinChosen();
   const navigation = useNavigation();
   const { showPlaying } = useGoTo();

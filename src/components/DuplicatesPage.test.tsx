@@ -3,6 +3,7 @@
 // libraries of the preview, tracks made by hand, and the duplicates the
 // Rust side would find given by each test.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
@@ -179,12 +180,15 @@ describe("the Doublons page", () => {
       groups: [{ keep: 3, trash: [4] }],
     });
 
-    await app.user.click(
-      await app.screen.findByRole("button", { name: "Annuler la dernière mise à la corbeille" }),
-    );
+    // The page keeps the last sending once its notice is gone, as Rust tells it.
+    const undo = { name: "Annuler la dernière mise à la corbeille" };
+    await app.act(() => emit("libraries-changed"));
+    expect(await app.screen.findByRole("button", undo)).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(await app.screen.findByText("1 fichier remis à sa place.")).toBeTruthy();
+    await app.act(() => emit("libraries-changed"));
     await app.waitFor(() => {
-      expect(app.screen.queryByRole("button", { name: /Annuler la dernière/ })).toBeNull();
+      expect(app.screen.queryByRole("button", undo)).toBeNull();
     });
   });
 
@@ -241,12 +245,6 @@ describe("the Doublons page", () => {
     answer = { online: 0, leftOut: [], windows: { launched: true } };
     await app.user.click(listen[1]);
     expect(await app.screen.findByText(/le lecteur de Windows s'en charge/)).toBeTruthy();
-    answer = { online: 0, leftOut: [], windows: null };
-    await app.user.click(listen[0]);
-    await app.waitFor(() => {
-      expect(app.screen.queryByText(/le lecteur de Windows/)).toBeNull();
-    });
-
     // The second one: the first is kept.
     await app.user.click(so.getAllByRole("checkbox", { name: /So What.*corbeille/ })[1]);
     await app.user.click(so.getByRole("button", { name: "Envoyer à la corbeille…" }));
@@ -350,8 +348,11 @@ describe("the Doublons page", () => {
     await app.user.click(bareGroup.getAllByRole("button", { name: "Écouter Bare, FLAC" })[0]);
     expect(await app.screen.findByText(/locked/)).toBeTruthy();
     await app.user.click(bareGroup.getByRole("button", { name: "Ce ne sont pas des doublons" }));
-    // Not kept: still among the duplicates, and said.
-    expect(await app.screen.findByRole("alert")).toBeTruthy();
+    // Not kept: still among the duplicates, and said on the page, over the
+    // notice of what did not play.
+    await app.waitFor(() => {
+      expect(app.screen.getAllByRole("alert")).toHaveLength(2);
+    });
     expect(app.screen.getByText("1 groupe")).toBeTruthy();
     expect(app.screen.queryByRole("button", { name: /Annuler la dernière/ })).toBeNull();
   });

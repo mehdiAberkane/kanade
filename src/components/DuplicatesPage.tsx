@@ -17,6 +17,7 @@ import {
 } from "../lib/duplicates";
 import { errorText, formatNumber } from "../lib/libraries";
 import { formatDuration, formatSize, type Track } from "../lib/tracks";
+import { say } from "../lib/notices";
 import { useDuplicates } from "../lib/useDuplicates";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
 import { TrashConfirm, TrashStatus } from "./Trash";
@@ -30,14 +31,12 @@ export function DuplicatesPage() {
   const { libraryNames } = useLibraryContext(libraries);
   const [showIgnored, setShowIgnored] = useState(false);
   const [shown, setShown] = useState(PAGE);
-  const { setNotice } = d.trash;
 
   const groups = d.groups ?? [];
   const ignoredCount = groups.filter((g) => d.ignored.has(g.key)).length;
   const visible = groups.filter((g) => showIgnored === d.ignored.has(g.key));
 
   async function play(track: Track) {
-    setNotice(null);
     try {
       const outcome = await invoke<AudioOutcome>("audio_add", {
         ids: [track.id],
@@ -49,9 +48,9 @@ export function DuplicatesPage() {
         outcome.online > 0
           ? "Ce fichier n'est que sur OneDrive : Kanade ne le télécharge pas pour l'écouter ici."
           : addedText(outcome);
-      if (text) setNotice({ lines: [text], error: false });
+      if (text) say({ key: "play", text });
     } catch (e) {
-      setNotice({ lines: [errorText(e)], error: true });
+      say({ key: "play", text: errorText(e), error: true });
     }
   }
 

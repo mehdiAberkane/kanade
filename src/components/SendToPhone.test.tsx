@@ -162,6 +162,8 @@ describe("Envoyer vers le téléphone", () => {
     expect((await notice(app)).textContent).toMatch(/préparation…/);
     await app.act(() => emit(PHONE_EVENTS.progress, { done: 1, total: 4 }));
     expect((await notice(app)).textContent).toMatch(/: 1 sur 4/);
+    // It goes on: no cross, only « Arrêter ».
+    expect(app.screen.queryByRole("button", { name: "Fermer l'avis" })).toBeNull();
 
     // While it runs, another waits: greyed, and saying why.
     const again = await menuOn(app, 1);
@@ -188,8 +190,8 @@ describe("Envoyer vers le téléphone", () => {
         stopped: null,
       });
     });
-    expect((await notice(app)).textContent).toMatch(/^Envoi vers le téléphone arrêté\./);
-    await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis d'envoi" }));
+    expect(await app.screen.findByText(/^Envoi vers le téléphone arrêté\./)).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
     expect(app.screen.queryByText(/^Envoi vers le téléphone/)).toBeNull();
   });
 
@@ -251,7 +253,7 @@ describe("Envoyer vers le téléphone", () => {
       await app.user.click(button);
       // A file at a time: an artist's take a while in jsdom.
       await app.screen.findByRole("button", { name: "Voir le bilan" }, { timeout: 5000 });
-      await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis d'envoi" }));
+      await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
     };
     await send();
 

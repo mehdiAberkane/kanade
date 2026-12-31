@@ -15,7 +15,6 @@ import { TidyingContext, useTidy } from "../lib/useTidy";
 import { BinDialog } from "./BinDialog";
 import { CoverWindow } from "./CoverWindow";
 import { Confirm } from "./Dialog";
-import { PlayElsewhere } from "./PlayElsewhere";
 import { SendDialog } from "./SendDialog";
 import { TagEditor } from "./TagEditor";
 import { TagHistory } from "./TagHistory";
@@ -73,33 +72,20 @@ export function TrackContexts({
   );
 }
 
-/** The player's question (files on OneDrive) and what it says. */
-export function PlayerNotices({ actions }: { actions: TrackActions }) {
-  const { player } = actions;
+/** The player's question: files on OneDrive. What it says is a notice (usePlayer). */
+export function PlayerQuestion({ actions }: { actions: TrackActions }) {
+  const { asking } = actions.player;
   return (
-    <>
-      {player.asking && (
-        <Confirm
-          title="Fichiers sur OneDrive"
-          action="Les lire"
-          onConfirm={player.asking.confirm}
-          onCancel={player.asking.cancel}
-        >
-          <p>{onlineQuestion(player.asking.online)}</p>
-        </Confirm>
-      )}
-      {player.status && (
-        <p
-          className={`status ${player.status.error ? "status-error" : "status-info"}`}
-          role={player.status.error ? "alert" : "status"}
-        >
-          {player.status.text}
-          {player.status.leftOut && player.status.leftOut.length > 0 && (
-            <PlayElsewhere ids={player.status.leftOut} />
-          )}
-        </p>
-      )}
-    </>
+    asking && (
+      <Confirm
+        title="Fichiers sur OneDrive"
+        action="Les lire"
+        onConfirm={asking.confirm}
+        onCancel={asking.cancel}
+      >
+        <p>{onlineQuestion(asking.online)}</p>
+      </Confirm>
+    )
   );
 }
 

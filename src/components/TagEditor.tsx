@@ -100,7 +100,6 @@ export function TagEditor({
   } else if (run.error !== null) {
     step = "error";
     title = run.ratings ? "Notes non écrites" : "Tags non écrits";
-    if (run.undo) title = "Annulation impossible";
     body = (
       <>
         <p className="status status-error" role="alert">

@@ -83,8 +83,8 @@ async function drop(app: App, batch: number) {
 
 const veil = () => document.querySelector(".drop-overlay")?.textContent ?? null;
 const strip = () => document.querySelector(".drop-strip");
-const notice = () => document.querySelector<HTMLElement>(".drop-notice");
-const lines = () => [...(notice()?.querySelectorAll("li") ?? [])].map((li) => li.textContent);
+const notice = () => document.querySelector<HTMLElement>(".toast");
+const lines = () => [...(notice()?.querySelectorAll("p") ?? [])].map((line) => line.textContent);
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -151,7 +151,7 @@ describe("Files dropped on the window", () => {
     });
     expect(asked("handed_open_windows")).toEqual([{ batch: 4 }]);
     await app.user.click(
-      app.within(notice() as HTMLElement).getByRole("button", { name: "Fermer" }),
+      app.within(notice() as HTMLElement).getByRole("button", { name: "Fermer l'avis" }),
     );
     expect(notice()).toBeNull();
 
@@ -393,7 +393,7 @@ describe("Files opened from the Explorer", () => {
     expect(lines()).toEqual(["Aucun fichier audio à lire."]);
     expect(app.within(notice() as HTMLElement).getAllByRole("button")).toHaveLength(1);
     await app.user.click(
-      app.within(notice() as HTMLElement).getByRole("button", { name: "Fermer" }),
+      app.within(notice() as HTMLElement).getByRole("button", { name: "Fermer l'avis" }),
     );
     // Added to the queue, the notice closed: nothing to say.
     await app.act(() => emit("files-opened", opened({ added: true })));

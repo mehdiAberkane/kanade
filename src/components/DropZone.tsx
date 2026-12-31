@@ -18,6 +18,7 @@ import {
   type Played,
 } from "../lib/handed";
 import { dropLines, errorText, type DropReport } from "../lib/libraries";
+import { hush, say } from "../lib/notices";
 import { outcomeText, type Outcome } from "../lib/player";
 import { addedText } from "../lib/playlists";
 import { usePlaylists } from "../lib/usePlaylists";
@@ -36,15 +37,34 @@ interface DragFiles extends DragAt {
 /** What a drag over the window would do. */
 type Over = { kind: "cover" } | ({ kind: "files" } & Aim);
 
-/**
- * What the corner notice says, shown when it has lines; `windows`: the batch
- * Windows' player can open.
- */
-interface Notice {
-  lines: string[];
-  windows: number | null;
-  /** Files opened from the Explorer: those opened next join them. */
-  opened: Opened | null;
+/** What became of the last files takes the place of the ones before. */
+const KEY = "handed";
+
+/** Opens the files the built-in player does not read with Windows' player. */
+async function openInWindows(batch: number) {
+  const outcome = await invoke<Outcome>("handed_open_windows", { batch });
+  say({
+    key: KEY,
+    text: outcome.launched
+      ? (outcomeText(outcome) ?? "Ouverts avec le lecteur de Windows.")
+      : "Windows n'a ouvert aucun lecteur pour ces fichiers.",
+  });
+}
+
+/** Says `lines`, if any; `windows`: the batch Windows' player can open. */
+function tell(lines: string[], windows: number | null = null) {
+  if (lines.length === 0) {
+    hush(KEY);
+    return;
+  }
+  say({
+    key: KEY,
+    text: lines,
+    action:
+      windows === null
+        ? undefined
+        : { label: "Ouvrir avec le lecteur de Windows", run: () => openInWindows(windows) },
+  });
 }
 
 /**
@@ -59,7 +79,8 @@ interface Notice {
 export function DropZone() {
   const playlists = usePlaylists();
   const [over, setOver] = useState<Over | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  /** Files opened from the Explorer: those opened next join them. */
+  const last = useRef<Opened | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   /** Where the files fell: Rust says it has them a moment later. */
   const target = useRef<DropTarget>({ kind: "library" });
@@ -67,21 +88,11 @@ export function DropZone() {
   const dragging = useRef(false);
   const edit = playlists?.edit;
 
-  const say = useCallback((lines: string[], windows: number | null = null) => {
-    setNotice({ lines, windows, opened: null });
-  }, []);
-
   const opened = useCallback((files: Opened) => {
-    setNotice((shown) => {
-      const all = files.added && shown?.opened ? mergeOpened(shown.opened, files) : files;
-      // Kept without lines when they all play: the next of their selection
-      // may not.
-      return {
-        lines: unplayedLines(all),
-        windows: all.unread > 0 ? all.batch : null,
-        opened: all,
-      };
-    });
+    // Kept even when they all play: the next of their selection may not.
+    const all = files.added && last.current ? mergeOpened(last.current, files) : files;
+    last.current = all;
+    tell(unplayedLines(all), all.unread > 0 ? all.batch : null);
   }, []);
 
   const aim = useCallback(({ position }: DragAt) => {
@@ -93,10 +104,11 @@ export function DropZone() {
 
   const answer = useCallback(
     async (batch: number, where: DropTarget) => {
+      last.current = null;
       try {
         if (where.kind === "play") {
           const played = await invoke<Played>("handed_play", { batch });
-          say(unplayedLines(played), played.unread > 0 ? batch : null);
+          tell(unplayedLines(played), played.unread > 0 ? batch : null);
         } else if (where.kind === "playlist" && edit) {
           const found = await invoke<HandedTracks>("handed_tracks", { batch });
           const lines: string[] = [];
@@ -106,15 +118,15 @@ export function DropZone() {
           } else if (found.outside === 0) {
             lines.push("Aucun morceau des bibliothèques à ajouter.");
           }
-          say([...lines, ...outsideLines(found)]);
+          tell([...lines, ...outsideLines(found)]);
         } else {
-          say(dropLines(await invoke<DropReport>("handed_libraries", { batch })));
+          tell(dropLines(await invoke<DropReport>("handed_libraries", { batch })));
         }
       } catch (e) {
-        say([errorText(e)]);
+        say({ key: KEY, text: errorText(e), error: true });
       }
     },
-    [edit, say],
+    [edit],
   );
 
   // The files opened from the Explorer. Those of the launch, before the
@@ -171,14 +183,16 @@ export function DropZone() {
         // An image with no cover window to take it.
         listen<CoverDropped>(COVER_EVENTS.dropped, ({ payload }) => {
           if (coverDrop.open) return;
-          say([
-            payload.error
+          say({
+            key: KEY,
+            text: payload.error
               ? errorText(payload.error)
               : "Pour changer une pochette, ouvre « Pochette… » sur un album, puis dépose l'image dessus.",
-          ]);
+            error: payload.error !== null,
+          });
         }),
       ],
-      [aim, answer, say],
+      [aim, answer],
     ),
   );
 
@@ -220,63 +234,6 @@ export function DropZone() {
       >
         Écouter tout de suite
       </div>
-      {notice && notice.lines.length > 0 && (
-        <div className="drop-notice" role="status">
-          <ul>
-            {notice.lines.map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ul>
-          <div className="drop-notice-actions">
-            {notice.windows !== null && (
-              <WindowsButton
-                key={notice.windows}
-                batch={notice.windows}
-                onDone={(lines) => {
-                  say(lines);
-                }}
-              />
-            )}
-            <button
-              className="btn"
-              onClick={() => {
-                setNotice(null);
-              }}
-            >
-              Fermer
-            </button>
-          </div>
-        </div>
-      )}
     </>
-  );
-}
-
-/** Opens the files the built-in player does not read with Windows' player. */
-function WindowsButton({ batch, onDone }: { batch: number; onDone: (lines: string[]) => void }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      className="btn"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        invoke<Outcome>("handed_open_windows", { batch }).then(
-          (outcome) => {
-            const said = outcomeText(outcome);
-            onDone([
-              outcome.launched
-                ? (said ?? "Ouverts avec le lecteur de Windows.")
-                : "Windows n'a ouvert aucun lecteur pour ces fichiers.",
-            ]);
-          },
-          (e: unknown) => {
-            onDone([errorText(e)]);
-          },
-        );
-      }}
-    >
-      Ouvrir avec le lecteur de Windows
-    </button>
   );
 }

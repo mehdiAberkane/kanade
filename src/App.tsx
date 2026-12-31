@@ -17,10 +17,11 @@ import { PhoneNotice } from "./components/PhoneNotice";
 import { Mediatheque, MediathequeButton } from "./components/Mediatheque";
 import { ModulesFrame } from "./components/ModulesFrame";
 import { ModulesMenu } from "./components/ModulesMenu";
+import { Notices } from "./components/Notices";
 import { NowSide } from "./components/NowSide";
 import { PlayerKeys } from "./components/PlayerKeys";
+import { PlayerSays } from "./components/PlayerSays";
 import { PlayingMark } from "./components/PlayingMark";
-import { PlaylistNotice } from "./components/PlaylistNotice";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { Stage } from "./components/Stage";
@@ -555,24 +556,26 @@ function Frame() {
                       <NowPlaying />
                     </>
                   )}
-                  {/* What was added to a playlist, said for a moment. */}
-                  <PlaylistNotice api={playlists} />
-                  {/* What runs in the background, at the bottom right. */}
-                  <div className="side-notices">
-                    {loudness.run && !loudness.shown && (
-                      <LoudnessNotice run={loudness.run} onShow={loudness.show} />
-                    )}
-                    {phone.run && (
-                      <PhoneNotice
-                        run={phone.run}
-                        shown={phone.shown}
-                        titles={phone.titles}
-                        onShow={phone.show}
-                        onCancel={phone.cancel}
-                        onDismiss={phone.dismiss}
-                      />
-                    )}
-                  </div>
+                  {/* What was just done, and what runs in the background (KAN-176). */}
+                  <Notices />
+                  {loudness.run && !loudness.shown && (
+                    <LoudnessNotice
+                      run={loudness.run}
+                      onShow={loudness.show}
+                      onClose={loudness.close}
+                    />
+                  )}
+                  {phone.run && (
+                    <PhoneNotice
+                      run={phone.run}
+                      shown={phone.shown}
+                      titles={phone.titles}
+                      onShow={phone.show}
+                      onCancel={phone.cancel}
+                      onDismiss={phone.dismiss}
+                    />
+                  )}
+                  <PlayerSays />
                   {loudness.shown && loudness.target && (
                     <LoudnessDialog
                       target={loudness.target}

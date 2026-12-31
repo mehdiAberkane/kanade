@@ -123,6 +123,7 @@ describe("errorText", () => {
       "Des tags sont déjà en cours d'écriture : attends la fin, ou arrête-la.",
     ],
     [{ code: "nothing_to_undo" }, "Aucune modification des tags à annuler."],
+    [{ code: "nothing_to_put_back" }, "Cette suppression ne peut plus être annulée."],
     [{ code: "playlist_not_found" }, "Cette liste de lecture, ou ce dossier, n'existe plus."],
     [
       { code: "playlist_name_taken", name: "Jazz" },

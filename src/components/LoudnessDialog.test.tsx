@@ -264,6 +264,32 @@ describe("Analyser le volume", () => {
       await Promise.resolve();
     });
     expect(await app.screen.findByText(/^L'analyse du volume a échoué\./)).toBeTruthy();
+    // Read, and closed from its cross.
+    await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
+    expect(app.screen.queryByText(/^L'analyse du volume/)).toBeNull();
+  });
+
+  it("tells it was stopped, its window closed meanwhile (KAN-176)", async () => {
+    let finish: (report: LoudnessReport) => void = () => undefined;
+    backend({
+      loudness_start: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      loudness_cancel: () => null,
+    });
+    const app = await renderApp();
+    const analyse = await openAlbum(app);
+    await app.user.click(analyse.getByRole("checkbox", { name: /^Réanalyser/ }));
+    await analyse.findByText(/à analyser/);
+    await app.user.click(analyse.getByRole("button", { name: "Analyser" }));
+    await app.user.click(await analyse.findByRole("button", { name: "Arrêter" }));
+    await app.user.keyboard("{Escape}");
+    await app.act(async () => {
+      finish(cancelled);
+      await Promise.resolve();
+    });
+    expect(await app.screen.findByText("Analyse du volume arrêtée.")).toBeTruthy();
   });
 
   it("opens from a track's menu and an artist's page; the list filters what lacks it", async () => {

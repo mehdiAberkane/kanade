@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useAudio } from "../lib/audio";
 import { formatNumber } from "../lib/libraries";
+import { playerRefused } from "../lib/notices";
 import {
   fitted,
   folding,
@@ -64,7 +65,7 @@ interface Dragged {
 export function ModulesFrame({ library }: { library: ReactNode }) {
   const { appearance, update } = useAppearance();
   const { modules: kept, textSize } = appearance;
-  const audio = useAudio();
+  const audio = useAudio(playerRefused);
   const three = !useMediaQuery(noRoomForThree(textSize));
   const two = !useMediaQuery(noRoomForTwo(textSize));
   const most = two ? (three ? 3 : 2) : 1;

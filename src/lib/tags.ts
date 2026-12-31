@@ -378,6 +378,11 @@ export function ratingsReportTitle(report: TagReport): string {
   return report.written > 0 ? "Notes enregistrées" : reportTitle(report, false);
 }
 
+/** Whether every file asked was written, or had its values already: nothing to explain. */
+export function isWhole(report: TagReport): boolean {
+  return !report.cancelled && report.refused.length + report.moreRefused === 0;
+}
+
 /** « 12 fichiers modifiés · 2 déjà à jour · 1 refusé », or rétablis for an undo. */
 export function reportText(report: TagReport, undo: boolean): string {
   const refused = report.refused.length + report.moreRefused;

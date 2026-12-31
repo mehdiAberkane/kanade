@@ -103,3 +103,23 @@ Toutes sont faites par `src/components/Dialog.tsx` (KAN-177).
   (des fichiers à télécharger). Une seule forme, la même de partout : son titre nomme ce
   qui est touché, son texte dit ce qui part et ce qui reste.
 - **Pour le reste**, pas de question : c'est fait, et un avis propose d'annuler.
+
+## Avis
+
+Ce qui vient d'être fait, ou ce qui se passe en arrière-plan, se dit en bas à droite,
+au-dessus du lecteur (`src/lib/notices.ts`, `src/components/Notices.tsx`, KAN-176). Un seul
+endroit, une seule durée.
+
+- **Pour** : la suite d'un geste (« Liste « Rock » supprimée. »), un geste refusé, un travail
+  qui continue (l'analyse du volume, l'envoi au téléphone). Ce qui dure et appartient à une
+  page (une liste qui ne se lit pas) reste une ligne de cette page.
+- **Durée** : 8 s, pour tous. Le temps s'arrête sous la souris, sous le clavier, pendant que
+  son bouton travaille, et quand Kanade est derrière une autre fenêtre. Un travail qui
+  continue garde le sien jusqu'à sa fin.
+- **Pile** : trois au plus, ce qui dure en haut, le plus récent en bas. Un même sujet (les
+  tags, la corbeille) n'en a qu'un : le nouveau prend la place de l'ancien.
+- **Texte** : ce qui est fait, en une phrase. Quatre lignes au plus, puis « Et 3 autres. ».
+- **Un bouton au plus**, en plus de la croix. « Annuler » dès que le geste se défait :
+  morceaux retirés d'une liste, liste supprimée, file vidée, tags, rangement, corbeille.
+- **Il ne prend jamais le clavier.** Un lecteur d'écran lit son texte ; un refus passe avant
+  le reste.

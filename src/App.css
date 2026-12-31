@@ -385,7 +385,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   outline: none;
 }
 
-:is(.btn, .tag-reset, .update-notice-close, .queue-play):hover:not(:disabled),
+:is(.btn, .tag-reset, .toast-close, .queue-play):hover:not(:disabled),
 :is(.preset, .health-check):hover:not([aria-pressed="true"]),
 :is(.palette-choice, .layout-choice):hover:not(:has(input:checked)),
 .view-tabs [role="tab"]:hover:not([aria-selected="true"]) {
@@ -506,10 +506,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 .dialog,
 .queue-panel,
-.drop-notice,
-.playlist-notice,
-.update-notice,
-.side-notices > * {
+.toast {
   animation: come-in var(--time-panel) var(--ease);
 }
 
@@ -830,32 +827,6 @@ h1 {
   background: var(--panel);
   font-size: 1.25rem;
   font-weight: 600;
-}
-
-/* Clear of the player's bar, and above the page, as the other notices. */
-.drop-notice {
-  position: fixed;
-  right: 1.25rem;
-  bottom: 5rem;
-  z-index: var(--layer-notice);
-  max-width: 28rem;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0.75rem 1rem;
-  background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
-}
-
-.drop-notice ul {
-  margin: 0 0 0.5rem;
-  padding-left: 1.1rem;
-  overflow-wrap: anywhere;
-}
-
-.drop-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
 }
 
 /* Where dragged files fall (KAN-74): above the dialogs, never in the way. */
@@ -3458,13 +3429,6 @@ fieldset.settings-section legend + * {
   flex: 1;
 }
 
-.watch-news {
-  margin: 0 0 0.5rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-
 /* --- Health of the library (KAN-28) ------------------------------------ */
 
 .health-score {
@@ -3880,39 +3844,75 @@ fieldset.settings-section legend + * {
   font-size: 0.8rem;
 }
 
-/* --- A newer version, said once (KAN-51) -------------------------------- */
+/* --- What was just done, what runs in the background (KAN-176) ----------
+   In one place, at the bottom right over the player's bar: what lasts, then
+   what passes, the newest nearest the bar. Seen over the Scène too, whose
+   page behind is hidden. */
 
-.update-notice-zone {
+.toasts {
+  /* What the player takes at the foot of the window. */
+  --toasts-foot: 5rem;
+
   position: fixed;
   right: 1.25rem;
-  bottom: 1.25rem;
+  bottom: var(--toasts-foot);
   z-index: var(--layer-notice);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(28rem, calc(100vw - 2.5rem));
+  pointer-events: none;
+  visibility: visible;
 }
 
-.update-notice {
+.toast {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0.6rem 0.6rem 0.6rem 1rem;
-  background: var(--panel);
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: var(--raised);
   box-shadow: var(--shadow-menu);
-  font-size: 0.9rem;
+  font-size: var(--type-row);
+  pointer-events: auto;
 }
 
-/* Why an update cannot be tried again now (KAN-133), under the text. */
-.update-notice-line {
-  display: block;
-  font-size: 0.85rem;
+.toast-error {
+  border-color: var(--error);
 }
 
-.update-notice-close {
+.toast-text {
+  min-width: 0;
+  padding: var(--space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-text p {
+  margin: 0;
+}
+
+.toast-text p + p {
+  margin-top: var(--space-1);
+}
+
+.toast .btn {
+  flex: none;
+}
+
+.toast-close {
+  flex: none;
+  width: var(--control-small);
+  height: var(--control-small);
   border: none;
-  padding: 0 0.4rem;
+  border-radius: var(--round-small);
+  padding: 0;
   background: none;
   color: var(--muted);
-  font-size: 1.2rem;
+  font-size: var(--type-row);
   line-height: 1;
   cursor: pointer;
 }
@@ -4612,25 +4612,6 @@ fieldset.settings-section legend + * {
   pointer-events: none;
 }
 
-.playlist-notice {
-  position: fixed;
-  left: 50%;
-  bottom: 5rem;
-  z-index: var(--layer-notice);
-  margin: 0;
-  transform: translateX(-50%);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.45rem 1rem;
-  background: var(--panel);
-  box-shadow: var(--shadow-menu);
-  font-size: 0.9rem;
-}
-
-.playlist-notice .btn {
-  margin-left: 0.75rem;
-}
-
 /* --- The cover window (KAN-33) ------------------------------------------- */
 
 .cover-window {
@@ -4903,39 +4884,6 @@ fieldset.settings-section legend + * {
   overflow-y: auto;
   margin: 8px 0;
   padding-left: 1.2rem;
-}
-
-/* Where an analysis stands while its window is closed: at the right, clear
-   of the playlists' notice in the middle. */
-/* The notices of what runs in the background (KAN-35, KAN-61), one above
-   the other at the bottom right. */
-.side-notices {
-  position: fixed;
-  right: 1rem;
-  bottom: 5rem;
-  z-index: var(--layer-notice);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-  max-width: calc(100% - 2rem);
-  pointer-events: none;
-}
-
-.loudness-notice,
-.phone-notice {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  max-width: 100%;
-  margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.35rem 0.4rem 0.35rem 1rem;
-  background: var(--panel);
-  box-shadow: var(--shadow-menu);
-  font-size: 0.9rem;
 }
 
 /* --- The médiathèque (KAN-66) ------------------------------------------
@@ -5485,10 +5433,6 @@ fieldset.settings-section legend + * {
   align-items: center;
 }
 
-.app-library .view-bar .watch-news {
-  margin: 0;
-}
-
 .app-library .view-tabs [role="tab"] {
   margin: 0;
   border: none;
@@ -5718,10 +5662,8 @@ fieldset.settings-section legend + * {
 }
 
 /* What is said at the foot of the window, over it. */
-:root[data-layout="library"]
-  .app-library[data-player="bottom"]:has(> .now-playing)
-  :is(.playlist-notice, .side-notices, .drop-notice) {
-  bottom: calc(var(--player-size) + 2rem + var(--frame-gap));
+:root[data-layout="library"] .app-library[data-player="bottom"]:has(> .now-playing) .toasts {
+  --toasts-foot: calc(var(--player-size) + 2rem + var(--frame-gap));
 }
 
 /* « En cours », shorter by as much: its cover gives way before it scrolls. */
@@ -5889,12 +5831,11 @@ fieldset.settings-section legend + * {
 
 /* What is said at the foot of the window stays clear of the player: over its
    bar at the bottom, beside its column at the right. */
-.app-library:not([data-player="bottom"]) :is(.playlist-notice, .side-notices, .drop-notice) {
-  bottom: 1.25rem;
+.app-library:not([data-player="bottom"]) .toasts {
+  --toasts-foot: 1.25rem;
 }
 
-.app-library[data-player="column"][data-now="right"]:has(> .now-tall)
-  :is(.side-notices, .drop-notice, .update-notice-zone) {
+.app-library[data-player="column"][data-now="right"]:has(> .now-tall) .toasts {
   right: calc(var(--now-width) + 2 * var(--frame-gap) + 0.5rem);
 }
 
@@ -6945,8 +6886,8 @@ fieldset.settings-section legend + * {
   }
 }
 
-.app-library:has(> .wall):has(> .now-playing) :is(.playlist-notice, .side-notices, .drop-notice) {
-  bottom: calc(var(--pill-room) - 0.5rem);
+.app-library:has(> .wall):has(> .now-playing) .toasts {
+  --toasts-foot: calc(var(--pill-room) - 0.5rem);
 }
 
 /* Over a background image or the neon: the panels let it through. */

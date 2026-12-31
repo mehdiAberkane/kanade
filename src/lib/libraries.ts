@@ -99,6 +99,7 @@ export type LibraryError =
   | { code: "nothing_to_undo" }
   | { code: "tidy_busy" }
   | { code: "nothing_to_tidy_back" }
+  | { code: "nothing_to_put_back" }
   | { code: "invalid_template"; problem: TemplateProblem }
   | { code: "playlist_not_found" }
   | { code: "playlist_name_taken"; name: string }
@@ -323,6 +324,8 @@ export function errorText(error: unknown): string {
       return "Aucune modification des tags à annuler.";
     case "tidy_busy":
       return "Des fichiers sont déjà en cours de rangement : attends la fin, ou arrête-le.";
+    case "nothing_to_put_back":
+      return "Cette suppression ne peut plus être annulée.";
     case "nothing_to_tidy_back":
       return "Aucun rangement à annuler.";
     case "invalid_template":

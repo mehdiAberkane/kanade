@@ -14,6 +14,9 @@
 //! are worked out each time the playlists are read (`playlists_at`), with
 //! the automatic playlists (rules.rs). Frozen, it becomes a playlist by
 //! hand, with the tracks it held then.
+//!
+//! What an edit takes (a playlist, a folder, tracks) can be put back for a
+//! while, by the number its answer gives (KAN-176, undo.rs).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -28,6 +31,11 @@ use super::ongaku::{self, OngakuLists};
 use super::paths;
 use super::rules::{self, AUTO_KINDS, AutoList, Rule, RuleProblem, RuleTrack};
 use super::scan::LibraryError;
+use undo::Taken;
+
+mod undo;
+
+pub use undo::Undos;
 
 /// Characters kept of a name.
 pub const MAX_NAME_CHARS: usize = 120;
@@ -154,6 +162,11 @@ pub enum PlaylistEdit {
     DeleteFolder {
         id: FolderId,
     },
+    /// Puts back what a `Delete`, a `Remove` or a `DeleteFolder` took, by
+    /// the number its answer gave (KAN-176).
+    Undo {
+        undo: u64,
+    },
 }
 
 /// What an edit did, with the playlists as they now are.
@@ -162,13 +175,15 @@ pub enum PlaylistEdit {
 pub struct EditOutcome {
     pub playlists: Playlists,
     /// The playlist or folder made, by `Create`, `Import`, `CreateRule`,
-    /// `ImportRule`, `Duplicate` or `CreateFolder`.
+    /// `ImportRule`, `Duplicate` or `CreateFolder`; put back, by `Undo`.
     pub created: Option<i64>,
     /// Tracks added, by `Create`, `Import` or `Add`; held, by `Freeze`.
     pub added: usize,
     /// Tracks not added because the playlist holds them already, or they
     /// were given twice. One no longer in the index is left out unsaid.
     pub already: usize,
+    /// What undoes it (`PlaylistEdit::Undo`), when it took something.
+    pub undo: Option<u64>,
 }
 
 /// A name as it is kept: without control characters, trimmed, at most
@@ -403,7 +418,10 @@ impl Index {
             created: None,
             added: 0,
             already: 0,
+            undo: None,
         };
+        let mut taken = None;
+        let mut undone = None;
         match edit {
             PlaylistEdit::Create {
                 name,
@@ -497,7 +515,7 @@ impl Index {
                 outcome.created = Some(copy.0);
             }
             PlaylistEdit::Delete { id } => {
-                playlist_exists(&tx, id)?;
+                taken = Some(whole_playlist(&tx, id)?);
                 tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
                 tx.execute("DELETE FROM playlists WHERE id = ?1", [id.0])?;
             }
@@ -518,6 +536,16 @@ impl Index {
             }
             PlaylistEdit::Remove { id, tracks } => {
                 by_hand(&tx, id)?;
+                let before = tracks_of(&tx, id)?;
+                let asked: HashSet<TrackId> = tracks.iter().copied().collect();
+                let gone: HashSet<TrackId> = before
+                    .iter()
+                    .copied()
+                    .filter(|t| asked.contains(t))
+                    .collect();
+                if !gone.is_empty() {
+                    taken = Some(Taken::Tracks { id, before, gone });
+                }
                 {
                     let mut remove = tx.prepare(
                         "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2",
@@ -534,14 +562,7 @@ impl Index {
                 let order = reordered(&list, &tracks, before);
                 if order != list {
                     tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
-                    let mut insert = tx.prepare(
-                        "INSERT INTO playlist_tracks (playlist_id, position, track_id) \
-                         VALUES (?1, ?2, ?3)",
-                    )?;
-                    for (position, track) in (0_i64..).zip(&order) {
-                        insert.execute(params![id.0, position, track.0])?;
-                    }
-                    drop(insert);
+                    append(&tx, id, &order)?;
                     touch(&tx, id, now_ms)?;
                 }
             }
@@ -564,15 +585,25 @@ impl Index {
                 )?;
             }
             PlaylistEdit::DeleteFolder { id } => {
-                folder_exists(&tx, id)?;
+                taken = Some(whole_folder(&tx, id)?);
                 tx.execute(
                     "UPDATE playlists SET folder_id = NULL WHERE folder_id = ?1",
                     [id.0],
                 )?;
                 tx.execute("DELETE FROM playlist_folders WHERE id = ?1", [id.0])?;
             }
+            PlaylistEdit::Undo { undo } => {
+                let taken = self.undos.get(undo).ok_or(LibraryError::NothingToPutBack)?;
+                outcome.created = Some(give_back(&tx, taken, now_ms)?);
+                undone = Some(undo);
+            }
         }
         tx.commit()?;
+        // Only what is kept can be undone, and once.
+        outcome.undo = taken.map(|taken| self.undos.keep(taken));
+        if let Some(undo) = undone {
+            self.undos.forget(undo);
+        }
         outcome.playlists = self.playlists_at(now_ms)?;
         Ok(outcome)
     }
@@ -793,6 +824,107 @@ fn tracks_of(tx: &Transaction<'_>, id: PlaylistId) -> rusqlite::Result<Vec<Track
     tx.prepare("SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position")?
         .query_map([id.0], |r| Ok(TrackId(r.get(0)?)))?
         .collect()
+}
+
+/// Playlist `id` with all it holds, before it is deleted.
+fn whole_playlist(tx: &Transaction<'_>, id: PlaylistId) -> Result<Taken, LibraryError> {
+    let tracks = tracks_of(tx, id)?;
+    tx.query_row(
+        "SELECT name, folder_id, rule, changed_ms FROM playlists WHERE id = ?1",
+        [id.0],
+        |r| {
+            Ok(Taken::Playlist {
+                id,
+                name: r.get(0)?,
+                folder: r.get::<_, Option<i64>>(1)?.map(FolderId),
+                rule: r.get(2)?,
+                changed_ms: r.get(3)?,
+                tracks,
+            })
+        },
+    )
+    .optional()?
+    .ok_or(LibraryError::PlaylistNotFound)
+}
+
+/// Folder `id` and the playlists in it, before it is deleted.
+fn whole_folder(tx: &Transaction<'_>, id: FolderId) -> Result<Taken, LibraryError> {
+    let name = tx
+        .query_row(
+            "SELECT name FROM playlist_folders WHERE id = ?1",
+            [id.0],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or(LibraryError::PlaylistNotFound)?;
+    let playlists = tx
+        .prepare("SELECT id FROM playlists WHERE folder_id = ?1")?
+        .query_map([id.0], |r| Ok(PlaylistId(r.get(0)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(Taken::Folder {
+        id,
+        name,
+        playlists,
+    })
+}
+
+/// Puts back what an edit took, as it was: the same id, its name numbered
+/// if another took it since. Its playlist or folder.
+fn give_back(tx: &Transaction<'_>, taken: &Taken, now_ms: i64) -> Result<i64, LibraryError> {
+    match taken {
+        Taken::Playlist {
+            id,
+            name,
+            folder,
+            rule,
+            changed_ms,
+            tracks,
+        } => {
+            let name = free_name(name, &|n| is_taken(tx, "playlists", n))?;
+            // Out of a folder deleted since.
+            tx.execute(
+                "INSERT INTO playlists (id, name, name_key, folder_id, changed_ms, rule) \
+                 VALUES (?1, ?2, ?3, (SELECT id FROM playlist_folders WHERE id = ?4), ?5, ?6)",
+                params![
+                    id.0,
+                    name,
+                    name_key(&name),
+                    folder.map(|f| f.0),
+                    changed_ms,
+                    rule
+                ],
+            )?;
+            append(tx, *id, tracks)?;
+            Ok(id.0)
+        }
+        Taken::Tracks { id, before, gone } => {
+            by_hand(tx, *id)?;
+            let whole = undo::put_back(&tracks_of(tx, *id)?, before, gone);
+            tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
+            append(tx, *id, &whole)?;
+            touch(tx, *id, now_ms)?;
+            Ok(id.0)
+        }
+        Taken::Folder {
+            id,
+            name,
+            playlists,
+        } => {
+            let name = free_name(name, &|n| is_taken(tx, "playlist_folders", n))?;
+            tx.execute(
+                "INSERT INTO playlist_folders (id, name, name_key) VALUES (?1, ?2, ?3)",
+                params![id.0, name, name_key(&name)],
+            )?;
+            // One filed elsewhere since stays there.
+            let mut file = tx.prepare(
+                "UPDATE playlists SET folder_id = ?2 WHERE id = ?1 AND folder_id IS NULL",
+            )?;
+            for playlist in playlists {
+                file.execute(params![playlist.0, id.0])?;
+            }
+            Ok(id.0)
+        }
+    }
 }
 
 fn touch(tx: &Transaction<'_>, id: PlaylistId, now_ms: i64) -> rusqlite::Result<()> {

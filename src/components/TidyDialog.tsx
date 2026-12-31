@@ -59,7 +59,7 @@ export function TidyDialog({
       />
     );
   } else if (run.error !== null) {
-    title = run.undo ? "Annulation impossible" : "Rangement impossible";
+    title = "Rangement impossible";
     step = "error";
     body = (
       <>

@@ -375,10 +375,12 @@ describe("What the Scène shows", () => {
     );
     const goOn = stage.getByRole("button", { name: "Continuer dans le même esprit" });
     await app.user.click(goOn);
-    expect((await stage.findByRole("status")).textContent).toBe("Aucun autre morceau à ajouter.");
+    // Said over the Scène too, as everywhere (KAN-176).
+    expect(
+      (await app.screen.findByText("Aucun autre morceau à ajouter.")).closest(".toast"),
+    ).toBeTruthy();
     added = () => 3;
     await app.user.click(goOn);
-    expect(stage.queryByRole("status")).toBeNull();
     await now({ ended: false, notice: { kind: "output_gone" } });
     expect(stage.getByRole("status").textContent).not.toBe("");
   });

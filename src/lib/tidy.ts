@@ -166,6 +166,11 @@ export function reportTitle(report: TidyReport, undo: boolean): string {
   return report.cancelled ? "Arrêté" : "Rien à ranger";
 }
 
+/** Whether every file asked went to its place: nothing to explain. */
+export function isWhole(report: TidyReport): boolean {
+  return !report.cancelled && report.left.length + report.moreLeft === 0;
+}
+
 /** « 12 morceaux déplacés · 3 fichiers voisins · 2 dossiers vides retirés · 1 laissé ». */
 export function reportText(report: TidyReport, undo: boolean): string {
   const left = report.left.length + report.moreLeft;

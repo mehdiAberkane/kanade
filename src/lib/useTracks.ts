@@ -17,6 +17,7 @@ import { listen } from "@tauri-apps/api/event";
 import { completeAlbumView, defaultAlbumView, type AlbumView } from "./albums";
 import { PLAYER_EVENTS, type ListenCounts } from "./audio";
 import { errorText, LIBRARY_EVENTS, type Settings } from "./libraries";
+import { say } from "./notices";
 import { SETTINGS_SAVED } from "./useSettings";
 import {
   announceMarks,
@@ -53,8 +54,6 @@ export interface TrackStore {
   marks: number;
   error: string | null;
   mark: Marker;
-  /** Why the last favourite or rating was not kept, if it was not. */
-  markError: string | null;
   refresh: () => Promise<void>;
   /** A page shows the tracks until the returned function is called. */
   show: () => () => void;
@@ -126,7 +125,6 @@ export function useTrackStore(): TrackStore {
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [marks, setMarks] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [markError, setMarkError] = useState<string | null>(null);
   /** The tracks held, for what is heard between two renders. */
   const held = useRef<Track[] | null>(null);
   /** How many pages show the tracks now. */
@@ -226,13 +224,16 @@ export function useTrackStore(): TrackStore {
       invoke("tracks_mark", markArgs(ids, change)).then(
         () => {
           marked.keptAt = asked.current;
-          setMarkError(null);
           announceMarks();
         },
         (e: unknown) => {
           // Not kept: the list read again shows it as it is.
           unsettled.current = unsettled.current.filter((m) => m !== marked);
-          setMarkError(errorText(e));
+          say({
+            key: "marks",
+            text: `Favori ou note non enregistré : ${errorText(e)}`,
+            error: true,
+          });
           void refresh();
         },
       );
@@ -249,8 +250,8 @@ export function useTrackStore(): TrackStore {
   }, [refresh]);
 
   return useMemo(
-    () => ({ tracks, marks, error, mark, markError, refresh, show }),
-    [tracks, marks, error, mark, markError, refresh, show],
+    () => ({ tracks, marks, error, mark, refresh, show }),
+    [tracks, marks, error, mark, refresh, show],
   );
 }
 

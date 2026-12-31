@@ -972,6 +972,8 @@ pub enum Control {
         id: Option<TrackId>,
     },
     Clear,
+    /// « Annuler » after `Clear` (KAN-176).
+    Refill,
     Volume {
         volume: f32,
     },
@@ -1037,6 +1039,7 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::Move { from, to, id } if holds(engine, from, id) => engine.move_track(from, to),
         Control::Jump { .. } | Control::Remove { .. } | Control::Move { .. } => {}
         Control::Clear => engine.clear(),
+        Control::Refill => engine.refill(),
         Control::Volume { volume } => engine.set_volume(volume),
         Control::Mute { muted } => engine.set_muted(muted),
         Control::Repeat { repeat } => engine.set_repeat(repeat),

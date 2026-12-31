@@ -13,6 +13,7 @@ import {
   type ScanProgress,
   type UpdatedEvent,
 } from "./libraries";
+import { isSaid, say } from "./notices";
 import type { Context } from "./tracks";
 
 /**
@@ -36,8 +37,8 @@ export function useLibraryContext(libraries: LibraryView[] | null): Context {
   }, [names]);
 }
 
-/** How long « 12 morceaux ajoutés » stays. */
-const NEWS_MS = 6000;
+/** The key of the notice that says what the watching changed. */
+const NEWS = "news";
 
 /** Listens to Tauri events until the component goes away. */
 export function useTauriEvents(subscribe: () => Promise<UnlistenFn>[]) {
@@ -119,40 +120,25 @@ export function useLibraries() {
 }
 
 /**
- * What the watch of the folders changed lately (KAN-27), as a line:
- * « 12 morceaux ajoutés ». Updates coming close together add up; the line
- * goes `NEWS_MS` after the last one.
+ * Says what the watching of the folders changed (KAN-27) while a page shows
+ * the tracks: the changes that follow each other while it is said add up.
  */
-export function useWatchNews(): string | null {
-  const [news, setNews] = useState<Omit<UpdatedEvent, "libraryId"> | null>(null);
-  const hiding = useRef<number | null>(null);
-
+export function useWatchNews(): void {
+  const total = useRef({ added: 0, updated: 0, removed: 0 });
   useTauriEvents(
     useCallback(
       () => [
         listen<UpdatedEvent>(LIBRARY_EVENTS.updated, ({ payload }) => {
-          setNews((before) => ({
-            added: (before?.added ?? 0) + payload.added,
-            updated: (before?.updated ?? 0) + payload.updated,
-            removed: (before?.removed ?? 0) + payload.removed,
-          }));
-          if (hiding.current !== null) window.clearTimeout(hiding.current);
-          hiding.current = window.setTimeout(() => {
-            hiding.current = null;
-            setNews(null);
-          }, NEWS_MS);
+          const before = isSaid(NEWS) ? total.current : { added: 0, updated: 0, removed: 0 };
+          total.current = {
+            added: before.added + payload.added,
+            updated: before.updated + payload.updated,
+            removed: before.removed + payload.removed,
+          };
+          say({ key: NEWS, text: `${updateLine(total.current)}.` });
         }),
       ],
       [],
     ),
   );
-
-  useEffect(
-    () => () => {
-      if (hiding.current !== null) window.clearTimeout(hiding.current);
-    },
-    [],
-  );
-
-  return news && updateLine(news);
 }

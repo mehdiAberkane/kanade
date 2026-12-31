@@ -326,24 +326,23 @@ describe("The watch of the folders", () => {
     const app = await renderApp();
     await grid(app);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const news = () => app.screen.getAllByRole("status").find((s) => s.className === "watch-news");
-    expect(news()?.textContent).toBe("");
+    const news = () => app.screen.queryByText(/^\d+ morceaux? ajoutés?/)?.textContent;
+    expect(news()).toBeUndefined();
     const updated = (libraryId: number, added: number, removed = 0) =>
       app.act(() => emit("library-updated", { libraryId, added, updated: 0, removed }));
     await updated(1, 12);
-    expect(news()?.textContent).toBe("12 morceaux ajoutés");
+    expect(news()).toBe("12 morceaux ajoutés.");
     await app.act(() => vi.advanceTimersByTimeAsync(3000));
     await updated(2, 3, 1);
-    expect(news()?.textContent).toBe("15 morceaux ajoutés · 1 morceau retiré");
-    // Six seconds after the last one.
-    await app.act(() => vi.advanceTimersByTimeAsync(5000));
-    expect(news()?.textContent).not.toBe("");
+    expect(news()).toBe("15 morceaux ajoutés · 1 morceau retiré.");
+    // As long as any notice, after the last one.
+    await app.act(() => vi.advanceTimersByTimeAsync(7000));
+    expect(news()).toBeDefined();
     await app.act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(news()?.textContent).toBe("");
-    // One on the way when the page goes: dropped.
+    expect(news()).toBeUndefined();
+    // Then counted from nothing.
     await updated(1, 1);
-    app.cleanup();
-    await vi.advanceTimersByTimeAsync(6000);
+    expect(news()).toBe("1 morceau ajouté.");
   });
 });
 
@@ -890,7 +889,7 @@ describe("Favourites and ratings", () => {
     refused = false;
     await app.user.click(heart());
     await app.waitFor(() => {
-      expect(app.screen.queryByRole("alert")).toBeNull();
+      expect(heart().getAttribute("aria-pressed")).toBe("true");
     });
   });
 });

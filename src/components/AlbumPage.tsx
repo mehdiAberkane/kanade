@@ -1,16 +1,17 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
 import { goToRow, useFollows } from "../lib/follow";
 import { useOpenedPage } from "../lib/keptScroll";
-import { errorText, formatNumber } from "../lib/libraries";
+import { formatNumber } from "../lib/libraries";
 import { namesOf, tidyNames } from "../lib/names";
 import { useKeptState, useNavigation } from "../lib/navigation";
 import { OriginContext } from "../lib/player";
 import { usePlaying } from "../lib/playing";
 import { useGoTo } from "../lib/reveal";
 import { formatSize, formatTotalDuration, type Context } from "../lib/tracks";
+import { useAction } from "../lib/useAction";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
@@ -48,7 +49,7 @@ interface Props {
  */
 export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums" }: Props) {
   const back = useRef<HTMLButtonElement>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const { run } = useAction();
   const goTo = useGoTo();
   const covers = useCoverEditing();
   const sending = useSending();
@@ -88,14 +89,10 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
     goToRow(row);
   }, [follows, playing.id, album.key, kept, keep]);
 
-  async function reveal() {
-    setStatus(null);
-    try {
-      await invoke("track_reveal", { id: album.tracks[0].track.id });
-    } catch (e) {
-      setStatus(errorText(e));
-    }
-  }
+  const reveal = async () => {
+    await invoke("track_reveal", { id: album.tracks[0].track.id });
+    return null;
+  };
 
   const facts = [
     formatTotalDuration(album.durationMs),
@@ -224,14 +221,9 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
                   Écrire les notes dans les fichiers…
                 </button>
               )}
-              <button type="button" className="btn" onClick={() => void reveal()}>
+              <button type="button" className="btn" onClick={() => void run(reveal)}>
                 Afficher dans l'Explorateur
               </button>
-              {status && (
-                <span className="status status-error" role="alert">
-                  {status}
-                </span>
-              )}
             </div>
           </div>
         </header>

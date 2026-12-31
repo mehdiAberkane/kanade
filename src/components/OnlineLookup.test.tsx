@@ -218,15 +218,15 @@ describe("Chercher les tags en ligne", () => {
     await app.user.click(dialog.getByRole("button", { name: "Écrire les tags" }));
 
     expect(
-      await app.screen.findByRole("heading", { name: "Tags enregistrés" }, { timeout: 5000 }),
+      await app.screen.findByText(/^Tags enregistrés : /, undefined, { timeout: 5000 }),
     ).toBeTruthy();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
     const [written] = sent("musicbrainz_write") as { release: string; fields: string[] }[];
     expect(written.fields).toEqual(["title", "artist", "albumArtist", "year", "track", "disc"]);
-    await app.user.click(app.screen.getByRole("button", { name: "Annuler cette modification" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(
-      await app.screen.findByRole("heading", { name: "Modification annulée" }, { timeout: 5000 }),
+      await app.screen.findByText(/^Modification annulée : /, undefined, { timeout: 5000 }),
     ).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: "Fermer" }));
     expect(app.screen.queryByRole("dialog")).toBeNull();
 
     // On now: the next search goes straight to MusicBrainz.

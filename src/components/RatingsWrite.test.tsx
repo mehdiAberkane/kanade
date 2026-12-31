@@ -86,8 +86,9 @@ const report = (fields: Partial<TagReport> = {}): TagReport => ({
 });
 
 /** The report of a change the fake backend wrote: slower under coverage. */
+/** Written whole: the window gives way to a notice (KAN-176). */
 const written = (app: App) =>
-  app.screen.findByRole("heading", { name: "Notes enregistrées" }, { timeout: 5000 });
+  app.screen.findByText(/^Notes enregistrées : /, undefined, { timeout: 5000 });
 
 const ratingsCalls = (calls: { cmd: string; args: InvokeArgs | undefined }[]) =>
   calls.filter((c) => c.cmd === "tags_write_ratings").map((c) => c.args);
@@ -108,6 +109,7 @@ describe("Écrire les notes dans les fichiers", () => {
         new Promise<TagReport>((resolve) => {
           finish = resolve;
         }),
+      tags_last_change: () => ({ id: 1, doneMs: 1, files: 2 }),
       tags_undo: () => report({ written: 2 }),
     });
     const app = await renderApp();
@@ -138,9 +140,10 @@ describe("Écrire les notes dans les fichiers", () => {
     expect(sent.ids).toHaveLength(2);
 
     finish(report({ written: 2 }));
-    expect(await app.screen.findByRole("heading", { name: "Notes enregistrées" })).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: "Annuler cette modification" }));
-    expect(await app.screen.findByRole("heading", { name: "Modification annulée" })).toBeTruthy();
+    expect((await written(app)).textContent).toBe("Notes enregistrées : 2 fichiers modifiés.");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(await app.screen.findByText(/^Modification annulée : /)).toBeTruthy();
   });
 
   it("asks for one track, can be left, and says when the files are busy", async () => {
@@ -216,7 +219,6 @@ describe("Écrire les notes dans les fichiers", () => {
     await app.user.click(asked.getByRole("button", { name: "Écrire les notes" }));
     expect(await written(app)).toBeTruthy();
     expect(ratingsCalls(calls)).toEqual([{}]);
-    await app.user.click(app.screen.getByRole("button", { name: "Fermer" }));
     expect(app.screen.queryByRole("dialog")).toBeNull();
   });
 });

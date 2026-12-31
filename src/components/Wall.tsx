@@ -12,7 +12,7 @@ import { AlbumPage } from "./AlbumPage";
 import { DatabaseBanner } from "./DatabaseBanner";
 import { NoMusic } from "./NoMusic";
 import { SearchBar } from "./SearchBar";
-import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
+import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { WallPanel } from "./WallPanel";
 
 /** A cover edge to edge, its title on it when it is looked at (App.css). */
@@ -168,7 +168,7 @@ export function Wall({ covered }: { covered: boolean }) {
                 « {label} » est hors ligne : ses morceaux restent, grisés, jusqu'à son retour.
               </p>
             )}
-            <PlayerNotices actions={actions} />
+            <PlayerQuestion actions={actions} />
           </>
         )}
       </div>

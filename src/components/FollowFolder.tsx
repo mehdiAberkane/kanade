@@ -12,7 +12,7 @@ import {
 import { count, messageOf } from "../lib/libraries";
 import { useNavigation } from "../lib/navigation";
 import { createdId, nameTaken } from "../lib/playlists";
-import { usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
+import { sayOf, usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { Icon } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PopoverButton } from "./PopoverButton";
@@ -61,7 +61,7 @@ function FollowChooser({ api, name, wanted, onDone }: ChooserProps) {
     const { id, name: list } = follower.playlist;
     try {
       await api.edit({ kind: "setRule", id, rule: withFolder(follower, wanted) });
-      api.say(`« ${list} » suit maintenant le dossier « ${name} ».`, id);
+      sayOf(`« ${list} » suit maintenant le dossier « ${name} ».`, id);
       onDone();
     } catch (e) {
       setError(messageOf(e));
@@ -86,7 +86,7 @@ function FollowChooser({ api, name, wanted, onDone }: ChooserProps) {
               folder: null,
               rule: followingRule(wanted),
             });
-            api.say(
+            sayOf(
               `Liste « ${given} » créée : elle suit le dossier « ${name} ».`,
               createdId(outcome),
             );

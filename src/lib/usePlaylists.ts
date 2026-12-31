@@ -18,6 +18,7 @@ import { listen } from "@tauri-apps/api/event";
 import { PLAYER_EVENTS } from "./audio";
 import { errorText, LIBRARY_EVENTS, messageOf } from "./libraries";
 import { TRACKS_MARKED } from "./marks";
+import { say } from "./notices";
 import {
   createdId,
   exportedText,
@@ -36,18 +37,8 @@ import type { Rule } from "./rules";
 import type { Track } from "./tracks";
 import { useTauriEvents } from "./useLibraries";
 
-/** A message at the bottom of the window stays this long. */
-const NOTICE_MS = 4000;
-/** One with a playlist to open: the time to go there. */
-const OPEN_NOTICE_MS = 8000;
 /** Changes of the tracks this close together read the playlists once. */
 const CALM_MS = 500;
-
-interface PlaylistNotice {
-  text: string;
-  /** The playlist it offers to open. */
-  list: number | null;
-}
 
 export interface PlaylistsApi {
   /** null until the first answer. */
@@ -55,12 +46,6 @@ export interface PlaylistsApi {
   error: string | null;
   /** Makes an edit; refused, rejects with the Rust side's error (messageOf tells it). */
   edit: (edit: PlaylistEdit) => Promise<EditOutcome>;
-  /** A short message at the bottom of the window (« ajoutés à… »). */
-  notice: PlaylistNotice | null;
-  /** Says it; with the id of a playlist, offers to open it. */
-  say: (text: string, list?: number) => void;
-  /** Takes the message away: its playlist was opened. */
-  hush: () => void;
   /** Reads them again: the size of the automatic playlists changed. */
   refresh: () => Promise<void>;
 }
@@ -76,8 +61,6 @@ export function usePlaylists(): PlaylistsApi | null {
 export function usePlaylistsState(): PlaylistsApi {
   const [playlists, setPlaylists] = useState<Playlists | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<PlaylistNotice | null>(null);
-  const timer = useRef<number | null>(null);
   const calm = useRef<number | null>(null);
   /**
    * Counts the reads asked and the edits answered: a read answered after a
@@ -100,7 +83,6 @@ export function usePlaylistsState(): PlaylistsApi {
   useEffect(() => {
     void refresh();
     return () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
       if (calm.current !== null) window.clearTimeout(calm.current);
     };
   }, [refresh]);
@@ -133,25 +115,20 @@ export function usePlaylistsState(): PlaylistsApi {
     return outcome;
   }, []);
 
-  const hush = useCallback(() => {
-    setNotice(null);
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = null;
-  }, []);
+  return useMemo(() => ({ playlists, error, edit, refresh }), [playlists, error, edit, refresh]);
+}
 
-  const say = useCallback(
-    (text: string, list?: number) => {
-      hush();
-      setNotice({ text, list: list ?? null });
-      timer.current = window.setTimeout(hush, list === undefined ? NOTICE_MS : OPEN_NOTICE_MS);
+/** A notice about a playlist, which offers to open it. */
+export function sayOf(text: string, list: number): void {
+  say({
+    text,
+    action: {
+      label: "Ouvrir la liste",
+      run: (go) => {
+        go({ page: "playlists", list: { kind: "playlist", id: list } });
+      },
     },
-    [hush],
-  );
-
-  return useMemo(
-    () => ({ playlists, error, edit, notice, say, hush, refresh }),
-    [playlists, error, edit, notice, say, hush, refresh],
-  );
+  });
 }
 
 /** Writes a playlist to a M3U8 file the user picks; what to say, or null when the dialog was closed. */
