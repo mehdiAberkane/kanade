@@ -954,7 +954,8 @@ describe("Playing with Kanade's own player", () => {
     await app.waitFor(() => {
       expect(said.textContent).toMatch(/seul le premier est parti/);
     });
-    expect(app.within(said).queryByRole("button")).toBeNull();
+    // What is left leads to where another player is chosen (KAN-178).
+    expect(app.within(said).getByRole("button").textContent).toBe("Réglages › Lecture");
     expect(calls.filter((c) => c.cmd === "tracks_play").map((c) => c.args)).toEqual([
       { ids: [4, 5], enqueue: false, allowOnline: false },
       { ids: [4, 5], enqueue: false, allowOnline: true },

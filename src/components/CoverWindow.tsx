@@ -412,6 +412,7 @@ export function CoverWindow({
         onBack={() => {
           setOnline(false);
         }}
+        onClose={onClose}
       />
     );
   } else {

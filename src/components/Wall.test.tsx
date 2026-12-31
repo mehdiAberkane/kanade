@@ -404,7 +404,9 @@ describe("the menu of the wall", () => {
     expect(app.within(panel(app, "Réglages")).getByRole("main")).toBeTruthy();
     expect(aside()).toBe(true);
     // The search is the music's: on another page, the button that goes there.
-    expect(app.screen.queryByRole("searchbox")).toBeNull();
+    expect(app.screen.getAllByRole("searchbox")).toEqual([
+      app.screen.getByRole("searchbox", { name: "Rechercher un réglage" }),
+    ]);
     await app.user.click(button(app, /Rechercher dans la musique/));
     expect(document.querySelector(".wall-panel")).toBeNull();
     expect(document.activeElement).toBe(search(app));

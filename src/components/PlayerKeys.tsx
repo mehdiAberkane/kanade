@@ -20,6 +20,7 @@ import { switchTimeShown } from "../lib/timeShown";
 import { useTauriEvents } from "../lib/useLibraries";
 import { useOpenLibrary } from "../lib/useModules";
 import { useBuiltinChosen } from "../lib/usePlayer";
+import { SettingsLinks } from "./SettingsLinks";
 
 /**
  * The built-in player's keys, Winamp's (KAN-75), anywhere in the window but
@@ -206,8 +207,10 @@ function ShortcutsWindow({ onClose }: { onClose: () => void }) {
       >
         <h2 id="shortcuts-title">Raccourcis clavier</h2>
         <p className="hint">
-          Ceux de Winamp, pour le lecteur intégré, partout hors d'un champ de texte. Les raccourcis
-          globaux se règlent dans Réglages › Lecture.
+          <SettingsLinks onGo={onClose}>
+            {"Ceux de Winamp, pour le lecteur intégré, partout hors d'un champ de texte. Les " +
+              "raccourcis globaux se règlent dans Réglages › Raccourcis clavier."}
+          </SettingsLinks>
         </p>
         <div className="shortcuts-scroll">
           <ShortcutTable shortcuts={SHORTCUTS} label="Raccourcis de la fenêtre" />

@@ -213,6 +213,7 @@ describe("ColumnsMenu", () => {
           }}
           at={at}
           onAt={setAt}
+          sorts
         />
       );
     }

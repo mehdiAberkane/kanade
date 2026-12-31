@@ -1425,8 +1425,11 @@ describe("Réglages › Listes de lecture (KAN-57)", () => {
   it("sizes the automatic playlists, and reads them again", async () => {
     const { calls } = backend();
     const app = await renderApp();
+    // On the page of each of them (KAN-178), which Réglages leads to.
     const section = await openSettings(app);
-    const size = section.getByRole("combobox", { name: /^Les listes automatiques/ });
+    expect(section.queryByRole("combobox")).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "sur la page de chacune" }));
+    const size = app.screen.getByRole("combobox", { name: /^Les listes automatiques/ });
     await app.waitFor(() => {
       expect(size).toHaveProperty("disabled", false);
     });

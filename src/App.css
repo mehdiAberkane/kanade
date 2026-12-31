@@ -949,8 +949,112 @@ h1 {
   font-size: 1.15rem;
 }
 
+.settings-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-body);
+}
+
 .settings-section p {
   margin: 0 0 0.75rem;
+}
+
+/* The Réglages page (KAN-178): its summary beside the settings while there is
+   room for both, over them otherwise. */
+.page.settings,
+.app-library .page.settings {
+  max-width: 64rem;
+}
+
+.settings-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-4) var(--space-5);
+}
+
+.settings-rail {
+  flex: 1 1 14rem;
+  container: settings-rail / inline-size;
+}
+
+.settings-parts {
+  flex: 999 1 32rem;
+  min-width: 0;
+}
+
+.settings-summary {
+  position: sticky;
+  top: var(--space-4);
+}
+
+.settings-summary .search-field {
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+
+.settings-summary ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-summary ul ul {
+  margin: 0 0 var(--space-2) var(--space-3);
+}
+
+.settings-summary ul ul .side-item {
+  color: var(--muted);
+}
+
+/* The settings are under it: it takes less height, and goes with them. */
+@container settings-rail (min-width: 24rem) {
+  .settings-summary {
+    position: static;
+  }
+
+  .settings-summary ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .settings-summary li:has(ul) {
+    display: contents;
+  }
+
+  .settings-summary ul ul {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0;
+  }
+
+  .settings-summary .side-item {
+    width: auto;
+  }
+}
+
+.settings-part {
+  scroll-margin-top: var(--space-4);
+  border-radius: var(--round-panel);
+}
+
+.settings-part + .settings-part {
+  margin-top: var(--space-4);
+}
+
+.shortcut-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: var(--space-4);
+}
+
+.in-place {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.in-place li + li {
+  margin-top: var(--space-2);
 }
 
 .settings-row {

@@ -17,6 +17,7 @@ import {
   turnOnlineOn,
   type EditionSummary,
 } from "../lib/online";
+import { SettingsLinks } from "./SettingsLinks";
 
 interface Props {
   ids: number[];
@@ -25,6 +26,8 @@ interface Props {
   /** Writes the image picked into the tracks. */
   onWrite: (source: CoverSource) => void;
   onBack: () => void;
+  /** Closes the whole window: a link leads to Réglages. */
+  onClose: () => void;
 }
 
 type Phase =
@@ -121,7 +124,7 @@ function OnlineView({
  * says what would be sent); the images of the one chosen; the one picked in
  * large, then written into the tracks.
  */
-export function OnlineCovers({ ids, title, onWrite, onBack }: Props) {
+export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: "searching" });
   const box = useRef<HTMLDivElement>(null);
 
@@ -183,7 +186,11 @@ export function OnlineCovers({ ids, title, onWrite, onBack }: Props) {
         <>
           <p>La recherche en ligne est désactivée. Avant de l'activer :</p>
           <p className="hint">{ONLINE_EXPLANATION}</p>
-          <p className="hint">Elle se désactive dans Réglages › Recherche en ligne.</p>
+          <p className="hint">
+            <SettingsLinks onGo={onClose}>
+              Elle se désactive dans Réglages › Recherche en ligne.
+            </SettingsLinks>
+          </p>
           <div className="dialog-actions">
             {backButton(false)}
             <button

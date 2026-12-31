@@ -2,14 +2,14 @@
 // one launch to the next (AppearanceProvider). Three tabs (KAN-179): what the
 // window looks like, how it is laid out, how easy it is to read.
 import { useState } from "react";
-import { useNavigation, type Section } from "../lib/navigation";
+import { useNavigation, type AppearanceTab } from "../lib/navigation";
 import { useAppearance } from "../lib/useAppearance";
 import { ComfortSettings } from "./ComfortSettings";
 import { LayoutSettings } from "./LayoutSettings";
 import { TabPanel, Tabs } from "./Tabs";
 import { ThemeSettings } from "./ThemeSettings";
 
-const TABS: { id: Section; label: string }[] = [
+const TABS: { id: AppearanceTab; label: string }[] = [
   { id: "theme", label: "Thème" },
   { id: "layout", label: "Disposition" },
   { id: "comfort", label: "Confort" },
@@ -18,7 +18,7 @@ const TABS: { id: Section; label: string }[] = [
 export function AppearancePage() {
   const { failure } = useAppearance();
   const { place, turn } = useNavigation();
-  const { section = "theme" } = place;
+  const section = TABS.find(({ id }) => id === place.section)?.id ?? "theme";
   return (
     <section className="page appearance">
       <h1>Apparence</h1>

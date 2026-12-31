@@ -1,7 +1,7 @@
 //! Winamp's global hotkeys (KAN-75): the built-in player driven from any
 //! program, Ctrl+Alt with Insert, Home, End, Page Up and Down, the arrows,
-//! J and L. Off until the user turns them on (Réglages › Lecture): while
-//! Kanade holds them, no other program gets these keys.
+//! J and L. Off until the user turns them on (Réglages › Raccourcis
+//! clavier): while Kanade holds them, no other program gets these keys.
 //!
 //! Windows is behind the `System` trait: the tests never take a key from
 //! the PC. A key another program holds is left to it, and said.

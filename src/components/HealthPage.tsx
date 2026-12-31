@@ -31,6 +31,7 @@ import { useHealth } from "../lib/useHealth";
 import { useTagEditor } from "../lib/useTagEditor";
 import { useTrash, type Trash } from "../lib/useTrash";
 import { CoverWindow } from "./CoverWindow";
+import { SettingsLinks } from "./SettingsLinks";
 import type { TracksStart } from "./StatsPage";
 import { TagEditor } from "./TagEditor";
 import { TrashConfirm, TrashStatus } from "./Trash";
@@ -273,7 +274,9 @@ function CheckList(props: {
         ← Tous les contrôles
       </button>
       <h2>{check.label}</h2>
-      <p className="hint">{check.explain}</p>
+      <p className="hint">
+        <SettingsLinks>{check.explain}</SettingsLinks>
+      </p>
       {props.note && <p className="hint">{props.note}</p>}
       {unreadable && <TrashStatus trash={unreadable.trash} />}
       {all && (

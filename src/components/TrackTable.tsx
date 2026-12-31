@@ -542,7 +542,13 @@ function PlacedTable({
     >
       <div className="track-toolbar">
         <ListExport tracks={tracks} view={view} context={context} />
-        <ColumnsMenu view={view} onView={onView} at={columnsAt} onAt={setColumnsAt} />
+        <ColumnsMenu
+          view={view}
+          onView={onView}
+          at={columnsAt}
+          onAt={setColumnsAt}
+          sorts={!inOrder}
+        />
       </div>
       {/* The grid takes the keyboard; clicks on rows reach it from them. */}
       <div

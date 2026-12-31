@@ -17,7 +17,14 @@ import {
   type PlaylistEdit,
   type PlaylistFolder,
 } from "../lib/playlists";
-import { AUTO_TEXTS, newSeed, ruleSummary, type AutoList, type Rule } from "../lib/rules";
+import {
+  AUTO_SIZES,
+  AUTO_TEXTS,
+  newSeed,
+  ruleSummary,
+  type AutoList,
+  type Rule,
+} from "../lib/rules";
 import { formatDate, formatTotalDuration, totals, type Track } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
@@ -27,6 +34,7 @@ import {
   usePlaylists,
   type PlaylistsApi,
 } from "../lib/usePlaylists";
+import { useSettings } from "../lib/useSettings";
 import { useTracks, useTrackView } from "../lib/useTracks";
 import { NameForm } from "./NameForm";
 import { PlayAll } from "./PlayAll";
@@ -955,6 +963,39 @@ interface AutoProps {
   table: (tracks: Track[]) => ReactNode;
 }
 
+/** How many tracks the automatic playlists keep, on the page of each (KAN-178). */
+function AutoSize() {
+  const playlists = usePlaylists();
+  const { settings, failure, save } = useSettings();
+  return (
+    <p className="hint auto-size">
+      <label>
+        Les listes automatiques gardent{" "}
+        <select
+          value={settings?.autoListSize ?? AUTO_SIZES[1]}
+          disabled={!settings}
+          onChange={(event) => {
+            void save({ autoListSize: Number(event.target.value) }).then(() =>
+              playlists?.refresh(),
+            );
+          }}
+        >
+          {AUTO_SIZES.map((size) => (
+            <option key={size} value={size}>
+              {size} morceaux
+            </option>
+          ))}
+        </select>
+      </label>
+      {failure && (
+        <span className="status status-error" role="alert">
+          {failure}
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** An automatic playlist (KAN-57): what it holds, read only; « Copier en liste » keeps it. */
 function AutoView({ list, byId, loading, onCopy, onSend, table }: AutoProps) {
   const libraryLayout = useLibraryLayout();
@@ -1000,6 +1041,7 @@ function AutoView({ list, byId, loading, onCopy, onSend, table }: AutoProps) {
           </button>
           <SendToPhoneButton target={() => ({ tracks, title: list.name })} />
         </div>
+        <AutoSize />
       </header>
       {loading ? (
         <p className="hint">Chargement…</p>

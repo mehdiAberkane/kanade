@@ -63,9 +63,11 @@ async function renderApp() {
   return { ...rtl, user: userEvent.setup() };
 }
 
-async function openSettings() {
+/** The Réglages page, on a group of its summary (KAN-178). */
+async function openSettings(group = "Données et mises à jour") {
   const app = await renderApp();
   await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
+  await app.user.click(app.screen.getByRole("button", { name: group }));
   return app;
 }
 
@@ -97,17 +99,19 @@ describe("App", () => {
       expect(calls).toContain("app_version");
     });
     await user.click(screen.getByRole("button", { name: "Réglages" }));
+    await user.click(screen.getByRole("button", { name: "Données et mises à jour" }));
     expect(screen.getByText("…")).toBeTruthy();
   });
 
   it("switches between the library and the settings from the top bar", async () => {
     backend();
-    const { screen, user } = await renderApp();
-    const settings = screen.getByRole("button", { name: "Réglages" });
+    const { screen, user, within } = await renderApp();
+    const pages = within(screen.getByRole("navigation", { name: "Pages" }));
+    const settings = pages.getByRole("button", { name: "Réglages" });
     await user.click(settings);
     expect(screen.getByRole("heading", { name: "Réglages" })).toBeTruthy();
     expect(settings.getAttribute("aria-current")).toBe("page");
-    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    await user.click(pages.getByRole("button", { name: "Bibliothèques" }));
     expect(screen.getByRole("heading", { name: "Bibliothèques" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Musique" }));
     expect(screen.getByRole("heading", { level: 1, name: "Toute la musique" })).toBeTruthy();
@@ -574,7 +578,7 @@ describe("A backup of everything (KAN-42)", () => {
 describe("Lecture", () => {
   it("chooses the player, picks another program, and tries it (KAN-45)", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, within } = await openSettings();
+    const { screen, user, waitFor, within } = await openSettings("Lecture et son");
     const group = await screen.findByRole("radiogroup", { name: "Lire avec" });
     const choice = (name: RegExp) => within(group).getByRole<HTMLInputElement>("radio", { name });
     // Kanade's own by default (KAN-8).
@@ -621,7 +625,7 @@ describe("Lecture", () => {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
       player_set: () => Promise.reject({ code: "player_not_found" }),
     });
-    const { screen, user, within } = await openSettings();
+    const { screen, user, within } = await openSettings("Lecture et son");
     expect(await screen.findByText(/^MusicBee est introuvable/)).toBeTruthy();
     const group = screen.getByRole("radiogroup", { name: "Lire avec" });
     // Not found again, still offered: it is the one chosen.
@@ -641,7 +645,7 @@ describe("Lecture", () => {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
       players_list: () => Promise.reject({ code: "database", message: "fermée" }),
     });
-    const { screen } = await openSettings();
+    const { screen } = await openSettings("Lecture et son");
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Erreur de la base de Kanade : fermée",
     );
@@ -650,7 +654,7 @@ describe("Lecture", () => {
 
   it("evens out the loudness by ReplayGain, as chosen (KAN-63)", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, within, fireEvent } = await openSettings();
+    const { screen, user, waitFor, within, fireEvent } = await openSettings("Lecture et son");
     const group = await screen.findByRole("radiogroup", { name: "Volume égalisé" });
     const mode = (name: RegExp) => within(group).getByRole<HTMLInputElement>("radio", { name });
     // Automatic by default, −6 dB for the tracks without ReplayGain.
@@ -708,7 +712,7 @@ describe("Lecture", () => {
 
   it("blends the tracks for as long as chosen, an album's left gapless (KAN-92)", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, fireEvent } = await openSettings();
+    const { screen, user, waitFor, fireEvent } = await openSettings("Lecture et son");
     const length = await screen.findByRole<HTMLInputElement>("slider", { name: /^Durée/ });
     const gapless = screen.getByRole<HTMLInputElement>("checkbox", {
       name: "Enchaîner sans fondu les morceaux qui se suivent dans leur album",
@@ -742,7 +746,7 @@ describe("Lecture", () => {
 
   it("shapes the sound by a preset or band by band (KAN-92)", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, within, fireEvent } = await openSettings();
+    const { screen, user, waitFor, within, fireEvent } = await openSettings("Lecture et son");
     const on = await screen.findByRole<HTMLInputElement>("checkbox", {
       name: "Activer l'égaliseur",
     });
@@ -794,7 +798,7 @@ describe("Lecture", () => {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
       audio_control: () => Promise.reject({ code: "database", message: "verrouillée" }),
     });
-    const { screen, user, waitFor, within } = await openSettings();
+    const { screen, user, waitFor, within } = await openSettings("Lecture et son");
     const group = await screen.findByRole("radiogroup", { name: "Volume égalisé" });
     const byTrack = within(group).getByRole<HTMLInputElement>("radio", { name: /^Par morceau/ });
     await waitFor(() => {

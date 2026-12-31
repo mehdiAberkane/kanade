@@ -1,45 +1,15 @@
-import type { Settings } from "../lib/libraries";
 import { folderLine, usePlaylistFolder } from "../lib/playlistFolder";
-import { AUTO_SIZES } from "../lib/rules";
-import { usePlaylists } from "../lib/usePlaylists";
-
-interface Props {
-  /** null until the Rust side answers: the choice waits, disabled. */
-  settings: Settings | null;
-  save: (change: Partial<Settings>) => Promise<void>;
-}
 
 /**
- * Réglages › Listes de lecture (KAN-57): the size of the automatic
- * playlists, and a folder where Kanade keeps every playlist as a M3U8 file,
- * for other players.
+ * Réglages › Listes de lecture (KAN-57): a folder where Kanade keeps every
+ * playlist as a M3U8 file, for other players.
  */
-export function PlaylistSettings({ settings, save }: Props) {
-  const playlists = usePlaylists();
+export function PlaylistSettings() {
   const { state, failure, pick, clear } = usePlaylistFolder();
   const line = state && folderLine(state);
   return (
     <div className="settings-section">
       <h2>Listes de lecture</h2>
-      <label className="settings-row">
-        Les listes automatiques (« Ajouts récents », « Top »…) gardent
-        <select
-          value={settings?.autoListSize ?? AUTO_SIZES[1]}
-          disabled={!settings}
-          onChange={(event) => {
-            void save({ autoListSize: Number(event.target.value) }).then(() =>
-              playlists?.refresh(),
-            );
-          }}
-        >
-          {AUTO_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size} morceaux
-            </option>
-          ))}
-        </select>
-      </label>
-
       <h3>Dossier de listes tenu à jour</h3>
       <p className="hint">
         Kanade écrit chaque liste, faite à la main ou par règle, dans un fichier M3U8 de ce dossier,

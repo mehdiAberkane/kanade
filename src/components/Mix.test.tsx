@@ -228,6 +228,7 @@ describe("Réglages › Lecture › File sans fin (KAN-95)", () => {
     });
     const app = await renderApp();
     await app.user.click(await app.screen.findByRole("button", { name: /^Réglages/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Lecture et son" }));
     const box = await app.screen.findByRole<HTMLInputElement>("checkbox", {
       name: "Continuer avec des morceaux proches quand la file se termine",
     });
