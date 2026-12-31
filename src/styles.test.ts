@@ -505,26 +505,85 @@ describe("the tabs of a page", () => {
   });
 });
 
-describe("a button that deletes", () => {
+describe("the buttons (KAN-199)", () => {
   const modes = LOOKS.flatMap((look) => look.modes.map((theme) => ({ ...look, theme })));
+  const PAGE = (layout: Layout) => `
+    <div class="${layout === "classic" ? "app" : "app app-library"}"><main class="center-column">
+      <button class="btn" id="plain"></button><button class="btn btn-primary" id="main"></button>
+      <button class="btn btn-quiet" id="quiet"></button>
+      <button class="btn btn-danger" id="removes"></button>
+      <button class="btn btn-primary btn-danger" id="removed"></button>
+      <button class="btn btn-on" id="on"></button>
+      <button class="btn" aria-pressed="true" id="pressed"></button>
+      <button class="btn btn-small" id="small"></button>
+      <button class="btn icon" id="sign"></button>
+      <button class="btn btn-small icon" id="small-sign"></button>
+    </main></div>
+    <i id="nothing" style="background-color: transparent"></i>
+    <i id="accent" style="background: var(--accent); color: var(--accent-text)"></i>
+    <i id="error" style="background: var(--error); color: var(--danger-text)"></i>`;
+  const ALL = ["#plain", "#main", "#quiet", "#removes", "#removed", "#on", "#small", "#sign"];
+  const surface = (selector: string) => {
+    const { backgroundColor, color } = styleOf(selector);
+    return [backgroundColor, color];
+  };
 
-  // KAN-102: the médiathèque's outline took its red surface, and left its
-  // dark text on the dark panel.
-  it.each(modes)("keeps its surface under its text: $palette, $theme, $layout", (look) => {
-    show(
-      `<div class="${look.layout === "classic" ? "app" : "app app-library"}">
-        <button class="btn btn-danger">Envoyer</button>
-      </div>`,
-      [app, themes],
-      look.appearance,
-      look.theme,
-    );
-    // Read before the page changes: what jsdom gives follows its element.
-    const { backgroundColor, color } = styleOf(".btn-danger");
-    const colour = (name: string) => styleOf(":root").getPropertyValue(name).trim();
-    document.body.innerHTML = `<p style="background: ${colour("--error")}; color: ${colour("--danger-text")}"></p>`;
-    const wanted = styleOf("p");
-    expect([backgroundColor, color]).toEqual([wanted.backgroundColor, wanted.color]);
+  it.each(modes)("have three levels: $palette, $theme, $layout", (look) => {
+    show(PAGE(look.layout), [app, themes], look.appearance, look.theme);
+    // One in the main colour, and in red in the question that takes away
+    // (KAN-102: the médiathèque once took its ground from under its words).
+    expect(surface("#main")).toEqual(surface("#accent"));
+    expect(surface("#removed")).toEqual(surface("#error"));
+    // The others have a ground, and a line at its foot; a quiet one, its words.
+    const grounds = ["#plain", "#removes", "#on"].map((selector) => surface(selector)[0]);
+    const nothing = styleOf("#nothing").backgroundColor;
+    expect(grounds).not.toContain(nothing);
+    expect(grounds).not.toContain("");
+    expect(surface("#quiet")[0]).toBe(nothing);
+    const { borderTopColor, borderBottomColor } = styleOf("#plain");
+    expect(borderTopColor).toBe(styleOf("#quiet").borderBottomColor);
+    expect(borderBottomColor).not.toBe(borderTopColor);
+    // What removes is told by its words, what is on by its ground.
+    expect(surface("#removes")[0]).toBe(surface("#plain")[0]);
+    expect(surface("#removes")[1]).not.toBe(surface("#plain")[1]);
+    expect(surface("#on")[0]).not.toBe(surface("#plain")[0]);
+    expect(surface("#pressed")).toEqual(surface("#on"));
+  });
+
+  it.each(LOOKS)(
+    "have two heights, one size of text, the same corners: $palette, $layout",
+    (look) => {
+      show(PAGE(look.layout), [app, themes], look.appearance, look.modes[0]);
+      const heights = [
+        "#plain",
+        "#main",
+        "#quiet",
+        "#removes",
+        "#sign",
+        "#small",
+        "#small-sign",
+      ].map((selector) => styleOf(selector).minHeight);
+      expect(heights).toEqual([...Array<string>(5).fill("32px"), "28px", "28px"]);
+      // A sign alone is as wide as it is high.
+      expect(["#sign", "#small-sign"].map((selector) => styleOf(selector).width)).toEqual([
+        "32px",
+        "28px",
+      ]);
+      expect(new Set(ALL.map((selector) => styleOf(selector).fontSize))).toEqual(new Set(["14px"]));
+      const round = look.palette === "terminal" ? "0px" : "8px";
+      expect(new Set(ALL.map((selector) => styleOf(selector).borderRadius))).toEqual(
+        new Set([round]),
+      );
+    },
+  );
+
+  it("have their whole edge in high contrast", () => {
+    for (const { appearance, layout, modes } of LOOKS) {
+      show(PAGE(layout), [app, themes], { ...appearance, highContrast: true }, modes[0]);
+      const { borderTopColor, borderBottomColor } = styleOf("#plain");
+      expect(borderTopColor).toBe(borderBottomColor);
+      expect(borderTopColor).not.toBe(styleOf("#quiet").borderTopColor);
+    }
   });
 });
 
@@ -532,7 +591,7 @@ describe("the buttons of a window", () => {
   // KAN-177: a window is drawn on the page itself, out of the layout.
   it.each(LOOKS)("are the layout's own: $palette, $layout", (look) => {
     const buttons = `<button class="btn"></button><button class="btn btn-primary"></button>
-      <button class="btn btn-danger"></button><select></select>`;
+      <button class="btn btn-primary btn-danger"></button><select></select>`;
     show(
       `<div class="${look.layout === "classic" ? "app" : "app app-library"}">${buttons}</div>
       <div class="dialog-backdrop"><div class="dialog">${buttons}</div></div>
@@ -542,12 +601,10 @@ describe("the buttons of a window", () => {
       look.modes[0],
     );
     const drawn = (inside: string) =>
-      ["button:not(.btn-primary, .btn-danger)", ".btn-primary", ".btn-danger", "select"].map(
-        (control) => {
-          const { background, borderRadius, paddingLeft, color } = styleOf(`${inside} ${control}`);
-          return [control, background, borderRadius, paddingLeft, color];
-        },
-      );
+      ["button:not(.btn-primary)", ".btn-primary", ".btn-danger", "select"].map((control) => {
+        const { background, borderRadius, paddingLeft, color } = styleOf(`${inside} ${control}`);
+        return [control, background, borderRadius, paddingLeft, color];
+      });
     expect(drawn(".dialog")).toEqual(drawn(".app"));
     // The panel of the columns too (KAN-168).
     expect(drawn(".columns-panel")).toEqual(drawn(".app"));
@@ -869,13 +926,16 @@ describe("what lies right on a drawing (KAN-224, KAN-225)", () => {
         show(PAGE, [app, themes], look.appearance, theme);
         const ground = styleOf(".now-playing").backgroundColor;
         expect(ground).toMatch(/^(#|rgb\()/);
-        for (const selector of [".brand", "#back", "#filters", ...(painted ? ["#columns"] : [])])
+        for (const selector of [".brand", "#back"])
           expect([selector, styleOf(selector).backgroundColor]).toEqual([selector, ground]);
+        // A button brings its own (KAN-199).
+        const none = ["rgba(0, 0, 0, 0)", ""];
+        for (const selector of ["#filters", "#columns", "#bin"])
+          expect(none).not.toContain(styleOf(selector).backgroundColor);
         expect(styleOf("#back").opacity).toBe("1");
         if (painted) expect(styleOf('[role="tab"]').backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         // What says more by its colour keeps it.
-        for (const selector of ["#update", "#bin"])
-          expect(styleOf(selector).backgroundColor).not.toBe(ground);
+        expect(styleOf("#update").backgroundColor).not.toBe(ground);
       }
     },
   );
@@ -1110,8 +1170,9 @@ describe("the answers to a gesture (KAN-196)", () => {
         <button class="btn" id="plain"></button>
         <button class="btn btn-primary"></button>
         <button class="btn btn-danger"></button>
-        <button class="btn danger"></button>
-        <button class="btn-link"></button><button class="link-btn"></button>
+        <button class="btn btn-primary btn-danger" id="removed"></button>
+        <button class="btn btn-quiet"></button><button class="btn btn-on"></button>
+        <button class="link-btn"></button>
         <button class="go-link"></button><button class="chip"></button>
         <button class="update-btn"></button><button class="preset"></button>
         <div class="fold"><h4><button class="fold-head"></button></h4></div>
@@ -1145,8 +1206,9 @@ describe("the answers to a gesture (KAN-196)", () => {
     "#plain",
     ".btn-primary",
     ".btn-danger",
-    ".btn.danger",
-    ".btn-link",
+    "#removed",
+    ".btn-quiet",
+    ".btn-on",
     ".link-btn",
     ".go-link",
     ".chip",

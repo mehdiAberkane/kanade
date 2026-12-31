@@ -100,7 +100,7 @@ export function DialogActions({ cancel, action, children }: ActionsProps) {
       {action && (
         <button
           type={action.onClick ? "button" : "submit"}
-          className={`btn ${action.destroys ? "btn-danger" : "btn-primary"}`}
+          className={action.destroys ? "btn btn-primary btn-danger" : "btn btn-primary"}
           data-first={!safe || undefined}
           disabled={action.disabled}
           onClick={action.onClick}

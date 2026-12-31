@@ -1621,6 +1621,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `--slider-track` et `--slider-thumb`.
   - Les cases passent par `:where` : `sr-only` les cache toujours.
   - Avec un thème de contraste de Windows (`forced-colors`), ceux du navigateur reviennent.
+- Boutons (KAN-199, « Buttons » en tête d'`App.css`, règles dans `docs/interface.md`) : trois
+  niveaux, `btn btn-primary` (un seul par zone), `btn`, `btn btn-quiet` (le texte seul) ;
+  `btn-danger` pour ce qui retire, plein seulement dans la question (avec `btn-primary`) ;
+  `btn-on` pour un filtre en marche. `btn-small` : 28 px au lieu de 32.
+  - Aucune disposition ni palette ne les redessine : une règle de plus pour `.btn` va dans ce
+    bloc. Leur fond est opaque, donc rien à prévoir sur un dessin ou une image.
+  - Le trait de leur pied (`--edge`) est ce qui les détache, à 3:1 au moins
+    (`appearance.test.ts`, qui lit les parts dans la feuille) : une nouvelle palette le vérifie
+    seule.
+  - `buttons.test.tsx` compte les principaux de chaque page, zone par zone (`ZONES`) ;
+    `windows.test.tsx`, ceux des fenêtres.
 - Fenêtres et questions (KAN-177, `Dialog.tsx`, `src/lib/useDialog.ts`, règles dans
   `docs/interface.md`) : `Dialog` (la fenêtre), `DialogActions` (ses boutons, toujours dans le
   même ordre), `Confirm` (une question). Rien d'autre n'écrit `aria-modal` ni ne gère Échap,
@@ -1631,8 +1642,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     saisie qu'un clic à côté perdrait. `data-escape` : un panneau intérieur qui se ferme
     lui-même sur Échap.
   - Montée sur `document.body` (le verre d'une colonne déplacerait ce qui est `fixed`), donc
-    hors de `.app-library` : une règle de cette disposition pour un bouton ou une liste
-    déroulante nomme aussi `.dialog` (`src/styles.test.ts` compare les deux).
+    hors de `.app-library` : une règle de cette disposition pour une liste déroulante ou un
+    bouton ne l'atteint pas (`src/styles.test.ts` compare les deux).
   - `windows.test.tsx` ouvre chaque fenêtre et chaque question par l'app, et vérifie ses
     boutons et son focus : une nouvelle s'y ajoute.
 - Avis (KAN-176, `src/lib/notices.ts`, `Notices.tsx`, règles dans `docs/interface.md`) : un
@@ -1757,8 +1768,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     dans leur ordre. Y sont vérifiés l'onglet choisi, qui se voit autrement que par le
     gras, le halo des onglets sur une image, et la fenêtre du mini-lecteur,
     transparente autour de sa carte (`!important` dans `mini.css`, sinon le fond de
-    page d'une palette remplit ses coins), et le fond rouge d'un bouton qui supprime
-    (`btn-danger`, KAN-102), que la disposition médiathèque effaçait sous son texte.
+    page d'une palette remplit ses coins), et les trois niveaux de boutons (KAN-199).
   - `data-font="mono"` sur `<html>` avec la chasse fixe : les noms des colonnes y sont
     resserrés pour tenir dans leur largeur. Une nouvelle colonne au nom trop long y
     fait échouer le même test.
@@ -1864,8 +1874,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sur le carrelage : le texte des pages y est posé.
 
   Chaque couleur des dessins garde 4,5:1 avec tous les textes, dans les deux modes
-  (`appearance.test.ts`). Ce qui est posé dessus (boutons de la barre du haut, onglets,
-  boutons en contour) a son propre fond : un nouvel élément sans fond s'y ajoute. Les
+  (`appearance.test.ts`). Ce qui est posé dessus (barre du haut, onglets, boutons)
+  a son propre fond : un nouvel élément sans fond s'y ajoute. Les
   boutons de lecture sont jaunes, comme le seau des bains, quelle que soit la couleur
   principale.
 - Kabuki (KAN-225, une des mêmes quatre) : le rideau du théâtre, à bandes noires, orange et

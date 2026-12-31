@@ -73,6 +73,8 @@ async function shows(app: App, title: RegExp, expected: Shown) {
       ...app.screen.queryAllByRole("alertdialog", name),
     ];
     expect(window, String(title)).toBeDefined();
+    // One thing it is for, at most (KAN-199).
+    expect(window.querySelectorAll(".btn-primary").length).toBeLessThan(2);
     const rows = [...window.querySelectorAll(".dialog-actions")];
     const at = document.activeElement as HTMLInputElement;
     expect(window.contains(at)).toBe(true);

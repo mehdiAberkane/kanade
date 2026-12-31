@@ -136,7 +136,7 @@ export function LibraryCard({ library }: { library: LibraryView }) {
             </button>
           )}
           <button
-            className="btn"
+            className="btn btn-quiet"
             aria-expanded={mode === "exclusions"}
             onClick={() => {
               setMode(mode === "exclusions" ? "view" : "exclusions");
@@ -145,7 +145,7 @@ export function LibraryCard({ library }: { library: LibraryView }) {
             {excluded > 0 ? `Exclusions (${String(excluded)})` : "Exclusions"}
           </button>
           <button
-            className="btn"
+            className="btn btn-quiet"
             onClick={() => {
               setMode("rename");
             }}
@@ -153,7 +153,7 @@ export function LibraryCard({ library }: { library: LibraryView }) {
             Renommer
           </button>
           <button
-            className="btn"
+            className="btn btn-danger"
             onClick={() => {
               setMode("remove");
             }}

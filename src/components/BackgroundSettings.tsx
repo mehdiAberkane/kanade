@@ -45,7 +45,7 @@ export function BackgroundSettings() {
           />
           {background.url && (
             <button
-              className="btn"
+              className="btn btn-danger"
               disabled={background.busy}
               onClick={() => void background.clear()}
             >

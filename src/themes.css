@@ -966,14 +966,7 @@
     var(--panel);
 }
 
-/* The painting passes under the tabs and the buttons in outline. */
-:root[data-palette="sento"]:not([data-backdrop])
-  .app-library
-  .center-column
-  .btn:not(.btn-primary, .btn-danger) {
-  background: var(--panel);
-}
-
+/* The painting passes under the tabs. */
 :root[data-palette="sento"]:not([data-backdrop])
   .app-library
   .center-column
@@ -1153,7 +1146,7 @@
 :root:is([data-palette="sento"], [data-palette="kabuki"]):not([data-backdrop])
   .app-library
   .topbar
-  :is(.brand, .round-btn, .search-field, .btn:not(.btn-primary)) {
+  :is(.brand, .round-btn, .search-field) {
   background: var(--panel);
 }
 

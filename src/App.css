@@ -237,7 +237,7 @@ select {
   max-width: 100%;
   min-height: var(--control);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.2rem 1.75rem 0.2rem 0.7rem;
   background-color: var(--bg);
   background-image:
@@ -343,6 +343,96 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   }
 }
 
+/* --- Buttons (KAN-199) --------------------------------------------------
+   Three levels: what a zone is for, full, only one of them there; the others,
+   on a ground of their own; and, beside those, what is seldom used, its words
+   alone. Two heights. Fully round is for the tabs and the filters. */
+:root {
+  /* A button's ground: a step above a card's (--raised), which it may lie on. */
+  --button: color-mix(in srgb, var(--text) 12%, var(--panel));
+  /* The line at its foot: 3:1 on a panel and on the page, in every palette
+     (appearance.test.ts). A whole ground at 3:1 would not leave its words
+     4.5:1. */
+  --edge: color-mix(in srgb, var(--text) 58%, var(--panel));
+}
+
+:root[data-theme="dark"] {
+  --edge: color-mix(in srgb, var(--text) 50%, var(--panel));
+}
+
+/* The border that is not seen is drawn by Windows' own contrast themes. */
+.btn {
+  box-sizing: border-box;
+  min-height: var(--control);
+  border: 1px solid transparent;
+  border-bottom-color: var(--edge);
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-3);
+  background: var(--button);
+  font-size: var(--type-row);
+  cursor: pointer;
+}
+
+:where(:root[data-contrast="high"]) .btn {
+  border-color: var(--border);
+}
+
+/* In a dense place: a row, a tool of a window. */
+.btn-small {
+  min-height: var(--control-small);
+  padding: 0 var(--space-2);
+}
+
+/* A sign alone, as wide as it is high. */
+.btn.icon {
+  width: var(--control);
+  padding: 0;
+}
+
+.btn-small.icon {
+  width: var(--control-small);
+}
+
+.btn-quiet {
+  border-color: transparent;
+  background: none;
+}
+
+/* The first of a row: its words, not its ground, on the edge of the text. */
+:is(.cover-actions, .dup-actions) > .btn-quiet:first-child {
+  margin-left: calc(-1 * var(--space-3));
+}
+
+/* What deletes, or takes away with no way back in a click: in red, and full
+   in the question it opens. A little toward the text, for its ground. */
+.btn-danger {
+  color: color-mix(in srgb, var(--error) 80%, var(--text));
+}
+
+.btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-primary.btn-danger {
+  border-color: var(--error);
+  background: var(--error);
+  color: var(--danger-text);
+}
+
+/* On, as a filter that filters: drawn as a row chosen. */
+.btn-on,
+.btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 /* --- Answers to a gesture (KAN-196) -------------------------------------
    Every control has three states of its own: under the mouse, pressed, under
    the keyboard. With fewer animations (data-motion, below), the states stay
@@ -407,21 +497,14 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   box-shadow: none;
 }
 
-.btn.btn-danger:hover:not(:disabled) {
+.btn-danger:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--error) 55%, var(--text));
+}
+
+.btn-primary.btn-danger:hover:not(:disabled) {
   border-color: var(--error-hover);
   background: var(--error-hover);
-  box-shadow: none;
-}
-
-/* Words alone, in red: their own ground, and their border. */
-.btn.danger:hover:not(:disabled) {
-  border-color: currentcolor;
-  box-shadow: none;
-}
-
-.btn-link:hover:not(:disabled) {
-  box-shadow: none;
-  text-decoration-thickness: 2px;
+  color: var(--danger-text);
 }
 
 :is(.sort-btn, .module-grip):hover {
@@ -444,7 +527,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   scale: var(--press);
 }
 
-:is(.link-btn, .go-link, .btn-link, .bar-name, .sort-btn, .now-time-switch):active {
+:is(.link-btn, .go-link, .bar-name, .sort-btn, .now-time-switch):active {
   opacity: 0.7;
   scale: none;
 }
@@ -737,13 +820,6 @@ h1 {
   font: inherit;
 }
 
-/* After .btn, which comes later in the file. */
-.btn.btn-danger {
-  border-color: var(--error);
-  background: var(--error);
-  color: var(--danger-text);
-}
-
 .scan-errors {
   margin-top: 0.75rem;
   border-top: 1px solid var(--border);
@@ -1025,25 +1101,6 @@ h1 {
   margin-bottom: 0.75rem;
 }
 
-.btn {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.4rem 0.9rem;
-  background: var(--bg);
-  cursor: pointer;
-}
-
-.btn:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.btn-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
 .status-ok {
   color: var(--ok);
 }
@@ -1294,10 +1351,6 @@ main {
 
 .columns-panel label {
   flex: 1;
-}
-
-.btn.icon {
-  padding: 0.1rem 0.5rem;
 }
 
 .track-scroll {
@@ -1827,11 +1880,6 @@ main {
 
 /* --- The editor's tools (KAN-53) ---------------------------------------- */
 
-.btn-small {
-  padding: 0.25rem 0.6rem;
-  font-size: 0.85rem;
-}
-
 .tag-tools {
   display: flex;
   flex-wrap: wrap;
@@ -1896,10 +1944,6 @@ main {
 
 .tag-tool-templates {
   gap: 0.3rem;
-}
-
-.tag-tool-templates .btn[aria-pressed="true"] {
-  border-color: var(--accent);
 }
 
 .tag-tool-examples {
@@ -2898,6 +2942,13 @@ main {
   padding-right: var(--search-key);
 }
 
+/* A filter alone says how many too, with nothing typed. */
+:is(.app, .app-library)
+  .search-box:has([role="status"]:not(:empty))
+  .search-field:placeholder-shown {
+  padding-right: var(--search-end);
+}
+
 .search-end {
   position: absolute;
   top: 0;
@@ -2922,10 +2973,8 @@ main {
 
 /* Narrow: what was found takes the key's place. */
 @container search-box (width < 24rem) {
-  :is(.app, .app-library) .search-box .search-field:not(:placeholder-shown) {
+  .search-box .search-field {
     --search-end: 8.5rem;
-
-    padding-right: var(--search-end);
   }
 
   .search-end > [role="status"]:not(:empty) + kbd {
@@ -3110,16 +3159,6 @@ mark {
 
 .chip:hover {
   border-color: var(--accent);
-}
-
-.btn-link {
-  border: none;
-  padding: 0.1rem 0.3rem;
-  background: none;
-  color: var(--accent);
-  font-size: 0.85rem;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 /* --- Appearance (KAN-44): density, motion, background, neon, zoom ------ */
@@ -4633,12 +4672,6 @@ fieldset.settings-section legend + * {
   opacity: 0.55;
 }
 
-/* As high as the drawn ones: the rows do not move when some are chosen. */
-.queue-head .btn {
-  height: var(--control);
-  padding-block: 0;
-}
-
 /* Chosen with Ctrl or Shift, as a row of a list. */
 .queue-list li.chosen {
   background: color-mix(in srgb, var(--accent) 22%, var(--panel));
@@ -4855,10 +4888,6 @@ fieldset.settings-section legend + * {
 /* A playlist by rule's rule, under its name. */
 .rule-summary {
   color: var(--muted);
-}
-
-.btn.danger {
-  color: var(--error);
 }
 
 .folder-playlists {
@@ -5105,6 +5134,10 @@ fieldset.settings-section legend + * {
 .cover-actions {
   flex-wrap: wrap;
   margin-top: 1rem;
+}
+
+.cover-actions + .cover-actions {
+  margin-top: 0;
 }
 
 /* The covers found online (KAN-69), in the cover window. */
@@ -6907,11 +6940,6 @@ fieldset.settings-section legend + * {
   gap: 0.35rem;
 }
 
-.queue-block .btn {
-  padding: 0.2rem 0.6rem;
-  font-size: 0.85rem;
-}
-
 .queue-block > .hint {
   margin: 0.35rem 0.4rem 0;
 }
@@ -7163,19 +7191,19 @@ fieldset.settings-section legend + * {
 
 :root[data-layout="wall"] .history-btns .round-btn,
 :root[data-layout="wall"] :is(.mediatheque-btn, .search-pill, .search-field),
-:root[data-layout="wall"] .top-search .btn {
+:where(:root[data-layout="wall"] .top-search) .btn {
   border: 1px solid var(--border);
   box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
 }
 
-:root[data-layout="wall"] .history-btns .round-btn,
-:root[data-layout="wall"] .top-search .btn:not(.btn-primary) {
-  background: var(--panel);
+:where(:root[data-layout="wall"] .top-search) .btn-on {
+  border-color: var(--accent);
 }
 
 :root[data-layout="wall"] .history-btns .round-btn {
   width: 2.75rem;
   height: 2.75rem;
+  background: var(--panel);
 }
 
 /* Only a history button off: dimmed, still on its own surface. */
@@ -7196,7 +7224,7 @@ fieldset.settings-section legend + * {
 
 :root[data-layout="wall"]
   .top-search:not(:focus-within):has(.search-field:placeholder-shown):not(
-    :has(.btn-primary, [aria-expanded="true"])
+    :has(.btn-on, [aria-expanded="true"])
   ) {
   flex: none;
   width: 2.75rem;
@@ -7204,7 +7232,7 @@ fieldset.settings-section legend + * {
 
 :root[data-layout="wall"]
   .top-search:not(:focus-within):has(.search-field:placeholder-shown):not(
-    :has(.btn-primary, [aria-expanded="true"])
+    :has(.btn-on, [aria-expanded="true"])
   )
   :is(.btn, .search-end) {
   display: none;
@@ -7212,7 +7240,7 @@ fieldset.settings-section legend + * {
 
 :root[data-layout="wall"]
   .top-search:not(:focus-within):has(.search-field:placeholder-shown):not(
-    :has(.btn-primary, [aria-expanded="true"])
+    :has(.btn-on, [aria-expanded="true"])
   )
   .search-field {
   padding: 0 0 0 2.75rem;
@@ -7618,36 +7646,6 @@ fieldset.settings-section legend + * {
 
 .app-library .filter-chips {
   margin: 0 0 0.5rem;
-}
-
-/* The médiathèque's buttons: pills, in outline; the lists of choices too,
-   unless they are among fields. A window is drawn out of the layout. */
-.app-library select:where(:not(.rule-editor *)),
-:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) select {
-  border-radius: 999px;
-  padding-left: 1rem;
-}
-
-.app-library .btn,
-:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn {
-  border-radius: 999px;
-  padding-inline: 1rem;
-  background: transparent;
-}
-
-.app-library .btn:hover:not(:disabled),
-:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn:hover:not(:disabled) {
-  border-color: var(--text);
-}
-
-.app-library .btn-primary,
-:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn-primary {
-  background: var(--accent);
-}
-
-.app-library .btn-danger,
-:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn-danger {
-  background: var(--error);
 }
 
 .app-library .now-btn {

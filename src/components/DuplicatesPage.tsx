@@ -87,7 +87,7 @@ export function DuplicatesPage() {
                 }`}
             {(ignoredCount > 0 || showIgnored) && (
               <button
-                className="btn btn-link"
+                className="link-btn"
                 onClick={() => {
                   setShowIgnored(!showIgnored);
                   setShown(PAGE);
@@ -222,7 +222,7 @@ function GroupCard(props: {
                 </td>
                 <td>
                   <button
-                    className="btn"
+                    className="btn btn-small btn-quiet"
                     aria-label={`Écouter ${t.title}, ${t.format}`}
                     onClick={() => {
                       props.onPlay(t);
@@ -238,7 +238,7 @@ function GroupCard(props: {
       </div>
       <p className="hint">{reasonText(proposal.track, proposal.reason)}</p>
       <div className="dup-actions">
-        <button className="btn" onClick={props.onIgnore}>
+        <button className="btn btn-quiet" onClick={props.onIgnore}>
           {props.ignored ? "Remettre parmi les doublons" : "Ce ne sont pas des doublons"}
         </button>
         <button
