@@ -11,13 +11,14 @@ const NAMED = 50;
 
 /**
  * « Mettre à la corbeille » (KAN-94): how many files, the playlists they
- * leave, then what Windows' recycle bin took, with a way to put it back.
+ * leave, then what Windows' recycle bin did not take, if anything: a
+ * sending that went whole is said by a notice (KAN-176).
  */
 export function BinDialog({ bin, tracks }: { bin: ReturnType<typeof useBin>; tracks: Track[] }) {
-  const { stage, notice, close } = bin;
+  const { stage, close } = bin;
   const playlists = usePlaylists()?.playlists ?? null;
 
-  if (stage === "asking") {
+  if (stage.kind === "asking") {
     const leaving =
       playlists &&
       leavingText(
@@ -28,7 +29,7 @@ export function BinDialog({ bin, tracks }: { bin: ReturnType<typeof useBin>; tra
       <TrashConfirm
         tracks={tracks}
         onSend={() => {
-          bin.send(tracks);
+          void bin.send(tracks);
         }}
         onCancel={close}
       >
@@ -42,33 +43,21 @@ export function BinDialog({ bin, tracks }: { bin: ReturnType<typeof useBin>; tra
     );
   }
 
-  const running = stage === "sending" || stage === "undoing" || !notice;
-  if (running) {
+  if (stage.kind === "sending") {
     return (
-      <Dialog
-        title={
-          stage === "undoing" ? "Annulation de la mise à la corbeille" : "Mettre à la corbeille"
-        }
-        step={stage}
-        busy
-        onClose={close}
-      >
+      <Dialog title="Mettre à la corbeille" step="sending" busy onClose={close}>
         <p className="hint" role="status">
-          {stage === "undoing"
-            ? "Les fichiers reviennent à leur place…"
-            : `Envoi de ${count(tracks.length, "fichier", "fichiers")}…`}
+          Envoi de {count(tracks.length, "fichier", "fichiers")}…
         </p>
       </Dialog>
     );
   }
-  const named = notice.lines.slice(0, NAMED);
-  const more = notice.lines.length - named.length;
+  const { lines, error } = stage.sent;
+  const named = lines.slice(0, NAMED);
+  const more = lines.length - named.length;
   return (
-    <Dialog title="Mettre à la corbeille" step={stage} onClose={close}>
-      <div
-        className={`status${notice.error ? " status-error" : ""}`}
-        role={notice.error ? "alert" : "status"}
-      >
+    <Dialog title="Mettre à la corbeille" step="left" onClose={close}>
+      <div className={`status${error ? " status-error" : ""}`} role={error ? "alert" : "status"}>
         {/* Two tracks may have the same title: their place tells them apart. */}
         {named.map((line, at) => (
           <p key={at}>{line}</p>
@@ -76,7 +65,7 @@ export function BinDialog({ bin, tracks }: { bin: ReturnType<typeof useBin>; tra
         {more > 0 && <p>Et {count(more, "autre fichier laissé", "autres fichiers laissés")}.</p>}
       </div>
       <DialogActions action={{ text: "Fermer", onClick: close }}>
-        {tracks.length > 0 && !notice.error && bin.last && (
+        {!error && (
           <button type="button" className="btn" onClick={bin.undo}>
             Annuler la mise à la corbeille
           </button>

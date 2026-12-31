@@ -396,6 +396,189 @@ fn folders_hold_playlists_until_they_go() {
     }
 }
 
+/// KAN-176: « Annuler » after a playlist deleted.
+#[test]
+fn a_playlist_deleted_comes_back_as_it_was() {
+    let (mut index, ids) = index_of(4);
+    let folder = FolderId(
+        make(
+            &mut index,
+            PlaylistEdit::CreateFolder {
+                name: "Voiture".into(),
+            },
+        )
+        .created
+        .unwrap(),
+    );
+    let list = create(&mut index, "Route", &[ids[2], ids[0], ids[3]]);
+    make(
+        &mut index,
+        PlaylistEdit::MoveTo {
+            id: list,
+            folder: Some(folder),
+        },
+    );
+    let by_rule = create_rule(&mut index, "Jazz", jazz());
+    let before = index.playlists().unwrap();
+
+    let deleted = index
+        .edit_playlists(PlaylistEdit::Delete { id: list }, 50)
+        .unwrap();
+    let ruled = index
+        .edit_playlists(PlaylistEdit::Delete { id: by_rule }, 51)
+        .unwrap();
+    assert!(ruled.playlists.playlists.is_empty());
+    for (done, id) in [(ruled, by_rule), (deleted, list)] {
+        let undo = done.undo.unwrap();
+        let back = index
+            .edit_playlists(PlaylistEdit::Undo { undo }, 60)
+            .unwrap();
+        assert_eq!((back.created, back.undo), (Some(id.0), None));
+        // Once only.
+        assert_eq!(
+            index.edit_playlists(PlaylistEdit::Undo { undo }, 61),
+            Err(LibraryError::NothingToPutBack)
+        );
+    }
+    assert_eq!(index.playlists().unwrap(), before);
+
+    // Its name taken and its folder gone since, a track out of the index.
+    let undo = make(&mut index, PlaylistEdit::Delete { id: list }).undo;
+    create(&mut index, "ROUTE", &[]);
+    make(&mut index, PlaylistEdit::DeleteFolder { id: folder });
+    index
+        .conn
+        .execute("DELETE FROM tracks WHERE id = ?1", [ids[0].0])
+        .unwrap();
+    let undo = undo.unwrap();
+    make(&mut index, PlaylistEdit::Undo { undo });
+    let back = playlist(&index, list);
+    assert_eq!((back.name.as_str(), back.folder), ("Route (2)", None));
+    assert_eq!(back.tracks, [ids[2], ids[3]]);
+}
+
+/// KAN-176: « Annuler » after tracks taken out of a playlist.
+#[test]
+fn tracks_taken_out_come_back_to_their_place() {
+    let (mut index, ids) = index_of(7);
+    let list = create(&mut index, "Route", &ids[..6]);
+    let take = |index: &mut Index, tracks: &[TrackId]| {
+        make(
+            index,
+            PlaylistEdit::Remove {
+                id: list,
+                tracks: tracks.to_vec(),
+            },
+        )
+        .undo
+    };
+    // Nothing of it taken: nothing to undo.
+    assert_eq!(take(&mut index, &[ids[6]]), None);
+
+    let undo = take(&mut index, &[ids[0], ids[3], ids[4]]).unwrap();
+    let back = make(&mut index, PlaylistEdit::Undo { undo });
+    assert_eq!(back.created, Some(list.0));
+    assert_eq!(playlist(&index, list).tracks, ids[..6]);
+
+    // Changed since: what was done to it stays.
+    let undo = take(&mut index, &[ids[0], ids[3], ids[4]]).unwrap();
+    make(
+        &mut index,
+        PlaylistEdit::Add {
+            id: list,
+            tracks: vec![ids[6], ids[4]],
+        },
+    );
+    make(
+        &mut index,
+        PlaylistEdit::Reorder {
+            id: list,
+            tracks: vec![ids[2]],
+            before: Some(ids[1]),
+        },
+    );
+    make(&mut index, PlaylistEdit::Undo { undo });
+    assert_eq!(
+        playlist(&index, list).tracks,
+        [ids[0], ids[2], ids[3], ids[1], ids[5], ids[6], ids[4]]
+    );
+
+    // The playlist deleted since: refused, and still to undo once it is back.
+    let undo = take(&mut index, &[ids[0]]).unwrap();
+    let deleted = make(&mut index, PlaylistEdit::Delete { id: list }).undo;
+    assert_eq!(
+        index.edit_playlists(PlaylistEdit::Undo { undo }, 9),
+        Err(LibraryError::PlaylistNotFound)
+    );
+    for undo in [deleted.unwrap(), undo] {
+        make(&mut index, PlaylistEdit::Undo { undo });
+    }
+    assert_eq!(playlist(&index, list).tracks[0], ids[0]);
+}
+
+/// KAN-176: « Annuler » after a folder deleted.
+#[test]
+fn a_folder_deleted_comes_back_with_its_playlists() {
+    let (mut index, _) = index_of(0);
+    let folder = |index: &mut Index, name: &str| {
+        let name = name.to_owned();
+        FolderId(
+            make(index, PlaylistEdit::CreateFolder { name })
+                .created
+                .unwrap(),
+        )
+    };
+    let file = |index: &mut Index, id: PlaylistId, folder: FolderId| {
+        make(
+            index,
+            PlaylistEdit::MoveTo {
+                id,
+                folder: Some(folder),
+            },
+        );
+    };
+    let voiture = folder(&mut index, "Voiture");
+    let soirees = folder(&mut index, "Soirées");
+    let lists = ["Route", "Ville"].map(|name| create(&mut index, name, &[]));
+    for list in lists {
+        file(&mut index, list, voiture);
+    }
+    let undo = make(&mut index, PlaylistEdit::DeleteFolder { id: voiture }).undo;
+    // One filed elsewhere since, and the name taken.
+    file(&mut index, lists[1], soirees);
+    folder(&mut index, "voiture");
+    let undo = undo.unwrap();
+    let back = make(&mut index, PlaylistEdit::Undo { undo });
+    assert_eq!(back.created, Some(voiture.0));
+    let names: Vec<(FolderId, String)> = back
+        .playlists
+        .folders
+        .into_iter()
+        .map(|f| (f.id, f.name))
+        .collect();
+    assert!(names.contains(&(voiture, "Voiture (2)".into())));
+    assert_eq!(playlist(&index, lists[0]).folder, Some(voiture));
+    assert_eq!(playlist(&index, lists[1]).folder, Some(soirees));
+}
+
+/// Only the last edits can be undone.
+#[test]
+fn the_oldest_edits_are_forgotten() {
+    let (mut index, _) = index_of(0);
+    let undos: Vec<u64> = (0..=undo::KEPT)
+        .map(|n| {
+            let id = create(&mut index, &format!("Liste {n}"), &[]);
+            make(&mut index, PlaylistEdit::Delete { id }).undo.unwrap()
+        })
+        .collect();
+    assert_eq!(
+        index.edit_playlists(PlaylistEdit::Undo { undo: undos[0] }, 9),
+        Err(LibraryError::NothingToPutBack)
+    );
+    make(&mut index, PlaylistEdit::Undo { undo: undos[1] });
+    assert_eq!(index.playlists().unwrap().playlists[0].name, "Liste 1");
+}
+
 #[test]
 fn a_playlist_holds_a_hundred_thousand_tracks_at_most() {
     let (mut index, _) = index_of(0);

@@ -5,12 +5,20 @@
 // (KAN-30), each a change of tags undone the same way. The history of the
 // changes (KAN-54) undoes an older one; the Santé page opens the editor
 // with the values a report proposes.
+//
+// A change that wrote every file closes the window and is said, with
+// « Annuler » (KAN-176); one that left some keeps it open to say which.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { errorText, LIBRARY_EVENTS } from "./libraries";
 import type { OnlineField } from "./online";
+import { say } from "./notices";
 import {
+  isWhole,
+  ratingsReportTitle,
+  reportText,
+  reportTitle,
   TAGS_PROGRESS,
   type EachValues,
   type FileFields,
@@ -20,7 +28,9 @@ import {
   type TagValues,
 } from "./tags";
 import type { Track } from "./tracks";
+import { useAlive } from "./useAlive";
 import { useTauriEvents } from "./useLibraries";
+import { useQuiet } from "./useQuiet";
 
 /** What the track menu can do with the tags. */
 export interface TagEditing {
@@ -30,7 +40,7 @@ export interface TagEditing {
   rate: (tracks: Track[]) => void;
   /** Searches the tags of these tracks' album on MusicBrainz (KAN-30). */
   lookup: (tracks: Track[]) => void;
-  /** Undoes the last change; its report shows in the editor's window. */
+  /** Undoes the last change, and says what came of it. */
   undo: () => void;
   /** Opens the history of the changes of tags (KAN-54). */
   history: () => void;
@@ -62,6 +72,9 @@ export interface RatingsTarget {
 
 const NO_FILLS: EachValues = {};
 
+/** The last change said takes the place of the one before. */
+const KEY = "tags";
+
 /** `onWritten` reads the list again once files changed. */
 export function useTagEditor(onWritten: () => void) {
   /** The tracks the editor opened on, null when it is closed. */
@@ -77,12 +90,20 @@ export function useTagEditor(onWritten: () => void) {
   const [run, setRun] = useState<TagRun | null>(null);
   const [last, setLast] = useState<TagChange | null>(null);
 
-  const readLast = useCallback(() => {
-    invoke<TagChange | null>("tags_last_change").then(setLast, () => {
+  const alive = useAlive();
+  const { quiet, begin, end } = useQuiet();
+
+  const readLast = useCallback(async () => {
+    try {
+      const change = await invoke<TagChange | null>("tags_last_change");
+      setLast(change);
+      return change;
+    } catch {
       // Not read: no undo offered, nothing else lost.
-    });
+      return null;
+    }
   }, []);
-  useEffect(readLast, [readLast]);
+  useEffect(() => void readLast(), [readLast]);
 
   useTauriEvents(
     useCallback(
@@ -92,31 +113,78 @@ export function useTagEditor(onWritten: () => void) {
         }),
         // A change written or undone elsewhere (the loudness's analysis,
         // another page): the last change is another one.
-        listen(LIBRARY_EVENTS.changed, readLast),
+        listen(LIBRARY_EVENTS.changed, () => void readLast()),
       ],
       [readLast],
     ),
   );
 
+  const close = useCallback(() => {
+    setTracks(null);
+    setRatings(null);
+    setOnline(null);
+    setRun(null);
+  }, []);
+
+  /** Runs a change, and says it; `undoIt` is what its notice offers. */
   const start = useCallback(
     async (
       kind: Pick<TagRun, "undo" | "ratings">,
       command: string,
       args?: Record<string, unknown>,
+      undoIt?: (change: number) => Promise<void>,
     ) => {
       setRun({ ...kind, progress: null, report: null, error: null });
       try {
         const report = await invoke<TagReport>(command, args);
-        setRun({ ...kind, progress: null, report, error: null });
         // An undo says it to the whole window: `libraries-changed`.
         if (report.written > 0 && !kind.undo) onWritten();
+        const change = await readLast();
+        if (!isWhole(report) && alive.current) {
+          setRun({ ...kind, progress: null, report, error: null });
+          return;
+        }
+        close();
+        const title = kind.ratings ? ratingsReportTitle(report) : reportTitle(report, kind.undo);
+        say({
+          key: KEY,
+          text: `${title} : ${reportText(report, kind.undo)}.`,
+          error: !isWhole(report),
+          action:
+            !undoIt || report.written === 0 || !change
+              ? undefined
+              : { label: "Annuler", run: () => undoIt(change.id) },
+        });
       } catch (e) {
-        setRun({ ...kind, progress: null, report: null, error: errorText(e) });
+        if (kind.undo) {
+          close();
+          say({ key: KEY, text: errorText(e), error: true });
+        } else {
+          setRun({ ...kind, progress: null, report: null, error: errorText(e) });
+        }
       }
-      readLast();
     },
-    [onWritten, readLast],
+    [onWritten, readLast, close, alive],
   );
+  /** Undoes a change, the last or an older one: its window opens if it lasts. */
+  const undoChange = useCallback(
+    async (change?: number) => {
+      setHistory(false);
+      setRatings(null);
+      setOnline(null);
+      setTracks([]);
+      begin();
+      await start(
+        { undo: true, ratings: false },
+        "tags_undo",
+        change === undefined ? undefined : { change },
+      );
+      end();
+    },
+    [start, begin, end],
+  );
+  const write = (command: string, args: Record<string, unknown>, ratings = false) =>
+    void start({ undo: false, ratings }, command, args, undoChange);
 
   const edit = useCallback((chosen: Track[], filled: EachValues = NO_FILLS) => {
     setRun(null);
@@ -137,11 +205,7 @@ export function useTagEditor(onWritten: () => void) {
     setRatings(null);
     setOnline(chosen);
   }, []);
-  const undo = useCallback(() => {
-    setTracks([]);
-    setOnline(null);
-    void start({ undo: true, ratings: false }, "tags_undo");
-  }, [start]);
+  const undo = useCallback(() => void undoChange(), [undoChange]);
   const showHistory = useCallback(() => {
     setHistory(true);
   }, []);
@@ -154,7 +218,7 @@ export function useTagEditor(onWritten: () => void) {
   return {
     editing,
     /** The editor's window, when open. */
-    open: tracks !== null || ratings !== null || online !== null,
+    open: !quiet && (tracks !== null || ratings !== null || online !== null),
     tracks: tracks ?? [],
     /** The values the form opens with. */
     fills,
@@ -164,30 +228,28 @@ export function useTagEditor(onWritten: () => void) {
       setHistory(false);
     },
     /** Undoes a change of the history, older than the last maybe. */
-    undoChange: (change: number) => {
-      setHistory(false);
-      setRatings(null);
-      setOnline(null);
-      setTracks([]);
-      void start({ undo: true, ratings: false }, "tags_undo", { change });
-    },
+    undoChange: (change: number) => void undoChange(change),
     /** The ratings it was opened to write, null when it edits tags. */
     ratings,
     /** The tracks whose tags it searches online, null otherwise. */
     online,
     run,
     /** Writes the fields touched into these tracks. */
-    write: (ids: number[], values: TagValues) =>
-      void start({ undo: false, ratings: false }, "tags_write", { ids, fields: values }),
+    write: (ids: number[], values: TagValues) => {
+      write("tags_write", { ids, fields: values });
+    },
     /** Writes each file's own fields, once a tool of the editor gave them (KAN-53). */
-    writeEach: (files: FileFields[]) =>
-      void start({ undo: false, ratings: false }, "tags_write_each", { files }),
+    writeEach: (files: FileFields[]) => {
+      write("tags_write_each", { files });
+    },
     /** Writes the ratings of these tracks, or of every rated one (null). */
-    writeRatings: (ids: number[] | null) =>
-      void start({ undo: false, ratings: true }, "tags_write_ratings", ids === null ? {} : { ids }),
+    writeRatings: (ids: number[] | null) => {
+      write("tags_write_ratings", ids === null ? {} : { ids }, true);
+    },
     /** Writes the fields of an edition found online, by its identifier. */
-    writeOnline: (release: string, fields: OnlineField[]) =>
-      void start({ undo: false, ratings: false }, "musicbrainz_write", { release, fields }),
+    writeOnline: (release: string, fields: OnlineField[]) => {
+      write("musicbrainz_write", { release, fields });
+    },
     /** Asks to write the ratings of every rated track (Réglages). */
     rateAll: () => {
       rate(null);
@@ -198,11 +260,6 @@ export function useTagEditor(onWritten: () => void) {
         // Not stopped: the change goes to its end, and says so.
       });
     },
-    close: () => {
-      setTracks(null);
-      setRatings(null);
-      setOnline(null);
-      setRun(null);
-    },
+    close,
   };
 }

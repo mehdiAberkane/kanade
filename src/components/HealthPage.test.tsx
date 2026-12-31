@@ -265,13 +265,15 @@ describe("the Santé page", () => {
     expect(dialog.getByText("1 fichier à modifier · 1 champ")).toBeTruthy();
 
     await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
-    const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
-    expect(done.getByText("1 fichier modifié · 2 fichiers déjà à jour")).toBeTruthy();
+    // Written whole: the window gives way to a notice (KAN-176).
+    expect(
+      await app.screen.findByText("Tags enregistrés : 1 fichier modifié · 2 fichiers déjà à jour."),
+    ).toBeTruthy();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
     expect(calls.find((c) => c.cmd === "tags_write")?.args).toEqual({
       ids: [1, 2, 3],
       fields: { album: "Kind of Blue" },
     });
-    await app.user.click(done.getByRole("button", { name: "Fermer" }));
     // The tracks read again: nothing left to report.
     expect(await app.screen.findByText("Rien à signaler.")).toBeTruthy();
   });
@@ -300,11 +302,9 @@ describe("the Santé page", () => {
     expect(dialog.getByText("avant : daft punk")).toBeTruthy();
 
     await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
-    const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
     // Only the files whose values differ are sent.
-    expect(done.getByText("2 fichiers modifiés")).toBeTruthy();
+    expect(await app.screen.findByText("Tags enregistrés : 2 fichiers modifiés.")).toBeTruthy();
     expect([tracks[2][6], tracks[5][6]]).toEqual(["AC/DC", "Daft Punk"]);
-    await app.user.click(done.getByRole("button", { name: "Fermer" }));
     expect(await app.screen.findByText("Rien à signaler.")).toBeTruthy();
   });
 
@@ -542,17 +542,14 @@ describe("the Santé page", () => {
     }
 
     // The last one comes back, with its reason.
-    await app.user.click(
+    expect(
       await app.screen.findByRole("button", { name: "Annuler la dernière mise à la corbeille" }),
-    );
+    ).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(await app.screen.findByText("Vide")).toBeTruthy();
     expect(app.screen.getByRole("status").textContent).toBe("1 fichier remis à sa place.");
     expect(report(app, "Vide").getByText("Fichier vide")).toBeTruthy();
     expect(app.screen.queryByRole("button", { name: /dernière mise à la corbeille/ })).toBeNull();
-    // What was said is not said again on the way back.
-    await app.user.click(app.screen.getByRole("button", { name: "← Tous les contrôles" }));
-    await app.user.click(await line(app, "Fichiers illisibles"));
-    expect(app.screen.queryByRole("status")).toBeNull();
   });
 
   it("lists the files that do not read before their reasons are known (KAN-102)", async () => {
@@ -597,7 +594,7 @@ describe("the Santé page", () => {
     await app.user.click(await line(app, "Fichiers illisibles"));
     await app.user.click(await app.screen.findByRole("button", { name: /^Envoyer/ }));
     await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
-    expect((await app.screen.findByRole("status")).textContent).toBe(
+    expect((await app.screen.findByRole("alert")).textContent).toBe(
       "« Vide » laissé : modifié depuis sa lecture : relance l'analyse.",
     );
     expect(app.screen.getByText("Fichier vide")).toBeTruthy();

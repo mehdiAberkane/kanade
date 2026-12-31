@@ -4,16 +4,17 @@
 // nothing moves, and the next track is announced as this one ends.
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { coverLook, wavesOf } from "../lib/appearance";
-import { noticeText, useAudio, usePosition, type Playable, type PlayerState } from "../lib/audio";
+import { lastingText, useAudio, usePosition, type Playable, type PlayerState } from "../lib/audio";
 import { useLastCover } from "../lib/covers";
 import { windowOpen } from "../lib/keys";
+import { playerRefused } from "../lib/notices";
 import { useAppearance } from "../lib/useAppearance";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { FavoriteButton } from "./FavoriteButton";
 import { Icon } from "./Icon";
 import { Progress } from "./NowPlaying";
 import { BigCover, CoverFrame, useComing } from "./NowSide";
-import { PlayerButtons, useGoOn } from "./PlayerButtons";
+import { goOn, PlayerButtons } from "./PlayerButtons";
 import { Waves } from "./Waves";
 
 /** Nothing moved for this long: what is there to be used fades. */
@@ -25,8 +26,7 @@ const AHEAD = 5;
 
 /** `onLeave`: Escape and its button. F11 is the window's (PlayerKeys). */
 export function Stage({ onLeave }: { onLeave: () => void }) {
-  const { state, control, error } = useAudio();
-  const { goOn, problem } = useGoOn(state);
+  const { state, control } = useAudio(playerRefused);
   const { appearance, theme } = useAppearance();
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
   const waves = appearance.waves && !appearance.reduceMotion && !fewer && !appearance.highContrast;
@@ -56,7 +56,7 @@ export function Stage({ onLeave }: { onLeave: () => void }) {
     };
   }, [onLeave]);
 
-  const said = error ?? problem ?? (state?.notice ? noticeText(state.notice) : null);
+  const said = state && lastingText(state);
   return (
     <div
       ref={stage}

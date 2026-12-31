@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { DATA_IMPORTED } from "../lib/backup";
 import { errorText } from "../lib/libraries";
 import { BUILTIN, playerIcon, type Player, type Players } from "../lib/player";
+import { useAction } from "../lib/useAction";
 import { PLAYER_CHOSEN } from "../lib/usePlayer";
 
 /** The icon Windows shows for a player, once it came; nothing otherwise. */
@@ -28,13 +29,14 @@ function PlayerIcon({ id }: { id: string }) {
  */
 export function PlayerSettings() {
   const [players, setPlayers] = useState<Players | null>(null);
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { run } = useAction();
 
   // Read again after a backup was brought in (KAN-42): it may choose another.
   useEffect(() => {
     const read = () => {
       invoke<Players>("players_list").then(setPlayers, (e: unknown) => {
-        setStatus({ text: errorText(e), error: true });
+        setFailure(errorText(e));
       });
     };
     read();
@@ -43,16 +45,6 @@ export function PlayerSettings() {
       window.removeEventListener(DATA_IMPORTED, read);
     };
   }, []);
-
-  async function run(action: () => Promise<string | null>) {
-    setStatus(null);
-    try {
-      const said = await action();
-      if (said) setStatus({ text: said, error: false });
-    } catch (e) {
-      setStatus({ text: errorText(e), error: true });
-    }
-  }
 
   /** A player chosen: shown, and the keys told (KAN-75). */
   const chosenNow = (next: Players) => {
@@ -166,12 +158,9 @@ export function PlayerSettings() {
         >
           Essayer
         </button>
-        {status && (
-          <span
-            className={`status ${status.error ? "status-error" : "status-ok"}`}
-            role={status.error ? "alert" : "status"}
-          >
-            {status.text}
+        {failure && (
+          <span className="status status-error" role="alert">
+            {failure}
           </span>
         )}
       </div>

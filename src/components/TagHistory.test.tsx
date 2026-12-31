@@ -63,7 +63,7 @@ async function menuOn(app: App, title: string) {
   return app.within(app.screen.getByRole("menu"));
 }
 
-/** Writes `value` into `field` of the track `title`, by the editor, and closes its report. */
+/** Writes `value` into `field` of the track `title`, by the editor. */
 async function write(app: App, title: string, field: string, value: string) {
   const menu = await menuOn(app, title);
   await app.user.click(menu.getByRole("menuitem", { name: "Modifier les tags…" }));
@@ -72,8 +72,10 @@ async function write(app: App, title: string, field: string, value: string) {
   await app.user.clear(input);
   await app.user.type(input, value);
   await app.user.keyboard("{Enter}");
-  const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
-  await app.user.click(done.getByRole("button", { name: "Fermer" }));
+  await app.waitFor(() => {
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+  await app.user.click(await app.screen.findByRole("button", { name: "Fermer l'avis" }));
 }
 
 /** Opens the history from the menu of the track `title`; its changes, once read. */
@@ -134,14 +136,10 @@ describe("the history of the changes of tags (KAN-54)", () => {
     expect(older.queryByRole("list", { name: "Fichiers de la modification" })).toBeNull();
 
     await app.user.click(older.getByRole("button", { name: "Annuler cette modification" }));
-    const undone = app.within(
-      await app.screen.findByRole("dialog", { name: "Modification annulée" }),
-    );
-    expect(undone.getByText("1 fichier rétabli")).toBeTruthy();
+    expect(await app.screen.findByText("Modification annulée : 1 fichier rétabli.")).toBeTruthy();
     // By its id: not the last change.
     const asked = calls.find((c) => c.cmd === "tags_undo")?.args as { change?: unknown };
     expect(typeof asked.change).toBe("number");
-    await app.user.click(undone.getByRole("button", { name: "Fermer" }));
     // The title back; the genre, written after it, is the newer change's.
     await app.waitFor(() => {
       expect(app.screen.queryByRole("row", { name: /Zzz un/ })).toBeNull();

@@ -54,15 +54,19 @@ export type PlaylistEdit =
   | { kind: "reorder"; id: number; tracks: number[]; before: number | null }
   | { kind: "createFolder"; name: string }
   | { kind: "renameFolder"; id: number; name: string }
-  | { kind: "deleteFolder"; id: number };
+  | { kind: "deleteFolder"; id: number }
+  /** Puts back what a delete or a removal took (`EditOutcome.undo`, KAN-176). */
+  | { kind: "undo"; undo: number };
 
 export interface EditOutcome {
   playlists: Playlists;
-  /** The playlist or folder made. */
+  /** The playlist or folder made, or put back. */
   created: number | null;
   added: number;
   /** Already in the playlist, or given twice. */
   already: number;
+  /** What undoes it, when it took something (KAN-176). */
+  undo: number | null;
 }
 
 /** The playlist or folder an edit made; 0 when it made none. */

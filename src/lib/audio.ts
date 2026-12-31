@@ -234,6 +234,8 @@ export function appliedText(gain: AppliedGain): string {
 /** A button of the player (commands.rs: Control). */
 export type Control =
   | { action: "toggle" | "next" | "previous" | "clear" }
+  /** « Annuler » after « Vider »: the queue as it was, if it is still empty (KAN-176). */
+  | { action: "refill" }
   /** « Lecture » (from the start while it plays), « Stop », and in a fade
    * (KAN-75). */
   | { action: "play" | "stop" | "fadeOut" }
@@ -308,6 +310,14 @@ export function noticeText(notice: Notice): string {
   }
 }
 
+/**
+ * What the player shows as long as it lasts: it stopped, or has no output. A
+ * track passed is said in passing (PlayerSays).
+ */
+export function lastingText({ notice }: PlayerState): string | null {
+  return notice && notice.kind !== "skipped" ? noticeText(notice) : null;
+}
+
 /** What adding tracks to the player did (commands.rs: AudioOutcome). */
 export interface AudioOutcome {
   /** The track to start is kept online only: nothing was added, the user is asked first. */
@@ -370,24 +380,32 @@ export function followPlayer(heard: (state: PlayerState) => void): () => void {
 /** What `useAudio` gives, for the parts that share one. */
 export type Audio = ReturnType<typeof useAudio>;
 
-/** The player's state, and its buttons. Null without a player (no database). */
-export function useAudio() {
+/**
+ * The player's state, and its buttons. Null without a player (no database).
+ * A button that did not answer is in `error`, or said by `refused`, which
+ * stays the same function.
+ */
+export function useAudio(refused?: (e: unknown) => void) {
   const [state, setState] = useState<PlayerState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => followPlayer(setState), []);
 
-  const control = useCallback((sent: Control) => {
-    invoke<PlayerState>("audio_control", { control: sent }).then(
-      (next) => {
-        setState(next);
-        setError(null);
-      },
-      (e: unknown) => {
-        setError(errorText(e));
-      },
-    );
-  }, []);
+  const control = useCallback(
+    (sent: Control) => {
+      invoke<PlayerState>("audio_control", { control: sent }).then(
+        (next) => {
+          setState(next);
+          setError(null);
+        },
+        (e: unknown) => {
+          if (refused) refused(e);
+          else setError(errorText(e));
+        },
+      );
+    },
+    [refused],
+  );
 
   return { state, control, error };
 }

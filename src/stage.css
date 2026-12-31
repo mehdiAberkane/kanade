@@ -8,6 +8,11 @@
   overflow: hidden;
 }
 
+/* The notices are at its foot, off the position (KAN-176). */
+:root:has(.stage) .toasts {
+  bottom: 1.25rem;
+}
+
 .stage {
   --stage-edge: clamp(1.25rem, 5vw, 7rem);
 

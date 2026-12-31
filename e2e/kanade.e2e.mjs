@@ -151,6 +151,11 @@ it("lists the tracks of a library added, and keeps them after a restart", async 
   // A restart: the library and its tracks come back from the database.
   await kanade.quit();
   await launch();
+  // The list may show before its columns are read: the one chosen comes then.
+  await waitFor(
+    async () => (await allTracks()).every((track) => "Format" in track),
+    "the column chosen, after a restart",
+  );
   expect(await allTracks()).toEqual(tracks);
   expect(await sideLibraries()).toEqual(["Toute la musique", libraryName]);
 });
@@ -271,14 +276,27 @@ it("shows a file copied into the library while it is open", async () => {
     },
     () => `${files.length + 1} tracks after the copy, ${seen.length} shown`,
   );
-  await waitFor(
-    () => kanade.run(`return document.querySelector(".watch-news")?.textContent;`),
-    "the line saying what the watch brought",
-  );
-  expect(await kanade.run(`return document.querySelector(".watch-news").textContent;`)).toBe(
-    "1 morceau ajouté",
-  );
+  await said("1 morceau ajouté.");
 });
+
+/** What the notices say, line by line (KAN-176). */
+function notices() {
+  return kanade.run(
+    `return [...document.querySelectorAll(".toast-text p")].map((line) => line.textContent);`,
+  );
+}
+
+/** Waits for a notice whose line starts with `text`. */
+function said(text) {
+  let seen = [];
+  return waitFor(
+    async () => {
+      seen = await notices();
+      return seen.some((line) => line.startsWith(text));
+    },
+    () => `the notice « ${text} », got ${JSON.stringify(seen)}`,
+  );
+}
 
 /** Opens the track menu on the first row, as a right click does. */
 function menuOnFirstRow() {
@@ -331,9 +349,9 @@ it("writes a title into the file from the tag editor, and undoes it", async () =
   await windowOpen("Modifier les tags");
   await kanade.type(`//input[@id="tag-title"]`, title);
   await kanade.click(`//button[normalize-space()="Enregistrer"]`);
-  await windowOpen("Tags enregistrés");
+  // Written whole: the window gives way to a notice.
+  await said("Tags enregistrés : 1 fichier modifié.");
   expect(holds(path, title)).toBe(true);
-  await kanade.click(`//button[normalize-space()="Fermer"]`);
   await waitFor(
     async () => (await rows()).some((row) => row.Titre === title),
     "the new title in the list",
@@ -341,7 +359,7 @@ it("writes a title into the file from the tag editor, and undoes it", async () =
 
   await menuOnFirstRow();
   await kanade.click(`//button[normalize-space()="Annuler la dernière modification des tags"]`);
-  await windowOpen("Modification annulée");
+  await said("Modification annulée : 1 fichier rétabli.");
   expect(holds(path, title)).toBe(false);
 });
 
@@ -433,7 +451,7 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   // many files it moves only then.
   // The test files have no tags: their artist and album are unknown.
   await clickOnceShown("Ranger 1 fichier");
-  await windowOpen("Fichiers rangés");
+  await said("Fichiers rangés : ");
   const name = before.slice(before.lastIndexOf("\\") + 1);
   const tidied = join(libraryPath, "Artiste inconnu", "Album inconnu", name);
   expect(existsSync(tidied)).toBe(true);
@@ -443,7 +461,6 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   // short name (RUNNER~1) that the index does not keep.
   const under = join("Artiste inconnu", "Album inconnu", name);
   await waitFor(async () => (await path()).endsWith(`\\${under}`), "its new path");
-  await kanade.click(`//button[normalize-space()="Fermer"]`);
 
   await kanade.quit();
   await launch();
@@ -451,7 +468,7 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   await menuOnFirstRow();
   // The menu offers it once the last tidying is read, a moment after launch.
   await clickOnceShown("Annuler le dernier rangement");
-  await windowOpen("Rangement annulé");
+  await said("Rangement annulé : ");
   expect(existsSync(before)).toBe(true);
   expect(existsSync(join(libraryPath, "Artiste inconnu"))).toBe(false);
   expect(await path()).toBe(before);
@@ -500,13 +517,6 @@ it("adds a track to a new playlist from its menu, and keeps it after a restart",
   await waitFor(async () => (await rows()).length === 1, "the playlist's track after the restart");
 });
 
-/** What the notice in the corner of the window says, line by line. */
-function notice() {
-  return kanade.run(
-    `return [...document.querySelectorAll(".drop-notice li")].map((li) => li.textContent);`,
-  );
-}
-
 /**
  * Opens « De passage.flac », out of every library, as the Explorer does while
  * Kanade is open: kanade.exe again with the file as its argument, which hands
@@ -548,7 +558,7 @@ it("plays a file opened from the Explorer while it is open, in passing", async (
   expect(title).toBe("SPAN");
   // Rust tells the window the files opened just after the player plays them.
   await new Promise((resolve) => setTimeout(resolve, 2_000));
-  expect(await notice()).toEqual([]);
+  expect(await notices()).toEqual([]);
 });
 
 /** What the mini player shows: its title, once its page is there. */

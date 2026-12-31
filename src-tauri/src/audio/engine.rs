@@ -370,6 +370,15 @@ struct Leaving<S> {
     ticks: u32,
 }
 
+/// The queue as « Vider » found it (KAN-176).
+struct Emptied {
+    queue: Queue,
+    origin: Option<Origin>,
+    /// Where its track was.
+    at: Duration,
+    playing: bool,
+}
+
 pub struct Engine<O: Output, L: Library> {
     output: O,
     library: L,
@@ -412,6 +421,8 @@ pub struct Engine<O: Output, L: Library> {
     stop_after: bool,
     /// Where the queue was played from (KAN-96); tracks added to it keep it.
     origin: Option<Origin>,
+    /// The queue « Vider » emptied, for « Annuler » (KAN-176).
+    emptied: Option<Emptied>,
     crossfade: Crossfade,
     equalizer: Equalizer,
     /// The next track, ready to blend in.
@@ -475,6 +486,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             fading_out: 0,
             stop_after: false,
             origin: moment.origin,
+            emptied: None,
             crossfade: moment.crossfade.checked(),
             equalizer,
             upcoming: None,
@@ -888,8 +900,16 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.follow_queue();
     }
 
-    /// Empties the queue and stops.
+    /// Empties the queue and stops; `refill` puts it back.
     pub fn clear(&mut self) {
+        if !self.queue.tracks().is_empty() {
+            self.emptied = Some(Emptied {
+                queue: self.queue.clone(),
+                origin: self.origin.clone(),
+                at: self.position(),
+                playing: self.playing,
+            });
+        }
         self.queue.clear();
         self.origin = None;
         self.queue_version += 1;
@@ -898,6 +918,30 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.playing = false;
         self.current = None;
         self.start_at = Duration::ZERO;
+    }
+
+    /// The queue as it was before `clear` (KAN-176): the same track where it
+    /// was, playing if it played. Nothing once another queue took its place.
+    pub fn refill(&mut self) {
+        if !self.queue.tracks().is_empty() {
+            return;
+        }
+        let Some(emptied) = self.emptied.take() else {
+            return;
+        };
+        self.queue = emptied.queue;
+        self.origin = emptied.origin;
+        self.queue_version += 1;
+        self.failures = 0;
+        if emptied.playing {
+            self.start_current(emptied.at);
+        } else {
+            self.start_at = emptied.at;
+            self.current = self
+                .queue
+                .current()
+                .and_then(|id| self.library.playable(id));
+        }
     }
 
     pub fn set_volume(&mut self, volume: f32) {
@@ -1178,6 +1222,8 @@ impl<O: Output, L: Library> Engine<O, L> {
     fn load_going(&mut self, at: Duration, play: bool, mut back_from: Option<usize>) {
         self.let_out();
         if play {
+            // What was said of the track before is over (KAN-176).
+            self.notice = None;
             self.ended = false;
             self.fading_out = 0;
             if self.sleep.is_none() {

@@ -12,7 +12,7 @@ import {
   type UpdateScenario,
 } from "./dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "./dev/mockLibraries";
-import { NOTICE_MS } from "./components/UpdateNotice";
+import { NOTICE_MS } from "./lib/notices";
 import { CHECK_EVERY_MS } from "./lib/useUpdater";
 
 const VERSION = "1.2.3";
@@ -323,10 +323,12 @@ describe("Favourites and ratings in a file", () => {
     const app = await openSettings();
     const marks = settingsSection(app, "Favoris, notes et écoutes");
     await app.user.click(marks.getByRole("button", { name: "Exporter…" }));
-    expect(await marks.findByText(/morceaux enregistrés dans le fichier\.$/)).toBeTruthy();
+    expect(await app.screen.findByText(/morceaux enregistrés dans le fichier\.$/)).toBeTruthy();
     await app.user.click(marks.getByRole("button", { name: "Importer…" }));
     expect(
-      await marks.findByText("3 morceaux retrouvés sur 4 ; 1 introuvable dans tes bibliothèques."),
+      await app.screen.findByText(
+        "3 morceaux retrouvés sur 4 ; 1 introuvable dans tes bibliothèques.",
+      ),
     ).toBeTruthy();
     expect(calls.filter((c) => c === "tracks_mark")).toHaveLength(4);
     // KAN-48: the listens of the file, merged.
@@ -345,10 +347,12 @@ describe("Favourites and ratings in a file", () => {
     const marks = settingsSection(app, "Favoris, notes et écoutes");
     await app.user.click(marks.getByRole("button", { name: "Exporter…" }));
     await app.user.click(marks.getByRole("button", { name: "Importer…" }));
-    expect(marks.queryByRole("status")).toBeNull();
+    expect(app.screen.queryByRole("status")).toBeNull();
     refused = true;
     await app.user.click(marks.getByRole("button", { name: "Importer…" }));
-    expect((await marks.findByRole("alert")).textContent).toMatch(/^Ce fichier ne contient pas/);
+    expect((await app.screen.findByRole("alert")).textContent).toMatch(
+      /^Ce fichier ne contient pas/,
+    );
   });
 });
 
@@ -358,7 +362,7 @@ describe("A backup of everything (KAN-42)", () => {
     const app = await openSettings();
     const backup = settingsSection(app, "Sauvegarde des données");
     await app.user.click(backup.getByRole("button", { name: "Exporter…" }));
-    expect((await backup.findByRole("status")).textContent).toMatch(
+    expect((await app.screen.findByRole("status")).textContent).toMatch(
       /^Sauvegarde enregistrée : 3 bibliothèques, 6 listes de lecture, .+ favoris, .+ notes et .+ écoutes, avec tes réglages\.$/,
     );
   });
@@ -408,7 +412,7 @@ describe("A backup of everything (KAN-42)", () => {
 
     const readBefore = calls.filter((c) => c === "settings_get").length;
     await user.click(dialog.getByRole("button", { name: "Importer" }));
-    expect((await backup.findByRole("status")).textContent).toBe(
+    expect((await app.screen.findByRole("status")).textContent).toBe(
       "Sauvegarde importée : 4 réglages, 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes.",
     );
     expect(app.screen.queryByRole("dialog")).toBeNull();
@@ -440,7 +444,7 @@ describe("A backup of everything (KAN-42)", () => {
     expect(calls).not.toContain("backup_import");
     // The fake reads, turn by turn, a backup of another PC and of a newer Kanade.
     await app.user.click(backup.getByRole("button", { name: "Importer…" }));
-    expect((await backup.findByRole("alert")).textContent).toBe(
+    expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Cette sauvegarde vient d'une version plus récente de Kanade (format 3) : mets Kanade à jour pour l'importer.",
     );
   });
@@ -565,7 +569,7 @@ describe("A backup of everything (KAN-42)", () => {
     await app.user.keyboard("{Escape}");
     expect(app.screen.getByRole("dialog")).toBeTruthy();
     finish(previewOf({ ...all, libraries: false, settings: false }));
-    expect((await backup.findByRole("status")).textContent).toBe(
+    expect((await app.screen.findByRole("status")).textContent).toBe(
       "Sauvegarde importée : 3 listes de lecture, 38 favoris, 17 notes et 1 840 écoutes.",
     );
     expect(app.screen.queryByRole("dialog")).toBeNull();
@@ -923,7 +927,7 @@ describe("Automatic update check", () => {
     const next = await renderApp();
     await next.act(() => vi.advanceTimersByTimeAsync(5_000));
     vi.useRealTimers();
-    await userEvent.click(next.screen.getByRole("button", { name: "Fermer" }));
+    await userEvent.click(next.screen.getByRole("button", { name: "Fermer l'avis" }));
     expect(next.screen.queryByText(/est disponible\.$/)).toBeNull();
   });
 
@@ -961,7 +965,7 @@ describe("Automatic update check", () => {
     await act(() => vi.advanceTimersByTimeAsync(5_000 + NOTICE_MS));
     expect(screen.getByText(/ne s'est pas installée\.$/)).toBeTruthy();
     expect(screen.queryByText(/est disponible\.$/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fermer l'avis" }));
     expect(screen.queryByText(/ne s'est pas installée\.$/)).toBeNull();
     expect(screen.queryByText(/est disponible\.$/)).toBeNull();
     // The top bar's button stays.

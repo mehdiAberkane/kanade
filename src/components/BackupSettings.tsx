@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { exportBackup, openBackup, type BackupPreview } from "../lib/backup";
-import { errorText } from "../lib/libraries";
+import { say } from "../lib/notices";
+import { useAction } from "../lib/useAction";
 import { BackupDialog } from "./BackupDialog";
 
 /**
@@ -9,52 +10,30 @@ import { BackupDialog } from "./BackupDialog";
  * preview first. The files are chosen in Windows' dialogs, on the Rust side.
  */
 export function BackupSettings() {
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const { busy, run } = useAction();
   /** The backup read, until it is imported or let go. */
   const [preview, setPreview] = useState<BackupPreview | null>(null);
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setStatus(null);
-    try {
-      await action();
-    } catch (e) {
-      setStatus({ text: errorText(e), error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const save = () =>
-    run(async () => {
-      const text = await exportBackup();
-      if (text) setStatus({ text, error: false });
-    });
-
-  const open = () =>
-    run(async () => {
-      setPreview(await openBackup());
-    });
+  const open = async () => {
+    setPreview(await openBackup());
+    return null;
+  };
 
   return (
     <div className="settings-section">
       <h2>Sauvegarde des données</h2>
       <div className="settings-row">
-        <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => void run(exportBackup)}
+        >
           Exporter…
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => void open()}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void run(open)}>
           Importer…
         </button>
-        {status && (
-          <span
-            className={`status ${status.error ? "status-error" : "status-ok"}`}
-            role={status.error ? "alert" : "status"}
-          >
-            {status.text}
-          </span>
-        )}
       </div>
       <p className="hint">
         Un fichier JSON lisible : tes bibliothèques, tes réglages, tes listes de lecture, tes
@@ -68,7 +47,7 @@ export function BackupSettings() {
           preview={preview}
           onDone={(text) => {
             setPreview(null);
-            setStatus({ text, error: false });
+            say({ text });
           }}
           onClose={() => {
             setPreview(null);

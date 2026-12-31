@@ -370,7 +370,7 @@ describe("Scan errors", () => {
     expect(await panel.findByText(String.raw`D:\Musique\Rips 2004\Track 03.mp3`)).toBeTruthy();
     expect(panel.getByText("Pas du son : une page web")).toBeTruthy();
     await app.user.click(panel.getByRole("button", { name: "Exporter en texte…" }));
-    expect((await panel.findByRole("status")).textContent).toBe("Liste enregistrée.");
+    expect((await app.screen.findByRole("status")).textContent).toBe("Liste enregistrée.");
     expect(calls).toContainEqual({ cmd: "library_export_errors", args: { id: 1 } });
 
     await app.user.click(toggle);
@@ -390,7 +390,7 @@ describe("Scan errors", () => {
     ).toBeTruthy();
     // The save dialog closed: nothing to say.
     await app.user.click(musique.getByRole("button", { name: "Exporter en texte…" }));
-    expect(musique.queryByRole("status")).toBeNull();
+    expect(app.screen.queryByRole("status")).toBeNull();
   });
 
   it("says when the errors cannot be read or written", async () => {
@@ -401,13 +401,13 @@ describe("Scan errors", () => {
     const app = await renderApp();
     const musique = await card(app, "Musique");
     await app.user.click(musique.getByRole("button", { name: "Erreurs du scan (3)" }));
-    expect((await musique.findByRole("status")).textContent).toBe(
+    expect((await musique.findByRole("alert")).textContent).toBe(
       "Erreur de la base de Kanade : locked",
     );
     await app.user.click(musique.getByRole("button", { name: "Exporter en texte…" }));
-    expect((await musique.findByRole("status")).textContent).toBe(
-      "Erreur de fichier : Accès refusé. (os error 5)",
-    );
+    expect(
+      await app.screen.findByText("Erreur de fichier : Accès refusé. (os error 5)"),
+    ).toBeTruthy();
   });
 });
 
@@ -450,8 +450,8 @@ describe("Drop on the window", () => {
     };
     // Rust keeps the files; the window says they fell elsewhere (KAN-74).
     await app.act(() => emit("files-dropped", { batch: 3 }));
-    const notice = app.within(await app.screen.findByRole("status"));
-    expect(notice.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    const notice = await app.screen.findByRole("status");
+    expect([...notice.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
       "Bibliothèque « Vinyles » ajoutée.",
       String.raw`Ce n'est pas un dossier : D:\notes.txt`,
       String.raw`D:\Musique : Ce dossier est déjà la bibliothèque « Musique ».`,
@@ -459,7 +459,7 @@ describe("Drop on the window", () => {
     expect(calls.filter((c) => c.cmd === "handed_libraries").map((c) => c.args)).toEqual([
       { batch: 3 },
     ]);
-    await app.user.click(notice.getByRole("button", { name: "Fermer" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
     expect(app.screen.queryByRole("status")).toBeNull();
   });
 });

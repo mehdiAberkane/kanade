@@ -78,7 +78,6 @@ export function HealthPage(props: {
   /** A list, or back to the dashboard: from the top of the page. */
   const show = (next: CheckId | null) => {
     setOpen(next);
-    trash.setNotice(null);
     const main = document.querySelector("main");
     if (main) main.scrollTop = 0;
   };

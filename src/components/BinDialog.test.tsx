@@ -105,7 +105,9 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     let menu = await menuOf(app, [first]);
     expect(menu.queryByRole("menuitem", { name: UNDO })).toBeNull();
     await app.user.click(menu.getByRole("menuitem", { name: "Mettre à la corbeille…" }));
-    let dialog = app.within(app.screen.getByRole("alertdialog", { name: "Mettre à la corbeille" }));
+    const dialog = app.within(
+      app.screen.getByRole("alertdialog", { name: "Mettre à la corbeille" }),
+    );
     expect(dialog.getByText(`« ${title} »`)).toBeTruthy();
     expect(dialog.getByText(/^1 fichier à la corbeille de Windows, .* libérés\.$/)).toBeTruthy();
     expect(dialog.getByText(/le morceau dans ses listes/)).toBeTruthy();
@@ -125,20 +127,18 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     menu = await menuOf(app, [(await rows(app))[0]]);
     await app.user.click(menu.getByRole("menuitem", { name: "Mettre à la corbeille…" }));
     await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
-    dialog = app.within(app.screen.getByRole("dialog", { name: "Mettre à la corbeille" }));
-    expect(await dialog.findByText(/^1 fichier envoyé à la corbeille/)).toBeTruthy();
+    // All went: the window gives way to a notice, which puts it back (KAN-176).
+    expect(await app.screen.findByText(/^1 fichier envoyé à la corbeille/)).toBeTruthy();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
     expect(inList()).toEqual([]);
     await app.waitFor(() => {
       expect(app.screen.queryByRole("row", { name: new RegExp(title) })).toBeNull();
     });
 
-    await app.user.click(
-      await dialog.findByRole("button", { name: "Annuler la mise à la corbeille" }),
-    );
-    expect(await dialog.findByText("1 fichier remis à sa place.")).toBeTruthy();
-    expect(dialog.queryByRole("button", { name: "Annuler la mise à la corbeille" })).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(await app.screen.findByText("1 fichier remis à sa place.")).toBeTruthy();
+    expect(app.screen.queryByRole("button", { name: "Annuler" })).toBeNull();
     expect(inList()).toEqual([id]);
-    await app.user.click(dialog.getByRole("button", { name: "Fermer" }));
     expect(titleOf((await rows(app))[0])).toBe(title);
   });
 
@@ -155,19 +155,16 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     expect(question.getByText("3 morceaux")).toBeTruthy();
     expect(question.getByText(/les fichiers reviennent à leur place/)).toBeTruthy();
     await app.user.click(question.getByRole("button", { name: "Envoyer à la corbeille" }));
-    const dialog = app.within(app.screen.getByRole("dialog"));
-    expect(await dialog.findByText(/^3 fichiers envoyés à la corbeille/)).toBeTruthy();
+    expect(await app.screen.findByText(/^3 fichiers envoyés à la corbeille/)).toBeTruthy();
     expect((sent("tracks_trash")[0] as { ids: number[] }).ids).toHaveLength(3);
-    await app.user.click(dialog.getByRole("button", { name: "Fermer" }));
     await app.waitFor(async () => {
       expect(titleOf((await rows(app))[0])).toBe(titles[3]);
     });
 
     const next = await menuOf(app, [(await rows(app))[0]]);
     await app.user.click(next.getByRole("menuitem", { name: UNDO }));
-    const undone = app.within(app.screen.getByRole("dialog"));
-    expect(await undone.findByText("3 fichiers remis à leur place.")).toBeTruthy();
-    await app.user.keyboard("{Escape}");
+    expect(await app.screen.findByText("3 fichiers remis à leur place.")).toBeTruthy();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
     await app.waitFor(async () => {
       expect((await rows(app)).map(titleOf).slice(0, 4)).toEqual(titles.slice(0, 4));
     });
@@ -211,6 +208,36 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     expect(dialog.queryByRole("button", { name: "Annuler la mise à la corbeille" })).toBeNull();
     await app.user.click(dialog.getByRole("button", { name: "Fermer" }));
     expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says those left when some went, and puts back the others (KAN-176)", async () => {
+    const overrides: Partial<Record<string, Override>> = {
+      playlists_get: refuse({ code: "database", message: "locked" }),
+      tracks_trash: (args) => ({
+        trashed: 1,
+        freed: 2_000_000,
+        refused: [{ id: (args as { ids: number[] }).ids[1], refusal: { code: "online_only" } }],
+      }),
+      duplicates_undo: () => ({ restored: 1, missing: 0 }),
+    };
+    const { sent } = backend(overrides);
+    const app = await renderApp();
+    const list = await rows(app);
+    const menu = await menuOf(app, list.slice(0, 2));
+    await app.user.click(
+      menu.getByRole("menuitem", { name: "Mettre les 2 morceaux à la corbeille…" }),
+    );
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
+    const dialog = app.within(
+      await app.screen.findByRole("dialog", { name: "Mettre à la corbeille" }),
+    );
+    const said = app.within(await dialog.findByRole("status"));
+    expect(said.getByText(/^1 fichier envoyé à la corbeille/)).toBeTruthy();
+    expect(said.getByText(new RegExp(`^« ${titleOf(list[1])} » laissé`))).toBeTruthy();
+    await app.user.click(dialog.getByRole("button", { name: "Annuler la mise à la corbeille" }));
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(await app.screen.findByText("1 fichier remis à sa place.")).toBeTruthy();
+    expect(sent("duplicates_undo")).toHaveLength(1);
   });
 
   it("offers nothing for a track whose file is gone", async () => {

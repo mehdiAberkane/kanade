@@ -775,6 +775,7 @@ fn going_back_stops_as_going_on_does() {
     e.previous();
     assert_eq!(current(&e), Some(1));
     assert!(e.playing());
+    assert_eq!(e.state().notice, None, "over once it plays (KAN-176)");
 
     for repeat in [Repeat::Off, Repeat::All, Repeat::One] {
         e.set_repeat(repeat);
@@ -1197,6 +1198,47 @@ fn the_queue_changes_while_it_plays() {
     e.clear();
     assert_eq!((e.state().queue_length, e.state().current), (0, None));
     assert!(out.queued().is_empty());
+}
+
+/// KAN-176: « Annuler » after « Vider ».
+#[test]
+fn an_emptied_queue_comes_back_as_it_was() {
+    let (mut e, out) = engine(Shelf::default());
+    // Nothing emptied yet: nothing comes back.
+    e.refill();
+    assert_eq!(e.state().queue_length, 0);
+
+    e.play_from(ids(&[4, 5, 6]), 1, Some(Origin::Favorites));
+    out.at(42_000);
+    e.clear();
+    // Emptied twice: still the queue that was there.
+    e.clear();
+    let version = e.state().queue_version;
+    e.refill();
+    let state = e.state();
+    assert_eq!(e.queue(), ids(&[4, 5, 6]));
+    assert_eq!(state.current.map(|c| c.id), Some(TrackId(5)));
+    assert_eq!((state.at, state.playing), (Some(1), true));
+    assert_eq!(state.origin, Some(Origin::Favorites));
+    assert_eq!(state.position_ms, 42_000);
+    assert!(state.queue_version > version);
+
+    // Paused, it comes back paused where it was, and plays on from there.
+    e.pause();
+    e.clear();
+    out.at(0);
+    e.refill();
+    assert_eq!((current(&e), e.playing()), (Some(5), false));
+    assert_eq!(e.state().position_ms, 42_000);
+    e.resume();
+    assert_eq!(out.queued(), ["5.flac"]);
+    assert_eq!(e.state().position_ms, 42_000);
+
+    // Another queue played since: it stays.
+    e.clear();
+    e.play(ids(&[1, 2]), 0);
+    e.refill();
+    assert_eq!(e.queue(), ids(&[1, 2]));
 }
 
 #[test]

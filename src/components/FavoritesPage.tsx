@@ -17,7 +17,7 @@ import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/u
 import { Icon } from "./Icon";
 import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
-import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
+import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
 /** What is played from here comes from the favourites (KAN-96). */
@@ -41,7 +41,7 @@ export function FavoritesPage() {
   const { place, search, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const { libraries } = useLibraries();
-  const { tracks, marks, error, mark, markError, refresh } = useTracks();
+  const { tracks, marks, error, mark, refresh } = useTracks();
   const actions = useTrackActions(refresh);
   const { view, update } = useTrackView();
   const { ignoreArticles } = useListSettings();
@@ -186,12 +186,7 @@ export function FavoritesPage() {
             Impossible de lire les morceaux : {error}
           </p>
         )}
-        <PlayerNotices actions={actions} />
-        {markError && (
-          <p className="status status-error" role="alert">
-            Favori ou note non enregistré : {markError}
-          </p>
-        )}
+        <PlayerQuestion actions={actions} />
         {main}
       </TrackContexts>
       <TrackDialogs actions={actions} />

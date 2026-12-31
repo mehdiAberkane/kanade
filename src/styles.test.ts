@@ -165,7 +165,7 @@ describe("the médiathèque's bar", () => {
         <span class="now-cover"></span></span></div>
         <div class="now-buttons"><button class="now-btn now-play"></button></div>
         <div class="now-progress"><input type="range"></div></footer>
-      <p class="playlist-notice"></p><p class="side-notices"></p><p class="drop-notice"></p>
+      <div class="toasts"></div>
     </div>`;
   /** jsdom's window: 1024 px by 768. */
   const SIZE = 0.13 * 1024 - 3 * 16;
@@ -182,13 +182,11 @@ describe("the médiathèque's bar", () => {
   });
 
   it("has the notices over it, or at the foot of the window when it is at the top", () => {
-    for (const notice of [".playlist-notice", ".side-notices", ".drop-notice"]) {
-      show(page("bottom"), [app, themes], DEFAULT_APPEARANCE, "dark");
-      // Over its cover, its padding and the window's edge.
-      expect(parseFloat(styleOf(notice).bottom)).toBeCloseTo(SIZE + 2 * 16 + 8);
-      show(page("top"), [app, themes], DEFAULT_APPEARANCE, "dark");
-      expect(parseFloat(styleOf(notice).bottom)).toBe(1.25 * 16);
-    }
+    show(page("bottom"), [app, themes], DEFAULT_APPEARANCE, "dark");
+    // Over its cover, its padding and the window's edge.
+    expect(parseFloat(styleOf(".toasts").bottom)).toBeCloseTo(SIZE + 2 * 16 + 8);
+    show(page("top"), [app, themes], DEFAULT_APPEARANCE, "dark");
+    expect(parseFloat(styleOf(".toasts").bottom)).toBe(1.25 * 16);
   });
 });
 
@@ -350,7 +348,7 @@ describe("the wall of covers (KAN-159)", () => {
       <section class="wall-panel"><button class="round-btn wall-close"></button>
         <div class="center-column"></div></section>
       <footer class="now-playing"></footer>
-      <p class="playlist-notice"></p>
+      <div class="toasts"><div class="toast"></div></div>
     </div>`;
   const wall = { ...DEFAULT_APPEARANCE, layout: "wall" as const };
   const looks = LOOKS.filter((look) => look.layout === "wall");
@@ -367,10 +365,11 @@ describe("the wall of covers (KAN-159)", () => {
         ".wall-close",
         ".search-field",
         ".search-pill",
+        ".toast",
       ];
       const seen = over.map((selector) => {
         const { backgroundColor } = styleOf(selector);
-        return [selector, /^(#|rgb\()/.test(backgroundColor)];
+        return [selector, /^(#|rgb\(|color\(srgb(?: [\d.]+){3}\))/.test(backgroundColor)];
       });
       expect(seen).toEqual(over.map((selector) => [selector, true]));
     }
@@ -410,7 +409,7 @@ describe("the wall of covers (KAN-159)", () => {
       expect(styleOf(".app-library").getPropertyValue("--pill-room")).toBe(room);
       const rems = parseFloat(room);
       expect(parseFloat(styleOf(".album-scroll").paddingBottom)).toBe(rems * 16);
-      expect(parseFloat(styleOf(".playlist-notice").bottom)).toBe((rems - 0.5) * 16);
+      expect(parseFloat(styleOf(".toasts").bottom)).toBe((rems - 0.5) * 16);
     }
     document.querySelector(".now-playing")?.remove();
     expect(parseFloat(styleOf(".album-scroll").paddingBottom) || 0).toBe(0);
@@ -1084,7 +1083,8 @@ describe("the answers to a gesture (KAN-196)", () => {
         <section class="queue-panel"><button class="queue-play"></button></section>
       </footer>
     </div>
-    <div class="track-menu"><button role="menuitem"></button></div>`;
+    <div class="track-menu"><button role="menuitem"></button></div>
+    <div class="toasts"><div class="toast"><button class="toast-close"></button></div></div>`;
   /** Rows of a list: the list has the keyboard, and outlines the one it is on. */
   const ROWS = [".track-body .track-row", ".artist-row"];
   const CONTROLS = [
@@ -1116,6 +1116,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".sleep-choices button",
     ".queue-play",
     ".track-menu button",
+    ".toast-close",
   ];
   /** How it looks: what a state may change. */
   const look = (element: Element) => {

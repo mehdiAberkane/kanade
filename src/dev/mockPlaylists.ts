@@ -89,6 +89,9 @@ export function createMockPlaylists(
   let imports = 0;
   let picks = 0;
   let listFolder = NO_FOLDER;
+  /** What each edit took, by its number (KAN-176): what puts it back, and gives its id. */
+  const undos = new Map<number, () => number>();
+  let lastUndo = 0;
   const now = Date.now();
 
   /** The sample: « Soirées » holding two playlists, two others outside. */
@@ -201,9 +204,21 @@ export function createMockPlaylists(
     return { added, already };
   }
 
+  /** Keeps what puts back what an edit took; its number. */
+  const keep = (putBack: () => number) => {
+    undos.set(++lastUndo, putBack);
+    return lastUndo;
+  };
+
   function edit(change: PlaylistEdit): EditOutcome | Promise<never> {
     seed();
-    const outcome: EditOutcome = { playlists: state(), created: null, added: 0, already: 0 };
+    const outcome: EditOutcome = {
+      playlists: state(),
+      created: null,
+      added: 0,
+      already: 0,
+      undo: null,
+    };
     const playlist = "id" in change ? playlists.find((p) => p.id === change.id) : undefined;
     const folder = "id" in change ? folders.find((f) => f.id === change.id) : undefined;
     const named = "name" in change ? clean(change.name) : null;
@@ -294,6 +309,15 @@ export function createMockPlaylists(
       case "delete":
         if (!playlist) return refuse({ code: "playlist_not_found" });
         playlists = playlists.filter((p) => p !== playlist);
+        outcome.undo = keep(() => {
+          const filed = folders.some((f) => f.id === playlist.folder);
+          playlists.push({
+            ...playlist,
+            name: free(playlist.name),
+            folder: filed ? playlist.folder : null,
+          });
+          return playlist.id;
+        });
         break;
       case "moveTo":
         if (!playlist || (change.folder !== null && !folders.some((f) => f.id === change.folder))) {
@@ -314,8 +338,17 @@ export function createMockPlaylists(
         if (!playlist) return refuse({ code: "playlist_not_found" });
         if (playlist.rule) return refuse({ code: "playlist_by_rule" });
         const gone = new Set(change.tracks);
-        playlist.tracks = playlist.tracks.filter((t) => !gone.has(t));
+        const before = playlist.tracks;
+        playlist.tracks = before.filter((t) => !gone.has(t));
         playlist.changedMs = Date.now();
+        // The fake puts the list back whole; Rust, each track after the one
+        // it followed.
+        if (playlist.tracks.length < before.length) {
+          outcome.undo = keep(() => {
+            playlist.tracks = before;
+            return playlist.id;
+          });
+        }
         break;
       }
       case "reorder":
@@ -338,11 +371,26 @@ export function createMockPlaylists(
         }
         folder.name = named;
         break;
-      case "deleteFolder":
+      case "deleteFolder": {
         if (!folder) return refuse({ code: "playlist_not_found" });
         folders = folders.filter((f) => f !== folder);
-        for (const p of playlists) if (p.folder === folder.id) p.folder = null;
+        const filed = playlists.filter((p) => p.folder === folder.id);
+        for (const p of filed) p.folder = null;
+        outcome.undo = keep(() => {
+          folders.push(folder);
+          for (const p of filed) p.folder = folder.id;
+          return folder.id;
+        });
         break;
+      }
+      case "undo": {
+        const putBack = undos.get(change.undo);
+        if (!putBack) return refuse({ code: "nothing_to_put_back" });
+        // Not twice, as in Rust.
+        undos.delete(change.undo);
+        outcome.created = putBack();
+        break;
+      }
     }
     outcome.playlists = state();
     return outcome;

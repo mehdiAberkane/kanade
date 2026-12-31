@@ -210,6 +210,8 @@ pub enum LibraryError {
     TidyBusy,
     /// No tidying is left to undo.
     NothingToTidyBack,
+    /// An edit of the playlists undone already, or too old (KAN-176).
+    NothingToPutBack,
     /// The template of the new names cannot be used (KAN-29).
     InvalidTemplate {
         problem: TemplateError,
@@ -356,6 +358,7 @@ impl fmt::Display for LibraryError {
             Self::NothingToUndo => f.write_str("no change of tags to undo"),
             Self::TidyBusy => f.write_str("files are already being tidied"),
             Self::NothingToTidyBack => f.write_str("no tidying to undo"),
+            Self::NothingToPutBack => f.write_str("no edit of the playlists to undo"),
             Self::InvalidTemplate { problem } => write!(f, "template not usable: {problem:?}"),
             Self::PlaylistNotFound => f.write_str("no such playlist"),
             Self::PlaylistNameTaken { name } => write!(f, "a playlist is already named {name}"),

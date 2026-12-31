@@ -166,9 +166,10 @@ describe("Tag editor", () => {
     expect(dialog.getByText("1 fichier à modifier · 1 champ")).toBeTruthy();
     expect(dialog.getByText("· modifié")).toBeTruthy();
     await app.user.keyboard("{Enter}");
-    const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
-    expect(done.getByText("1 fichier modifié")).toBeTruthy();
-    await app.user.click(done.getByRole("button", { name: "Fermer" }));
+    // Written whole: the window gives way to a notice, which undoes it (KAN-176).
+    expect(await app.screen.findByText("Tags enregistrés : 1 fichier modifié.")).toBeTruthy();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(app.screen.getByRole("button", { name: "Annuler" })).toBeTruthy();
     await app.waitFor(() => {
       expect(rowOf(app, "Zzz nouveau titre")).toBeTruthy();
     });
@@ -177,13 +178,9 @@ describe("Tag editor", () => {
     await app.user.click(
       menu.getByRole("menuitem", { name: "Annuler la dernière modification des tags" }),
     );
-    const undone = app.within(
-      await app.screen.findByRole("dialog", { name: "Modification annulée" }),
-    );
-    expect(undone.getByText("1 fichier rétabli")).toBeTruthy();
-    // Nothing more to undo from the report of an undo.
-    expect(undone.queryByRole("button", { name: "Annuler cette modification" })).toBeNull();
-    await app.user.keyboard("{Escape}");
+    expect(await app.screen.findByText("Modification annulée : 1 fichier rétabli.")).toBeTruthy();
+    // Nothing more to undo from what an undo says, and no window for it.
+    expect(app.screen.queryByRole("button", { name: "Annuler" })).toBeNull();
     expect(app.screen.queryByRole("dialog")).toBeNull();
     await app.waitFor(() => {
       expect(app.screen.queryByRole("row", { name: /Zzz nouveau titre/ })).toBeNull();
@@ -229,7 +226,7 @@ describe("Tag editor", () => {
     await app.user.clear(dialog.getByRole("textbox", { name: "Genre" }));
     expect(dialog.getByText("3 fichiers à modifier · 1 champ")).toBeTruthy();
     await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
-    await app.screen.findByRole("dialog", { name: "Tags enregistrés" });
+    await app.screen.findByText(/^Tags enregistrés : /);
     const write = calls.find((c) => c.cmd === "tags_write")?.args as {
       ids: number[];
       fields: Record<string, string>;
@@ -350,10 +347,47 @@ describe("Tag editor", () => {
     await app.user.click(
       menu.getByRole("menuitem", { name: "Annuler la dernière modification des tags" }),
     );
-    const refused = app.within(
-      await app.screen.findByRole("dialog", { name: "Annulation impossible" }),
+    expect((await app.screen.findByRole("alert")).textContent).toBe(
+      "Aucune modification des tags à annuler.",
     );
-    expect(refused.getByRole("alert").textContent).toBe("Aucune modification des tags à annuler.");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("an undo that lasts (KAN-176)", () => {
+  it("opens its window past a moment, then says the files left as they are", async () => {
+    let finish: (value: TagReport) => void = () => undefined;
+    backend({
+      tracks: [row({ title: "So What" })],
+      overrides: {
+        tags_last_change: () => ({ id: 4, doneMs: 1, files: 2 }),
+        tags_undo: () =>
+          new Promise<TagReport>((resolve) => {
+            finish = resolve;
+          }),
+      },
+    });
+    const app = await renderApp();
+    await grid(app);
+    const menu = await menuOn(app, rowOf(app, "So What"));
+    await app.user.click(
+      menu.getByRole("menuitem", { name: "Annuler la dernière modification des tags" }),
+    );
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    const running = app.within(
+      await app.screen.findByRole("dialog", { name: "Annulation de la modification" }),
+    );
+    expect(running.getByRole("button", { name: "Arrêter" })).toBeTruthy();
+    await app.act(async () => {
+      finish(report({ written: 1, refused: [{ kind: "changed", id: 1, name: "a.flac" }] }));
+      await Promise.resolve();
+    });
+    const done = app.within(
+      await app.screen.findByRole("dialog", { name: "Modification annulée" }),
+    );
+    expect(done.getByText("1 fichier rétabli · 1 refusé")).toBeTruthy();
+    // An undo is not undone.
+    expect(done.getAllByRole("button").map((b) => b.textContent)).toEqual(["Fermer"]);
   });
 });
 
@@ -432,8 +466,7 @@ describe("Tag editor tools (KAN-53)", () => {
     );
     expect(dialog.getByText("3 fichiers à modifier · 2 champs")).toBeTruthy();
     await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
-    const done = app.within(await app.screen.findByRole("dialog", { name: "Tags enregistrés" }));
-    expect(done.getByText("3 fichiers modifiés")).toBeTruthy();
+    expect(await app.screen.findByText("Tags enregistrés : 3 fichiers modifiés.")).toBeTruthy();
     expect(written(calls, rows)).toEqual([
       ["So What", { genre: "Bebop", track: "4" }],
       ["Freddie Freeloader", { genre: "Bebop", track: "5" }],
@@ -550,7 +583,7 @@ describe("Tag editor tools (KAN-53)", () => {
     await app.user.click(tool.getByRole("checkbox", { name: /^Garder les invités/ }));
     await app.user.click(tool.getByRole("button", { name: "Appliquer" }));
     await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
-    await app.screen.findByRole("dialog", { name: "Tags enregistrés" });
+    await app.screen.findByText(/^Tags enregistrés : /);
     expect(written(calls, rows)).toEqual([
       ["Freddie Freeloader", { albumArtist: "Miles Davis" }],
       ["So What", { albumArtist: "Miles Davis feat. John Coltrane" }],
@@ -616,7 +649,7 @@ describe("Tag editor tools (KAN-53)", () => {
     expect(dialog.queryByText("Album · modifié")).toBeNull();
     expect(dialog.getByText("3 fichiers à modifier · 2 champs")).toBeTruthy();
     await app.user.click(dialog.getByRole("button", { name: "Enregistrer" }));
-    await app.screen.findByRole("dialog", { name: "Tags enregistrés" });
+    await app.screen.findByText(/^Tags enregistrés : /);
     expect(written(calls, rows)).toEqual([
       ["Track 1", { track: "1", title: "So What" }],
       ["Track 2", { track: "2", title: "Freddie Freeloader" }],

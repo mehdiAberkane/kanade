@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatNumber, messageOf } from "../lib/libraries";
+import { say } from "../lib/notices";
 import { addedText, nameTaken, playlistsByName, type Playlist } from "../lib/playlists";
 import { usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { NameForm } from "./NameForm";
@@ -28,7 +29,7 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
   async function addTo(playlist: Playlist) {
     try {
       const outcome = await api.edit({ kind: "add", id: playlist.id, tracks });
-      api.say(addedText(playlist.name, outcome));
+      say({ text: addedText(playlist.name, outcome) });
       onDone();
     } catch (e) {
       setError(messageOf(e));
@@ -45,7 +46,7 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
           taken={(name) => nameTaken(all, name)}
           onSubmit={async (name) => {
             const outcome = await api.edit({ kind: "create", name, folder: null, tracks });
-            api.say(addedText(name, outcome));
+            say({ text: addedText(name, outcome) });
             onDone();
           }}
           onCancel={() => {

@@ -15,7 +15,7 @@ import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
 import { LibraryNav } from "./SideLists";
 import { TabPanel, Tabs } from "./Tabs";
-import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
+import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
 const TABS: { id: Tab; label: string }[] = [
@@ -38,12 +38,12 @@ export function TracksPage() {
   const { place, go, turn, search, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const tab = tabOf(place);
-  const { tracks, error, mark, markError, refresh } = useTracks();
+  const { tracks, error, mark, refresh } = useTracks();
   /** The search and the filters, the same for every tab. */
   const music = useMusic(place, tracks);
   const { libraries, libraryId, label, state, offline, inLibrary, found, searching } = music;
   const actions = useTrackActions(refresh);
-  const news = useWatchNews();
+  useWatchNews();
   const { view, update } = useTrackView();
   const { add, adding, refusal } = useAddLibrary();
   const { ignoreArticles, groupFeaturing } = useListSettings();
@@ -205,21 +205,13 @@ export function TracksPage() {
               />
             )}
             <Tabs name="view" label="Affichage" tabs={TABS} current={tab} onChoose={choose} />
-            <p className="watch-news" role="status">
-              {news}
-            </p>
           </div>
           {error && (
             <p className="status status-error" role="alert">
               Impossible de lire les morceaux : {error}
             </p>
           )}
-          <PlayerNotices actions={actions} />
-          {markError && (
-            <p className="status status-error" role="alert">
-              Favori ou note non enregistré : {markError}
-            </p>
-          )}
+          <PlayerQuestion actions={actions} />
           {refusal && (
             <p className="status status-error" role="alert">
               {refusal}

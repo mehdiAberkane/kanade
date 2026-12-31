@@ -1,15 +1,15 @@
 // « Mettre à la corbeille… » (KAN-94), opened from a track's menu on the
-// tracks chosen: what the window asks, then what Windows' recycle bin took,
-// and the last sending, which the menu offers to undo.
+// tracks chosen: what the window asks, then the files left, if any, and the
+// last sending, which the menu and the notice offer to undo.
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { TrashChange } from "./duplicates";
 import type { Track } from "./tracks";
-import { useTrash } from "./useTrash";
+import { useTrash, type Sent } from "./useTrash";
 
 export interface Binning {
   /** Asks before these tracks' files go to the bin. */
   open: (tracks: Track[]) => void;
-  /** Puts back the files of the last sending; its report shows in the window. */
+  /** Puts back the files of the last sending, and says it. */
   undo: () => void;
   /** The sending an undo would undo, null when there is none. */
   last: TrashChange | null;
@@ -27,26 +27,22 @@ export function withFile(tracks: Track[]): Track[] {
   return tracks.filter((t) => t.status !== "missing");
 }
 
-/** Asking, the files going (or coming back), then what it did. */
-export type BinStage = "asking" | "sending" | "undoing" | "done";
+/** Asking, the files going, then those left and why. */
+export type BinStage = { kind: "asking" } | { kind: "sending" } | { kind: "left"; sent: Sent };
 
 export function useBin() {
-  const trash = useTrash();
-  const { last, tracks: send, undo: putBack } = trash;
+  const { last, tracks: send, undo: putBack } = useTrash();
   /** The tracks the window is about, null when it is closed. */
   const [target, setTarget] = useState<Track[] | null>(null);
-  const [stage, setStage] = useState<BinStage>("asking");
+  const [stage, setStage] = useState<BinStage>({ kind: "asking" });
 
   const open = useCallback((tracks: Track[]) => {
-    setStage("asking");
+    setStage({ kind: "asking" });
     setTarget(withFile(tracks));
   }, []);
   const undo = useCallback(() => {
-    setStage("undoing");
-    setTarget([]);
-    void putBack().then(() => {
-      setStage("done");
-    });
+    setTarget(null);
+    void putBack();
   }, [putBack]);
   const binning = useMemo<Binning>(() => ({ open, undo, last }), [open, undo, last]);
 
@@ -54,14 +50,11 @@ export function useBin() {
     binning,
     target,
     stage,
-    notice: trash.notice,
-    /** Whether the window's own sending can be undone. */
-    last,
-    send: (tracks: Track[]) => {
-      setStage("sending");
-      void send(tracks).then(() => {
-        setStage("done");
-      });
+    send: async (tracks: Track[]) => {
+      setStage({ kind: "sending" });
+      const sent = await send(tracks);
+      if (sent.whole) setTarget(null);
+      else setStage({ kind: "left", sent });
     },
     undo,
     close: () => {

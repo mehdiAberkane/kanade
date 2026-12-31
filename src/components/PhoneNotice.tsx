@@ -1,6 +1,7 @@
-// Where a sending to the phone stands (KAN-61), at the bottom right of the
-// window, then its report: the sending has no window of its own.
+// Where a sending to the phone stands (KAN-61), told by a notice, then its
+// report: the sending has no window of its own.
 import { formatNumber } from "../lib/libraries";
+import { useStanding } from "../lib/notices";
 import { reportLines } from "../lib/send";
 import type { PhoneRun } from "../lib/usePhone";
 import { Dialog, DialogActions } from "./Dialog";
@@ -16,9 +17,8 @@ interface Props {
 }
 
 export function PhoneNotice({ run, shown, titles, onShow, onCancel, onDismiss }: Props) {
-  if (shown && run.kind !== "running") {
-    return <PhoneReport run={run} titles={titles} onClose={onDismiss} />;
-  }
+  const running = run.kind === "running";
+  const reporting = shown && !running;
   const text =
     run.kind === "running"
       ? run.progress
@@ -31,30 +31,19 @@ export function PhoneNotice({ run, shown, titles, onShow, onCancel, onDismiss }:
             ? "Envoi vers le téléphone terminé : Windows le passe au téléphone."
             : "Envoi vers le téléphone terminé : rien de nouveau à copier."
         : "L'envoi vers le téléphone a échoué.";
-  return (
-    <p className="phone-notice" role="status">
-      {text}{" "}
-      {run.kind === "running" ? (
-        <button type="button" className="btn" onClick={onCancel}>
-          Arrêter
-        </button>
-      ) : (
-        <>
-          <button type="button" className="btn" onClick={onShow}>
-            Voir le bilan
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label="Fermer l'avis d'envoi"
-            onClick={onDismiss}
-          >
-            ✕
-          </button>
-        </>
-      )}
-    </p>
+  useStanding(
+    "phone",
+    reporting
+      ? null
+      : {
+          text,
+          action: running
+            ? { label: "Arrêter", run: onCancel }
+            : { label: "Voir le bilan", run: onShow },
+          onClose: running ? undefined : onDismiss,
+        },
   );
+  return reporting ? <PhoneReport run={run} titles={titles} onClose={onDismiss} /> : null;
 }
 
 function PhoneReport({

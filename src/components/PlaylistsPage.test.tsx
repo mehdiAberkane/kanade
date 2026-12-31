@@ -276,19 +276,64 @@ describe("Listes page", () => {
     await app.user.selectOptions(app.screen.getByRole("combobox", { name: "Dossier" }), "1");
     expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 8, folder: 1 });
 
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer…" }));
-    const ask = app.within(
-      app.screen.getByRole("alertdialog", { name: "Supprimer la liste « Trajet (copie) » ?" }),
-    );
-    expect(ask.getByText(/Ses morceaux restent dans tes bibliothèques/)).toBeTruthy();
-    await app.user.click(ask.getByRole("button", { name: "Annuler" }));
-    expect(app.screen.queryByRole("alertdialog")).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer…" }));
+    // Not asked: « Annuler » puts it back (KAN-176).
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
     expect((await app.screen.findByRole("status")).textContent).toBe(
       "Liste « Trajet (copie) » supprimée.",
     );
     expect(heading(app)).toBe("Apéro jazz");
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    await app.waitFor(() => {
+      expect(heading(app)).toBe("Trajet (copie)");
+    });
+    expect(app.screen.queryByRole("status")).toBeNull();
+    expect(edits().slice(-1)[0]).toEqual({ kind: "undo", undo: 1 });
+    // In the folder it was in.
+    expect(app.screen.getByRole("combobox", { name: "Dossier" })).toHaveProperty("value", "1");
+  });
+
+  it("puts back a playlist or a folder once the page is left, and says it (KAN-176)", async () => {
+    backend();
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    const deleted = async (name: RegExp, button: string) => {
+      await app.user.click(await side.findByRole("button", { name }));
+      await app.user.click(app.screen.getByRole("button", { name: button }));
+    };
+    const undo = async (said: string) => {
+      const notice = (await app.screen.findByText(said)).closest<HTMLElement>(".toast");
+      await app.user.click(
+        app.within(notice as HTMLElement).getByRole("button", { name: "Annuler" }),
+      );
+    };
+    await deleted(/^Dîner/, "Supprimer");
+    await deleted(/^Soirées/, "Supprimer le dossier");
+    await app.user.click(app.screen.getByRole("button", { name: "Musique" }));
+    await undo("Dossier « Soirées » supprimé : ses listes restent.");
+    expect(await app.screen.findByText("Dossier « Soirées » remis.")).toBeTruthy();
+    await undo("Liste « Dîner » supprimée.");
+    expect(await app.screen.findByText("Liste « Dîner » remise.")).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Ouvrir la liste" }));
+    await app.waitFor(() => {
+      expect(heading(app)).toBe("Dîner");
+    });
+    expect(app.screen.queryByText("Liste « Dîner » remise.")).toBeNull();
+  });
+
+  it("says that what was deleted can no longer be put back (KAN-176)", async () => {
+    backend();
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    await app.user.click(await side.findByRole("button", { name: /^Dîner/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
+    await app.screen.findByText("Liste « Dîner » supprimée.");
+    // Undone already, or too many edits since: Rust kept the last ones only.
+    const { invoke } = await import("@tauri-apps/api/core");
+    await app.act(() => invoke("playlists_edit", { edit: { kind: "undo", undo: 1 } }));
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect((await app.screen.findByRole("alert")).textContent).toBe(
+      "Cette suppression ne peut plus être annulée.",
+    );
   });
 
   it("says why the Rust side refused a name", async () => {
@@ -304,23 +349,22 @@ describe("Listes page", () => {
     );
     // Its button usable again.
     expect(app.screen.getByRole("button", { name: "OK" })).toHaveProperty("disabled", false);
-    // An action of the header refused: said above the list.
+    // An action of the header refused: said the same way.
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("alert")).toBeNull();
     await app.user.click(app.screen.getByRole("button", { name: "Dupliquer" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Le nom « Jazz » est déjà pris : choisis-en un autre.",
     );
     // A deletion refused: the playlist, or the folder, stays.
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer…" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
-    await app.waitFor(() => {
-      expect(app.screen.queryByRole("alertdialog")).toBeNull();
-    });
+    expect((await app.screen.findByRole("alert")).textContent).toContain("déjà pris");
     expect(heading(app)).toBe("Apéro jazz");
+    await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
     const side = app.within(app.screen.getByRole("navigation", { name: "Listes de lecture" }));
     await app.user.click(side.getByRole("button", { name: /^Soirées/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer le dossier…" }));
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Supprimer le dossier" }));
     expect((await app.screen.findByRole("alert")).textContent).toContain("déjà pris");
     expect(heading(app)).toBe("Soirées");
   });
@@ -370,21 +414,21 @@ describe("Listes page", () => {
     expect(heading(app)).toBe("Dîner");
 
     await app.user.click(side.getByRole("button", { name: /^Soirées/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer le dossier…" }));
-    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
-    expect(app.screen.queryByRole("alertdialog")).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer le dossier…" }));
-    expect(
-      app.screen.getByRole("alertdialog", { name: "Supprimer le dossier « Soirées » ?" })
-        .textContent,
-    ).toContain("Ses listes restent, hors de tout dossier.");
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Supprimer le dossier" }));
     await app.waitFor(() => {
       expect(side.queryByRole("button", { name: /^Soirées/ })).toBeNull();
     });
     expect(edits().slice(-1)[0]).toEqual({ kind: "deleteFolder", id: 1 });
-    // Its playlists stay, out of any folder.
+    // Its playlists stay, out of any folder; « Annuler » files them again.
     expect(side.getByRole("button", { name: /^Apéro jazz/ })).toBeTruthy();
+    expect(app.screen.getByRole("status").textContent).toBe(
+      "Dossier « Soirées » supprimé : ses listes restent.",
+    );
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    await app.waitFor(() => {
+      expect(heading(app)).toBe("Soirées");
+    });
+    expect(app.screen.getByText(/Dossier · 2 listes\./)).toBeTruthy();
   });
 
   it("moves tracks with Alt and the arrows, and takes them out with Delete or the menu", async () => {
@@ -420,6 +464,18 @@ describe("Listes page", () => {
     });
     // The moves undone, the last one taken out.
     expect(titles(grid)).toEqual(before.slice(0, 23));
+    // Put back in one click (KAN-176), then taken out again.
+    expect(app.screen.getByRole("status").textContent).toBe("1 morceau retiré de « Apéro jazz ».");
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    await app.waitFor(() => {
+      expect(titles(grid)).toEqual(before);
+    });
+    expect(app.screen.queryByRole("status")).toBeNull();
+    await app.user.click(rows()[23]);
+    await app.user.keyboard("{Delete}");
+    await app.waitFor(() => {
+      expect(rows()).toHaveLength(23);
+    });
 
     // The menu takes out the selection.
     await app.user.click(rows()[0]);
@@ -807,7 +863,7 @@ describe("Ajouter à une liste", () => {
     expect(app.screen.queryByRole("menu")).toBeNull();
     expect(await app.screen.findByText("1 morceau ajouté à « Découvertes ».")).toBeTruthy();
     // Said for a moment.
-    await vi.advanceTimersByTimeAsync(4_000);
+    await app.act(() => vi.advanceTimersByTimeAsync(8_000));
     await app.waitFor(() => {
       expect(app.screen.queryByText("1 morceau ajouté à « Découvertes ».")).toBeNull();
     });

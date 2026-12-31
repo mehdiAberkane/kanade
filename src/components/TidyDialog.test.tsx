@@ -161,19 +161,35 @@ describe("Tidying", () => {
     const moves = dialog.getByRole("list", { name: "Aperçu des déplacements" });
     expect(moves.textContent).toMatch(/→/);
     await app.user.click(dialog.getByRole("button", { name: "Ranger 1 fichier" }));
-    const done = app.within(await app.screen.findByRole("dialog", { name: "Fichiers rangés" }));
-    expect(done.getByText(/^1 morceau déplacé/)).toBeTruthy();
-    await app.user.click(done.getByRole("button", { name: "Fermer" }));
+    // Moved whole: the window gives way to a notice (KAN-176).
+    expect(await app.screen.findByText(/^Fichiers rangés : 1 morceau déplacé/)).toBeTruthy();
     expect(app.screen.queryByRole("dialog")).toBeNull();
 
     menu = await menuOn(app, rowOf(app, title));
     await app.user.click(menu.getByRole("menuitem", { name: "Annuler le dernier rangement" }));
-    const undone = app.within(await app.screen.findByRole("dialog", { name: "Rangement annulé" }));
-    expect(undone.getByText("1 morceau remis en place")).toBeTruthy();
-    // Nothing more to undo from the report of an undo.
-    expect(undone.queryByRole("button", { name: "Annuler ce rangement" })).toBeNull();
-    await app.user.keyboard("{Escape}");
+    expect(
+      await app.screen.findByText("Rangement annulé : 1 morceau remis en place."),
+    ).toBeTruthy();
+    // Nothing more to undo from what an undo says.
+    expect(app.screen.queryByRole("button", { name: "Annuler" })).toBeNull();
     expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("puts the files back from its notice, on another page too (KAN-176)", async () => {
+    backend();
+    const app = await renderApp();
+    const list = await grid(app);
+    const menu = await menuOn(app, app.within(list).getAllByRole("row")[1]);
+    await app.user.click(menu.getByRole("menuitem", { name: "Ranger le fichier…" }));
+    const dialog = app.within(app.screen.getByRole("dialog", { name: "Ranger les fichiers" }));
+    await app.user.click(dialog.getAllByRole("radio")[1]);
+    await app.user.click(await dialog.findByRole("button", { name: "Ranger 1 fichier" }));
+    await app.screen.findByText(/^Fichiers rangés : /);
+    await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(
+      await app.screen.findByText("Rangement annulé : 1 morceau remis en place."),
+    ).toBeTruthy();
   });
 
   it("takes a template of one's own: its fields inserted, its problems said", async () => {
@@ -258,7 +274,7 @@ describe("Tidying", () => {
     );
     expect(dialog.getByText("Et 7 autres.")).toBeTruthy();
     await app.user.click(dialog.getByRole("button", { name: "Ranger 206 fichiers" }));
-    await app.screen.findByRole("dialog", { name: "Fichiers rangés" });
+    await app.screen.findByText(/^Fichiers rangés : /);
     const asked = calls.find((c) => c.cmd === "tidy_apply")?.args;
     expect(asked).toEqual({
       ids: [1],
@@ -342,6 +358,41 @@ describe("Tidying", () => {
     expect(document.activeElement).toBe(done.getByRole("button", { name: "Annuler ce rangement" }));
   });
 
+  it("opens the window of an undo that lasts, then says the files left (KAN-176)", async () => {
+    let finish: (report: TidyReport) => void = () => undefined;
+    backend({
+      tracks: [row(1, "So What")],
+      overrides: {
+        tidy_state: () => ({
+          template: "{titre}",
+          templates: [],
+          last: { id: 3, doneMs: 1, files: 2 },
+        }),
+        tidy_undo: () =>
+          new Promise<TidyReport>((resolve) => {
+            finish = resolve;
+          }),
+      },
+    });
+    const app = await renderApp();
+    await grid(app);
+    const menu = await menuOn(app, rowOf(app, "So What"));
+    await app.user.click(menu.getByRole("menuitem", { name: "Annuler le dernier rangement" }));
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    const running = app.within(
+      await app.screen.findByRole("dialog", { name: "Annulation du dernier rangement" }),
+    );
+    expect(running.getByRole("button", { name: "Arrêter" })).toBeTruthy();
+    await app.act(async () => {
+      finish(report({ moved: 1, left: [{ reason: "exists", id: 1, name: "a.flac" }] }));
+      await Promise.resolve();
+    });
+    const done = app.within(await app.screen.findByRole("dialog", { name: "Rangement annulé" }));
+    expect(done.getByText(/^1 morceau remis en place · 1 laissé/)).toBeTruthy();
+    // An undo is not undone.
+    expect(done.getAllByRole("button").map((b) => b.textContent)).toEqual(["Fermer"]);
+  });
+
   it("says when a tidying or its undo could not run", async () => {
     backend({
       tracks: [row(1, "So What")],
@@ -375,10 +426,8 @@ describe("Tidying", () => {
 
     const menu = await menuOn(app, rowOf(app, "So What"));
     await app.user.click(menu.getByRole("menuitem", { name: "Annuler le dernier rangement" }));
-    const refused = app.within(
-      await app.screen.findByRole("dialog", { name: "Annulation impossible" }),
-    );
-    expect(refused.getByRole("alert").textContent).toBe("Aucun rangement à annuler.");
+    expect((await app.screen.findByRole("alert")).textContent).toBe("Aucun rangement à annuler.");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says what a preview was refused with, and forgets an answer come too late", async () => {
@@ -444,13 +493,12 @@ describe("Tidying", () => {
     // Nothing moved: the list is not read again for it.
     const lists = calls.filter((c) => c.cmd === "tracks_list").length;
     await app.user.click(await dialog.findByRole("button", { name: "Ranger 1 fichier" }));
-    const done = app.within(await app.screen.findByRole("dialog", { name: "Rien à ranger" }));
-    expect(done.getByText("0 morceau déplacé · 1 déjà rangé")).toBeTruthy();
+    expect(
+      await app.screen.findByText("Rien à ranger : 0 morceau déplacé · 1 déjà rangé."),
+    ).toBeTruthy();
+    // Nor is there anything to undo.
+    expect(app.screen.queryByRole("button", { name: "Annuler" })).toBeNull();
     expect(calls.filter((c) => c.cmd === "tracks_list")).toHaveLength(lists);
-    // Tab from nowhere: to the window's first button.
-    (document.activeElement as HTMLElement).blur();
-    await app.user.keyboard("{Shift}{Tab}");
-    expect(document.activeElement).toBe(done.getByRole("button", { name: "Fermer" }));
   });
 
   it("without its state, offers no undo and starts from nothing", async () => {

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { cardState, count, formatNumber, messageOf } from "../lib/libraries";
 import { useNavigation, type ChosenList, type Place } from "../lib/navigation";
+import { say } from "../lib/notices";
 import {
   createdId,
   DEFAULT_EXPORT,
@@ -11,6 +12,7 @@ import {
   nameTaken,
   playlistTracks,
   playlistTree,
+  type EditOutcome,
   type ExportOptions,
   type ImportReport,
   type Playlist,
@@ -26,11 +28,13 @@ import {
   type Rule,
 } from "../lib/rules";
 import { formatDate, formatTotalDuration, totals, type Track } from "../lib/tracks";
+import { useAlive } from "../lib/useAlive";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
 import {
   exportPlaylist,
   importPlaylists,
+  sayOf,
   usePlaylists,
   type PlaylistsApi,
 } from "../lib/usePlaylists";
@@ -42,7 +46,7 @@ import { PlayAll } from "./PlayAll";
 import { PlaylistNav, PlaylistThumb } from "./SideLists";
 import { RuleEditor } from "./RuleEditor";
 import { SendToPhoneButton } from "./SendToPhone";
-import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
+import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
 /** The name being given: a new playlist or folder, or one renamed. */
@@ -54,12 +58,6 @@ type Naming =
 
 /** The rule being written: a new playlist by rule, or the rule of one (KAN-57). */
 type Ruling = { kind: "new" } | { kind: "edit"; id: number };
-
-/** What the page says after an action, in green or red. */
-interface Said {
-  text: string;
-  error: boolean;
-}
 
 /** Lines of the import's report listed, at most. */
 const LISTED = 200;
@@ -80,7 +78,8 @@ export function PlaylistsPage() {
 
 function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const { libraries } = useLibraries();
-  const { tracks, error, mark, markError, refresh } = useTracks();
+  const { tracks, error, mark, refresh } = useTracks();
+  const alive = useAlive();
   const actions = useTrackActions(refresh);
   const { view, update } = useTrackView();
   const context = useLibraryContext(libraries);
@@ -90,9 +89,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   // The track playing brought forward in its list (KAN-93).
   const show = place.reveal?.kind === "track" ? place.reveal : null;
   const [naming, setNaming] = useState<Naming | null>(null);
-  const [said, setSaid] = useState<Said | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const [freezing, setFreezing] = useState(false);
   const [ruling, setRuling] = useState<Ruling | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -103,11 +100,9 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   if (shownAt !== place) {
     setShownAt(place);
     setNaming(null);
-    setConfirming(false);
     setFreezing(false);
     setRuling(null);
     setExporting(false);
-    setSaid(null);
   }
 
   const all = api.playlists;
@@ -144,20 +139,58 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     try {
       return await api.edit(edit);
     } catch (e) {
-      setSaid({ text: messageOf(e), error: true });
+      say({ text: messageOf(e), error: true });
       return null;
     }
   }
 
+  /**
+   * Runs an edit that takes something, and says it: `undone` once « Annuler »
+   * put it back (KAN-176).
+   */
+  async function take(edit: PlaylistEdit, text: string, undone: (back: EditOutcome) => void) {
+    const done = await run(edit);
+    if (!done) return null;
+    const { undo } = done;
+    if (undo !== null) {
+      say({
+        text,
+        action: {
+          label: "Annuler",
+          run: async () => {
+            undone(await api.edit({ kind: "undo", undo }));
+          },
+        },
+      });
+    }
+    return done;
+  }
+
+  /** The playlist or folder put back shows, if the page still does; else it is said. */
+  function showAgain(kind: "playlist" | "folder", name: string, back: EditOutcome) {
+    const id = createdId(back);
+    if (alive.current) choose({ kind, id });
+    else if (kind === "playlist") sayOf(`Liste « ${name} » remise.`, id);
+    else say({ text: `Dossier « ${name} » remis.` });
+  }
+
+  /** Takes tracks out of a playlist. */
+  async function takeOut({ id, name }: Playlist, tracks: number[]) {
+    await take(
+      { kind: "remove", id, tracks },
+      `${count(tracks.length, "morceau retiré", "morceaux retirés")} de « ${name} ».`,
+      () => undefined,
+    );
+  }
+
   async function importFile(from: Track[]) {
-    setSaid(null);
     try {
       const done = await importPlaylists(from, api.edit);
       if (!done) return;
       setReport(done);
       if (done.lists.length > 0) choose({ kind: "playlist", id: done.lists[0].id });
     } catch (e) {
-      setSaid({ text: messageOf(e), error: true });
+      say({ text: messageOf(e), error: true });
     }
   }
 
@@ -172,7 +205,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     const id = createdId(done);
     const made = done.playlists.playlists.find((p) => p.id === id);
     choose({ kind: "playlist", id });
-    api.say(`Liste « ${made?.name ?? list.name} » créée.`);
+    say({ text: `Liste « ${made?.name ?? list.name} » créée.` });
   }
 
   let main;
@@ -227,7 +260,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         folder={folder}
         playlists={all.playlists.filter((p) => p.folder === folder.id)}
         renaming={naming?.kind === "renameFolder"}
-        confirming={confirming}
         folders={folders}
         onRename={() => {
           setNaming({ kind: "renameFolder", id: folder.id });
@@ -238,15 +270,16 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         }}
         onCancel={() => {
           setNaming(null);
-          setConfirming(false);
-        }}
-        onAskDelete={() => {
-          setConfirming(true);
         }}
         onDelete={async () => {
-          // Closed first: refused, the page behind says why.
-          setConfirming(false);
-          if (await run({ kind: "deleteFolder", id: folder.id })) choose(null);
+          const done = await take(
+            { kind: "deleteFolder", id: folder.id },
+            `Dossier « ${folder.name} » supprimé : ses listes restent.`,
+            (back) => {
+              showAgain("folder", folder.name, back);
+            },
+          );
+          if (done) choose(null);
         }}
         onOpen={(id) => {
           choose({ kind: "playlist", id });
@@ -283,18 +316,16 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           onOptions={setExportOptions}
           onExporting={setExporting}
           onExport={async () => {
-            setSaid(null);
             try {
               const text = await exportPlaylist(playlist.id, exportOptions);
               if (text) {
-                setSaid({ text, error: false });
+                say({ text });
                 setExporting(false);
               }
             } catch (e) {
-              setSaid({ text: messageOf(e), error: true });
+              say({ text: messageOf(e), error: true });
             }
           }}
-          confirming={confirming}
           onSend={() => {
             actions.send.sending.open({
               tracks: shown,
@@ -305,18 +336,15 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           onRate={() => {
             actions.tagEditor.editing.rate(shown);
           }}
-          onAskDelete={() => {
-            setConfirming(true);
-          }}
-          onCancelDelete={() => {
-            setConfirming(false);
-          }}
           onDelete={async () => {
-            setConfirming(false);
-            if (await run({ kind: "delete", id: playlist.id })) {
-              choose(null);
-              api.say(`Liste « ${playlist.name} » supprimée.`);
-            }
+            const done = await take(
+              { kind: "delete", id: playlist.id },
+              `Liste « ${playlist.name} » supprimée.`,
+              (back) => {
+                showAgain("playlist", playlist.name, back);
+              },
+            );
+            if (done) choose(null);
           }}
           summary={playlist.rule && ruleSummary(playlist.rule, libraryName)}
           editingRule={ruling?.kind === "edit"}
@@ -337,9 +365,9 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             setFreezing(false);
             const done = await run({ kind: "freeze", id: playlist.id });
             if (done) {
-              api.say(
-                `« ${playlist.name} » est figée : ${count(done.added, "morceau gardé", "morceaux gardés")}.`,
-              );
+              say({
+                text: `« ${playlist.name} » est figée : ${count(done.added, "morceau gardé", "morceaux gardés")}.`,
+              });
             }
           }}
         />
@@ -367,11 +395,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
               "morceau de cette liste est exclu de sa bibliothèque : il ne s'affiche pas.",
               "morceaux de cette liste sont exclus de leur bibliothèque : ils ne s'affichent pas.",
             )}{" "}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void run({ kind: "remove", id: playlist.id, tracks: hidden })}
-            >
+            <button type="button" className="btn" onClick={() => void takeOut(playlist, hidden)}>
               Les retirer de la liste
             </button>
           </p>
@@ -407,7 +431,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             label={`Liste ${playlist.name}`}
             show={show}
             ordered={{
-              onRemove: (ids) => void run({ kind: "remove", id: playlist.id, tracks: ids }),
+              onRemove: (ids) => void takeOut(playlist, ids),
               onMove: (ids, before) =>
                 void run({ kind: "reorder", id: playlist.id, tracks: ids, before }),
             }}
@@ -554,20 +578,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             Impossible de lire les morceaux : {error}
           </p>
         )}
-        {said && (
-          <p
-            className={`status ${said.error ? "status-error" : "status-info"}`}
-            role={said.error ? "alert" : "status"}
-          >
-            {said.text}
-          </p>
-        )}
-        {markError && (
-          <p className="status status-error" role="alert">
-            Favori ou note non enregistré : {markError}
-          </p>
-        )}
-        <PlayerNotices actions={actions} />
+        <PlayerQuestion actions={actions} />
         {report && (
           <ImportReportPanel
             report={report}
@@ -606,9 +617,6 @@ interface HeaderProps {
   /** « Écrire les notes dans les fichiers… », of its tracks (KAN-49). */
   onRate: () => void;
   onExport: () => Promise<void>;
-  confirming: boolean;
-  onAskDelete: () => void;
-  onCancelDelete: () => void;
   onDelete: () => Promise<void>;
   /** A playlist by rule (KAN-57): its rule in words; null for one by hand. */
   summary: string | null;
@@ -740,8 +748,8 @@ function PlaylistHeader(props: HeaderProps) {
             Écrire les notes dans les fichiers…
           </button>
         )}
-        <button type="button" className="btn danger" onClick={props.onAskDelete}>
-          Supprimer…
+        <button type="button" className="btn danger" onClick={() => void props.onDelete()}>
+          Supprimer
         </button>
       </div>
       {props.exporting && (
@@ -808,17 +816,6 @@ function PlaylistHeader(props: HeaderProps) {
           </p>
         </Confirm>
       )}
-      {props.confirming && (
-        <Confirm
-          title={`Supprimer la liste « ${playlist.name} » ?`}
-          action="Supprimer"
-          destroys
-          onConfirm={() => void props.onDelete()}
-          onCancel={props.onCancelDelete}
-        >
-          <p>Ses morceaux restent dans tes bibliothèques.</p>
-        </Confirm>
-      )}
     </header>
   );
 }
@@ -828,11 +825,9 @@ interface FolderProps {
   playlists: Playlist[];
   folders: PlaylistFolder[];
   renaming: boolean;
-  confirming: boolean;
   onRename: () => void;
   onRenamed: (name: string) => Promise<void>;
   onCancel: () => void;
-  onAskDelete: () => void;
   onDelete: () => Promise<void>;
   onOpen: (id: number) => void;
 }
@@ -861,21 +856,10 @@ function FolderView(props: FolderProps) {
         <button type="button" className="btn" onClick={props.onRename}>
           Renommer le dossier
         </button>
-        <button type="button" className="btn danger" onClick={props.onAskDelete}>
-          Supprimer le dossier…
+        <button type="button" className="btn danger" onClick={() => void props.onDelete()}>
+          Supprimer le dossier
         </button>
       </div>
-      {props.confirming && (
-        <Confirm
-          title={`Supprimer le dossier « ${folder.name} » ?`}
-          action="Supprimer"
-          destroys
-          onConfirm={() => void props.onDelete()}
-          onCancel={props.onCancel}
-        >
-          <p>Ses listes restent, hors de tout dossier.</p>
-        </Confirm>
-      )}
       {playlists.length > 0 && (
         <ul className="folder-playlists">
           {playlists.map((p) => (

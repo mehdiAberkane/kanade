@@ -149,6 +149,13 @@ export function createMockAudio(
   /** Settings › Lecture › File sans fin, and a queue that ended (KAN-95). */
   let endless = false;
   let ended = false;
+  /** The queue « Vider » took, for « Annuler » (KAN-176). */
+  let emptied: {
+    queue: number[];
+    origin: PlayOrigin | null;
+    at: number | null;
+    playing: boolean;
+  } | null = null;
   /** Settings › Lecture › Bouton « Précédent » (KAN-145). */
   let alwaysPrevious = false;
   /** The clock of the bands while the window looks (KAN-79), and the flat frame told. */
@@ -381,7 +388,7 @@ export function createMockAudio(
       const position = sent.action === "move" ? sent.from : sent.position;
       if (sent.id !== undefined && queue[position] !== sent.id) return state();
     }
-    if (["remove", "move", "clear", "shuffle"].includes(sent.action)) version += 1;
+    if (["remove", "move", "clear", "refill", "shuffle"].includes(sent.action)) version += 1;
     switch (sent.action) {
       case "toggle":
         if (at === null && queue.length > 0) at = 0;
@@ -453,11 +460,19 @@ export function createMockAudio(
         break;
       }
       case "clear":
+        if (queue.length > 0) emptied = { queue, origin, at, playing };
         queue = [];
         origin = null;
         at = null;
         fresh();
         run(false);
+        break;
+      case "refill":
+        if (!emptied || queue.length > 0) break;
+        ({ queue, origin, at } = emptied);
+        fresh();
+        run(emptied.playing);
+        emptied = null;
         break;
       case "volume":
         volume = Math.min(1, Math.max(0, sent.volume));

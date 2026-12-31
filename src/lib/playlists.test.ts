@@ -368,8 +368,8 @@ describe("what is said", () => {
 
   it("tells the playlist or folder an edit made", () => {
     const playlists = { folders: [], playlists: [], auto: [] };
-    expect(createdId({ playlists, created: 7, added: 0, already: 0 })).toBe(7);
-    expect(createdId({ playlists, created: null, added: 0, already: 0 })).toBe(0);
+    expect(createdId({ playlists, created: 7, added: 0, already: 0, undo: null })).toBe(7);
+    expect(createdId({ playlists, created: null, added: 0, already: 0, undo: null })).toBe(0);
   });
 
   it("tells what was added, or already there", () => {

@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { addedText, type AddMode, type AudioOutcome, type PlayOrigin } from "./audio";
 import { DATA_IMPORTED } from "./backup";
+import { sayPassed } from "./elsewhere";
 import { errorText } from "./libraries";
+import { hush, say } from "./notices";
 import { outcomeText, playerInUse, type Outcome, type Playback, type Players } from "./player";
 
 /**
@@ -26,18 +28,16 @@ interface Asking {
   online: number;
 }
 
-/** What the last play did, when there is something to say. */
-interface Status {
-  text: string;
-  error: boolean;
-  /** Tracks Kanade's own player left out: offered to another (KAN-101). */
-  leftOut?: number[];
+/** What a play did, when there is something to say, takes the last one's place. */
+const KEY = "play";
+
+function sayError(error: unknown) {
+  say({ key: KEY, text: errorText(error), error: true });
 }
 
 export function usePlayer() {
   const [players, setPlayers] = useState<Players | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
 
   useEffect(() => {
     invoke<Players>("players_list").then(setPlayers, () => {
@@ -46,7 +46,7 @@ export function usePlayer() {
   }, []);
 
   const run = useCallback(async (ids: number[], play: Play, allowOnline: boolean) => {
-    setStatus(null);
+    hush(KEY);
     try {
       let online: number;
       let text: string | null;
@@ -75,38 +75,39 @@ export function usePlayer() {
         setAsking({ ids, play, online });
         return;
       }
-      if (text) setStatus({ text, error: false, leftOut });
+      if (!text) return;
+      // Offered to another player (KAN-101).
+      if (leftOut.length > 0) await sayPassed(KEY, text, leftOut);
+      else say({ key: KEY, text });
     } catch (e) {
-      setStatus({ text: errorText(e), error: true });
+      sayError(e);
     }
   }, []);
 
   const openWith = useCallback(async (id: number) => {
-    setStatus(null);
+    hush(KEY);
     try {
       await invoke("track_open_with", { id });
     } catch (e) {
-      setStatus({ text: errorText(e), error: true });
+      sayError(e);
     }
   }, []);
 
   /** The state after it comes by its event, as from the player's bar. */
   const toggle = useCallback(() => {
-    invoke("audio_control", { control: { action: "toggle" } }).catch((e: unknown) => {
-      setStatus({ text: errorText(e), error: true });
-    });
+    invoke("audio_control", { control: { action: "toggle" } }).catch(sayError);
   }, []);
 
   /** A mix of `ids` (KAN-95), worked out by the Rust side, then played. */
   const mix = useCallback(
     async (ids: number[], play: Play) => {
-      setStatus(null);
+      hush(KEY);
       try {
         const close = await invoke<number[]>("tracks_mix", { ids });
         if (close.length > 0) await run(close, play, false);
-        else setStatus({ text: "Aucun morceau à lire pour ce mix.", error: false });
+        else say({ key: KEY, text: "Aucun morceau à lire pour ce mix." });
       } catch (e) {
-        setStatus({ text: errorText(e), error: true });
+        sayError(e);
       }
     },
     [run],
@@ -146,7 +147,6 @@ export function usePlayer() {
 
   return {
     playback,
-    status,
     /** A play waiting for the go-ahead, and the two answers. */
     asking: asking && {
       online: asking.online,

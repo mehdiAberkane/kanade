@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { errorText } from "../lib/libraries";
 import { exportMarks, importMarks } from "../lib/marks";
+import { useAction } from "../lib/useAction";
 import { useTagEditor } from "../lib/useTagEditor";
 import { TagEditor } from "./TagEditor";
 
@@ -15,22 +14,8 @@ const nothing = () => undefined;
  * written into its file, for the other players (KAN-49).
  */
 export function MarksSettings() {
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useAction();
   const tagEditor = useTagEditor(nothing);
-  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
-
-  async function run(action: () => Promise<string | null>) {
-    setBusy(true);
-    setStatus(null);
-    try {
-      const text = await action();
-      if (text) setStatus({ text, error: false });
-    } catch (e) {
-      setStatus({ text: errorText(e), error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="settings-section">
@@ -42,14 +27,6 @@ export function MarksSettings() {
         <button type="button" className="btn" disabled={busy} onClick={() => void run(importMarks)}>
           Importer…
         </button>
-        {status && (
-          <span
-            className={`status ${status.error ? "status-error" : "status-ok"}`}
-            role={status.error ? "alert" : "status"}
-          >
-            {status.text}
-          </span>
-        )}
       </div>
       <p className="hint">
         Le fichier décrit chaque morceau par son titre, son artiste et son album : à l'import, les

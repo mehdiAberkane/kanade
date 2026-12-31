@@ -14,6 +14,7 @@ import {
   type LoudnessPreview,
   type LoudnessRequest,
 } from "../lib/loudness";
+import { useStanding } from "../lib/notices";
 import type { LoudnessRun, LoudnessTarget } from "../lib/useLoudness";
 import { useTracks } from "../lib/useTracks";
 import { Dialog, DialogActions } from "./Dialog";
@@ -158,8 +159,17 @@ export function LoudnessDialog({ target, run, titles, onStart, onCancel, onClose
   );
 }
 
-/** Where a running analysis stands, while its window is closed. */
-export function LoudnessNotice({ run, onShow }: { run: LoudnessRun; onShow: () => void }) {
+/** Where an analysis stands while its window is closed, then its report. */
+export function LoudnessNotice({
+  run,
+  onShow,
+  onClose,
+}: {
+  run: LoudnessRun;
+  onShow: () => void;
+  onClose: () => void;
+}) {
+  const running = run.kind === "running";
   const text =
     run.kind === "running"
       ? `Analyse du volume : ${run.progress ? progressText(run.progress) : "préparation…"}`
@@ -168,12 +178,10 @@ export function LoudnessNotice({ run, onShow }: { run: LoudnessRun; onShow: () =
           ? "Analyse du volume arrêtée."
           : "Analyse du volume terminée."
         : "L'analyse du volume a échoué.";
-  return (
-    <p className="loudness-notice" role="status">
-      {text}{" "}
-      <button type="button" className="btn" onClick={onShow}>
-        {run.kind === "running" ? "Afficher" : "Voir le bilan"}
-      </button>
-    </p>
-  );
+  useStanding("loudness", {
+    text,
+    action: { label: running ? "Afficher" : "Voir le bilan", run: onShow },
+    onClose: running ? undefined : onClose,
+  });
+  return null;
 }

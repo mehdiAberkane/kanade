@@ -1,34 +1,18 @@
 // The built-in player's buttons, the same in its bar or column (KAN-8) and
 // on the Scène (KAN-158), and what is said beside them: the stop after the
 // track, the sleep timer, « Continuer dans le même esprit ».
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { nextRepeat, REPEAT_LABELS, type Control, type PlayerState } from "../lib/audio";
-import { errorText } from "../lib/libraries";
+import { PLAYER, playerRefused, say } from "../lib/notices";
 import type { IconName } from "./Icon";
 import { SleepLeft } from "./SleepMenu";
 
-/**
- * « Continuer dans le même esprit » (KAN-95): the queue is over; tracks
- * close to its last one go on. `problem`: it found nothing, for this queue.
- */
-export function useGoOn(state: PlayerState | null): { goOn: () => void; problem: string | null } {
-  const [notFound, setNotFound] = useState<{ version: number; text: string } | null>(null);
-  const version = state?.queueVersion ?? 0;
-  const goOn = () => {
-    setNotFound(null);
-    invoke<number>("audio_continue").then(
-      (added) => {
-        if (added === 0) setNotFound({ version, text: "Aucun autre morceau à ajouter." });
-      },
-      (e: unknown) => {
-        setNotFound({ version, text: errorText(e) });
-      },
-    );
-  };
-  // Said of the queue it was asked for only.
-  const unchanged = state?.ended === true && notFound?.version === version;
-  return { goOn, problem: unchanged ? notFound.text : null };
+/** « Continuer dans le même esprit » (KAN-95): why nothing follows is said. */
+export function goOn(): void {
+  invoke<number>("audio_continue").then((added) => {
+    if (added === 0) say({ key: PLAYER, text: "Aucun autre morceau à ajouter." });
+  }, playerRefused);
 }
 
 export function PlayerButtons({

@@ -155,12 +155,6 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
     const app = await renderApp();
     const windows: [path: (string | RegExp)[], title: RegExp, expected: Shown][] = [
       [["Bibliothèques", "Retirer…"], /^Retirer « .+ » de Kanade \?$/, question("Retirer")],
-      [["Listes", "Supprimer…"], /^Supprimer la liste « Apéro jazz » \?$/, question("Supprimer")],
-      [
-        ["Listes", /^Soirées/, "Supprimer le dossier…"],
-        /^Supprimer le dossier « Soirées » \?$/,
-        question("Supprimer"),
-      ],
       [
         ["Listes", /^Longues écoutes/, "Figer…"],
         /^Figer « Longues écoutes » \?$/,
