@@ -1,32 +1,62 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { placeMenu } from "../lib/menuPlace";
 import { columnById, defaultView, type TrackView } from "../lib/tracks";
+
+/** Where the panel is open: under its button, or at the pointer; closed (null). */
+export type ColumnsAt = "button" | { x: number; y: number } | null;
 
 /** Which columns the list shows, and in what order. */
 export function ColumnsMenu({
   view,
   onView,
+  at,
+  onAt,
 }: {
   view: TrackView;
   onView: (view: TrackView) => void;
+  at: ColumnsAt;
+  onAt: (at: ColumnsAt) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const panel = useId();
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const open = at !== null;
 
-  // Échap closes the panel, wherever the focus is in it.
+  // At the pointer, in the window; before it is drawn.
+  useLayoutEffect(() => {
+    if (at === null || at === "button" || !panel.current) return;
+    const { offsetWidth: width, offsetHeight: height, style } = panel.current;
+    const view = { width: window.innerWidth, height: window.innerHeight };
+    const place = placeMenu(at.x, at.y, { width, height }, view);
+    style.left = `${String(place.left)}px`;
+    style.top = `${String(place.top)}px`;
+    style.maxHeight = `${String(place.maxHeight)}px`;
+    panel.current.focus();
+  }, [at]);
+
+  // Échap closes the panel, wherever the focus is; so does a press outside.
   useEffect(() => {
     if (!open) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // The panel only: not a step back of the page it is on.
       event.preventDefault();
-      setOpen(false);
+      onAt(null);
+      button.current?.focus();
+    };
+    const outside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!panel.current?.contains(target) && !button.current?.contains(target)) onAt(null);
     };
     // Captured: before the page's own Escape, which then sees it handled.
     document.addEventListener("keydown", escape, true);
+    document.addEventListener("mousedown", outside);
     return () => {
       document.removeEventListener("keydown", escape, true);
+      document.removeEventListener("mousedown", outside);
     };
-  }, [open]);
+  }, [open, onAt]);
 
   function move(from: number, to: number) {
     const columns = view.columns.slice();
@@ -35,91 +65,107 @@ export function ColumnsMenu({
     onView({ ...view, columns });
   }
 
+  const choices = open && (
+    <div
+      ref={panel}
+      id={id}
+      className={at === "button" ? "columns-panel" : "columns-panel floating"}
+      role="group"
+      tabIndex={-1}
+      aria-label="Colonnes de la liste"
+    >
+      <ul>
+        {view.columns.map((column, i) => {
+          const label = columnById(column.id)?.label ?? column.id;
+          return (
+            <li key={column.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={column.visible}
+                  // The title stays: a list without it says nothing.
+                  disabled={column.id === "title"}
+                  onChange={(event) => {
+                    onView({
+                      ...view,
+                      columns: view.columns.map((c) =>
+                        c.id === column.id ? { ...c, visible: event.target.checked } : c,
+                      ),
+                    });
+                  }}
+                />
+                {label}
+              </label>
+              <button
+                type="button"
+                className="btn icon"
+                aria-label={`Monter ${label}`}
+                disabled={i === 0}
+                onClick={() => {
+                  move(i, i - 1);
+                }}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="btn icon"
+                aria-label={`Descendre ${label}`}
+                disabled={i === view.columns.length - 1}
+                onClick={() => {
+                  move(i, i + 1);
+                }}
+              >
+                ↓
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="hint">
+        Dans la liste : glisse un en-tête pour déplacer sa colonne, ou son bord pour l’élargir
+        (double clic : largeur automatique). Maj+clic trie ensuite par une seconde colonne.
+      </p>
+      <div className="library-actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            onView({ ...defaultView(), sort: view.sort });
+          }}
+        >
+          Rétablir les colonnes
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            onAt(null);
+          }}
+        >
+          Fermer
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="columns-menu">
       <button
+        ref={button}
         type="button"
         className="btn"
         aria-expanded={open}
-        aria-controls={panel}
+        aria-controls={id}
         onClick={() => {
-          setOpen(!open);
+          onAt(open ? null : "button");
         }}
       >
         Colonnes
       </button>
-      {open && (
-        <div id={panel} className="columns-panel" role="group" aria-label="Colonnes de la liste">
-          <ul>
-            {view.columns.map((column, i) => {
-              const label = columnById(column.id)?.label ?? column.id;
-              return (
-                <li key={column.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={column.visible}
-                      // The title stays: a list without it says nothing.
-                      disabled={column.id === "title"}
-                      onChange={(event) => {
-                        onView({
-                          ...view,
-                          columns: view.columns.map((c) =>
-                            c.id === column.id ? { ...c, visible: event.target.checked } : c,
-                          ),
-                        });
-                      }}
-                    />
-                    {label}
-                  </label>
-                  <button
-                    type="button"
-                    className="btn icon"
-                    aria-label={`Monter ${label}`}
-                    disabled={i === 0}
-                    onClick={() => {
-                      move(i, i - 1);
-                    }}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="btn icon"
-                    aria-label={`Descendre ${label}`}
-                    disabled={i === view.columns.length - 1}
-                    onClick={() => {
-                      move(i, i + 1);
-                    }}
-                  >
-                    ↓
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="library-actions">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                onView({ ...defaultView(), sort: view.sort });
-              }}
-            >
-              Rétablir les colonnes
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setOpen(false);
-              }}
-            >
-              Fermer
-            </button>
-          </div>
-        </div>
-      )}
+      {/* At the pointer, on the page itself: a panel of glass would place it
+          from its own corner, not the window's (KAN-136). */}
+      {at === "button" || !choices ? choices : createPortal(choices, document.body)}
     </div>
   );
 }

@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import {
   columnById,
-  COLUMN_MAX,
-  COLUMN_MIN,
+  columnTracks,
+  moveColumn,
   moveTo,
   nextSort,
+  releaseColumn,
+  resizeColumn,
   statusLine,
   totals,
   type Context,
@@ -13,7 +15,7 @@ import {
   type Track,
   type TrackView,
 } from "../lib/tracks";
-import { ColumnsMenu } from "./ColumnsMenu";
+import { ColumnsMenu, type ColumnsAt } from "./ColumnsMenu";
 import { JumpTo } from "./JumpTo";
 import { ListExport } from "./ListExport";
 import { PlayingMark } from "./PlayingMark";
@@ -199,15 +201,22 @@ function PlacedTable({
   const [dropAt, setDropAt] = useState<number | null>(null);
   /** A drag just ended: the click it makes is not a selection. */
   const dragged = useRef(false);
+  /** Where a header dragged would go: before this column, or last (null). */
+  const [columnDrop, setColumnDrop] = useState<{ before: string | null } | null>(null);
+  /** The same for a header: its click does not sort. */
+  const headerDragged = useRef(false);
+  /** The panel of the columns: under its button, or where a header was right-clicked. */
+  const [columnsAt, setColumnsAt] = useState<ColumnsAt>(null);
+  const head = useRef<HTMLDivElement>(null);
 
   const columns = view.columns
     .filter((c) => c.visible)
     .flatMap((c) => {
       const def = columnById(c.id);
-      return def ? [{ ...def, width: c.width }] : [];
+      return def ? [{ ...def, width: c.width, chosen: c.chosen === true }] : [];
     });
-  const template = columns.map((c) => `${c.width}px`).join(" ");
-  const width = columns.reduce((sum, c) => sum + c.width, 0);
+  // They share the width of the list (KAN-189): it scrolls under the least they take.
+  const { template, least } = columnTracks(columns, covered);
 
   const first = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
   const last = Math.min(tracks.length, Math.ceil((scrollTop + height) / rowHeight) + OVERSCAN);
@@ -461,16 +470,29 @@ function PlacedTable({
     onView({ ...view, sort: nextSort(view.sort, id, also) });
   }
 
-  function resize(id: string, to: number) {
-    const width = Math.round(Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, to)));
-    onView({ ...view, columns: view.columns.map((c) => (c.id === id ? { ...c, width } : c)) });
+  /** The header's cells, a column each. */
+  const headers = () => [...(head.current as HTMLDivElement).children];
+
+  /** How wide each column is on screen: those that share the room say only their part. */
+  function seenWidths(): Map<string, number> {
+    const cells = headers();
+    return new Map(
+      columns.map((c, i) => [c.id, cells[i].getBoundingClientRect().width || c.width]),
+    );
   }
 
-  function startResize(event: PointerEvent, id: string, from: number) {
+  function resize(id: string, to: number, seen: Map<string, number>) {
+    onView({ ...view, columns: resizeColumn(view.columns, id, to, seen) });
+  }
+
+  function startResize(event: PointerEvent, id: string) {
     event.preventDefault();
+    // The header under it is not dragged.
+    event.stopPropagation();
     const startX = event.clientX;
+    const seen = seenWidths();
     const move = (e: globalThis.PointerEvent) => {
-      resize(id, from + e.clientX - startX);
+      resize(id, (seen.get(id) as number) + e.clientX - startX, seen);
     };
     const stop = () => {
       window.removeEventListener("pointermove", move);
@@ -478,6 +500,35 @@ function PlacedTable({
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
+  }
+
+  /** A header pressed: moved far enough, its column goes where it is dropped. */
+  function startMove(event: PointerEvent, id: string) {
+    headerDragged.current = false;
+    if (event.button !== 0) return;
+    const startX = event.clientX;
+    /** The first column whose middle is past the pointer. */
+    const target = (x: number) => {
+      const at = headers().findIndex((cell) => {
+        const { left, width } = cell.getBoundingClientRect();
+        return x < left + width / 2;
+      });
+      return at < 0 ? null : columns[at].id;
+    };
+    const move = (e: globalThis.PointerEvent) => {
+      if (!headerDragged.current && Math.abs(e.clientX - startX) < DRAG_START) return;
+      headerDragged.current = true;
+      setColumnDrop({ before: target(e.clientX) });
+    };
+    const up = (e: globalThis.PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setColumnDrop(null);
+      if (!headerDragged.current) return;
+      onView({ ...view, columns: moveColumn(view.columns, id, target(e.clientX)) });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   }
 
   // Not again at each scroll (KAN-86).
@@ -491,7 +542,7 @@ function PlacedTable({
     >
       <div className="track-toolbar">
         <ListExport tracks={tracks} view={view} context={context} />
-        <ColumnsMenu view={view} onView={onView} />
+        <ColumnsMenu view={view} onView={onView} at={columnsAt} onAt={setColumnsAt} />
       </div>
       {/* The grid takes the keyboard; clicks on rows reach it from them. */}
       <div
@@ -513,16 +564,28 @@ function PlacedTable({
         onKeyDown={onKeyDown}
         onClick={onClick}
         onDoubleClick={listeners.onDoubleClick}
-        onContextMenu={listeners.onContextMenu}
+        onContextMenu={(event) => {
+          if ((event.target as Element).closest(".track-head")) {
+            event.preventDefault();
+            setColumnsAt({ x: event.clientX, y: event.clientY });
+          } else listeners.onContextMenu(event);
+        }}
       >
-        <div className="track-head" role="rowgroup" style={{ width }}>
+        <div className="track-head" role="rowgroup" style={{ minWidth: least }}>
           <div
+            ref={head}
             className="track-row"
             role="row"
             aria-rowindex={1}
             style={{ gridTemplateColumns: template }}
           >
-            {columns.map((c) => {
+            {columns.map((c, i) => {
+              const classes = [];
+              if (c.numeric) classes.push("num");
+              if (columnDrop?.before === c.id) classes.push("drop-before");
+              if (columnDrop?.before === null && i === columns.length - 1) {
+                classes.push("drop-after");
+              }
               // A playlist keeps its own order.
               const sorted = !inOrder && view.sort?.column === c.id;
               const then = inOrder || view.sort?.then?.column !== c.id ? null : view.sort.then;
@@ -530,7 +593,10 @@ function PlacedTable({
                 <div
                   key={c.id}
                   role="columnheader"
-                  className={c.numeric ? "num" : undefined}
+                  className={classes.join(" ") || undefined}
+                  onPointerDown={(event) => {
+                    startMove(event, c.id);
+                  }}
                   aria-sort={sorted ? (view.sort?.descending ? "descending" : "ascending") : "none"}
                 >
                   <button
@@ -543,9 +609,9 @@ function PlacedTable({
                         ? `${c.label}, tri secondaire ${then.descending ? "décroissant" : "croissant"}`
                         : undefined
                     }
-                    title="Maj+clic : trier ensuite par cette colonne"
+                    title="Maj+clic : trier ensuite par cette colonne. Glisser : la déplacer. Clic droit : choisir les colonnes"
                     onClick={(event) => {
-                      sortBy(c.id, event.shiftKey);
+                      if (!headerDragged.current) sortBy(c.id, event.shiftKey);
                     }}
                   >
                     {c.label}
@@ -562,16 +628,22 @@ function PlacedTable({
                   <button
                     type="button"
                     className="col-resize"
-                    aria-label={`Largeur de la colonne ${c.label} : ${c.width} pixels`}
-                    title="Glisser, ou flèches gauche et droite, pour changer la largeur"
+                    aria-label={`Largeur de la colonne ${c.label} : ${c.chosen ? `${String(c.width)} pixels` : "automatique"}`}
+                    title="Glisser, ou flèches gauche et droite, pour changer la largeur. Double clic : largeur automatique"
                     onPointerDown={(event) => {
-                      startResize(event, c.id, c.width);
+                      startResize(event, c.id);
+                    }}
+                    onDoubleClick={(event) => {
+                      // Not a track of the list to play.
+                      event.stopPropagation();
+                      onView({ ...view, columns: releaseColumn(view.columns, c.id) });
                     }}
                     onKeyDown={(event) => {
                       const step = { ArrowLeft: -RESIZE_STEP, ArrowRight: RESIZE_STEP }[event.key];
                       if (step === undefined) return;
                       event.preventDefault();
-                      resize(c.id, c.width + step);
+                      const seen = seenWidths();
+                      resize(c.id, (seen.get(c.id) as number) + step, seen);
                     }}
                   />
                 </div>
@@ -582,7 +654,7 @@ function PlacedTable({
         <div
           className="track-body"
           role="rowgroup"
-          style={{ height: tracks.length * rowHeight, width }}
+          style={{ height: tracks.length * rowHeight, minWidth: least }}
           onPointerDown={
             ordered
               ? (event) => {
@@ -628,7 +700,7 @@ function PlacedTable({
                         {c.text(track, context)}
                       </span>
                     ) : (
-                      c.text(track, context)
+                      <span className="cell-text">{c.text(track, context)}</span>
                     )}
                     {c.id === "title" && flag && <span className="track-flag">{flag}</span>}
                     {/* Drawn before the title (App.css), said after it. */}

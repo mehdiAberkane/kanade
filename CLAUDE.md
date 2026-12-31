@@ -452,6 +452,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     retirée. `aria-sort` sur la première seulement, la seconde dite dans le nom de son
     bouton (« Titre, tri secondaire croissant »). `sortReadsMarks` regarde les deux.
     Mesuré sur 50 000 morceaux : 50 à 64 ms, autant qu'un tri simple.
+  - Largeur des colonnes (KAN-189, `columnTracks`, `resizeColumn` de `tracks.ts`) : les
+    colonnes de texte (`LEAST`) se partagent la place, chacune selon son poids, jusqu'à un
+    minimum ; les autres gardent la leur. Le navigateur fait le calcul (`minmax(…, fr)`), rien
+    n'est mesuré. La liste ne défile en largeur que sous la somme des minimums : 731 px à
+    1 440, « En cours » ouverte, où les colonnes de départ tiennent (un test le vérifie).
+    - Une largeur réglée à la main est gardée en pixels (`chosen` de `ColumnPref`, des deux
+      côtés) ; sinon `width` est le poids. Sans `chosen`, la vue date d'avant : une largeur
+      par défaut d'alors (`FORMER_WIDTHS`) n'est pas un choix.
+    - Tirer un bord : ce qui est à gauche ne bouge pas, les colonnes de texte de droite
+      donnent la différence. Double clic : largeur automatique.
+    - Un en-tête se glisse (`startMove`, par les évènements de pointeur) ; un clic droit
+      dessus ouvre le panneau des colonnes à la souris.
   - Une seule liste pour la fenêtre (KAN-86, `useTrackStore` de `useTracks.ts`,
     `TracksProvider` dans `App`), que chaque page lit par `useTracks()` :
     - lue quand une page la montre pour la première fois ; changer de page ne la relit

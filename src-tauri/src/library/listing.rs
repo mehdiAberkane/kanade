@@ -132,6 +132,10 @@ pub struct ColumnPref {
     pub id: String,
     pub width: u32,
     pub visible: bool,
+    /// Whether the user set this width (KAN-189): the others share the room
+    /// of the window. None in a layout kept before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -777,21 +781,25 @@ mod tests {
                     id: "title".into(),
                     width: 320,
                     visible: true,
+                    chosen: Some(true),
                 },
                 ColumnPref {
                     id: "albumArtist".into(),
                     width: 5,
                     visible: false,
+                    chosen: None,
                 },
                 ColumnPref {
                     id: "title".into(),
                     width: 100,
                     visible: true,
+                    chosen: None,
                 },
                 ColumnPref {
                     id: "../x".into(),
                     width: 100,
                     visible: true,
+                    chosen: None,
                 },
             ],
             sort: Some(SortPref {
@@ -807,6 +815,7 @@ mod tests {
         assert_eq!(saved.columns.len(), 2);
         assert_eq!(saved.columns[0].width, 320);
         assert_eq!(saved.columns[1].width, 40);
+        assert_eq!(saved.columns[0].chosen, Some(true));
         assert_eq!(index.track_view().unwrap(), Some(saved.clone()));
 
         let unsorted = index
