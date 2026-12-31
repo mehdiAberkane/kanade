@@ -1,5 +1,5 @@
 // The built-in player's keys, Winamp's (KAN-75): what a key pressed in the
-// window does, and the lists F1 and Réglages › Lecture show. Letters go by
+// window does, and the lists F1 and Réglages show. Letters go by
 // their label (`key`, as Winamp's), the keypad by its place (`code`):
 // whatever Num Lock says, and apart from the digits of the main keys, which
 // rate the tracks (KAN-32).
@@ -185,7 +185,7 @@ export interface Shortcut {
   does: string;
 }
 
-/** The keys of the window, as F1 and Réglages › Lecture list them. */
+/** The keys of the window, as F1 and Réglages list them. */
 export const SHORTCUTS: Shortcut[] = [
   { keys: "Espace · C", does: "Pause, reprise" },
   { keys: "X · pavé 5", does: "Lecture (reprend au début si déjà en lecture)" },

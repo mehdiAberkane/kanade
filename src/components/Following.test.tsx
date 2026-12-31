@@ -364,6 +364,7 @@ describe("Réglages › Lecture › Morceau en cours (KAN-163)", () => {
     const user = userEvent.setup();
     const pages = rtl.within(await rtl.screen.findByRole("navigation", { name: "Pages" }));
     await user.click(pages.getByRole("button", { name: /^Réglages/ }));
+    await user.click(rtl.screen.getByRole("button", { name: "Lecture et son" }));
     const box = () =>
       rtl.screen.getByRole<HTMLInputElement>("checkbox", {
         name: "Suivre le morceau en cours dans la liste",

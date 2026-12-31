@@ -371,11 +371,11 @@ describe("Artists", () => {
   });
 });
 
-describe("Settings › Artistes", () => {
+describe("The grouping of « feat. », on the tab (KAN-178)", () => {
   it("turns the grouping of « feat. » off and on", async () => {
     const { calls } = backend();
     const app = await renderApp();
-    await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
+    await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
     const box = await app.screen.findByRole<HTMLInputElement>("checkbox", {
       name: /^Ranger « A feat. B » sous A/,
     });

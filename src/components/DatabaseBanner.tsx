@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { databaseMessage, type DatabaseStatus } from "../lib/database";
+import { SettingsLinks } from "./SettingsLinks";
 
 /** Under the top bar: says when the database was repaired or cannot open. */
 export function DatabaseBanner() {
@@ -17,7 +18,9 @@ export function DatabaseBanner() {
   if (!message || closed) return null;
   return (
     <div className={`banner banner-${message.tone}`} role="alert">
-      <span>{message.text}</span>
+      <span>
+        <SettingsLinks>{message.text}</SettingsLinks>
+      </span>
       {message.tone === "warning" && (
         <button
           className="btn"

@@ -72,6 +72,7 @@ function notice(app: App) {
 
 async function openSettings(app: App) {
   await app.user.click(await app.screen.findByRole("button", { name: "Réglages" }));
+  await app.user.click(app.screen.getByRole("button", { name: "Téléphone et envoi" }));
   const heading = await app.screen.findByRole("heading", { name: "Téléphone" });
   return app.within(heading.closest(".settings-section") as HTMLElement);
 }

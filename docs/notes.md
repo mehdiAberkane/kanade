@@ -74,7 +74,7 @@ Opus et Speex (Vorbis), MP4 (`ilst`).
 
 « Écrire les notes dans les fichiers… » du menu d'un morceau ou d'une sélection, d'un
 album, d'un artiste, d'une liste ; « Écrire toutes les notes dans les fichiers… » de
-Réglages › Favoris et notes.
+Réglages › Favoris, notes et écoutes.
 
 - Seuls les morceaux notés dans Kanade : un morceau sans note garde son fichier tel quel.
 - Par le chemin sûr de l'écriture des tags (KAN-7) : copie vérifiée, puis renommage,

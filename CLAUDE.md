@@ -1042,7 +1042,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`Dialogs::pick_audio`, extensions de `AUDIO_EXTENSIONS`) ; les fichiers choisis
     jouent comme ceux de l'Explorateur (`handed::opened`, KAN-74).
   - Raccourcis globaux, ceux de Winamp 5 (Ctrl+Alt+Inser, Origine, Fin, Page préc.,
-    Page suiv., flèches, J, L) : désactivés par défaut, Réglages › Lecture.
+    Page suiv., flèches, J, L) : désactivés par défaut, Réglages › Raccourcis clavier.
     - Plugin `tauri-plugin-global-shortcut`, derrière le trait `System` (`Taken` dans
       les tests : aucun vrai raccourci pris).
     - Une touche déjà prise par un autre programme lui est laissée, et Réglages le dit
@@ -1054,7 +1054,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       devant (`window::to_front`) et dit `hotkey-search` ; Ctrl+Alt+L ouvre le
       sélecteur sur un autre fil.
   - La liste des touches (`SHORTCUTS`, `GLOBAL_SHORTCUTS`) est montrée par F1 et dans
-    Réglages › Lecture : une touche de plus s'ajoute à `keyAction` et à `SHORTCUTS`.
+    Réglages › Raccourcis clavier : une touche de plus s'ajoute à `keyAction` et à
+    `SHORTCUTS`.
 - Aller à une ligne par ses premières lettres (KAN-115, `src/lib/jump.ts`, `JumpTo.tsx`) :
   « / », d'où que l'on soit sur la page hors d'un champ, ouvre une petite saisie sur la
   liste montrée (`TrackTable`, `AlbumGrid`, `CoverList`), choisi par l'utilisateur le
@@ -1317,7 +1318,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     Ses dossiers (`folders`, KAN-129 : chacun avec sa bibliothèque ; l'ancien `folder`
     se relit comme un seul) sont gardés tels que tapés, `/` entre les noms, comparés sans
     casse. Les listes automatiques (`rules::automatic`) sont calculées au même moment,
-    à la taille du réglage `autoListSize` (25, 50, 100 ou 200).
+    à la taille du réglage `autoListSize` (25, 50, 100 ou 200), choisie sur leur page.
   - Mesuré en release sur 50 000 morceaux, cinq règles et les sept listes
     automatiques (`playlists_cost`) : les listes lues en 120 à 160 ms, 149 Ko de JSON.
     Avec une sixième, toute la bibliothèque dans l'ordre des dossiers (KAN-129) : 200 à
@@ -1481,6 +1482,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (1 770 px au plus, le fond d'écran).
   - `Tabs` et `TabPanel` (`Tabs.tsx`) : les onglets de toutes les pages ; `Choices.tsx` : les
     blocs, cases et choix de cette page.
+- Page Réglages (KAN-178, `src/lib/settingsSections.ts`, `SettingsPage.tsx`) : un sommaire à
+  gauche, en six groupes, un seul montré à la fois ; une recherche qui ne laisse que les
+  sections trouvées.
+  - Une nouvelle section : son titre et les mots par lesquels on la cherche dans
+    `SETTINGS_GROUPS`, son composant dans `parts`. Le titre du sommaire est celui de la
+    section (un test les compare).
+  - La place garde le groupe ou la section (`section`, comme l'onglet d'Apparence).
+  - Un texte qui dit « Réglages › Lecture » passe par `SettingsLinks` : le nom de la section
+    devient un lien qui l'ouvre (`onGo` ferme la fenêtre où il est, la Scène est quittée
+    d'abord). Un test refuse un nom qui n'est pas celui d'une section.
+  - Trois réglages sont là où ils agissent (`SettingBox`, `AutoSize`) : trier sans les
+    articles dans « Colonnes », ranger « A feat. B » sous A sur l'onglet Artistes, la taille des
+    listes automatiques sur leur page. « Réglés sur place » y mène depuis Réglages.
+    `useListSettings` les relit à `SETTINGS_SAVED` : la liste suit tout de suite.
+  - Dans une page étroite, le sommaire passe au-dessus (`@container settings-rail`). La
+    requête est sur sa propre colonne, jamais sur la page : un conteneur deviendrait le coin
+    d'où se placent les fenêtres ouvertes dedans.
 - Échelles de l'interface (KAN-195, « The scales » en tête d'`App.css`, règles dans
   `docs/interface.md`) : tailles de texte, espaces, coins, ombres, durées, niveaux et
   hauteurs de contrôle en variables. Une nouvelle règle en prend une, jamais une valeur à

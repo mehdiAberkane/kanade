@@ -17,6 +17,7 @@ import {
   type PreviewRow,
 } from "../lib/online";
 import type { Track } from "../lib/tracks";
+import { SettingsLinks } from "./SettingsLinks";
 
 interface Props {
   tracks: Track[];
@@ -122,7 +123,11 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
         <>
           <p>La recherche en ligne est désactivée. Avant de l'activer :</p>
           <p className="hint">{ONLINE_EXPLANATION}</p>
-          <p className="hint">Elle se désactive dans Réglages › Recherche en ligne.</p>
+          <p className="hint">
+            <SettingsLinks onGo={onClose}>
+              Elle se désactive dans Réglages › Recherche en ligne.
+            </SettingsLinks>
+          </p>
           <div className="dialog-actions">
             <button type="button" className="btn" onClick={onClose}>
               Annuler

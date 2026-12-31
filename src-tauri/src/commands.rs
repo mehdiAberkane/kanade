@@ -1770,7 +1770,7 @@ pub fn hotkeys_get(
     })
 }
 
-/// Turns the global hotkeys on or off (Réglages › Lecture): kept, then
+/// Turns the global hotkeys on or off (Réglages › Raccourcis clavier): kept, then
 /// taken from Windows or given back.
 #[tauri::command(async)]
 pub fn hotkeys_set(

@@ -267,6 +267,7 @@ describe("Chercher les tags en ligne", () => {
     });
     const app = await renderApp();
     await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
+    await app.user.click(app.screen.getByRole("button", { name: "En ligne" }));
     const setting = await app.screen.findByRole("checkbox", {
       name: "Chercher les tags et les pochettes d'un album en ligne quand je le demande",
     });

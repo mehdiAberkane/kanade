@@ -71,6 +71,7 @@ describe("Réglages › Lecture › Bouton « Précédent » (KAN-145)", () => {
     });
 
     await app.user.click(await app.screen.findByRole("button", { name: /^Réglages/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Lecture et son" }));
     const box = await app.screen.findByRole<HTMLInputElement>("checkbox", {
       name: "« Précédent » change toujours de morceau",
     });

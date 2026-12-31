@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { placeMenu } from "../lib/menuPlace";
 import { columnById, defaultView, type TrackView } from "../lib/tracks";
+import { SettingBox } from "./SettingBox";
 
 /** Where the panel is open: under its button, or at the pointer; closed (null). */
 export type ColumnsAt = "button" | { x: number; y: number } | null;
@@ -12,11 +13,14 @@ export function ColumnsMenu({
   onView,
   at,
   onAt,
+  sorts,
 }: {
   view: TrackView;
   onView: (view: TrackView) => void;
   at: ColumnsAt;
   onAt: (at: ColumnsAt) => void;
+  /** The list sorts by its columns: not a playlist, in its own order. */
+  sorts: boolean;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -74,6 +78,13 @@ export function ColumnsMenu({
       tabIndex={-1}
       aria-label="Colonnes de la liste"
     >
+      {sorts && (
+        <p className="columns-sort">
+          <SettingBox name="ignoreArticles" title="Articles ignorés : The, A, An, Le, La, Les, L'.">
+            Trier sans les articles (« The Beatles » à B)
+          </SettingBox>
+        </p>
+      )}
       <ul>
         {view.columns.map((column, i) => {
           const label = columnById(column.id)?.label ?? column.id;

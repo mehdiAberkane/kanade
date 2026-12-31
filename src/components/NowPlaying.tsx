@@ -34,6 +34,7 @@ import { BigCover, Coming, CoverFrame } from "./NowSide";
 import { PlayElsewhere } from "./PlayElsewhere";
 import { PlayerButtons, useGoOn } from "./PlayerButtons";
 import { PlayingFrom } from "./PlayingFrom";
+import { SettingsLinks } from "./SettingsLinks";
 import { SleepMenu } from "./SleepMenu";
 import { Slider } from "./Slider";
 import { DRAG_EDGE, DRAG_START } from "./TrackTable";
@@ -337,9 +338,11 @@ function EmptyBlock() {
     <div className="now-block-empty">
       <span className="now-title">Rien en cours</span>
       <p className="hint">
-        {builtin
-          ? "Double-clique sur un morceau, ou dépose des fichiers ici."
-          : "Un autre lecteur est choisi : les morceaux s'ouvrent dans le sien. Il se change dans Réglages › Lecture."}
+        <SettingsLinks>
+          {builtin
+            ? "Double-clique sur un morceau, ou dépose des fichiers ici."
+            : "Un autre lecteur est choisi : les morceaux s'ouvrent dans le sien. Il se change dans Réglages › Lecture."}
+        </SettingsLinks>
       </p>
     </div>
   );

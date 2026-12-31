@@ -255,13 +255,15 @@ describe("Winamp's keys", () => {
     expect(sent()).toHaveLength(count);
     expect(app.screen.getAllByRole("dialog", { name: "Raccourcis clavier" })).toHaveLength(1);
     // Tab stays inside, and comes back in from outside; Escape closes it.
-    const close = app.within(help).getByRole("button", { name: "Fermer" });
+    const [link, close] = app.within(help).getAllByRole("button");
+    expect(close.textContent).toBe("Fermer");
     close.blur();
     await app.user.tab();
+    expect(document.activeElement).toBe(link);
+    await app.user.tab({ shift: true });
     expect(document.activeElement).toBe(close);
     await app.user.tab();
-    await app.user.tab({ shift: true });
-    expect(document.activeElement).toBe(app.within(help).getByRole("button", { name: "Fermer" }));
+    expect(document.activeElement).toBe(link);
     expect(app.within(help).getByRole("table", { name: "Raccourcis de la fenêtre" })).toBeTruthy();
     expect(app.within(help).getByText("Arrêt après ce morceau")).toBeTruthy();
     await app.user.keyboard("{Escape}");
@@ -444,6 +446,7 @@ describe("Winamp's keys", () => {
     const app = await renderApp();
     await playing(app);
     await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Lecture et son" }));
     await app.user.click(await app.screen.findByRole("radio", { name: /^VLC/ }));
     await app.waitFor(() => {
       expect(app.screen.getByRole("radio", { name: /^VLC/ })).toHaveProperty("checked", true);
@@ -479,9 +482,10 @@ describe("Winamp's keys", () => {
   });
 });
 
-describe("Réglages › Lecture › Raccourcis clavier", () => {
+describe("Réglages › Raccourcis clavier", () => {
   async function settings(app: App) {
     await app.user.click(await app.screen.findByRole("button", { name: "Réglages" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Clavier" }));
     const heading = await app.screen.findByRole("heading", { name: "Raccourcis clavier" });
     return app.within(heading.parentElement as HTMLElement);
   }

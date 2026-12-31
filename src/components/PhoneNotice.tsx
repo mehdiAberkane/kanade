@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { formatNumber } from "../lib/libraries";
 import { reportLines } from "../lib/send";
 import type { PhoneRun } from "../lib/usePhone";
+import { SettingsLinks } from "./SettingsLinks";
 
 interface Props {
   run: PhoneRun;
@@ -104,9 +105,12 @@ function PhoneReport({
             </ul>
             {run.report.copied > 0 && (
               <p className="hint">
-                Les fichiers sont d'abord gardés sur le PC, puis Windows les passe au téléphone
-                quand il est joignable, parfois des heures plus tard. Réglages › Téléphone dit
-                combien y sont arrivés ; une fois arrivés, leur place sur le PC est libérée.
+                <SettingsLinks onGo={onClose}>
+                  {"Les fichiers sont d'abord gardés sur le PC, puis Windows les passe au " +
+                    "téléphone quand il est joignable, parfois des heures plus tard. " +
+                    "Réglages › Téléphone dit combien y sont arrivés ; une fois arrivés, leur " +
+                    "place sur le PC est libérée."}
+                </SettingsLinks>
               </p>
             )}
           </>

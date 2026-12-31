@@ -496,32 +496,6 @@ describe("Settings › Bibliothèques", () => {
     });
   });
 
-  it("lets the articles count in the sort", async () => {
-    const { calls } = backend();
-    const app = await openSettings();
-    const box = await app.screen.findByRole<HTMLInputElement>("checkbox", {
-      name: /^Ignorer les articles pour trier/,
-    });
-    await app.waitFor(() => {
-      expect(box.checked).toBe(true);
-    });
-    await app.user.click(box);
-    expect(calls).toContainEqual({
-      cmd: "settings_set",
-      args: {
-        settings: {
-          scanOnStartup: true,
-          ignoreArticles: false,
-          checkUpdates: true,
-          groupFeaturing: true,
-          onlineLookup: false,
-          autoListSize: 50,
-          followPlaying: true,
-        },
-      },
-    });
-  });
-
   it("puts the box back and says why when the setting cannot be saved", async () => {
     backend("sample", { settings_set: refuse({ code: "database", message: "read-only" }) });
     const app = await openSettings();

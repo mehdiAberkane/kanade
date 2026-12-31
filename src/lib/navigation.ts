@@ -6,6 +6,7 @@
 import { createContext, useContext, useState } from "react";
 import type { AutoKind } from "./rules";
 import { filterCount, NO_FILTERS, searchWords, type Filters } from "./search";
+import type { SettingsPlace } from "./settingsSections";
 
 export type Page =
   | "tracks"
@@ -22,7 +23,7 @@ export type Page =
 export type Tab = "tracks" | "albums" | "artists" | "genres" | "folders";
 
 /** The tabs of the Apparence page (KAN-179). */
-export type Section = "theme" | "layout" | "comfort";
+export type AppearanceTab = "theme" | "layout" | "comfort";
 
 /** A playlist, a folder of them or an automatic playlist (KAN-57), on the Listes page. */
 export type ChosenList =
@@ -49,8 +50,8 @@ export interface Place {
   list: ChosenList | null;
   /** The tab of the music's page; the tracks, or the one of `reveal`, when left out. */
   tab?: Tab;
-  /** The tab of the Apparence page; its first when left out. */
-  section?: Section;
+  /** The tab of the Apparence page, or where the Réglages one is; the first when left out. */
+  section?: AppearanceTab | SettingsPlace;
   /** The search of the music's page or of the favourites', and its filters. */
   query?: string;
   filters?: Filters;

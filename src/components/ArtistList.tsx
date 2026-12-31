@@ -3,6 +3,7 @@ import { artistLine, type Artist } from "../lib/artists";
 import { formatNumber } from "../lib/libraries";
 import type { GridPlace } from "./AlbumGrid";
 import { CoverList } from "./CoverList";
+import { SettingBox } from "./SettingBox";
 
 interface Props {
   /** In the order shown. */
@@ -38,16 +39,24 @@ export function ArtistList({ artists, showAll, onShowAll, label, start, onMoved,
       jumpLabel="Aller à l'artiste"
       count={`${formatNumber(count)} ${count > 1 ? "artistes" : "artiste"}`}
       toolbar={
-        <label>
-          <input
-            type="checkbox"
-            checked={showAll}
-            onChange={(event) => {
-              onShowAll(event.target.checked);
-            }}
-          />{" "}
-          Aussi les artistes des seuls morceaux (invités, compilations)
-        </label>
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={showAll}
+              onChange={(event) => {
+                onShowAll(event.target.checked);
+              }}
+            />{" "}
+            Aussi les artistes des seuls morceaux (invités, compilations)
+          </label>
+          <SettingBox
+            name="groupFeaturing"
+            title="« feat. », « ft. » et « featuring » seulement : « Simon & Garfunkel » reste un seul nom."
+          >
+            Ranger « A feat. B » sous A
+          </SettingBox>
+        </>
       }
       prefix="artist"
       start={start}

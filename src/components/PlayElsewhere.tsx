@@ -8,6 +8,7 @@ import {
   type Outcome,
   type Players,
 } from "../lib/player";
+import { SettingsLinks } from "./SettingsLinks";
 
 /**
  * « Lire avec le lecteur de Windows » (KAN-101), after the line that says
@@ -40,7 +41,14 @@ export function PlayElsewhere({ ids }: { ids: number[] }) {
     );
   };
 
-  if (said) return <> {said}</>;
+  if (said) {
+    return (
+      <>
+        {" "}
+        <SettingsLinks>{said}</SettingsLinks>
+      </>
+    );
+  }
   return (
     <>
       {" "}

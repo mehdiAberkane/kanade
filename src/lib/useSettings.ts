@@ -1,4 +1,5 @@
-// Kanade's settings, for the Réglages page: read once, and again after a
+// Kanade's settings, for the Réglages page and the boxes kept elsewhere
+// (SettingBox, KAN-178): read once, and again after a
 // backup was brought in (KAN-42); saved at each change. A change the Rust
 // side refuses is undone, and the reason is kept to show.
 import { useEffect, useState } from "react";
@@ -9,15 +10,24 @@ import { errorText, type Settings } from "./libraries";
 /** The settings were saved: whoever keeps one of them reads it again (KAN-163). */
 export const SETTINGS_SAVED = "kanade:settings";
 
+/** What was last read or saved: a box shown again is right at once. */
+let last: Settings | null = null;
+
 export function useSettings() {
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [settings, setSettings] = useState(last);
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     const read = () => {
-      invoke<Settings>("settings_get").then(setSettings, (e: unknown) => {
-        setFailure(errorText(e));
-      });
+      invoke<Settings>("settings_get").then(
+        (now) => {
+          last = now;
+          setSettings(now);
+        },
+        (e: unknown) => {
+          setFailure(errorText(e));
+        },
+      );
     };
     read();
     window.addEventListener(DATA_IMPORTED, read);
@@ -34,6 +44,7 @@ export function useSettings() {
     setFailure(null);
     try {
       await invoke("settings_set", { settings: next });
+      last = next;
       window.dispatchEvent(new Event(SETTINGS_SAVED));
     } catch (e) {
       setSettings(before);

@@ -17,6 +17,7 @@ import { listen } from "@tauri-apps/api/event";
 import { completeAlbumView, defaultAlbumView, type AlbumView } from "./albums";
 import { PLAYER_EVENTS, type ListenCounts } from "./audio";
 import { errorText, LIBRARY_EVENTS, type Settings } from "./libraries";
+import { SETTINGS_SAVED } from "./useSettings";
 import {
   announceMarks,
   markArgs,
@@ -319,7 +320,7 @@ const lastRead = new Map<string, unknown>();
 
 type ListSettings = Pick<Settings, "ignoreArticles" | "groupFeaturing">;
 
-/** How the lists sort and group: the settings of Réglages, read once. */
+/** How the lists sort and group: two settings, read again once changed (SettingBox). */
 export function useListSettings(): ListSettings {
   const [settings, setSettings] = useState<ListSettings>(
     () =>
@@ -329,16 +330,23 @@ export function useListSettings(): ListSettings {
       },
   );
   useEffect(() => {
-    invoke<Settings>("settings_get").then(
-      ({ ignoreArticles, groupFeaturing }) => {
-        const read = { ignoreArticles, groupFeaturing };
-        lastRead.set("settings_get", read);
-        setSettings(read);
-      },
-      () => {
-        // Not read: the defaults, articles ignored and « feat. » grouped.
-      },
-    );
+    const read = () => {
+      invoke<Settings>("settings_get").then(
+        ({ ignoreArticles, groupFeaturing }) => {
+          const now = { ignoreArticles, groupFeaturing };
+          lastRead.set("settings_get", now);
+          setSettings(now);
+        },
+        () => {
+          // Not read: the defaults, articles ignored and « feat. » grouped.
+        },
+      );
+    };
+    read();
+    window.addEventListener(SETTINGS_SAVED, read);
+    return () => {
+      window.removeEventListener(SETTINGS_SAVED, read);
+    };
   }, []);
   return settings;
 }
