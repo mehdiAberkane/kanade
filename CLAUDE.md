@@ -470,6 +470,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       contrôles de Santé (avec `health_details` redemandé), 155 ms de doublons ; après :
       1 ms. Sur 200 000 : 1,1 s, 1,4 s et 840 ms, contre 5 ms ;
     - la page d'un album montre ses morceaux 500 par 500.
+  - Les gestes d'une liste (KAN-166, `src/lib/useTrackRows.ts`) : clic, double clic,
+    Entrée, menu, flèches, 0 à 5, communs au tableau (`TrackTable`) et aux pistes d'un album
+    (`AlbumTracks.tsx`). Un nouveau geste s'ajoute là. Les lignes d'un album sont toutes
+    dessinées, disque par disque : c'est la page qui défile (`scrollerOf` de `follow.ts`).
+    Lue d'une piste, la file prend tout l'album, même les pistes pas encore dessinées.
   - « Lire » de la page Musique (KAN-77, `PlayAll` à gauche des onglets) : ce que la
     page montre (bibliothèque, recherche, filtres), dans l'ordre de la liste, sans les
     morceaux introuvables, illisibles ou d'une bibliothèque hors ligne : trois de suite
@@ -951,6 +956,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - La recherche et les filtres de la page sont vidés : ils pourraient cacher le
     morceau. La bibliothèque montrée reste si le morceau y est, sinon toute la musique
     (`revealPlace`).
+  - Sur la page d'un album, chacun de ses artistes ouvre sa page (KAN-166 : `name` de
+    `Reveal`, l'artiste nommé plutôt que celui du morceau).
   - Où : « Aller à l'album » et « Aller à l'artiste » du menu d'un morceau ; le titre
     (son album), l'artiste et l'album de la barre du lecteur et de la colonne « En
     cours » (`GoToLink`, des boutons).

@@ -53,8 +53,8 @@ export function listed(id: number | null | undefined): id is number {
 }
 
 export interface GoTo {
-  /** Its album, or its artist, on the music's page. */
-  open: (kind: "album" | "artist", track: number) => void;
+  /** Its album, or its artist, on the music's page; or, by `name`, one of its album's. */
+  open: (kind: "album" | "artist", track: number, name?: string) => void;
   /** The track playing, where its queue comes from; null without one. */
   showPlaying: (() => void) | null;
 }
@@ -69,8 +69,9 @@ export function useGoTo(): GoTo {
   const libraryOf = (track: number) =>
     tracks ? trackIndex(tracks).get(track)?.libraryId : undefined;
   return {
-    open: (kind, track) => {
-      go(revealPlace(place, { kind, track }, libraryOf(track)));
+    open: (kind, track, name) => {
+      const reveal = name === undefined ? { kind, track } : { kind, track, name };
+      go(revealPlace(place, reveal, libraryOf(track)));
     },
     showPlaying: listed(id)
       ? () => {

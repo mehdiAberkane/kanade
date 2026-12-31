@@ -1,18 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import {
-  clickRow,
   columnById,
   COLUMN_MAX,
   COLUMN_MIN,
   moveTo,
   nextSort,
-  NO_SELECTION,
-  selectAll,
   statusLine,
   totals,
   type Context,
-  type Selection,
   type Track,
   type TrackView,
 } from "../lib/tracks";
@@ -24,12 +20,12 @@ import { TrackMenu } from "./TrackMenu";
 import { useFollows } from "../lib/follow";
 import { trackStarts } from "../lib/jump";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
-import { usePlayback } from "../lib/player";
 import type { Reveal } from "../lib/navigation";
 import { usePlaying } from "../lib/playing";
 import { dropBefore, stepBefore } from "../lib/playlists";
 import { useCover } from "../lib/covers";
 import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
+import { rowAt, useTrackRows } from "../lib/useTrackRows";
 
 /** Every row has this height: the table draws only the rows on screen. */
 const OVERSCAN = 8;
@@ -41,16 +37,13 @@ export const DRAG_START = 5;
 /** Dragged this near the top or bottom, the list scrolls. */
 export const DRAG_EDGE = 32;
 
-const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
+export const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
 /** The heart and the stars are centred; numbers to the right. */
 function cellClass(column: { id: string; numeric: boolean }): string | undefined {
   if (column.id === "favorite" || column.id === "rating") return "mark-cell";
   return column.numeric ? "num" : undefined;
 }
-
-/** Keys that rate the selected tracks (KAN-32): 0 takes the rating away. */
-const RATING_KEY = /^Digit[0-5]$/;
 
 /**
  * The heart and the stars of a row. Clicked with the mouse, they leave the
@@ -92,7 +85,7 @@ function MarkButton({
   );
 }
 
-function Heart({ track, mark }: { track: Track; mark: Marker }) {
+export function Heart({ track, mark }: { track: Track; mark: Marker }) {
   return (
     <MarkButton
       label="Favori"
@@ -176,7 +169,6 @@ export function TrackTable({
   const covered = libraryLayout && inOrder;
   const rowHeight = useRowHeight(covered ? "covered" : libraryLayout ? "airy" : "track");
   const mark = useMarks();
-  const playback = usePlayback();
   /** The track the player has, marked wherever it is listed (KAN-96). */
   const playing = usePlaying();
   /** Whether the list goes to it by itself (KAN-163). */
@@ -184,13 +176,6 @@ export function TrackTable({
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
-  const [selection, setSelection] = useState<Selection>(NO_SELECTION);
-  const [menu, setMenu] = useState<{
-    x: number;
-    y: number;
-    focus: Track;
-    tracks: Track[];
-  } | null>(null);
   /** Where dragged rows would go: before the row at this index. */
   const [dropAt, setDropAt] = useState<number | null>(null);
   /** A drag just ended: the click it makes is not a selection. */
@@ -207,7 +192,16 @@ export function TrackTable({
 
   const first = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
   const last = Math.min(tracks.length, Math.ceil((scrollTop + height) / rowHeight) + OVERSCAN);
-  const page = Math.max(1, Math.floor(height / rowHeight) - 1);
+  const rows = useTrackRows({
+    tracks,
+    reveal,
+    page: () => Math.max(1, Math.floor(height / rowHeight) - 1),
+    menuAt: (index) => {
+      const box = (scroller.current as HTMLDivElement).getBoundingClientRect();
+      return { x: box.left + 24, y: box.top + rowHeight * (index + 2) - scrollTop };
+    },
+  });
+  const { selection, setSelection, selected, focusIndex, indexOf, menu, listeners } = rows;
 
   // The viewport's height, followed as the window is resized.
   useEffect(() => {
@@ -222,7 +216,6 @@ export function TrackTable({
     };
   }, []);
 
-  const indexOf = useMemo(() => new Map(tracks.map((t, i) => [t.id, i])), [tracks]);
   /** The last track brought forward: each one once. */
   const shown = useRef<Reveal | null>(null);
 
@@ -292,13 +285,6 @@ export function TrackTable({
     scrollTo(index * rowHeight - Math.floor((seen - 2 * rowHeight) / 2));
   }
 
-  // The focused track may have left the list (a scan removed it): no focus.
-  const focusIndex = indexOf.get(selection.focus ?? Number.NaN) ?? -1;
-  const selected = useMemo(
-    () => tracks.filter((t) => selection.ids.has(t.id)),
-    [tracks, selection.ids],
-  );
-
   /**
    * The track of the player the list last went to by itself (KAN-163): each
    * one once, as it comes or as the list is opened. The user scrolls as they
@@ -337,80 +323,18 @@ export function TrackTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
   }, [show, indexOf]);
 
-  /** A new selection, its row `index` brought on screen. */
-  function select(next: Selection, index: number) {
-    setSelection(next);
-    reveal(index);
-  }
-
-  /** The row under the mouse, if any. */
-  function rowAt(event: MouseEvent): number {
-    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
-    return row ? Number(row.dataset.index) : -1;
-  }
-
   function onClick(event: MouseEvent) {
     if (dragged.current) {
       dragged.current = false;
       return;
     }
-    const index = rowAt(event);
-    if (index < 0) return;
-    const modifiers = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey };
-    select(clickRow(selection, tracks, tracks[index].id, modifiers), index);
-  }
-
-  /** The menu, about `focus` and the tracks selected as it opens. */
-  function openMenu(x: number, y: number, focus: Track, next: Selection) {
-    const chosen = tracks.filter((t) => next.ids.has(t.id));
-    setMenu({ x, y, focus, tracks: chosen.length > 0 ? chosen : [focus] });
-  }
-
-  /** The tracks to play: the selection, else the one with the focus. */
-  function toPlay(): number[] {
-    if (selected.length > 0) return selected.map((t) => t.id);
-    return focusIndex >= 0 ? [tracks[focusIndex].id] : [];
-  }
-
-  /**
-   * A row double-clicked: Kanade's own player plays the list from it, as an
-   * album plays on; another player plays it alone (its first click has made
-   * it the selection). Enter plays a selection of several.
-   */
-  function onDoubleClick(event: MouseEvent) {
-    const index = rowAt(event);
-    if (index >= 0) playRow(index);
-  }
-
-  function playRow(index: number) {
-    if (!playback) return;
-    if (playback.builtin) {
-      playback.playFrom(
-        tracks.map((t) => t.id),
-        index,
-      );
-    } else {
-      playback.play([tracks[index].id], false);
-    }
-  }
-
-  function onContextMenu(event: MouseEvent) {
-    const index = rowAt(event);
-    if (index < 0) return;
-    event.preventDefault();
-    const track = tracks[index];
-    let next = selection;
-    if (!selection.ids.has(track.id)) {
-      next = clickRow(selection, tracks, track.id, { ctrl: false, shift: false });
-      select(next, index);
-    }
-    openMenu(event.clientX, event.clientY, track, next);
+    listeners.onClick(event);
   }
 
   /** In a playlist: Delete takes the tracks out, Alt+↑ or ↓ moves them one step. */
   function onOrderKey(event: KeyboardEvent<HTMLDivElement>, list: Ordered): boolean {
     // The selection, else the focused row.
-    const ids = toPlay();
+    const ids = rows.chosen();
     if (ids.length === 0) return false;
     if (event.key === "Delete") {
       list.onRemove(ids);
@@ -433,63 +357,17 @@ export function TrackTable({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    // Keys pressed on a header button or a column edge are theirs.
-    if (event.target !== event.currentTarget || tracks.length === 0) return;
-    if (ordered && onOrderKey(event, ordered)) {
+    // In a playlist, its own keys first; those of a header's button are its.
+    if (
+      ordered &&
+      event.target === event.currentTarget &&
+      tracks.length > 0 &&
+      onOrderKey(event, ordered)
+    ) {
       event.preventDefault();
       return;
     }
-    const clamp = (index: number) => Math.max(0, Math.min(tracks.length - 1, index));
-    const moves: Record<string, number> = {
-      ArrowDown: focusIndex + 1,
-      ArrowUp: focusIndex - 1,
-      PageDown: focusIndex + page,
-      PageUp: focusIndex - page,
-      Home: 0,
-      End: tracks.length - 1,
-    };
-    const here = clamp(focusIndex);
-    if (event.key in moves) {
-      event.preventDefault();
-      const index = clamp(moves[event.key]);
-      select(moveTo(selection, tracks, index, event.shiftKey), index);
-    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
-      event.preventDefault();
-      setSelection(selectAll(tracks, selection));
-    } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-      event.preventDefault();
-      let next = selection;
-      if (focusIndex < 0) {
-        next = moveTo(selection, tracks, here, false);
-        select(next, here);
-      }
-      const box = event.currentTarget.getBoundingClientRect();
-      openMenu(box.left + 24, box.top + rowHeight * (here + 2) - scrollTop, tracks[here], next);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      const ids = toPlay();
-      if (ids.length === 1) playRow(tracks.findIndex((t) => t.id === ids[0]));
-      else if (ids.length > 1) playback?.play(ids, false);
-    } else if (event.key === " ") {
-      event.preventDefault();
-      select(
-        clickRow(selection, tracks, tracks[here].id, { ctrl: event.ctrlKey, shift: false }),
-        here,
-      );
-    } else if (RATING_KEY.test(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      // 0 to 5 of the main keys rate the selection, else the track with
-      // the focus; those of the keypad are the player's (KAN-75). By their
-      // place: on an AZERTY keyboard, without Shift.
-      event.preventDefault();
-      const rated = selected.length > 0 ? selected : focusIndex >= 0 ? [tracks[focusIndex]] : [];
-      if (rated.length > 0)
-        mark(
-          rated.map((t) => t.id),
-          { rating: Number(event.code.slice(-1)) },
-        );
-    }
-    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
-    // first, they go to a title (JumpTo).
+    listeners.onKeyDown(event);
   }
 
   /** Where rows dragged to `clientY` over `body` would go: before the row at this index. */
@@ -568,7 +446,7 @@ export function TrackTable({
 
   // Not again at each scroll (KAN-86).
   const list = useMemo(() => totals(tracks), [tracks]);
-  const rows = tracks.slice(first, last);
+  const drawn = tracks.slice(first, last);
 
   return (
     <div
@@ -598,8 +476,8 @@ export function TrackTable({
         }}
         onKeyDown={onKeyDown}
         onClick={onClick}
-        onDoubleClick={onDoubleClick}
-        onContextMenu={onContextMenu}
+        onDoubleClick={listeners.onDoubleClick}
+        onContextMenu={listeners.onContextMenu}
       >
         <div className="track-head" role="rowgroup" style={{ width }}>
           <div
@@ -680,7 +558,7 @@ export function TrackTable({
           {dropAt !== null && (
             <div className="drop-line" style={{ top: dropAt * rowHeight - 1 }} aria-hidden="true" />
           )}
-          {rows.map((track, k) => {
+          {drawn.map((track, k) => {
             const index = first + k;
             const isSelected = selection.ids.has(track.id);
             const flag = FLAGS[track.status];
@@ -757,7 +635,7 @@ export function TrackTable({
               : undefined
           }
           onClose={() => {
-            setMenu(null);
+            rows.closeMenu();
             scroller.current?.focus();
           }}
         />

@@ -2,7 +2,7 @@
 // The albums as a user sees them: the « Albums » tab of the music page, its
 // grid and an album's page, with tracks made by hand so that each test
 // knows what it groups.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
@@ -181,6 +181,17 @@ function focused(app: App, grid: HTMLElement) {
     ?.getAttribute("aria-label");
 }
 
+/** The rows of the tracks drawn in `within`: not the headers nor the notes. */
+const rowsOf = (app: App, within: HTMLElement) =>
+  app
+    .within(within)
+    .getAllByRole("row")
+    .filter((r) => r.dataset.index !== undefined);
+
+/** What each of them says, its heart aside. */
+const pistes = (app: App, within: HTMLElement) =>
+  rowsOf(app, within).map((r) => r.textContent.replace("♥", ""));
+
 afterEach(async () => {
   const { cleanup } = await import("@testing-library/react");
   cleanup();
@@ -318,16 +329,12 @@ describe("Albums", () => {
     expect(inPage.getByText("1959 · 2 disques · 3 pistes")).toBeTruthy();
     expect(inPage.getByText("15:00 · 85,8 Mo · FLAC · 900 kb/s")).toBeTruthy();
     expect(inPage.getByText("Dossier : D:\\Musique\\Kind of Blue")).toBeTruthy();
-    const first = inPage.getByRole("region", { name: "Disque 1" });
+    const first = inPage.getByRole("rowgroup", { name: "Disque 1" });
     expect(app.within(first).getByText("Il manque la piste 2.")).toBeTruthy();
-    expect(
-      app
-        .within(first)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["1So What5:00", "3All Blues5:00"]);
-    const second = inPage.getByRole("region", { name: "Disque 2" });
-    expect(app.within(second).getAllByRole("listitem")).toHaveLength(1);
+    expect(pistes(app, first)).toEqual(["1So What5:00", "3All Blues5:00"]);
+    const second = inPage.getByRole("rowgroup", { name: "Disque 2" });
+    expect(app.within(second).getByRole("heading", { name: "Disque 2" })).toBeTruthy();
+    expect(pistes(app, second)).toHaveLength(1);
     // The big cover.
     await app.waitFor(() => {
       expect(calls.map((c) => c.args)).toContainEqual({ id: 2, size: "large" });
@@ -348,10 +355,11 @@ describe("Albums", () => {
     const app = await renderApp();
     await albums(app);
     await app.user.click(app.screen.getByText("Long"));
-    const page = app.within(app.screen.getByRole("article", { name: "Long" }));
-    expect(page.getAllByRole("listitem")).toHaveLength(500);
+    const long = app.screen.getByRole("article", { name: "Long" });
+    const page = app.within(long);
+    expect(pistes(app, long)).toHaveLength(500);
     await app.user.click(page.getByRole("button", { name: "Afficher 20 de plus (20 restants)" }));
-    expect(page.getAllByRole("listitem")).toHaveLength(520);
+    expect(pistes(app, long)).toHaveLength(520);
     expect(page.queryByRole("button", { name: /de plus/ })).toBeNull();
   });
 
@@ -378,12 +386,7 @@ describe("Albums", () => {
     await albums(app);
     await app.user.click(app.screen.getByText("Hits"));
     const page = app.screen.getByRole("article", { name: "Hits" });
-    expect(
-      app
-        .within(page)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["1UnA5:00", "2DeuxB5:00"]);
+    expect(pistes(app, page)).toEqual(["1UnA5:00", "2DeuxB5:00"]);
     await app.user.keyboard("{Escape}");
     await app.user.click(await app.screen.findByText("Abbey Road"));
     expect(app.screen.getByText("L'année n'est pas la même sur toutes les pistes.")).toBeTruthy();
@@ -391,7 +394,7 @@ describe("Albums", () => {
     await app.user.click(await app.screen.findByText("Zen"));
     const zen = app.screen.getByRole("article", { name: "Zen" });
     expect(app.within(zen).getByText("introuvable")).toBeTruthy();
-    expect(app.within(zen).getByRole("listitem").className).toBe("dim");
+    expect(rowsOf(app, zen)[0].className).toBe("track-row dim");
   });
 
   it("shows « Sans album » and its folders", async () => {
@@ -561,12 +564,7 @@ describe("Albums, at scale", () => {
     await app.user.click(app.screen.getByText("Hits"));
     const page = app.screen.getByRole("article", { name: "Hits" });
     // A track without artist on a compilation: an empty cell.
-    expect(
-      app
-        .within(page)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["1UnA5:00", "2DeuxB5:00", "3Trois5:00"]);
+    expect(pistes(app, page)).toEqual(["1UnA5:00", "2DeuxB5:00", "3Trois5:00"]);
     await app.user.keyboard("a");
     const used = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
     used.preventDefault();
@@ -606,11 +604,191 @@ describe("Albums, odd cases", () => {
     await app.user.click(app.screen.getByText("Half"));
     const page = app.screen.getByRole("article", { name: "Half" });
     expect(app.within(page).getByText("10:00 · 57,2 Mo · FLAC")).toBeTruthy();
+    expect(pistes(app, page)).toEqual(["1Un5:00", "2DeuxGuest5:00"]);
+  });
+});
+
+describe("An album's tracks (KAN-166)", () => {
+  /** jsdom does not scroll: the rows brought on screen. */
+  let brought: string[] = [];
+
+  beforeEach(() => {
+    brought = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      brought.push(this.id);
+    };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  /** Kind of Blue open: tracks 1 and 2 on its first disc, 3 on the second. */
+  async function open(name = "Kind of Blue", overrides: Record<string, Override> = {}) {
+    const { calls } = backend({ overrides });
+    const app = await renderApp();
+    await albums(app);
+    await app.user.click(app.screen.getByText(name));
+    const page = app.screen.getByRole("article", { name });
+    const grid = app.within(page).getByRole("grid", { name: `Pistes de « ${name} »` });
+    const sent = (cmd: string) => calls.filter((c) => c.cmd === cmd).map((c) => c.args);
+    const selected = () =>
+      rowsOf(app, grid)
+        .filter((r) => r.getAttribute("aria-selected") === "true")
+        .map((r) => r.id);
+    return { app, page, grid, sent, selected };
+  }
+
+  it("plays the album from the track double-clicked", async () => {
+    const { app, grid, sent, selected } = await open();
+    await app.user.dblClick(app.within(grid).getByText("All Blues"));
+    expect(sent("audio_add")).toEqual([
+      expect.objectContaining({
+        ids: [1, 2, 3],
+        start: 1,
+        mode: "play",
+        origin: { kind: "album", title: "Kind of Blue", artist: "Miles Davis" },
+      }),
+    ]);
+    expect(selected()).toEqual(["track-2"]);
+  });
+
+  it("goes from track to track with the keyboard, over the discs, and plays", async () => {
+    const { app, grid, sent, selected } = await open();
+    grid.focus();
+    expect(grid.getAttribute("aria-activedescendant")).toBeNull();
+    await app.user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(grid.getAttribute("aria-activedescendant")).toBe("track-3");
+    expect(brought).toEqual(["track-1", "track-2", "track-3"]);
+    await app.user.keyboard("{Enter}");
+    expect(sent("audio_add")).toEqual([expect.objectContaining({ ids: [1, 2, 3], start: 2 })]);
+    await app.user.keyboard("{Home}{Shift>}{ArrowDown}{/Shift}");
+    expect(selected()).toEqual(["track-1", "track-2"]);
+    await app.user.keyboard("{Enter}");
+    expect(sent("audio_add")[1]).toMatchObject({ ids: [1, 2], start: null });
+    // Rated as in the list.
+    await app.user.keyboard("{End}4");
+    expect(sent("tracks_mark")).toEqual([{ ids: [3], rating: 4, favorite: null }]);
+  });
+
+  it("goes a page at a time, as many rows as the window shows", async () => {
+    backend({
+      tracks: () => {
+        nextId = 1;
+        return Array.from({ length: 520 }, (_, i) =>
+          row({ title: `Piste ${String(i + 1)}`, album: "Long", track: i + 1 }),
+        );
+      },
+    });
+    const app = await renderApp();
+    await albums(app);
+    await app.user.click(app.screen.getByText("Long"));
+    const page = app.screen.getByRole("article", { name: "Long" });
+    const grid = app.within(page).getByRole("grid");
+    grid.focus();
+    // Nothing scrolls yet: ten at a time.
+    await app.user.keyboard("{Home}{PageDown}");
+    expect(grid.getAttribute("aria-activedescendant")).toBe("track-11");
+    page.style.overflowY = "auto";
+    vi.spyOn(page, "scrollHeight", "get").mockReturnValue(9_000);
+    const tall = parseInt(grid.style.getPropertyValue("--track-row-height"));
+    vi.spyOn(page, "clientHeight", "get").mockReturnValue(tall * 21);
+    await app.user.keyboard("{PageDown}");
+    expect(grid.getAttribute("aria-activedescendant")).toBe("track-31");
+    await app.user.keyboard("{PageUp}{PageUp}");
+    expect(grid.getAttribute("aria-activedescendant")).toBe("track-1");
+    // To the last one drawn; played from there, the album goes on after it.
+    await app.user.keyboard("{End}");
+    expect(grid.getAttribute("aria-activedescendant")).toBe("track-500");
+  });
+
+  it("opens the menu of the list: right click, or the menu key", async () => {
+    const { app, grid, sent } = await open();
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: app.within(grid).getByText("Flamenco Sketches"),
+    });
+    const menu = () => app.screen.getByRole("menu", { name: "Actions sur les morceaux" });
+    // The folder under the library is known, so it can be left out.
     expect(
-      app
-        .within(page)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["1Un5:00", "2DeuxGuest5:00"]);
+      app.within(menu()).getByRole("menuitem", { name: "Exclure le dossier « Kind of Blue »…" }),
+    ).toBeTruthy();
+    await app.user.click(app.within(menu()).getByRole("menuitem", { name: "Lire ensuite" }));
+    expect(sent("audio_add")).toEqual([expect.objectContaining({ ids: [3], mode: "next" })]);
+    expect(document.activeElement).toBe(grid);
+
+    await app.user.keyboard("{ContextMenu}");
+    // Escape closes the menu, not the page.
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(app.screen.getByRole("article", { name: "Kind of Blue" })).toBeTruthy();
+    expect(document.activeElement).toBe(grid);
+  });
+
+  it("puts a track among the favourites with its heart", async () => {
+    const { app, grid, sent, selected } = await open();
+    const heart = () => app.within(rowsOf(app, grid)[1]).getByRole("button", { name: "Favori" });
+    await app.user.click(heart());
+    expect(sent("tracks_mark")).toEqual([{ ids: [2], favorite: true, rating: null }]);
+    expect(heart().getAttribute("aria-pressed")).toBe("true");
+    expect(selected()).toEqual([]);
+  });
+
+  it("adds the whole album to what plays", async () => {
+    const { app, page, sent } = await open();
+    await app.user.click(app.within(page).getByRole("button", { name: "Lire ensuite" }));
+    await app.user.click(
+      app.within(page).getByRole("button", { name: "Ajouter à la file d'attente" }),
+    );
+    expect(sent("audio_add")).toEqual([
+      expect.objectContaining({ ids: [1, 2, 3], mode: "next" }),
+      expect.objectContaining({ ids: [1, 2, 3], mode: "last" }),
+    ]);
+  });
+
+  it("offers another player only what it can do", async () => {
+    const vlc = { id: "vlc", name: "VLC", path: "C:\\VLC\\vlc.exe", enqueue: true };
+    const { app, page, sent } = await open("Kind of Blue", {
+      players_list: () => ({
+        chosen: { kind: "program", player: vlc, available: true },
+        detected: [vlc],
+      }),
+    });
+    const add = await app.within(page).findByRole("button", { name: "Ajouter à la file de VLC" });
+    expect(app.within(page).queryByRole("button", { name: "Lire ensuite" })).toBeNull();
+    await app.user.click(add);
+    expect(sent("tracks_play")).toEqual([{ ids: [1, 2, 3], enqueue: true, allowOnline: false }]);
+    const { cleanup } = await import("@testing-library/react");
+    cleanup();
+
+    const windows = await open("Kind of Blue", {
+      players_list: () => ({ chosen: { kind: "default", opensWith: null }, detected: [] }),
+    });
+    await windows.app.waitFor(() => {
+      expect(windows.app.screen.queryByRole("button", { name: /^Ajouter à la file/ })).toBeNull();
+    });
+  });
+
+  it("opens the page of each of the album's artists", async () => {
+    nextId = 1;
+    const tracks = [
+      row({ title: "Un", album: "Duo", artist: "Guest", albumArtist: "Ella feat. Joe; Louis" }),
+      row({ title: "Deux", album: "Solo", artist: "Louis" }),
+    ];
+    backend({ tracks: () => tracks });
+    const app = await renderApp();
+    await albums(app);
+    await app.user.click(app.screen.getByText("Duo"));
+    const page = () => app.within(app.screen.getByRole("article"));
+    await app.user.click(page().getByRole("button", { name: "Louis" }));
+    expect(app.screen.getByRole("tab", { name: "Artistes" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(page().getByRole("heading", { level: 2 }).textContent).toBe("Louis");
+    // Filed under Ella, her guest aside; not under the track's own artist.
+    await app.user.click(page().getByRole("button", { name: /^Duo/ }));
+    await app.user.click(page().getByRole("button", { name: "Ella feat. Joe" }));
+    expect(page().getByRole("heading", { level: 2 }).textContent).toBe("Ella");
   });
 });

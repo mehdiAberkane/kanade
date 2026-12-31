@@ -72,7 +72,15 @@ export function GenresView({
   }, []);
 
   if (genre && album) {
-    return <AlbumPage album={album} offline={offline} onBack={toGenre} backLabel={genre.name} />;
+    return (
+      <AlbumPage
+        album={album}
+        offline={offline}
+        context={context}
+        onBack={toGenre}
+        backLabel={genre.name}
+      />
+    );
   }
   if (genre) {
     return (

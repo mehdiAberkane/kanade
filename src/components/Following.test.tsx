@@ -270,7 +270,7 @@ describe("An album's page and the track playing (KAN-163)", () => {
       this: Element,
     ) {
       const page = document.querySelector(".album-page") as HTMLElement;
-      const at = [...document.querySelectorAll(".album-tracks li")].indexOf(this);
+      const at = [...document.querySelectorAll(".album-tracks [data-index]")].indexOf(this);
       return at < 0 ? new DOMRect(0, 0, 0, 300) : new DOMRect(0, at * 30 - page.scrollTop, 0, 30);
     });
   }
@@ -281,13 +281,18 @@ describe("An album's page and the track playing (KAN-163)", () => {
       <PlayingContext.Provider value={{ ...NOTHING_PLAYING, id: playing }}>
         <FollowContext.Provider value={follows}>
           <style>{".album-page { overflow-y: auto; }"}</style>
-          <AlbumPage album={album} offline={new Set()} onBack={() => undefined} />
+          <AlbumPage
+            album={album}
+            offline={new Set()}
+            context={{ libraryNames: new Map() }}
+            onBack={() => undefined}
+          />
         </FollowContext.Provider>
       </PlayingContext.Provider>
     );
   }
   const at = () => screen.getByRole("article").scrollTop;
-  const drawn = () => document.querySelectorAll(".album-tracks li").length;
+  const drawn = () => document.querySelectorAll(".album-tracks [data-index]").length;
 
   afterEach(() => {
     vi.restoreAllMocks();

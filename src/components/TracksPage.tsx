@@ -124,6 +124,7 @@ export function TracksPage() {
         tracks={found}
         ignoreArticles={ignoreArticles}
         offline={offline}
+        context={context}
         label={`Albums : ${label}`}
         reveal={revealOn("albums")}
       />

@@ -111,7 +111,12 @@ const creditOf = (track: Track, album: Album) =>
  * first credited, « A feat. B » under A as groupArtists says.
  */
 export function trackArtistKey(album: Album, track: Track, featuring: boolean): string {
-  return artistKey(credited(creditOf(track, album), featuring)[0]);
+  return namedArtistKey(creditOf(track, album), featuring);
+}
+
+/** The key of the artist a tag is filed under: the first it names (KAN-166). */
+export function namedArtistKey(tag: string, featuring: boolean): string {
+  return artistKey(credited(tag, featuring)[0]);
 }
 
 /** Each list of albums' artists, « feat. » split or not: made once (KAN-86). */

@@ -3,7 +3,7 @@ import type { PlayOrigin } from "../lib/audio";
 import { albumWith, groupAlbums, sortAlbums, type Album } from "../lib/albums";
 import { useCover } from "../lib/covers";
 import { useNavigation } from "../lib/navigation";
-import { useAddLibrary } from "../lib/useLibraries";
+import { useAddLibrary, useLibraryContext } from "../lib/useLibraries";
 import { useMusic } from "../lib/useMusic";
 import { useAlbumView, useListSettings, useTracks } from "../lib/useTracks";
 import { tileColour, wallTiling } from "../lib/wall";
@@ -58,6 +58,7 @@ export function Wall({ covered }: { covered: boolean }) {
   const { view } = useAlbumView();
   const { ignoreArticles } = useListSettings();
   const music = useMusic(place, tracks);
+  const context = useLibraryContext(music.libraries);
   const { found, inLibrary, libraryId, label, offline, searching } = music;
   const albums = useMemo(
     () => sortAlbums(groupAlbums(found), view.sort, ignoreArticles),
@@ -180,7 +181,13 @@ export function Wall({ covered }: { covered: boolean }) {
       {open && !covered && (
         <WallPanel label="Album" onClose={close}>
           <main className="wall-album">
-            <AlbumPage album={open} offline={offline} onBack={close} backLabel="Mur" />
+            <AlbumPage
+              album={open}
+              offline={offline}
+              context={context}
+              onBack={close}
+              backLabel="Mur"
+            />
           </main>
         </WallPanel>
       )}
