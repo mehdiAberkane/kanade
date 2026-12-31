@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { crossfadeText, MAX_CROSSFADE_SECONDS, useAudio, type Crossfade } from "../lib/audio";
 import { usePlayerSetting } from "../lib/usePlayerSetting";
+import { Slider } from "./Slider";
 
 /**
  * Settings › Lecture › Fondu enchaîné (KAN-92): how long the end of a
@@ -31,8 +32,7 @@ export function CrossfadeSettings() {
       </p>
       <label className="settings-row">
         Durée
-        <input
-          type="range"
+        <Slider
           min={0}
           max={MAX_CROSSFADE_SECONDS}
           step={0.5}

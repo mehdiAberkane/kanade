@@ -258,6 +258,12 @@
   gap: clamp(0.5rem, 1.2vw, 1.5rem);
 }
 
+.stage .slider {
+  --slider-track: clamp(4px, 0.6vh, 8px);
+  --slider-thumb: clamp(12px, 1.8vh, 24px);
+  height: calc(var(--slider-thumb) + 8px);
+}
+
 .stage .now-time {
   min-width: 4ch;
   color: var(--text);

@@ -1452,6 +1452,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la densité et la taille du texte), partagée avec la CSS (`--track-row-height`) ;
   - polices livrées (Atkinson Hyperlegible, Nunito) : paquets `@fontsource` sous OFL,
     importés dans `main.tsx` (latin et latin-ext seulement).
+- Contrôles (KAN-197, « Controls » en tête d'`App.css`) : curseurs, listes déroulantes,
+  cases et boutons radio sont ceux du navigateur, clavier compris, dessinés par Kanade dans
+  la police de la page et la couleur principale, dans chaque palette et chaque disposition
+  (`src/styles.test.ts`).
+  - Un curseur est un `Slider` (`Slider.tsx`), jamais un `<input type="range">` : le
+    navigateur ne dit pas jusqu'où remplir la piste, son style le dit (`--fill-from`,
+    `--fill-to`). Un gain se remplit depuis 0 dB (`from`). Sa taille :
+    `--slider-track` et `--slider-thumb`.
+  - Les cases passent par `:where` : `sr-only` les cache toujours.
+  - Avec un thème de contraste de Windows (`forced-colors`), ceux du navigateur reviennent.
 - Apparence, suite (KAN-46) :
   - taille du texte seule (`textSize`) : 90, 100, 115 ou 130 % (`TEXT_SIZES`, des deux
     côtés), la taille de `<html>` (`--text-scale`), d'où tout ce qui est en `rem`. Une
@@ -1711,7 +1721,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     autres dispositions (133 px contre 74), au choix de l'utilisateur. Tout y suit la
     taille de la pochette, `--player-size`, qui suit le texte et cède dans une fenêtre
     étroite ou basse, jusqu'aux 56 px d'avant. Ses règles sont les seules écrites
-    `[data-layout="library"]`. Les curseurs du navigateur ne grossissent que par `zoom`.
+    `[data-layout="library"]`.
     Un bouton de plus dans la barre : revoir 800, 960 et 1 200 px de large, texte à 130 %
     compris (rien l'un sur l'autre, le titre lisible).
   - Place des blocs (KAN-155, `src/lib/arrangement.ts`, `ArrangementSettings.tsx`,

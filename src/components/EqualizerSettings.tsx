@@ -16,6 +16,7 @@ import {
   type Preset,
 } from "../lib/equalizer";
 import { usePlayerSetting } from "../lib/usePlayerSetting";
+import { Slider } from "./Slider";
 
 /** The presets to choose; « Personnalisé » is shown only once bands are set by hand. */
 const CHOSEN = PRESET_IDS.filter(
@@ -111,13 +112,13 @@ function Controls({
               <span className="eq-gain" aria-hidden="true">
                 {narrow ? shortGain(db) : gainLabel(db)}
               </span>
-              <input
-                type="range"
+              <Slider
                 className="eq-slider"
                 aria-label={bandLabel(hz)}
                 aria-valuetext={gainLabel(db)}
                 min={-EQ_MAX_DB}
                 max={EQ_MAX_DB}
+                from={0}
                 step={0.5}
                 value={db}
                 disabled={!equalizer}

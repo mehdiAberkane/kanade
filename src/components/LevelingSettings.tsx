@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { decibels, LEVELING_MODES, MAX_ADJUST_DB, useAudio, type Leveling } from "../lib/audio";
 import { usePlayerSetting } from "../lib/usePlayerSetting";
+import { Slider } from "./Slider";
 
 /**
  * Settings › Lecture › Volume égalisé (KAN-63): how the built-in player
@@ -49,10 +50,10 @@ export function LevelingSettings() {
       </div>
       <label className="settings-row">
         Préamplification
-        <input
-          type="range"
+        <Slider
           min={-MAX_ADJUST_DB}
           max={MAX_ADJUST_DB}
+          from={0}
           step={0.5}
           value={leveling?.preampDb ?? 0}
           disabled={!leveling || off}
@@ -68,10 +69,10 @@ export function LevelingSettings() {
       </p>
       <label className="settings-row">
         Morceaux sans ReplayGain
-        <input
-          type="range"
+        <Slider
           min={-MAX_ADJUST_DB}
           max={MAX_ADJUST_DB}
+          from={0}
           step={0.5}
           value={leveling?.fallbackDb ?? 0}
           disabled={!leveling || off}
