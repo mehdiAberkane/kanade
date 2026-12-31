@@ -160,12 +160,10 @@ export function useTrackRows({
       const ids = chosen();
       if (ids.length === 1) playRow(tracks.findIndex((t) => t.id === ids[0]));
       else if (ids.length > 1) playback?.play(ids, false);
-    } else if (event.key === " ") {
+    } else if (event.key === " " && (event.ctrlKey || event.metaKey)) {
+      // As in the Explorer; Space alone is the player's pause (KAN-180).
       event.preventDefault();
-      select(
-        clickRow(selection, tracks, tracks[here].id, { ctrl: event.ctrlKey, shift: false }),
-        here,
-      );
+      select(clickRow(selection, tracks, tracks[here].id, { ctrl: true, shift: false }), here);
     } else if (RATING_KEY.test(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) {
       // 0 to 5 of the main keys rate the selection, else the track with
       // the focus; those of the keypad are the player's (KAN-75). By their

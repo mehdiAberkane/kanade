@@ -1017,6 +1017,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `keyAction`, une fonction pure. Les lettres par leur nom (`key`), le pavé par sa
     place (`code`), quel que soit Verr. num. Une touche tenue ne rebascule rien
     (`repeat`) ; Alt reste à l'historique.
+  - Espace (KAN-180) : lecture et pause, partout sauf dans un champ, sur un curseur ou sur
+    ce qu'il presse (un bouton, un onglet, une case : `focusOf` dit `button` ou `choice`).
+    Tenu, il ne rebascule pas et ne fait rien défiler (`held`). Dans une liste, choisir une
+    ligne au clavier est Ctrl+Espace.
   - Les chiffres du haut notent (KAN-32, par `event.code`), ceux du pavé sont au
     lecteur. Les lettres d'une liste aussi : « / » d'abord, elles vont à un titre
     (KAN-115, plus bas).

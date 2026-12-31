@@ -56,6 +56,8 @@ export function PlayerKeys() {
         case "stage":
           toggleStage();
           break;
+        case "held":
+          break;
         case "jump":
           // It moves in the list shown: the Scène has none.
           if (onStage) break;

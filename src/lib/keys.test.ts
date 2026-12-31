@@ -106,6 +106,25 @@ describe("keyAction", () => {
     expect(act(press("5", { code: "Digit5" }))).toBeNull();
   });
 
+  it("pauses and resumes with Space, but on a control that takes it (KAN-180)", () => {
+    expect(sent(press(" "))).toEqual({ action: "toggle" });
+    expect(sent(press(" "), "list")).toEqual({ action: "toggle" });
+    for (const focus of ["text", "slider", "button", "choice"] as const) {
+      expect(act(press(" "), focus)).toBeNull();
+    }
+    // Held, it toggles once, and scrolls no page.
+    expect(act(press(" ", { repeat: true }), "list")).toEqual({ kind: "held" });
+    // Ctrl+Espace is the list's; without a track, or with another player, none.
+    expect(act(press(" ", { ctrlKey: true }), "list")).toBeNull();
+    expect(act(press(" ", { shiftKey: true }))).toBeNull();
+    expect(act(press(" "), "other", { ...playing, current: null })).toBeNull();
+    expect(keyAction(press(" "), "other", playing, false)).toBeNull();
+    expect(SHORTCUTS[0].keys).toContain("Espace");
+    // A tab keeps ↑ and ↓ too, a button does not.
+    expect(act(press("ArrowDown"), "choice")).toBeNull();
+    expect(sent(press("ArrowDown"), "button")).toEqual({ action: "volume", volume: 0.45 });
+  });
+
   it("stops in a fade with Maj+V, after the track with Ctrl+V", () => {
     expect(sent(press("V", { shiftKey: true }))).toEqual({ action: "fadeOut" });
     expect(sent(press("v", { ctrlKey: true }))).toEqual({ action: "stopAfter", on: true });
@@ -270,10 +289,11 @@ describe("focusOf and windowOpen", () => {
     expect(focusOf(make('<input id="target" type="range">'))).toBe("slider");
     expect(focusOf(make('<div role="slider" id="target"></div>'))).toBe("slider");
     expect(focusOf(make('<div role="grid"><div id="target"></div></div>'))).toBe("list");
-    expect(focusOf(make('<div role="tablist"><button id="target"></button></div>'))).toBe("list");
-    expect(focusOf(make('<input id="target" type="radio">'))).toBe("list");
-    expect(focusOf(make('<input id="target" type="checkbox">'))).toBe("other");
-    expect(focusOf(make('<button id="target"></button>'))).toBe("other");
+    expect(focusOf(make('<div role="tablist"><button id="target"></button></div>'))).toBe("choice");
+    expect(focusOf(make('<input id="target" type="radio">'))).toBe("choice");
+    expect(focusOf(make('<input id="target" type="checkbox">'))).toBe("button");
+    expect(focusOf(make('<button><b id="target"></b></button>'))).toBe("button");
+    expect(focusOf(make('<div id="target" tabindex="0"></div>'))).toBe("other");
     expect(focusOf(document)).toBe("other");
     expect(focusOf(null)).toBe("other");
   });

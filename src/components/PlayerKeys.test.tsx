@@ -156,6 +156,43 @@ describe("Winamp's keys", () => {
     ]);
   });
 
+  it("pause and resume with Space, from a list, the albums and the Scène (KAN-180)", async () => {
+    const { sent } = backend();
+    const app = await renderApp();
+    await playing(app);
+    const on = bar(app);
+    const toggles = () => sent().filter((c) => c.action === "toggle").length;
+
+    app.screen.getByRole("grid").focus();
+    await app.user.keyboard(" ");
+    expect(await on.findByRole("button", { name: "Lecture" })).toBeTruthy();
+    // Held, it does not go on and off.
+    await app.user.keyboard("{ >3/}");
+    expect(await on.findByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(toggles()).toBe(2);
+
+    await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
+    (await app.screen.findByRole("listbox")).focus();
+    await app.user.keyboard(" ");
+    expect(await on.findByRole("button", { name: "Lecture" })).toBeTruthy();
+
+    await app.user.keyboard("{F11} ");
+    const stage = app.within(await app.screen.findByRole("dialog", { name: "Scène" }));
+    expect(await stage.findByRole("button", { name: "Pause" })).toBeTruthy();
+    expect(toggles()).toBe(4);
+    await app.user.keyboard("{F11}");
+
+    // On a button, it presses it; in a field, it is a space.
+    const search = app.screen.getByRole("searchbox");
+    search.focus();
+    await app.user.keyboard(" ");
+    expect(search).toHaveProperty("value", " ");
+    app.screen.getByRole("button", { name: "Filtres" }).focus();
+    await app.user.keyboard(" ");
+    expect(app.screen.getByRole("button", { name: "Filtres" }).ariaExpanded).toBe("true");
+    expect(toggles()).toBe(4);
+  });
+
   it("stop after the track with Ctrl+V, said on the bar and undone there", async () => {
     const { sent } = backend();
     const app = await renderApp();

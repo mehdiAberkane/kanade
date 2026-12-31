@@ -26,6 +26,8 @@ export type KeyAction =
   | { kind: "help" }
   /** F11: the Scène, the music over the whole screen (KAN-158). */
   | { kind: "stage" }
+  /** Space still held after it paused or resumed: no page scrolls under it. */
+  | { kind: "held" }
   /** Maj+J: the track playing, in the list it is played from (KAN-93). */
   | { kind: "reveal" };
 
@@ -42,9 +44,10 @@ export interface Press {
 
 /**
  * Where the focus is: a text field takes every key, a slider its arrows, a
- * list its ↑ and ↓.
+ * list its ↑ and ↓, a button Space, and a button of a list (a tab, a radio,
+ * a header) both.
  */
-export type Focus = "text" | "slider" | "list" | "other";
+export type Focus = "text" | "slider" | "list" | "button" | "choice" | "other";
 
 const VOLUME_STEP = 0.05;
 const SEEK_MS = 5000;
@@ -60,13 +63,19 @@ const LIST =
   '[role="grid"], [role="listbox"], [role="tree"], [role="tablist"], [role="radiogroup"], ' +
   "input[type=radio]";
 
+/** What Space presses. */
+const BUTTON =
+  'button, summary, a[href], [role="button"], [role="separator"], ' +
+  "input:not([type=range]), [role=tab], [role=checkbox], [role=switch], [role=radio]";
+
 /** Where the focus of a key pressed is. */
 export function focusOf(target: EventTarget | null): Focus {
   if (!(target instanceof Element)) return "other";
   if (target.closest(TEXT_FIELD)) return "text";
   if (target.closest(SLIDER)) return "slider";
-  if (target.closest(LIST)) return "list";
-  return "other";
+  const button = target.closest(BUTTON) !== null;
+  if (target.closest(LIST)) return button ? "choice" : "list";
+  return button ? "button" : "other";
 }
 
 /**
@@ -82,7 +91,7 @@ const control = (sent: Control): KeyAction => ({ kind: "control", control: sent 
 /** The keys that move on while held: back and forth, the volume. */
 function held(press: Press, focus: Focus, state: PlayerState): KeyAction | null {
   const arrows = focus !== "slider";
-  const upDown = arrows && focus !== "list";
+  const upDown = arrows && focus !== "list" && focus !== "choice";
   const step = (by: number) =>
     control({ action: "volume", volume: Math.min(1, Math.max(0, round(state.volume + by))) });
   const seek = (ms: number) => (state.current ? control({ action: "seekBy", ms }) : null);
@@ -101,6 +110,12 @@ function jump(state: PlayerState, by: number): KeyAction | null {
   if (state.at === null) return null;
   const position = Math.min(state.queueLength - 1, Math.max(0, state.at + by));
   return position === state.at ? null : control({ action: "jump", position });
+}
+
+/** Space (KAN-180): the pause of every player, but where it is a control's. */
+function space(press: Press, focus: Focus, state: PlayerState): KeyAction | null {
+  if (!state.current || (focus !== "other" && focus !== "list")) return null;
+  return press.repeat ? { kind: "held" } : control({ action: "toggle" });
 }
 
 /** The keys pressed once: a held key does not toggle again and again. */
@@ -160,6 +175,7 @@ export function keyAction(
     // A track of the libraries: one played in passing is in no list.
     return letter === "j" && (state.current?.id ?? 0) > 0 ? { kind: "reveal" } : null;
   }
+  if (press.key === " ") return space(press, focus, state);
   return held(press, focus, state) ?? (press.repeat ? null : once(press, state));
 }
 
@@ -171,8 +187,8 @@ export interface Shortcut {
 
 /** The keys of the window, as F1 and Réglages › Lecture list them. */
 export const SHORTCUTS: Shortcut[] = [
+  { keys: "Espace · C", does: "Pause, reprise" },
   { keys: "X · pavé 5", does: "Lecture (reprend au début si déjà en lecture)" },
-  { keys: "C", does: "Pause, reprise" },
   { keys: "V", does: "Stop" },
   { keys: "Maj+V", does: "Arrêt en fondu" },
   { keys: "Ctrl+V", does: "Arrêt après ce morceau" },
@@ -190,6 +206,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "Ctrl+J", does: "Aller à un temps du morceau" },
   { keys: "Ctrl+T", does: "Temps restant ou durée du morceau" },
   { keys: "F11", does: "Scène : la musique en plein écran, et retour" },
+  { keys: "Ctrl+Espace", does: "Choisir ou laisser la ligne sous le clavier, dans une liste" },
   { keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },
   { keys: "F1", does: "Cette liste" },
 ];
