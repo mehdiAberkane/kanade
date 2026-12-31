@@ -496,11 +496,11 @@ export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel 
         </p>
       )}
       <div className="settings-row">
-        <button type="submit" className="btn btn-primary" disabled={busy || "problem" in made}>
-          {rule ? "Enregistrer la règle" : "Créer la liste"}
-        </button>
         <button type="button" className="btn" onClick={onCancel}>
           Annuler
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy || "problem" in made}>
+          {rule ? "Enregistrer la règle" : "Créer la liste"}
         </button>
       </div>
     </form>

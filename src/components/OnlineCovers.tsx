@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   kindText,
@@ -17,12 +17,12 @@ import {
   turnOnlineOn,
   type EditionSummary,
 } from "../lib/online";
+import { useFirstFocus } from "../lib/useDialog";
+import { DialogActions } from "./Dialog";
 import { SettingsLinks } from "./SettingsLinks";
 
 interface Props {
   ids: number[];
-  /** What the tracks are: the album's title, or « 3 morceaux ». */
-  title: string;
   /** Writes the image picked into the tracks. */
   onWrite: (source: CoverSource) => void;
   onBack: () => void;
@@ -124,7 +124,7 @@ function OnlineView({
  * says what would be sent); the images of the one chosen; the one picked in
  * large, then written into the tracks.
  */
-export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
+export function OnlineCovers({ ids, onWrite, onBack, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: "searching" });
   const box = useRef<HTMLDivElement>(null);
 
@@ -146,12 +146,7 @@ export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
     void search();
   }, [search]);
 
-  // Set with what it focuses, in the same commit: the focus is never left
-  // on the page in between (a key typed then would be lost), and whatever
-  // sees the content sees the focus too.
-  useLayoutEffect(() => {
-    box.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-  }, [phase.kind]);
+  useFirstFocus(box, phase.kind);
 
   async function turnOn() {
     try {
@@ -163,11 +158,7 @@ export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
     await search();
   }
 
-  const backButton = (first: boolean) => (
-    <button type="button" className="btn" data-first={first ? true : undefined} onClick={onBack}>
-      Retour
-    </button>
-  );
+  const back = { text: "Retour", onClick: onBack };
   let body;
   switch (phase.kind) {
     case "searching":
@@ -177,7 +168,7 @@ export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
           <p className="hint">
             Une question par seconde, comme MusicBrainz le demande : quelques secondes.
           </p>
-          <div className="dialog-actions">{backButton(true)}</div>
+          <DialogActions cancel={back} />
         </>
       );
       break;
@@ -191,17 +182,10 @@ export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
               Elle se désactive dans Réglages › Recherche en ligne.
             </SettingsLinks>
           </p>
-          <div className="dialog-actions">
-            {backButton(false)}
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-first
-              onClick={() => void turnOn()}
-            >
-              Activer et chercher
-            </button>
-          </div>
+          <DialogActions
+            cancel={back}
+            action={{ text: "Activer et chercher", onClick: () => void turnOn() }}
+          />
         </>
       );
       break;
@@ -211,17 +195,10 @@ export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
           <p className="status status-error" role="alert">
             {phase.error}
           </p>
-          <div className="dialog-actions">
-            {backButton(false)}
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-first
-              onClick={() => void search()}
-            >
-              Réessayer
-            </button>
-          </div>
+          <DialogActions
+            cancel={back}
+            action={{ text: "Réessayer", onClick: () => void search() }}
+          />
         </>
       );
       break;
@@ -233,17 +210,16 @@ export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
               Cover Art Archive n'a d'image d'aucune édition que MusicBrainz connaît de cet album.
               Vérifie son titre et son artiste dans « Modifier les tags… », puis réessaie.
             </p>
-            <div className="dialog-actions">{backButton(true)}</div>
+            <DialogActions cancel={back} />
           </>
         ) : (
-          <Editions editions={phase.editions} onWrite={onWrite} back={backButton(false)} />
+          <Editions editions={phase.editions} onWrite={onWrite} onBack={onBack} />
         );
       break;
   }
 
   return (
     <div ref={box} className="online-covers">
-      <h2 id="cover-window-title">Pochette en ligne · {title}</h2>
       {body}
     </div>
   );
@@ -253,11 +229,11 @@ export function OnlineCovers({ ids, title, onWrite, onBack, onClose }: Props) {
 function Editions({
   editions,
   onWrite,
-  back,
+  onBack,
 }: {
   editions: EditionSummary[];
   onWrite: Props["onWrite"];
-  back: ReactNode;
+  onBack: () => void;
 }) {
   const [at, setAt] = useState(0);
   const edition = editions[at];
@@ -398,27 +374,20 @@ function Editions({
           )}
         </div>
       </div>
-      <div className="settings-row cover-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!ready}
-          onClick={
-            ready
-              ? () => {
-                  onWrite({ kind: "online", release: ready.release, image: ready.image.id });
-                }
-              : undefined
-          }
-        >
-          Mettre cette image sur toutes les pistes
-        </button>
-        {back}
-      </div>
       <p className="hint">
         Images de Cover Art Archive (coverartarchive.org), gardées par Internet Archive : Kanade les
         refait en JPEG avant de les montrer ou de les écrire.
       </p>
+      <DialogActions
+        cancel={{ text: "Retour", onClick: onBack }}
+        action={{
+          text: "Mettre cette image sur toutes les pistes",
+          disabled: !ready,
+          onClick: () => {
+            if (ready) onWrite({ kind: "online", release: ready.release, image: ready.image.id });
+          },
+        }}
+      />
     </>
   );
 }

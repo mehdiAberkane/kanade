@@ -82,11 +82,11 @@ export function NameForm({
         />
       </label>
       <div className="name-form-buttons">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {submitLabel}
-        </button>
         <button type="button" className="btn" onClick={onCancel}>
           Annuler
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {submitLabel}
         </button>
       </div>
       {error && (

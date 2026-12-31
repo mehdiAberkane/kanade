@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { count, errorText, formatNumber, scanDate } from "../lib/libraries";
 import {
@@ -9,14 +9,13 @@ import {
   type PastChange,
   type PastFiles,
 } from "../lib/tagHistory";
+import { Dialog, DialogActions } from "./Dialog";
 
 interface Props {
   /** Undoes the change of this id; its report shows in the editor's window. */
   onUndo: (change: number) => void;
   onClose: () => void;
 }
-
-const FOCUSABLE = ".tag-history button:not(:disabled)";
 
 /**
  * « Historique des tags » (KAN-54): the last changes of tags Kanade made,
@@ -25,7 +24,6 @@ const FOCUSABLE = ".tag-history button:not(:disabled)";
  * tags were written again since is left as it is.
  */
 export function TagHistory({ onUndo, onClose }: Props) {
-  const dialog = useRef<HTMLDivElement>(null);
   const [changes, setChanges] = useState<PastChange[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The change whose files are shown. */
@@ -36,38 +34,6 @@ export function TagHistory({ onUndo, onClose }: Props) {
       setError(errorText(e));
     });
   }, []);
-
-  // Focus inside, then back where it was once closed.
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-    return () => {
-      before?.focus();
-    };
-  }, []);
-
-  // Escape closes it, Tab stays inside. Captured: before the page's own
-  // Escape (an album's « back »), which then sees it handled.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      // Always one button at least: « Fermer ».
-      const items = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      event.preventDefault();
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const step = event.shiftKey ? -1 : 1;
-      items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [onClose]);
 
   let body;
   if (error !== null) {
@@ -128,28 +94,15 @@ export function TagHistory({ onUndo, onClose }: Props) {
   }
 
   return (
-    <div className="dialog-backdrop">
-      <div
-        ref={dialog}
-        className="dialog tag-history"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tag-history-title"
-      >
-        <h2 id="tag-history-title">Historique des tags</h2>
-        <p className="hint">
-          Les 100 dernières modifications des tags faites par Kanade, la plus récente en haut.
-          Annuler l'une d'elles remet les valeurs d'avant dans ses fichiers, sauf dans ceux dont ces
-          tags ont été écrits de nouveau depuis.
-        </p>
-        {body}
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-primary" data-first onClick={onClose}>
-            Fermer
-          </button>
-        </div>
-      </div>
-    </div>
+    <Dialog title="Historique des tags" className="tag-history" onClose={onClose}>
+      <p className="hint">
+        Les 100 dernières modifications des tags faites par Kanade, la plus récente en haut. Annuler
+        l'une d'elles remet les valeurs d'avant dans ses fichiers, sauf dans ceux dont ces tags ont
+        été écrits de nouveau depuis.
+      </p>
+      {body}
+      <DialogActions action={{ text: "Fermer", onClick: onClose }} />
+    </Dialog>
   );
 }
 

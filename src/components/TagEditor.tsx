@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { count, formatNumber } from "../lib/libraries";
 import {
   fieldError,
@@ -24,6 +24,7 @@ import {
 import type { OnlineField } from "../lib/online";
 import type { Track } from "../lib/tracks";
 import type { RatingsTarget, TagRun } from "../lib/useTagEditor";
+import { Dialog, DialogActions } from "./Dialog";
 import { OnlineLookup } from "./OnlineLookup";
 import { TagTools, type Fills } from "./TagTools";
 
@@ -51,8 +52,6 @@ interface Props {
   onClose: () => void;
 }
 
-const FOCUSABLE = ".tag-editor input:not(:disabled), .tag-editor button:not(:disabled)";
-
 const NO_FILLS: EachValues = {};
 
 /**
@@ -77,55 +76,12 @@ export function TagEditor({
   onCancel,
   onClose,
 }: Props) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const running = run !== null && run.report === null && run.error === null;
-
-  // Focus inside, then back where it was once closed. What had it is taken
-  // at the first render: a window inside (the online search) focuses itself
-  // in its own effects, which run before these.
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
-  useEffect(
-    () => () => {
-      opener?.focus();
-    },
-    [opener],
-  );
-  // Set with what it focuses, in the same commit: the focus is never left
-  // on the page in between (a key typed then would be lost), and whatever
-  // sees the content sees the focus too.
-  useLayoutEffect(() => {
-    dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-  }, [run?.report, run?.error, running]);
-
-  // Escape closes it, except while writing. Tab stays inside. Captured:
-  // before the page's own Escape (an album's « back »), which then sees it
-  // handled.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        // A tool's panel closes itself, and marks it handled (TagTools).
-        if (event.target instanceof Element && event.target.closest(".tag-tool")) return;
-        event.preventDefault();
-        if (!running) onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      // Always one button at least: « Fermer », « Arrêter » or « Annuler ».
-      const items = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      event.preventDefault();
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const step = event.shiftKey ? -1 : 1;
-      items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [running, onClose]);
-
+  let title = "Modifier les tags";
+  let step = "form";
   let body;
   if (run === null) {
     if (online !== null) {
+      title = "Chercher les tags en ligne";
       body = <OnlineLookup tracks={online} onWrite={onWriteOnline} onClose={onClose} />;
     } else if (ratings === null) {
       body = (
@@ -138,31 +94,28 @@ export function TagEditor({
         />
       );
     } else {
+      title = "Écrire les notes dans les fichiers";
       body = <RatingsQuestion tracks={ratings.tracks} onRate={onRate} onClose={onClose} />;
     }
   } else if (run.error !== null) {
-    let title = run.ratings ? "Notes non écrites" : "Tags non écrits";
+    step = "error";
+    title = run.ratings ? "Notes non écrites" : "Tags non écrits";
     if (run.undo) title = "Annulation impossible";
     body = (
       <>
-        <h2 id="tag-editor-title">{title}</h2>
         <p className="status status-error" role="alert">
           {run.error}
         </p>
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-primary" data-first onClick={onClose}>
-            Fermer
-          </button>
-        </div>
+        <DialogActions action={{ text: "Fermer", onClick: onClose }} />
       </>
     );
   } else if (run.report === null) {
     const progress = run.progress;
-    let title = run.ratings ? "Écriture des notes" : "Écriture des tags";
+    step = "running";
+    title = run.ratings ? "Écriture des notes" : "Écriture des tags";
     if (run.undo) title = "Annulation de la modification";
     body = (
       <>
-        <h2 id="tag-editor-title">{title}</h2>
         <progress
           className="tag-progress"
           max={progress?.total ?? 1}
@@ -174,20 +127,15 @@ export function TagEditor({
             ? `${formatNumber(progress.done)} sur ${count(progress.total, "fichier", "fichiers")}`
             : "Préparation…"}
         </p>
-        <div className="dialog-actions">
-          <button type="button" className="btn" data-first onClick={onCancel}>
-            Arrêter
-          </button>
-        </div>
+        <DialogActions cancel={{ text: "Arrêter", onClick: onCancel }} />
       </>
     );
   } else {
     const { report } = run;
+    step = "report";
+    title = run.ratings ? ratingsReportTitle(report) : reportTitle(report, run.undo);
     body = (
       <>
-        <h2 id="tag-editor-title">
-          {run.ratings ? ratingsReportTitle(report) : reportTitle(report, run.undo)}
-        </h2>
         <p role="status">{reportText(report, run.undo)}</p>
         {report.refused.length > 0 && (
           <ul className="tag-refused" aria-label="Fichiers non écrits">
@@ -201,32 +149,27 @@ export function TagEditor({
         {report.moreRefused > 0 && (
           <p className="hint">Et {count(report.moreRefused, "autre", "autres")}.</p>
         )}
-        <div className="dialog-actions">
+        <DialogActions action={{ text: "Fermer", onClick: onClose }}>
           {!run.undo && report.written > 0 && (
             <button type="button" className="btn" onClick={onUndo}>
               Annuler cette modification
             </button>
           )}
-          <button type="button" className="btn btn-primary" data-first onClick={onClose}>
-            Fermer
-          </button>
-        </div>
+        </DialogActions>
       </>
     );
   }
 
   return (
-    <div className="dialog-backdrop">
-      <div
-        ref={dialog}
-        className="dialog tag-editor"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tag-editor-title"
-      >
-        {body}
-      </div>
-    </div>
+    <Dialog
+      title={title}
+      className="tag-editor"
+      step={step}
+      busy={step === "running"}
+      onClose={onClose}
+    >
+      {body}
+    </Dialog>
   );
 }
 
@@ -255,28 +198,21 @@ function RatingsQuestion({
   }
   return (
     <>
-      <h2 id="tag-editor-title">Écrire les notes dans les fichiers</h2>
       <p>{text}</p>
       <p className="hint">
         Elles s'écrivent comme Windows, MusicBee, foobar2000 et les autres lecteurs les lisent, dans
         l'échelle de chaque note déjà là. Un morceau sans note garde son fichier tel quel. « Annuler
         cette modification » remet les notes d'avant, à l'étoile près.
       </p>
-      <div className="dialog-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          data-first
-          onClick={() => {
+      <DialogActions
+        cancel={{ text: "Annuler", onClick: onClose }}
+        action={{
+          text: "Écrire les notes",
+          onClick: () => {
             onRate(rated && rated.map((t) => t.id));
-          }}
-        >
-          Écrire les notes
-        </button>
-        <button type="button" className="btn" onClick={onClose}>
-          Annuler
-        </button>
-      </div>
+          },
+        }}
+      />
     </>
   );
 }
@@ -325,6 +261,7 @@ function Fields({
   return (
     <form
       noValidate
+      data-unsaved={touched || undefined}
       onSubmit={(event) => {
         // « Enregistrer » is disabled until there is something valid to
         // write: Enter does nothing until then.
@@ -341,7 +278,6 @@ function Fields({
         }
       }}
     >
-      <h2 id="tag-editor-title">Modifier les tags</h2>
       <p className="hint tag-subject">{subject}</p>
       {left > 0 && (
         <p className="notice">
@@ -418,14 +354,10 @@ function Fields({
           ? previewText(changes)
           : "Un champ vidé retire sa valeur des fichiers. Les autres tags ne bougent pas. Plusieurs artistes ou genres : sépare-les par « ; »."}
       </p>
-      <div className="dialog-actions">
-        <button type="button" className="btn" onClick={onClose}>
-          Annuler
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={!valid || changes.files === 0}>
-          Enregistrer
-        </button>
-      </div>
+      <DialogActions
+        cancel={{ text: "Annuler", onClick: onClose }}
+        action={{ text: "Enregistrer", disabled: !valid || changes.files === 0 }}
+      />
     </form>
   );
 }

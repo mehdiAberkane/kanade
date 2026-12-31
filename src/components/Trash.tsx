@@ -1,9 +1,11 @@
 // What the pages that send files to Windows' recycle bin show alike: the
 // last sending and its undo, what a gesture did, and the confirmation.
+import type { ReactNode } from "react";
 import { trashQuestion } from "../lib/duplicates";
-import { formatNumber, scanDate } from "../lib/libraries";
+import { count, formatNumber, scanDate } from "../lib/libraries";
 import type { Track } from "../lib/tracks";
 import type { Trash } from "../lib/useTrash";
+import { Confirm } from "./Dialog";
 
 /** The last sending, while it can be undone, and what the last gesture did. */
 export function TrashStatus({ trash }: { trash: Trash }) {
@@ -30,23 +32,28 @@ export function TrashStatus({ trash }: { trash: Trash }) {
   );
 }
 
-/** Asks before `tracks` go to the bin. */
+/** Asks before `tracks` go to the bin, the same from every page. */
 export function TrashConfirm(props: {
   tracks: Track[];
-  hint: string;
+  /** What follows them, and how to have them back. */
+  children: ReactNode;
   onSend: () => void;
   onCancel: () => void;
 }) {
+  const { tracks } = props;
   return (
-    <div className="dup-confirm" role="group" aria-label="Confirmer la mise à la corbeille">
-      <p>{trashQuestion(props.tracks)}</p>
-      <p className="hint">{props.hint}</p>
-      <button className="btn btn-danger" onClick={props.onSend}>
-        Envoyer à la corbeille
-      </button>
-      <button className="btn" onClick={props.onCancel}>
-        Annuler
-      </button>
-    </div>
+    <Confirm
+      title="Mettre à la corbeille"
+      action="Envoyer à la corbeille"
+      destroys
+      onConfirm={props.onSend}
+      onCancel={props.onCancel}
+    >
+      <p className="hint tag-subject">
+        {tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : `« ${tracks[0].title} »`}
+      </p>
+      <p>{trashQuestion(tracks)}</p>
+      {props.children}
+    </Confirm>
   );
 }

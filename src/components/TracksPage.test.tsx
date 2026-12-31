@@ -230,7 +230,7 @@ describe("Tracks page", () => {
     // Removed while shown: back to all of them, even going back to it.
     await app.user.click(app.screen.getByRole("button", { name: "Bibliothèques" }));
     const external = await app.screen.findByRole("article", { name: "Disque externe" });
-    await app.user.click(app.within(external).getByRole("button", { name: "Retirer" }));
+    await app.user.click(app.within(external).getByRole("button", { name: "Retirer…" }));
     await app.user.click(
       app.within(app.screen.getByRole("alertdialog")).getByRole("button", { name: "Retirer" }),
     );
@@ -971,7 +971,7 @@ describe("Playing with a player (KAN-45)", () => {
     const rowOf = (title: string) => app.screen.getByRole("row", { name: new RegExp(title) });
     await app.user.dblClick(rowOf("Andy"));
     const ask = await app.screen.findByRole("alertdialog", { name: "Fichiers sur OneDrive" });
-    expect(ask.textContent).toMatch(/^2 morceaux ne sont que sur OneDrive/);
+    expect(ask.textContent).toContain("2 morceaux ne sont que sur OneDrive");
     await app.user.click(app.within(ask).getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("alertdialog")).toBeNull();
     await app.user.dblClick(rowOf("Andy"));
@@ -1315,13 +1315,21 @@ describe("Track menu", () => {
     // Not at the root: the track's folder.
     const item = app.screen.getByRole("menuitem", { name: "Exclure le dossier « Help! »…" });
     await app.user.click(item);
-    expect(app.screen.getByText("Exclure le dossier « Help! » ?")).toBeTruthy();
+    // Asked in a window, in place of the menu.
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    const question = { name: "Exclure le dossier « Help! » ?" };
+    app.screen.getByRole("alertdialog", question);
     expect(document.activeElement?.textContent).toBe("Annuler");
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Annuler" }));
-    expect(app.screen.getByRole("menuitem", { name: "Copier le chemin" })).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
+    expect(app.screen.queryByRole("menu")).toBeNull();
 
+    await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Yesterday") });
     await app.user.click(app.screen.getByRole("menuitem", { name: /^Exclure le dossier/ }));
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Exclure" }));
+    const ask = app.within(app.screen.getByRole("alertdialog", question));
+    await app.user.click(ask.getByText(/sans qu'aucun fichier soit touché/));
+    await app.user.click(ask.getByRole("button", { name: "Exclure" }));
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
     expect(app.screen.queryByRole("menu")).toBeNull();
     const yesterday = calls.find((c) => c.cmd === "track_exclude_folder");
     expect(yesterday?.args).toEqual({ id: Number(rowOf("Yesterday").id.replace("track-", "")) });
@@ -1339,7 +1347,7 @@ describe("Track menu", () => {
       target: app.screen.getByRole("row", { name: /Andy/ }),
     });
     await app.user.click(app.screen.getByRole("menuitem", { name: /^Exclure le dossier/ }));
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Exclure" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Exclure" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Ce morceau n'est plus dans Kanade.",
     );

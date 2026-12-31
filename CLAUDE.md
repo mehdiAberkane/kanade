@@ -1517,6 +1517,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `--slider-track` et `--slider-thumb`.
   - Les cases passent par `:where` : `sr-only` les cache toujours.
   - Avec un thème de contraste de Windows (`forced-colors`), ceux du navigateur reviennent.
+- Fenêtres et questions (KAN-177, `Dialog.tsx`, `src/lib/useDialog.ts`, règles dans
+  `docs/interface.md`) : `Dialog` (la fenêtre), `DialogActions` (ses boutons, toujours dans le
+  même ordre), `Confirm` (une question). Rien d'autre n'écrit `aria-modal` ni ne gère Échap,
+  Tab ou le focus d'une fenêtre : un test de `Dialog.test.tsx` le refuse.
+  - `step` : ce que la fenêtre montre ; quand il change, le clavier va à la première réponse.
+    `busy` : des fichiers s'écrivent, elle ne se ferme pas.
+  - `data-first` : ce qui reçoit le clavier, quand ce n'est pas l'action. `data-unsaved` : une
+    saisie qu'un clic à côté perdrait. `data-escape` : un panneau intérieur qui se ferme
+    lui-même sur Échap.
+  - Montée sur `document.body` (le verre d'une colonne déplacerait ce qui est `fixed`), donc
+    hors de `.app-library` : une règle de cette disposition pour un bouton ou une liste
+    déroulante nomme aussi `.dialog` (`src/styles.test.ts` compare les deux).
+  - `windows.test.tsx` ouvre chaque fenêtre et chaque question par l'app, et vérifie ses
+    boutons et son focus : une nouvelle s'y ajoute.
 - Réponse au geste (KAN-196, « Answers to a gesture » en tête d'`App.css`) : chaque contrôle
   a trois états à lui, sous la souris, pressé et sous le clavier, dans chaque palette et
   chaque disposition. `src/styles.test.ts` les compare (`CONTROLS`) : un nouveau genre de

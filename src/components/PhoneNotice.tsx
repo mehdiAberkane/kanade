@@ -1,9 +1,9 @@
 // Where a sending to the phone stands (KAN-61), at the bottom right of the
 // window, then its report: the sending has no window of its own.
-import { useEffect, useRef } from "react";
 import { formatNumber } from "../lib/libraries";
 import { reportLines } from "../lib/send";
 import type { PhoneRun } from "../lib/usePhone";
+import { Dialog, DialogActions } from "./Dialog";
 import { SettingsLinks } from "./SettingsLinks";
 
 interface Props {
@@ -66,61 +66,32 @@ function PhoneReport({
   titles: Map<number, string>;
   onClose: () => void;
 }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    close.current?.focus();
-    return () => {
-      before?.focus();
-    };
-  }, []);
-  // Escape closes it; the one button keeps the keyboard.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" || event.key === "Tab") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.key === "Escape") onClose();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [onClose]);
   return (
-    <div className="dialog-backdrop">
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="phone-report-title">
-        <h2 id="phone-report-title">Envoi vers le téléphone : {run.title}</h2>
-        {run.kind === "failed" ? (
-          <p className="status status-error" role="alert">
-            {run.error}
-          </p>
-        ) : (
-          <>
-            <ul className="loudness-report" aria-label="Bilan de l'envoi">
-              {reportLines(run.report, titles).map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-            {run.report.copied > 0 && (
-              <p className="hint">
-                <SettingsLinks onGo={onClose}>
-                  {"Les fichiers sont d'abord gardés sur le PC, puis Windows les passe au " +
-                    "téléphone quand il est joignable, parfois des heures plus tard. " +
-                    "Réglages › Téléphone dit combien y sont arrivés ; une fois arrivés, leur " +
-                    "place sur le PC est libérée."}
-                </SettingsLinks>
-              </p>
-            )}
-          </>
-        )}
-        <div className="dialog-actions">
-          <button ref={close} type="button" className="btn btn-primary" onClick={onClose}>
-            Fermer
-          </button>
-        </div>
-      </div>
-    </div>
+    <Dialog title={`Envoi vers le téléphone : ${run.title}`} onClose={onClose}>
+      {run.kind === "failed" ? (
+        <p className="status status-error" role="alert">
+          {run.error}
+        </p>
+      ) : (
+        <>
+          <ul className="loudness-report" aria-label="Bilan de l'envoi">
+            {reportLines(run.report, titles).map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+          {run.report.copied > 0 && (
+            <p className="hint">
+              <SettingsLinks onGo={onClose}>
+                {"Les fichiers sont d'abord gardés sur le PC, puis Windows les passe au " +
+                  "téléphone quand il est joignable, parfois des heures plus tard. " +
+                  "Réglages › Téléphone dit combien y sont arrivés ; une fois arrivés, leur " +
+                  "place sur le PC est libérée."}
+              </SettingsLinks>
+            </p>
+          )}
+        </>
+      )}
+      <DialogActions action={{ text: "Fermer", onClick: onClose }} />
+    </Dialog>
   );
 }

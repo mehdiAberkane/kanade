@@ -255,7 +255,6 @@ function GroupCard(props: {
       {asking && going.length > 0 && (
         <TrashConfirm
           tracks={going}
-          hint={`Leur favori, leur note et leurs listes passent sur « ${kept.title} » (${kept.format}). Tu peux annuler ensuite, ou les reprendre dans la corbeille.`}
           onSend={() => {
             setAsking(false);
             setChosen(new Set());
@@ -264,7 +263,12 @@ function GroupCard(props: {
           onCancel={() => {
             setAsking(false);
           }}
-        />
+        >
+          <p>
+            Leur favori, leur note et leurs listes passent sur « {kept.title} » ({kept.format}).
+          </p>
+          <p className="hint">Tu peux annuler ensuite, ou les reprendre dans la corbeille.</p>
+        </TrashConfirm>
       )}
     </article>
   );

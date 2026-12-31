@@ -16,6 +16,7 @@ import { useSending } from "../lib/useSend";
 import { usePlaylists } from "../lib/usePlaylists";
 import { useTagEditing } from "../lib/useTagEditor";
 import { useTidying } from "../lib/useTidy";
+import { Confirm } from "./Dialog";
 import { MIX_HINT } from "./MixButton";
 import { PlaylistChooser } from "./PlaylistChooser";
 import { SendToPhoneItem } from "./SendToPhone";
@@ -93,8 +94,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
   const folder = root === undefined ? null : folderUnder(focus.path, root);
 
   useEffect(() => {
-    // Asking: the safe answer has the focus, as in a dialog of Windows.
-    menu.current?.querySelector<HTMLButtonElement>(excluding ? "[data-safe]" : ITEMS)?.focus();
+    menu.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
   }, [excluding, adding]);
 
   // After every drawing, before it shows: what it holds changes its size
@@ -114,7 +114,8 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
 
   useEffect(() => {
     const outside = (event: globalThis.MouseEvent) => {
-      if (!menu.current?.contains(event.target as Node)) onClose();
+      // None while its question is asked: the window has the clicks.
+      if (menu.current && !menu.current.contains(event.target as Node)) onClose();
     };
     document.addEventListener("mousedown", outside);
     return () => {
@@ -146,6 +147,26 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
     }
   }
 
+  if (excluding && folder !== null) {
+    return (
+      <Confirm
+        title={`Exclure le dossier « ${folderName(folder)} » ?`}
+        action="Exclure"
+        destroys
+        // The Rust side finds the folder by the track's id. Refused: said in
+        // the menu, back.
+        onConfirm={() => {
+          void attempt(() => invoke("track_exclude_folder", { id: focus.id })).then(() => {
+            setExcluding(false);
+          });
+        }}
+        onCancel={onClose}
+      >
+        <p>Ses morceaux disparaissent de la liste, sans qu'aucun fichier soit touché.</p>
+        <p className="hint">L'exclusion se retire dans la fiche de la bibliothèque.</p>
+      </Confirm>
+    );
+  }
   return createPortal(
     <div
       ref={menu}
@@ -157,35 +178,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
     >
       {adding && playlists ? (
         <PlaylistChooser api={playlists} tracks={ids} itemRole="menuitem" onDone={onClose} />
-      ) : excluding && folder !== null ? (
-        <div className="menu-confirm">
-          <p>
-            <strong>Exclure le dossier « {folderName(folder)} » ?</strong>
-          </p>
-          <p className="hint">
-            Ses morceaux disparaissent de la liste, sans qu'aucun fichier soit touché. L'exclusion
-            se retire dans la fiche de la bibliothèque.
-          </p>
-          <button
-            type="button"
-            role="menuitem"
-            className="danger"
-            // The Rust side finds the folder by the track's id.
-            onClick={() => void attempt(() => invoke("track_exclude_folder", { id: focus.id }))}
-          >
-            Exclure
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-safe
-            onClick={() => {
-              setExcluding(false);
-            }}
-          >
-            Annuler
-          </button>
-        </div>
       ) : (
         <>
           {playback?.builtin && (

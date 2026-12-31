@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { count, errorText, isLibraryError } from "../lib/libraries";
 import { firstName } from "../lib/names";
@@ -17,6 +17,8 @@ import {
   type PreviewRow,
 } from "../lib/online";
 import type { Track } from "../lib/tracks";
+import { useFirstFocus } from "../lib/useDialog";
+import { DialogActions } from "./Dialog";
 import { SettingsLinks } from "./SettingsLinks";
 
 interface Props {
@@ -83,12 +85,7 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
     void search();
   }, [search]);
 
-  // Set with what it focuses, in the same commit: the focus is never left
-  // on the page in between (a key typed then would be lost), and whatever
-  // sees the content sees the focus too.
-  useLayoutEffect(() => {
-    box.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-  }, [phase.kind]);
+  useFirstFocus(box, phase.kind);
 
   async function turnOn() {
     try {
@@ -110,11 +107,7 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
           <p className="hint">
             Une question par seconde, comme MusicBrainz le demande : quelques secondes.
           </p>
-          <div className="dialog-actions">
-            <button type="button" className="btn" data-first onClick={onClose}>
-              Annuler
-            </button>
-          </div>
+          <DialogActions cancel={{ text: "Annuler", onClick: onClose }} />
         </>
       );
       break;
@@ -128,19 +121,10 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
               Elle se désactive dans Réglages › Recherche en ligne.
             </SettingsLinks>
           </p>
-          <div className="dialog-actions">
-            <button type="button" className="btn" onClick={onClose}>
-              Annuler
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-first
-              onClick={() => void turnOn()}
-            >
-              Activer et chercher
-            </button>
-          </div>
+          <DialogActions
+            cancel={{ text: "Annuler", onClick: onClose }}
+            action={{ text: "Activer et chercher", onClick: () => void turnOn() }}
+          />
         </>
       );
       break;
@@ -150,19 +134,10 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
           <p className="status status-error" role="alert">
             {phase.error}
           </p>
-          <div className="dialog-actions">
-            <button type="button" className="btn" onClick={onClose}>
-              Fermer
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-first
-              onClick={() => void search()}
-            >
-              Réessayer
-            </button>
-          </div>
+          <DialogActions
+            cancel={{ text: "Fermer", onClick: onClose }}
+            action={{ text: "Réessayer", onClick: () => void search() }}
+          />
         </>
       );
       break;
@@ -174,11 +149,7 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
               MusicBrainz ne connaît aucune édition de cet album. Vérifie son titre et son artiste
               dans « Modifier les tags… », puis réessaie.
             </p>
-            <div className="dialog-actions">
-              <button type="button" className="btn btn-primary" data-first onClick={onClose}>
-                Fermer
-              </button>
-            </div>
+            <DialogActions action={{ text: "Fermer", onClick: onClose }} />
           </>
         ) : (
           <Editions editions={phase.editions} tracks={tracks} onWrite={onWrite} onClose={onClose} />
@@ -188,7 +159,6 @@ export function OnlineLookup({ tracks, onWrite, onClose }: Props) {
 
   return (
     <div ref={box} className="online-lookup">
-      <h2 id="tag-editor-title">Chercher les tags en ligne</h2>
       <p className="hint tag-subject">{subject}</p>
       {body}
     </div>
@@ -325,24 +295,19 @@ function Editions({
           </p>
         </>
       )}
-      <div className="dialog-actions">
-        <button type="button" className="btn" onClick={onClose}>
-          Annuler
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!rows?.some((r) => r.after !== null)}
-          onClick={() => {
+      <DialogActions
+        cancel={{ text: "Annuler", onClick: onClose }}
+        action={{
+          text: "Écrire les tags",
+          disabled: !rows?.some((r) => r.after !== null),
+          onClick: () => {
             onWrite(
               chosen.id,
               ONLINE_FIELDS.map((f) => f.field).filter((f) => fields.includes(f)),
             );
-          }}
-        >
-          Écrire les tags
-        </button>
-      </div>
+          },
+        }}
+      />
     </>
   );
 }

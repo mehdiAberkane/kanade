@@ -124,7 +124,10 @@ describe("Envoyer vers le téléphone", () => {
     );
     expect(report.getByText(/^2 fichiers copiés \(/)).toBeTruthy();
     expect(report.getByText(/Windows les passe au téléphone/)).toBeTruthy();
-    // The one button keeps the keyboard; Escape closes it, and the notice goes.
+    // The keyboard stays inside; Escape closes it, and the notice goes.
+    expect(document.activeElement?.textContent).toBe("Fermer");
+    await app.user.tab();
+    expect(document.activeElement?.textContent).toBe("Réglages › Téléphone");
     await app.user.tab();
     expect(document.activeElement?.textContent).toBe("Fermer");
     await app.user.keyboard("a");

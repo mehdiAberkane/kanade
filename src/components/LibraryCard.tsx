@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   cardState,
@@ -12,6 +12,7 @@ import {
   type LibraryView,
 } from "../lib/libraries";
 import { exclusionCount } from "../lib/exclusions";
+import { Confirm } from "./Dialog";
 import { LibraryExclusions } from "./LibraryExclusions";
 import { ScanErrorsPanel } from "./ScanErrorsPanel";
 
@@ -104,14 +105,6 @@ export function LibraryCard({ library }: { library: LibraryView }) {
             setMode("view");
           }}
         />
-      ) : mode === "remove" ? (
-        <RemoveConfirm
-          library={library}
-          onRemove={() => void run("library_remove")}
-          onCancel={() => {
-            setMode("view");
-          }}
-        />
       ) : (
         <div className="library-actions">
           {busy ? (
@@ -165,9 +158,31 @@ export function LibraryCard({ library }: { library: LibraryView }) {
               setMode("remove");
             }}
           >
-            Retirer
+            Retirer…
           </button>
         </div>
+      )}
+      {mode === "remove" && (
+        <Confirm
+          title={`Retirer « ${library.name} » de Kanade ?`}
+          action="Retirer"
+          destroys
+          onConfirm={() => {
+            setMode("view");
+            void run("library_remove");
+          }}
+          onCancel={() => {
+            setMode("view");
+          }}
+        >
+          <p>
+            Ses morceaux sortent de Kanade ({formatNumber(library.tracks)} en tout), avec leurs
+            favoris, leurs notes et leur place dans les listes.
+          </p>
+          <p className="hint">
+            Aucun fichier n'est supprimé du disque : {library.root} reste tel quel.
+          </p>
+        </Confirm>
       )}
 
       {mode === "errors" && <ScanErrorsPanel library={library} />}
@@ -205,51 +220,12 @@ function RenameForm(props: {
           }}
         />
       </label>
-      <button className="btn btn-primary" type="submit">
-        Enregistrer
-      </button>
       <button className="btn" type="button" onClick={props.onCancel}>
         Annuler
       </button>
+      <button className="btn btn-primary" type="submit">
+        Enregistrer
+      </button>
     </form>
-  );
-}
-
-/** Asks before removing, and says that no file is touched. */
-function RemoveConfirm(props: {
-  library: LibraryView;
-  onRemove: () => void;
-  onCancel: () => void;
-}) {
-  const questionId = useId();
-  const detailId = useId();
-  const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    // The safe answer has the focus, as in a dialog of Windows.
-    cancel.current?.focus();
-  }, []);
-  return (
-    <div
-      className="confirm"
-      role="alertdialog"
-      aria-labelledby={questionId}
-      aria-describedby={detailId}
-    >
-      <p id={questionId}>
-        <strong>Retirer « {props.library.name} » de Kanade ?</strong>
-      </p>
-      <p id={detailId}>
-        Ses morceaux sortent de Kanade ({formatNumber(props.library.tracks)} en tout). Aucun fichier
-        n'est supprimé du disque : {props.library.root} reste tel quel.
-      </p>
-      <div className="library-actions">
-        <button className="btn btn-danger" onClick={props.onRemove}>
-          Retirer
-        </button>
-        <button className="btn" ref={cancel} onClick={props.onCancel}>
-          Annuler
-        </button>
-      </div>
-    </div>
   );
 }

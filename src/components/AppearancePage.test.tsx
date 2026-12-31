@@ -74,10 +74,9 @@ async function openAppearance(image?: (module: ImageModule) => Promise<Uint8Arra
   const { screen, user } = app;
   await user.click(screen.getByRole("button", { name: "Apparence" }));
   await app.waitFor(() => {
-    expect(screen.getByRole("button", { name: "Revenir à l'apparence par défaut" })).toHaveProperty(
-      "disabled",
-      false,
-    );
+    expect(
+      screen.getByRole("button", { name: "Revenir à l'apparence par défaut…" }),
+    ).toHaveProperty("disabled", false);
   });
   /** One of its tabs (KAN-179). */
   const tab = (name: "Thème" | "Disposition" | "Confort") =>
@@ -1033,13 +1032,13 @@ describe("the Appearance page", () => {
       expect(root().dataset.theme).toBe("light");
     });
     expect(root().dataset.layout).toBe("classic");
-    await user.click(screen.getByRole("button", { name: "Revenir à l'apparence par défaut" }));
+    await user.click(screen.getByRole("button", { name: "Revenir à l'apparence par défaut…" }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(root().dataset.theme).toBe("light");
 
-    await user.click(screen.getByRole("button", { name: "Revenir à l'apparence par défaut" }));
+    await user.click(screen.getByRole("button", { name: "Revenir à l'apparence par défaut…" }));
     await user.click(screen.getByRole("button", { name: "Tout remettre" }));
     expect(root().dataset.theme).toBe("dark");
     expect(root().dataset.layout).toBe("library");

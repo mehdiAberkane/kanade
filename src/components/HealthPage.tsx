@@ -459,7 +459,6 @@ function IssueRow(props: {
       {asking && going && (
         <TrashConfirm
           tracks={[going]}
-          hint="Un autre lecteur y arrive peut-être : essaie-le avant, si tu penses que c'est de la musique. Tu peux annuler ensuite, ou le reprendre dans la corbeille."
           onSend={() => {
             setAsking(false);
             props.onTrash(going);
@@ -467,7 +466,13 @@ function IssueRow(props: {
           onCancel={() => {
             setAsking(false);
           }}
-        />
+        >
+          <p>
+            Un autre lecteur y arrive peut-être : essaie-le avant, si tu penses que c'est de la
+            musique.
+          </p>
+          <p className="hint">Tu peux annuler ensuite, ou le reprendre dans la corbeille.</p>
+        </TrashConfirm>
       )}
     </li>
   );

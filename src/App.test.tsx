@@ -233,7 +233,7 @@ describe("Settings › Mises à jour", () => {
     expect(document.activeElement).toBe(later);
     (document.activeElement as HTMLElement).blur();
     await user.tab({ shift: true });
-    expect(document.activeElement).toBe(later);
+    expect(document.activeElement).toBe(confirm);
   });
 
   it("can neither be closed nor left while the data is being copied", async () => {
@@ -245,14 +245,11 @@ describe("Settings › Mises à jour", () => {
     await user.click(await screen.findByRole("button", { name: /^Installer la version/ }));
     await user.click(screen.getByRole("button", { name: "Installer et redémarrer" }));
     expect(await screen.findAllByText("Sauvegarde des données…")).not.toHaveLength(0);
-    // The button clicked is now disabled: the browser may move the focus
-    // from it to the page at any time. Either way, Tab goes nowhere else.
-    const confirm = screen.getByRole("button", { name: "Installer et redémarrer" });
+    // Its buttons are disabled: the window itself has the focus, and keeps it.
     await user.keyboard("{Escape}");
     await user.tab();
     await user.tab({ shift: true });
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect([confirm, document.body]).toContain(document.activeElement);
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
   });
 
   it("shows a placeholder for the installed version in the update window too", async () => {
@@ -431,7 +428,7 @@ describe("A backup of everything (KAN-42)", () => {
     const first = app.within(dialog).getByRole("checkbox", { name: "Bibliothèques" });
     expect(document.activeElement).toBe(first);
     await app.user.tab({ shift: true });
-    expect(document.activeElement?.textContent).toBe("Annuler");
+    expect(document.activeElement?.textContent).toBe("Importer");
     await app.user.tab();
     expect(document.activeElement).toBe(first);
     (document.activeElement as HTMLElement).blur();

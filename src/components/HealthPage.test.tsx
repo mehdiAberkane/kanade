@@ -522,12 +522,10 @@ describe("the Santé page", () => {
 
     // Asked first: « Annuler » sends nothing.
     await app.user.click(report(app, "Page").getByRole("button", send));
-    const question = report(app, "Page").getByRole("group", {
-      name: "Confirmer la mise à la corbeille",
-    });
+    const question = app.screen.getByRole("alertdialog", { name: "Mettre à la corbeille" });
     expect(app.within(question).getByText(/138 octets libérés/)).toBeTruthy();
     await app.user.click(app.within(question).getByRole("button", { name: "Annuler" }));
-    expect(app.screen.queryByRole("group", { name: /corbeille/ })).toBeNull();
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
     expect(calls.some((c) => c.cmd === "unreadable_trash")).toBe(false);
 
     for (const track of [page, empty]) {

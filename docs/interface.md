@@ -86,3 +86,20 @@ Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
   `--control-small` (28 px) : la même dans un endroit dense (une ligne, une barre d'outils).
 - `--raised` : une carte posée sur un panneau. `--hover` : une ligne sous la souris. Les deux
   valent pour chaque disposition.
+
+## Fenêtres et questions
+
+Toutes sont faites par `src/components/Dialog.tsx` (KAN-177).
+
+- **Les boutons** : les autres d'abord, puis « Annuler », puis l'action, à droite. L'action
+  porte son verbe (« Ranger 12 fichiers »), jamais « OK ». Même ordre dans un formulaire de
+  page.
+- **Le clavier** arrive sur la première chose à répondre : le premier champ s'il y en a un,
+  sinon l'action, sinon « Annuler » quand l'action retire quelque chose (elle est alors en
+  rouge). Tab reste dans la fenêtre ; fermée, ce qui l'a ouverte reprend le clavier.
+- **Pour la fermer** : « Annuler », Échap, ou un clic à côté. Rien de tout cela pendant que des
+  fichiers sont écrits ; et un clic à côté ne perd pas ce qui a été tapé.
+- **Une question** se pose pour ce qui ne se rattrape pas d'un clic, ou qui surprendrait
+  (des fichiers à télécharger). Une seule forme, la même de partout : son titre nomme ce
+  qui est touché, son texte dit ce qui part et ce qui reste.
+- **Pour le reste**, pas de question : c'est fait, et un avis propose d'annuler.

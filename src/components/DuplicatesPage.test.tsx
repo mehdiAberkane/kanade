@@ -162,19 +162,16 @@ describe("the Doublons page", () => {
     );
     await app.user.click(send);
     const confirm = app.within(
-      blue.getByRole("group", { name: "Confirmer la mise à la corbeille" }),
+      app.screen.getByRole("alertdialog", { name: "Mettre à la corbeille" }),
     );
+    expect(confirm.getByText("« Blue in Green »")).toBeTruthy();
     expect(confirm.getByText(/1 fichier à la corbeille de Windows, 6 Mo libérés\./)).toBeTruthy();
     expect(confirm.getByText(/passent sur « Blue in Green » \(FLAC\)/)).toBeTruthy();
     // Changed its mind, then went ahead.
     await app.user.click(confirm.getByRole("button", { name: "Annuler" }));
-    expect(blue.queryByRole("group", { name: "Confirmer la mise à la corbeille" })).toBeNull();
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
     await app.user.click(send);
-    await app.user.click(
-      app
-        .within(blue.getByRole("group", { name: "Confirmer la mise à la corbeille" }))
-        .getByRole("button", { name: "Envoyer à la corbeille" }),
-    );
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
     expect(
       await app.screen.findByText("1 fichier envoyé à la corbeille, 6 Mo libérés."),
     ).toBeTruthy();
@@ -253,7 +250,7 @@ describe("the Doublons page", () => {
     // The second one: the first is kept.
     await app.user.click(so.getAllByRole("checkbox", { name: /So What.*corbeille/ })[1]);
     await app.user.click(so.getByRole("button", { name: "Envoyer à la corbeille…" }));
-    await app.user.click(so.getByRole("button", { name: "Envoyer à la corbeille" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
     expect(await app.screen.findByText(/Des fichiers partent déjà à la corbeille/)).toBeTruthy();
   });
 
@@ -317,7 +314,7 @@ describe("the Doublons page", () => {
     const first = app.within(app.screen.getAllByRole("article")[0]);
     await app.user.click(first.getByRole("checkbox", { name: /Titre 0 b.*corbeille/ }));
     await app.user.click(first.getByRole("button", { name: "Envoyer à la corbeille…" }));
-    await app.user.click(first.getByRole("button", { name: "Envoyer à la corbeille" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
     expect(
       await app.screen.findByText(
         "« Titre 0 b » laissé : modifié depuis sa lecture : relance l'analyse.",

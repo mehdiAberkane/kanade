@@ -13,10 +13,10 @@ import {
 import { count, errorText, formatNumber } from "../lib/libraries";
 import type { TagProgress } from "../lib/tags";
 import { useTauriEvents } from "../lib/useLibraries";
+import { DialogActions } from "./Dialog";
 
 interface Props {
   ids: number[];
-  title: string;
   options: LightenOptions;
   onOptions: (options: LightenOptions) => void;
   /** Writes it, with the options shown. */
@@ -102,7 +102,6 @@ export function LightenCovers(props: Props) {
   const files = estimate?.kind === "done" ? estimate.preview.files : 0;
   return (
     <>
-      <h2 id="cover-window-title">Alléger les pochettes · {props.title}</h2>
       <p className="hint">
         Les images des tags sont répétées dans chaque piste : réduire les plus grandes et retirer
         celles qui ne servent pas fait gagner de la place. Rien n'est écrit avant « Alléger ».
@@ -187,22 +186,18 @@ export function LightenCovers(props: Props) {
           </>
         )}
       </div>
-      <div className="dialog-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={files === 0}
-          onClick={props.onApply}
-        >
-          {files > 0 ? `Alléger ${count(files, "fichier", "fichiers")}` : "Alléger"}
-        </button>
+      <DialogActions
+        cancel={{ text: "Annuler", onClick: props.onClose }}
+        action={{
+          text: files > 0 ? `Alléger ${count(files, "fichier", "fichiers")}` : "Alléger",
+          disabled: files === 0,
+          onClick: props.onApply,
+        }}
+      >
         <button type="button" className="btn" onClick={props.onBack}>
           Retour à la pochette
         </button>
-        <button type="button" className="btn" onClick={props.onClose}>
-          Fermer
-        </button>
-      </div>
+      </DialogActions>
     </>
   );
 }

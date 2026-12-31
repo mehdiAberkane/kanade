@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useNavigation, type AppearanceTab } from "../lib/navigation";
 import { useAppearance } from "../lib/useAppearance";
 import { ComfortSettings } from "./ComfortSettings";
+import { Confirm } from "./Dialog";
 import { LayoutSettings } from "./LayoutSettings";
 import { TabPanel, Tabs } from "./Tabs";
 import { ThemeSettings } from "./ThemeSettings";
@@ -53,49 +54,38 @@ export function AppearancePage() {
 /** Everything as at the first launch, the three tabs, after asking. */
 function Reset() {
   const { loaded, reset } = useAppearance();
-  const [confirming, setConfirming] = useState(false);
-  if (!confirming) {
-    return (
+  const [asking, setAsking] = useState(false);
+  const done = () => {
+    setAsking(false);
+  };
+  return (
+    <>
       <button
         className="btn appearance-reset"
         disabled={!loaded}
         onClick={() => {
-          setConfirming(true);
+          setAsking(true);
         }}
       >
-        Revenir à l'apparence par défaut
+        Revenir à l'apparence par défaut…
       </button>
-    );
-  }
-  return (
-    <div
-      className="settings-section confirm"
-      role="alertdialog"
-      aria-label="Revenir à l'apparence par défaut"
-    >
-      <p>
-        Tout remettre comme au premier lancement, dans les trois onglets ? L'image de fond sera
-        retirée.
-      </p>
-      <div className="settings-row">
-        <button
-          className="btn btn-danger"
-          onClick={() => {
-            setConfirming(false);
+      {asking && (
+        <Confirm
+          title="Revenir à l'apparence par défaut"
+          action="Tout remettre"
+          destroys
+          onConfirm={() => {
+            done();
             void reset();
           }}
+          onCancel={done}
         >
-          Tout remettre
-        </button>
-        <button
-          className="btn"
-          onClick={() => {
-            setConfirming(false);
-          }}
-        >
-          Annuler
-        </button>
-      </div>
-    </div>
+          <p>
+            Tout redevient comme au premier lancement, dans les trois onglets. L'image de fond est
+            retirée.
+          </p>
+        </Confirm>
+      )}
+    </>
   );
 }

@@ -585,7 +585,7 @@ describe("Lighter covers (KAN-58)", () => {
       "value",
       "1200",
     );
-    await app.user.click(app.dialog.getByRole("button", { name: "Fermer" }));
+    await app.user.click(app.dialog.getByRole("button", { name: "Annuler" }));
     expect(app.onClose).toHaveBeenCalled();
   });
 
