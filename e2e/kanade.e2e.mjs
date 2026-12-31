@@ -292,15 +292,15 @@ function menuOnFirstRow() {
   `);
 }
 
-/** The title of the editor's window, once it shows one. */
-function editorTitle(title) {
+/** Waits for the window `title` to be the one open. */
+function windowOpen(title) {
+  let seen = null;
   return waitFor(
-    () =>
-      kanade.run(
-        `return document.getElementById("tag-editor-title")?.textContent === arguments[0];`,
-        title,
-      ),
-    `the tag editor's « ${title} »`,
+    async () => {
+      seen = await kanade.run(`return document.querySelector(".dialog h2")?.textContent ?? null;`);
+      return seen === title;
+    },
+    () => `the window « ${title} », got ${JSON.stringify(seen)}`,
   );
 }
 
@@ -328,10 +328,10 @@ it("writes a title into the file from the tag editor, and undoes it", async () =
   expect(holds(path, title)).toBe(false);
 
   await kanade.click(`//button[normalize-space()="Modifier les tags…"]`);
-  await editorTitle("Modifier les tags");
+  await windowOpen("Modifier les tags");
   await kanade.type(`//input[@id="tag-title"]`, title);
   await kanade.click(`//button[normalize-space()="Enregistrer"]`);
-  await editorTitle("Tags enregistrés");
+  await windowOpen("Tags enregistrés");
   expect(holds(path, title)).toBe(true);
   await kanade.click(`//button[normalize-space()="Fermer"]`);
   await waitFor(
@@ -341,7 +341,7 @@ it("writes a title into the file from the tag editor, and undoes it", async () =
 
   await menuOnFirstRow();
   await kanade.click(`//button[normalize-space()="Annuler la dernière modification des tags"]`);
-  await editorTitle("Modification annulée");
+  await windowOpen("Modification annulée");
   expect(holds(path, title)).toBe(false);
 });
 
@@ -387,18 +387,6 @@ it("plays a track from the list, and finds it again paused after a restart", asy
   );
 });
 
-/** The title of the tidying's window, once it shows one. */
-function tidyTitle(title) {
-  return waitFor(
-    () =>
-      kanade.run(
-        `return document.getElementById("tidy-title")?.textContent === arguments[0];`,
-        title,
-      ),
-    `the tidying's « ${title} »`,
-  );
-}
-
 /**
  * Clicks the button that says `text`, once it shows and can be clicked: a
  * click finds the button only once. Past the time, tells what the window or
@@ -440,12 +428,12 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
     );
   const before = await path();
   await kanade.click(`//button[normalize-space()="Ranger le fichier…"]`);
-  await tidyTitle("Ranger les fichiers");
+  await windowOpen("Ranger les fichiers");
   // The preview comes a moment after the window, and the button says how
   // many files it moves only then.
   // The test files have no tags: their artist and album are unknown.
   await clickOnceShown("Ranger 1 fichier");
-  await tidyTitle("Fichiers rangés");
+  await windowOpen("Fichiers rangés");
   const name = before.slice(before.lastIndexOf("\\") + 1);
   const tidied = join(libraryPath, "Artiste inconnu", "Album inconnu", name);
   expect(existsSync(tidied)).toBe(true);
@@ -463,7 +451,7 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   await menuOnFirstRow();
   // The menu offers it once the last tidying is read, a moment after launch.
   await clickOnceShown("Annuler le dernier rangement");
-  await tidyTitle("Rangement annulé");
+  await windowOpen("Rangement annulé");
   expect(existsSync(before)).toBe(true);
   expect(existsSync(join(libraryPath, "Artiste inconnu"))).toBe(false);
   expect(await path()).toBe(before);
