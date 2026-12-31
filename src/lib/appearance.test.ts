@@ -470,6 +470,18 @@ describe("the palettes (KAN-117)", () => {
     }
   });
 
+  it("keep a menu readable under the mouse: its entries, their keys, what it takes away (KAN-172)", () => {
+    for (const { palette, mode } of SHOWN) {
+      const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
+      // --hover of App.css: 8 % of the text's colour.
+      const under = mix(c.text, c.panel, 0.08);
+      for (const colour of [c.text, c.muted, c.error]) {
+        const at = `${palette.id} ${mode} ${colour}`;
+        expect.soft(contrast(colour, under), at).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("keep buttons, links, selected rows, the band and the player readable, whatever the colour", () => {
     for (const { palette, mode } of SHOWN) {
       const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);

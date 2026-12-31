@@ -13,6 +13,7 @@ import { cacheAppearance, DEFAULT_APPEARANCE, type Appearance } from "../lib/app
 import { PLAYER_EVENTS, type PlayerState } from "../lib/audio";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
+import { chooseIn } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -935,7 +936,8 @@ describe("Playing with Kanade's own player", () => {
       (await menuOn(list[2])).getByRole("menuitem", { name: "Ajouter à la file d'attente" }),
     );
     expect(added().map((a) => (a as { mode: string }).mode)).toEqual(["play", "next", "last"]);
-    await app.user.click((await menuOn(list[0])).getByRole("menuitem", { name: "Lire avec VLC" }));
+    await menuOn(list[0]);
+    await chooseIn(app, "Fichier", "Lire avec VLC");
     expect(calls.some((c) => c.cmd === "tracks_play")).toBe(true);
 
     // Enter: one row plays the list from it; several, only them.

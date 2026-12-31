@@ -490,6 +490,9 @@ describe("Listes page", () => {
       expect(rows()).toHaveLength(21);
     });
     await app.user.pointer({ keys: "[MouseRight]", target: rows()[5] });
+    // The longest of the menus: 14 lines at most at its first level (KAN-172),
+    // the heart and the stars being one.
+    expect(app.screen.getAllByRole("menuitem").length + 1).toBe(14);
     await app.user.click(app.screen.getByRole("menuitem", { name: "Retirer de cette liste" }));
     await app.waitFor(() => {
       expect(rows()).toHaveLength(20);

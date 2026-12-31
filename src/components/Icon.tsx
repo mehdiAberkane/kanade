@@ -38,6 +38,17 @@ const PATHS = {
   /** The queue kept as a playlist, and emptied (KAN-175). */
   save: "M3 6h18M3 12h9M3 18h9M18 12v8M14 16h8",
   empty: "M3 6h18M3 12h9M3 18h9M15 13l6 6M21 13l-6 6",
+  /** What a menu does to tracks (KAN-172). */
+  playNext: "M3 6h8M3 12h18M3 18h18M15 2.5l6 3.5-6 3.5Z",
+  mix: "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM8 16a5.7 5.7 0 0 1 0-8M16 8a5.7 5.7 0 0 1 0 8M5 19a9.9 9.9 0 0 1 0-14M19 5a9.9 9.9 0 0 1 0 14",
+  rest: "M3 6h18M9 12l7 7M16 12l-7 7",
+  album: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  artist: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
+  tag: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9ZM7.5 7.5h.01",
+  picture: "M4 4h16v16H4ZM4 16l5-5 5 5 2-2 4 4M15.5 9h.01",
+  file: "M6 3h8l5 5v13H6ZM14 3v5h5",
+  send: "M21 3 10 14M21 3l-7 18-4-7-7-4Z",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   heart: "M12 20s-7.5-4.6-9.3-9.2A5 5 0 0 1 12 6.1a5 5 0 0 1 9.3 4.7C19.5 15.4 12 20 12 20Z",
   /** The mini player (KAN-78): a small window in a big one. */
   mini: "M3 5h18v14H3ZM12 11h7v6h-7Z",

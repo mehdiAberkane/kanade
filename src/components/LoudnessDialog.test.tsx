@@ -9,6 +9,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { LIBRARY_EVENTS } from "../lib/libraries";
 import { LOUDNESS_EVENTS, type LoudnessReport } from "../lib/loudness";
+import { chooseIn } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -305,21 +306,13 @@ describe("Analyser le volume", () => {
     await app.user.click(rows[2]);
     await app.user.keyboard("{/Shift}");
     await app.user.pointer({ keys: "[MouseRight]", target: rows[2] });
-    await app.user.click(
-      app.within(app.screen.getByRole("menu")).getByRole("menuitem", {
-        name: "Analyser le volume…",
-      }),
-    );
+    await chooseIn(app, "Fichier", "Analyser le volume…");
     expect(await app.screen.findByRole("dialog", { name: /: 2 morceaux$/ })).toBeTruthy();
     await app.user.keyboard("{Escape}");
     // One track: named by its title.
     await app.user.click(rows[3]);
     await app.user.pointer({ keys: "[MouseRight]", target: rows[3] });
-    await app.user.click(
-      app.within(app.screen.getByRole("menu")).getByRole("menuitem", {
-        name: "Analyser le volume…",
-      }),
-    );
+    await chooseIn(app, "Fichier", "Analyser le volume…");
     await app.screen.findByRole("dialog", { name: /^Analyser le volume : / });
     expect(app.screen.queryByRole("dialog", { name: /morceaux$/ })).toBeNull();
     await app.user.keyboard("{Escape}");

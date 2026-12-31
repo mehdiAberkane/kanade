@@ -10,6 +10,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { PastChange, PastFiles } from "../lib/tagHistory";
+import { chooseIn } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -65,8 +66,8 @@ async function menuOn(app: App, title: string) {
 
 /** Writes `value` into `field` of the track `title`, by the editor. */
 async function write(app: App, title: string, field: string, value: string) {
-  const menu = await menuOn(app, title);
-  await app.user.click(menu.getByRole("menuitem", { name: "Modifier les tags…" }));
+  await menuOn(app, title);
+  await chooseIn(app, "Tags", "Modifier les tags…");
   const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
   const input = dialog.getByRole("textbox", { name: field });
   await app.user.clear(input);
@@ -80,8 +81,8 @@ async function write(app: App, title: string, field: string, value: string) {
 
 /** Opens the history from the menu of the track `title`; its changes, once read. */
 async function history(app: App, title: string) {
-  const menu = await menuOn(app, title);
-  await app.user.click(menu.getByRole("menuitem", { name: "Historique des tags…" }));
+  await menuOn(app, title);
+  await chooseIn(app, "Tags", "Historique des tags…");
   const dialog = app.screen.getByRole("dialog", { name: "Historique des tags" });
   const list = await app.within(dialog).findByRole("list", { name: "Modifications" });
   return { dialog, items: [...list.children] as HTMLElement[] };
@@ -259,8 +260,8 @@ describe("the history of the changes of tags (KAN-54)", () => {
     });
     const app = await renderApp();
     const title = await firstTrack(app);
-    let menu = await menuOn(app, title);
-    await app.user.click(menu.getByRole("menuitem", { name: "Historique des tags…" }));
+    await menuOn(app, title);
+    await chooseIn(app, "Tags", "Historique des tags…");
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Historique des tags" }));
     expect(dialog.getByText("Lecture de l'historique…")).toBeTruthy();
     app.act(() => {
@@ -270,8 +271,8 @@ describe("the history of the changes of tags (KAN-54)", () => {
     await app.user.click(dialog.getByRole("button", { name: "Fermer" }));
     expect(app.screen.queryByRole("dialog")).toBeNull();
 
-    menu = await menuOn(app, title);
-    await app.user.click(menu.getByRole("menuitem", { name: "Historique des tags…" }));
+    await menuOn(app, title);
+    await chooseIn(app, "Tags", "Historique des tags…");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Erreur de la base de Kanade : fermée",
     );

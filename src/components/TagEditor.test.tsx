@@ -10,6 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { TAGS_PROGRESS, type TagReport } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
+import { chooseIn, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -115,8 +116,8 @@ async function editorOn(app: App, titles: string[]) {
     await app.user.click(rowOf(app, titles[titles.length - 1]));
     await app.user.keyboard("{/Shift}");
   }
-  const menu = await menuOn(app, rowOf(app, titles[0]));
-  await app.user.click(menu.getByRole("menuitem", { name: /^Modifier les tags/ }));
+  await menuOn(app, rowOf(app, titles[0]));
+  await chooseIn(app, "Tags", /^Modifier les tags/);
   return app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
 }
 
@@ -149,11 +150,9 @@ describe("Tag editor", () => {
     const list = await grid(app);
     const first = app.within(list).getAllByRole("row")[1];
     const title = first.querySelector("[role=gridcell]")?.firstChild?.textContent ?? "";
-    let menu = await menuOn(app, first);
-    expect(
-      menu.queryByRole("menuitem", { name: "Annuler la dernière modification des tags" }),
-    ).toBeNull();
-    await app.user.click(menu.getByRole("menuitem", { name: "Modifier les tags…" }));
+    await menuOn(app, first);
+    expect((await openSubMenu(app, "Tags")).textContent).not.toMatch(/Annuler/);
+    await chooseIn(app, "Tags", "Modifier les tags…");
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
     expect(dialog.getByText(`« ${title} »`)).toBeTruthy();
     const field = dialog.getByRole<HTMLInputElement>("textbox", { name: "Titre" });
@@ -174,10 +173,8 @@ describe("Tag editor", () => {
       expect(rowOf(app, "Zzz nouveau titre")).toBeTruthy();
     });
 
-    menu = await menuOn(app, rowOf(app, "Zzz nouveau titre"));
-    await app.user.click(
-      menu.getByRole("menuitem", { name: "Annuler la dernière modification des tags" }),
-    );
+    await menuOn(app, rowOf(app, "Zzz nouveau titre"));
+    await chooseIn(app, "Tags", "Annuler la dernière modification des tags");
     expect(await app.screen.findByText("Modification annulée : 1 fichier rétabli.")).toBeTruthy();
     // Nothing more to undo from what an undo says, and no window for it.
     expect(app.screen.queryByRole("button", { name: "Annuler" })).toBeNull();
@@ -343,10 +340,8 @@ describe("Tag editor", () => {
     );
     await app.user.click(failed.getByRole("button", { name: "Fermer" }));
 
-    const menu = await menuOn(app, rowOf(app, "So What"));
-    await app.user.click(
-      menu.getByRole("menuitem", { name: "Annuler la dernière modification des tags" }),
-    );
+    await menuOn(app, rowOf(app, "So What"));
+    await chooseIn(app, "Tags", "Annuler la dernière modification des tags");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Aucune modification des tags à annuler.",
     );
@@ -369,10 +364,8 @@ describe("an undo that lasts (KAN-176)", () => {
     });
     const app = await renderApp();
     await grid(app);
-    const menu = await menuOn(app, rowOf(app, "So What"));
-    await app.user.click(
-      menu.getByRole("menuitem", { name: "Annuler la dernière modification des tags" }),
-    );
+    await menuOn(app, rowOf(app, "So What"));
+    await chooseIn(app, "Tags", "Annuler la dernière modification des tags");
     expect(app.screen.queryByRole("dialog")).toBeNull();
     const running = app.within(
       await app.screen.findByRole("dialog", { name: "Annulation de la modification" }),
@@ -703,8 +696,8 @@ describe("Tag editor tools (KAN-53)", () => {
     const first = app.within(table).getAllByRole("row")[1];
     await app.user.click(first);
     await app.user.keyboard("{Control>}a{/Control}");
-    const menu = await menuOn(app, first);
-    await app.user.click(menu.getByRole("menuitem", { name: /^Modifier les tags/ }));
+    await menuOn(app, first);
+    await chooseIn(app, "Tags", /^Modifier les tags/);
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
 
     await app.user.click(dialog.getByRole("button", { name: "Numéroter les pistes" }));

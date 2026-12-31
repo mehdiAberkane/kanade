@@ -10,6 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { AlbumView } from "../lib/albums";
 import type { TrackRow } from "../lib/tracks";
+import { labelsOf, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -617,10 +618,7 @@ describe("An album played and filed from the grid (KAN-174)", () => {
     return { app, grid, sent };
   }
   const menu = (app: App) => app.within(app.screen.getByRole("menu"));
-  const entries = (app: App) =>
-    menu(app)
-      .getAllByRole("menuitem")
-      .map((item) => item.textContent);
+  const entries = (app: App) => labelsOf(menu(app).getAllByRole("menuitem"));
 
   it("plays an album from its tile, and stays on the grid", async () => {
     const { app, grid, sent } = await opened();
@@ -837,9 +835,9 @@ describe("An album's tracks (KAN-166)", () => {
     });
     const menu = () => app.screen.getByRole("menu", { name: "Actions sur les morceaux" });
     // The folder under the library is known, so it can be left out.
-    expect(
-      app.within(menu()).getByRole("menuitem", { name: "Exclure le dossier « Kind of Blue »…" }),
-    ).toBeTruthy();
+    expect((await openSubMenu(app, "Fichier")).textContent).toContain(
+      "Exclure le dossier « Kind of Blue »…",
+    );
     await app.user.click(app.within(menu()).getByRole("menuitem", { name: "Lire ensuite" }));
     expect(sent("audio_add")).toEqual([expect.objectContaining({ ids: [3], mode: "next" })]);
     expect(document.activeElement).toBe(grid);

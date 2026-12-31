@@ -9,6 +9,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 import type { Control } from "../lib/audio";
+import { chooseIn, labelsOf } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -254,7 +255,9 @@ describe("The menu of a row of the queue", () => {
     expect(screen.getByRole("menu", { name: "Actions sur les morceaux" })).toBeTruthy();
     // Not what puts a track in the queue it is in.
     expect(entry("Lire ensuite")).toBeNull();
-    expect(entry("Modifier les tags…")).toBeTruthy();
+    expect(entry("Tags")).toBeTruthy();
+    // The digits rate in a list of tracks only.
+    expect(screen.queryByText("0 à 5")).toBeNull();
     // Escape closes the menu alone, the keyboard back on its row.
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).toBeNull();
@@ -299,7 +302,7 @@ describe("The menu of a row of the queue", () => {
     const { queue, user, screen, entry } = app;
     await queue.open();
     queue.menu(1);
-    await user.click(entry("Modifier les tags…") as HTMLElement);
+    await chooseIn(app, "Tags", "Modifier les tags…");
     expect(await screen.findByRole("dialog", { name: /tags/i })).toBeTruthy();
     await user.keyboard("{Escape}");
     for (const to of ["Aller à l'album", "Aller à l'artiste"]) {
@@ -333,10 +336,10 @@ describe("The menu of a row of the queue", () => {
     const [first] = await screen.findAllByTitle(/^Lire ce morceau\. Glisser/);
     fireEvent.contextMenu(first);
     expect(screen.getByRole("menuitem", { name: "Lire maintenant" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "Modifier les tags…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Tags" })).toBeNull();
     // They come: the menu has the rest, without opening it again.
     answer(read);
-    expect(await screen.findByRole("menuitem", { name: "Modifier les tags…" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Tags" })).toBeTruthy();
   });
 
   it("only takes out a track that is in no list", async () => {
@@ -352,7 +355,7 @@ describe("The menu of a row of the queue", () => {
     });
     queue.menu(0);
     expect(screen.getByRole("menu", { name: "Actions sur la file d'attente" })).toBeTruthy();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    expect(labelsOf(screen.getAllByRole("menuitem"))).toEqual([
       "Lire maintenant",
       "Retirer de la file d'attente",
       "Retirer la suite",

@@ -126,6 +126,8 @@ export interface QueueMenuAsked {
   length: number;
   /** Whether the rows shown under it are those under it in the queue: « Retirer la suite ». */
   under: boolean;
+  /** Whether Delete takes them out, from where they are shown. */
+  deletes?: boolean;
   /** Once it goes to a page: the queue's panel closes. */
   onGo?: () => void;
 }

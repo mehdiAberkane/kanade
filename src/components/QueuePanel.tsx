@@ -245,6 +245,7 @@ export function QueuePanel({
       title,
       length,
       under: true,
+      deletes: true,
       onGo: onClose,
     });
   }

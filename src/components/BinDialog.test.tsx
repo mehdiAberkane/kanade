@@ -12,6 +12,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { TrashReport } from "../lib/duplicates";
 import type { Playlists } from "../lib/playlists";
 import type { TrackRow } from "../lib/tracks";
+import { chooseIn, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -103,7 +104,7 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     const inList = () => playlists().find((p) => p.name === "Soir")?.tracks;
 
     let menu = await menuOf(app, [first]);
-    expect(menu.queryByRole("menuitem", { name: UNDO })).toBeNull();
+    expect((await openSubMenu(app, "Fichier")).textContent).not.toContain(UNDO);
     await app.user.click(menu.getByRole("menuitem", { name: "Mettre à la corbeille…" }));
     const dialog = app.within(
       app.screen.getByRole("alertdialog", { name: "Mettre à la corbeille" }),
@@ -161,8 +162,8 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
       expect(titleOf((await rows(app))[0])).toBe(titles[3]);
     });
 
-    const next = await menuOf(app, [(await rows(app))[0]]);
-    await app.user.click(next.getByRole("menuitem", { name: UNDO }));
+    await menuOf(app, [(await rows(app))[0]]);
+    await chooseIn(app, "Fichier", UNDO);
     expect(await app.screen.findByText("3 fichiers remis à leur place.")).toBeTruthy();
     expect(app.screen.queryByRole("dialog")).toBeNull();
     await app.waitFor(async () => {

@@ -104,6 +104,20 @@ Toutes sont faites par `src/components/Dialog.tsx` (KAN-177).
   qui est touché, son texte dit ce qui part et ce qui reste.
 - **Pour le reste**, pas de question : c'est fait, et un avis propose d'annuler.
 
+## Menus du clic droit
+
+Tous sont écrits en groupes par `src/components/Menu.tsx` (KAN-172).
+
+- **L'ordre** : lire, ajouter, aller à, marquer, puis ce qui touche au fichier, et en dernier,
+  en rouge, ce qui retire quelque chose. Un trait entre les groupes.
+- **14 lignes au plus** au premier niveau, une icône devant chacune. Le reste va dans un
+  sous-menu, d'un seul niveau.
+- **La touche** qui fait la même chose est à droite de l'entrée, et seulement si elle la fait
+  vraiment à cet endroit.
+- **Une entrée qui ne sert pas maintenant** reste grisée et dit pourquoi, si l'on peut y
+  remédier (un téléphone à relier) ; sinon elle n'est pas là.
+- **Au clavier** : ↑ et ↓, → pour un sous-menu, ← ou Échap pour en revenir.
+
 ## Avis
 
 Ce qui vient d'être fait, ou ce qui se passe en arrière-plan, se dit en bas à droite,

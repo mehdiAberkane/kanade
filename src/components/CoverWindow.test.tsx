@@ -14,6 +14,7 @@ import { createMockOnline, NOT_MINE as NOT_ONLINE, type OnlineScenario } from ".
 import { COVER_EVENTS, type LightenReport } from "../lib/coverEdit";
 import type { TagReport } from "../lib/tags";
 import { fromRow, type TrackRow } from "../lib/tracks";
+import { chooseIn } from "../dev/testMenus";
 
 type Override = (args: InvokeArgs | undefined) => unknown;
 
@@ -761,7 +762,7 @@ describe("Opening the cover window", () => {
     await page.user.click(rows[1]);
     await page.user.keyboard("{/Shift}");
     await page.user.pointer({ keys: "[MouseRight]", target: rows[1] });
-    await page.user.click(page.screen.getByRole("menuitem", { name: "Pochette…" }));
+    await chooseIn(page, "Pochette", "Voir et changer la pochette…");
     expect((await page.screen.findByRole("heading", { name: /^Pochette · / })).textContent).toBe(
       "Pochette · 2 morceaux",
     );
@@ -779,7 +780,7 @@ describe("Opening the cover window", () => {
     );
 
     await page.user.pointer({ keys: "[MouseRight]", target: rows[3] });
-    await page.user.click(page.screen.getByRole("menuitem", { name: "Pochette…" }));
+    await chooseIn(page, "Pochette", "Voir et changer la pochette…");
     const title = rows[3].querySelector("[role=gridcell]")?.firstChild?.textContent ?? "";
     expect((await page.screen.findByRole("heading", { name: /^Pochette · / })).textContent).toBe(
       `Pochette · ${title}`,
@@ -809,7 +810,7 @@ describe("Opening the cover window", () => {
     await page.user.click(rows[2]);
     await page.user.keyboard("{/Shift}");
     await page.user.pointer({ keys: "[MouseRight]", target: rows[2] });
-    await page.user.click(page.screen.getByRole("menuitem", { name: "Alléger les pochettes…" }));
+    await chooseIn(page, "Pochette", "Alléger les pochettes…");
     expect(
       (await page.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
     ).toBe("Alléger les pochettes · 3 morceaux");
@@ -817,7 +818,7 @@ describe("Opening the cover window", () => {
     // One track: its title.
     await page.user.click(rows[3]);
     await page.user.pointer({ keys: "[MouseRight]", target: rows[3] });
-    await page.user.click(page.screen.getByRole("menuitem", { name: "Alléger les pochettes…" }));
+    await chooseIn(page, "Pochette", "Alléger les pochettes…");
     const title = rows[3].querySelector("[role=gridcell]")?.firstChild?.textContent ?? "";
     expect(
       (await page.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
