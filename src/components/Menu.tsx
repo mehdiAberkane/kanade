@@ -12,7 +12,7 @@ import {
 } from "react";
 import type { KeyboardEvent, PointerEvent, ReactElement, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
-import { placeBeside, placeMenu, placeUnder, type MenuPlace, type Size } from "../lib/menuPlace";
+import { placeBeside, placeMenu, placeUnder, putMenu } from "../lib/menuPlace";
 import { Icon, type IconName } from "./Icon";
 
 /** The keys an entry says, and their names for a screen reader. */
@@ -90,29 +90,6 @@ const MenuContext = createContext<Shared>({
   close: nothing,
 });
 
-/**
- * The menu's size with nothing holding it: its content, borders and scroll
- * bar included, whatever height or width it was given before.
- */
-function naturalSize(menu: HTMLElement): Size {
-  return {
-    width: menu.scrollWidth + menu.offsetWidth - menu.clientWidth,
-    height: menu.scrollHeight + menu.offsetHeight - menu.clientHeight,
-  };
-}
-
-/** Puts a menu where `at` says, in the window. */
-function place(menu: HTMLElement, at: (size: Size, view: Size) => MenuPlace) {
-  const { left, top, maxWidth, maxHeight } = at(naturalSize(menu), {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
-  menu.style.left = `${String(left)}px`;
-  menu.style.top = `${String(top)}px`;
-  menu.style.maxWidth = `${String(maxWidth)}px`;
-  menu.style.maxHeight = `${String(maxHeight)}px`;
-}
-
 const opensMore = (entry: Element) => entry.getAttribute("aria-haspopup") === "menu";
 
 const itemsOf = (menu: Element) => [...menu.querySelectorAll<HTMLElement>(ITEMS)];
@@ -181,7 +158,7 @@ export function Menu({
   useLayoutEffect(() => {
     if (!menu.current) return;
     const button = from?.current?.getBoundingClientRect();
-    place(menu.current, (size, view) =>
+    putMenu(menu.current, (size, view) =>
       button ? placeUnder(button, size, view) : placeMenu(x ?? 0, y ?? 0, size, view),
     );
   });
@@ -398,7 +375,7 @@ function SubMenuPanel({
   useLayoutEffect(() => {
     if (!panel.current || !from.current) return;
     const { left, right, top } = from.current.getBoundingClientRect();
-    place(panel.current, (size, view) => placeBeside({ left, right, top }, size, view));
+    putMenu(panel.current, (size, view) => placeBeside({ left, right, top }, size, view));
   });
   useEffect(() => {
     if (focus) panel.current?.querySelector<HTMLElement>(ITEMS)?.focus();

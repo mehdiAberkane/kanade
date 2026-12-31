@@ -509,7 +509,8 @@ describe("the buttons of a window", () => {
       <button class="btn btn-danger"></button><select></select>`;
     show(
       `<div class="${look.layout === "classic" ? "app" : "app app-library"}">${buttons}</div>
-      <div class="dialog-backdrop"><div class="dialog">${buttons}</div></div>`,
+      <div class="dialog-backdrop"><div class="dialog">${buttons}</div></div>
+      <div class="columns-panel">${buttons}</div>`,
       [app, themes],
       look.appearance,
       look.modes[0],
@@ -522,6 +523,8 @@ describe("the buttons of a window", () => {
         },
       );
     expect(drawn(".dialog")).toEqual(drawn(".app"));
+    // The panel of the columns too (KAN-168).
+    expect(drawn(".columns-panel")).toEqual(drawn(".app"));
   });
 });
 
@@ -1184,6 +1187,17 @@ describe("the answers to a gesture (KAN-196)", () => {
         expect([selector, new Set([rest, ...seen]).size]).toEqual([selector, states]);
       }
     }
+  });
+
+  // KAN-168: the médiathèque's own colour under the mouse took it away.
+  it.each(LOOKS)("leave a chosen row its colour in $palette, $layout", ({ modes, appearance }) => {
+    show(PAGE, SHEETS, appearance, modes[0]);
+    const row = document.querySelector(".track-body .track-row") as Element;
+    row.classList.add("selected");
+    const { backgroundColor } = getComputedStyle(row);
+    const chosen = backgroundColor;
+    row.classList.add("on-hover");
+    expect(getComputedStyle(row).backgroundColor).toBe(chosen);
   });
 
   it("moves nothing with fewer animations", () => {

@@ -97,6 +97,7 @@ export function ArtistPage({
             context={context}
             offline={offline}
             label={`Morceaux de ${artist.name}`}
+            told
           />
         </section>
       </article>

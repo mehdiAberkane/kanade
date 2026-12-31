@@ -1183,11 +1183,6 @@ main {
   box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
 }
 
-/* Above the line of totals. */
-.track-table > .jump-to {
-  bottom: 3.5rem;
-}
-
 .jump-to label {
   display: flex;
   align-items: center;
@@ -1217,37 +1212,53 @@ main {
   min-height: 0;
 }
 
-.track-toolbar {
+/* Over a list of tracks (KAN-168): its totals, and its tools on the right. The
+   music's page has them beside its title and its tabs. The words of the tools
+   leave before anything wraps. */
+.track-toolbar,
+.view-bar {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-2);
 }
 
-.columns-menu {
-  position: relative;
+.track-toolbar {
+  container: track-toolbar / inline-size;
 }
 
+.list-tools {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* What the title leaves them. */
+.list-totals {
+  flex: 1;
+  min-width: 0;
+}
+
+@container track-toolbar (width < 34rem) {
+  .list-tools .action-word {
+    display: none;
+  }
+}
+
+/* On the page itself, placed in the window by ColumnsMenu. */
 .columns-panel {
-  position: absolute;
-  right: 0;
-  z-index: 3;
-  width: 18rem;
-  max-height: 70vh;
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: var(--layer-menu);
+  box-sizing: border-box;
+  width: 20rem;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.75rem;
   background: var(--panel);
   box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
-}
-
-/* Opened by a right click on a header: placed in the window by ColumnsMenu. */
-.columns-panel.floating {
-  position: fixed;
-  inset: 0 auto auto 0;
-  z-index: var(--layer-menu);
 }
 
 .columns-panel:focus {
@@ -1427,9 +1438,12 @@ main {
 }
 
 .status-line {
-  margin: 0.4rem 0 0;
+  overflow: hidden;
+  margin: 0;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* On the page itself, out of the columns (KAN-136): above the notices and
@@ -2400,10 +2414,8 @@ main {
   font-weight: normal;
 }
 
-/* Down to the bottom of the panel: it scrolls. */
 .album-page {
   overflow: auto;
-  margin-bottom: calc(-1 * var(--space-3));
   padding-bottom: var(--space-4);
 }
 
@@ -3780,15 +3792,27 @@ fieldset.settings-section legend + * {
   color: var(--error);
 }
 
-/* The tabs, and on their right what the watch just brought. */
+/* The tabs, and on their right the tools of the list of tracks. */
 .view-bar {
-  display: flex;
-  align-items: flex-end;
-  gap: 1rem;
+  container: view-bar / inline-size;
 }
 
 .view-bar .view-tabs {
-  flex: 1;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+/* « Exporter en CSV… » first, then « Colonnes ». */
+@container view-bar (width < 52rem) {
+  .list-tools > .btn:first-child .action-word {
+    display: none;
+  }
+}
+
+@container view-bar (width < 44rem) {
+  .list-tools .action-word {
+    display: none;
+  }
 }
 
 /* --- Health of the library (KAN-28) ------------------------------------ */
@@ -5769,6 +5793,7 @@ fieldset.settings-section legend + * {
 
 /* The favourites (KAN-52): their heading, then the list down to the bottom. */
 .favorites-page {
+  box-sizing: border-box;
   height: 100%;
 }
 
@@ -5785,15 +5810,31 @@ fieldset.settings-section legend + * {
   margin-left: auto;
 }
 
+/* Down to the bottom of the panel: what is there scrolls (KAN-168). */
 .app-library .tracks-main {
-  padding: 1rem 1.25rem 0.75rem;
+  padding: 1rem 1.25rem 0;
+}
+
+.app-library :is(.track-scroll, .album-scroll, .artist-scroll):focus-visible {
+  outline-offset: -2px;
+}
+
+/* « Lire », the title and the totals: one row, so that the list has the page. */
+.music-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .page-title {
-  margin: 0.25rem 0 0.75rem;
-  font-size: clamp(var(--type-title), 3.5vw, var(--type-page));
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--type-title);
   line-height: 1.15;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .playlists-toolbar {
@@ -5812,11 +5853,15 @@ fieldset.settings-section legend + * {
   background: transparent;
 }
 
+.app-library .track-head .track-row {
+  height: var(--control);
+}
+
 .app-library .track-head {
   background: var(--panel);
 }
 
-.app-library .track-body .track-row:hover {
+.app-library .track-body .track-row:hover:not(.selected) {
   background: var(--hover);
 }
 
@@ -5824,11 +5869,6 @@ fieldset.settings-section legend + * {
   flex-wrap: wrap;
   gap: 0.4rem;
   border-bottom: none;
-}
-
-/* « Lire » of the music's page (KAN-77), the round button beside the tabs. */
-.app-library .view-bar {
-  align-items: center;
 }
 
 .app-library .view-tabs [role="tab"] {
@@ -7446,8 +7486,8 @@ fieldset.settings-section legend + * {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border: none;
   border-radius: 50%;
   padding: 0 0 0 0.2rem;
@@ -7569,30 +7609,30 @@ fieldset.settings-section legend + * {
 /* The médiathèque's buttons: pills, in outline; the lists of choices too,
    unless they are among fields. A window is drawn out of the layout. */
 .app-library select:where(:not(.rule-editor *)),
-:where(:root:not([data-layout="classic"])) .dialog select {
+:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) select {
   border-radius: 999px;
   padding-left: 1rem;
 }
 
 .app-library .btn,
-:where(:root:not([data-layout="classic"])) .dialog .btn {
+:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn {
   border-radius: 999px;
   padding-inline: 1rem;
   background: transparent;
 }
 
 .app-library .btn:hover:not(:disabled),
-:where(:root:not([data-layout="classic"])) .dialog .btn:hover:not(:disabled) {
+:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn:hover:not(:disabled) {
   border-color: var(--text);
 }
 
 .app-library .btn-primary,
-:where(:root:not([data-layout="classic"])) .dialog .btn-primary {
+:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn-primary {
   background: var(--accent);
 }
 
 .app-library .btn-danger,
-:where(:root:not([data-layout="classic"])) .dialog .btn-danger {
+:where(:root:not([data-layout="classic"])) :is(.dialog, .columns-panel) .btn-danger {
   background: var(--error);
 }
 

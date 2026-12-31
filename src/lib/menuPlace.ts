@@ -110,3 +110,26 @@ export function placeMenu(x: number, y: number, size: Size, view: Size): MenuPla
     maxHeight,
   };
 }
+
+/**
+ * The menu's size with nothing holding it: its content, borders and scroll
+ * bar included, whatever height or width it was given before.
+ */
+function naturalSize(menu: HTMLElement): Size {
+  return {
+    width: menu.scrollWidth + menu.offsetWidth - menu.clientWidth,
+    height: menu.scrollHeight + menu.offsetHeight - menu.clientHeight,
+  };
+}
+
+/** Puts a menu where `at` says, in the window. */
+export function putMenu(menu: HTMLElement, at: (size: Size, view: Size) => MenuPlace) {
+  const { left, top, maxWidth, maxHeight } = at(naturalSize(menu), {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  menu.style.left = `${String(left)}px`;
+  menu.style.top = `${String(top)}px`;
+  menu.style.maxWidth = `${String(maxWidth)}px`;
+  menu.style.maxHeight = `${String(maxHeight)}px`;
+}

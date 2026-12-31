@@ -96,6 +96,7 @@ export function GenrePage({
             context={context}
             offline={offline}
             label={`Morceaux du genre ${genre.name}`}
+            told
           />
         </section>
       </article>

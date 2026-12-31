@@ -487,7 +487,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`AlbumTracks.tsx`). Un nouveau geste s'ajoute là. Les lignes d'un album sont toutes
     dessinées, disque par disque : c'est la page qui défile (`scrollerOf` de `follow.ts`).
     Lue d'une piste, la file prend tout l'album, même les pistes pas encore dessinées.
-  - « Lire » de la page Musique (KAN-77, `PlayAll` à gauche des onglets) : ce que la
+  - La liste prend la page (KAN-168) : treize lignes à 1 440 × 900, lecteur et « En cours »
+    ouverts, huit à 1 024 × 680. Rien ne s'ajoute au-dessus sans le remesurer.
+    - Au-dessus des onglets, une rangée : « Lire », le titre, les totaux. Les outils de la
+      liste (`ListExport`, `ColumnsMenu`) sont dans celle des onglets. `TrackTable` les y
+      dessine, par la prop `bar` (deux portails).
+    - Sur les autres pages, une rangée à elle : les outils, et les totaux si l'en-tête ne les
+      dit pas (`told` : alors seulement ceux d'une sélection).
+    - Une rangée trop étroite : les outils ne gardent que leur icône.
+    - Le panneau des colonnes est placé comme un menu (`putMenu` de `menuPlace.ts`), sur
+      `document.body`.
+    - L'en-tête du tableau est plus bas qu'une ligne : `headHeight`, jamais `rowHeight`.
+  - « Lire » de la page Musique (KAN-77, `PlayAll`, devant le titre) : ce que la
     page montre (bibliothèque, recherche, filtres), dans l'ordre de la liste, sans les
     morceaux introuvables, illisibles ou d'une bibliothèque hors ligne : trois de suite
     arrêteraient le lecteur intégré.

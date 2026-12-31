@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { placeMenu } from "../lib/menuPlace";
+import { placeMenu, placeUnder, putMenu } from "../lib/menuPlace";
 import { columnById, defaultView, type TrackView } from "../lib/tracks";
+import { Icon } from "./Icon";
 import { SettingBox } from "./SettingBox";
 
 /** Where the panel is open: under its button, or at the pointer; closed (null). */
@@ -27,16 +28,23 @@ export function ColumnsMenu({
   const panel = useRef<HTMLDivElement>(null);
   const open = at !== null;
 
-  // At the pointer, in the window; before it is drawn.
+  // Under its button or at the pointer, in the window; before it is drawn.
   useLayoutEffect(() => {
-    if (at === null || at === "button" || !panel.current) return;
-    const { offsetWidth: width, offsetHeight: height, style } = panel.current;
-    const view = { width: window.innerWidth, height: window.innerHeight };
-    const place = placeMenu(at.x, at.y, { width, height }, view);
-    style.left = `${String(place.left)}px`;
-    style.top = `${String(place.top)}px`;
-    style.maxHeight = `${String(place.maxHeight)}px`;
-    panel.current.focus();
+    if (at === null) return;
+    const opened = panel.current as HTMLDivElement;
+    const put = () => {
+      putMenu(opened, (size, view) =>
+        at === "button"
+          ? placeUnder((button.current as HTMLButtonElement).getBoundingClientRect(), size, view)
+          : placeMenu(at.x, at.y, size, view),
+      );
+    };
+    put();
+    opened.focus();
+    window.addEventListener("resize", put);
+    return () => {
+      window.removeEventListener("resize", put);
+    };
   }, [at]);
 
   // Échap closes the panel, wherever the focus is; so does a press outside.
@@ -73,7 +81,7 @@ export function ColumnsMenu({
     <div
       ref={panel}
       id={id}
-      className={at === "button" ? "columns-panel" : "columns-panel floating"}
+      className="columns-panel"
       role="group"
       tabIndex={-1}
       aria-label="Colonnes de la liste"
@@ -152,6 +160,7 @@ export function ColumnsMenu({
           className="btn"
           onClick={() => {
             onAt(null);
+            button.current?.focus();
           }}
         >
           Fermer
@@ -161,22 +170,25 @@ export function ColumnsMenu({
   );
 
   return (
-    <div className="columns-menu">
+    <>
       <button
         ref={button}
         type="button"
-        className="btn"
+        className="btn action-btn"
+        aria-label="Colonnes"
+        title="Choisir les colonnes et leur ordre"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => {
           onAt(open ? null : "button");
         }}
       >
-        Colonnes
+        <Icon name="columns" size={16} />
+        <span className="action-word">Colonnes</span>
       </button>
-      {/* At the pointer, on the page itself: a panel of glass would place it
-          from its own corner, not the window's (KAN-136). */}
-      {at === "button" || !choices ? choices : createPortal(choices, document.body)}
-    </div>
+      {/* On the page itself: a panel of glass would place it from its own
+          corner, not the window's (KAN-136). */}
+      {choices && createPortal(choices, document.body)}
+    </>
   );
 }
