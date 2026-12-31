@@ -127,7 +127,7 @@ it("lists the tracks of a library added, and keeps them after a restart", async 
   await waitFor(
     () =>
       kanade.run(`return window.__TAURI_INTERNALS__.invoke("track_view_get").then(
-        (view) => view.columns.some((c) => c.id === "format" && c.visible),
+        (view) => view !== null && view.columns.some((c) => c.id === "format" && c.visible),
       );`),
     "the column kept in the database",
   );
