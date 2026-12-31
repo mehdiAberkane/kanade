@@ -40,11 +40,11 @@ export function useFollowSetting(): boolean {
 }
 
 /**
- * The row in the middle of what scrolls it, unless it is seen whole there:
- * the page of an album, whose rows are all drawn. What scrolls is not the
- * same in every layout: the page, or on the wall the column around it.
+ * What scrolls the row of an album's page, all of whose rows are drawn; it
+ * is not the same in every layout: the page, or on the wall the column
+ * around it.
  */
-export function goToRow(row: HTMLElement) {
+export function scrollerOf(row: HTMLElement): HTMLElement | null {
   let around = row.parentElement;
   while (
     around &&
@@ -55,6 +55,12 @@ export function goToRow(row: HTMLElement) {
   ) {
     around = around.parentElement;
   }
+  return around;
+}
+
+/** The row in the middle of what scrolls it, unless it is seen whole there. */
+export function goToRow(row: HTMLElement) {
+  const around = scrollerOf(row);
   if (!around) return;
   const box = around.getBoundingClientRect();
   const { top, bottom } = row.getBoundingClientRect();

@@ -30,6 +30,8 @@ export type ChosenList =
 export interface Reveal {
   kind: "album" | "artist" | "track";
   track: number;
+  /** For an artist: this one of the album's (KAN-166), not the track's own. */
+  name?: string;
 }
 
 export interface Place {

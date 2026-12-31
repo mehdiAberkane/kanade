@@ -1,32 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  albumLine,
-  missingTracks,
-  NO_ALBUM,
-  VARIOUS_ARTISTS,
-  type Album,
-  type AlbumTrack,
-} from "../lib/albums";
+import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
 import { goToRow, useFollows } from "../lib/follow";
 import { errorText, formatNumber } from "../lib/libraries";
-import { tidyNames } from "../lib/names";
+import { namesOf, tidyNames } from "../lib/names";
 import { OriginContext } from "../lib/player";
 import { usePlaying } from "../lib/playing";
-import { formatDuration, formatSize, formatTotalDuration } from "../lib/tracks";
+import { useGoTo } from "../lib/reveal";
+import { formatSize, formatTotalDuration, type Context } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
 import { useSending } from "../lib/useSend";
 import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
+import { AlbumTracks } from "./AlbumTracks";
 import { MixButton } from "./MixButton";
 import { PlayAll } from "./PlayAll";
-import { PlayingMark } from "./PlayingMark";
 import { AddToPlaylist } from "./PlaylistChooser";
+import { QueueButtons } from "./QueueButtons";
 import { SendToPhoneButton } from "./SendToPhone";
-
-const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
 /**
  * Tracks drawn at first, then as many more on demand (KAN-86): « Sans
@@ -37,17 +30,11 @@ const PAGE = 500;
 /** Tracks drawn at most to go to the one playing (KAN-163): beyond, it stays undrawn. */
 const FOLLOWED = 5_000;
 
-/** « la piste 3 », « les pistes 3 et 5 », « les pistes 2, 3 et 7 ». */
-function missingText(numbers: number[]): string {
-  if (numbers.length === 1) return `Il manque la piste ${numbers[0]}.`;
-  const last = numbers[numbers.length - 1];
-  return `Il manque les pistes ${numbers.slice(0, -1).join(", ")} et ${last}.`;
-}
-
 interface Props {
   album: Album;
   /** Libraries offline: their tracks are greyed. */
   offline: Set<number>;
+  context: Context;
   onBack: () => void;
   /** Where « ‹ » goes back to: the albums, or the artist it was opened from. */
   backLabel?: string;
@@ -57,9 +44,10 @@ interface Props {
  * One album: its cover, what it is made of, its tracks disc by disc, and
  * the numbers missing among them. « ‹ Albums » or Escape goes back.
  */
-export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Props) {
+export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums" }: Props) {
   const back = useRef<HTMLButtonElement>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const goTo = useGoTo();
   const covers = useCoverEditing();
   const sending = useSending();
   const analysing = useAnalysing();
@@ -74,16 +62,6 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
   // As far as the track playing, when the page goes to it (KAN-163).
   const reached = at < FOLLOWED ? Math.ceil((at + 1) / PAGE) * PAGE : 0;
   const limit = Math.max(reached, drawn.key === album.key ? drawn.limit : PAGE);
-  // The tracks drawn, disc by disc in the album's order.
-  const byDisc = useMemo(() => {
-    const groups = new Map<number, AlbumTrack[]>();
-    for (const t of album.tracks.slice(0, limit)) {
-      const disc = groups.get(t.disc);
-      if (disc) disc.push(t);
-      else groups.set(t.disc, [t]);
-    }
-    return groups;
-  }, [album, limit]);
   const more = Math.min(PAGE, album.tracks.length - limit);
   const title = album.title || NO_ALBUM;
   // What is played from here comes from the album (KAN-96).
@@ -111,9 +89,10 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
 
   // The page goes to each new track of the album, as the lists do (KAN-163).
   // After the focus above, which brings the top of the page.
-  const current = useRef<HTMLLIElement>(null);
+  const page = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (follows && current.current) goToRow(current.current);
+    const row = follows ? page.current?.querySelector<HTMLElement>(".current-track") : null;
+    if (row) goToRow(row);
   }, [follows, playing.id, album.key]);
 
   async function reveal() {
@@ -135,7 +114,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
 
   return (
     <OriginContext.Provider value={origin}>
-      <article className="album-page" aria-labelledby="album-heading">
+      <article ref={page} className="album-page" aria-labelledby="album-heading">
         <button ref={back} type="button" className="btn album-back" onClick={onBack}>
           ‹ {backLabel}
         </button>
@@ -144,7 +123,24 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
           <div>
             <p className="page-kind">Album</p>
             <h2 id="album-heading">{title}</h2>
-            <p className="album-page-artist">{album.artist}</p>
+            {/* Each of its artists opens their page. */}
+            <p className="album-page-artist">
+              {namesOf(album.artist).map((name, i) => (
+                <Fragment key={name}>
+                  {i > 0 && "; "}
+                  <button
+                    type="button"
+                    className="go-link"
+                    title="Aller à l'artiste"
+                    onClick={() => {
+                      goTo.open("artist", album.tracks[0].track.id, name);
+                    }}
+                  >
+                    {name}
+                  </button>
+                </Fragment>
+              ))}
+            </p>
             <p>{albumLine(album)}</p>
             <p className="hint">{facts.join(" · ")}</p>
             {album.yearsVary && (
@@ -155,6 +151,7 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
             </p>
             <div className="settings-row">
               <PlayAll ids={album.tracks.map((t) => t.track.id)} />
+              <QueueButtons ids={album.tracks.map((t) => t.track.id)} />
               <MixButton ids={album.tracks.map((t) => t.track.id)} name={title} />
               <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
               {covers && (
@@ -245,41 +242,16 @@ export function AlbumPage({ album, offline, onBack, backLabel = "Albums" }: Prop
             </div>
           </div>
         </header>
-        {[...byDisc].map(([disc, tracks]) => {
-          const gaps = missing.get(disc);
-          return (
-            <section key={disc} className="album-disc" aria-label={`Disque ${disc}`}>
-              {discs > 1 && <h3>Disque {disc}</h3>}
-              {gaps && <p className="notice">{missingText(gaps)}</p>}
-              <ol className="album-tracks">
-                {tracks.map(({ track }) => {
-                  const flag = FLAGS[track.status];
-                  const dim = flag !== null || offline.has(track.libraryId);
-                  // The track the player has, marked (KAN-96).
-                  const now = track.id === playing.id;
-                  const classes = [dim ? "dim" : "", now ? "current-track" : ""].join(" ").trim();
-                  return (
-                    <li
-                      key={track.id}
-                      ref={now ? current : undefined}
-                      className={classes || undefined}
-                    >
-                      <span className="num">{track.track ?? ""}</span>
-                      <span className="album-track-title">
-                        {track.title}
-                        {flag && <span className="track-flag">{flag}</span>}
-                        {/* Drawn before the title (App.css), said after it. */}
-                        {now && <PlayingMark playing={playing.playing} />}
-                      </span>
-                      {showArtists && <span className="hint">{track.artist ?? ""}</span>}
-                      <span className="num">{formatDuration(track.durationMs)}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          );
-        })}
+        <AlbumTracks
+          label={`Pistes de « ${title} »`}
+          tracks={album.tracks}
+          limit={limit}
+          missing={missing}
+          discs={discs > 1}
+          artists={showArtists}
+          offline={offline}
+          context={context}
+        />
         {more > 0 && (
           <button
             type="button"

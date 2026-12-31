@@ -3,6 +3,7 @@ import { albumWith, groupAlbums, type Album } from "../lib/albums";
 import {
   albumArtists,
   groupArtists,
+  namedArtistKey,
   sortArtists,
   trackArtistKey,
   type Artist,
@@ -55,8 +56,9 @@ export function ArtistsView({
     () => sortArtists(showAll ? all : albumArtists(all), ignoreArticles),
     [all, showAll, ignoreArticles],
   );
-  /** The artist a track is filed under, « A feat. B » under A. */
+  /** The artist a track is filed under, « A feat. B » under A; or the one named. */
   const keyOf = (asked: Reveal | null) => {
+    if (asked?.name !== undefined) return namedArtistKey(asked.name, groupFeaturing);
     const on = asked === null ? undefined : albumWith(albums, asked.track);
     return on ? trackArtistKey(on.album, on.track, groupFeaturing) : null;
   };
@@ -110,7 +112,15 @@ export function ArtistsView({
   }, []);
 
   if (artist && album) {
-    return <AlbumPage album={album} offline={offline} onBack={toArtist} backLabel={artist.name} />;
+    return (
+      <AlbumPage
+        album={album}
+        offline={offline}
+        context={context}
+        onBack={toArtist}
+        backLabel={artist.name}
+      />
+    );
   }
   if (artist) {
     return (

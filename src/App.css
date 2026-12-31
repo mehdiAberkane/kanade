@@ -904,7 +904,7 @@ main {
   background: color-mix(in srgb, var(--accent) 22%, var(--panel));
 }
 
-.track-scroll:focus .track-row.focused {
+:is(.track-scroll, .album-tracks):focus .track-row.focused {
   outline: 1px dashed var(--accent);
   outline-offset: -1px;
 }
@@ -1009,7 +1009,7 @@ main {
 
 .track-body .track-row:hover,
 .track-body .track-row.selected,
-.track-scroll:focus .track-row.focused {
+:is(.track-scroll, .album-tracks):focus .track-row.focused {
   --mark-shown: var(--mark-faint);
 }
 
@@ -1831,47 +1831,42 @@ main {
   margin: 0.25rem 0;
 }
 
-.album-tracks {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* The album's tracks (KAN-166): rows of the music's list, all drawn, one
+   under the other, in columns of their own. */
+.album-tracks:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.album-tracks .track-row {
+  position: static;
+  grid-template-columns: 3.25rem minmax(0, 1fr) 4.5rem 5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.album-tracks.with-artists .track-row {
+  grid-template-columns: 3.25rem minmax(0, 2fr) minmax(0, 1fr) 4.5rem 5rem;
+}
+
+.album-tracks-head {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.album-tracks .track-row .num {
+  color: var(--muted);
+}
+
+/* A title too long ends in « … », its flag and its mark still seen. */
+.album-tracks .cell-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The next tracks of a long album (KAN-86). */
 .album-more {
   margin-top: 0.75rem;
-}
-
-.album-tracks li {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem;
-  border-bottom: 1px solid var(--border);
-  padding: 0.3rem 0.5rem;
-}
-
-.album-tracks li:has(> .hint) {
-  grid-template-columns: 2.5rem minmax(0, 2fr) minmax(0, 1fr) auto;
-}
-
-.album-tracks .num {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.album-track-title {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.album-tracks li.dim {
-  color: var(--muted);
 }
 
 /* --- Artists: list and page (KAN-5) ------------------------------------- */
@@ -6929,14 +6924,12 @@ fieldset.settings-section legend + * {
 }
 
 /* Before a track's title, though said after it. */
-.track-row [role="gridcell"] > .playing-mark,
-.album-track-title > .playing-mark {
+.track-row [role="gridcell"] > .playing-mark {
   order: -1;
 }
 
 /* The track it has: its title in the accent's colour, unless selected. */
-.track-body .track-row.current-track:not(.selected) [role="gridcell"]:has(> .playing-mark),
-.album-tracks li.current-track .album-track-title {
+.track-body .track-row.current-track:not(.selected) [role="gridcell"]:has(> .playing-mark) {
   color: var(--accent);
 }
 

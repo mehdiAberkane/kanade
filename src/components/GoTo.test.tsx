@@ -384,7 +384,7 @@ describe("Montrer le morceau en cours (KAN-93)", () => {
     const page = app.within(await app.screen.findByRole("article"));
     await app.user.click(page.getByRole("button", { name: "Lire" }));
     await app.waitFor(() => {
-      expect(document.querySelectorAll(".album-tracks li.current-track")).toHaveLength(1);
+      expect(document.querySelectorAll(".album-tracks .current-track")).toHaveLength(1);
     });
     await app.user.click(bar(app).getByRole("button", { name: "Montrer le morceau en cours" }));
     expect(app.screen.getByRole("tab", { name: "Morceaux" }).getAttribute("aria-selected")).toBe(
@@ -411,6 +411,7 @@ describe("A track the albums and artists do not have (KAN-93)", () => {
         tracks={tracks}
         ignoreArticles
         offline={new Set()}
+        context={{ libraryNames: new Map() }}
         label="Albums"
         reveal={unknown}
       />,

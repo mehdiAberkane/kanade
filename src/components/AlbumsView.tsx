@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { albumWith, groupAlbums, sortAlbums, type Album } from "../lib/albums";
 import type { Reveal } from "../lib/navigation";
-import type { Track } from "../lib/tracks";
+import type { Context, Track } from "../lib/tracks";
 import { useAlbumView } from "../lib/useTracks";
 import { AlbumGrid } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
@@ -10,6 +10,7 @@ interface Props {
   tracks: Track[];
   ignoreArticles: boolean;
   offline: Set<number>;
+  context: Context;
   /** Name of the grid, for screen readers. */
   label: string;
   /** A track whose album to open (KAN-93), once for each one given. */
@@ -20,7 +21,14 @@ interface Props {
  * The « Albums » tab: the grid of albums, or one album's page. Back from
  * an album, the grid is where it was left.
  */
-export function AlbumsView({ tracks, ignoreArticles, offline, label, reveal = null }: Props) {
+export function AlbumsView({
+  tracks,
+  ignoreArticles,
+  offline,
+  context,
+  label,
+  reveal = null,
+}: Props) {
   const { view, update } = useAlbumView();
   const albums = useMemo(() => groupAlbums(tracks), [tracks]);
   const sorted = useMemo(
@@ -62,7 +70,9 @@ export function AlbumsView({ tracks, ignoreArticles, offline, label, reveal = nu
     setOpenKey(album.key);
   }, []);
 
-  if (open) return <AlbumPage album={open} offline={offline} onBack={back} />;
+  if (open) {
+    return <AlbumPage album={open} offline={offline} context={context} onBack={back} />;
+  }
   return (
     <AlbumGrid
       albums={sorted}

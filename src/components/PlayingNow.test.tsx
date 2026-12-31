@@ -170,7 +170,7 @@ describe("What plays, marked (KAN-96)", () => {
     const title = page.getByRole("heading", { level: 2 }).textContent;
     await app.user.click(page.getByRole("button", { name: "Lire" }));
     await app.waitFor(() => {
-      expect(document.querySelectorAll(".album-tracks li.current-track")).toHaveLength(1);
+      expect(document.querySelectorAll(".album-tracks .current-track")).toHaveLength(1);
     });
     expect(origins()[0]).toMatchObject({ kind: "album", title });
     // Only said: an album is no list to go to.

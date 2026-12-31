@@ -1,0 +1,189 @@
+// What a list of tracks answers to, whatever draws its rows: the table of
+// the music's page (TrackTable) and an album's page (AlbumTracks, KAN-166).
+// A click selects, a double click or Enter plays, a right click opens the
+// menu, the arrows move, 0 to 5 rate. A row is an element that says its
+// place, `data-index`.
+import { useMemo, useState } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
+import { useMarks } from "./marks";
+import { usePlayback } from "./player";
+import { clickRow, moveTo, NO_SELECTION, selectAll, type Selection, type Track } from "./tracks";
+
+/** Keys that rate the selected tracks (KAN-32): 0 takes the rating away. */
+const RATING_KEY = /^Digit[0-5]$/;
+
+/** The menu of the list, once asked for. */
+export interface RowMenu {
+  x: number;
+  y: number;
+  /** The track it opened on. */
+  focus: Track;
+  /** The tracks selected as it opened, in the list's order. */
+  tracks: Track[];
+}
+
+interface Rows {
+  /** The tracks drawn, in the order shown. */
+  tracks: Track[];
+  /**
+   * What a double click plays on from its row; `tracks` unless only the
+   * first of them are drawn.
+   */
+  all?: Track[];
+  /** Brings the row at `index` on screen, scrolling as little as needed. */
+  reveal: (index: number) => void;
+  /** How many rows a page is, for Page up and Page down. */
+  page: () => number;
+  /** Where the menu opens from the keyboard, on the row at `index`. */
+  menuAt: (index: number) => { x: number; y: number };
+}
+
+/** The row under the mouse, if any. */
+export function rowAt(event: MouseEvent): number {
+  const row = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
+  return row ? Number(row.dataset.index) : -1;
+}
+
+export function useTrackRows({ tracks, all = tracks, reveal, page, menuAt }: Rows) {
+  const mark = useMarks();
+  const playback = usePlayback();
+  const [selection, setSelection] = useState<Selection>(NO_SELECTION);
+  const [menu, setMenu] = useState<RowMenu | null>(null);
+  const indexOf = useMemo(() => new Map(tracks.map((t, i) => [t.id, i])), [tracks]);
+  // The focused track may have left the list (a scan removed it): no focus.
+  const focusIndex = indexOf.get(selection.focus ?? Number.NaN) ?? -1;
+  const selected = useMemo(
+    () => tracks.filter((t) => selection.ids.has(t.id)),
+    [tracks, selection.ids],
+  );
+
+  /** A new selection, its row `index` brought on screen. */
+  function select(next: Selection, index: number) {
+    setSelection(next);
+    reveal(index);
+  }
+
+  /** The menu, about `focus` and the tracks selected as it opens. */
+  function openMenu(x: number, y: number, focus: Track, next: Selection) {
+    const chosen = tracks.filter((t) => next.ids.has(t.id));
+    setMenu({ x, y, focus, tracks: chosen.length > 0 ? chosen : [focus] });
+  }
+
+  /** The tracks a key is about: the selection, else the one with the focus. */
+  function chosen(): number[] {
+    if (selected.length > 0) return selected.map((t) => t.id);
+    return focusIndex >= 0 ? [tracks[focusIndex].id] : [];
+  }
+
+  /**
+   * A row double-clicked: Kanade's own player plays the list from it, as an
+   * album plays on; another player plays it alone (its first click has made
+   * it the selection). Enter plays a selection of several.
+   */
+  function playRow(index: number) {
+    if (!playback) return;
+    if (playback.builtin) {
+      playback.playFrom(
+        all.map((t) => t.id),
+        index,
+      );
+    } else {
+      playback.play([tracks[index].id], false);
+    }
+  }
+
+  function onClick(event: MouseEvent) {
+    const index = rowAt(event);
+    if (index < 0) return;
+    const modifiers = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey };
+    select(clickRow(selection, tracks, tracks[index].id, modifiers), index);
+  }
+
+  function onDoubleClick(event: MouseEvent) {
+    const index = rowAt(event);
+    if (index >= 0) playRow(index);
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    const index = rowAt(event);
+    if (index < 0) return;
+    event.preventDefault();
+    const track = tracks[index];
+    let next = selection;
+    if (!selection.ids.has(track.id)) {
+      next = clickRow(selection, tracks, track.id, { ctrl: false, shift: false });
+      select(next, index);
+    }
+    openMenu(event.clientX, event.clientY, track, next);
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    // Keys pressed on a header button or a column edge are theirs.
+    if (event.target !== event.currentTarget || tracks.length === 0) return;
+    const clamp = (index: number) => Math.max(0, Math.min(tracks.length - 1, index));
+    const moves: Record<string, () => number> = {
+      ArrowDown: () => focusIndex + 1,
+      ArrowUp: () => focusIndex - 1,
+      PageDown: () => focusIndex + page(),
+      PageUp: () => focusIndex - page(),
+      Home: () => 0,
+      End: () => tracks.length - 1,
+    };
+    const here = clamp(focusIndex);
+    if (event.key in moves) {
+      event.preventDefault();
+      const index = clamp(moves[event.key]());
+      select(moveTo(selection, tracks, index, event.shiftKey), index);
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      setSelection(selectAll(tracks, selection));
+    } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      let next = selection;
+      if (focusIndex < 0) {
+        next = moveTo(selection, tracks, here, false);
+        select(next, here);
+      }
+      const { x, y } = menuAt(here);
+      openMenu(x, y, tracks[here], next);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const ids = chosen();
+      if (ids.length === 1) playRow(tracks.findIndex((t) => t.id === ids[0]));
+      else if (ids.length > 1) playback?.play(ids, false);
+    } else if (event.key === " ") {
+      event.preventDefault();
+      select(
+        clickRow(selection, tracks, tracks[here].id, { ctrl: event.ctrlKey, shift: false }),
+        here,
+      );
+    } else if (RATING_KEY.test(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      // 0 to 5 of the main keys rate the selection, else the track with
+      // the focus; those of the keypad are the player's (KAN-75). By their
+      // place: on an AZERTY keyboard, without Shift.
+      event.preventDefault();
+      const ids = chosen();
+      if (ids.length > 0) mark(ids, { rating: Number(event.code.slice(-1)) });
+    }
+    // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
+    // first, they go to a title (JumpTo).
+  }
+
+  return {
+    selection,
+    setSelection,
+    /** The tracks selected, in the list's order. */
+    selected,
+    /** The row the keyboard is on; -1 for none. */
+    focusIndex,
+    /** Each track's row, by its id. */
+    indexOf,
+    chosen,
+    menu,
+    closeMenu: () => {
+      setMenu(null);
+    },
+    /** What the element that holds the rows listens to; it takes the keyboard. */
+    listeners: { onClick, onDoubleClick, onContextMenu, onKeyDown },
+  };
+}
