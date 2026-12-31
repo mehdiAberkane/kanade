@@ -4,7 +4,7 @@ import type { Track } from "../lib/tracks";
 import { useGiveBack } from "../lib/useGiveBack";
 import { useLibraries } from "../lib/useLibraries";
 import { trackIndex, TracksContext, type TrackStore } from "../lib/useTracks";
-import { Menu, MenuEntries, type MenuEntry } from "./Menu";
+import { Menu, MenuGroups, type MenuEntry } from "./Menu";
 import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackMenu } from "./TrackMenu";
 
@@ -73,7 +73,7 @@ function RowMenu({
   tracks: Track[];
   onClose: () => void;
 }) {
-  const { x, y, rows, focus, title, length, under, onGo } = asked;
+  const { x, y, rows, focus, title, length, under, deletes, onGo } = asked;
   const { libraries } = useLibraries();
   // The keyboard goes back to the row it was opened from.
   const close = useGiveBack(onClose);
@@ -92,6 +92,8 @@ function RowMenu({
       : [
           {
             label: "Lire maintenant",
+            icon: "play" as const,
+            keys: "Entrée" as const,
             run: () => {
               jumpTo(focus);
             },
@@ -101,6 +103,8 @@ function RowMenu({
       label: several
         ? `Retirer les ${String(rows.length)} morceaux de la file d'attente`
         : "Retirer de la file d'attente",
+      icon: "empty",
+      keys: deletes ? "Suppr" : undefined,
       run: () => {
         takeOut({ action: "remove", rows }, length, title);
       },
@@ -110,6 +114,7 @@ function RowMenu({
       : [
           {
             label: "Retirer la suite",
+            icon: "rest" as const,
             run: () => {
               takeOut({ action: "removeAfter", row: focus }, length);
             },
@@ -119,7 +124,7 @@ function RowMenu({
   if (!onTrack) {
     return (
       <Menu x={x} y={y} label="Actions sur la file d'attente" onClose={close}>
-        <MenuEntries entries={entries} onClose={close} />
+        <MenuGroups groups={[entries]} />
       </Menu>
     );
   }

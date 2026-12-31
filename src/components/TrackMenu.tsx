@@ -14,10 +14,11 @@ import { usePlaylists } from "../lib/usePlaylists";
 import { useTagEditing } from "../lib/useTagEditor";
 import { useTidying } from "../lib/useTidy";
 import { Confirm } from "./Dialog";
-import { Menu, MenuEntries, type MenuEntry } from "./Menu";
+import { Icon } from "./Icon";
+import { Menu, MenuGroups, type MenuEntry, type MenuGroup } from "./Menu";
 import { MIX_HINT } from "./MixButton";
 import { PlaylistChooser } from "./PlaylistChooser";
-import { SendToPhoneItem } from "./SendToPhone";
+import { usePhoneEntry } from "./SendToPhone";
 
 interface Props {
   x: number;
@@ -45,7 +46,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
   /** Choosing the playlist to add them to (KAN-31). */
   const [adding, setAdding] = useState(false);
   const playlists = usePlaylists();
-  const mark = useMarks();
   const playback = usePlayback();
   const tagging = useTagEditing();
   const tidying = useTidying();
@@ -55,10 +55,9 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
   const goTo = useGoTo();
   const binning = useBinning();
   const ids = tracks.map((t) => t.id);
-  const allFavorite = tracks.every((t) => t.favorite);
-  const several = tracks.length > 1 ? `les ${tracks.length} morceaux ` : "";
-  /** The rating they all have, if they have the same. */
-  const rating = tracks.every((t) => t.rating === focus.rating) ? focus.rating : null;
+  const several = tracks.length > 1;
+  const title = several ? count(tracks.length, "morceau", "morceaux") : focus.title;
+  const phone = usePhoneEntry(() => ({ tracks, title }));
   // The library's own folder cannot be left out: only one under it.
   const folder = root === undefined ? null : folderUnder(focus.path, root);
 
@@ -92,6 +91,245 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
       </Confirm>
     );
   }
+
+  const plays: MenuGroup = queued ?? [
+    playback && {
+      label: playback.builtin ? "Lire" : `Lire avec ${playback.name}`,
+      icon: "play",
+      // Of one track, Enter plays the list from it.
+      keys: several || !playback.builtin ? "Entrée" : undefined,
+      run: () => {
+        playback.play(ids, false);
+      },
+    },
+    playback?.builtin && {
+      label: "Lire ensuite",
+      icon: "playNext",
+      run: () => {
+        playback.playNext(ids);
+      },
+    },
+  ];
+  const groups: MenuGroup[] = [
+    [
+      ...plays,
+      playback && {
+        label: "Lancer un mix",
+        icon: "mix",
+        hint: MIX_HINT,
+        run: () => {
+          const others = ids.length - 1;
+          const more = others > 1 ? `${String(others)} autres` : "un autre";
+          playback.mix(ids, others > 0 ? `${focus.title} et ${more}` : focus.title);
+        },
+      },
+    ],
+    [
+      !queued &&
+        playback?.enqueue && {
+          label: playback.builtin
+            ? "Ajouter à la file d'attente"
+            : `Ajouter à la file de ${playback.name}`,
+          icon: "queue",
+          run: () => {
+            playback.play(ids, true);
+          },
+        },
+      playlists && {
+        label: "Ajouter à une liste…",
+        icon: "playlists",
+        stays: true,
+        run: () => {
+          setStatus(null);
+          setAdding(true);
+        },
+      },
+      onRemove && {
+        label: several
+          ? `Retirer les ${String(tracks.length)} morceaux de cette liste`
+          : "Retirer de cette liste",
+        icon: "empty",
+        keys: "Suppr",
+        run: onRemove,
+      },
+    ],
+    // The track the menu opened on (KAN-93).
+    [
+      {
+        label: "Aller à l'album",
+        icon: "album",
+        run: () => {
+          goTo.open("album", focus.id);
+          onGo?.();
+        },
+      },
+      {
+        label: "Aller à l'artiste",
+        icon: "artist",
+        run: () => {
+          goTo.open("artist", focus.id);
+          onGo?.();
+        },
+      },
+    ],
+    [<Marks key="marks" tracks={tracks} keys={!queued} onClose={onClose} />],
+    [
+      {
+        label: "Tags",
+        icon: "tag",
+        groups: [
+          [
+            tagging && {
+              label: several
+                ? `Modifier les tags des ${String(tracks.length)} morceaux…`
+                : "Modifier les tags…",
+              run: () => {
+                tagging.edit(tracks);
+              },
+            },
+            tagging && {
+              label: "Chercher les tags en ligne…",
+              run: () => {
+                tagging.lookup(tracks);
+              },
+            },
+            tagging &&
+              tracks.some((t) => t.rating > 0) && {
+                label: several
+                  ? "Écrire les notes dans les fichiers…"
+                  : "Écrire la note dans le fichier…",
+                run: () => {
+                  tagging.rate(tracks);
+                },
+              },
+          ],
+          [
+            tagging && { label: "Historique des tags…", run: tagging.history },
+            tagging?.last && {
+              label: "Annuler la dernière modification des tags",
+              run: tagging.undo,
+            },
+          ],
+        ],
+      },
+      {
+        label: "Pochette",
+        icon: "picture",
+        groups: [
+          [
+            covers && {
+              label: "Voir et changer la pochette…",
+              run: () => {
+                covers.open(tracks, title);
+              },
+            },
+            covers && {
+              label: "Alléger les pochettes…",
+              run: () => {
+                covers.lighten(tracks, title);
+              },
+            },
+          ],
+        ],
+      },
+      {
+        label: "Fichier",
+        icon: "file",
+        groups: [
+          [
+            {
+              label: "Afficher dans l'Explorateur",
+              stays: true,
+              // The Rust side finds the file by its id and opens the Explorer.
+              run: () => void attempt(() => invoke("track_reveal", { id: focus.id })),
+            },
+            playback && {
+              label: "Ouvrir avec…",
+              run: () => {
+                playback.openWith(focus.id);
+              },
+            },
+            playback?.builtin &&
+              playback.other !== null && {
+                label: `Lire avec ${playback.other}`,
+                run: () => {
+                  playback.playWith(ids);
+                },
+              },
+            {
+              label: several ? `Copier les ${String(tracks.length)} chemins` : "Copier le chemin",
+              stays: true,
+              run: () =>
+                void attempt(
+                  () => navigator.clipboard.writeText(tracks.map((t) => t.path).join("\r\n")),
+                  (e) => `Impossible de copier : ${String(e)}`,
+                ),
+            },
+          ],
+          [
+            tidying && {
+              label: several
+                ? `Ranger les fichiers des ${String(tracks.length)} morceaux…`
+                : "Ranger le fichier…",
+              run: () => {
+                tidying.tidy(tracks);
+              },
+            },
+            analysing && {
+              label: "Analyser le volume…",
+              run: () => {
+                analysing.open({ tracks, title });
+              },
+            },
+            folder !== null && {
+              label: `Exclure le dossier « ${folderName(folder)} »…`,
+              stays: true,
+              run: () => {
+                setStatus(null);
+                setExcluding(true);
+              },
+            },
+          ],
+          [
+            tidying?.last && { label: "Annuler le dernier rangement", run: tidying.undo },
+            binning?.last && {
+              label: "Annuler la dernière mise à la corbeille",
+              run: binning.undo,
+            },
+          ],
+        ],
+      },
+      {
+        label: "Envoyer",
+        icon: "send",
+        groups: [
+          [
+            sending && {
+              label: "Vers un dossier…",
+              run: () => {
+                sending.open({ tracks, playlists: [], title });
+              },
+            },
+            phone,
+          ],
+        ],
+      },
+    ],
+    [
+      binning &&
+        withFile(tracks).length > 0 && {
+          label: several
+            ? `Mettre les ${String(tracks.length)} morceaux à la corbeille…`
+            : "Mettre à la corbeille…",
+          icon: "trash",
+          danger: true,
+          run: () => {
+            binning.open(tracks);
+          },
+        },
+    ],
+  ];
+
   return (
     <Menu
       x={x}
@@ -103,408 +341,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
       {adding && playlists ? (
         <PlaylistChooser api={playlists} tracks={ids} itemRole="menuitem" onDone={onClose} />
       ) : (
-        <>
-          {queued && <MenuEntries entries={queued} onClose={onClose} />}
-          {!queued && playback?.builtin && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  playback.play(ids, false);
-                  onClose();
-                }}
-              >
-                Lire
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  playback.playNext(ids);
-                  onClose();
-                }}
-              >
-                Lire ensuite
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  playback.play(ids, true);
-                  onClose();
-                }}
-              >
-                Ajouter à la file d'attente
-              </button>
-              {playback.other && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    playback.playWith(ids);
-                    onClose();
-                  }}
-                >
-                  Lire avec {playback.other}
-                </button>
-              )}
-            </>
-          )}
-          {!queued && playback && !playback.builtin && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  playback.play(ids, false);
-                  onClose();
-                }}
-              >
-                Lire avec {playback.name}
-              </button>
-              {playback.enqueue && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    playback.play(ids, true);
-                    onClose();
-                  }}
-                >
-                  Ajouter à la file de {playback.name}
-                </button>
-              )}
-            </>
-          )}
-          {playback && (
-            <button
-              type="button"
-              role="menuitem"
-              title={MIX_HINT}
-              onClick={() => {
-                const others = ids.length - 1;
-                const more = others > 1 ? `${String(others)} autres` : "un autre";
-                playback.mix(ids, others > 0 ? `${focus.title} et ${more}` : focus.title);
-                onClose();
-              }}
-            >
-              Lancer un mix
-            </button>
-          )}
-          {playlists && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setStatus(null);
-                setAdding(true);
-              }}
-            >
-              Ajouter à une liste…
-            </button>
-          )}
-          {/* The track the menu opened on (KAN-93). */}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              goTo.open("album", focus.id);
-              onGo?.();
-              onClose();
-            }}
-          >
-            Aller à l'album
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              goTo.open("artist", focus.id);
-              onGo?.();
-              onClose();
-            }}
-          >
-            Aller à l'artiste
-          </button>
-          {onRemove && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onRemove();
-                onClose();
-              }}
-            >
-              {tracks.length > 1
-                ? `Retirer les ${tracks.length} morceaux de cette liste`
-                : "Retirer de cette liste"}
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              mark(ids, { favorite: !allFavorite });
-              onClose();
-            }}
-          >
-            {allFavorite ? `Retirer ${several}des favoris` : `Ajouter ${several}aux favoris`}
-          </button>
-          {/* A star clicked again, when they all have it, takes the rating away. */}
-          <div className="menu-stars" role="group" aria-label="Note">
-            <span className="menu-stars-label" aria-hidden="true">
-              Note
-            </span>
-            {Array.from({ length: MAX_RATING }, (_, i) => i + 1).map((n) => (
-              <button
-                key={n}
-                type="button"
-                role="menuitemradio"
-                aria-checked={rating === n}
-                aria-label={ratingText(n)}
-                className={rating !== null && rating >= n ? "on" : undefined}
-                onClick={() => {
-                  mark(ids, { rating: rating === n ? 0 : n });
-                  onClose();
-                }}
-              >
-                ★
-              </button>
-            ))}
-          </div>
-          {tagging && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                tagging.edit(tracks);
-                onClose();
-              }}
-            >
-              {tracks.length > 1
-                ? `Modifier les tags des ${tracks.length} morceaux…`
-                : "Modifier les tags…"}
-            </button>
-          )}
-          {tagging && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                tagging.lookup(tracks);
-                onClose();
-              }}
-            >
-              Chercher les tags en ligne…
-            </button>
-          )}
-          {tagging && tracks.some((t) => t.rating > 0) && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                tagging.rate(tracks);
-                onClose();
-              }}
-            >
-              {tracks.length > 1
-                ? "Écrire les notes dans les fichiers…"
-                : "Écrire la note dans le fichier…"}
-            </button>
-          )}
-          {tagging?.last && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                tagging.undo();
-                onClose();
-              }}
-            >
-              Annuler la dernière modification des tags
-            </button>
-          )}
-          {tagging && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                tagging.history();
-                onClose();
-              }}
-            >
-              Historique des tags…
-            </button>
-          )}
-          {covers && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                covers.open(
-                  tracks,
-                  tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
-                );
-                onClose();
-              }}
-            >
-              Pochette…
-            </button>
-          )}
-          {covers && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                covers.lighten(
-                  tracks,
-                  tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
-                );
-                onClose();
-              }}
-            >
-              Alléger les pochettes…
-            </button>
-          )}
-          {sending && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                sending.open({
-                  tracks,
-                  playlists: [],
-                  title:
-                    tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
-                });
-                onClose();
-              }}
-            >
-              Envoyer vers un dossier…
-            </button>
-          )}
-          <SendToPhoneItem
-            target={() => ({
-              tracks,
-              title: tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
-            })}
-            onSent={onClose}
-          />
-          {analysing && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                analysing.open({
-                  tracks,
-                  title:
-                    tracks.length > 1 ? count(tracks.length, "morceau", "morceaux") : focus.title,
-                });
-                onClose();
-              }}
-            >
-              Analyser le volume…
-            </button>
-          )}
-          {tidying && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                tidying.tidy(tracks);
-                onClose();
-              }}
-            >
-              {tracks.length > 1
-                ? `Ranger les fichiers des ${tracks.length} morceaux…`
-                : "Ranger le fichier…"}
-            </button>
-          )}
-          {tidying?.last && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                tidying.undo();
-                onClose();
-              }}
-            >
-              Annuler le dernier rangement
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            // The Rust side finds the file by its id and opens the Explorer.
-            onClick={() => void attempt(() => invoke("track_reveal", { id: focus.id }))}
-          >
-            Afficher dans l'Explorateur
-          </button>
-          {playback && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                playback.openWith(focus.id);
-                onClose();
-              }}
-            >
-              Ouvrir avec…
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() =>
-              void attempt(
-                () => navigator.clipboard.writeText(tracks.map((t) => t.path).join("\r\n")),
-                (e) => `Impossible de copier : ${String(e)}`,
-              )
-            }
-          >
-            {tracks.length > 1 ? `Copier les ${tracks.length} chemins` : "Copier le chemin"}
-          </button>
-          {folder !== null && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setStatus(null);
-                setExcluding(true);
-              }}
-            >
-              Exclure le dossier « {folderName(folder)} »…
-            </button>
-          )}
-          {binning && withFile(tracks).length > 0 && (
-            <button
-              type="button"
-              role="menuitem"
-              className="danger"
-              onClick={() => {
-                binning.open(tracks);
-                onClose();
-              }}
-            >
-              {tracks.length > 1
-                ? `Mettre les ${tracks.length} morceaux à la corbeille…`
-                : "Mettre à la corbeille…"}
-            </button>
-          )}
-          {binning?.last && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                binning.undo();
-                onClose();
-              }}
-            >
-              Annuler la dernière mise à la corbeille
-            </button>
-          )}
-        </>
+        <MenuGroups groups={groups} />
       )}
       {status && (
         <p className="status status-error" role="alert">
@@ -512,5 +349,57 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
         </p>
       )}
     </Menu>
+  );
+}
+
+/**
+ * The heart and the stars of the tracks, on one row (KAN-32).
+ * @param keys the digits rate them where the menu was opened
+ */
+function Marks({ tracks, keys, onClose }: { tracks: Track[]; keys: boolean; onClose: () => void }) {
+  const mark = useMarks();
+  const ids = tracks.map((t) => t.id);
+  const favorites = tracks.filter((t) => t.favorite).length;
+  const all = favorites === tracks.length;
+  /** The rating they all have, if they have the same. */
+  const [{ rating: first }] = tracks;
+  const rating = tracks.every((t) => t.rating === first) ? first : null;
+  return (
+    <div className="menu-along" role="none">
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={all ? true : favorites > 0 ? "mixed" : false}
+        className="menu-entry"
+        title={all ? "Retirer des favoris" : "Ajouter aux favoris"}
+        onClick={() => {
+          mark(ids, { favorite: !all });
+          onClose();
+        }}
+      >
+        <Icon name="heart" size={16} filled={all} />
+        <span className="menu-label">Favori</span>
+      </button>
+      {/* A star clicked again, when they all have it, takes the rating away. */}
+      <div className="menu-stars" role="group" aria-label="Note">
+        {Array.from({ length: MAX_RATING }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="menuitemradio"
+            aria-checked={rating === n}
+            aria-label={ratingText(n)}
+            className={rating !== null && rating >= n ? "on" : undefined}
+            onClick={() => {
+              mark(ids, { rating: rating === n ? 0 : n });
+              onClose();
+            }}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      {keys && <kbd aria-hidden="true">0 à 5</kbd>}
+    </div>
   );
 }

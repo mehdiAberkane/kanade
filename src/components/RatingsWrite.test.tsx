@@ -10,6 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { TagReport } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
+import { chooseIn, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -114,9 +115,11 @@ describe("Écrire les notes dans les fichiers", () => {
     });
     const app = await renderApp();
     // No rating yet: nothing to write.
-    let menu = await menuOn(app, (await rows(app))[0]);
-    expect(menu.queryByRole("menuitem", { name: /^Écrire la note/ })).toBeNull();
-    await app.user.keyboard("{Escape}");
+    await menuOn(app, (await rows(app))[0]);
+    expect((await openSubMenu(app, "Tags")).textContent).not.toMatch(/Écrire la note/);
+    // Its own Escape, then the menu's.
+    await app.user.keyboard("{Escape}{Escape}");
+    expect(app.screen.queryByRole("menu")).toBeNull();
 
     await rate(app, 0, "4");
     await rate(app, 1, "2");
@@ -125,10 +128,8 @@ describe("Écrire les notes dans les fichiers", () => {
     await app.user.keyboard("{Shift>}");
     await app.user.click(third);
     await app.user.keyboard("{/Shift}");
-    menu = await menuOn(app, first);
-    await app.user.click(
-      menu.getByRole("menuitem", { name: "Écrire les notes dans les fichiers…" }),
-    );
+    await menuOn(app, first);
+    await chooseIn(app, "Tags", "Écrire les notes dans les fichiers…");
     const asked = await question(app);
     expect(
       asked.getByText("2 morceaux notés sur 3 : leur note sera écrite dans leurs fichiers."),
@@ -151,16 +152,16 @@ describe("Écrire les notes dans les fichiers", () => {
     const app = await renderApp();
     await rate(app, 0, "5");
     const name = "Écrire la note dans le fichier…";
-    let menu = await menuOn(app, (await rows(app))[0]);
-    await app.user.click(menu.getByRole("menuitem", { name }));
+    await menuOn(app, (await rows(app))[0]);
+    await chooseIn(app, "Tags", name);
     let asked = await question(app);
     expect(asked.getByText(/^La note de « .+ » sera écrite dans son fichier\.$/)).toBeTruthy();
     await app.user.click(asked.getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("dialog")).toBeNull();
     expect(ratingsCalls(calls)).toEqual([]);
 
-    menu = await menuOn(app, (await rows(app))[0]);
-    await app.user.click(menu.getByRole("menuitem", { name }));
+    await menuOn(app, (await rows(app))[0]);
+    await chooseIn(app, "Tags", name);
     asked = await question(app);
     await app.user.click(asked.getByRole("button", { name: "Écrire les notes" }));
     expect(await app.screen.findByRole("heading", { name: "Notes non écrites" })).toBeTruthy();

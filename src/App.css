@@ -452,7 +452,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
     .side-item,
     .nav-btn,
     .side-panel li button,
-    .track-menu [role="menuitem"]:not(.menu-greyed),
+    .menu-entry:not(.menu-greyed),
     .sleep-choices button,
     .chooser button,
     .cover-pictures button,
@@ -1441,29 +1441,68 @@ main {
   display: flex;
   overflow-y: auto;
   flex-direction: column;
-  min-width: 14rem;
+  min-width: 17rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.25rem;
+  border-radius: var(--round);
+  padding: var(--space-1);
   background: var(--panel);
   box-shadow: var(--shadow-menu);
+  font-size: var(--type-row);
 }
 
-.track-menu [role="menuitem"] {
+.sub-menu {
+  min-width: 14rem;
+}
+
+.menu-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-line {
+  margin: var(--space-1) var(--space-2);
   border: none;
-  border-radius: 6px;
-  padding: 0.4rem 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+/* Its icon, its name, then its key or what says it opens others. */
+.menu-entry {
+  display: flex;
+  font-size: inherit;
+  align-items: center;
+  gap: var(--space-3);
+  border: none;
+  border-radius: var(--round-small);
+  padding: 0.4rem var(--space-3);
   background: none;
+  color: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.track-menu [role="menuitem"]:hover,
-.track-menu [role="menuitem"]:focus-visible {
-  background: var(--bg);
+.menu-entry > .icon {
+  flex: none;
+  color: var(--muted);
 }
 
-.track-menu [role="menuitem"]:focus-visible,
+.menu-label {
+  flex: 1;
+}
+
+.track-menu kbd {
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.menu-entry:hover,
+.menu-entry:focus-visible,
+.menu-entry[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.menu-entry:focus-visible,
 .sleep-choices button:focus-visible,
 .chooser button:focus-visible {
   outline-offset: -2px;
@@ -1474,17 +1513,23 @@ main {
   max-width: 20rem;
 }
 
+/* What takes something away (KAN-172). */
+.menu-danger,
+.menu-danger > .icon {
+  color: var(--error);
+}
+
 /* An entry that cannot be used now, and why (KAN-61). */
-.track-menu [role="menuitem"].menu-greyed {
+.menu-entry.menu-greyed {
+  background: none;
   color: var(--muted);
   cursor: default;
 }
 
-.track-menu .menu-why {
+.menu-why {
   display: block;
   max-width: 20rem;
-  font-size: 0.8rem;
-  white-space: normal;
+  font-size: var(--type-note);
 }
 
 /* --- Favourites and ratings (KAN-32) ------------------------------------ */
@@ -1547,16 +1592,21 @@ main {
   color: var(--muted);
 }
 
+/* The heart and the stars, on one row (KAN-172). */
+.menu-along {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+}
+
+.menu-along .menu-entry {
+  flex: 1;
+}
+
 .menu-stars {
   display: flex;
   align-items: center;
-  gap: 0.15rem;
-  padding: 0.3rem 0.75rem;
-}
-
-.menu-stars-label {
-  margin-right: 0.4rem;
-  color: var(--muted);
 }
 
 .menu-stars [role="menuitemradio"] {
@@ -4808,7 +4858,7 @@ fieldset.settings-section legend + * {
 
 .chooser button:hover,
 .chooser button:focus-visible {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .chooser .chooser-name {
@@ -7584,7 +7634,7 @@ fieldset.settings-section legend + * {
 
 .sleep-choices button:hover,
 .sleep-choices button:focus-visible {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .sleep-choices [aria-checked="true"]::after {

@@ -1102,7 +1102,8 @@ describe("the answers to a gesture (KAN-196)", () => {
         <ol class="now-next"><li><button class="now-next-play"></button></li></ol>
       </footer>
     </div>
-    <div class="track-menu"><button role="menuitem"></button></div>
+    <div class="track-menu"><button class="menu-entry" role="menuitem"></button>
+      <button class="menu-entry menu-danger" role="menuitem"><svg class="icon"></svg></button></div>
     <div class="toasts"><div class="toast"><button class="toast-close"></button></div></div>`;
   /** Rows of a list: the list has the keyboard, and outlines the one it is on. */
   const ROWS = [".track-body .track-row", ".artist-row"];
@@ -1137,7 +1138,8 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".sleep-choices button",
     ".queue-play",
     ".now-next-play",
-    ".track-menu button",
+    ".menu-entry",
+    ".menu-danger",
     ".toast-close",
   ];
   /** How it looks: what a state may change. */

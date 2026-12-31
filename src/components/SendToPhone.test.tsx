@@ -12,6 +12,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { PhoneScenario } from "../dev/mockSend";
 import { PHONE_EVENTS, PHONE_TEMPLATE, type PhoneState } from "../lib/phone";
 import type { SendReport } from "../lib/send";
+import { chooseIn, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -98,13 +99,13 @@ describe("Envoyer vers le téléphone", () => {
   it("sends the tracks chosen at once, and says what reached the phone", async () => {
     const asked = backend();
     const app = await renderApp();
-    const menu = await menuOn(app, 2);
+    await menuOn(app, 2);
+    await openSubMenu(app, "Envoyer");
+    const phone = app.screen.getByRole("menuitem", { name: "Vers le téléphone" });
     await app.waitFor(() => {
-      expect(menu.getByRole("menuitem", { name: "Envoyer vers le téléphone" }).ariaDisabled).toBe(
-        "false",
-      );
+      expect(phone.ariaDisabled).toBe("false");
     });
-    await app.user.click(menu.getByRole("menuitem", { name: "Envoyer vers le téléphone" }));
+    await app.user.click(phone);
     expect(app.screen.queryByRole("menu")).toBeNull();
     expect(app.screen.queryByRole("dialog")).toBeNull();
     await app.waitFor(async () => {
@@ -152,13 +153,13 @@ describe("Envoyer vers le téléphone", () => {
         }),
     });
     const app = await renderApp();
-    const menu = await menuOn(app, 1);
+    await menuOn(app, 1);
+    await openSubMenu(app, "Envoyer");
+    const phone = app.screen.getByRole("menuitem", { name: "Vers le téléphone" });
     await app.waitFor(() => {
-      expect(menu.getByRole("menuitem", { name: "Envoyer vers le téléphone" }).ariaDisabled).toBe(
-        "false",
-      );
+      expect(phone.ariaDisabled).toBe("false");
     });
-    await app.user.click(menu.getByRole("menuitem", { name: "Envoyer vers le téléphone" }));
+    await app.user.click(phone);
     expect((await notice(app)).textContent).toMatch(/préparation…/);
     await app.act(() => emit(PHONE_EVENTS.progress, { done: 1, total: 4 }));
     expect((await notice(app)).textContent).toMatch(/: 1 sur 4/);
@@ -166,8 +167,9 @@ describe("Envoyer vers le téléphone", () => {
     expect(app.screen.queryByRole("button", { name: "Fermer l'avis" })).toBeNull();
 
     // While it runs, another waits: greyed, and saying why.
-    const again = await menuOn(app, 1);
-    const item = again.getByRole("menuitem", { name: "Envoyer vers le téléphone" });
+    await menuOn(app, 1);
+    await openSubMenu(app, "Envoyer");
+    const item = app.screen.getByRole("menuitem", { name: "Vers le téléphone" });
     expect(item.ariaDisabled).toBe("true");
     expect(app.screen.getByText("Un envoi vers le téléphone est déjà en cours.")).toBeTruthy();
     await app.user.click(item);
@@ -215,13 +217,13 @@ describe("Envoyer vers le téléphone", () => {
             }),
     });
     const app = await renderApp();
-    const menu = await menuOn(app, 1);
+    await menuOn(app, 1);
+    await openSubMenu(app, "Envoyer");
+    const phone = app.screen.getByRole("menuitem", { name: "Vers le téléphone" });
     await app.waitFor(() => {
-      expect(menu.getByRole("menuitem", { name: "Envoyer vers le téléphone" }).ariaDisabled).toBe(
-        "false",
-      );
+      expect(phone.ariaDisabled).toBe("false");
     });
-    await app.user.click(menu.getByRole("menuitem", { name: "Envoyer vers le téléphone" }));
+    await app.user.click(phone);
     expect((await notice(app)).textContent).toMatch(/rien de nouveau à copier\./);
     await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan" }));
     const report = app.within(await app.screen.findByRole("dialog"));
@@ -229,9 +231,8 @@ describe("Envoyer vers le téléphone", () => {
     await app.user.click(report.getByRole("button", { name: "Fermer" }));
 
     refused = true;
-    await app.user.click(
-      (await menuOn(app, 1)).getByRole("menuitem", { name: "Envoyer vers le téléphone" }),
-    );
+    await menuOn(app, 1);
+    await chooseIn(app, "Envoyer", "Vers le téléphone");
     expect((await notice(app)).textContent).toMatch(/^L'envoi vers le téléphone a échoué\./);
     await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
@@ -281,8 +282,9 @@ describe("Envoyer vers le téléphone", () => {
   it("is greyed and says why when no phone is linked", async () => {
     const asked = backend("none");
     const app = await renderApp();
-    const menu = await menuOn(app, 1);
-    const item = menu.getByRole("menuitem", { name: "Envoyer vers le téléphone" });
+    await menuOn(app, 1);
+    await openSubMenu(app, "Envoyer");
+    const item = app.screen.getByRole("menuitem", { name: "Vers le téléphone" });
     await app.waitFor(() => {
       expect(item.getAttribute("aria-describedby")).toBeTruthy();
     });
@@ -290,8 +292,8 @@ describe("Envoyer vers le téléphone", () => {
     expect(why?.textContent).toMatch(/^Aucun téléphone relié à Windows/);
     await app.user.click(item);
     expect(asked("phone_send")).toHaveLength(0);
-    expect(app.screen.getByRole("menu")).toBeTruthy();
-    await app.user.keyboard("{Escape}");
+    expect(app.screen.getByRole("menu", { name: "Envoyer" })).toBeTruthy();
+    await app.user.keyboard("{Escape}{Escape}");
 
     await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
@@ -377,10 +379,11 @@ describe("Envoyer vers le téléphone", () => {
     ).toBeTruthy();
     expect(settings.queryByText(/^Aucun téléphone relié/)).toBeNull();
     await app.user.click(app.screen.getByRole("button", { name: "Musique" }));
-    const menu = await menuOn(app, 1);
+    await menuOn(app, 1);
+    const sending = app.within(await openSubMenu(app, "Envoyer"));
     await app.waitFor(() => {
       expect(
-        menu.getByText(
+        sending.getByText(
           "Le dossier « F:\\Musique » n'est pas là : rebranche la carte ou le disque.",
         ),
       ).toBeTruthy();
@@ -391,15 +394,11 @@ describe("Envoyer vers le téléphone", () => {
     backend();
     vi.resetModules();
     const rtl = await import("@testing-library/react");
-    const { SendToPhoneButton, SendToPhoneItem } = await import("./SendToPhone");
+    const { SendToPhoneButton, usePhoneEntry } = await import("./SendToPhone");
     const target = () => ({ tracks: [], title: "Rien" });
-    const { container } = rtl.render(
-      <>
-        <SendToPhoneButton target={target} />
-        <SendToPhoneItem target={target} onSent={() => undefined} />
-      </>,
-    );
+    const { container } = rtl.render(<SendToPhoneButton target={target} />);
     expect(container.innerHTML).toBe("");
+    expect(rtl.renderHook(() => usePhoneEntry(target)).result.current).toBeNull();
   });
 
   it("waits for the phone, and sends once while one runs", async () => {

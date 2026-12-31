@@ -16,6 +16,7 @@ import themesCss from "../themes.css?raw";
 import { DEFAULT_APPEARANCE, ROW_HEIGHTS, choosePalette } from "../lib/appearance";
 import { PLAYER_EVENTS } from "../lib/audio";
 import { COLUMNS, type TrackRow, type TrackView } from "../lib/tracks";
+import { chooseIn, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -833,9 +834,14 @@ describe("Favourites and ratings", () => {
       return app.within(app.screen.getByRole("menu"));
     };
     let menu = await menuOn("Andy");
-    await app.user.click(menu.getByRole("menuitem", { name: "Ajouter aux favoris" }));
+    const heart = () => menu.getByRole("menuitemcheckbox", { name: "Favori" });
+    expect(heart().ariaChecked).toBe("false");
+    expect(heart().title).toBe("Ajouter aux favoris");
+    await app.user.click(heart());
     menu = await menuOn("Andy");
-    await app.user.click(menu.getByRole("menuitem", { name: "Retirer des favoris" }));
+    expect(heart().ariaChecked).toBe("true");
+    expect(heart().title).toBe("Retirer des favoris");
+    await app.user.click(heart());
     menu = await menuOn("Andy");
     await app.user.click(menu.getByRole("menuitemradio", { name: "4 étoiles" }));
     menu = await menuOn("Andy");
@@ -848,11 +854,18 @@ describe("Favourites and ratings", () => {
     await app.user.click(rowOf(app, "Yesterday"));
     await app.user.keyboard("{/Shift}");
     menu = await menuOn("Yesterday");
-    await app.user.click(
-      menu.getByRole("menuitem", { name: "Ajouter les 3 morceaux aux favoris" }),
-    );
+    await app.user.click(heart());
     menu = await menuOn("Yesterday");
-    expect(menu.getByRole("menuitem", { name: "Retirer les 3 morceaux des favoris" })).toBeTruthy();
+    expect(heart().ariaChecked).toBe("true");
+    // Two of the three only: neither.
+    await app.user.click(rowOf(app, "Andy"));
+    menu = await menuOn("Andy");
+    await app.user.click(heart());
+    await app.user.keyboard("{Shift>}");
+    await app.user.click(rowOf(app, "Yesterday"));
+    await app.user.keyboard("{/Shift}");
+    menu = await menuOn("Yesterday");
+    expect(heart().ariaChecked).toBe("mixed");
     // Different ratings: none checked, a star gives them all its rating.
     await app.user.click(rowOf(app, "Andy"));
     await app.user.keyboard("2");
@@ -949,7 +962,8 @@ describe("Playing with a player (KAN-45)", () => {
       (await menu()).getByRole("menuitem", { name: "Ajouter à la file de VLC" }),
     );
     expect(last(plays(calls))).toMatchObject({ enqueue: true });
-    await app.user.click((await menu()).getByRole("menuitem", { name: "Ouvrir avec…" }));
+    await menu();
+    await chooseIn(app, "Fichier", "Ouvrir avec…");
     expect(calls.find((c) => c.cmd === "track_open_with")?.args).toEqual({
       id: idOf(app, "Yesterday"),
     });
@@ -995,7 +1009,7 @@ describe("Playing with a player (KAN-45)", () => {
       "Ce fichier n'est plus sur le disque : Andy.flac. Rien n'a été lancé.",
     );
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Andy") });
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Ouvrir avec…" }));
+    await chooseIn(app, "Fichier", "Ouvrir avec…");
     expect(await app.screen.findByText("Le lecteur n'a pas démarré : refusé")).toBeTruthy();
   });
 
@@ -1012,7 +1026,9 @@ describe("Playing with a player (KAN-45)", () => {
     });
     const menu = app.within(app.screen.getByRole("menu"));
     expect(menu.getByRole("menuitem", { name: "Lire" })).toBeTruthy();
-    expect(menu.getByRole("menuitem", { name: "Lire avec le lecteur de Windows" })).toBeTruthy();
+    expect((await openSubMenu(app, "Fichier")).textContent).toMatch(
+      /Lire avec le lecteur de Windows/,
+    );
   });
 });
 
@@ -1133,7 +1149,7 @@ function measureMenus() {
   };
 }
 
-const ITEMS = "[role=menuitem], [role=menuitemradio]";
+const ITEMS = "[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]";
 
 describe("Track menu", () => {
   it("opens at the pointer, on the page itself, and stays in the window (KAN-136)", async () => {
@@ -1231,10 +1247,9 @@ describe("Track menu", () => {
     await grid(app);
     const rowOf = (title: string) => app.screen.getByRole("row", { name: new RegExp(title) });
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Andy") });
-    const menu = app.within(app.screen.getByRole("menu"));
     // First, Kanade's own player (KAN-8).
     expect(document.activeElement?.textContent).toBe("Lire");
-    await app.user.click(menu.getByRole("menuitem", { name: "Copier le chemin" }));
+    await chooseIn(app, "Fichier", "Copier le chemin");
     expect(await navigator.clipboard.readText()).toBe("D:\\Musique\\Andy.flac");
     expect(app.screen.queryByRole("menu")).toBeNull();
 
@@ -1242,11 +1257,11 @@ describe("Track menu", () => {
     await app.user.click(rowOf("Yesterday"));
     await app.user.keyboard("{/Shift}");
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Yesterday") });
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Copier les 3 chemins" }));
+    await chooseIn(app, "Fichier", "Copier les 3 chemins");
     expect((await navigator.clipboard.readText()).split("\r\n")).toHaveLength(3);
 
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Andy") });
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Afficher dans l'Explorateur" }));
+    await chooseIn(app, "Fichier", "Afficher dans l'Explorateur");
     expect(calls[calls.length - 1].cmd).toBe("track_reveal");
     expect(app.screen.queryByRole("menu")).toBeNull();
   });
@@ -1261,16 +1276,17 @@ describe("Track menu", () => {
     expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(1);
     await app.user.keyboard("{ArrowUp}");
     expect(document.activeElement?.textContent).toBe("Mettre à la corbeille…");
-    await app.user.keyboard("{ArrowUp}");
-    expect(document.activeElement?.textContent).toBe("Copier le chemin");
-    await app.user.keyboard("{ArrowUp}");
-    expect(document.activeElement?.textContent).toBe("Ouvrir avec…");
-    await app.user.keyboard("{ArrowDown}");
-    expect(document.activeElement?.textContent).toBe("Copier le chemin");
-    // Down past the bin (KAN-94), the player's four entries, the mix (KAN-95), « Ajouter à
-    // une liste… », the album and the artist (KAN-93) and the favourite,
-    // then right, along the stars.
-    await app.user.keyboard(`${"{ArrowDown}".repeat(11)}{ArrowRight}`);
+    await app.user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(document.activeElement?.textContent).toBe("Fichier");
+    // Into it, and back on it.
+    await app.user.keyboard("{ArrowRight}");
+    expect(document.activeElement?.textContent).toBe("Afficher dans l'Explorateur");
+    await app.user.keyboard("{Escape}");
+    expect(document.activeElement?.textContent).toBe("Fichier");
+    // Up past the cover and the tags, then right, along the heart and the stars.
+    await app.user.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
+    expect(document.activeElement?.textContent).toBe("Favori");
+    await app.user.keyboard("{ArrowRight}{ArrowRight}");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("2 étoiles");
     await app.user.keyboard("{ArrowLeft}");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("1 étoile");
@@ -1307,13 +1323,12 @@ describe("Track menu", () => {
     await grid(app);
     const rowOf = (title: string) => app.screen.getByRole("row", { name: new RegExp(title) });
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Racine") });
-    expect(app.screen.queryByRole("menuitem", { name: /^Exclure le dossier/ })).toBeNull();
-    await app.user.keyboard("{Escape}");
+    expect((await openSubMenu(app, "Fichier")).textContent).not.toMatch(/Exclure/);
+    await app.user.keyboard("{Escape}{Escape}");
 
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Yesterday") });
     // Not at the root: the track's folder.
-    const item = app.screen.getByRole("menuitem", { name: "Exclure le dossier « Help! »…" });
-    await app.user.click(item);
+    await chooseIn(app, "Fichier", "Exclure le dossier « Help! »…");
     // Asked in a window, in place of the menu.
     expect(app.screen.queryByRole("menu")).toBeNull();
     const question = { name: "Exclure le dossier « Help! » ?" };
@@ -1324,7 +1339,7 @@ describe("Track menu", () => {
     expect(app.screen.queryByRole("menu")).toBeNull();
 
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Yesterday") });
-    await app.user.click(app.screen.getByRole("menuitem", { name: /^Exclure le dossier/ }));
+    await chooseIn(app, "Fichier", /^Exclure le dossier/);
     const ask = app.within(app.screen.getByRole("alertdialog", question));
     await app.user.click(ask.getByText(/sans qu'aucun fichier soit touché/));
     await app.user.click(ask.getByRole("button", { name: "Exclure" }));
@@ -1345,7 +1360,7 @@ describe("Track menu", () => {
       keys: "[MouseRight]",
       target: app.screen.getByRole("row", { name: /Andy/ }),
     });
-    await app.user.click(app.screen.getByRole("menuitem", { name: /^Exclure le dossier/ }));
+    await chooseIn(app, "Fichier", /^Exclure le dossier/);
     await app.user.click(app.screen.getByRole("button", { name: "Exclure" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Ce morceau n'est plus dans Kanade.",
@@ -1360,12 +1375,12 @@ describe("Track menu", () => {
       keys: "[MouseRight]",
       target: app.screen.getByRole("row", { name: /Andy/ }),
     });
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Afficher dans l'Explorateur" }));
+    await chooseIn(app, "Fichier", "Afficher dans l'Explorateur");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Ce morceau n'est plus dans Kanade.",
     );
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
-    await app.user.click(app.screen.getByRole("menuitem", { name: "Copier le chemin" }));
+    await chooseIn(app, "Fichier", "Copier le chemin");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Impossible de copier : Error: denied",
     );

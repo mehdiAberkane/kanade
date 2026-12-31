@@ -34,6 +34,36 @@ function along(at: number, length: number, room: number): number {
   return Math.max(EDGE, room - EDGE - length);
 }
 
+/** Where a sub-menu goes: beside its entry, whose `sides` are in the window's coordinates. */
+export interface Sides {
+  left: number;
+  right: number;
+  top: number;
+}
+
+/**
+ * The place of a sub-menu of this `size`: on the right of its entry, its
+ * first one at the entry's height; on its left when the right has no room;
+ * raised as much as the window's bottom asks for.
+ */
+export function placeBeside(entry: Sides, size: Size, view: Size): MenuPlace {
+  const maxWidth = Math.max(0, view.width - 2 * EDGE);
+  const maxHeight = Math.max(0, view.height - 2 * EDGE);
+  const width = Math.min(size.width, maxWidth);
+  const height = Math.min(size.height, maxHeight);
+  const last = Math.max(EDGE, view.width - EDGE - width);
+  const left =
+    entry.right > last && entry.left - width >= EDGE
+      ? entry.left - width
+      : Math.min(entry.right, last);
+  return {
+    left,
+    top: Math.max(EDGE, Math.min(entry.top, view.height - EDGE - height)),
+    maxWidth,
+    maxHeight,
+  };
+}
+
 /** The place of a menu of this `size` opened at (`x`, `y`), in a window of `view`. */
 export function placeMenu(x: number, y: number, size: Size, view: Size): MenuPlace {
   const maxWidth = Math.max(0, view.width - 2 * EDGE);

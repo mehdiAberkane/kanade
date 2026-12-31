@@ -634,6 +634,26 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     artiste), c'en est un.
   - Clic droit, touche Menu ou Maj+F10 (`isMenuKey`) : `GroupMenu`. La tuile reste marquée
     (`asked`), et le clavier y revient (`useGiveBack`).
+- Menus (KAN-172, `Menu.tsx`, règles dans `docs/interface.md`) : un menu est écrit en
+  groupes (`MenuGroups`), des données que lui seul dessine. `TrackMenu`, `GroupMenu` et
+  `QueueMenu` en sont faits ; un nouveau menu aussi.
+  - Une entrée (`MenuEntry`) dit son nom, son icône, la touche qui fait pareil (`keys`),
+    pourquoi elle ne sert pas maintenant (`why`, grisée), si elle retire quelque chose
+    (`danger`, en rouge, toujours la dernière). Une entrée absente, un groupe ou un
+    sous-menu vide ne laissent rien.
+  - Le premier niveau du menu d'un morceau tient en 14 lignes, celui d'une liste compris
+    (un test) : une nouvelle entrée va dans un sous-menu (Tags, Pochette, Fichier, Envoyer).
+  - `keys` ne se dit que si la touche fait la même chose là où le menu s'ouvre : Entrée sur
+    une seule ligne lit la liste depuis elle, donc « Lire » ne la montre que pour plusieurs.
+  - Un sous-menu est un autre `.track-menu`, monté sur `document.body` et placé par
+    `placeBeside` : à droite de son entrée, à gauche quand la place manque. Un clic dehors
+    est donc un clic hors de tout `.track-menu`.
+  - Clavier : ↑ et ↓ (une rangée comme le cœur et les étoiles, `.menu-along`, est un seul
+    arrêt, ← et → la parcourent), → ou Entrée ouvre un sous-menu, ← ou Échap le ferme et
+    revient sur son entrée. À la souris, il s'ouvre après 150 ms ; le clavier n'est jamais
+    laissé dans un sous-menu qui part.
+  - Tests : `src/dev/testMenus.ts` (`chooseIn` pour une entrée d'un sous-menu, `labelsOf`
+    pour les noms sans leur touche).
 - Recherche et filtres (`src/lib/search.ts`, barre au-dessus des onglets) : en
   mémoire, comme le tri.
   - Chaque morceau a un texte normalisé (`searchText`), fait une fois et préparé en
@@ -1435,7 +1455,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - le faux backend les dessine en SVG.
 - Changer la pochette d'un album (KAN-33, `library/cover_write.rs`, `cover_changes.rs`,
   `album_covers.rs`, `src/lib/coverEdit.ts`, `CoverWindow.tsx`) : « Pochette… » d'un
-  album ou du menu d'un morceau.
+  album, « Pochette › Voir et changer la pochette… » du menu d'un morceau.
   - La fenêtre montre chaque image des pistes une fois, avec le nombre de pistes qui la
     portent, et l'image du dossier. La nouvelle vient d'un fichier choisi, d'une image
     déposée ou collée, d'une image de l'album, ou de Cover Art Archive (KAN-69, plus
@@ -2323,8 +2343,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     ci-dessous.
 - Envoyer vers le téléphone (KAN-61, `library/phone.rs`, `src/lib/phone.ts`,
   `usePhone.ts`, `SendToPhone.tsx`, `PhoneNotice.tsx`, `PhoneSettings.tsx`) : « Envoyer
-  vers le téléphone » du menu d'un morceau ou d'une sélection, et des pages d'un album,
-  d'un artiste (genre, dossier) ou d'une liste.
+  vers le téléphone » des pages d'un album, d'un artiste (genre, dossier) ou d'une liste, et
+  « Envoyer › Vers le téléphone » du menu d'un morceau ou d'une sélection (`usePhoneEntry`).
   - Le téléphone relié à Windows 11 par « Appareils mobiles » (app « Lien avec
     Windows ») : un dossier synchronisé, comme OneDrive,
     `%USERPROFILE%\CrossDevice\<téléphone>\storage\Music`. Un fichier écrit là reste

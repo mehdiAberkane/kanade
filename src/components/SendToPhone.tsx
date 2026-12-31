@@ -2,9 +2,9 @@
 // of an album, an artist, a genre, a folder or a playlist. It sends at
 // once; greyed, it says why (no phone linked, the phone or the folder
 // away, a sending already running).
-import { useId } from "react";
 import { awayReason } from "../lib/phone";
 import { usePhoning, type PhoneTarget } from "../lib/usePhone";
+import type { MenuEntry } from "./Menu";
 
 const LABEL = "Envoyer vers le téléphone";
 
@@ -18,39 +18,17 @@ function useWhy(): { why: string | null; send: ((target: PhoneTarget) => void) |
   return { why, send: phoning.send };
 }
 
-/** The entry of a track's menu; `onSent` closes the menu. */
-export function SendToPhoneItem({
-  target,
-  onSent,
-}: {
-  target: () => PhoneTarget;
-  onSent: () => void;
-}) {
+/** The entry of a menu whose title says « Envoyer »; null without a phone to look for. */
+export function usePhoneEntry(target: () => PhoneTarget): MenuEntry | null {
   const { why, send } = useWhy();
-  const reason = useId();
   if (!send) return null;
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      aria-label={LABEL}
-      aria-disabled={why !== null}
-      aria-describedby={why === null ? undefined : reason}
-      className={why === null ? undefined : "menu-greyed"}
-      onClick={() => {
-        if (why !== null) return;
-        send(target());
-        onSent();
-      }}
-    >
-      {LABEL}
-      {why !== null && (
-        <span id={reason} className="menu-why">
-          {why}
-        </span>
-      )}
-    </button>
-  );
+  return {
+    label: "Vers le téléphone",
+    why,
+    run: () => {
+      send(target());
+    },
+  };
 }
 
 /** The button of a page; greyed also when there is nothing to send. */

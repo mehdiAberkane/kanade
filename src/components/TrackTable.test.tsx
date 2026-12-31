@@ -11,6 +11,7 @@ import { askJump } from "../lib/jump";
 import { defaultView, type Context, type Track, type TrackView } from "../lib/tracks";
 import { ColumnsMenu, type ColumnsAt } from "./ColumnsMenu";
 import { TrackTable } from "./TrackTable";
+import { openSubMenu } from "../dev/testMenus";
 
 const context: Context = { libraryNames: new Map([[1, "Musique"]]) };
 
@@ -189,7 +190,8 @@ describe("TrackTable", () => {
     grid.focus();
     await userEvent.keyboard("{ArrowDown}{Control>} {/Control}{ContextMenu}");
     expect(screen.queryAllByRole("row", { selected: true })).toHaveLength(0);
-    expect(screen.getByRole("menuitem", { name: "Copier le chemin" })).toBeTruthy();
+    const file = await openSubMenu({ screen, user: userEvent }, "Fichier");
+    expect(file.textContent).toContain("Copier le chemin");
   });
 });
 

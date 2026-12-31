@@ -10,6 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { EditionSummary, PreviewRow, Shown } from "../lib/online";
 import type { TrackRow } from "../lib/tracks";
+import { chooseIn } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -66,7 +67,7 @@ async function fromMenu(app: App, chosen: HTMLElement[]) {
     await app.user.keyboard("{/Shift}");
   }
   await app.user.pointer({ keys: "[MouseRight]", target: chosen[0] });
-  await app.user.click(app.screen.getByRole("menuitem", { name: OPEN }));
+  await chooseIn(app, "Tags", OPEN);
   return lookup(app);
 }
 

@@ -8,6 +8,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { chooseIn } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -110,17 +111,17 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
       expect(app.within(grid).getAllByRole("row").length).toBeGreaterThan(2);
     });
     const [, row] = app.within(grid).getAllByRole("row");
-    const windows: [item: string, title: RegExp, expected: Shown][] = [
-      ["Modifier les tags…", /^Modifier les tags$/, window(["Annuler", "Enregistrer"], "Titre")],
+    const windows: [item: string | [string, RegExp], title: RegExp, expected: Shown][] = [
+      [["Tags", /^Modifier/], /^Modifier les tags$/, window(["Annuler", "Enregistrer"], "Titre")],
       [
-        "Chercher les tags en ligne…",
+        ["Tags", /^Chercher/],
         /^Chercher les tags en ligne$/,
         window(["Annuler", "Activer et chercher"], "Activer et chercher"),
       ],
-      ["Historique des tags…", /^Historique des tags$/, window(["Fermer"], "Fermer")],
-      ["Pochette…", /^Pochette · /, window(["Fermer"], "Choisir une image…")],
+      [["Tags", /^Historique/], /^Historique des tags$/, window(["Fermer"], "Fermer")],
+      [["Pochette", /^Voir et changer/], /^Pochette · /, window(["Fermer"], "Choisir une image…")],
       [
-        "Ranger le fichier…",
+        ["Fichier", /^Ranger/],
         /^Ranger les fichiers$/,
         window(
           ["Annuler", "Ranger"],
@@ -128,25 +129,26 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
         ),
       ],
       [
-        "Analyser le volume…",
+        ["Fichier", /^Analyser/],
         /^Analyser le volume : /,
         window(["Annuler", "Analyser"], "Réanalyser aussi ceux qui ont déjà leur ReplayGain"),
       ],
       [
-        "Envoyer vers un dossier…",
+        ["Envoyer", /^Vers un dossier/],
         /^Envoyer vers un dossier : /,
         window(["Annuler", "Envoyer"], "Choisir le dossier…"),
       ],
       ["Mettre à la corbeille…", /^Mettre à la corbeille$/, question("Envoyer à la corbeille")],
-      ["Exclure le dossier", /^Exclure le dossier « .+ » \?$/, question("Exclure")],
+      [["Fichier", /^Exclure/], /^Exclure le dossier « .+ » \?$/, question("Exclure")],
     ];
     for (const [item, title, expected] of windows) {
       await app.user.pointer({ keys: "[MouseRight]", target: row });
-      const menu = app.within(app.screen.getByRole("menu"));
-      await app.user.click(menu.getByRole("menuitem", { name: (text) => text.startsWith(item) }));
+      if (typeof item === "string") {
+        await app.user.click(app.screen.getByRole("menuitem", { name: item }));
+      } else await chooseIn(app, ...item);
       await shows(app, title, expected);
       await leave(app);
-      expect(document.activeElement, item).toBe(grid);
+      expect(document.activeElement, String(item)).toBe(grid);
     }
   });
 

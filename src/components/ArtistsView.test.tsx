@@ -9,6 +9,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { TrackRow } from "../lib/tracks";
+import { labelsOf } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -502,11 +503,12 @@ describe("An artist played and filed from the list (KAN-174)", () => {
     await app.user.pointer({ keys: "[MouseRight]", target: app.within(list).getByText("Abba") });
     expect(app.screen.getByRole("menu", { name: "Actions sur « Abba »" })).toBeTruthy();
     // No page to go to: they are what the list is of.
-    expect(
-      menu(app)
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent),
-    ).toEqual(["Lire", "Lire ensuite", "Ajouter à la file d'attente", "Ajouter à une liste…"]);
+    expect(labelsOf(menu(app).getAllByRole("menuitem"))).toEqual([
+      "Lire",
+      "Lire ensuite",
+      "Ajouter à la file d'attente",
+      "Ajouter à une liste…",
+    ]);
     await app.user.click(menu(app).getByRole("menuitem", { name: "Ajouter à la file d'attente" }));
     expect(added()).toEqual([expect.objectContaining({ mode: "last" })]);
     expect(document.activeElement).toBe(list);

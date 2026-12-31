@@ -11,6 +11,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { TIDY_PROGRESS, type PreviewMove, type TidyReport } from "../lib/tidy";
 import type { TrackRow } from "../lib/tracks";
+import { chooseIn, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -99,8 +100,8 @@ async function menuOn(app: App, row: HTMLElement) {
 
 /** Opens the tidying on the row of `title`. */
 async function tidyOn(app: App, title: string) {
-  const menu = await menuOn(app, rowOf(app, title));
-  await app.user.click(menu.getByRole("menuitem", { name: "Ranger le fichier…" }));
+  await menuOn(app, rowOf(app, title));
+  await chooseIn(app, "Fichier", "Ranger le fichier…");
   return app.within(app.screen.getByRole("dialog", { name: "Ranger les fichiers" }));
 }
 
@@ -144,9 +145,9 @@ describe("Tidying", () => {
     const list = await grid(app);
     const first = app.within(list).getAllByRole("row")[1];
     const title = first.querySelector("[role=gridcell]")?.firstChild?.textContent ?? "";
-    let menu = await menuOn(app, first);
-    expect(menu.queryByRole("menuitem", { name: "Annuler le dernier rangement" })).toBeNull();
-    await app.user.click(menu.getByRole("menuitem", { name: "Ranger le fichier…" }));
+    await menuOn(app, first);
+    expect((await openSubMenu(app, "Fichier")).textContent).not.toMatch(/Annuler/);
+    await chooseIn(app, "Fichier", "Ranger le fichier…");
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Ranger les fichiers" }));
     expect(dialog.getByText(`« ${title} »`)).toBeTruthy();
     const radios = dialog.getAllByRole<HTMLInputElement>("radio");
@@ -165,8 +166,8 @@ describe("Tidying", () => {
     expect(await app.screen.findByText(/^Fichiers rangés : 1 morceau déplacé/)).toBeTruthy();
     expect(app.screen.queryByRole("dialog")).toBeNull();
 
-    menu = await menuOn(app, rowOf(app, title));
-    await app.user.click(menu.getByRole("menuitem", { name: "Annuler le dernier rangement" }));
+    await menuOn(app, rowOf(app, title));
+    await chooseIn(app, "Fichier", "Annuler le dernier rangement");
     expect(
       await app.screen.findByText("Rangement annulé : 1 morceau remis en place."),
     ).toBeTruthy();
@@ -179,8 +180,8 @@ describe("Tidying", () => {
     backend();
     const app = await renderApp();
     const list = await grid(app);
-    const menu = await menuOn(app, app.within(list).getAllByRole("row")[1]);
-    await app.user.click(menu.getByRole("menuitem", { name: "Ranger le fichier…" }));
+    await menuOn(app, app.within(list).getAllByRole("row")[1]);
+    await chooseIn(app, "Fichier", "Ranger le fichier…");
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Ranger les fichiers" }));
     await app.user.click(dialog.getAllByRole("radio")[1]);
     await app.user.click(await dialog.findByRole("button", { name: "Ranger 1 fichier" }));
@@ -198,8 +199,8 @@ describe("Tidying", () => {
     const list = await grid(app);
     const first = app.within(list).getAllByRole("row")[1];
     const title = first.querySelector("[role=gridcell]")?.firstChild?.textContent ?? "";
-    const menu = await menuOn(app, first);
-    await app.user.click(menu.getByRole("menuitem", { name: "Ranger le fichier…" }));
+    await menuOn(app, first);
+    await chooseIn(app, "Fichier", "Ranger le fichier…");
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Ranger les fichiers" }));
     await app.user.click(dialog.getByRole("radio", { name: "Modèle libre" }));
     const field = dialog.getByRole<HTMLInputElement>("textbox", { name: "Modèle" });
@@ -376,8 +377,8 @@ describe("Tidying", () => {
     });
     const app = await renderApp();
     await grid(app);
-    const menu = await menuOn(app, rowOf(app, "So What"));
-    await app.user.click(menu.getByRole("menuitem", { name: "Annuler le dernier rangement" }));
+    await menuOn(app, rowOf(app, "So What"));
+    await chooseIn(app, "Fichier", "Annuler le dernier rangement");
     expect(app.screen.queryByRole("dialog")).toBeNull();
     const running = app.within(
       await app.screen.findByRole("dialog", { name: "Annulation du dernier rangement" }),
@@ -424,8 +425,8 @@ describe("Tidying", () => {
     );
     await app.user.click(failed.getByRole("button", { name: "Fermer" }));
 
-    const menu = await menuOn(app, rowOf(app, "So What"));
-    await app.user.click(menu.getByRole("menuitem", { name: "Annuler le dernier rangement" }));
+    await menuOn(app, rowOf(app, "So What"));
+    await chooseIn(app, "Fichier", "Annuler le dernier rangement");
     expect((await app.screen.findByRole("alert")).textContent).toBe("Aucun rangement à annuler.");
     expect(app.screen.queryByRole("dialog")).toBeNull();
   });
@@ -508,9 +509,9 @@ describe("Tidying", () => {
     });
     const app = await renderApp();
     await grid(app);
-    const menu = await menuOn(app, rowOf(app, "So What"));
-    expect(menu.queryByRole("menuitem", { name: "Annuler le dernier rangement" })).toBeNull();
-    await app.user.click(menu.getByRole("menuitem", { name: "Ranger le fichier…" }));
+    await menuOn(app, rowOf(app, "So What"));
+    expect((await openSubMenu(app, "Fichier")).textContent).not.toMatch(/Annuler/);
+    await chooseIn(app, "Fichier", "Ranger le fichier…");
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Ranger les fichiers" }));
     const free = dialog.getByRole<HTMLInputElement>("radio", { name: "Modèle libre" });
     expect(free.checked).toBe(true);

@@ -4,7 +4,7 @@ import { PlayerContext } from "../lib/player";
 import { useGoTo } from "../lib/reveal";
 import { useGiveBack } from "../lib/useGiveBack";
 import { usePlaylists } from "../lib/usePlaylists";
-import { Menu, MenuEntries, type MenuEntry } from "./Menu";
+import { Menu, MenuGroups, type MenuGroup } from "./Menu";
 import { PlaylistChooser } from "./PlaylistChooser";
 
 /**
@@ -19,38 +19,51 @@ export function GroupMenu({ x, y, group, onClose }: GroupMenuAsked & { onClose: 
   const close = useGiveBack(onClose);
   const { origin, artists = [] } = group;
 
-  const plays: MenuEntry[] = [];
-  if (playback) {
-    const { builtin, name } = playback;
-    plays.push({
-      label: builtin ? "Lire" : `Lire avec ${name}`,
-      run: () => {
-        playback.play(group.tracks(), false, origin);
+  const groups: MenuGroup[] = [
+    [
+      playback && {
+        label: playback.builtin ? "Lire" : `Lire avec ${playback.name}`,
+        icon: "play",
+        keys: "Ctrl+Entrée",
+        run: () => {
+          playback.play(group.tracks(), false, origin);
+        },
       },
-    });
-    if (builtin) {
-      plays.push({
+      playback?.builtin && {
         label: "Lire ensuite",
+        icon: "playNext",
         run: () => {
           playback.playNext(group.tracks());
         },
-      });
-    }
-    if (playback.enqueue) {
-      plays.push({
-        label: builtin ? "Ajouter à la file d'attente" : `Ajouter à la file de ${name}`,
+      },
+    ],
+    [
+      playback?.enqueue && {
+        label: playback.builtin
+          ? "Ajouter à la file d'attente"
+          : `Ajouter à la file de ${playback.name}`,
+        icon: "queue",
         run: () => {
           playback.play(group.tracks(), true, origin);
         },
-      });
-    }
-  }
-  const goes: MenuEntry[] = artists.map(({ label, name, track }) => ({
-    label,
-    run: () => {
-      goTo.open("artist", track, name);
-    },
-  }));
+      },
+      playlists && {
+        label: "Ajouter à une liste…",
+        icon: "playlists",
+        stays: true,
+        run: () => {
+          setAdding(true);
+        },
+      },
+    ],
+    artists.map(({ label, name, track }) => ({
+      label,
+      icon: "artist",
+      run: () => {
+        goTo.open("artist", track, name);
+      },
+    })),
+  ];
 
   return (
     <Menu
@@ -68,21 +81,7 @@ export function GroupMenu({ x, y, group, onClose }: GroupMenuAsked & { onClose: 
           onDone={close}
         />
       ) : (
-        <>
-          <MenuEntries entries={plays} onClose={close} />
-          {playlists && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setAdding(true);
-              }}
-            >
-              Ajouter à une liste…
-            </button>
-          )}
-          <MenuEntries entries={goes} onClose={close} />
-        </>
+        <MenuGroups groups={groups} />
       )}
     </Menu>
   );

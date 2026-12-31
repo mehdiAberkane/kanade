@@ -1,7 +1,7 @@
 // Where a menu opened at the mouse goes (KAN-136): at the pointer, turned
 // away from the edges it would cross, never out of the window.
 import { describe, expect, it } from "vitest";
-import { EDGE, placeMenu } from "./menuPlace";
+import { EDGE, placeBeside, placeMenu } from "./menuPlace";
 
 const VIEW = { width: 1024, height: 768 };
 const MENU = { width: 240, height: 500 };
@@ -51,6 +51,37 @@ describe("a menu opened at the pointer", () => {
     expect(placeMenu(5, 5, MENU, { width: 10, height: 10 })).toEqual({
       left: EDGE,
       top: EDGE,
+      maxWidth: 0,
+      maxHeight: 0,
+    });
+  });
+});
+
+describe("a sub-menu", () => {
+  const SUB = { width: 200, height: 300 };
+
+  it("opens on the right of its entry, at its height", () => {
+    const entry = { left: 100, right: 340, top: 200 };
+    expect(placeBeside(entry, SUB, VIEW)).toEqual({ left: 340, top: 200, ...MAX });
+  });
+
+  it("opens on its left when the right has no room", () => {
+    const entry = { left: 700, right: 940, top: 200 };
+    expect(placeBeside(entry, SUB, VIEW).left).toBe(500);
+    // Nor has the left: over its menu, against the window's edge.
+    const wide = { left: 100, right: 940, top: 200 };
+    expect(placeBeside(wide, SUB, VIEW).left).toBe(1024 - EDGE - 200);
+  });
+
+  it("rises to stay in the window, and never leaves it", () => {
+    const low = { left: 100, right: 340, top: 700 };
+    expect(placeBeside(low, SUB, VIEW).top).toBe(768 - EDGE - 300);
+    expect(placeBeside(low, { width: 2000, height: 2000 }, VIEW)).toEqual({
+      left: EDGE,
+      top: EDGE,
+      ...MAX,
+    });
+    expect(placeBeside(low, SUB, { width: 10, height: 10 })).toMatchObject({
       maxWidth: 0,
       maxHeight: 0,
     });
