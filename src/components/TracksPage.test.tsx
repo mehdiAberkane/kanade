@@ -701,10 +701,11 @@ describe("Selection", () => {
     expect(focused()).toBe("Piste 2");
     await app.user.keyboard("{Control>}a{/Control}");
     expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(8);
-    await app.user.keyboard(" ");
-    expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(1);
+    // Ctrl+Espace takes the row out, then in; Space alone is the player's (KAN-180).
     await app.user.keyboard("{Control>} {/Control}");
-    expect(app.screen.queryAllByRole("row", { selected: true })).toHaveLength(0);
+    expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(7);
+    await app.user.keyboard("{Control>} {/Control} ");
+    expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(8);
     // No jump to a title typed: letters drive the player (KAN-75).
     await app.user.keyboard("ete");
     expect(focused()).toBe("Piste 2");
