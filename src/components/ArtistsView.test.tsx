@@ -10,6 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { TrackRow } from "../lib/tracks";
 import { labelsOf } from "../dev/testMenus";
+import { backTo, trailOf } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -241,7 +242,7 @@ describe("Artists", () => {
     ).toEqual(["♪Hits2000 · 2 pistes"]);
     const table = inPage.getByRole("grid", { name: "Morceaux de Abba" });
     expect(app.within(table).getAllByRole("row")).toHaveLength(3);
-    expect(document.activeElement).toBe(inPage.getByRole("button", { name: "‹ Artistes" }));
+    expect(document.activeElement).toBe(inPage.getByRole("heading", { level: 1, name: "Abba" }));
   });
 
   it("opens an album from an artist, and goes back one step at a time", async () => {
@@ -260,9 +261,9 @@ describe("Artists", () => {
         .map((b) => b.textContent),
     ).toEqual(["♪Milestones1958 · 1 piste", "♪Kind of Blue1959 · 2 pistes"]);
     await app.user.click(app.within(own).getByText("Kind of Blue"));
-    const album = app.screen.getByRole("article", { name: "Kind of Blue" });
-    const back = app.within(album).getByRole("button", { name: "‹ Miles Davis" });
-    await app.user.click(back);
+    expect(app.screen.getByRole("article", { name: "Kind of Blue" })).toBeTruthy();
+    expect(trailOf(app)).toEqual(["Toute la musique", "Artistes", "Miles Davis", "Kind of Blue"]);
+    await backTo(app, "Miles Davis");
     expect(app.screen.getByRole("article", { name: "Miles Davis" })).toBeTruthy();
     await app.user.click(
       app.within(app.screen.getByRole("region", { name: "Albums" })).getByText("Milestones"),
@@ -273,9 +274,12 @@ describe("Artists", () => {
     const again = await app.screen.findByRole("listbox");
     expect(document.activeElement).toBe(again);
     expect(focused(app, again)).toMatch(/^Miles Davis/);
-    // « ‹ Artistes » too.
+    // By the trail too, from an album of theirs straight to the list.
     await app.user.keyboard("{Enter}");
-    await app.user.click(app.screen.getByRole("button", { name: "‹ Artistes" }));
+    await app.user.click(
+      app.within(app.screen.getByRole("region", { name: "Albums" })).getByText("Milestones"),
+    );
+    await backTo(app, "Artistes");
     expect(await app.screen.findByRole("listbox")).toBeTruthy();
   });
 

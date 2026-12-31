@@ -18,8 +18,8 @@ export function GroupHeader({
   actions,
   children,
 }: {
-  /** « Album », « Liste de lecture »: said above the name. */
-  kind: string;
+  /** « Liste de lecture »: said above the name, but under a trail, which says it. */
+  kind?: string;
   /** Its size is `--picture`. */
   picture: ReactNode;
   /** Its name, or the form that gives it another. */
@@ -32,7 +32,7 @@ export function GroupHeader({
     <header className="group-header">
       <div className="group-picture">{picture}</div>
       <div className="group-text">
-        <p className="page-kind">{kind}</p>
+        {kind && <p className="page-kind">{kind}</p>}
         {heading}
         {children}
         {actions}

@@ -195,8 +195,7 @@ export function Wall({ covered }: { covered: boolean }) {
               album={open}
               offline={offline}
               context={context}
-              onBack={close}
-              backLabel="Mur"
+              trail={[{ name: "Mur", go: close }]}
             />
           </main>
         </WallPanel>

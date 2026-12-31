@@ -7,6 +7,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openTab } from "../dev/testPages";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -204,9 +205,9 @@ describe("« / », then the first letters", () => {
     await app.user.keyboard("{Enter}");
     expect(document.activeElement).toBe(app.screen.getByRole("listbox"));
     await app.user.keyboard("{Enter}");
-    expect(app.screen.getByRole("heading", { level: 2, name: "Moon Safari" })).toBeTruthy();
+    expect(app.screen.getByRole("heading", { level: 1, name: "Moon Safari" })).toBeTruthy();
 
-    await app.user.click(app.screen.getByRole("tab", { name: "Genres" }));
+    await openTab(app, "Genres");
     await app.screen.findByRole("option", { name: /^Rock/ });
     await app.user.keyboard("/ele");
     expect(app.screen.getByRole("textbox", { name: "Aller au genre" })).toBeTruthy();
@@ -218,12 +219,12 @@ describe("« / », then the first letters", () => {
     expect(app.screen.getByRole("textbox", { name: "Aller à l'artiste" })).toBeTruthy();
     expect(option()).toMatch(/^The Beatles/);
     await app.user.keyboard("{Enter}{Enter}");
-    expect(app.screen.getByRole("heading", { level: 2, name: "The Beatles" })).toBeTruthy();
+    expect(app.screen.getByRole("heading", { level: 1, name: "The Beatles" })).toBeTruthy();
     // On the artist's page, Escape closes the box, not the page.
     await app.user.keyboard("/end{Escape}");
     expect(box(app)).toBeNull();
     expect(chosen(app)).toEqual(["The End"]);
-    expect(app.screen.getByRole("heading", { level: 2, name: "The Beatles" })).toBeTruthy();
+    expect(app.screen.getByRole("heading", { level: 1, name: "The Beatles" })).toBeTruthy();
   });
 
   it("does nothing where the page has no list", async () => {

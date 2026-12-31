@@ -304,6 +304,12 @@ export interface Navigation {
   searchSlot: HTMLElement | null;
 }
 
+/** What is over the page shown (Trail.tsx): its name, and how to go back to it. */
+export interface Step {
+  name: string;
+  go: () => void;
+}
+
 /**
  * J, Ctrl+F and Ctrl+Alt+J (KAN-75): said to the search field of the page,
  * which takes it (`preventDefault`).
@@ -325,10 +331,10 @@ export const LIST_KEY = "kanade:list";
  */
 export function goToList() {
   if (!window.dispatchEvent(new Event(LIST_KEY, { cancelable: true }))) return;
-  const [grid, button] = ["[role=grid]", "button"].map((what) =>
-    document.querySelector<HTMLElement>(`[role=tabpanel] ${what}`),
+  const [list, button] = [":is([role=grid], .folder-row)", "button"].map((what) =>
+    document.querySelector<HTMLElement>(`.view-panel ${what}`),
   );
-  (grid ?? button)?.focus();
+  (list ?? button)?.focus();
 }
 
 /** Outside App (a component tested alone): the music, and nowhere to go. */

@@ -47,19 +47,20 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   );
 }
 
-/** What the tab chosen shows. */
+/** What the tab chosen shows; or, `alone`, a page opened from it that has taken their place. */
 export function TabPanel(props: {
   name: string;
   tab: string;
   className?: string;
+  alone?: boolean;
   children: ReactNode;
 }) {
   return (
     <div
       id={`${props.name}-panel`}
       className={props.className}
-      role="tabpanel"
-      aria-labelledby={`${props.name}-tab-${props.tab}`}
+      role={props.alone ? undefined : "tabpanel"}
+      aria-labelledby={props.alone ? undefined : `${props.name}-tab-${props.tab}`}
     >
       {props.children}
     </div>

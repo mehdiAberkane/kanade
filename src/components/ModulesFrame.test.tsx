@@ -7,6 +7,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openTab } from "../dev/testPages";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Appearance } from "../lib/appearance";
 import type { PlayerState } from "../lib/audio";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
@@ -635,7 +636,7 @@ describe("folded, hidden and put back", () => {
     expect(app.screen.getByRole("main")).toBeTruthy();
     field.blur();
     // « / », then the first letters (KAN-115): the field has them at once.
-    await app.user.click(app.screen.getByRole("tab", { name: "Morceaux" }));
+    await openTab(app, "Morceaux");
     await rows(app);
     await away("Replier");
     (document.activeElement as HTMLElement).blur();

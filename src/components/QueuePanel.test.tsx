@@ -10,6 +10,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 import type { Control } from "../lib/audio";
 import { chooseIn, labelsOf } from "../dev/testMenus";
+import { trailOf } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -311,9 +312,7 @@ describe("The menu of a row of the queue", () => {
       await user.click(entry(to) as HTMLElement);
       expect(screen.queryByRole("dialog", { name: "File d'attente" })).toBeNull();
     }
-    expect(screen.getByRole("tab", { name: "Artistes" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
+    expect(trailOf(app)[1]).toBe("Artistes");
   });
 
   it("has only what is done in the queue until the tracks are read", async () => {

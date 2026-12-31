@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Artist } from "../lib/artists";
 import type { PlayOrigin } from "../lib/audio";
-import { tabOf, useNavigation, type Tab } from "../lib/navigation";
+import { tabOf, useNavigation, type Step, type Tab } from "../lib/navigation";
 import { searchWords } from "../lib/search";
 import { sortReadsMarks, sortTracks } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
@@ -29,16 +29,20 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "folders", label: "Dossiers" },
 ];
 
+/** A tab with nothing open on it, nor brought forward. */
+const CLOSED = { reveal: undefined, group: undefined, album: undefined };
+
 /**
  * The music: « Toute la musique » and each library on the left (in the
  * médiathèque's column, KAN-66, or the page's own in the classic layout);
  * on the right, the tracks, the albums or the artists of the one chosen.
  * The tab, the search and what is open are of the place shown (KAN-167),
- * so « Précédent » comes back to them. The libraries are managed on their
- * own page.
+ * so « Précédent » comes back to them. An album, an artist, a genre or a
+ * folder open takes the whole page (KAN-169): its own head, a trail over it.
+ * The libraries are managed on their own page.
  */
 export function TracksPage() {
-  const { place, go, turn, search, searchSlot } = useNavigation();
+  const { place, go, turn, close, search, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const tab = tabOf(place);
   const { tracks, error, mark, refresh } = useTracks();
@@ -52,7 +56,7 @@ export function TracksPage() {
   const { ignoreArticles, groupFeaturing } = useListSettings();
   /** Another tab chosen: what was open or brought forward is let go. */
   const choose = (next: Tab) => {
-    turn({ tab: next, reveal: undefined, group: undefined, album: undefined });
+    turn({ tab: next, ...CLOSED });
   };
 
   const context = useLibraryContext(libraries);
@@ -73,9 +77,21 @@ export function TracksPage() {
     () => shown.filter((t) => t.status === "present" && !offline.has(t.libraryId)).map((t) => t.id),
     [shown, offline],
   );
-  /** Words are searched, and nothing is open on the tab: the artists and albums they find. */
+  /** An album, an artist, a genre or a folder is open, in the place of the title and the tabs. */
   const opened =
-    place.group ?? place.album ?? (place.reveal?.kind === "track" ? null : place.reveal);
+    !music.nothing &&
+    (place.group !== undefined || (place.reveal !== undefined && place.reveal.kind !== "track"));
+  /** Over it: the music, then the tab it was opened from. */
+  const trail = [
+    { id: "tracks", name: label } as const,
+    ...TABS.filter((t) => t.id === tab).map((t) => ({ id: t.id, name: t.label })),
+  ].map<Step>(({ id, name }) => ({
+    name,
+    go: () => {
+      close({ tab: id, ...CLOSED });
+    },
+  }));
+  /** Words are searched, and nothing is open: the artists and albums they find. */
   const named = !music.nothing && !opened && searchWords(music.query).length > 0;
   const tracksOf = (artist: Artist) =>
     sortTracks(artist.tracks, view.sort, { ignoreArticles, context }).map((t) => t.id);
@@ -102,6 +118,7 @@ export function TracksPage() {
         context={context}
         label={`Albums : ${label}`}
         everything={inLibrary}
+        trail={trail}
       />
     );
   } else if (tab === "folders") {
@@ -111,6 +128,7 @@ export function TracksPage() {
         libraries={libraries}
         single={libraryId !== null}
         label={label}
+        trail={trail}
         ignoreArticles={ignoreArticles}
         offline={offline}
         view={view}
@@ -126,6 +144,7 @@ export function TracksPage() {
         offline={offline}
         everything={inLibrary}
         label={`Genres : ${label}`}
+        trail={trail}
         view={view}
         onView={update}
         context={context}
@@ -140,6 +159,7 @@ export function TracksPage() {
         everything={inLibrary}
         offline={offline}
         label={`Artistes : ${label}`}
+        trail={trail}
         view={view}
         onView={update}
         context={context}
@@ -186,9 +206,11 @@ export function TracksPage() {
         </nav>
       )}
       <section className="tracks-main" aria-label={label}>
-        <h1 className={libraryLayout ? "page-title" : "sr-only"}>
-          {libraryLayout ? label : "Musique"}
-        </h1>
+        {!opened && (
+          <h1 className={libraryLayout ? "page-title" : "sr-only"}>
+            {libraryLayout ? label : "Musique"}
+          </h1>
+        )}
         {/* In the médiathèque, once its place in the top bar is there. */}
         {tracks !== null && libraries?.length !== 0 && (!libraryLayout || searchSlot) && (
           <SearchBar
@@ -207,15 +229,17 @@ export function TracksPage() {
           />
         )}
         <TrackContexts actions={actions} mark={mark} origin={origin}>
-          <div className="view-bar">
-            {inLibrary.length > 0 && (
-              <PlayAll
-                ids={playable}
-                label={searching ? "Lire les morceaux trouvés" : `Lire « ${label} »`}
-              />
-            )}
-            <Tabs name="view" label="Affichage" tabs={TABS} current={tab} onChoose={choose} />
-          </div>
+          {!opened && (
+            <div className="view-bar">
+              {inLibrary.length > 0 && (
+                <PlayAll
+                  ids={playable}
+                  label={searching ? "Lire les morceaux trouvés" : `Lire « ${label} »`}
+                />
+              )}
+              <Tabs name="view" label="Affichage" tabs={TABS} current={tab} onChoose={choose} />
+            </div>
+          )}
           {error && (
             <p className="status status-error" role="alert">
               Impossible de lire les morceaux : {error}
@@ -232,7 +256,7 @@ export function TracksPage() {
               « {label} » est hors ligne : ses morceaux restent, grisés, jusqu'à son retour.
             </p>
           )}
-          <TabPanel name="view" tab={tab} className="view-panel">
+          <TabPanel name="view" tab={tab} className="view-panel" alone={opened}>
             {/* Not over a page opened from the results, nor those the tab lists. */}
             {named && (
               <FoundGroups

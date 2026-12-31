@@ -11,6 +11,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { EditionSummary, PreviewRow, Shown } from "../lib/online";
 import type { TrackRow } from "../lib/tracks";
 import { chooseIn, chooseMore } from "../dev/testMenus";
+import { openTab } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -231,7 +232,7 @@ describe("Chercher les tags en ligne", () => {
     expect(app.screen.queryByRole("dialog")).toBeNull();
 
     // On now: the next search goes straight to MusicBrainz.
-    await app.user.click(app.screen.getByRole("tab", { name: "Morceaux" }));
+    await openTab(app, "Morceaux");
     dialog = await fromMenu(app, [(await rows(app))[0]]);
     expect(await editions(dialog)).toHaveLength(3);
     expect(dialog.queryByRole("button", { name: "Activer et chercher" })).toBeNull();

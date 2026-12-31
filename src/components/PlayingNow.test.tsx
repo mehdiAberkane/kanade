@@ -8,7 +8,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { openPage } from "../dev/testPages";
+import { openPage, openTab } from "../dev/testPages";
 import type { PlayerState } from "../lib/audio";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 
@@ -197,7 +197,7 @@ describe("What plays, marked (KAN-96)", () => {
     const grid = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click(app.within(grid).getAllByRole("option")[0]);
     const page = app.within(await app.screen.findByRole("article"));
-    const title = page.getByRole("heading", { level: 2 }).textContent;
+    const title = page.getByRole("heading", { level: 1 }).textContent;
     await app.user.click(page.getByRole("button", { name: "Lire" }));
     await app.waitFor(() => {
       expect(document.querySelectorAll(".album-tracks .current-track")).toHaveLength(1);
@@ -209,11 +209,11 @@ describe("What plays, marked (KAN-96)", () => {
     expect(app.within(from).queryByRole("button")).toBeNull();
 
     // An artist's page.
-    await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
+    await openTab(app, "Artistes");
     const artists = await app.screen.findByRole("listbox", { name: /^Artistes/ });
     await app.user.click(app.within(artists).getAllByRole("option")[0]);
     const artist = app.within(await app.screen.findByRole("article"));
-    const name = artist.getByRole("heading", { level: 2 }).textContent;
+    const name = artist.getByRole("heading", { level: 1 }).textContent;
     await app.user.click(artist.getByRole("button", { name: "Lire" }));
     await app.waitFor(() => {
       expect(column(app).getByText(/^Depuis/).textContent).toBe(`Depuis l'artiste « ${name} »`);

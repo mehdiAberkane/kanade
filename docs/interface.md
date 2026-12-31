@@ -117,6 +117,13 @@ Le même pour un album, un artiste, un genre, un dossier, une liste et les favor
 - **Une ligne par fait**, sous le nom. Un long chemin est coupé, et entier sous la souris.
 - **Moins de place** : l'image et le titre rapetissent, puis les boutons ne gardent que leur
   icône. La rangée ne se plie jamais.
+- **Ouverte depuis la musique, elle a toute la page** (KAN-169) : un album, un artiste, un
+  genre ou un dossier remplace le titre et les onglets. Un seul titre, un seul « Lire ».
+- **Un fil d'Ariane au-dessus** (`Trail.tsx`) : « Toute la musique › Albums › Kind of Blue ».
+  Il reste à l'écran quand la page défile. Chaque étape y ramène, comme on l'a laissée ;
+  Échap revient à la dernière. Il dit ce qu'est la page : rien d'autre ne le répète.
+- **Dix pistes d'un album sans défiler** à 1 440 × 900, dans la médiathèque avec « En cours ».
+  À revoir à chaque ligne ajoutée au-dessus des pistes.
 
 ## Menus du clic droit
 

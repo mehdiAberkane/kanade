@@ -11,6 +11,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { AlbumView } from "../lib/albums";
 import type { TrackRow } from "../lib/tracks";
 import { chooseMore, entriesOf, labelsOf, openMore, openSubMenu } from "../dev/testMenus";
+import { backTo, trailOf } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -341,8 +342,14 @@ describe("Albums", () => {
     await app.waitFor(() => {
       expect(calls.map((c) => c.args)).toContainEqual({ id: 2, size: "large" });
     });
-    // The back button, focused on arrival.
-    expect(document.activeElement).toBe(inPage.getByRole("button", { name: "‹ Albums" }));
+    // It has the page: its name takes the focus, a trail has the title's and the tabs' place.
+    const name = inPage.getByRole("heading", { level: 1, name: "Kind of Blue" });
+    expect(document.activeElement).toBe(name);
+    expect(app.screen.getAllByRole("heading", { level: 1 })).toEqual([name]);
+    expect(app.screen.queryByRole("tab")).toBeNull();
+    expect(app.screen.queryByRole("tabpanel")).toBeNull();
+    expect(app.screen.getAllByRole("button", { name: /^Lire( «|$)/ })).toHaveLength(1);
+    expect(trailOf(app)).toEqual(["Toute la musique", "Albums", "Kind of Blue"]);
   });
 
   it("draws a long album's tracks five hundred at a time (KAN-86)", async () => {
@@ -365,7 +372,7 @@ describe("Albums", () => {
     expect(page.queryByRole("button", { name: /de plus/ })).toBeNull();
   });
 
-  it("goes back to the grid with « ‹ Albums » or Escape, on the album left", async () => {
+  it("goes back to the grid by the trail or Escape, on the album left", async () => {
     backend();
     const app = await renderApp();
     const grid = await albums(app);
@@ -378,8 +385,14 @@ describe("Albums", () => {
     expect(focused(app, back)).toMatch(/^Kind of Blue/);
 
     await app.user.click(app.screen.getByText("Zoo"));
-    await app.user.click(app.screen.getByRole("button", { name: "‹ Albums" }));
+    await backTo(app, "Albums");
     expect(focused(app, await app.screen.findByRole("listbox"))).toMatch(/^Zoo/);
+
+    // Its first step: the music's tracks.
+    await app.user.click(app.screen.getByText("Zoo"));
+    await backTo(app, "Toute la musique");
+    expect(app.screen.getByRole("tab", { name: "Morceaux", selected: true })).toBeTruthy();
+    expect(app.screen.getByRole("heading", { level: 1, name: "Toute la musique" })).toBeTruthy();
   });
 
   it("shows each track's artist on a compilation, and when the years differ", async () => {
@@ -972,13 +985,11 @@ describe("An album's tracks (KAN-166)", () => {
     await app.user.click(app.screen.getByText("Duo"));
     const page = () => app.within(app.screen.getByRole("article"));
     await app.user.click(page().getByRole("button", { name: "Louis" }));
-    expect(app.screen.getByRole("tab", { name: "Artistes" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
-    expect(page().getByRole("heading", { level: 2 }).textContent).toBe("Louis");
+    expect(trailOf(app)).toEqual(["Toute la musique", "Artistes", "Louis"]);
+    expect(page().getByRole("heading", { level: 1 }).textContent).toBe("Louis");
     // Filed under Ella, her guest aside; not under the track's own artist.
     await app.user.click(page().getByRole("button", { name: /^Duo/ }));
     await app.user.click(page().getByRole("button", { name: "Ella feat. Joe" }));
-    expect(page().getByRole("heading", { level: 2 }).textContent).toBe("Ella");
+    expect(page().getByRole("heading", { level: 1 }).textContent).toBe("Ella");
   });
 });

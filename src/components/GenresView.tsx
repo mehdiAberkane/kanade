@@ -3,7 +3,7 @@ import { albumAround, groupAlbums, type Album } from "../lib/albums";
 import { genreLine, groupGenres, sortGenres } from "../lib/genres";
 import { lazily } from "../lib/groups";
 import { formatNumber } from "../lib/libraries";
-import { useNavigation } from "../lib/navigation";
+import { useNavigation, type Step } from "../lib/navigation";
 import { sortTracks, type Context, type Track, type TrackView } from "../lib/tracks";
 import { TOP, type GridPlace } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
@@ -22,6 +22,8 @@ interface Props {
   view: TrackView;
   onView: (view: TrackView) => void;
   context: Context;
+  /** Over the genre open. */
+  trail: Step[];
 }
 
 /**
@@ -38,6 +40,7 @@ export function GenresView({
   view,
   onView,
   context,
+  trail,
 }: Props) {
   const { place, id, turn, close, amend, kept, keep } = useNavigation();
   const albums = useMemo(() => groupAlbums(tracks), [tracks]);
@@ -75,12 +78,6 @@ export function GenresView({
     else if (lostAlbum) amend({ album: undefined });
   }, [lost, lostAlbum, amend]);
 
-  const toList = useCallback(() => {
-    close({ group: undefined });
-  }, [close]);
-  const toGenre = useCallback(() => {
-    close({ album: undefined });
-  }, [close]);
   const onMoved = useCallback(
     (at: GridPlace) => {
       keep("genres", at);
@@ -95,8 +92,15 @@ export function GenresView({
         album={album}
         offline={offline}
         context={context}
-        onBack={toGenre}
-        backLabel={genre.name}
+        trail={[
+          ...trail,
+          {
+            name: genre.name,
+            go: () => {
+              close({ album: undefined });
+            },
+          },
+        ]}
       />
     );
   }
@@ -110,7 +114,7 @@ export function GenresView({
         context={context}
         ignoreArticles={ignoreArticles}
         offline={offline}
-        onBack={toList}
+        trail={trail}
         onOpenAlbum={(chosen: Album) => {
           turn({ album: chosen.tracks[0].track.id });
         }}

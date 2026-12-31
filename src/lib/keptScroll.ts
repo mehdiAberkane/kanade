@@ -3,7 +3,7 @@
 // screen keep their own (TrackTable, AlbumGrid, CoverList).
 import { useLayoutEffect, type RefObject } from "react";
 import { scrollerOf } from "./follow";
-import { useNavigation } from "./navigation";
+import { useNavigation, type Step } from "./navigation";
 
 /** What a page still reads as it opens makes it taller: its scroll waits this long. */
 const REACH_MS = 2000;
@@ -58,32 +58,39 @@ export function useKeptScroll(page: RefObject<HTMLElement | null>, name: string)
   }, [id]);
 }
 
-/**
- * A page opened over a list, an album's or an artist's: the keyboard goes to
- * its way back, Escape goes back, and it is where it was left (KAN-167).
- */
-export function useOpenedPage(
-  page: RefObject<HTMLElement | null>,
-  back: RefObject<HTMLButtonElement | null>,
-  onBack: () => void,
-) {
+/** Escape goes back to the last step of `trail`; nowhere without one. */
+export function useEscapeBack(trail: Step[]) {
+  const last = trail.length > 0 ? trail[trail.length - 1] : null;
   useLayoutEffect(() => {
-    // A search typed over it goes on.
-    if (!document.activeElement?.matches("input")) back.current?.focus({ preventScroll: true });
-    // As it opens only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
-  }, []);
-  useKeptScroll(page, "scroll");
-  useLayoutEffect(() => {
+    if (!last) return;
     const onKey = (event: KeyboardEvent) => {
-      // The track menu closes itself on Escape: not the page then.
+      // A menu or a window closes itself on Escape: not the page then.
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
-      onBack();
+      last.go();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [onBack]);
+  }, [last]);
+}
+
+/**
+ * A page opened over a list, an album's or an artist's: the keyboard goes to
+ * its name, Escape goes back, and it is where it was left (KAN-167).
+ */
+export function useOpenedPage(
+  page: RefObject<HTMLElement | null>,
+  name: RefObject<HTMLHeadingElement | null>,
+  trail: Step[],
+) {
+  useLayoutEffect(() => {
+    // A search typed over it goes on.
+    if (!document.activeElement?.matches("input")) name.current?.focus({ preventScroll: true });
+    // As it opens only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
+  }, []);
+  useKeptScroll(page, "scroll");
+  useEscapeBack(trail);
 }

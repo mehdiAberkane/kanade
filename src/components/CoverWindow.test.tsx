@@ -794,7 +794,7 @@ describe("Opening the cover window", () => {
     await chooseMore(page, "Voir et changer la pochette…");
     const heading = await page.screen.findByRole("heading", { name: /^Pochette · / });
     expect(heading.textContent).toBe(
-      `Pochette · ${page.within(page.screen.getByRole("main")).getByRole("heading", { level: 2, name: /^(?!Pochette)/ }).textContent}`,
+      `Pochette · ${page.within(page.screen.getByRole("main")).getByRole("heading", { level: 1 }).textContent}`,
     );
   });
   it("opens on making the covers lighter from a track's menu and an artist's page (KAN-58)", async () => {
@@ -828,7 +828,7 @@ describe("Opening the cover window", () => {
     await page.user.click(page.screen.getByRole("tab", { name: "Artistes" }));
     const artists = await page.screen.findByRole("listbox", { name: /^Artistes/ });
     await page.user.click((await page.within(artists).findAllByRole("option"))[0]);
-    await page.screen.findByRole("button", { name: "‹ Artistes" });
+    await page.screen.findByRole("article");
     const name = document.getElementById("artist-heading")?.textContent;
     await chooseMore(page, "Alléger les pochettes…");
     expect(

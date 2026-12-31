@@ -18,3 +18,25 @@ export async function openPage({ screen, user }: App, name: string): Promise<voi
   const buttons = screen.getAllByRole("button", { name: new RegExp(`^${name}[\\s\\d]*$`) });
   await user.click(buttons.find((b) => b.closest("nav, .topbar")) ?? buttons[0]);
 }
+
+/** The steps over a page opened from the music (KAN-169), itself the last; none without one. */
+export const trailOf = ({ screen }: Pick<App, "screen">): string[] =>
+  [
+    ...(screen
+      .queryByRole("navigation", { name: "Fil d'Ariane" })
+      ?.querySelectorAll<HTMLElement>("li") ?? []),
+  ].map((step) => step.textContent);
+
+/** Goes back to one of these steps. */
+export async function backTo({ screen, user }: App, name: string): Promise<void> {
+  const trail = screen.getByRole("navigation", { name: "Fil d'Ariane" });
+  const steps = [...trail.querySelectorAll("button")];
+  await user.click(steps.find((step) => step.textContent === name) as HTMLElement);
+}
+
+/** Shows a tab of the music; the page open in the place of the tabs is left first. */
+export async function openTab(app: App, name: string): Promise<void> {
+  const [music] = trailOf(app);
+  if (music) await backTo(app, music);
+  await app.user.click(app.screen.getByRole("tab", { name }));
+}

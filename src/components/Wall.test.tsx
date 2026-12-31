@@ -11,6 +11,7 @@ import {
   type LibrariesScenario,
   type MockLibraries,
 } from "../dev/mockLibraries";
+import { backTo, trailOf } from "../dev/testPages";
 import type { AlbumView } from "../lib/albums";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Appearance } from "../lib/appearance";
 import type { TrackRow } from "../lib/tracks";
@@ -250,12 +251,13 @@ describe("the wall", () => {
     for (const close of [
       () => app.user.keyboard("{Escape}"),
       () => app.user.click(button(app, "Revenir au mur")),
-      () => app.user.click(button(app, "‹ Mur")),
+      () => backTo(app, "Mur"),
       () => app.user.click(document.querySelector(".wall-scrim") as HTMLElement),
     ]) {
       const album = await openAlbum(app, "Kind of Blue");
       expect(app.within(album).getByRole("heading", { name: "Kind of Blue" })).toBeTruthy();
       expect(app.within(album).getByText("Blue in Green")).toBeTruthy();
+      expect(trailOf(app)).toEqual(["Mur", "Kind of Blue"]);
       // The wall stays behind, out of the keyboard's and the reader's way.
       expect(aside()).toBe(true);
       expect(app.screen.getAllByRole("main").filter((main) => !wall().contains(main))).toHaveLength(

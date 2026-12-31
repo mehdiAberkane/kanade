@@ -10,7 +10,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { openPage } from "../dev/testPages";
+import { backTo, openPage, openTab, trailOf } from "../dev/testPages";
 import { cacheAppearance, DEFAULT_APPEARANCE } from "../lib/appearance";
 import { PLAYER_EVENTS, type Playable, type PlayerState } from "../lib/audio";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
@@ -74,7 +74,7 @@ const rowsNow = (app: App, name: string) =>
 
 /** The page shown: an album's or an artist's, by its heading. */
 const article = async (app: App) =>
-  (await app.screen.findByRole("article")).querySelector("h2")?.textContent;
+  (await app.screen.findByRole("article")).querySelector("h1")?.textContent;
 
 /** The rows selected in the list `name`. */
 const selected = (app: App, name: string) =>
@@ -115,16 +115,14 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     const row = rowsNow(app, "Toute la musique").find((r) => cell(app, r) === title) as HTMLElement;
     app.fireEvent.contextMenu(row);
     await app.user.click(app.screen.getByRole("menuitem", { name: "Aller à l'album" }));
-    expect(app.screen.getByRole("tab", { name: "Albums" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
     const album = await article(app);
+    expect(trailOf(app)).toEqual(["Toute la musique", "Albums", album]);
     const page = app.within(app.screen.getByRole("article"));
     expect(page.getByText(title)).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe("");
-    // « Albums » chosen again: all of them. Back to the album, then to the
+    // « Albums » of the trail: all of them. Back to the album, then to the
     // search it was opened from (KAN-167).
-    await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
+    await backTo(app, "Albums");
     expect(app.screen.queryByRole("article")).toBeNull();
     const back = () => app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
     await back();
@@ -143,13 +141,11 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     const credit = cell(app, artistRow, ARTIST).split(" feat. ")[0];
     app.fireEvent.contextMenu(artistRow);
     await app.user.click(app.screen.getByRole("menuitem", { name: "Aller à l'artiste" }));
-    expect(app.screen.getByRole("tab", { name: "Artistes" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
     expect((await article(app))?.toLowerCase()).toBe(credit.toLowerCase());
+    expect(trailOf(app)[1]).toBe("Artistes");
     // Another tab chosen: what was brought forward is let go.
-    await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
-    await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
+    await openTab(app, "Albums");
+    await openTab(app, "Artistes");
     expect(app.screen.getByRole("listbox", { name: /^Artistes/ })).toBeTruthy();
   });
 
@@ -162,7 +158,7 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     app.fireEvent.contextMenu(list[1]);
     await app.user.click(app.screen.getByRole("menuitem", { name: "Aller à l'album" }));
     await article(app);
-    expect(app.screen.getByRole("heading", { level: 1 }).textContent).toBe("Musique");
+    expect(trailOf(app)[0]).toBe("Musique");
 
     // From the favourites: all the music.
     await app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
@@ -173,7 +169,7 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     app.fireEvent.contextMenu(app.within(favorites).getAllByRole("row")[1]);
     await app.user.click(app.screen.getByRole("menuitem", { name: "Aller à l'artiste" }));
     await article(app);
-    expect(app.screen.getByRole("heading", { level: 1 }).textContent).toBe("Toute la musique");
+    expect(trailOf(app)[0]).toBe("Toute la musique");
     // All the music chosen again: its artists (KAN-167).
     await app.user.click(
       side(app, "Bibliothèques suivies").getByRole("button", { name: /^Toute/ }),
@@ -203,7 +199,7 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     await app.user.click(bar(app).getByRole("button", { name: `Aller à l'album « ${title} »` }));
     const album = await article(app);
     // The album's name in the bar: the same album.
-    await app.user.click(app.screen.getByRole("tab", { name: "Morceaux" }));
+    await openTab(app, "Morceaux");
     await app.user.click(bar(app).getByRole("button", { name: `Aller à l'album « ${album} »` }));
     expect(await article(app)).toBe(album);
 
@@ -246,15 +242,15 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     expect(first).not.toBe(album);
     await goAlbum();
     await app.waitFor(() => {
-      expect(app.screen.getByRole("article").querySelector("h2")?.textContent).toBe(album);
+      expect(app.screen.getByRole("article").querySelector("h1")?.textContent).toBe(album);
     });
     await back();
     await app.waitFor(() => {
-      expect(app.screen.getByRole("article").querySelector("h2")?.textContent).toBe(first);
+      expect(app.screen.getByRole("article").querySelector("h1")?.textContent).toBe(first);
     });
 
     // The artists: twice the same artist, once in the history: back to the list.
-    await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
+    await openTab(app, "Artistes");
     await app.screen.findByRole("listbox", { name: /^Artistes/ });
     const goArtist = () =>
       app.user.click(bar(app).getByRole("button", { name: /^Aller à l'artiste/ }));
@@ -434,7 +430,7 @@ describe("A track the albums and artists do not have (KAN-93)", () => {
       offline: new Set<number>(),
       context: { libraryNames: new Map<number, string>() },
     };
-    render(at("album", <AlbumsView {...shared} label="Albums" />));
+    render(at("album", <AlbumsView {...shared} label="Albums" trail={[]} />));
     expect(await screen.findByRole("listbox", { name: "Albums" })).toBeTruthy();
     expect(screen.queryByRole("article")).toBeNull();
     cleanup();
@@ -445,6 +441,7 @@ describe("A track the albums and artists do not have (KAN-93)", () => {
           {...shared}
           groupFeaturing
           label="Artistes"
+          trail={[]}
           view={defaultView()}
           onView={() => undefined}
         />,

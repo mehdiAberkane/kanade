@@ -9,8 +9,8 @@ import {
   type FolderRoot,
 } from "../lib/folders";
 import { groupButton, useGroupPlay, type Group, type GroupMenuAsked } from "../lib/groups";
-import { useKeptScroll } from "../lib/keptScroll";
-import { useKeptState, useNavigation } from "../lib/navigation";
+import { useEscapeBack, useKeptScroll } from "../lib/keptScroll";
+import { useKeptState, useNavigation, type Step } from "../lib/navigation";
 import { OriginContext } from "../lib/player";
 import {
   formatSize,
@@ -27,6 +27,7 @@ import { GroupMenu } from "./GroupMenu";
 import { Icon } from "./Icon";
 import { ShowMore, TracksActions, type MoreWords } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
+import { Trail } from "./Trail";
 
 /** Folders drawn at first, then at each « Afficher … de plus ». */
 const FOLDERS_STEP = 100;
@@ -44,6 +45,8 @@ interface Props {
   single: boolean;
   /** « Toute la musique », or the library's name. */
   label: string;
+  /** Over the folders from the libraries' roots: the music, then the tab. */
+  trail: Step[];
   ignoreArticles: boolean;
   offline: Set<number>;
   /** The list's columns and sort, shared with the « Morceaux » tab. */
@@ -55,10 +58,10 @@ interface Props {
 /**
  * The « Dossiers » tab (KAN-112): the music folder by folder, from the
  * libraries' roots. A folder, the one the place shown opens, shows its
- * folders, then its own tracks; the path above goes back up, and so does
- * Escape.
+ * folders, then its own tracks; the trail over it goes back up, and so
+ * does Escape.
  */
-export function FoldersView({ tracks, libraries, single, label, ...rest }: Props) {
+export function FoldersView({ tracks, libraries, single, label, trail, ...rest }: Props) {
   const tree = useMemo(() => folderTree(tracks, libraries), [tracks, libraries]);
   const top = useMemo<Folder>(
     () =>
@@ -98,22 +101,17 @@ export function FoldersView({ tracks, libraries, single, label, ...rest }: Props
     setFrom(under?.key ?? null);
   }
 
-  /** The folders from the top down to the one shown. */
-  const trail = useMemo(() => {
-    const down: Folder[] = [];
-    for (let at: Folder | null = shown; at && at !== top; at = at.parent) down.unshift(at);
-    return [top, ...down];
-  }, [shown, top]);
-
-  const go = useCallback(
-    (to: Folder) => {
-      close({ group: to === top ? undefined : to.key });
-    },
-    [close, top],
-  );
-  const onUp = useCallback(() => {
-    go(trail[trail.length - 2]);
-  }, [go, trail]);
+  /** The folders above the one shown, under the tab itself. */
+  const above: Step[] = [];
+  for (let at = shown.parent; at && at !== top; at = at.parent) {
+    const { name, key } = at;
+    above.unshift({
+      name,
+      go: () => {
+        close({ group: key });
+      },
+    });
+  }
   const onOpen = useCallback(
     (folder: Folder) => {
       turn({ group: folder.key });
@@ -126,10 +124,8 @@ export function FoldersView({ tracks, libraries, single, label, ...rest }: Props
       key={`${String(id)} ${shown.key}`}
       folder={shown}
       top={shown === top}
-      trail={trail}
+      trail={shown === top ? [] : [...trail, ...above]}
       focus={from}
-      onGo={go}
-      onUp={onUp}
       onOpen={onOpen}
       {...rest}
     />
@@ -140,11 +136,10 @@ interface PageProps {
   folder: Folder;
   /** Where the tab starts: nothing above it. */
   top: boolean;
-  trail: Folder[];
+  /** Empty at the top. */
+  trail: Step[];
   /** The folder that takes the keyboard, back up from it. */
   focus: string | null;
-  onGo: (folder: Folder) => void;
-  onUp: () => void;
   onOpen: (folder: Folder) => void;
   ignoreArticles: boolean;
   offline: Set<number>;
@@ -170,8 +165,6 @@ function FolderPage({
   top,
   trail,
   focus,
-  onGo,
-  onUp,
   onOpen,
   ignoreArticles,
   offline,
@@ -209,19 +202,7 @@ function FolderPage({
     else if (!top) heading.current?.focus({ preventScroll: true });
   }, [focus, top]);
 
-  useEffect(() => {
-    if (top) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      // A menu or a dialog closes itself on Escape: not the folder then.
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      onUp();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [top, onUp]);
+  useEscapeBack(trail);
 
   const drawn = (
     <article
@@ -230,43 +211,17 @@ function FolderPage({
       aria-label={top ? `Dossiers : ${folder.name}` : undefined}
       aria-labelledby={top ? undefined : "folder-heading"}
     >
-      {trail.length > 1 && (
-        <nav aria-label="Dossiers ouverts">
-          <ol className="folder-trail">
-            {trail.map((at, index) =>
-              index + 1 < trail.length ? (
-                <li key={at.key}>
-                  <button
-                    type="button"
-                    className="go-link"
-                    onClick={() => {
-                      onGo(at);
-                    }}
-                  >
-                    {at.name}
-                  </button>
-                </li>
-              ) : (
-                <li key={at.key} aria-current="page">
-                  {at.name}
-                </li>
-              ),
-            )}
-          </ol>
-        </nav>
-      )}
       {!top && (
         <GroupHeader
-          kind={folder.libraryId !== null ? "Bibliothèque" : "Dossier"}
           picture={
             <span className="folder-mark" aria-hidden="true">
               <Icon name="folder" size={56} />
             </span>
           }
           heading={
-            <h2 id="folder-heading" ref={heading} tabIndex={-1}>
+            <h1 id="folder-heading" ref={heading} tabIndex={-1}>
               {folder.name}
-            </h2>
+            </h1>
           }
           actions={<TracksActions tracks={all} name={folder.name} own={[following]} />}
         >
@@ -281,7 +236,7 @@ function FolderPage({
       )}
       {folder.folders.length > 0 && (
         <section aria-labelledby="folder-folders">
-          <h3 id="folder-folders">Dossiers</h3>
+          <h2 id="folder-folders">Dossiers</h2>
           <ul ref={list} className="folder-list">
             {folder.folders.slice(0, shown).map((child) => (
               <li key={child.key} className="folder-item">
@@ -322,7 +277,7 @@ function FolderPage({
       )}
       {own.length > 0 && (
         <section className="artist-tracks" aria-labelledby="folder-tracks">
-          <h3 id="folder-tracks">Morceaux</h3>
+          <h2 id="folder-tracks">Morceaux</h2>
           <TrackTable
             tracks={own}
             view={view}
@@ -335,5 +290,11 @@ function FolderPage({
       )}
     </article>
   );
-  return origin ? <OriginContext.Provider value={origin}>{drawn}</OriginContext.Provider> : drawn;
+  if (!origin) return drawn;
+  return (
+    <OriginContext.Provider value={origin}>
+      <Trail steps={trail} name={folder.name} />
+      {drawn}
+    </OriginContext.Provider>
+  );
 }
