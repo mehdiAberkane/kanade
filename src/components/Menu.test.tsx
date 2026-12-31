@@ -201,6 +201,15 @@ describe("a menu", () => {
     expect(menus()).toEqual(["Actions"]);
   });
 
+  it("opens a sub-menu with a click, the keyboard in it and staying there", async () => {
+    open();
+    // The mouse gets there and clicks before it has rested.
+    await userEvent.click(screen.getByRole("menuitem", { name: "Tags" }));
+    expect([menus(), focused()]).toEqual([["Actions", "Tags"], "Modifier"]);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect([menus(), focused()]).toEqual([["Actions", "Tags"], "Modifier"]);
+  });
+
   it("greys what cannot be used now, and says why", async () => {
     open();
     const app = { screen, user: userEvent };

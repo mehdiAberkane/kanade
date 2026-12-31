@@ -310,6 +310,11 @@ function menuOnFirstRow() {
   `);
 }
 
+/** Opens a sub-menu of the track menu (KAN-172), by its entry's name. */
+function subMenu(name) {
+  return kanade.click(`//button[@data-sub="${name}"]`);
+}
+
 /** Waits for the window `title` to be the one open. */
 function windowOpen(title) {
   let seen = null;
@@ -345,6 +350,7 @@ it("writes a title into the file from the tag editor, and undoes it", async () =
   const title = "Written by Kanade";
   expect(holds(path, title)).toBe(false);
 
+  await subMenu("Tags");
   await kanade.click(`//button[normalize-space()="Modifier les tags…"]`);
   await windowOpen("Modifier les tags");
   await kanade.type(`//input[@id="tag-title"]`, title);
@@ -358,6 +364,7 @@ it("writes a title into the file from the tag editor, and undoes it", async () =
   );
 
   await menuOnFirstRow();
+  await subMenu("Tags");
   await kanade.click(`//button[normalize-space()="Annuler la dernière modification des tags"]`);
   await said("Modification annulée : 1 fichier rétabli.");
   expect(holds(path, title)).toBe(false);
@@ -445,6 +452,7 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
       id,
     );
   const before = await path();
+  await subMenu("Fichier");
   await kanade.click(`//button[normalize-space()="Ranger le fichier…"]`);
   await windowOpen("Ranger les fichiers");
   // The preview comes a moment after the window, and the button says how
@@ -466,6 +474,7 @@ it("tidies a file from its menu, and puts it back after a restart", async () => 
   await launch();
   await listed();
   await menuOnFirstRow();
+  await subMenu("Fichier");
   // The menu offers it once the last tidying is read, a moment after launch.
   await clickOnceShown("Annuler le dernier rangement");
   await said("Rangement annulé : ");

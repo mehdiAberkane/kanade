@@ -222,7 +222,14 @@ export function Menu({
     }, HOVER_MS);
   }
 
-  const shared = useMemo(() => ({ opened, open: setOpened, close: onClose }), [opened, onClose]);
+  const shared = useMemo(() => {
+    // Clicked before the mouse rested there: what that would have done is done.
+    const open = (next: Opened) => {
+      window.clearTimeout(hover.current);
+      setOpened(next);
+    };
+    return { opened, open, close: onClose };
+  }, [opened, onClose]);
   return createPortal(
     <div
       ref={menu}
