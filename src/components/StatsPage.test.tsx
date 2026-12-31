@@ -196,7 +196,7 @@ describe("Statistiques page", () => {
     });
   });
 
-  it("opens the list of a genre, a format or the favourites, then the full list again", async () => {
+  it("opens the list of a genre, a format or the favourites, found again as it was", async () => {
     backend();
     const app = await openStats();
     await summary(app);
@@ -213,9 +213,11 @@ describe("Statistiques page", () => {
     await summary(app);
     await app.user.click(app.screen.getByRole("button", { name: "Favoris" }));
     expect(await app.screen.findByRole("list", { name: "Filtres actifs" })).toBeTruthy();
-    // From the top bar, the list as it was: no filter.
+    // From the top bar, the list as it was left (KAN-167), then its filter let go.
     await app.user.click(app.screen.getByRole("button", { name: "Bibliothèques" }));
     await app.user.click(app.screen.getByRole("button", { name: "Musique" }));
+    const kept = await app.screen.findByRole("list", { name: "Filtres actifs" });
+    await app.user.click(app.within(kept).getByRole("button"));
     await app.screen.findByRole("grid");
     expect(app.screen.queryByRole("list", { name: "Filtres actifs" })).toBeNull();
 

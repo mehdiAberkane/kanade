@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockTracks } from "../dev/mockTracks";
 import {
+  albumAround,
   albumLine,
   discOfFolder,
   groupAlbums,
@@ -456,5 +457,24 @@ describe("albums made once per list (KAN-86)", () => {
         }
       }
     }
+  });
+});
+
+describe("the album open, said by one of its tracks (KAN-167)", () => {
+  it("stays open with what a search leaves of it, then closes with its last track", () => {
+    const [blue, green, other] = [
+      track("Kind of Blue", { track: 1 }),
+      track("Kind of Blue", { track: 2 }),
+      track("Somethin' Else", { album: "Somethin' Else" }),
+    ];
+    const all = [blue, green, other];
+    const around = (found: Track[], id: number) =>
+      albumAround(groupAlbums(found), id, all)?.tracks.map((t) => t.track.id);
+    expect(around(all, blue.id)).toEqual([blue.id, green.id]);
+    // The track it was opened by is not found any more: its album is.
+    expect(around([green, other], blue.id)).toEqual([green.id]);
+    expect(around([other], blue.id)).toBeUndefined();
+    // A track that is not listed at all.
+    expect(around(all, 999_999)).toBeUndefined();
   });
 });

@@ -936,7 +936,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     clavier ne changent, contrairement à « Montrer le morceau en cours ».
   - Attend la fin d'un glisser, d'un menu ouvert, ou que la bibliothèque repliée de
     Modules soit dépliée. Un morceau absent de la liste ne fait rien bouger ; il est
-    montré dès qu'elle le contient (recherche vidée).
+    montré dès qu'elle le contient (recherche vidée). Les résultats d'une recherche
+    commencent au premier.
+  - Une liste choisie s'ouvre sur lui ; retrouvée par « Précédent » ou par le bouton de
+    sa page, elle est où on l'a laissée (KAN-167), sauf si un autre morceau joue depuis.
   - Quand la liste change, ce qui ne bouge pas à l'écran est le morceau en cours s'il est
     visible, sinon la première ligne (`anchor`) ; tout en haut, elle y reste. Une page
     s'ouvre avant que son tri soit lu : sans cela, le morceau partait avec lui.
@@ -950,9 +953,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     liste le range : `trackArtistKey`, « A feat. B » sous A) ou le morceau lui-même,
     choisi et au milieu de la liste, la liste prise au clavier (`show` de `TrackTable`).
     Chaque morceau montré l'est une fois : la liste qui change ensuite ne bouge plus.
-  - Deux places qui montrent un morceau ne sont jamais la même (`samePlace`) : chaque
-    clic entre dans l'historique. « Précédent » rend l'onglet, l'album ou l'artiste
-    ouverts avant (`before` de `TracksPage`, `AlbumsView`, `ArtistsView`).
+  - Deux places qui montrent un morceau lui-même ne sont jamais la même (`samePlace`) :
+    chaque clic entre dans l'historique. Son album ou son artiste redemandé : la même.
+    « Précédent » rend l'onglet, l'album ou l'artiste ouverts avant (KAN-167).
   - La recherche et les filtres de la page sont vidés : ils pourraient cacher le
     morceau. La bibliothèque montrée reste si le morceau y est, sinon toute la musique
     (`revealPlace`).
@@ -1674,6 +1677,26 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     choisie, un morceau à montrer, KAN-93), tenu par `App` avec l'historique :
     « Précédent », « Suivant », Alt+←/→, boutons latéraux de la souris, 50 places. Les
     pages Musique et Listes y lisent leur choix, dans chaque disposition.
+  - Ce que retient une place (KAN-167, `Place`) : l'onglet, la recherche et les filtres
+    (Musique et Favoris), l'album, l'artiste, le genre ou le dossier ouvert. Une page
+    n'en garde rien dans un état à elle : elle lit la place et la change.
+    - `turn` : une autre place (un onglet, un album ouvert). `close` : ferme ce qui est
+      ouvert, d'un pas en arrière s'il a été ouvert de là. `search` : une recherche qui
+      commence est une place, la suite de la frappe la change ; vidée, on revient à
+      celle d'avant. `amend` : change la place sans rien ajouter (ce qui était ouvert a
+      disparu d'un scan).
+    - `placeFrom` : d'une bibliothèque à l'autre, l'onglet et la recherche restent, rien
+      d'ouvert. `returnTo` : le bouton d'une page y revient comme on l'a laissée.
+      « Accueil » (`HOME`) repart de zéro.
+    - L'album ouvert est désigné par un de ses morceaux (`albumAround`) : renommé, il
+      reste ouvert, et une recherche en montre ce qu'elle laisse.
+  - Chaque place a un numéro (`ids`), et ce qu'elle garde avec lui (`keep`, `kept`) : le
+    défilement, le choix d'une liste, combien de tuiles sont dessinées. `TrackTable`,
+    `AlbumGrid` et `CoverList` ont le leur ; toute autre page passe par `useKeptScroll`
+    (`keptScroll.ts`), qui attend 2 s au plus qu'elle soit assez haute. Une nouvelle liste
+    prend le numéro pour clé (`key={id}`).
+  - `useKeptView` et `useListSettings` partent de leur dernière lecture (`lastRead`) :
+    une liste retrouvée est tout de suite dans son ordre, sinon son défilement bougerait.
   - Colonne de gauche : les pages, puis la médiathèque (`Mediatheque.tsx`), qui liste avec
     `LibraryNav` et `PlaylistNav` (`SideLists.tsx`), les mêmes que les colonnes des pages
     en classique. Le nombre de morceaux d'une bibliothèque y vient de `libraries_list` :

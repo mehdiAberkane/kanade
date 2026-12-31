@@ -9,6 +9,7 @@ import {
   statusLine,
   totals,
   type Context,
+  type Selection,
   type Track,
   type TrackView,
 } from "../lib/tracks";
@@ -20,7 +21,7 @@ import { TrackMenu } from "./TrackMenu";
 import { useFollows } from "../lib/follow";
 import { trackStarts } from "../lib/jump";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
-import type { Reveal } from "../lib/navigation";
+import { isSearching, useNavigation, type Reveal } from "../lib/navigation";
 import { usePlaying } from "../lib/playing";
 import { dropBefore, stepBefore } from "../lib/playlists";
 import { useCover } from "../lib/covers";
@@ -151,7 +152,21 @@ interface Props {
   show?: Reveal | null;
 }
 
-export function TrackTable({
+/** Where the table of a place was left (KAN-167). */
+interface TablePlace {
+  scrollTop: number;
+  selection: Selection;
+  /** The track of the player it last went to. */
+  followed: number | null;
+}
+
+/** The table of the place shown: another place, another table, where it was left. */
+export function TrackTable(props: Props) {
+  const { id } = useNavigation();
+  return <PlacedTable key={id} {...props} />;
+}
+
+function PlacedTable({
   tracks,
   view,
   onView,
@@ -173,8 +188,12 @@ export function TrackTable({
   const playing = usePlaying();
   /** Whether the list goes to it by itself (KAN-163). */
   const follows = useFollows();
+  const { place, kept, keep } = useNavigation();
+  /** Gone back to: this very place. Chosen anew, only one like it. */
+  const [back] = useState(() => kept("table", true) as TablePlace | undefined);
+  const [start] = useState(() => back ?? (kept("table") as TablePlace | undefined));
   const scroller = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  const [scrollTop, setScrollTop] = useState(start?.scrollTop ?? 0);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
   /** Where dragged rows would go: before the row at this index. */
   const [dropAt, setDropAt] = useState<number | null>(null);
@@ -194,6 +213,7 @@ export function TrackTable({
   const last = Math.min(tracks.length, Math.ceil((scrollTop + height) / rowHeight) + OVERSCAN);
   const rows = useTrackRows({
     tracks,
+    start: start?.selection,
     reveal,
     page: () => Math.max(1, Math.floor(height / rowHeight) - 1),
     menuAt: (index) => {
@@ -216,8 +236,16 @@ export function TrackTable({
     };
   }, []);
 
-  /** The last track brought forward: each one once. */
-  const shown = useRef<Reveal | null>(null);
+  // Where it was left, before anything moves it; once, even when React runs
+  // the effects twice, in development.
+  const toRestore = useRef(start?.scrollTop ?? 0);
+  useLayoutEffect(() => {
+    if (toRestore.current > 0) scrollTo(toRestore.current);
+    toRestore.current = 0;
+  }, []);
+
+  /** The last track brought forward: each one once, not again when gone back to. */
+  const shown = useRef<Reveal | null>(back ? show : null);
 
   /** The row at `index` seen whole: under the header, over the foot of the list. */
   function onScreen(index: number, from: number, tall: number): boolean {
@@ -290,7 +318,10 @@ export function TrackTable({
    * one once, as it comes or as the list is opened. The user scrolls as they
    * like in between.
    */
-  const followed = useRef<number | null>(null);
+  const followed = useRef<number | null>(
+    // A search's results start at the first, not at the track playing.
+    back?.followed ?? (start === undefined && isSearching(place) ? playing.id : null),
+  );
   // At every render, as most have nothing to do: one that could not be gone
   // to (not in this list, a row being dragged, a menu open) waits for the
   // next. Before the one below: a track asked for wins.
@@ -322,6 +353,11 @@ export function TrackTable({
     // Once per track given: the list's height changing later moves nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as said
   }, [show, indexOf]);
+
+  // At every render: what it went to is no state.
+  useEffect(() => {
+    keep("table", { scrollTop, selection, followed: followed.current } satisfies TablePlace);
+  });
 
   function onClick(event: MouseEvent) {
     if (dragged.current) {

@@ -27,7 +27,7 @@ const OVERSCAN = 2;
 /** jsdom and a hidden window have no size: a small screen's. */
 const FALLBACK = { width: 900, height: 600 };
 
-/** Where a grid was left: the album focused and the scroll. */
+/** Where a grid or a list of names was left: what is focused and the scroll. */
 export interface GridPlace {
   key: string | null;
   scrollTop: number;
@@ -313,7 +313,8 @@ export function AlbumViewControls({ view, onView }: ViewProps) {
   );
 }
 
-type GridProps = Pick<TilesProps, "albums" | "label" | "offline" | "start" | "onOpen"> & ViewProps;
+type GridProps = Pick<TilesProps, "albums" | "label" | "offline" | "start" | "onOpen" | "onMoved"> &
+  ViewProps;
 
 /** The « Albums » tab: how many there are, their order and size, the tiles. */
 export function AlbumGrid({ albums, view, onView, ...rest }: GridProps) {

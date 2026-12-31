@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { defaultAlbumView, sortAlbums, type Album } from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
 import { genreLine, type Genre } from "../lib/genres";
+import { useOpenedPage } from "../lib/keptScroll";
 import { OriginContext } from "../lib/player";
 import {
   formatSize,
@@ -45,6 +46,7 @@ export function GenrePage({
   onBack,
   onOpenAlbum,
 }: Props) {
+  const page = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const tracks = useMemo(
     () => sortTracks(genre.tracks, view.sort, { ignoreArticles, context }),
@@ -58,23 +60,11 @@ export function GenrePage({
   // What is played from here comes from the genre.
   const origin = useMemo<PlayOrigin>(() => ({ kind: "genre", name: genre.name }), [genre.name]);
 
-  useEffect(() => {
-    back.current?.focus();
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      // The track menu closes itself on Escape: not the page then.
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      onBack();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [onBack]);
+  useOpenedPage(page, back, onBack);
 
   return (
     <OriginContext.Provider value={origin}>
-      <article className="album-page artist-page" aria-labelledby="genre-heading">
+      <article ref={page} className="album-page artist-page" aria-labelledby="genre-heading">
         <button ref={back} type="button" className="btn album-back" onClick={onBack}>
           ‹ Genres
         </button>

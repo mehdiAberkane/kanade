@@ -3,8 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { albumLine, missingTracks, NO_ALBUM, VARIOUS_ARTISTS, type Album } from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
 import { goToRow, useFollows } from "../lib/follow";
+import { useOpenedPage } from "../lib/keptScroll";
 import { errorText, formatNumber } from "../lib/libraries";
 import { namesOf, tidyNames } from "../lib/names";
+import { useKeptState, useNavigation } from "../lib/navigation";
 import { OriginContext } from "../lib/player";
 import { usePlaying } from "../lib/playing";
 import { useGoTo } from "../lib/reveal";
@@ -54,14 +56,13 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
   const tagging = useTagEditing();
   const missing = useMemo(() => missingTracks(album), [album]);
   const discs = useMemo(() => new Set(album.tracks.map((t) => t.disc)).size, [album]);
-  // As many shown for another album as at first; kept when the list is read again.
-  const [drawn, setDrawn] = useState({ key: album.key, limit: PAGE });
+  const [drawn, setDrawn] = useKeptState("tracks", PAGE);
   const playing = usePlaying();
   const follows = useFollows();
   const at = follows ? album.tracks.findIndex((t) => t.track.id === playing.id) : -1;
   // As far as the track playing, when the page goes to it (KAN-163).
   const reached = at < FOLLOWED ? Math.ceil((at + 1) / PAGE) * PAGE : 0;
-  const limit = Math.max(reached, drawn.key === album.key ? drawn.limit : PAGE);
+  const limit = Math.max(reached, drawn);
   const more = Math.min(PAGE, album.tracks.length - limit);
   const title = album.title || NO_ALBUM;
   // What is played from here comes from the album (KAN-96).
@@ -74,26 +75,18 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
     album.artist === VARIOUS_ARTISTS ||
     album.tracks.some((t) => tidyNames(t.track.artist ?? album.artist) !== album.artist);
 
-  useEffect(() => {
-    back.current?.focus();
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      onBack();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [onBack]);
-
-  // The page goes to each new track of the album, as the lists do (KAN-163).
-  // After the focus above, which brings the top of the page.
   const page = useRef<HTMLElement>(null);
+  useOpenedPage(page, back, onBack);
+
+  // The page goes to each new track of the album, as the lists do (KAN-163);
+  // not back to one it already went to, when it is gone back to.
+  const { kept, keep } = useNavigation();
   useEffect(() => {
     const row = follows ? page.current?.querySelector<HTMLElement>(".current-track") : null;
-    if (row) goToRow(row);
-  }, [follows, playing.id, album.key]);
+    if (!row || kept("followed", true) === playing.id) return;
+    keep("followed", playing.id);
+    goToRow(row);
+  }, [follows, playing.id, album.key, kept, keep]);
 
   async function reveal() {
     setStatus(null);
@@ -257,7 +250,7 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
             type="button"
             className="btn album-more"
             onClick={() => {
-              setDrawn({ key: album.key, limit: limit + PAGE });
+              setDrawn(limit + PAGE);
             }}
           >
             Afficher {formatNumber(more)} de plus ({formatNumber(album.tracks.length - limit)}{" "}

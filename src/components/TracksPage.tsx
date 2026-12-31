@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { PlayOrigin } from "../lib/audio";
-import { useNavigation, type Reveal } from "../lib/navigation";
+import { tabOf, useNavigation, type Tab } from "../lib/navigation";
 import { sortReadsMarks, sortTracks } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useAddLibrary, useLibraryContext, useWatchNews } from "../lib/useLibraries";
@@ -17,7 +17,6 @@ import { LibraryNav } from "./SideLists";
 import { PlayerNotices, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
-type Tab = "tracks" | "albums" | "artists" | "genres" | "folders";
 const TABS: Tab[] = ["tracks", "albums", "artists", "genres", "folders"];
 const TAB_LABELS: Record<Tab, string> = {
   tracks: "Morceaux",
@@ -26,23 +25,19 @@ const TAB_LABELS: Record<Tab, string> = {
   genres: "Genres",
   folders: "Dossiers",
 };
-/** The tab a track is brought forward on (KAN-93). */
-const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
-  track: "tracks",
-  album: "albums",
-  artist: "artists",
-};
 
 /**
  * The music: « Toute la musique » and each library on the left (in the
  * médiathèque's column, KAN-66, or the page's own in the classic layout);
  * on the right, the tracks, the albums or the artists of the one chosen.
- * The libraries are managed on their own page.
+ * The tab, the search and what is open are of the place shown (KAN-167),
+ * so « Précédent » comes back to them. The libraries are managed on their
+ * own page.
  */
 export function TracksPage() {
-  const { place, go, searchSlot } = useNavigation();
+  const { place, go, turn, search, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
-  const [tab, setTab] = useState<Tab>(place.reveal ? REVEAL_TABS[place.reveal.kind] : "tracks");
+  const tab = tabOf(place);
   const { tracks, error, mark, markError, refresh } = useTracks();
   /** The search and the filters, the same for every tab. */
   const music = useMusic(place, tracks);
@@ -52,38 +47,10 @@ export function TracksPage() {
   const { view, update } = useTrackView();
   const { add, adding, refusal } = useAddLibrary();
   const { ignoreArticles, groupFeaturing } = useListSettings();
-  /** The track-only artists listed too: kept while the page lives. */
-  const [allArtists, setAllArtists] = useState(false);
-  /**
-   * A track's album, artist or row brought forward (KAN-93), on its tab,
-   * the search cleared so that it is there; until another tab is chosen.
-   */
-  const [reveal, setReveal] = useState(place.reveal ?? null);
-  const [seen, setSeen] = useState(place.reveal);
-  /** The tab before, for « Précédent »: brought forward here, not from another page. */
-  const [before, setBefore] = useState<Tab | null>(null);
-  if (place.reveal !== seen) {
-    setSeen(place.reveal);
-    setReveal(place.reveal ?? null);
-    if (place.reveal) {
-      setBefore(before ?? tab);
-      setTab(REVEAL_TABS[place.reveal.kind]);
-      music.clear();
-    } else if (reveal !== null && before !== null) {
-      // Back from it: the tab it was on.
-      setTab(before);
-      setBefore(null);
-    }
-  }
-  /** Another tab chosen: what was brought forward is let go. */
+  /** Another tab chosen: what was open or brought forward is let go. */
   const choose = (next: Tab) => {
-    if (next === tab) return;
-    setTab(next);
-    setReveal(null);
-    setBefore(null);
+    turn({ tab: next, reveal: undefined, group: undefined, album: undefined });
   };
-  /** What `tab` brings forward. */
-  const revealOn = (on: Tab) => (reveal && REVEAL_TABS[reveal.kind] === on ? reveal : null);
 
   const context = useLibraryContext(libraries);
   // The albums and artists group them in their own order; the list sorts them.
@@ -120,19 +87,17 @@ export function TracksPage() {
   } else if (tab === "albums") {
     main = (
       <AlbumsView
-        key={libraryId ?? "all"}
         tracks={found}
         ignoreArticles={ignoreArticles}
         offline={offline}
         context={context}
         label={`Albums : ${label}`}
-        reveal={revealOn("albums")}
+        everything={inLibrary}
       />
     );
   } else if (tab === "folders") {
     main = (
       <FoldersView
-        key={libraryId ?? "all"}
         tracks={found}
         libraries={libraries}
         single={libraryId !== null}
@@ -147,10 +112,10 @@ export function TracksPage() {
   } else if (tab === "genres") {
     main = (
       <GenresView
-        key={libraryId ?? "all"}
         tracks={found}
         ignoreArticles={ignoreArticles}
         offline={offline}
+        everything={inLibrary}
         label={`Genres : ${label}`}
         view={view}
         onView={update}
@@ -160,31 +125,27 @@ export function TracksPage() {
   } else if (tab === "artists") {
     main = (
       <ArtistsView
-        key={libraryId ?? "all"}
         tracks={found}
         ignoreArticles={ignoreArticles}
         groupFeaturing={groupFeaturing}
-        showAll={allArtists}
-        onShowAll={setAllArtists}
+        everything={inLibrary}
         offline={offline}
         label={`Artistes : ${label}`}
         view={view}
         onView={update}
         context={context}
-        reveal={revealOn("artists")}
       />
     );
   } else {
     main = (
       <TrackTable
-        key={libraryId ?? "all"}
         tracks={shown}
         view={view}
         onView={update}
         context={context}
         offline={offline}
         label={label}
-        show={revealOn("tracks")}
+        show={place.reveal?.kind === "track" ? place.reveal : null}
       />
     );
   }
@@ -225,9 +186,13 @@ export function TracksPage() {
             slot={libraryLayout ? searchSlot : undefined}
             tracks={inLibrary}
             query={music.query}
-            onQuery={music.setQuery}
+            onQuery={(query) => {
+              search({ query });
+            }}
             filters={music.filters}
-            onFilters={music.setFilters}
+            onFilters={(filters) => {
+              search({ filters });
+            }}
             now={music.now}
           />
         )}

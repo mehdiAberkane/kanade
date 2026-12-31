@@ -749,12 +749,15 @@ describe("outside the app", () => {
   it("goes nowhere, and « Lire » has no player to ask", async () => {
     vi.resetModules();
     const { render, renderHook } = await import("@testing-library/react");
-    const { useNavigation } = await import("../lib/navigation");
+    const { HOME, useNavigation } = await import("../lib/navigation");
     const { PlayAll } = await import("./PlayAll");
     const { result } = renderHook(() => useNavigation());
     const nav = result.current;
-    expect(nav.place).toEqual({ page: "tracks", library: null, list: null });
+    expect(nav.place).toBe(HOME);
     nav.go({ page: "health" });
+    for (const change of [nav.turn, nav.close, nav.search, nav.amend]) change({ query: "air" });
+    nav.keep("scroll", 12);
+    expect(nav.kept("scroll")).toBeUndefined();
     nav.back();
     nav.forward();
     nav.askSearch();

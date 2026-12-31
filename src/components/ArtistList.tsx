@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { artistLine, type Artist } from "../lib/artists";
 import { formatNumber } from "../lib/libraries";
+import type { GridPlace } from "./AlbumGrid";
 import { CoverList } from "./CoverList";
 
 interface Props {
@@ -12,11 +13,12 @@ interface Props {
   /** Name of the list, for screen readers. */
   label: string;
   /** Where the list was left: the artist focused and the scroll. */
-  start: { key: string | null; scrollTop: number };
+  start: GridPlace;
+  onMoved: (place: GridPlace) => void;
   onOpen: (artist: Artist, scrollTop: number) => void;
 }
 
-export function ArtistList({ artists, showAll, onShowAll, label, start, onOpen }: Props) {
+export function ArtistList({ artists, showAll, onShowAll, label, start, onMoved, onOpen }: Props) {
   const entries = useMemo(
     () =>
       artists.map((artist) => ({
@@ -49,6 +51,7 @@ export function ArtistList({ artists, showAll, onShowAll, label, start, onOpen }
       }
       prefix="artist"
       start={start}
+      onMoved={onMoved}
       onOpen={(index, scrollTop) => {
         onOpen(artists[index], scrollTop);
       }}

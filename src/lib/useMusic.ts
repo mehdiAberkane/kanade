@@ -1,26 +1,17 @@
 // The music of the library chosen, and what the search and the filters
 // leave of it: what the music's page shows, and the wall of covers (KAN-159).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { ALL_MUSIC, cardState } from "./libraries";
-import type { Place } from "./navigation";
-import {
-  filterCount,
-  matcher,
-  NO_FILTERS,
-  readsMarks,
-  searchWords,
-  warmSearch,
-  type Filters,
-} from "./search";
+import { isSearching, useNavigation, type Place } from "./navigation";
+import { matcher, NO_FILTERS, readsMarks, warmSearch } from "./search";
 import type { Track } from "./tracks";
 import { useLibraries } from "./useLibraries";
 import { useMarksMemo } from "./useTracks";
 
 export function useMusic(place: Place, tracks: Track[] | null) {
   const { libraries } = useLibraries();
-  const [query, setQuery] = useState("");
-  // Opened from a figure of the statistics: its filters (KAN-36).
-  const [filters, setFilters] = useState<Filters>(place.filters ?? NO_FILTERS);
+  const { search } = useNavigation();
+  const { query = "", filters = NO_FILTERS } = place;
   const chosen = place.library;
   // A library removed while shown: back to all of them, once they are read.
   const library = libraries?.find((l) => l.id === chosen) ?? null;
@@ -34,7 +25,7 @@ export function useMusic(place: Place, tracks: Track[] | null) {
   // « Ajoutés récemment » counts from when the list was read.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list, a new « now »
   const now = useMemo(() => Date.now(), [tracks]);
-  const searching = searchWords(query).length > 0 || filterCount(filters) > 0;
+  const searching = isSearching(place);
   // A heart filters again only with a filter that reads it (KAN-86).
   const found = useMarksMemo(
     () => (searching ? inLibrary.filter(matcher(query, filters, now)) : inLibrary),
@@ -55,13 +46,10 @@ export function useMusic(place: Place, tracks: Track[] | null) {
     /** The libraries whose disk is not there: their tracks are greyed. */
     offline,
     query,
-    setQuery,
     filters,
-    setFilters,
     /** The search and the filters emptied. */
     clear: () => {
-      setQuery("");
-      setFilters(NO_FILTERS);
+      search({ query: "", filters: NO_FILTERS });
     },
     searching,
     now,

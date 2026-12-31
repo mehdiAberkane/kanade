@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { groupAlbums, type Album } from "../lib/albums";
+import { useCallback, useEffect, useMemo } from "react";
+import { albumAround, groupAlbums, type Album } from "../lib/albums";
 import { genreLine, groupGenres, sortGenres } from "../lib/genres";
 import { formatNumber } from "../lib/libraries";
+import { useNavigation } from "../lib/navigation";
 import type { Context, Track, TrackView } from "../lib/tracks";
+import { TOP, type GridPlace } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
 import { CoverList } from "./CoverList";
 import { GenrePage } from "./GenrePage";
 
 interface Props {
   tracks: Track[];
+  /** The tracks before the search: the album open keeps what it leaves of it. */
+  everything: Track[];
   ignoreArticles: boolean;
   offline: Set<number>;
   /** Name of the list, for screen readers. */
@@ -20,11 +24,13 @@ interface Props {
 }
 
 /**
- * The « Genres » tab (KAN-111): the list, a genre's page, or an album
- * opened from it. Each goes back to the one before, where it was left.
+ * The « Genres » tab (KAN-111): the list, or a genre's page, or an album
+ * opened from it, as the place shown says. Each goes back to the one
+ * before, where it was left.
  */
 export function GenresView({
   tracks,
+  everything,
   ignoreArticles,
   offline,
   label,
@@ -32,6 +38,7 @@ export function GenresView({
   onView,
   context,
 }: Props) {
+  const { place, id, turn, close, amend, kept, keep } = useNavigation();
   const albums = useMemo(() => groupAlbums(tracks), [tracks]);
   const genres = useMemo(() => sortGenres(groupGenres(albums)), [albums]);
   const entries = useMemo(
@@ -45,35 +52,40 @@ export function GenresView({
       })),
     [genres],
   );
-  const [genreKey, setGenreKey] = useState<string | null>(null);
-  const [albumKey, setAlbumKey] = useState<string | null>(null);
-  const position = useRef<{ key: string | null; scrollTop: number }>({
-    key: null,
-    scrollTop: 0,
-  });
-
-  const genre = genreKey === null ? undefined : genres.find((g) => g.key === genreKey);
-  const album =
-    albumKey === null || !genre ? undefined : genre.albums.find((a) => a.key === albumKey);
-  // What was open left the library (a scan changed it): one step back.
+  const { group, album: openedAlbum } = place;
+  const genre = group === undefined ? undefined : genres.find((g) => g.key === group);
+  const album = useMemo(
+    () =>
+      openedAlbum === undefined || !genre
+        ? undefined
+        : albumAround(genre.albums, openedAlbum, everything),
+    [openedAlbum, genre, everything],
+  );
+  // What was open left the list (a search, a scan): one step back.
+  const lost = group !== undefined && !genre;
+  const lostAlbum = openedAlbum !== undefined && !album;
   useEffect(() => {
-    if (genreKey !== null && !genre) setGenreKey(null);
-    if (albumKey !== null && !album) setAlbumKey(null);
-  }, [genreKey, genre, albumKey, album]);
+    if (lost) amend({ group: undefined, album: undefined });
+    else if (lostAlbum) amend({ album: undefined });
+  }, [lost, lostAlbum, amend]);
 
   const toList = useCallback(() => {
-    setGenreKey(null);
-  }, []);
+    close({ group: undefined });
+  }, [close]);
   const toGenre = useCallback(() => {
-    setAlbumKey(null);
-  }, []);
-  const onOpenAlbum = useCallback((chosen: Album) => {
-    setAlbumKey(chosen.key);
-  }, []);
+    close({ album: undefined });
+  }, [close]);
+  const onMoved = useCallback(
+    (at: GridPlace) => {
+      keep("genres", at);
+    },
+    [keep],
+  );
 
   if (genre && album) {
     return (
       <AlbumPage
+        key={id}
         album={album}
         offline={offline}
         context={context}
@@ -85,6 +97,7 @@ export function GenresView({
   if (genre) {
     return (
       <GenrePage
+        key={id}
         genre={genre}
         view={view}
         onView={onView}
@@ -92,22 +105,27 @@ export function GenresView({
         ignoreArticles={ignoreArticles}
         offline={offline}
         onBack={toList}
-        onOpenAlbum={onOpenAlbum}
+        onOpenAlbum={(chosen: Album) => {
+          turn({ album: chosen.tracks[0].track.id });
+        }}
       />
     );
   }
   const count = genres.length;
   return (
     <CoverList
+      key={id}
       entries={entries}
       label={label}
       jumpLabel="Aller au genre"
       count={`${formatNumber(count)} ${count > 1 ? "genres" : "genre"}`}
       prefix="genre"
-      start={position.current}
+      start={(kept("genres") as GridPlace | undefined) ?? TOP}
+      onMoved={onMoved}
       onOpen={(index, scrollTop) => {
-        position.current = { key: genres[index].key, scrollTop };
-        setGenreKey(genres[index].key);
+        const { key } = genres[index];
+        onMoved({ key, scrollTop });
+        turn({ group: key });
       }}
     />
   );

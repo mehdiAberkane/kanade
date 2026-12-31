@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import type { Album } from "../lib/albums";
-import { Cover } from "./AlbumGrid";
+import { Cover, type GridPlace } from "./AlbumGrid";
 import { JumpTo } from "./JumpTo";
 import { nameStarts } from "../lib/jump";
 import { useRowHeight } from "../lib/useAppearance";
@@ -37,8 +37,10 @@ interface Props {
   /** The rows' ids: `{prefix}-{index}`. */
   prefix: string;
   /** Where the list was left: the entry focused and the scroll. */
-  start: { key: string | null; scrollTop: number };
+  start: GridPlace;
   onOpen: (index: number, scrollTop: number) => void;
+  /** Each time the scroll or the entry focused changes. */
+  onMoved: (place: GridPlace) => void;
 }
 
 export function CoverList({
@@ -50,6 +52,7 @@ export function CoverList({
   prefix,
   start,
   onOpen,
+  onMoved,
 }: Props) {
   const rowHeight = useRowHeight("artist");
   const scroller = useRef<HTMLDivElement>(null);
@@ -79,15 +82,21 @@ export function CoverList({
     };
   }, []);
 
-  // Back from an entry: where the list was, the keyboard on it.
+  // Back from an entry: where the list was, the keyboard on it unless
+  // something has it.
   useEffect(() => {
     // Set: the list is drawn (there is an entry at least).
     const element = scroller.current as HTMLDivElement;
     element.scrollTop = start.scrollTop;
-    if (start.key !== null) element.focus();
+    if (start.key !== null && document.activeElement === document.body) element.focus();
     // Once, as the list comes back.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on mount only, as said
   }, []);
+
+  const { key: focused } = entries[current];
+  useEffect(() => {
+    onMoved({ key: focused, scrollTop });
+  }, [onMoved, focused, scrollTop]);
 
   function scrollTo(value: number) {
     const element = scroller.current as HTMLDivElement;
