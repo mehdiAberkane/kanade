@@ -277,6 +277,183 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   }
 }
 
+/* --- Answers to a gesture (KAN-196) -------------------------------------
+   Every control has three states of its own: under the mouse, pressed, under
+   the keyboard. Three durations and one curve for the whole of Kanade; with
+   fewer animations (data-motion, below), the states stay and nothing moves. */
+:root {
+  /* Under the mouse and pressed; a menu; a window, a panel, a notice. */
+  --time-hover: 120ms;
+  --time-menu: 180ms;
+  --time-panel: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* A button gives way under the press; the play buttons rise under the mouse. */
+  --press: 0.95;
+  --lift: 1.05;
+
+  /* A row under the mouse; a button, over whatever ground it has. */
+  --hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --wash: inset 0 0 0 99rem var(--hover);
+  /* A row pressed, too wide to give way. */
+  --pressed: color-mix(in srgb, var(--text) 16%, transparent);
+
+  /* Away from their text: easier to read, never less. */
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, black);
+  --error-hover: color-mix(in srgb, var(--error) 86%, black);
+}
+
+:root[data-theme="dark"] {
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, white);
+  --error-hover: color-mix(in srgb, var(--error) 86%, white);
+}
+
+:where(button, select, input, [role="row"], .artist-row, .album-cover, .palette-choice, .swatch) {
+  transition: var(--time-hover) var(--ease);
+  transition-property: background-color, border-color, color, box-shadow, opacity, filter, scale;
+}
+
+:where(button, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Given the keyboard as they open, to go on from there: not to be used. */
+:where([role="dialog"], main, h1, h2, h3):focus-visible {
+  outline: none;
+}
+
+:is(.btn, .tag-reset, .update-notice-close, .queue-play):hover:not(:disabled),
+:is(.preset, .health-check):hover:not([aria-pressed="true"]),
+.palette-choice:hover:not(:has(input:checked)),
+.view-tabs [role="tab"]:hover:not([aria-selected="true"]) {
+  box-shadow: var(--wash);
+}
+
+.btn-primary:hover:not(:disabled),
+.update-btn:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  box-shadow: none;
+}
+
+.btn.btn-danger:hover:not(:disabled) {
+  border-color: var(--error-hover);
+  background: var(--error-hover);
+  box-shadow: none;
+}
+
+/* Words alone, in red: their own ground, and their border. */
+.btn.danger:hover:not(:disabled) {
+  border-color: currentcolor;
+  box-shadow: none;
+}
+
+.btn-link:hover:not(:disabled) {
+  box-shadow: none;
+  text-decoration-thickness: 2px;
+}
+
+:is(.sort-btn, .module-grip):hover {
+  color: var(--text);
+}
+
+.col-resize:hover {
+  border-right-color: var(--accent);
+}
+
+:is(.now-play, .play-big, .mini-play):hover:not(:disabled),
+.swatch:hover:not(:has(input:disabled)) {
+  filter: brightness(1.1);
+  scale: var(--lift);
+}
+
+/* Pressed: smaller and darker, or a row's ground more marked. */
+:is(button, .now-play, .palette-choice, .swatch):active:not(:disabled) {
+  filter: brightness(0.85);
+  scale: var(--press);
+}
+
+:is(.link-btn, .go-link, .btn-link, .bar-name, .sort-btn, .now-time-switch):active {
+  opacity: 0.7;
+  scale: none;
+}
+
+:is(.col-resize, .module-grip):active {
+  scale: none;
+  color: var(--accent);
+}
+
+:root:root
+  :is(
+    .side-item,
+    .nav-btn,
+    .side-panel li button,
+    .track-menu [role="menuitem"]:not(.menu-greyed),
+    .sleep-choices button,
+    .chooser button,
+    .cover-pictures button,
+    .folder-row,
+    .folder-follow,
+    .queue-play,
+    .artist-row,
+    .health-check,
+    .preset,
+    .track-body .track-row:not(.selected)
+  ):active:not(:has(button:active)) {
+  background-color: var(--pressed);
+  filter: none;
+  scale: none;
+}
+
+.album-tile:active:not(:has(button:active)) .album-cover {
+  scale: max(0.98, var(--press));
+}
+
+/* What opens comes in by a few pixels, from where it was asked: up from the
+   player's bar and the notices, down from a button. */
+@keyframes come-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--come-from, 4px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.track-menu,
+.sleep-choices,
+.chooser-popover,
+.columns-panel,
+.filter-panel,
+.jump-to {
+  animation: come-in var(--time-menu) var(--ease);
+}
+
+.chooser-popover,
+.columns-panel,
+.filter-panel,
+.jump-to {
+  --come-from: -4px;
+}
+
+.dialog,
+.queue-panel,
+.drop-notice,
+.playlist-notice,
+.update-notice,
+.side-notices > * {
+  animation: come-in var(--time-panel) var(--ease);
+}
+
+.dialog-backdrop {
+  animation: fade-in var(--time-menu) var(--ease);
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -1135,7 +1312,12 @@ main {
 .track-menu [role="menuitem"]:hover,
 .track-menu [role="menuitem"]:focus-visible {
   background: var(--bg);
-  outline: none;
+}
+
+.track-menu [role="menuitem"]:focus-visible,
+.sleep-choices button:focus-visible,
+.chooser button:focus-visible {
+  outline-offset: -2px;
 }
 
 .track-menu p {
@@ -1946,6 +2128,7 @@ main {
 
 .album-tile:hover .album-cover {
   box-shadow: 0 2px 10px rgb(0 0 0 / 28%);
+  filter: brightness(1.12);
 }
 
 .album-title,
@@ -2430,7 +2613,13 @@ main {
   padding: 0.2rem 0.5rem;
 }
 
-/* Fewer animations: asked on the Appearance page, or by Windows. */
+/* Fewer animations: asked on the Appearance page, or by Windows. The states
+   of a control still show, by their colours alone. */
+:root[data-motion="reduce"] {
+  --press: 1;
+  --lift: 1;
+}
+
 :root[data-motion="reduce"] *,
 :root[data-motion="reduce"] *::before,
 :root[data-motion="reduce"] *::after {
@@ -2440,6 +2629,11 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --press: 1;
+    --lift: 1;
+  }
+
   *,
   *::before,
   *::after {
@@ -3495,19 +3689,6 @@ fieldset.settings-section legend + * {
   font-size: 1.2rem;
   line-height: 1;
   cursor: pointer;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduce"]) .update-notice {
-    animation: update-notice-in 0.25s ease-out;
-  }
-}
-
-@keyframes update-notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
 }
 
 /* --- The built-in player's bar and its queue (KAN-8) -------------------- */
@@ -4573,7 +4754,6 @@ fieldset.settings-section legend + * {
   --frame-radius: 12px;
   --side-width: min(var(--menu-chosen, 300px), 30vw);
   --now-width: min(var(--now-chosen, 320px), 30vw);
-  --hover: color-mix(in srgb, var(--text) 8%, transparent);
   --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
 }
 
@@ -6271,7 +6451,7 @@ fieldset.settings-section legend + * {
   background: linear-gradient(to top, rgb(0 0 0 / 78%) calc(100% - 1.75rem), transparent);
   color: #ffffff;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--time-hover) var(--ease);
 }
 
 .wall .album-tile:hover .wall-caption,
@@ -6712,10 +6892,6 @@ fieldset.settings-section legend + * {
   padding: 0;
 }
 
-.play-big:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
 .play-big:disabled {
   opacity: 0.5;
   cursor: default;
@@ -6970,7 +7146,6 @@ fieldset.settings-section legend + * {
 
 .sleep-choices button:hover,
 .sleep-choices button:focus-visible {
-  outline: none;
   background: var(--bg);
 }
 

@@ -26,6 +26,7 @@ import {
   placesOf,
   PLAYER_PLACES,
 } from "./lib/arrangement";
+import { luminance } from "./lib/color";
 import { COLUMNS } from "./lib/tracks";
 
 const root = document.documentElement;
@@ -1015,6 +1016,168 @@ describe("the controls (KAN-197)", () => {
       expect(styleOf("#choice").backgroundColor).toBe(accent);
       // One only for the keyboard and a screen reader stays out of sight.
       expect(styleOf("#hidden").width).toBe("1px");
+    }
+  });
+});
+
+describe("the answers to a gesture (KAN-196)", () => {
+  /** jsdom has no mouse and presses nothing: the states as classes. */
+  const STATES = { hover: "on-hover", active: "on-press", "focus-visible": "on-focus" };
+  const sheet = (css: string) =>
+    Object.entries(STATES).reduce(
+      (text, [state, name]) => text.split(`:${state}`).join(`.${name}`),
+      css,
+    );
+  const SHEETS = [sheet(app), sheet(stage), sheet(themes)];
+
+  /** One of each, where it is in the page. */
+  const PAGE = `
+    <div class="app app-library">
+      <aside class="library-side side-panel">
+        <nav class="pages-nav"><button class="nav-btn"></button></nav>
+        <button class="pill"></button><button class="round-btn"></button>
+        <button class="side-item"></button>
+      </aside>
+      <main class="center-column">
+        <button class="btn" id="plain"></button>
+        <button class="btn btn-primary"></button>
+        <button class="btn btn-danger"></button>
+        <button class="btn danger"></button>
+        <button class="btn-link"></button><button class="link-btn"></button>
+        <button class="go-link"></button><button class="chip"></button>
+        <button class="update-btn"></button><button class="preset"></button>
+        <button class="health-check"></button><button class="play-big"></button>
+        <div class="view-tabs"><button role="tab"></button></div>
+        <div class="track-head" role="row"><button class="sort-btn"></button></div>
+        <div class="track-body"><div class="track-row" role="row"></div></div>
+        <div class="artist-row"></div><button class="folder-row"></button>
+        <button class="folder-follow"></button>
+      </main>
+      <footer class="now-playing">
+        <button class="now-btn"></button><button class="now-btn now-play"></button>
+        <button class="now-time now-time-switch"></button>
+        <div class="sleep-choices"><button></button></div>
+        <section class="queue-panel"><button class="queue-play"></button></section>
+      </footer>
+    </div>
+    <div class="track-menu"><button role="menuitem"></button></div>`;
+  /** Rows of a list: the list has the keyboard, and outlines the one it is on. */
+  const ROWS = [".track-body .track-row", ".artist-row"];
+  const CONTROLS = [
+    ...ROWS,
+    ".pages-nav .nav-btn",
+    ".pill",
+    ".round-btn",
+    ".side-item",
+    "#plain",
+    ".btn-primary",
+    ".btn-danger",
+    ".btn.danger",
+    ".btn-link",
+    ".link-btn",
+    ".go-link",
+    ".chip",
+    ".update-btn",
+    ".preset",
+    ".health-check",
+    ".play-big",
+    "[role=tab]",
+    ".sort-btn",
+    ".folder-row",
+    ".folder-follow",
+    ".now-btn:not(.now-play)",
+    ".now-play",
+    ".now-time-switch",
+    ".sleep-choices button",
+    ".queue-play",
+    ".track-menu button",
+  ];
+  /** How it looks: what a state may change. */
+  const look = (element: Element) => {
+    const style = getComputedStyle(element);
+    return (
+      [
+        "background",
+        "background-color",
+        "border-color",
+        "color",
+        "box-shadow",
+        "filter",
+        "opacity",
+        "outline",
+        "scale",
+        "text-decoration",
+        "text-decoration-thickness",
+      ]
+        // At its own size is not another look: what is left with fewer animations.
+        .map((name) => `${name}: ${style.getPropertyValue(name).replace(/^1$/, "none")}`)
+        .join("; ")
+    );
+  };
+
+  it.each(LOOKS)("differ for each control in $palette, $layout", ({ modes, appearance }) => {
+    for (const reduceMotion of [false, true]) {
+      show(PAGE, SHEETS, { ...appearance, reduceMotion }, modes[0]);
+      for (const selector of CONTROLS) {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`Nothing matches ${selector}`);
+        const rest = look(element);
+        const seen = Object.values(STATES).map((name) => {
+          // The mouse is over what it presses.
+          const names = name === "on-press" ? [name, "on-hover"] : [name];
+          element.classList.add(...names);
+          const state = look(element);
+          element.classList.remove(...names);
+          return state;
+        });
+        const states = ROWS.includes(selector) ? 3 : 4;
+        expect([selector, new Set([rest, ...seen]).size]).toEqual([selector, states]);
+      }
+    }
+  });
+
+  it("moves nothing with fewer animations", () => {
+    const OPENED = [".track-menu", ".sleep-choices", ".queue-panel"];
+    for (const reduceMotion of [false, true]) {
+      show(PAGE, SHEETS, { ...DEFAULT_APPEARANCE, reduceMotion }, "dark");
+      for (const selector of OPENED) {
+        const { animation } = styleOf(selector);
+        expect([selector, animation === "none"]).toEqual([selector, reduceMotion]);
+      }
+      for (const selector of [".play-big", ".now-play", "#plain"]) {
+        const element = document.querySelector(selector);
+        const sizes = Object.values(STATES).map((name) => {
+          element?.classList.add(name);
+          const { scale } = styleOf(selector);
+          element?.classList.remove(name);
+          return scale;
+        });
+        expect([selector, sizes.every((size) => /^(1|none)?$/.test(size))]).toEqual([
+          selector,
+          reduceMotion,
+        ]);
+        expect([selector, styleOf(selector).transition === "none"]).toEqual([
+          selector,
+          reduceMotion,
+        ]);
+      }
+    }
+  });
+
+  // A button in the main colour goes away from its text under the mouse
+  // (--accent-hover, --error-hover): darker under white, lighter under black.
+  it.each(PALETTES)("keeps the words of a button as easy to read in $id", (palette) => {
+    for (const theme of palette.modes) {
+      const appearance = {
+        ...DEFAULT_APPEARANCE,
+        ...choosePalette(DEFAULT_APPEARANCE, palette.id),
+      };
+      show(PAGE, [app, themes], appearance, theme);
+      const style = getComputedStyle(root);
+      for (const name of ["--accent-text", "--danger-text"]) {
+        const text = style.getPropertyValue(name).trim();
+        expect([name, theme, luminance(text) > 0.5]).toEqual([name, theme, theme === "light"]);
+      }
     }
   });
 });

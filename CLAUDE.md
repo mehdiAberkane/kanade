@@ -1462,6 +1462,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `--slider-track` et `--slider-thumb`.
   - Les cases passent par `:where` : `sr-only` les cache toujours.
   - Avec un thème de contraste de Windows (`forced-colors`), ceux du navigateur reviennent.
+- Réponse au geste (KAN-196, « Answers to a gesture » en tête d'`App.css`) : chaque contrôle
+  a trois états à lui, sous la souris, pressé et sous le clavier, dans chaque palette et
+  chaque disposition. `src/styles.test.ts` les compare (`CONTROLS`) : un nouveau genre de
+  bouton s'y ajoute.
+  - Trois durées et une courbe en variables : `--time-hover` (120 ms), `--time-menu` (180),
+    `--time-panel` (240), `--ease`. Jamais une durée écrite à la main.
+  - Sous la souris : `--wash` sur un bouton (une ombre intérieure, qui garde son fond),
+    `--hover` sur une ligne ; `--accent-hover` et `--error-hover` s'éloignent de la couleur
+    du texte, donc le contraste ne baisse jamais.
+  - Pressé : un bouton rétrécit (`--press`), une ligne se marque (`--pressed`).
+  - Ce qui s'ouvre (menu, file, fenêtre, avis) entre en fondu et de 4 px (`come-in`), par la
+    propriété `translate` : `transform` sert déjà à placer certains.
+  - « Réduire les animations » : ni transition ni entrée, `--press` et `--lift` à 1 ; les
+    états restent, par leurs couleurs.
 - Apparence, suite (KAN-46) :
   - taille du texte seule (`textSize`) : 90, 100, 115 ou 130 % (`TEXT_SIZES`, des deux
     côtés), la taille de `<html>` (`--text-scale`), d'où tout ce qui est en `rem`. Une
