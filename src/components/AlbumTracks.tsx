@@ -132,7 +132,7 @@ export function AlbumTracks({
               {discs && (
                 <div role="row">
                   <div role="rowheader" aria-colspan={columns}>
-                    <h3>Disque {disc}</h3>
+                    <h2>Disque {disc}</h2>
                   </div>
                 </div>
               )}

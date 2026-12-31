@@ -151,12 +151,12 @@ describe("« Lancer un mix » (KAN-95)", () => {
     const artists = await app.screen.findByRole("listbox", { name: /^Artistes/ });
     await app.user.click(app.within(artists).getAllByRole("option")[0]);
     const artist = await app.screen.findByRole("article");
-    const name = app.within(artist).getByRole("heading", { level: 2 }).textContent;
+    const name = app.within(artist).getByRole("heading", { level: 1 }).textContent;
     await app.user.click(app.within(artist).getByRole("button", { name: "Lancer un mix" }));
     const albums = artist.querySelectorAll<HTMLElement>(".album-tile-button");
     await app.user.click(albums[0]);
     const album = await app.screen.findByRole("article");
-    const title = app.within(album).getByRole("heading", { level: 2 }).textContent;
+    const title = app.within(album).getByRole("heading", { level: 1 }).textContent;
     await app.user.click(app.within(album).getByRole("button", { name: "Lancer un mix" }));
     await app.waitFor(() => {
       const origins = (sent("audio_add") as { origin: unknown }[]).map((a) => a.origin);

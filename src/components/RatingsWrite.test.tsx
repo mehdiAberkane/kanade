@@ -11,6 +11,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { TagReport } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
 import { chooseIn, chooseMore, openSubMenu } from "../dev/testMenus";
+import { openTab } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -179,7 +180,7 @@ describe("Écrire les notes dans les fichiers", () => {
     let asked = await question(app);
     await app.user.click(asked.getByRole("button", { name: "Annuler" }));
 
-    await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
+    await openTab(app, "Artistes");
     const artists = await app.screen.findByRole("listbox", { name: /Artistes/ });
     await app.user.click((await app.within(artists).findAllByRole("option"))[0]);
     await chooseMore(app, write);

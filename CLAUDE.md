@@ -613,7 +613,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - toute la musique commence aux racines des bibliothèques, une bibliothèque à sa
     racine, sans en-tête (le titre et « Lire » de la page suffisent) ;
   - un dossier : son chemin, ses boutons (ceux d'un artiste, sur tous ses morceaux),
-    ses dossiers 100 à la fois, puis ses propres morceaux. Le chemin au-dessus et Échap
+    ses dossiers 100 à la fois, puis ses propres morceaux. Le fil d'Ariane et Échap
     remontent, le clavier sur le dossier quitté. Un dossier parti (scan, recherche) :
     le plus proche au-dessus (`nearest`) ;
   - « Lire » : ses morceaux comme l'Explorateur les range (`folderTracks` : les siens
@@ -646,6 +646,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     boutons ne gardent que leur icône (`.action-word`). Jamais deux rangées, jusqu'à 860 px
     avec le texte à 130 %.
   - Page Listes : tout ce qui crée une liste est dans un menu, « Créer ou importer ».
+  - Un album, un artiste, un genre ou un dossier ouvert a toute la page (KAN-169, `opened` de
+    `TracksPage.tsx`) : ni titre, ni onglets, ni « Lire » de la musique. Au-dessus, un fil
+    d'Ariane (`Trail.tsx`), fait d'étapes (`Step` : un nom, et comment y revenir par `close`) ;
+    la page en donne le début (`trail`), chaque vue ajoute les siennes. Échap revient à la
+    dernière (`useEscapeBack`). Le titre de la page est son seul `h1`, et prend le clavier.
+    - Mesuré à 1 440 × 900, « En cours » ouverte : la pochette et dix pistes d'un album, 11 px
+      de reste (six pistes avant). Une ligne de plus dans l'en-tête en coûte une.
+    - Tests : `openTab`, `backTo` et `trailOf` (`src/dev/testPages.ts`).
 - Menus (KAN-172, `Menu.tsx`, règles dans `docs/interface.md`) : un menu est écrit en
   groupes (`MenuGroups`), des données que lui seul dessine. `TrackMenu`, `GroupMenu`,
   `QueueMenu` et « Plus » en sont faits ; un nouveau menu aussi.

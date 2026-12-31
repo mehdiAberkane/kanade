@@ -8,6 +8,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { backTo, trailOf } from "../dev/testPages";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -183,8 +184,9 @@ describe("Genres", () => {
     const tracks = app.screen.getByRole("grid", { name: "Morceaux du genre Jazz" });
     expect(app.within(tracks).getAllByRole("row")).toHaveLength(4);
     await app.user.click(app.within(albums).getByText("Kind of Blue"));
-    const album = app.screen.getByRole("article", { name: "Kind of Blue" });
-    await app.user.click(app.within(album).getByRole("button", { name: "‹ Jazz" }));
+    expect(app.screen.getByRole("article", { name: "Kind of Blue" })).toBeTruthy();
+    expect(trailOf(app)).toEqual(["Toute la musique", "Genres", "Jazz", "Kind of Blue"]);
+    await backTo(app, "Jazz");
     expect(app.screen.getByRole("article", { name: "Jazz" })).toBeTruthy();
     await app.user.click(
       app.within(app.screen.getByRole("region", { name: "Albums" })).getByText("Milestones"),
@@ -195,9 +197,9 @@ describe("Genres", () => {
     const again = await app.screen.findByRole("listbox");
     expect(document.activeElement).toBe(again);
     expect(focused(app, again)).toMatch(/^Jazz/);
-    // « ‹ Genres » too.
+    // By the trail too.
     await app.user.keyboard("{Enter}");
-    await app.user.click(app.screen.getByRole("button", { name: "‹ Genres" }));
+    await backTo(app, "Genres");
     expect(await app.screen.findByRole("listbox")).toBeTruthy();
   });
 

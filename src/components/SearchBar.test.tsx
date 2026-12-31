@@ -6,6 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openTab, trailOf } from "../dev/testPages";
 import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -334,7 +335,7 @@ describe("What a search finds (KAN-173)", () => {
   it("goes to whatever a tab lists", async () => {
     backend();
     const app = await renderApp();
-    const tab = (name: string) => app.user.click(app.screen.getByRole("tab", { name }));
+    const tab = (name: string) => openTab(app, name);
     for (const name of ["Albums", "Artistes"]) {
       await tab(name);
       field(app).focus();
@@ -352,6 +353,16 @@ describe("What a search finds (KAN-173)", () => {
     field(app).focus();
     await app.user.keyboard("{Enter}");
     expect(document.activeElement?.classList.contains("folder-row")).toBe(true);
+    // In one that is open too, past what goes back or plays it.
+    await app.user.click(document.activeElement as HTMLElement);
+    expect(trailOf(app)).toHaveLength(3);
+    field(app).focus();
+    await app.user.keyboard("{Enter}");
+    expect(document.activeElement?.classList.contains("folder-row")).toBe(true);
+    // Nothing found: what empties the search.
+    await app.user.type(field(app), "zzz{Enter}");
+    expect(document.activeElement?.textContent).toBe("Tout effacer");
+    await app.user.click(document.activeElement as HTMLElement);
     // Alt+↓ is not for the field.
     field(app).focus();
     await app.user.keyboard("{Alt>}{ArrowDown}{/Alt}");

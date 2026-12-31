@@ -3,6 +3,7 @@ import type { Album } from "../lib/albums";
 import { artistLine, type Artist } from "../lib/artists";
 import type { PlayOrigin } from "../lib/audio";
 import { useOpenedPage } from "../lib/keptScroll";
+import type { Step } from "../lib/navigation";
 import { OriginContext } from "../lib/player";
 import {
   formatSize,
@@ -16,6 +17,7 @@ import { Cover } from "./AlbumGrid";
 import { GroupHeader } from "./GroupHeader";
 import { AlbumTiles, TracksActions } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
+import { Trail } from "./Trail";
 
 interface Props {
   artist: Artist;
@@ -25,14 +27,14 @@ interface Props {
   context: Context;
   ignoreArticles: boolean;
   offline: Set<number>;
-  onBack: () => void;
+  /** Over it: the list, the last one, that Escape goes back to. */
+  trail: Step[];
   onOpenAlbum: (album: Album) => void;
 }
 
 /**
  * One artist: their albums by year, the albums they also play on, then all
- * their tracks in the table of the « Morceaux » tab. « ‹ Artistes » or
- * Escape goes back to the list.
+ * their tracks in the table of the « Morceaux » tab.
  */
 export function ArtistPage({
   artist,
@@ -41,11 +43,11 @@ export function ArtistPage({
   context,
   ignoreArticles,
   offline,
-  onBack,
+  trail,
   onOpenAlbum,
 }: Props) {
   const page = useRef<HTMLElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const tracks = useMemo(
     () => sortTracks(artist.tracks, view.sort, { ignoreArticles, context }),
     [artist.tracks, view.sort, ignoreArticles, context],
@@ -54,18 +56,19 @@ export function ArtistPage({
   // What is played from here comes from the artist (KAN-96).
   const origin = useMemo<PlayOrigin>(() => ({ kind: "artist", name: artist.name }), [artist.name]);
 
-  useOpenedPage(page, back, onBack);
+  useOpenedPage(page, heading, trail);
 
   return (
     <OriginContext.Provider value={origin}>
+      <Trail steps={trail} name={artist.name} />
       <article ref={page} className="album-page artist-page" aria-labelledby="artist-heading">
-        <button ref={back} type="button" className="btn album-back" onClick={onBack}>
-          ‹ Artistes
-        </button>
         <GroupHeader
-          kind="Artiste"
           picture={<Cover album={artist.cover} size="var(--picture)" large />}
-          heading={<h2 id="artist-heading">{artist.name}</h2>}
+          heading={
+            <h1 id="artist-heading" ref={heading} tabIndex={-1}>
+              {artist.name}
+            </h1>
+          }
           actions={<TracksActions tracks={tracks} name={artist.name} />}
         >
           <p>{artistLine(artist)}</p>
@@ -75,18 +78,18 @@ export function ArtistPage({
         </GroupHeader>
         {artist.albums.length > 0 && (
           <section aria-labelledby="artist-albums">
-            <h3 id="artist-albums">Albums</h3>
+            <h2 id="artist-albums">Albums</h2>
             <AlbumTiles albums={artist.albums} onOpen={onOpenAlbum} artist={artist.name} />
           </section>
         )}
         {artist.appearances.length > 0 && (
           <section aria-labelledby="artist-appearances">
-            <h3 id="artist-appearances">Apparaît aussi sur</h3>
+            <h2 id="artist-appearances">Apparaît aussi sur</h2>
             <AlbumTiles albums={artist.appearances} onOpen={onOpenAlbum} artist={artist.name} />
           </section>
         )}
         <section className="artist-tracks" aria-labelledby="artist-tracks">
-          <h3 id="artist-tracks">Morceaux</h3>
+          <h2 id="artist-tracks">Morceaux</h2>
           <TrackTable
             tracks={tracks}
             view={view}

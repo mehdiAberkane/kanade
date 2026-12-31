@@ -2400,13 +2400,51 @@ main {
   font-weight: normal;
 }
 
+/* Down to the bottom of the panel: it scrolls. */
 .album-page {
   overflow: auto;
-  padding-bottom: 1rem;
+  margin-bottom: calc(-1 * var(--space-3));
+  padding-bottom: var(--space-4);
 }
 
-.album-back {
-  margin-bottom: 0.75rem;
+/* Over a page opened from the music (KAN-169): the way back, always there. */
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+/* Clear of the search over it. */
+:root[data-layout="classic"] .trail {
+  margin-top: var(--space-2);
+}
+
+.trail li {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trail li + li::before {
+  content: "›";
+  margin-right: var(--space-2);
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.trail [aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.trail .go-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* The head of an album, an artist, a genre, a folder, a playlist and the
@@ -2423,7 +2461,7 @@ main {
 
 /* In a low or a narrow window, it leaves its room to the rest. */
 .group-picture {
-  --picture: clamp(6rem, min(22vh, 34cqi), 12rem);
+  --picture: clamp(6rem, min(18vh, 34cqi), 12rem);
   flex: none;
 }
 
@@ -2441,11 +2479,15 @@ main {
   min-width: 0;
 }
 
-.group-text > :is(h1, h2, p) {
+.group-text > :is(h1, p) {
   margin: 0;
 }
 
-.group-text > :is(h1, h2) {
+.group-text > p {
+  line-height: 1.35;
+}
+
+.group-text > h1 {
   font-size: var(--type-title);
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -2476,13 +2518,14 @@ main {
   flex: none;
   align-items: center;
   gap: var(--space-2);
+  white-space: nowrap;
 }
 
 .action-btn > .icon {
   flex: none;
 }
 
-@container group-actions (width < 32rem) {
+@container group-actions (width < 33rem) {
   .action-word {
     position: absolute;
     overflow: hidden;
@@ -2493,7 +2536,7 @@ main {
   }
 }
 
-.album-disc h3 {
+.album-disc h2 {
   margin: 1rem 0 0.25rem;
   font-size: 1rem;
 }
@@ -2511,6 +2554,7 @@ main {
 
 .album-tracks .track-row {
   position: static;
+  box-sizing: border-box;
   grid-template-columns: 3.25rem minmax(0, 1fr) 4.5rem 5rem;
   border-bottom: 1px solid var(--border);
 }
@@ -2523,6 +2567,10 @@ main {
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+.album-tracks-head .track-row {
+  height: var(--control);
 }
 
 .album-tracks .track-row .num {
@@ -2651,7 +2699,7 @@ main {
   outline-offset: 3px;
 }
 
-.artist-page h3 {
+.artist-page h2 {
   margin: 1rem 0 0.5rem;
   font-size: 1rem;
 }
@@ -2663,32 +2711,6 @@ main {
 }
 
 /* --- Folders (KAN-112) --------------------------------------------------- */
-
-.folder-trail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0 0 0.75rem;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-}
-
-.folder-trail li + li::before {
-  content: "›";
-  margin-right: 0.35rem;
-}
-
-.folder-trail [aria-current] {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.folder-trail .go-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 
 .folder-mark {
   display: grid;
@@ -2706,7 +2728,7 @@ main {
 }
 
 /* Where the keyboard is put as a folder opens. */
-.group-text > h2:focus {
+.group-text > h1:focus {
   outline: none;
 }
 
@@ -7278,6 +7300,8 @@ fieldset.settings-section legend + * {
 }
 
 .wall-album {
+  display: flex;
+  flex-direction: column;
   padding: 1rem 1.25rem;
 }
 
@@ -7408,8 +7432,8 @@ fieldset.settings-section legend + * {
 }
 
 /* The head of a page (KAN-170), as large as the music's own title. */
-.app-library .group-text > :is(h1, h2) {
-  font-size: clamp(var(--type-title), 6cqi, var(--type-page));
+.app-library .group-text > h1 {
+  font-size: clamp(var(--type-title), min(6cqi, 4.2vh), var(--type-page));
   font-weight: 800;
 }
 
@@ -7422,8 +7446,8 @@ fieldset.settings-section legend + * {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border: none;
   border-radius: 50%;
   padding: 0 0 0 0.2rem;

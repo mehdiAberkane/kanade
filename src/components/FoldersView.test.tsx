@@ -9,6 +9,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { chooseMore, openMore } from "../dev/testMenus";
+import { backTo, trailOf } from "../dev/testPages";
 import type { PlaylistEdit } from "../lib/playlists";
 import type { TrackRow } from "../lib/tracks";
 
@@ -168,13 +169,6 @@ const listed = (app: App) =>
 const open = (app: App, name: string) =>
   app.user.click(app.within(app.screen.getByRole("region", { name: "Dossiers" })).getByText(name));
 
-/** The path above the folder: each folder, the last one the folder shown. */
-const trail = (app: App) =>
-  app
-    .within(app.screen.getByRole("navigation", { name: "Dossiers ouverts" }))
-    .getAllByRole("listitem")
-    .map((li) => li.textContent);
-
 /** A command the Rust side refuses. */
 const refuse = (error: unknown) => () =>
   // The Rust side rejects with a plain object, not an Error.
@@ -207,7 +201,7 @@ describe("Folders", () => {
       "OneDrive1 dossier · 1 morceau",
     ]);
     // The page's own title and « Lire »: no header of its own, no path.
-    expect(app.screen.queryByRole("navigation", { name: "Dossiers ouverts" })).toBeNull();
+    expect(trailOf(app)).toEqual([]);
     expect(app.screen.getByRole("article", { name: "Dossiers : Toute la musique" })).toBeTruthy();
     // Escape has nowhere to go up to.
     await app.user.keyboard("{Escape}");
@@ -219,9 +213,8 @@ describe("Folders", () => {
     const app = await renderApp();
     await folders(app);
     await open(app, "Musique");
-    expect(trail(app)).toEqual(["Toute la musique", "Musique"]);
+    expect(trailOf(app)).toEqual(["Toute la musique", "Dossiers", "Musique"]);
     const library = app.screen.getByRole("article", { name: "Musique" });
-    expect(app.within(library).getByText("Bibliothèque")).toBeTruthy();
     expect(app.within(library).getByText(M)).toBeTruthy();
     // Its folders, the case aside; its own track below them.
     expect(listed(app)).toEqual(["Air1 dossier · 1 morceau", "Miles Davis2 dossiers · 4 morceaux"]);
@@ -232,23 +225,23 @@ describe("Folders", () => {
     ).toHaveLength(2);
     await open(app, "Miles Davis");
     await open(app, "1959 - Kind of Blue");
-    expect(trail(app)).toEqual([
+    expect(trailOf(app)).toEqual([
       "Toute la musique",
+      "Dossiers",
       "Musique",
       "Miles Davis",
       "1959 - Kind of Blue",
     ]);
     const album = app.screen.getByRole("article", { name: "1959 - Kind of Blue" });
-    expect(document.activeElement).toBe(app.within(album).getByRole("heading", { level: 2 }));
-    expect(app.within(album).getByText("Dossier")).toBeTruthy();
+    expect(document.activeElement).toBe(app.within(album).getByRole("heading", { level: 1 }));
     expect(app.within(album).getByText("2 morceaux")).toBeTruthy();
     expect(app.screen.queryByRole("region", { name: "Dossiers" })).toBeNull();
     // Escape: one folder up, the keyboard on the folder left.
     await app.user.keyboard("{Escape}");
-    expect(trail(app)).toEqual(["Toute la musique", "Musique", "Miles Davis"]);
+    expect(trailOf(app)).toEqual(["Toute la musique", "Dossiers", "Musique", "Miles Davis"]);
     expect(document.activeElement?.textContent).toBe("1959 - Kind of Blue2 morceaux");
-    // The path: straight to the top, the keyboard on the library left.
-    await app.user.click(app.screen.getByRole("button", { name: "Toute la musique" }));
+    // The trail: straight to the top, the keyboard on the library left.
+    await backTo(app, "Dossiers");
     expect(listed(app)).toHaveLength(2);
     expect(document.activeElement?.textContent).toBe("Musique2 dossiers · 6 morceaux");
   });
@@ -264,7 +257,7 @@ describe("Folders", () => {
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("menu")).toBeNull();
     await app.user.keyboard("{ArrowDown}");
-    expect(trail(app)).toEqual(["Toute la musique", "Musique"]);
+    expect(trailOf(app)).toEqual(["Toute la musique", "Dossiers", "Musique"]);
   });
 
   it("plays a folder in the Explorer's order, from the folder; a root from its library", async () => {
@@ -283,11 +276,7 @@ describe("Folders", () => {
       ids: [4, 3, 2, 1],
       origin: { kind: "directory", name: "Miles Davis" },
     });
-    await app.user.click(
-      app
-        .within(app.screen.getByRole("navigation", { name: "Dossiers ouverts" }))
-        .getByRole("button", { name: "Musique" }),
-    );
+    await backTo(app, "Musique");
     const library = app.screen.getByRole("article", { name: "Musique" });
     await app.user.click(app.within(library).getByRole("button", { name: "Lire" }));
     await app.waitFor(() => {
@@ -337,7 +326,7 @@ describe("Folders", () => {
     expect(app.screen.getByRole("article", { name: "Dossiers : Musique" })).toBeTruthy();
     expect(listed(app)).toEqual(["Air1 dossier · 1 morceau", "Miles Davis2 dossiers · 4 morceaux"]);
     await open(app, "Air");
-    expect(trail(app)).toEqual(["Musique", "Air"]);
+    expect(trailOf(app)).toEqual(["Musique", "Dossiers", "Air"]);
     await app.user.keyboard("{Escape}");
     expect(app.screen.getByRole("article", { name: "Dossiers : Musique" })).toBeTruthy();
   });
@@ -426,7 +415,7 @@ describe("Folders", () => {
     list = list.filter((r) => !r[4].includes("Milestones"));
     await app.act(() => emit("libraries-changed"));
     await app.waitFor(() => {
-      expect(trail(app)).toEqual(["Toute la musique", "Musique", "Miles Davis"]);
+      expect(trailOf(app)).toEqual(["Toute la musique", "Dossiers", "Musique", "Miles Davis"]);
     });
     list = list.filter((r) => r[1] !== 1);
     await app.act(() => emit("libraries-changed"));
@@ -493,8 +482,7 @@ describe("a playlist that follows a folder (KAN-129)", () => {
     // Back on the folder: followed already.
     const pages = app.within(app.screen.getByRole("navigation", { name: "Pages" }));
     await app.user.click(pages.getByRole("button", { name: "Musique" }));
-    await folders(app);
-    await open(app, "Musique");
+    expect(trailOf(app)).toEqual(["Toute la musique", "Dossiers", "Musique"]);
     chooser = await follow(app, "Air");
     expect(chooser.queryByRole("button", { name: "Nouvelle liste…" })).toBeNull();
     await app.user.click(chooser.getByRole("button", { name: "Mon Airle suit déjà, ouvrir" }));

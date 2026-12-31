@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { albumAround, groupAlbums, sortAlbums, type Album } from "../lib/albums";
-import { useNavigation } from "../lib/navigation";
+import { useNavigation, type Step } from "../lib/navigation";
 import type { Context, Track } from "../lib/tracks";
 import { useAlbumView } from "../lib/useTracks";
 import { AlbumGrid, TOP, type GridPlace } from "./AlbumGrid";
@@ -15,14 +15,17 @@ interface Props {
   context: Context;
   /** Name of the grid, for screen readers. */
   label: string;
+  /** Over the album open. */
+  trail: Step[];
 }
 
 /**
  * The « Albums » tab: the grid of albums, or the page of the one the place
  * shown opens. Back from an album, the grid is where it was left.
  */
-export function AlbumsView({ tracks, everything, ignoreArticles, offline, context, label }: Props) {
-  const { place, id, turn, close, amend, kept, keep } = useNavigation();
+export function AlbumsView(props: Props) {
+  const { tracks, everything, ignoreArticles, offline, context, label, trail } = props;
+  const { place, id, turn, amend, kept, keep } = useNavigation();
   const { view, update } = useAlbumView();
   const albums = useMemo(() => groupAlbums(tracks), [tracks]);
   const sorted = useMemo(
@@ -40,9 +43,6 @@ export function AlbumsView({ tracks, everything, ignoreArticles, offline, contex
     if (lost) amend({ reveal: undefined });
   }, [lost, amend]);
 
-  const back = useCallback(() => {
-    close({ reveal: undefined });
-  }, [close]);
   const onMoved = useCallback(
     (at: GridPlace) => {
       keep("albums", at);
@@ -51,7 +51,7 @@ export function AlbumsView({ tracks, everything, ignoreArticles, offline, contex
   );
 
   if (open) {
-    return <AlbumPage key={id} album={open} offline={offline} context={context} onBack={back} />;
+    return <AlbumPage key={id} album={open} offline={offline} context={context} trail={trail} />;
   }
   return (
     <AlbumGrid

@@ -6,7 +6,7 @@ import { useOpenedPage } from "../lib/keptScroll";
 import { albumGroup } from "../lib/groups";
 import { formatNumber } from "../lib/libraries";
 import { namesOf, tidyNames } from "../lib/names";
-import { useKeptState, useNavigation } from "../lib/navigation";
+import { useKeptState, useNavigation, type Step } from "../lib/navigation";
 import { OriginContext } from "../lib/player";
 import { usePlaying } from "../lib/playing";
 import { useGoTo } from "../lib/reveal";
@@ -16,6 +16,7 @@ import { Cover } from "./AlbumGrid";
 import { AlbumTracks } from "./AlbumTracks";
 import { useGroupEntries } from "./groupEntries";
 import { GroupActions, GroupHeader } from "./GroupHeader";
+import { Trail } from "./Trail";
 
 /**
  * Tracks drawn at first, then as many more on demand (KAN-86): « Sans
@@ -35,17 +36,16 @@ interface Props {
   /** Libraries offline: their tracks are greyed. */
   offline: Set<number>;
   context: Context;
-  onBack: () => void;
-  /** Where « ‹ » goes back to: the albums, or the artist it was opened from. */
-  backLabel?: string;
+  /** Over it: the albums, or the artist it was opened from, the last one, that Escape goes back to. */
+  trail: Step[];
 }
 
 /**
  * One album: its cover, what it is made of, its tracks disc by disc, and
- * the numbers missing among them. « ‹ Albums » or Escape goes back.
+ * the numbers missing among them.
  */
-export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums" }: Props) {
-  const back = useRef<HTMLButtonElement>(null);
+export function AlbumPage({ album, offline, context, trail }: Props) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const { run } = useAction();
   const goTo = useGoTo();
   const missing = useMemo(() => missingTracks(album), [album]);
@@ -69,7 +69,7 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
     album.tracks.some((t) => tidyNames(t.track.artist ?? album.artist) !== album.artist);
 
   const page = useRef<HTMLElement>(null);
-  useOpenedPage(page, back, onBack);
+  useOpenedPage(page, heading, trail);
 
   // The page goes to each new track of the album, as the lists do (KAN-163);
   // not back to one it already went to, when it is gone back to.
@@ -102,14 +102,15 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
 
   return (
     <OriginContext.Provider value={origin}>
+      <Trail steps={trail} name={title} />
       <article ref={page} className="album-page" aria-labelledby="album-heading">
-        <button ref={back} type="button" className="btn album-back" onClick={onBack}>
-          ‹ {backLabel}
-        </button>
         <GroupHeader
-          kind="Album"
           picture={<Cover album={album} size="var(--picture)" large />}
-          heading={<h2 id="album-heading">{title}</h2>}
+          heading={
+            <h1 id="album-heading" ref={heading} tabIndex={-1}>
+              {title}
+            </h1>
+          }
           actions={
             <GroupActions
               tracks={tracks}

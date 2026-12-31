@@ -286,7 +286,7 @@ describe("An album's page and the track playing (KAN-163)", () => {
             album={album}
             offline={new Set()}
             context={{ libraryNames: new Map() }}
-            onBack={() => undefined}
+            trail={[]}
           />
         </FollowContext.Provider>
       </PlayingContext.Provider>

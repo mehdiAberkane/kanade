@@ -8,7 +8,7 @@ import {
   trackArtistKey,
   type Artist,
 } from "../lib/artists";
-import { useNavigation } from "../lib/navigation";
+import { useNavigation, type Step } from "../lib/navigation";
 import { sortTracks, type Context, type Track, type TrackView } from "../lib/tracks";
 import { TOP, type GridPlace } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
@@ -29,6 +29,8 @@ interface Props {
   view: TrackView;
   onView: (view: TrackView) => void;
   context: Context;
+  /** Over the artist open. */
+  trail: Step[];
 }
 
 /**
@@ -46,6 +48,7 @@ export function ArtistsView({
   view,
   onView,
   context,
+  trail,
 }: Props) {
   const { place, id, turn, close, amend, kept, keep } = useNavigation();
   const { reveal, group, album: openedAlbum, guests: showAll = false } = place;
@@ -81,12 +84,6 @@ export function ArtistsView({
     else if (lostAlbum) amend({ album: undefined });
   }, [lost, lostAlbum, amend]);
 
-  const toList = useCallback(() => {
-    close({ group: undefined, reveal: undefined });
-  }, [close]);
-  const toArtist = useCallback(() => {
-    close({ album: undefined });
-  }, [close]);
   const tracksOf = useCallback(
     (of: Artist) =>
       sortTracks(of.tracks, view.sort, { ignoreArticles, context }).map((track) => track.id),
@@ -106,8 +103,15 @@ export function ArtistsView({
         album={album}
         offline={offline}
         context={context}
-        onBack={toArtist}
-        backLabel={artist.name}
+        trail={[
+          ...trail,
+          {
+            name: artist.name,
+            go: () => {
+              close({ album: undefined });
+            },
+          },
+        ]}
       />
     );
   }
@@ -121,7 +125,7 @@ export function ArtistsView({
         context={context}
         ignoreArticles={ignoreArticles}
         offline={offline}
-        onBack={toList}
+        trail={trail}
         onOpenAlbum={(chosen: Album) => {
           turn({ album: chosen.tracks[0].track.id });
         }}

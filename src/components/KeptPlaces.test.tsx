@@ -306,16 +306,16 @@ describe("The scroll of a page (KAN-167)", () => {
     expect(frames).toHaveLength(0);
   });
 
-  it("gives the keyboard to the way back, but not while a search is typed", () => {
+  it("gives the keyboard to its name, but not while a search is typed", () => {
     function Opened() {
       const page = useRef<HTMLElement>(null);
-      const back = useRef<HTMLButtonElement>(null);
-      useOpenedPage(page, back, () => undefined);
+      const name = useRef<HTMLHeadingElement>(null);
+      useOpenedPage(page, name, []);
       return (
         <article ref={page}>
-          <button ref={back} type="button">
-            Retour
-          </button>
+          <h1 ref={name} tabIndex={-1}>
+            Blue Train
+          </h1>
         </article>
       );
     }
@@ -327,9 +327,9 @@ describe("The scroll of a page (KAN-167)", () => {
         <Opened />
       </>,
     );
-    expect(document.activeElement).not.toBe(screen.getByRole("button"));
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
     cleanup();
     render(<Opened />);
-    expect(document.activeElement).toBe(screen.getByRole("button"));
+    expect(document.activeElement).toBe(screen.getByRole("heading"));
   });
 });

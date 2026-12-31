@@ -25,6 +25,7 @@ import {
   openSubMenu,
   whyOf,
 } from "../dev/testMenus";
+import { openTab } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -983,7 +984,7 @@ describe("Ajouter à une liste", () => {
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("dialog", { name: "Ajouter à une liste" })).toBeNull();
     const albumTitle = () =>
-      app.within(app.screen.getByRole("main")).getByRole("heading", { level: 2 });
+      app.within(app.screen.getByRole("main")).getByRole("heading", { level: 1 });
     expect(albumTitle()).toBeTruthy();
     await app.user.click(add);
     // Another key leaves it open, a click in it too.
@@ -1001,8 +1002,7 @@ describe("Ajouter à une liste", () => {
     expect(album.kind).toBe("add");
     expect(album.tracks.length).toBeGreaterThan(0);
 
-    await app.user.click(app.screen.getByRole("button", { name: /‹/ }));
-    await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
+    await openTab(app, "Artistes");
     const artists = await app.screen.findByRole("listbox", { name: "Artistes : Toute la musique" });
     await app.user.click((await app.within(artists).findAllByRole("option"))[0]);
     await app.user.click(await app.screen.findByRole("button", { name: "Ajouter à une liste…" }));
