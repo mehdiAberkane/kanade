@@ -150,7 +150,7 @@ describe("What plays, marked (KAN-96)", () => {
 
     // Emptied: nothing plays, nothing marked.
     await app.user.click(bar(app).getByRole("button", { name: "File d'attente" }));
-    await app.user.click(app.screen.getByRole("button", { name: "Vider" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Vider la file d'attente" }));
     await app.waitFor(() => {
       expect(marked()).toEqual([]);
     });

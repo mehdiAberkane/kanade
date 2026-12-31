@@ -28,6 +28,7 @@ import {
   type Sleeping,
 } from "../lib/audio";
 import { EQ_MAX_DB, FLAT_EQUALIZER, PRESET_IDS, type Equalizer } from "../lib/equalizer";
+import type { QueueRow } from "../lib/queue";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
 import { PLAYED_FORMATS } from "../lib/search";
 import type { TrackRow } from "../lib/tracks";
@@ -149,11 +150,13 @@ export function createMockAudio(
   /** Settings › Lecture › File sans fin, and a queue that ended (KAN-95). */
   let endless = false;
   let ended = false;
-  /** The queue « Vider » took, for « Annuler » (KAN-176). */
-  let emptied: {
-    queue: number[];
+  /** The rows last taken out of the queue, for « Annuler » (KAN-176, KAN-175). */
+  let removed: {
+    rows: QueueRow[];
     origin: PlayOrigin | null;
+    /** Where the track playing was, if it left with them. */
     at: number | null;
+    positionMs: number;
     playing: boolean;
   } | null = null;
   /** Settings › Lecture › Bouton « Précédent » (KAN-145). */
@@ -188,6 +191,7 @@ export function createMockAudio(
       endless,
       ended: ended && !playing && at !== null && at === queue.length - 1,
       alwaysPrevious,
+      canRefill: removed !== null,
     };
   }
 
@@ -308,6 +312,47 @@ export function createMockAudio(
     }
   }
 
+  /** Rows out of the queue, as engine.rs: the one playing gone, the next one left plays. */
+  function takeOut(goes: (position: number) => boolean) {
+    const rows = queue.flatMap((id, position) => (goes(position) ? [{ position, id }] : []));
+    const places = new Set(rows.map((row) => row.position));
+    const gone = (position: number) => places.has(position);
+    if (rows.length === 0) return;
+    const left = at !== null && gone(at);
+    removed = { rows, origin, at: left ? at : null, positionMs, playing };
+    version += 1;
+    const next = queue.findIndex((_, position) => at !== null && position >= at && !gone(position));
+    at = next < 0 ? null : next - rows.filter((row) => row.position < next).length;
+    queue = queue.filter((_, position) => !gone(position));
+    if (queue.length === 0) origin = null;
+    if (left) fresh();
+    if (at === null) run(false);
+  }
+
+  /** They come back where they were; the one that played too, with nothing playing since. */
+  function putBack() {
+    if (!removed) return;
+    const { rows, at: played } = removed;
+    let here = at;
+    for (const { position, id } of rows) {
+      const place = Math.min(position, queue.length);
+      queue.splice(place, 0, id);
+      if (here !== null && place <= here) here += 1;
+    }
+    version += 1;
+    origin ??= removed.origin;
+    if (at === null && played !== null) {
+      at = played;
+      fresh();
+      ({ positionMs } = removed);
+      run(removed.playing);
+    } else at = here;
+    removed = null;
+  }
+
+  /** The rows still at their place: a click on one moved since does nothing (KAN-89). */
+  const held = (rows: QueueRow[]) => rows.filter(({ position, id }) => queue[position] === id);
+
   /** The next or previous track; the end of the queue pauses on its last. */
   function step(by: number, byUser: boolean) {
     if (at === null) return;
@@ -370,6 +415,7 @@ export function createMockAudio(
       queue.splice(at + 1, 0, ...ids);
     } else if (instead) {
       if (args.mode === "mix") shuffle = false;
+      removed = null;
       queue = ids;
       origin = args.origin ?? null;
       at = ids.length > 0 ? first : null;
@@ -383,12 +429,6 @@ export function createMockAudio(
   }
 
   function control(sent: Control): PlayerState {
-    // A row whose track moved since acts on nothing, as in Rust (KAN-89).
-    if (sent.action === "jump" || sent.action === "remove" || sent.action === "move") {
-      const position = sent.action === "move" ? sent.from : sent.position;
-      if (sent.id !== undefined && queue[position] !== sent.id) return state();
-    }
-    if (["remove", "move", "clear", "refill", "shuffle"].includes(sent.action)) version += 1;
     switch (sent.action) {
       case "toggle":
         if (at === null && queue.length > 0) at = 0;
@@ -439,40 +479,42 @@ export function createMockAudio(
         stopAfter = sent.on;
         break;
       case "jump":
+        if (sent.id !== undefined && queue[sent.position] !== sent.id) break;
         at = sent.position;
         fresh();
         run(true);
         break;
-      case "remove":
-        queue.splice(sent.position, 1);
-        if (at !== null && sent.position < at) at -= 1;
-        if (at !== null && at >= queue.length) {
-          at = null;
-          run(false);
+      case "remove": {
+        const places = new Set(held(sent.rows).map((row) => row.position));
+        takeOut((position) => places.has(position));
+        break;
+      }
+      case "removeAfter":
+        // The one playing goes on.
+        if (held([sent.row]).length > 0) {
+          takeOut((position) => position > sent.row.position && position !== at);
         }
         break;
       case "move": {
-        const [id] = queue.splice(sent.from, 1);
-        queue.splice(sent.to, 0, id);
-        if (at === sent.from) at = sent.to;
-        else if (at !== null && sent.from < at && sent.to >= at) at -= 1;
-        else if (at !== null && sent.from > at && sent.to <= at) at += 1;
+        if (held(sent.rows).length < sent.rows.length) break;
+        const places = sent.rows.map((row) => row.position);
+        const stay = (position: number) => !places.includes(position);
+        const all = queue.map((_, position) => position);
+        const order = [
+          ...all.slice(0, sent.before).filter(stay),
+          ...places,
+          ...all.slice(sent.before).filter(stay),
+        ];
+        queue = order.map((position) => queue[position]);
+        if (at !== null) at = order.indexOf(at);
+        version += 1;
         break;
       }
       case "clear":
-        if (queue.length > 0) emptied = { queue, origin, at, playing };
-        queue = [];
-        origin = null;
-        at = null;
-        fresh();
-        run(false);
+        takeOut(() => true);
         break;
       case "refill":
-        if (!emptied || queue.length > 0) break;
-        ({ queue, origin, at } = emptied);
-        fresh();
-        run(emptied.playing);
-        emptied = null;
+        putBack();
         break;
       case "volume":
         volume = Math.min(1, Math.max(0, sent.volume));
@@ -484,6 +526,7 @@ export function createMockAudio(
         repeat = sent.repeat;
         break;
       case "shuffle":
+        version += 1;
         shuffle = sent.shuffle;
         break;
       case "leveling": {
@@ -575,9 +618,11 @@ export function createMockAudio(
           const { count = queue.length } = (args ?? {}) as { count?: number };
           if (at === null) return [];
           const again = repeat === "all" ? queue.slice(0, at) : [];
-          return [...queue.slice(at + 1), ...again]
-            .slice(0, count)
-            .map((id) => playable(rowById(id) as TrackRow));
+          const from = at + 1;
+          return [...queue.slice(from), ...again].slice(0, count).map((id, i) => ({
+            ...playable(rowById(id) as TrackRow),
+            position: (from + i) % queue.length,
+          }));
         }
         default:
           return NOT_MINE;

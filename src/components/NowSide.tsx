@@ -6,8 +6,10 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Side } from "../lib/arrangement";
-import { useAudio, type Playable, type PlayerState } from "../lib/audio";
+import { useAudio, type ComingTrack, type Playable, type PlayerState } from "../lib/audio";
 import { useCover } from "../lib/covers";
+import { whileLive } from "../lib/live";
+import { jumpTo, showQueue, useQueueMenu } from "../lib/queue";
 import { ColumnEdge } from "./ColumnEdge";
 import { GoToLink } from "./GoToLink";
 import { Icon } from "./Icon";
@@ -15,7 +17,7 @@ import { PlayingFrom } from "./PlayingFrom";
 
 /** The tracks shown after the one playing. */
 const NEXT = 3;
-const NONE: Playable[] = [];
+const NONE: ComingTrack[] = [];
 
 const titleOf = (track: Playable) => track.title || "Morceau introuvable";
 
@@ -84,42 +86,75 @@ export function NowSide({
 }
 
 /** The next tracks, `most` of them, in the order they will play: none until told. */
-export function useComing(state: PlayerState, most: number): Playable[] {
+export function useComing(state: PlayerState, most: number): ComingTrack[] {
   const { at, queueVersion: version, repeat } = state;
   // Repeated, the queue's start follows its end.
   const asked = `${String(at)}|${String(version)}|${repeat}`;
-  const [next, setNext] = useState<{ asked: string; tracks: Playable[] } | null>(null);
+  const [next, setNext] = useState(NONE);
 
-  useEffect(() => {
-    if (at === null) return;
-    // In the order they play, shuffled too: not the queue's (KAN-71).
-    invoke<Playable[]>("audio_coming", { count: most }).then(
-      (tracks) => {
-        setNext({ asked, tracks });
-      },
-      () => {
+  // In the order they play, shuffled too: not the queue's (KAN-71). Those
+  // before stay until the answer: a row clicked keeps the keyboard.
+  useEffect(
+    () =>
+      whileLive(invoke<ComingTrack[]>("audio_coming", { count: most }), setNext, () => {
         // No queue to show: the column says nothing of it.
-      },
-    );
-  }, [at, asked, most]);
-  return next?.asked === asked ? next.tracks : NONE;
+        setNext(NONE);
+      }),
+    [asked, most],
+  );
+  return next;
 }
 
-/** « Ensuite »: the next tracks, `most` of them. */
+/**
+ * « Ensuite »: the next tracks, `most` of them. A click plays one, a right
+ * click opens the menu of its row in the queue, which a link shows whole
+ * (KAN-175).
+ */
 export function Coming({ state, most = NEXT }: { state: PlayerState; most?: number }) {
   const coming = useComing(state, most);
+  const openMenu = useQueueMenu();
   if (coming.length === 0) return null;
 
   return (
     <section className="now-card" aria-label="Ensuite">
-      <h3>Ensuite</h3>
+      <div className="now-card-head">
+        <h3>Ensuite</h3>
+        <button type="button" className="link-btn" onClick={showQueue}>
+          Voir la file
+        </button>
+      </div>
       <ol className="now-next">
-        {coming.map((t, i) => (
-          <li key={`${String(i)}-${String(t.id)}`} className={t.skip ? "dim" : undefined}>
-            <span className="now-next-title">{titleOf(t)}</span>
-            {t.artist && <span className="now-next-artist">{t.artist}</span>}
-          </li>
-        ))}
+        {coming.map((t, i) => {
+          const row = { position: t.position, id: t.id };
+          return (
+            <li key={i} className={t.skip ? "dim" : undefined}>
+              <button
+                type="button"
+                className="now-next-play"
+                title="Lire ce morceau"
+                onClick={() => {
+                  jumpTo(row);
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  openMenu({
+                    x: event.clientX,
+                    y: event.clientY,
+                    rows: [row],
+                    focus: row,
+                    title: titleOf(t),
+                    length: state.queueLength,
+                    // Shuffled, those under it here are others.
+                    under: !state.shuffle,
+                  });
+                }}
+              >
+                <span className="now-next-title">{titleOf(t)}</span>
+                {t.artist && <span className="now-next-artist">{t.artist}</span>}
+              </button>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

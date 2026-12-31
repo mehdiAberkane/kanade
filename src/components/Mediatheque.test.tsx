@@ -770,5 +770,11 @@ describe("outside the app", () => {
     ]);
     const { container } = render(<PlayAll ids={[1]} />);
     expect(container.innerHTML).toBe("");
+    // A row of the queue has no menu to open (KAN-175).
+    const { useQueueMenu } = await import("../lib/queue");
+    const row = { position: 0, id: 1 };
+    const asked = { x: 0, y: 0, rows: [row], focus: row, title: "", length: 1, under: true };
+    renderHook(useQueueMenu).result.current(asked);
+    expect(document.querySelector("[role=menu]")).toBeNull();
   });
 });

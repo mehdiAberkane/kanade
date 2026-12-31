@@ -334,6 +334,7 @@ describe("Winamp's keys", () => {
       sleep: null,
       endless: false,
       alwaysPrevious: false,
+      canRefill: false,
       ended: false,
     });
     const track = {

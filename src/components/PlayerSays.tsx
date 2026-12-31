@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { followPlayer, noticeText, type Notice } from "../lib/audio";
 import { sayPassed } from "../lib/elsewhere";
-import { EMPTIED, hush, PLAYER, say } from "../lib/notices";
+import { hush, PLAYER, REMOVED, say } from "../lib/notices";
 
 /**
  * What the built-in player says in passing: a track it could not play and
@@ -11,11 +11,11 @@ import { EMPTIED, hush, PLAYER, say } from "../lib/notices";
 export function PlayerSays() {
   useEffect(() => {
     let last: Notice | null = null;
-    let empty = false;
-    return followPlayer(({ notice, queueLength }) => {
-      // Another queue: the one emptied no longer comes back.
-      if (empty && queueLength > 0) hush(EMPTIED);
-      empty = queueLength === 0;
+    let undoable = false;
+    return followPlayer(({ notice, canRefill }) => {
+      // Another queue: what left the one before no longer comes back.
+      if (undoable && !canRefill) hush(REMOVED);
+      undoable = canRefill;
       const before = last;
       last = notice;
       if (notice?.kind !== "skipped") return;

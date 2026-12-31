@@ -40,7 +40,8 @@ import { useAppearance } from "../lib/useAppearance";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { EqualizerBlock } from "./EqualizerSettings";
 import { Icon } from "./Icon";
-import { PlayerBlock, QueueBlock } from "./NowPlaying";
+import { PlayerBlock } from "./NowPlaying";
+import { QueueBlock } from "./QueuePanel";
 import { DRAG_START } from "./TrackTable";
 
 const MOVES: Partial<Record<string, Move>> = {

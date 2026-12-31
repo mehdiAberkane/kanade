@@ -54,6 +54,44 @@ pub struct Place {
     pub at: Option<usize>,
 }
 
+/// Rows taken out of a queue (`Queue::take`), to be put back where they were
+/// (KAN-175).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Taken {
+    /// The tracks and their places in the queue, in its order.
+    tracks: Vec<(usize, TrackId)>,
+    /// Their places in the play order, in that order, each with which of
+    /// `tracks` it is.
+    order: Vec<(usize, usize)>,
+    /// Which of them was playing.
+    current: Option<usize>,
+}
+
+impl Taken {
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty()
+    }
+
+    /// Whether the track playing was one of them.
+    pub fn had_current(&self) -> bool {
+        self.current.is_some()
+    }
+}
+
+/// `present` with each of `back` at the place it had, or after the others.
+fn merged<T>(present: impl Iterator<Item = T>, back: impl Iterator<Item = (usize, T)>) -> Vec<T> {
+    let mut back = back.peekable();
+    let mut all = Vec::new();
+    for item in present {
+        while let Some((_, returned)) = back.next_if(|(place, _)| *place <= all.len()) {
+            all.push(returned);
+        }
+        all.push(item);
+    }
+    all.extend(back.map(|(_, item)| item));
+    all
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Queue {
@@ -182,79 +220,131 @@ impl Queue {
         self.order.extend(start..self.tracks.len());
     }
 
-    /// Removes the track at `position`. When it was the one playing, the
-    /// one after it becomes current (none at the end); true then.
-    pub fn remove(&mut self, position: usize) -> bool {
-        if position >= self.tracks.len() {
-            return false;
+    /// Takes out the rows `gone` says. When the track playing is one of them,
+    /// the first one left after it, in the play order, becomes current: none
+    /// at the end.
+    pub fn take(&mut self, gone: impl Fn(usize) -> bool) -> Taken {
+        let mut taken = Taken::default();
+        let mut kept = Vec::new();
+        // Where each row goes: among those kept, or those taken.
+        let mut went = Vec::with_capacity(self.tracks.len());
+        for (place, &id) in self.tracks.iter().enumerate() {
+            went.push(if gone(place) {
+                taken.tracks.push((place, id));
+                Err(taken.tracks.len() - 1)
+            } else {
+                kept.push(id);
+                Ok(kept.len() - 1)
+            });
         }
-        let was_current = self.position() == Some(position);
-        let index = self.order.iter().position(|&p| p == position).unwrap_or(0);
-        self.tracks.remove(position);
-        self.order.remove(index);
-        for p in &mut self.order {
-            if *p > position {
-                *p -= 1;
+        let mut order = Vec::with_capacity(kept.len());
+        let mut at = None;
+        for (index, &place) in self.order.iter().enumerate() {
+            match went[place] {
+                Ok(place) => {
+                    if at.is_none() && self.at.is_some_and(|at| index >= at) {
+                        at = Some(order.len());
+                    }
+                    order.push(place);
+                }
+                Err(which) => {
+                    if self.at == Some(index) {
+                        taken.current = Some(which);
+                    }
+                    taken.order.push((index, which));
+                }
             }
         }
-        if let Some(at) = self.at {
-            if index < at {
-                self.at = Some(at - 1);
-            } else if was_current && at >= self.order.len() {
-                self.at = None;
-            }
-        }
-        was_current
+        self.tracks = kept;
+        self.order = order;
+        self.at = at;
+        taken
     }
 
-    /// Moves the track at `from` to `to`, in the queue's order. The play
-    /// order follows it when not shuffled.
-    pub fn move_track(&mut self, from: usize, to: usize) {
+    /// Puts rows taken out back where they were, whatever the queue became
+    /// since. The track playing stays; with none, the one of them that was
+    /// playing becomes current again, and true.
+    pub fn put_back(&mut self, taken: &Taken) -> bool {
+        let rows = merged(
+            (0..self.tracks.len()).map(Ok),
+            taken
+                .tracks
+                .iter()
+                .enumerate()
+                .map(|(which, (place, _))| (*place, Err(which))),
+        );
+        // Where each row is now: those that were there, and those back.
+        let mut here = vec![0; self.tracks.len()];
+        let mut back = vec![0; taken.tracks.len()];
+        for (place, row) in rows.iter().enumerate() {
+            match *row {
+                Ok(before) => here[before] = place,
+                Err(which) => back[which] = place,
+            }
+        }
+        let current = self.position().map(|place| here[place]);
+        let returned = taken.current.filter(|_| current.is_none());
+        self.tracks = rows
+            .into_iter()
+            .map(|row| match row {
+                Ok(before) => self.tracks[before],
+                Err(which) => taken.tracks[which].1,
+            })
+            .collect();
+        self.order = if self.shuffle {
+            merged(
+                self.order.iter().map(|&place| here[place]),
+                taken
+                    .order
+                    .iter()
+                    .map(|&(index, which)| (index, back[which])),
+            )
+        } else {
+            (0..self.tracks.len()).collect()
+        };
+        self.at = current
+            .or(returned.map(|which| back[which]))
+            .and_then(|current| self.order.iter().position(|&place| place == current));
+        returned.is_some()
+    }
+
+    /// Moves `rows` together, in their order, before the row at `before`
+    /// (past the last one: at the end). The play order follows when not
+    /// shuffled.
+    pub fn move_rows(&mut self, rows: &[usize], before: usize) {
         let n = self.tracks.len();
-        if from >= n || to >= n || from == to {
-            return;
+        let mut chosen = vec![false; n];
+        for &row in rows.iter().filter(|&&row| row < n) {
+            chosen[row] = true;
+        }
+        let moving = |place: &usize| chosen[*place];
+        let stay = |place: &usize| !chosen[*place];
+        // The place each row had, in the new order.
+        let places: Vec<usize> = (0..before.min(n))
+            .filter(stay)
+            .chain((0..n).filter(moving))
+            .chain((before.min(n)..n).filter(stay))
+            .collect();
+        let mut now = vec![0; n];
+        for (place, &had) in places.iter().enumerate() {
+            now[had] = place;
         }
         let current = self.position();
-        let id = self.tracks.remove(from);
-        self.tracks.insert(to, id);
-        // Where each old position went.
-        let moved = |p: usize| {
-            if p == from {
-                to
-            } else if from < to && p > from && p <= to {
-                p - 1
-            } else if to < from && p >= to && p < from {
-                p + 1
-            } else {
-                p
-            }
-        };
+        self.tracks = places.iter().map(|&had| self.tracks[had]).collect();
         if self.shuffle {
-            for p in &mut self.order {
-                *p = moved(*p);
+            for place in &mut self.order {
+                *place = now[*place];
             }
         } else {
-            self.order = (0..n).collect();
-            self.at = current.map(moved);
+            self.at = current.map(|had| now[had]);
         }
     }
 
     /// Keeps the tracks `keep` says, in their order; true when the one
     /// playing left (the one after it plays instead).
     pub fn retain(&mut self, keep: impl Fn(TrackId) -> bool) -> bool {
-        let mut left = false;
-        for position in (0..self.tracks.len()).rev() {
-            if !keep(self.tracks[position]) {
-                left |= self.remove(position);
-            }
-        }
-        left
-    }
-
-    pub fn clear(&mut self) {
-        self.tracks.clear();
-        self.order.clear();
-        self.at = None;
+        let gone: Vec<bool> = self.tracks.iter().map(|&id| !keep(id)).collect();
+        self.take(|place| gone[place]).had_current()
     }
 
     /// The track at `position` becomes the one playing.
@@ -278,9 +368,10 @@ impl Queue {
 
     /// The tracks that play after the current one, `count` at most, in the
     /// order they play: shuffled, not the queue's (« Ensuite », KAN-71).
-    /// In order and repeated, the queue's start follows its end; shuffled,
-    /// the next round is not known before it starts.
-    pub fn coming(&self, count: usize, repeat: Repeat) -> Vec<TrackId> {
+    /// Each with its place in the queue, to go to it (KAN-175). In order and
+    /// repeated, the queue's start follows its end; shuffled, the next round
+    /// is not known before it starts.
+    pub fn coming(&self, count: usize, repeat: Repeat) -> Vec<(usize, TrackId)> {
         let Some(at) = self.at else {
             return Vec::new();
         };
@@ -293,7 +384,7 @@ impl Queue {
             .iter()
             .chain(&self.order[..again])
             .take(count)
-            .map(|&p| self.tracks[p])
+            .map(|&p| (p, self.tracks[p]))
             .collect()
     }
 
@@ -451,8 +542,11 @@ mod tests {
 
     #[test]
     fn tells_what_plays_next_in_the_order_it_plays() {
-        let ids = |coming: Vec<TrackId>| coming.into_iter().map(|id| id.0).collect::<Vec<_>>();
+        let ids = |coming: Vec<(usize, TrackId)>| {
+            coming.into_iter().map(|(_, id)| id.0).collect::<Vec<_>>()
+        };
         let q = queue(5, 1);
+        assert_eq!(q.coming(1, Repeat::Off), [(2, TrackId(3))]);
         assert_eq!(ids(q.coming(2, Repeat::Off)), [3, 4]);
         assert_eq!(ids(q.coming(9, Repeat::Off)), [3, 4, 5]);
         // Repeated: the queue's start after its end, the current one aside.
@@ -505,39 +599,110 @@ mod tests {
     fn removes_and_moves_tracks_the_current_one_followed() {
         let mut q = queue(5, 2);
         // Before the current one: it stays current.
-        assert!(!q.remove(0));
+        assert!(!q.take(|place| place == 0).had_current());
         assert_eq!(q.current(), Some(TrackId(3)));
         // The current one: the next becomes current.
-        assert!(q.remove(1));
+        assert!(q.take(|place| place == 1).had_current());
         assert_eq!(q.current(), Some(TrackId(4)));
-        assert!(!q.remove(9));
+        assert!(q.take(|place| place == 9).is_empty());
         // The last one, current: none left after it.
         q.jump(2);
-        assert!(q.remove(2));
+        assert!(q.take(|place| place == 2).had_current());
         assert_eq!(q.current(), None);
         assert_eq!(q.tracks(), &[TrackId(2), TrackId(4)]);
 
         let mut q = queue(5, 1);
-        q.move_track(1, 4);
+        q.move_rows(&[1], 5);
         assert_eq!(q.tracks(), &[1, 3, 4, 5, 2].map(TrackId));
         assert_eq!(q.current(), Some(TrackId(2)));
         assert_eq!(q.upcoming(Repeat::Off), None);
-        q.move_track(4, 0);
+        q.move_rows(&[4], 0);
         assert_eq!(q.tracks(), &[2, 1, 3, 4, 5].map(TrackId));
         assert_eq!(q.upcoming(Repeat::Off), Some(TrackId(1)));
-        q.move_track(0, 0);
-        q.move_track(0, 9);
+        // Where it is already, or a row the queue has not.
+        q.move_rows(&[0], 1);
+        q.move_rows(&[9], 0);
+        assert_eq!(q.tracks(), &[2, 1, 3, 4, 5].map(TrackId));
         assert_eq!(q.position(), Some(0));
+        // Several, together and in their order, the current one with them.
+        q.move_rows(&[4, 0], 3);
+        assert_eq!(q.tracks(), &[1, 3, 2, 5, 4].map(TrackId));
+        assert_eq!(q.position(), Some(2));
+        // Past the end: at the end.
+        q.move_rows(&[0, 2], 99);
+        assert_eq!(q.tracks(), &[3, 5, 4, 1, 2].map(TrackId));
 
         // Shuffled: the play order keeps the same tracks.
         let mut q = queue(5, 0);
         q.set_shuffle(true, &mut Shuffler::new(9));
         let before = plays(&mut q.clone(), Repeat::Off, 5);
-        q.move_track(4, 1);
+        q.move_rows(&[4, 2], 1);
+        assert_eq!(q.tracks(), &[1, 3, 5, 2, 4].map(TrackId));
         assert_eq!(plays(&mut q, Repeat::Off, 5), before);
+    }
 
-        q.clear();
-        assert_eq!((q.tracks().len(), q.current()), (0, None));
+    /// KAN-175: rows taken out come back where they were, in the queue and
+    /// in the order they play.
+    #[test]
+    fn rows_taken_out_come_back_where_they_were() {
+        for shuffled in [false, true] {
+            let mut q = queue(8, 2);
+            q.set_shuffle(shuffled, &mut Shuffler::new(5));
+            let whole = q.clone();
+            // The current one, one before it, and the last one.
+            let taken = q.take(|place| [0, 2, 7].contains(&place));
+            assert_eq!(q.tracks(), &[2, 4, 5, 6, 7].map(TrackId));
+            let next = q.current().unwrap();
+            assert_eq!(
+                Some(next),
+                whole
+                    .coming(9, Repeat::Off)
+                    .iter()
+                    .map(|&(_, id)| id)
+                    .find(|id| ![1, 8].contains(&id.0))
+            );
+            // Another plays now: it goes on.
+            assert!(!q.put_back(&taken));
+            assert_eq!(q.tracks(), whole.tracks());
+            assert_eq!(q.order, whole.order);
+            assert_eq!(q.current(), Some(next));
+
+            // All of them: the one that played is current again.
+            let mut q = whole.clone();
+            let taken = q.take(|_| true);
+            assert_eq!((q.tracks().len(), q.current()), (0, None));
+            assert!(q.put_back(&taken));
+            assert_eq!(q, whole);
+
+            // The queue changed since: still in it, each once.
+            let mut q = whole;
+            let taken = q.take(|place| place >= 6);
+            q.append(&[TrackId(20)]);
+            q.take(|place| place < 2);
+            q.move_rows(&[0], 9);
+            assert!(!q.put_back(&taken));
+            assert_eq!(q.tracks(), &[4, 5, 6, 20, 3, 7, 8].map(TrackId));
+            assert_eq!(q.current(), Some(TrackId(3)));
+            assert_eq!(q.clone().checked(), q);
+        }
+    }
+
+    /// Shuffled between the two: the rows are in the order it plays now.
+    #[test]
+    fn rows_come_back_to_a_queue_put_in_order_since() {
+        let mut q = queue(6, 0);
+        let mut rng = Shuffler::new(5);
+        q.set_shuffle(true, &mut rng);
+        let taken = q.take(|place| place == 3 || place == 4);
+        q.set_shuffle(false, &mut rng);
+        q.put_back(&taken);
+        assert_eq!(plays(&mut q.clone(), Repeat::Off, 9), [1, 2, 3, 4, 5, 6]);
+        // And the other way: none lost.
+        let taken = q.take(|place| place == 3 || place == 4);
+        q.set_shuffle(true, &mut rng);
+        q.put_back(&taken);
+        assert_eq!(q.tracks(), ids(6));
+        assert_eq!(q.clone().checked(), q);
     }
 
     /// KAN-74: the files played in passing leave the queue at the next

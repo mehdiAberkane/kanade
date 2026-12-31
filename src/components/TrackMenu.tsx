@@ -1,11 +1,8 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { folderName, folderUnder } from "../lib/exclusions";
 import { count, errorText } from "../lib/libraries";
 import { MAX_RATING, ratingText, useMarks } from "../lib/marks";
-import { placeMenu, type Size } from "../lib/menuPlace";
 import { usePlayback } from "../lib/player";
 import { useGoTo } from "../lib/reveal";
 import type { Track } from "../lib/tracks";
@@ -17,6 +14,7 @@ import { usePlaylists } from "../lib/usePlaylists";
 import { useTagEditing } from "../lib/useTagEditor";
 import { useTidying } from "../lib/useTidy";
 import { Confirm } from "./Dialog";
+import { Menu, MenuEntries, type MenuEntry } from "./Menu";
 import { MIX_HINT } from "./MixButton";
 import { PlaylistChooser } from "./PlaylistChooser";
 import { SendToPhoneItem } from "./SendToPhone";
@@ -32,44 +30,15 @@ interface Props {
   root?: string;
   /** In a playlist (KAN-31): takes the tracks out of it. */
   onRemove?: () => void;
+  /** On rows of the player's queue (KAN-175): what is done to them there, instead of playing them. */
+  queued?: MenuEntry[];
+  /** Once it goes to a page. */
+  onGo?: () => void;
   onClose: () => void;
 }
 
-const ITEMS = "[role=menuitem], [role=menuitemradio]";
-
-/**
- * The menu's size with nothing holding it: its content, borders and scroll
- * bar included, whatever height or width it was given before.
- */
-function naturalSize(menu: HTMLElement): Size {
-  return {
-    width: menu.scrollWidth + menu.offsetWidth - menu.clientWidth,
-    height: menu.scrollHeight + menu.offsetHeight - menu.clientHeight,
-  };
-}
-
-/** Puts the menu opened at (`x`, `y`) where it goes in the window (KAN-136). */
-function place(menu: HTMLElement, x: number, y: number) {
-  const at = placeMenu(x, y, naturalSize(menu), {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
-  menu.style.left = `${String(at.left)}px`;
-  menu.style.top = `${String(at.top)}px`;
-  menu.style.maxWidth = `${String(at.maxWidth)}px`;
-  menu.style.maxHeight = `${String(at.maxHeight)}px`;
-}
-const STEPS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
-
-/**
- * The right-click menu of the list. It is drawn on the page itself, out of
- * the columns: a panel of glass (`backdrop-filter`, KAN-116) would place a
- * `position: fixed` menu from its own corner, not the window's (KAN-136).
- */
-export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Props) {
-  const menu = useRef<HTMLDivElement>(null);
-  /** Drawn again, so placed again, when the window changes size. */
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
+/** The right-click menu of the tracks of a list, or of the player's queue. */
+export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, onClose }: Props) {
   const [status, setStatus] = useState<string | null>(null);
   /** Asking before the focused track's folder is left out (KAN-43). */
   const [excluding, setExcluding] = useState(false);
@@ -93,36 +62,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
   // The library's own folder cannot be left out: only one under it.
   const folder = root === undefined ? null : folderUnder(focus.path, root);
 
-  useEffect(() => {
-    menu.current?.querySelector<HTMLButtonElement>(ITEMS)?.focus();
-  }, [excluding, adding]);
-
-  // After every drawing, before it shows: what it holds changes its size
-  // (choosing a playlist, asking before a folder is left out, an error).
-  useLayoutEffect(() => {
-    if (menu.current) place(menu.current, x, y);
-  });
-
-  // The window changing size: kept in it rather than closed, as WebView2
-  // may resize a window that is still settling.
-  useEffect(() => {
-    window.addEventListener("resize", redraw);
-    return () => {
-      window.removeEventListener("resize", redraw);
-    };
-  }, []);
-
-  useEffect(() => {
-    const outside = (event: globalThis.MouseEvent) => {
-      // None while its question is asked: the window has the clicks.
-      if (menu.current && !menu.current.contains(event.target as Node)) onClose();
-    };
-    document.addEventListener("mousedown", outside);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-    };
-  }, [onClose]);
-
   /** Runs `action`; the menu closes once it went through. */
   async function attempt(action: () => Promise<unknown>, failure = errorText) {
     try {
@@ -130,20 +69,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
       onClose();
     } catch (e) {
       setStatus(failure(e));
-    }
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEMS)];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "Escape" || event.key === "Tab") {
-      event.preventDefault();
-      onClose();
-    } else if (event.key in STEPS) {
-      // Left and right too, along the stars.
-      event.preventDefault();
-      const step = STEPS[event.key];
-      items[(at + step + items.length) % items.length].focus();
     }
   }
 
@@ -167,20 +92,20 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
       </Confirm>
     );
   }
-  return createPortal(
-    <div
-      ref={menu}
-      className="track-menu"
-      role="menu"
-      aria-label="Actions sur les morceaux"
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
+  return (
+    <Menu
+      x={x}
+      y={y}
+      label="Actions sur les morceaux"
+      step={adding ? "lists" : "actions"}
+      onClose={onClose}
     >
       {adding && playlists ? (
         <PlaylistChooser api={playlists} tracks={ids} itemRole="menuitem" onDone={onClose} />
       ) : (
         <>
-          {playback?.builtin && (
+          {queued && <MenuEntries entries={queued} onClose={onClose} />}
+          {!queued && playback?.builtin && (
             <>
               <button
                 type="button"
@@ -226,7 +151,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
               )}
             </>
           )}
-          {playback && !playback.builtin && (
+          {!queued && playback && !playback.builtin && (
             <>
               <button
                 type="button"
@@ -285,6 +210,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
             role="menuitem"
             onClick={() => {
               goTo.open("album", focus.id);
+              onGo?.();
               onClose();
             }}
           >
@@ -295,6 +221,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
             role="menuitem"
             onClick={() => {
               goTo.open("artist", focus.id);
+              onGo?.();
               onClose();
             }}
           >
@@ -584,7 +511,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, onClose }: Prop
           {status}
         </p>
       )}
-    </div>,
-    document.body,
+    </Menu>
   );
 }

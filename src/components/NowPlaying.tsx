@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import {
   appliedText,
   clock,
@@ -15,29 +14,26 @@ import { wavesOf } from "../lib/appearance";
 import type { Side } from "../lib/arrangement";
 import { useCover } from "../lib/covers";
 import { useAppearance, useLibraryLayout } from "../lib/useAppearance";
-import { count, errorText, formatNumber } from "../lib/libraries";
-import { whileLive } from "../lib/live";
-import { EMPTIED, playerRefused, say } from "../lib/notices";
-import { addedText, nameTaken } from "../lib/playlists";
+import { formatNumber } from "../lib/libraries";
+import { playerRefused } from "../lib/notices";
+import { SHOW_QUEUE } from "../lib/queue";
 import { switchTimeShown, useTimeShown } from "../lib/timeShown";
 import { openMini } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useBuiltinChosen } from "../lib/usePlayer";
-import { usePlaylists } from "../lib/usePlaylists";
 import { useGoTo } from "../lib/reveal";
 import { useStage } from "../lib/stage";
 import { ColumnEdge } from "./ColumnEdge";
 import { FavoriteButton } from "./FavoriteButton";
 import { GoToLink } from "./GoToLink";
 import { Icon, type IconName } from "./Icon";
-import { NameForm } from "./NameForm";
 import { BigCover, Coming, CoverFrame } from "./NowSide";
 import { goOn, PlayerButtons } from "./PlayerButtons";
 import { PlayingFrom } from "./PlayingFrom";
+import { QueuePanel } from "./QueuePanel";
 import { SettingsLinks } from "./SettingsLinks";
 import { SleepMenu } from "./SleepMenu";
 import { Slider } from "./Slider";
-import { DRAG_EDGE, DRAG_START } from "./TrackTable";
 import { Waves } from "./Waves";
 
 interface Place {
@@ -79,6 +75,16 @@ function Player({
   block,
 }: Place & { audio: Audio }) {
   const [queueOpen, setQueueOpen] = useState(false);
+  // « Voir la file », wherever « Ensuite » is (KAN-175).
+  useEffect(() => {
+    const show = () => {
+      setQueueOpen(true);
+    };
+    window.addEventListener(SHOW_QUEUE, show);
+    return () => {
+      window.removeEventListener(SHOW_QUEUE, show);
+    };
+  }, []);
   // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
   const icons = useLibraryLayout();
   const glyph = (name: IconName, text: string) => (icons ? <Icon name={name} size={18} /> : text);
@@ -415,338 +421,6 @@ export function Progress({
       >
         {timeShown === "left" ? `-${clock(duration - at)}` : clock(duration)}
       </button>
-    </div>
-  );
-}
-
-/** The queue shown before the track playing, and after it. */
-const BEFORE = 20;
-const AFTER = 200;
-/** How far the queue scrolls at each move of a row dragged near its edge. */
-const DRAG_SCROLL = 24;
-
-/** A row of the queue dragged (KAN-114): its place, and the place it would go before. */
-interface Dragged {
-  at: number;
-  before: number;
-}
-
-/**
- * The place in the queue a row dropped at `clientY` goes before: the first
- * row shown whose middle is under it, else after the last one shown.
- */
-function placeAt(list: HTMLElement, clientY: number): number {
-  const rows = [...list.querySelectorAll("li")];
-  const index = rows.findIndex((row) => {
-    const box = row.getBoundingClientRect();
-    return clientY < box.top + box.height / 2;
-  });
-  return Number(list.dataset.from) + (index < 0 ? rows.length : index);
-}
-
-/** The click a drop makes is not a click on the row: it would play it. */
-function swallowClick() {
-  const swallow = (event: MouseEvent) => {
-    event.stopPropagation();
-    event.preventDefault();
-  };
-  window.addEventListener("click", swallow, true);
-  setTimeout(() => {
-    window.removeEventListener("click", swallow, true);
-  }, 0);
-}
-
-/** The queue as a block of the Modules layout (KAN-157), always shown. */
-export function QueueBlock({ audio: { state, control } }: { audio: Audio }) {
-  if (!state) return null;
-  if (state.queueLength === 0) {
-    return <p className="hint queue-none">La file d'attente est vide.</p>;
-  }
-  return <QueuePanel state={state} control={control} />;
-}
-
-/**
- * The queue around the track playing (a list of 50,000 is shown a part at a
- * time): the track playing marked, each one to play, move or remove. Opened
- * by the player's button and closed (`onClose`), or a block that stays.
- */
-function QueuePanel({
-  state,
-  control,
-  onClose,
-}: {
-  state: PlayerState;
-  control: (c: Control) => void;
-  onClose?: () => void;
-}) {
-  /** The part shown, and where it starts: `from` until the next one comes. */
-  const [part, setPart] = useState<{ from: number; entries: Playable[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  /** Naming the playlist the queue is saved as (KAN-31). */
-  const [saving, setSaving] = useState(false);
-  const playlists = usePlaylists();
-  const panel = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLOListElement>(null);
-  const wanted = Math.max(0, (state.at ?? 0) - BEFORE);
-  const from = part?.from ?? wanted;
-  const version = state.queueVersion;
-  const [dragged, setDragged] = useState<Dragged | null>(null);
-  /** Ends a drag going on: the panel closed under it moves nothing. */
-  const endDrag = useRef<(() => void) | null>(null);
-  useEffect(
-    () => () => {
-      endDrag.current?.();
-    },
-    [],
-  );
-
-  /**
-   * A row pressed then moved is dragged, and dropped between two rows
-   * (KAN-114). Pointer events, not HTML drag and drop: Tauri takes the
-   * drops of the window for files (DropZone). ↑, ↓ and ✕ are pressed, and
-   * stay for the keyboard.
-   */
-  function onPointerDown(event: PointerEvent<HTMLOListElement>) {
-    if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) {
-      return;
-    }
-    const target = event.target as HTMLElement;
-    if (target.closest(".now-btn")) return;
-    const row = target.closest<HTMLElement>("li[data-at]");
-    if (!row) return;
-    const at = Number(row.dataset.at);
-    const id = Number(row.dataset.id);
-    const list = event.currentTarget;
-    const startY = event.clientY;
-    let moving = false;
-    const move = (e: globalThis.PointerEvent) => {
-      if (!moving && Math.abs(e.clientY - startY) < DRAG_START) return;
-      moving = true;
-      setDragged({ at, before: placeAt(list, e.clientY) });
-      const box = list.getBoundingClientRect();
-      if (box.height === 0) return;
-      if (e.clientY < box.top + DRAG_EDGE) list.scrollTop -= DRAG_SCROLL;
-      else if (e.clientY > box.bottom - DRAG_EDGE) list.scrollTop += DRAG_SCROLL;
-    };
-    const end = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", end);
-      endDrag.current = null;
-      setDragged(null);
-    };
-    const up = (e: globalThis.PointerEvent) => {
-      end();
-      if (!moving) return;
-      swallowClick();
-      // Rust takes it out, then puts it back where it goes.
-      const before = placeAt(list, e.clientY);
-      const to = before > at ? before - 1 : before;
-      if (to !== at) control({ action: "move", from: at, to, id });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", end);
-    endDrag.current = end;
-  }
-
-  // An answer for an older queue, come after a newer one, is left (KAN-89).
-  useEffect(
-    () =>
-      whileLive(
-        invoke<Playable[]>("audio_queue", { from: wanted, count: BEFORE + AFTER }),
-        (entries) => {
-          setPart({ from: wanted, entries });
-        },
-        (e) => {
-          setError(errorText(e));
-        },
-      ),
-    [wanted, version],
-  );
-
-  // A block follows the track playing: it comes under the one before it, once
-  // the part around it is there (the rows of the last one are others).
-  const playing = `${String(state.at)}:${String(state.current?.id)}`;
-  const followed = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (onClose || part?.from !== wanted || !list.current || followed.current === playing) return;
-    const row = list.current.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!row) return;
-    followed.current = playing;
-    const above = row.getBoundingClientRect().top - list.current.getBoundingClientRect().top;
-    list.current.scrollTop += above - row.offsetHeight;
-  }, [onClose, part, wanted, playing]);
-
-  useEffect(() => {
-    if (!onClose) return;
-    panel.current?.focus();
-    // Escape closes it, and the page under it does not go back too.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [onClose]);
-
-  const last = state.queueLength - 1;
-  const shown = part?.entries.length ?? 0;
-  const after = state.queueLength - from - shown;
-  return (
-    <div
-      ref={panel}
-      className={onClose ? "queue-panel" : "queue-block"}
-      role={onClose && "dialog"}
-      aria-label={onClose && "File d'attente"}
-      tabIndex={onClose && -1}
-    >
-      <div className="queue-head">
-        {onClose && <h2>File d'attente</h2>}
-        {playlists && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setSaving(true);
-            }}
-          >
-            Enregistrer comme liste…
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            control({ action: "clear" });
-            say({
-              key: EMPTIED,
-              text: `File d'attente vidée : ${count(state.queueLength, "morceau", "morceaux")}.`,
-              action: {
-                label: "Annuler",
-                run: () => invoke("audio_control", { control: { action: "refill" } }),
-              },
-            });
-            // Else it would open by itself over the next queue.
-            onClose?.();
-          }}
-        >
-          Vider
-        </button>
-        {onClose && (
-          <button type="button" className="btn" onClick={onClose}>
-            Fermer
-          </button>
-        )}
-      </div>
-      <PlayingFrom origin={state.origin} onGo={onClose} />
-      {saving && playlists && (
-        <NameForm
-          label="Nom de la nouvelle liste"
-          submitLabel="Enregistrer"
-          taken={(name) => nameTaken(playlists.playlists?.playlists ?? [], name)}
-          onSubmit={async (name) => {
-            // The whole queue, not only the part shown: its ids only.
-            const tracks = await invoke<number[]>("audio_queue_ids");
-            const outcome = await playlists.edit({ kind: "create", name, folder: null, tracks });
-            say({ text: addedText(name, outcome) });
-            setSaving(false);
-          }}
-          onCancel={() => {
-            setSaving(false);
-          }}
-        />
-      )}
-      {error && (
-        <p className="status status-error" role="alert">
-          {error}
-        </p>
-      )}
-      {from > 0 && (
-        <p className="hint">{count(from, "morceau joué avant", "morceaux joués avant")}</p>
-      )}
-      <ol
-        ref={list}
-        className={dragged ? "queue-list dragging" : "queue-list"}
-        start={from + 1}
-        data-from={from}
-        onPointerDown={onPointerDown}
-      >
-        {part?.entries.map((track, n) => {
-          const i = from + n;
-          const mark =
-            dragged?.before === i
-              ? "before"
-              : dragged?.before === i + 1 && n === shown - 1
-                ? "after"
-                : undefined;
-          const classes = [track.skip && "dim", dragged?.at === i && "dragged"].filter(Boolean);
-          return (
-            <li
-              key={`${String(i)}:${String(track.id)}`}
-              className={classes.length > 0 ? classes.join(" ") : undefined}
-              aria-current={i === state.at ? "true" : undefined}
-              data-at={i}
-              data-id={track.id}
-              data-drop={mark}
-            >
-              <button
-                type="button"
-                className="queue-play"
-                title="Glisser pour le déplacer dans la file"
-                onClick={() => {
-                  control({ action: "jump", position: i, id: track.id });
-                }}
-              >
-                <span className="queue-title">{titleOf(track)}</span>
-                <span className="queue-artist">{track.artist}</span>
-                <span className="queue-time">
-                  {track.durationMs === null ? "" : clock(track.durationMs)}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="now-btn"
-                aria-label={`Monter « ${titleOf(track)} »`}
-                disabled={i === 0}
-                onClick={() => {
-                  control({ action: "move", from: i, to: i - 1, id: track.id });
-                }}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                className="now-btn"
-                aria-label={`Descendre « ${titleOf(track)} »`}
-                disabled={i === last}
-                onClick={() => {
-                  control({ action: "move", from: i, to: i + 1, id: track.id });
-                }}
-              >
-                ↓
-              </button>
-              <button
-                type="button"
-                className="now-btn"
-                aria-label={`Retirer « ${titleOf(track)} » de la file`}
-                onClick={() => {
-                  control({ action: "remove", position: i, id: track.id });
-                }}
-              >
-                ✕
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      {after > 0 && (
-        <p className="hint">{count(after, "autre morceau", "autres morceaux")} ensuite</p>
-      )}
     </div>
   );
 }

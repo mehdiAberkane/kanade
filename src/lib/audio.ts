@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Equalizer } from "./equalizer";
 import { count, errorText } from "./libraries";
+import type { QueueRow } from "./queue";
 import type { AutoKind } from "./rules";
 import { formatGain } from "./tracks";
 import { useTauriEvents } from "./useLibraries";
@@ -50,6 +51,11 @@ export interface Playable {
   hasCover: boolean;
   /** Why the player cannot play it: its file is gone, or its format. */
   skip: "gone" | "format" | null;
+}
+
+/** A track that plays next, and its place in the queue (audio_coming). */
+export interface ComingTrack extends Playable {
+  position: number;
 }
 
 export type Notice =
@@ -113,6 +119,8 @@ export interface PlayerState {
   ended: boolean;
   /** Settings › Lecture › Bouton « Précédent » (KAN-145). */
   alwaysPrevious: boolean;
+  /** Rows left the queue, and « Annuler » can put them back (KAN-175). */
+  canRefill: boolean;
 }
 
 /** Settings › Lecture › Fondu enchaîné (KAN-92; audio/crossfade.rs). */
@@ -234,7 +242,7 @@ export function appliedText(gain: AppliedGain): string {
 /** A button of the player (commands.rs: Control). */
 export type Control =
   | { action: "toggle" | "next" | "previous" | "clear" }
-  /** « Annuler » after « Vider »: the queue as it was, if it is still empty (KAN-176). */
+  /** « Annuler » after « Vider » (KAN-176) or rows removed (KAN-175): they come back. */
   | { action: "refill" }
   /** « Lecture » (from the start while it plays), « Stop », and in a fade
    * (KAN-75). */
@@ -246,8 +254,12 @@ export type Control =
   | { action: "seekBy"; ms: number }
   /** A row of the queue names its track: Rust acts only if it is still
    * there (KAN-89). The keys that jump by ten name none. */
-  | { action: "jump" | "remove"; position: number; id?: number }
-  | { action: "move"; from: number; to: number; id?: number }
+  | { action: "jump"; position: number; id?: number }
+  | { action: "remove"; rows: QueueRow[] }
+  /** « Retirer la suite » (KAN-175): the rows under this one. */
+  | { action: "removeAfter"; row: QueueRow }
+  /** These rows, together, before the one at `before`; the queue's length: at its end. */
+  | { action: "move"; rows: QueueRow[]; before: number }
   | { action: "volume"; volume: number }
   | { action: "mute"; muted: boolean }
   | { action: "repeat"; repeat: Repeat }

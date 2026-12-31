@@ -188,6 +188,24 @@ describe("the médiathèque's bar", () => {
     show(page("top"), [app, themes], DEFAULT_APPEARANCE, "dark");
     expect(parseFloat(styleOf(".toasts").bottom)).toBe(1.25 * 16);
   });
+
+  // KAN-175: « Annuler » is there, and the queue's last rows are not under it.
+  it("has the notices beside the queue open, where the window has the room", () => {
+    const side = (layout: Layout, width: number) => {
+      show(page("bottom"), [inWindow(width), themes], { ...DEFAULT_APPEARANCE, layout }, "dark");
+      const alone = styleOf(".toasts").getPropertyValue("--toasts-side");
+      const queue = document.createElement("div");
+      queue.className = "queue-panel";
+      document.querySelector(".now-playing")?.append(queue);
+      return [alone, styleOf(".toasts").getPropertyValue("--toasts-side")];
+    };
+    for (const layout of ["library", "classic"] as const) {
+      const [alone, beside] = side(layout, 1440);
+      expect(alone).toBe("1.25rem");
+      expect(beside).toContain("26rem");
+      expect(side(layout, 700)).toEqual(["1.25rem", "1.25rem"]);
+    }
+  });
 });
 
 describe("the blocks of Platine", () => {
@@ -1081,6 +1099,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <button class="now-time now-time-switch"></button>
         <div class="sleep-choices"><button></button></div>
         <section class="queue-panel"><button class="queue-play"></button></section>
+        <ol class="now-next"><li><button class="now-next-play"></button></li></ol>
       </footer>
     </div>
     <div class="track-menu"><button role="menuitem"></button></div>
@@ -1115,6 +1134,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".now-time-switch",
     ".sleep-choices button",
     ".queue-play",
+    ".now-next-play",
     ".track-menu button",
     ".toast-close",
   ];

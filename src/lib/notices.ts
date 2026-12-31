@@ -12,8 +12,8 @@ export const NOTICE_MS = 8000;
 export const MOST = 3;
 /** The key of what the built-in player says: its last word only. */
 export const PLAYER = "player";
-/** The key of « File d'attente vidée », gone once another queue plays. */
-export const EMPTIED = "emptied";
+/** The key of what left the queue, gone once « Annuler » can no longer put it back. */
+export const REMOVED = "removed";
 
 export interface NoticeAction {
   label: string;

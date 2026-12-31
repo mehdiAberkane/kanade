@@ -198,7 +198,7 @@ describe("the blocks", () => {
     expect(queue.queryByRole("button", { name: "Fermer" })).toBeNull();
     // It takes nothing from the page: neither the focus nor Escape.
     expect(block("queue").contains(document.activeElement)).toBe(false);
-    await app.user.click(queue.getByRole("button", { name: "Vider" }));
+    await app.user.click(queue.getByRole("button", { name: "Vider la file d'attente" }));
     expect(await queue.findByText("La file d'attente est vide.")).toBeTruthy();
     expect(block("queue").querySelector(".nav-count")).toBeNull();
   });
@@ -268,6 +268,7 @@ describe("the blocks", () => {
       stopAfter: false,
       endless: false,
       alwaysPrevious: false,
+      canRefill: false,
       ended: false,
       origin: null,
       crossfade: { seconds: 2, albumsGapless: true },
