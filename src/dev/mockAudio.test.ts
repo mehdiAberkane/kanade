@@ -245,6 +245,7 @@ describe("the fake built-in player", () => {
     const coming = (args?: { count: number }) =>
       (player.handle("audio_coming", args) as Playable[]).map((p) => p.id);
     expect(coming({ count: 2 })).toEqual([3, 2]);
+    expect(player.handle("audio_coming", { count: 1 })).toMatchObject([{ id: 3, position: 1 }]);
     expect(coming()).toEqual([3, 2, 4]);
 
     expect(control({ action: "toggle" }).playing).toBe(false);
@@ -255,11 +256,25 @@ describe("the fake built-in player", () => {
     expect(control({ action: "previous" }).at).toBe(0);
     expect(control({ action: "previous" }).at).toBe(0);
     expect(control({ action: "jump", position: 2 })).toMatchObject({ at: 2, playing: true });
-    expect(control({ action: "move", from: 2, to: 0 }).at).toBe(0);
-    expect(control({ action: "move", from: 1, to: 3 }).at).toBe(0);
-    expect(control({ action: "move", from: 3, to: 0 }).at).toBe(1);
-    expect(control({ action: "move", from: 0, to: 2 }).at).toBe(0);
-    expect(control({ action: "remove", position: 0 }).at).toBe(0);
+    const at = (...places: number[]) =>
+      places.map((position) => ({ position, id: queue()[position] }));
+    const move = (places: number[], before: number) =>
+      control({ action: "move", rows: at(...places), before }).at;
+    expect(move([2], 0)).toBe(0);
+    expect(queue()).toEqual([2, 1, 3, 4]);
+    expect(move([1], 4)).toBe(0);
+    expect(move([3], 0)).toBe(1);
+    // Several, together and in their order.
+    expect(move([1, 3], 0)).toBe(0);
+    expect(queue()).toEqual([2, 4, 1, 3]);
+    // A row whose track moved since: nothing (KAN-89).
+    const stale = { position: 0, id: 3 };
+    expect(control({ action: "move", rows: [stale], before: 4 }).at).toBe(0);
+    expect(control({ action: "jump", ...stale }).at).toBe(0);
+    control({ action: "remove", rows: [stale] });
+    control({ action: "removeAfter", row: stale });
+    expect(queue()).toEqual([2, 4, 1, 3]);
+    expect(control({ action: "remove", rows: at(0) }).at).toBe(0);
     expect(control({ action: "volume", volume: 2 }).volume).toBe(1);
     expect(control({ action: "mute", muted: true }).muted).toBe(true);
     expect(control({ action: "repeat", repeat: "all" }).repeat).toBe("all");
@@ -269,7 +284,10 @@ describe("the fake built-in player", () => {
     expect(coming()).toEqual(queue().slice(0, 2));
     expect(control({ action: "next" }).at).toBe(0);
     expect(control({ action: "previous" }).at).toBe(2);
-    expect(control({ action: "remove", position: 2 })).toMatchObject({ at: null, playing: false });
+    expect(control({ action: "remove", rows: at(2) })).toMatchObject({
+      at: null,
+      playing: false,
+    });
     const cleared = control({ action: "clear" });
     expect(cleared).toMatchObject({ queueLength: 0, at: null, playing: false });
     // Played from the start again, once tracks are there.
@@ -278,6 +296,34 @@ describe("the fake built-in player", () => {
     // Repeat one: the track again.
     control({ action: "repeat", repeat: "one" });
     expect(control({ action: "next" }).at).toBe(0);
+  });
+
+  it("puts back the rows taken out, as engine.rs (KAN-175)", async () => {
+    const { player, control, state } = await setup([1, 2, 3, 4, 5].map((id) => row(id)));
+    const ids = () => player.handle("audio_queue_ids");
+    const rows = (...places: number[]) =>
+      places.map((position) => ({ position, id: (ids() as number[])[position] }));
+    // Nothing left the queue yet.
+    expect(control({ action: "refill" })).toMatchObject({ queueLength: 0, canRefill: false });
+    const origin = { kind: "favorites" };
+    player.handle("audio_add", { ids: [1, 2, 3, 4, 5], start: 2, mode: "play", origin });
+    control({ action: "seek", ms: 2000 });
+    // « Retirer la suite »: the track playing goes on.
+    const short = control({ action: "removeAfter", row: rows(0)[0] });
+    expect(short).toMatchObject({ queueLength: 2, at: 1, positionMs: 2000, canRefill: true });
+    expect(control({ action: "refill" })).toMatchObject({ at: 2, playing: true, canRefill: false });
+    expect(ids()).toEqual([1, 2, 3, 4, 5]);
+    // The one playing gone, the next one plays, and goes on.
+    expect(control({ action: "remove", rows: rows(0, 2) })).toMatchObject({ at: 1, positionMs: 0 });
+    expect(control({ action: "refill" })).toMatchObject({ at: 3, playing: true });
+    // Emptied: back where it was.
+    control({ action: "seek", ms: 1000 });
+    expect(control({ action: "clear" })).toMatchObject({ origin: null, playing: false });
+    expect(control({ action: "refill" })).toMatchObject({ at: 3, positionMs: 1000, origin });
+    // Another queue: nothing comes back.
+    control({ action: "clear" });
+    player.handle("audio_add", { ids: [2], mode: "play" });
+    expect(state().canRefill).toBe(false);
   });
 
   it("always goes to the track before once set, as engine.rs (KAN-145)", async () => {

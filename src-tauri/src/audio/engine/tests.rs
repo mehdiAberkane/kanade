@@ -1164,21 +1164,21 @@ fn the_queue_changes_while_it_plays() {
     e.tick();
     assert_eq!(out.queued(), ["1.flac", "7.flac"]);
     // Moved away from next: the track added is dropped, the current one goes on.
-    e.move_track(1, 4);
+    e.move_rows(&[1], 5);
     assert_eq!(out.queued(), ["1.flac"]);
     assert_eq!(out.position(), Duration::from_millis(178_000));
     assert!(e.playing());
 
     // The current track removed while it plays: the next one plays.
-    e.remove(0);
+    e.remove(&[0]);
     assert_eq!(current(&e), Some(2));
     assert!(e.playing());
-    e.remove(3);
+    e.remove(&[3]);
     assert_eq!(e.queue(), ids(&[2, 3, 8]));
 
     // Paused, it stays paused on the next one.
     e.pause();
-    e.remove(0);
+    e.remove(&[0]);
     assert_eq!(current(&e), Some(3));
     assert!(!e.playing());
     e.toggle();
@@ -1190,7 +1190,7 @@ fn the_queue_changes_while_it_plays() {
     // The last one removed: nothing current.
     e.set_shuffle(false);
     e.jump(1);
-    e.remove(1);
+    e.remove(&[1]);
     assert_eq!(e.state().current, None);
     assert!(!e.playing());
 
@@ -1236,9 +1236,72 @@ fn an_emptied_queue_comes_back_as_it_was() {
 
     // Another queue played since: it stays.
     e.clear();
+    assert!(e.state().can_refill);
     e.play(ids(&[1, 2]), 0);
+    assert!(!e.state().can_refill);
     e.refill();
     assert_eq!(e.queue(), ids(&[1, 2]));
+
+    // Tracks added to the empty queue: kept, after what comes back.
+    e.clear();
+    e.enqueue(&ids(&[9]), false);
+    e.refill();
+    assert_eq!(e.queue(), ids(&[1, 2, 9]));
+    assert_eq!((current(&e), e.playing()), (Some(1), true));
+}
+
+/// KAN-175: rows taken out of the queue, « Annuler » after them.
+#[test]
+fn rows_removed_come_back_without_stopping_the_music() {
+    let (mut e, out) = engine(Shelf::default());
+    e.play_from(ids(&[1, 2, 3, 4, 5]), 1, Some(Origin::Favorites));
+    out.at(42_000);
+    let version = e.state().queue_version;
+    // Rows the queue has not: nothing changes.
+    e.remove(&[]);
+    e.remove(&[12]);
+    assert_eq!(e.state().queue_version, version);
+    assert!(!e.state().can_refill);
+
+    // Under the first one: all but the one playing, which goes on.
+    e.remove_after(0);
+    assert_eq!(e.queue(), ids(&[1, 2]));
+    assert_eq!((current(&e), e.playing()), (Some(2), true));
+    assert_eq!(e.state().position_ms, 42_000);
+    assert!(e.state().can_refill);
+    e.refill();
+    assert_eq!(e.queue(), ids(&[1, 2, 3, 4, 5]));
+    assert_eq!(e.state().position_ms, 42_000);
+    assert!(!e.state().can_refill);
+    // Once only.
+    e.refill();
+    assert_eq!(e.queue().len(), 5);
+
+    // The one playing among them: the next one plays, and goes on once the
+    // rows are back.
+    e.remove(&[1, 0]);
+    assert_eq!((current(&e), e.playing()), (Some(3), true));
+    out.at(5_000);
+    e.refill();
+    assert_eq!(e.queue(), ids(&[1, 2, 3, 4, 5]));
+    assert_eq!((current(&e), e.state().at), (Some(3), Some(2)));
+    assert_eq!(e.state().position_ms, 5_000);
+
+    // Nothing left after it: it comes back where it was.
+    e.jump(4);
+    out.at(7_000);
+    e.remove(&[3, 4]);
+    assert_eq!((e.state().current, e.playing()), (None, false));
+    e.refill();
+    assert_eq!((current(&e), e.playing()), (Some(5), true));
+    assert_eq!(e.state().position_ms, 7_000);
+
+    // Every row: an emptied queue, from nowhere until it comes back.
+    e.remove(&[0, 1, 2, 3, 4]);
+    assert_eq!((e.state().queue_length, e.state().origin), (0, None));
+    e.refill();
+    assert_eq!(e.state().origin, Some(Origin::Favorites));
+    assert_eq!(e.queue().len(), 5);
 }
 
 #[test]
@@ -1315,7 +1378,7 @@ fn a_round_shuffled_anew_past_tracks_that_cannot_play_is_kept() {
     e.set_repeat(Repeat::All);
     e.set_shuffle(true);
     e.play(ids(&[1, 2, 3, 4]), 0);
-    let round = e.coming(3);
+    let round: Vec<TrackId> = e.coming(3).into_iter().map(|(_, id)| id).collect();
     let last = round[2];
     out.sound()
         .broken
@@ -1343,8 +1406,8 @@ fn keeps_where_the_queue_was_played_from() {
     // Tracks added, moved or removed: still that list's queue.
     e.enqueue(&ids(&[7]), true);
     e.enqueue(&ids(&[8]), false);
-    e.move_track(1, 3);
-    e.remove(2);
+    e.move_rows(&[1], 4);
+    e.remove(&[2]);
     e.next();
     assert_eq!(e.state().origin.as_ref(), Some(&list));
     // Kept for the next launch.
@@ -1452,7 +1515,7 @@ fn shuffled_over_the_library_each_track_plays_at_its_own_gain() {
     out.at(176_000);
     e.tick();
     assert_eq!(out.gains(), [-6.0, -6.0]);
-    e.move_track(1, 2);
+    e.move_rows(&[1], 3);
     assert_eq!(out.queued(), ["1.flac"]);
     assert_eq!(out.gains(), [-6.0]);
     // Added after it now: a track of another album, at its own gain.
@@ -1685,7 +1748,7 @@ fn a_track_removed_or_cleared_ends_its_playback() {
     play_on(&mut e, &out, 10_000);
     e.pause();
     // The paused track taken out of the queue: its playback ends there.
-    e.remove(0);
+    e.remove(&[0]);
     assert_eq!(current(&e), Some(2));
     e.resume();
     play_on(&mut e, &out, 30_000);
@@ -1743,12 +1806,12 @@ fn shuffled_an_endless_queue_goes_on_from_the_last_played() {
     e.set_endless(true);
     e.set_shuffle(true);
     e.play(ids(&[1, 2, 3]), 1);
-    let last = *e.coming(9).last().unwrap();
+    let last = e.coming(9).last().unwrap().1;
     let wanted = e.wants_more().unwrap();
     assert_eq!(wanted.last, last);
     assert!(e.extend(wanted.version, &ids(&[7])));
     // Last in the play order too, however the queue is shuffled.
-    assert_eq!(e.coming(9).last(), Some(&TrackId(7)));
+    assert_eq!(e.coming(9).last(), Some(&(3, TrackId(7))));
 }
 
 /// Nothing is added to a queue that will not play to its end: paused,
@@ -1852,7 +1915,8 @@ fn a_mix_plays_in_its_order() {
         name: "Track 4".into(),
     };
     e.play_in_order(ids(&[4, 2, 7, 1, 9]), 0, Some(origin.clone()));
-    assert_eq!(e.coming(9), ids(&[2, 7, 1, 9]));
+    let coming: Vec<TrackId> = e.coming(9).into_iter().map(|(_, id)| id).collect();
+    assert_eq!(coming, ids(&[2, 7, 1, 9]));
     let state = e.state();
     assert!(!state.shuffle && state.playing);
     assert_eq!(state.origin, Some(origin));

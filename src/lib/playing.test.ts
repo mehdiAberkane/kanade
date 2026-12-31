@@ -34,6 +34,7 @@ const state = (over: Partial<PlayerState>): PlayerState => ({
   sleep: null,
   endless: false,
   alwaysPrevious: false,
+  canRefill: false,
   ended: false,
   ...over,
 });

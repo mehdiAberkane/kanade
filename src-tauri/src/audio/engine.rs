@@ -10,6 +10,7 @@
 //! of being cut. A sleep timer stops the player, its volume lowered over
 //! the last minute.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant, SystemTime};
@@ -22,7 +23,7 @@ use super::gain::{Applied, Level, Leveling, Tags};
 use super::keeper::Keep;
 use super::listening::{Heard, Listening, TELL_EVERY};
 use super::origin::Origin;
-use super::queue::{Place, Queue, Repeat, Shuffler};
+use super::queue::{Place, Queue, Repeat, Shuffler, Taken};
 use super::sleep::{self, Sleep, Sleeping};
 use crate::library::TrackId;
 
@@ -301,6 +302,8 @@ pub struct PlayerState {
     /// même esprit » (KAN-95).
     pub ended: bool,
     pub always_previous: bool,
+    /// Whether `refill` has rows to put back: « Annuler » is offered (KAN-175).
+    pub can_refill: bool,
 }
 
 /// A track in the sink, and the gain it plays with.
@@ -370,11 +373,12 @@ struct Leaving<S> {
     ticks: u32,
 }
 
-/// The queue as « Vider » found it (KAN-176).
-struct Emptied {
-    queue: Queue,
+/// What was last taken out of the queue: rows (KAN-175), or all of them by
+/// « Vider » (KAN-176).
+struct Removed {
+    rows: Taken,
     origin: Option<Origin>,
-    /// Where its track was.
+    /// Where the track playing then was.
     at: Duration,
     playing: bool,
 }
@@ -421,8 +425,9 @@ pub struct Engine<O: Output, L: Library> {
     stop_after: bool,
     /// Where the queue was played from (KAN-96); tracks added to it keep it.
     origin: Option<Origin>,
-    /// The queue « Vider » emptied, for « Annuler » (KAN-176).
-    emptied: Option<Emptied>,
+    /// The last rows taken out of the queue, for « Annuler »: until another
+    /// queue plays.
+    removed: Option<Removed>,
     crossfade: Crossfade,
     equalizer: Equalizer,
     /// The next track, ready to blend in.
@@ -486,7 +491,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             fading_out: 0,
             stop_after: false,
             origin: moment.origin,
-            emptied: None,
+            removed: None,
             crossfade: moment.crossfade.checked(),
             equalizer,
             upcoming: None,
@@ -529,6 +534,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             endless: self.endless,
             ended: self.ended(),
             always_previous: self.always_previous,
+            can_refill: self.removed.is_some(),
         }
     }
 
@@ -539,7 +545,7 @@ impl<O: Output, L: Library> Engine<O, L> {
 
     /// The tracks that play after the current one, `count` at most, in the
     /// order they play.
-    pub fn coming(&self, count: usize) -> Vec<TrackId> {
+    pub fn coming(&self, count: usize) -> Vec<(usize, TrackId)> {
         self.queue.coming(count, self.repeat)
     }
 
@@ -587,6 +593,7 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// `origin` says which list (KAN-96).
     pub fn play_from(&mut self, ids: Vec<TrackId>, start: usize, origin: Option<Origin>) {
         self.origin = origin;
+        self.removed = None;
         self.queue.replace(ids, start, &mut self.rng);
         self.queue_version += 1;
         self.failures = 0;
@@ -877,71 +884,93 @@ impl<O: Output, L: Library> Engine<O, L> {
         self.drop_preloaded();
     }
 
-    pub fn remove(&mut self, position: usize) {
-        self.queue_version += 1;
-        if self.queue.remove(position) {
-            let current = self.queue.current();
-            if self.playing {
-                self.go_to(current);
-            } else {
-                self.unload();
-                self.end_listening();
-                self.current = current.and_then(|id| self.library.playable(id));
-                self.start_at = Duration::ZERO;
-            }
-        } else {
-            self.follow_queue();
-        }
+    /// Takes the rows at `positions` out of the queue; `refill` puts them
+    /// back. The one playing with them, the next one plays.
+    pub fn remove(&mut self, positions: &[usize]) {
+        let rows: BTreeSet<usize> = positions.iter().copied().collect();
+        self.take_out(|place| rows.contains(&place));
     }
 
-    pub fn move_track(&mut self, from: usize, to: usize) {
-        self.queue.move_track(from, to);
-        self.queue_version += 1;
-        self.follow_queue();
+    /// « Retirer la suite » (KAN-175): the rows under the one at `position`,
+    /// but the one playing, which goes on.
+    pub fn remove_after(&mut self, position: usize) {
+        let current = self.queue.position();
+        self.take_out(|place| place > position && Some(place) != current);
     }
 
     /// Empties the queue and stops; `refill` puts it back.
     pub fn clear(&mut self) {
-        if !self.queue.tracks().is_empty() {
-            self.emptied = Some(Emptied {
-                queue: self.queue.clone(),
-                origin: self.origin.clone(),
-                at: self.position(),
-                playing: self.playing,
-            });
-        }
-        self.queue.clear();
-        self.origin = None;
-        self.queue_version += 1;
-        self.unload();
-        self.end_listening();
-        self.playing = false;
-        self.current = None;
-        self.start_at = Duration::ZERO;
+        self.take_out(|_| true);
     }
 
-    /// The queue as it was before `clear` (KAN-176): the same track where it
-    /// was, playing if it played. Nothing once another queue took its place.
-    pub fn refill(&mut self) {
-        if !self.queue.tracks().is_empty() {
+    fn take_out(&mut self, gone: impl Fn(usize) -> bool) {
+        let (at, playing) = (self.position(), self.playing);
+        let rows = self.queue.take(gone);
+        if rows.is_empty() {
             return;
         }
-        let Some(emptied) = self.emptied.take() else {
+        let had_current = rows.had_current();
+        self.removed = Some(Removed {
+            rows,
+            origin: self.origin.clone(),
+            at,
+            playing,
+        });
+        self.queue_version += 1;
+        if self.queue.tracks().is_empty() {
+            self.origin = None;
+            self.unload();
+            self.end_listening();
+            self.playing = false;
+            self.current = None;
+            self.start_at = Duration::ZERO;
+        } else if !had_current {
+            self.follow_queue();
+        } else if self.playing {
+            self.go_to(self.queue.current());
+        } else {
+            self.unload();
+            self.end_listening();
+            self.current = self
+                .queue
+                .current()
+                .and_then(|id| self.library.playable(id));
+            self.start_at = Duration::ZERO;
+        }
+    }
+
+    /// « Annuler »: the rows last taken out, back where they were (KAN-175,
+    /// KAN-176). What plays goes on; with nothing left to play since, the
+    /// track that played is where it was, playing if it played. Nothing once
+    /// another queue took its place.
+    pub fn refill(&mut self) {
+        let Some(removed) = self.removed.take() else {
             return;
         };
-        self.queue = emptied.queue;
-        self.origin = emptied.origin;
+        self.origin = self.origin.take().or(removed.origin);
         self.queue_version += 1;
+        if !self.queue.put_back(&removed.rows) {
+            self.follow_queue();
+            return;
+        }
         self.failures = 0;
-        if emptied.playing {
-            self.start_current(emptied.at);
+        if removed.playing {
+            self.start_current(removed.at);
         } else {
-            self.start_at = emptied.at;
+            self.start_at = removed.at;
             self.current = self
                 .queue
                 .current()
                 .and_then(|id| self.library.playable(id));
         }
+    }
+
+    /// Moves the rows at `positions` together before the one at `before`
+    /// (the queue's length: at its end).
+    pub fn move_rows(&mut self, positions: &[usize], before: usize) {
+        self.queue.move_rows(positions, before);
+        self.queue_version += 1;
+        self.follow_queue();
     }
 
     pub fn set_volume(&mut self, volume: f32) {
@@ -1076,7 +1105,7 @@ impl<O: Output, L: Library> Engine<O, L> {
         let Some(sleeping) = &self.sleep else {
             return false;
         };
-        let next = self.queue.coming(1, Repeat::Off).first().copied();
+        let next = self.queue.coming(1, Repeat::Off).first().map(|&(_, id)| id);
         match sleeping.sleep {
             Sleep::Minutes { .. } => false,
             Sleep::Track => true,

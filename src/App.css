@@ -385,7 +385,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   outline: none;
 }
 
-:is(.btn, .tag-reset, .toast-close, .queue-play):hover:not(:disabled),
+:is(.btn, .tag-reset, .toast-close, .queue-play, .now-next-play):hover:not(:disabled),
 :is(.preset, .health-check):hover:not([aria-pressed="true"]),
 :is(.palette-choice, .layout-choice):hover:not(:has(input:checked)),
 .view-tabs [role="tab"]:hover:not([aria-selected="true"]) {
@@ -458,6 +458,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
     .folder-row,
     .folder-follow,
     .queue-play,
+    .now-next-play,
     .artist-row,
     .health-check,
     .preset,
@@ -3850,18 +3851,19 @@ fieldset.settings-section legend + * {
    page behind is hidden. */
 
 .toasts {
-  /* What the player takes at the foot of the window. */
+  /* What the player takes at the foot of the window, and at its side. */
   --toasts-foot: 5rem;
+  --toasts-side: 1.25rem;
 
   position: fixed;
-  right: 1.25rem;
+  right: var(--toasts-side);
   bottom: var(--toasts-foot);
   z-index: var(--layer-notice);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-2);
-  max-width: min(28rem, calc(100vw - 2.5rem));
+  max-width: min(28rem, 100vw - var(--toasts-side) - 1.25rem);
   pointer-events: none;
   visibility: visible;
 }
@@ -4182,16 +4184,31 @@ fieldset.settings-section legend + * {
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
 }
 
+/* What is said goes beside the queue, not over its last rows (KAN-175): one of
+   them removed is put back from there. */
+@media (width >= 860px) {
+  .app:has(> .now-playing .queue-panel) .toasts {
+    --toasts-side: calc(26rem + var(--space-6) + var(--space-5));
+  }
+}
+
 .queue-head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.queue-head h2 {
+/* Its title on one line, its buttons drawn (KAN-175); or the rows chosen. */
+.queue-head h2,
+.queue-chosen {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   margin: 0;
   font-size: 1rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .queue-list {
@@ -4215,6 +4232,17 @@ fieldset.settings-section legend + * {
 
 .queue-list li.dim {
   opacity: 0.55;
+}
+
+/* As high as the drawn ones: the rows do not move when some are chosen. */
+.queue-head .btn {
+  height: var(--control);
+  padding-block: 0;
+}
+
+/* Chosen with Ctrl or Shift, as a row of a list. */
+.queue-list li.chosen {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
 }
 
 /* A row dragged in the queue (KAN-114), and where it would go. */
@@ -5517,21 +5545,46 @@ fieldset.settings-section legend + * {
   background: var(--raised);
 }
 
+.now-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
 .now-card h3 {
-  margin: 0 0 0.35rem;
+  margin: 0;
   font-size: 1rem;
 }
 
+/* Its rows' ground goes past their words, which stay under the title. */
 .now-next {
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-2));
   padding: 0;
   list-style: none;
 }
 
-.now-next li {
+/* Each plays with a click (KAN-175). */
+.now-next-play {
   display: flex;
   flex-direction: column;
-  padding: 0.25rem 0;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.now-next-play:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .now-next-title,
@@ -5836,7 +5889,16 @@ fieldset.settings-section legend + * {
 }
 
 .app-library[data-player="column"][data-now="right"]:has(> .now-tall) .toasts {
-  right: calc(var(--now-width) + 2 * var(--frame-gap) + 0.5rem);
+  --toasts-side: calc(var(--now-width) + 2 * var(--frame-gap) + 0.5rem);
+}
+
+.app-library[data-player="column"][data-now="right"]:has(> .now-tall .queue-panel) .toasts {
+  --toasts-side: calc(var(--now-width) + 26rem + 2 * var(--frame-gap) + 1rem);
+}
+
+/* The queue open at its left: what it leaves. */
+.app-library[data-player="column"][data-now="left"]:has(> .now-tall .queue-panel) .toasts {
+  max-width: clamp(16rem, 100vw - var(--now-width) - 26rem - 2 * var(--frame-gap) - 2rem, 28rem);
 }
 
 /* The page between two columns: the menu and « En cours », in a window wide
@@ -6132,6 +6194,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-deck .now-next {
+  margin: 0;
   display: flex;
   flex: 1;
   flex-flow: column wrap;
@@ -6141,13 +6204,15 @@ fieldset.settings-section legend + * {
 }
 
 .now-deck .now-next li {
+  width: 100%;
+}
+
+.now-deck .now-next-play {
   flex-direction: row;
   gap: 1rem;
   align-items: baseline;
   justify-content: space-between;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0.1rem 0;
+  padding: 0.1rem var(--space-2);
 }
 
 .now-deck .now-next-artist {
@@ -6415,7 +6480,6 @@ fieldset.settings-section legend + * {
 }
 
 .queue-block .queue-head {
-  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
@@ -6424,8 +6488,15 @@ fieldset.settings-section legend + * {
   font-size: 0.85rem;
 }
 
-.queue-block :is(.playing-from, .hint) {
+.queue-block > .hint {
   margin: 0.35rem 0.4rem 0;
+}
+
+/* In the place of the title, which the block has already. */
+.queue-block .queue-head .playing-from {
+  flex: 1;
+  min-width: 0;
+  margin-left: var(--space-2);
 }
 
 .queue-none {
@@ -6888,6 +6959,13 @@ fieldset.settings-section legend + * {
 
 .app-library:has(> .wall):has(> .now-playing) .toasts {
   --toasts-foot: calc(var(--pill-room) - 0.5rem);
+}
+
+/* Beside the queue, which opens over the end of the pill. */
+@media (width >= 860px) {
+  .app-library:has(> .wall):has(> .now-playing .queue-panel) .toasts {
+    --toasts-side: calc(max(50vw - 32rem, 0.75rem) + 26rem + var(--space-6) + 1.25rem);
+  }
 }
 
 /* Over a background image or the neon: the panels let it through. */

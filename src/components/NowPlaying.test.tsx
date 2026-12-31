@@ -65,6 +65,7 @@ const stateOf = (id: number): PlayerState => ({
   stopAfter: false,
   endless: false,
   alwaysPrevious: false,
+  canRefill: false,
   ended: false,
   origin: null,
   crossfade: { seconds: 2, albumsGapless: true },
@@ -194,7 +195,7 @@ describe("Built-in player", () => {
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("dialog")).toBeNull();
     await app.user.click(on.getByRole("button", { name: "File d'attente" }));
-    await app.user.click(app.screen.getByRole("button", { name: "Vider" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Vider la file d'attente" }));
     await app.waitFor(() => {
       expect(app.screen.queryByRole("region", { name: "Lecteur" })).toBeNull();
     });
@@ -206,7 +207,7 @@ describe("Built-in player", () => {
     const list = await rows(app);
     const empty = async () => {
       await app.user.click(await bar(app).findByRole("button", { name: "File d'attente" }));
-      await app.user.click(app.screen.getByRole("button", { name: "Vider" }));
+      await app.user.click(app.screen.getByRole("button", { name: "Vider la file d'attente" }));
     };
     const undo = () => app.screen.queryByRole("button", { name: "Annuler" });
     await app.user.dblClick(list[1]);
@@ -271,7 +272,9 @@ describe("Built-in player", () => {
         c.cmd === "audio_control" &&
         (c.args as { control: { action: string } }).control.action === "remove",
     );
-    expect(removes.map((c) => (c.args as { control: { id?: number } }).control.id)).toHaveLength(2);
+    expect(removes).toHaveLength(2);
+    // What left can come back, the last one only.
+    expect(app.screen.getAllByText(/retiré de la file d'attente\.$/)).toHaveLength(1);
   });
 
   it("moves a track dragged between two rows of the queue (KAN-114)", async () => {
@@ -325,7 +328,8 @@ describe("Built-in player", () => {
       expect(names()).toEqual([before[1], before[2], before[0], ...before.slice(3)]);
     });
     expect(items()[2].getAttribute("aria-current")).toBe("true");
-    expect(moves()).toEqual([{ action: "move", from: 0, to: 2, id: expect.any(Number) as number }]);
+    const id = expect.any(Number) as number;
+    expect(moves()).toEqual([{ action: "move", rows: [{ position: 0, id }], before: 3 }]);
     expect(
       calls.some(
         (c) => (c.args as { control?: { action: string } } | undefined)?.control?.action === "jump",
@@ -419,6 +423,7 @@ describe("Built-in player", () => {
       stopAfter: false,
       endless: false,
       alwaysPrevious: false,
+      canRefill: false,
       ended: false,
       origin: null,
       crossfade: { seconds: 2, albumsGapless: true },
@@ -587,6 +592,7 @@ describe("Built-in player", () => {
       stopAfter: false,
       endless: false,
       alwaysPrevious: false,
+      canRefill: false,
       ended: false,
       origin: null,
       crossfade: { seconds: 2, albumsGapless: true },
@@ -637,6 +643,7 @@ describe("Built-in player", () => {
         stopAfter: false,
         endless: false,
         alwaysPrevious: false,
+        canRefill: false,
         ended: false,
         origin: null,
         crossfade: { seconds: 2, albumsGapless: true },

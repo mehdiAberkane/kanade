@@ -120,6 +120,7 @@ endroit, une seule durée.
   tags, la corbeille) n'en a qu'un : le nouveau prend la place de l'ancien.
 - **Texte** : ce qui est fait, en une phrase. Quatre lignes au plus, puis « Et 3 autres. ».
 - **Un bouton au plus**, en plus de la croix. « Annuler » dès que le geste se défait :
-  morceaux retirés d'une liste, liste supprimée, file vidée, tags, rangement, corbeille.
+  morceaux retirés d'une liste ou de la file d'attente, liste supprimée, tags, rangement,
+  corbeille.
 - **Il ne prend jamais le clavier.** Un lecteur d'écran lit son texte ; un refus passe avant
   le reste.

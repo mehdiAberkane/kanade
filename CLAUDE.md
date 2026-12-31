@@ -849,20 +849,33 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     morceaux joués depuis une liste), `audio_queue_ids` (les seuls identifiants de
     toute la file, pour « Enregistrer comme liste », KAN-87), `audio_coming` (les
     prochains dans l'ordre de
-    lecture : aléatoire compris, et le début de la file après sa fin quand elle se
-    répète, KAN-71). Évènements : `player-state`, et `player-position` quatre fois par
+    lecture, chacun avec sa place dans la file : aléatoire compris, et le début de la file
+    après sa fin quand elle se répète, KAN-71). Évènements : `player-state`, et `player-position` quatre fois par
     seconde, écouté par la seule barre de progression.
-  - Une ligne de la file nomme aussi son morceau (`id` de `jump`, `remove`, `move`) :
-    Rust n'agit que s'il y est encore. Un second clic avant la nouvelle fenêtre de la
-    file n'agit plus sur le morceau venu à sa place (KAN-89).
-  - « Vider » se défait (KAN-176, `refill`) : le moteur met de côté la file vidée, son
-    origine, sa place et si elle jouait (`Emptied`), jusqu'à ce qu'une autre joue. Gardée
-    en mémoire seulement : une relance l'oublie.
-  - Une ligne de la file se glisse (KAN-114, `QueuePanel` de `NowPlaying.tsx`) : par
-    les évènements de pointeur, comme le tableau d'une liste (mêmes seuils,
-    `DRAG_START` et `DRAG_EDGE` de `TrackTable`). Lâchée, elle part en `move` avec
-    son identifiant ; le clic que fait le dépôt est avalé (il la jouerait). ↑, ↓ et ✕
-    restent pour le clavier.
+  - Une ligne de la file est sa place et son morceau (`QueueRow` : `jump`, `remove`,
+    `removeAfter`, `move`) : Rust n'agit que s'il y est encore. Un second clic avant la
+    nouvelle fenêtre de la file n'agit plus sur le morceau venu à sa place (KAN-89).
+  - Ce qui sort de la file se défait (KAN-175, `refill`) : des lignes (`remove`), la suite
+    d'une ligne (`removeAfter`, jamais le morceau en cours) ou tout (« Vider »).
+    - Le moteur garde le dernier retrait (`Removed`, `Taken` de `queue.rs`) jusqu'à ce
+      qu'une autre file joue (`canRefill` de l'état), en mémoire seulement.
+    - Les lignes reviennent parmi celles qui restent, là où elles étaient, même si la file
+      a changé depuis. La musique ne s'arrête pas ; seul un morceau en cours parti
+      reprend.
+  - Panneau de la file (KAN-175, `QueuePanel.tsx`, `src/lib/queue.ts`) : un clic joue la
+    ligne ; Ctrl ou Maj + clic, ou Ctrl+Espace, la choisit (`chooseRow`, des fonctions
+    pures). Les lignes choisies se retirent (Suppr) et se déplacent ensemble (Alt+↑/↓,
+    ou glissées).
+    - Glisser (KAN-114) : par les évènements de pointeur, comme le tableau d'une liste
+      (mêmes seuils, `DRAG_START` et `DRAG_EDGE` de `TrackTable`). Le clic que fait le
+      dépôt est avalé (il la jouerait). ↑, ↓ et ✕ restent pour le clavier.
+    - Le clavier suit la ligne déplacée, ou celle qui prend la place d'une ligne retirée
+      (`next`).
+    - Clic droit (`QueueMenu.tsx`, un seul pour la fenêtre, par `useQueueMenu`) : ce qu'on
+      fait de la ligne, puis le menu du morceau (`queued` de `TrackMenu`). Un morceau
+      d'aucune liste n'a que les premières entrées.
+    - « Ensuite » (`Coming` de `NowSide.tsx`) : un clic joue le morceau, le même menu, et
+      « Voir la file » (`showQueue`, un évènement de la fenêtre).
   - S'abonner, puis lire : la fenêtre écoute `player-state` avant de demander
     `audio_state` (`followPlayer`), et laisse une lecture qui répond après un
     évènement. Sinon un morceau lancé pendant l'ouverture de la fenêtre (un fichier
@@ -1555,7 +1568,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     elle dure (`useQuiet`, 400 ms).
   - Seul le texte est lu à voix haute (`.toast-text`, `role` `status` ou `alert`), pas les
     boutons : un test y trouve le texte seul.
-  - Place : au-dessus de la barre du lecteur, de la pastille du mur, ou au pied de la Scène.
+  - Place : au-dessus de la barre du lecteur, de la pastille du mur, ou au pied de la Scène ;
+    à côté de la file d'attente ouverte, jamais sur ses lignes (`--toasts-side`, KAN-175).
     Opaque sur le mur, comme tout ce qui y flotte.
 - Réponse au geste (KAN-196, « Answers to a gesture » en tête d'`App.css`) : chaque contrôle
   a trois états à lui, sous la souris, pressé et sous le clavier, dans chaque palette et
@@ -1612,7 +1626,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     verre presque opaque.
   - Le verre (`backdrop-filter`) fait d'une colonne le coin d'où se place tout ce
     qui est en `position: fixed` dedans. Un menu ouvert à la souris est donc monté
-    sur `document.body` (KAN-136, `TrackMenu.tsx`, portail), placé par `placeMenu`
+    sur `document.body` (KAN-136, `Menu.tsx`, portail), placé par `placeMenu`
     (`src/lib/menuPlace.ts`) : à la souris, vers le haut ou la gauche quand la place
     manque, jamais hors de la fenêtre.
 - Coins des panneaux (KAN-150, réglage `corners` d'Apparence, `CORNERS` des deux côtés) :

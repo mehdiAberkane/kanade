@@ -108,6 +108,7 @@ const STATE: PlayerState = {
   sleep: null,
   endless: false,
   alwaysPrevious: false,
+  canRefill: false,
   ended: false,
 };
 

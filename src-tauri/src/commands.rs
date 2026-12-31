@@ -928,8 +928,17 @@ fn go_on(libraries: &Libraries, audio: &Audio) -> Result<usize, LibraryError> {
     Ok(close.len())
 }
 
-/// A button of the built-in player.
+/// A row of the queue, by its place and the track the window shows there
+/// (KAN-89): a second click on a row of a queue that changed meanwhile acts
+/// on nothing, where it acted on the track moved there.
 #[derive(Debug, Clone, Copy, Deserialize)]
+pub struct QueueRow {
+    position: usize,
+    id: TrackId,
+}
+
+/// A button of the built-in player.
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum Control {
     Toggle,
@@ -951,28 +960,26 @@ pub enum Control {
     SeekBy {
         ms: i64,
     },
-    /// The queue's rows name their track too (KAN-89): a second click on a
-    /// row of a window of the queue that changed meanwhile acts on nothing,
-    /// where it acted on the track moved there. The keys that jump by ten
-    /// (KAN-75) name none.
+    /// As a `QueueRow`; the keys that jump by ten (KAN-75) name no track.
     Jump {
         position: usize,
         #[serde(default)]
         id: Option<TrackId>,
     },
     Remove {
-        position: usize,
-        #[serde(default)]
-        id: Option<TrackId>,
+        rows: Vec<QueueRow>,
     },
+    /// « Retirer la suite » (KAN-175): the rows under this one.
+    RemoveAfter {
+        row: QueueRow,
+    },
+    /// These rows, together, before the one at `before`.
     Move {
-        from: usize,
-        to: usize,
-        #[serde(default)]
-        id: Option<TrackId>,
+        rows: Vec<QueueRow>,
+        before: usize,
     },
     Clear,
-    /// « Annuler » after `Clear` (KAN-176).
+    /// « Annuler » after `Clear`, or rows removed (KAN-176, KAN-175).
     Refill,
     Volume {
         volume: f32,
@@ -1012,13 +1019,17 @@ pub enum Control {
     },
 }
 
-/// Whether the queue has `id` at `position`, when the row named it.
-fn holds(
-    engine: &Engine<Speakers, Arc<LibraryService>>,
-    position: usize,
-    id: Option<TrackId>,
-) -> bool {
-    id.is_none_or(|id| engine.queue().get(position) == Some(&id))
+/// Whether the queue still has `id` at `position`.
+fn holds(engine: &Engine<Speakers, Arc<LibraryService>>, position: usize, id: TrackId) -> bool {
+    engine.queue().get(position) == Some(&id)
+}
+
+/// The places of `rows`, those whose track moved since left out.
+fn held(engine: &Engine<Speakers, Arc<LibraryService>>, rows: &[QueueRow]) -> Vec<usize> {
+    rows.iter()
+        .filter(|row| holds(engine, row.position, row.id))
+        .map(|row| row.position)
+        .collect()
 }
 
 fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control) {
@@ -1034,10 +1045,24 @@ fn control(engine: &mut Engine<Speakers, Arc<LibraryService>>, control: Control)
         Control::SeekBy { ms } => {
             engine.seek_by(ms > 0, std::time::Duration::from_millis(ms.unsigned_abs()));
         }
-        Control::Jump { position, id } if holds(engine, position, id) => engine.jump(position),
-        Control::Remove { position, id } if holds(engine, position, id) => engine.remove(position),
-        Control::Move { from, to, id } if holds(engine, from, id) => engine.move_track(from, to),
-        Control::Jump { .. } | Control::Remove { .. } | Control::Move { .. } => {}
+        Control::Jump { position, id } => {
+            if id.is_none_or(|id| holds(engine, position, id)) {
+                engine.jump(position);
+            }
+        }
+        Control::Remove { rows } => engine.remove(&held(engine, &rows)),
+        Control::RemoveAfter { row } => {
+            if holds(engine, row.position, row.id) {
+                engine.remove_after(row.position);
+            }
+        }
+        Control::Move { rows, before } => {
+            // All of them, or none: `before` was counted with them.
+            let places = held(engine, &rows);
+            if places.len() == rows.len() {
+                engine.move_rows(&places, before);
+            }
+        }
         Control::Clear => engine.clear(),
         Control::Refill => engine.refill(),
         Control::Volume { volume } => engine.set_volume(volume),
@@ -1711,6 +1736,15 @@ pub fn audio_queue_ids(audio: State<'_, Audio>) -> Result<Vec<TrackId>, LibraryE
     Ok(audio.get()?.read(|engine| engine.queue().to_vec()))
 }
 
+/// A track that plays next, and its place in the queue: a click on it goes
+/// there (KAN-175).
+#[derive(Debug, Serialize)]
+pub struct Coming {
+    position: usize,
+    #[serde(flatten)]
+    track: Playable,
+}
+
 /// The tracks that play after the current one, `count` at most, in the
 /// order they play: shuffled, not the queue's (« Ensuite », KAN-71).
 #[tauri::command(async)]
@@ -1718,9 +1752,18 @@ pub fn audio_coming(
     count: usize,
     libraries: State<'_, Libraries>,
     audio: State<'_, Audio>,
-) -> Result<Vec<Playable>, LibraryError> {
-    let ids = audio.get()?.read(|engine| engine.coming(count));
-    libraries.get()?.queue_entries(&ids)
+) -> Result<Vec<Coming>, LibraryError> {
+    let (places, ids): (Vec<usize>, Vec<TrackId>) = audio
+        .get()?
+        .read(|engine| engine.coming(count))
+        .into_iter()
+        .unzip();
+    let tracks = libraries.get()?.queue_entries(&ids)?;
+    Ok(places
+        .into_iter()
+        .zip(tracks)
+        .map(|(position, track)| Coming { position, track })
+        .collect())
 }
 
 /// The window shows the waves behind the player's bar (`on`), or no longer
@@ -4424,7 +4467,8 @@ pub(crate) mod tests {
         assert_eq!(starts(), ids.iter().copied().collect(), "shuffled");
         // The list as shown, each track once.
         assert_eq!(player.read(|e| e.queue().to_vec()), ids);
-        let mut round = player.read(|e| e.coming(ids.len()));
+        let mut round: Vec<TrackId> =
+            player.read(|e| e.coming(ids.len()).into_iter().map(|(_, id)| id).collect());
         round.push(current());
         round.sort_unstable();
         assert_eq!(round, ids);
@@ -4726,7 +4770,11 @@ pub(crate) mod tests {
         // A silent output never plays, nor seeks: the answer comes all the same.
         assert!(control(serde_json::json!({ "action": "seek", "ms": 500 }))["positionMs"].is_u64());
         assert_eq!(
-            control(serde_json::json!({ "action": "move", "from": 0, "to": 2 }))["at"],
+            control(serde_json::json!({
+                "action": "move",
+                "rows": [{ "position": 0, "id": readable[0] }],
+                "before": 3,
+            }))["at"],
             2
         );
         assert_eq!(
@@ -4831,6 +4879,10 @@ pub(crate) mod tests {
         let one = invoke(&webview, "audio_coming", serde_json::json!({ "count": 1 })).unwrap();
         assert_eq!(one.as_array().unwrap().len(), 1);
         assert_eq!(one[0]["id"], coming[1]);
+        // KAN-175: its place in the queue, to go to it.
+        let all = invoke(&webview, "audio_queue_ids", serde_json::json!({})).unwrap();
+        let place = usize::try_from(one[0]["position"].as_u64().unwrap()).unwrap();
+        assert_eq!(all[place], coming[1]);
         assert!(one[0].get("path").is_none(), "no path goes to the window");
         // A row whose track moved since names another: nothing done (KAN-89).
         let state = control(serde_json::json!({ "action": "toggle" }));
@@ -4841,10 +4893,14 @@ pub(crate) mod tests {
         )
         .unwrap();
         let (first, second) = (first[0]["id"].clone(), first[1]["id"].clone());
+        let row = |position: usize, id: &serde_json::Value| serde_json::json!({ "position": position, "id": id });
         for stale in [
-            serde_json::json!({ "action": "remove", "position": 0, "id": second }),
+            serde_json::json!({ "action": "remove", "rows": [row(0, &second)] }),
+            serde_json::json!({ "action": "removeAfter", "row": row(0, &second) }),
             serde_json::json!({ "action": "jump", "position": 0, "id": second }),
-            serde_json::json!({ "action": "move", "from": 0, "to": 1, "id": second }),
+            serde_json::json!({
+                "action": "move", "rows": [row(0, &second), row(1, &second)], "before": 0,
+            }),
         ] {
             let after = control(stale);
             assert_eq!(after["queueLength"], state["queueLength"]);
@@ -4852,9 +4908,19 @@ pub(crate) mod tests {
             assert_eq!(after["queueVersion"], state["queueVersion"]);
         }
         assert_eq!(
-            control(serde_json::json!({ "action": "remove", "position": 0, "id": first }))["queueLength"],
+            control(serde_json::json!({
+                "action": "remove", "rows": [row(0, &first), row(9, &first)],
+            }))["queueLength"],
             readable.len() - 1
         );
+        // KAN-175: « Annuler », then « Retirer la suite ».
+        let back = control(serde_json::json!({ "action": "refill" }));
+        assert_eq!(back["queueLength"], readable.len());
+        assert_eq!(back["canRefill"], false);
+        control(serde_json::json!({ "action": "jump", "position": 0 }));
+        let short = control(serde_json::json!({ "action": "removeAfter", "row": row(0, &first) }));
+        assert_eq!(short["queueLength"], 1);
+        assert_eq!(short["canRefill"], true);
         let cleared = control(serde_json::json!({ "action": "clear" }));
         assert_eq!(cleared["queueLength"], 0);
         assert_eq!(cleared["current"], serde_json::Value::Null);

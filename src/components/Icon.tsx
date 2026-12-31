@@ -35,6 +35,9 @@ const PATHS = {
   volume: "M11 5 6 9H2v6h4l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
   mute: "M11 5 6 9H2v6h4l5 4ZM23 9l-6 6M17 9l6 6",
   queue: "M3 6h18M3 12h18M3 18h11",
+  /** The queue kept as a playlist, and emptied (KAN-175). */
+  save: "M3 6h18M3 12h9M3 18h9M18 12v8M14 16h8",
+  empty: "M3 6h18M3 12h9M3 18h9M15 13l6 6M21 13l-6 6",
   heart: "M12 20s-7.5-4.6-9.3-9.2A5 5 0 0 1 12 6.1a5 5 0 0 1 9.3 4.7C19.5 15.4 12 20 12 20Z",
   /** The mini player (KAN-78): a small window in a big one. */
   mini: "M3 5h18v14H3ZM12 11h7v6h-7Z",

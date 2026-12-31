@@ -193,6 +193,7 @@ describe("Mini player (KAN-78)", () => {
       stopAfter: false,
       endless: false,
       alwaysPrevious: false,
+      canRefill: false,
       ended: false,
       origin: null,
       crossfade: { seconds: 2, albumsGapless: true },
