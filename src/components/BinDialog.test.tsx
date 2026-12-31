@@ -105,7 +105,7 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     let menu = await menuOf(app, [first]);
     expect(menu.queryByRole("menuitem", { name: UNDO })).toBeNull();
     await app.user.click(menu.getByRole("menuitem", { name: "Mettre à la corbeille…" }));
-    let dialog = app.within(app.screen.getByRole("dialog", { name: "Mettre à la corbeille" }));
+    let dialog = app.within(app.screen.getByRole("alertdialog", { name: "Mettre à la corbeille" }));
     expect(dialog.getByText(`« ${title} »`)).toBeTruthy();
     expect(dialog.getByText(/^1 fichier à la corbeille de Windows, .* libérés\.$/)).toBeTruthy();
     expect(dialog.getByText(/le morceau dans ses listes/)).toBeTruthy();
@@ -119,13 +119,13 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     await app.user.keyboard("{Shift>}{Tab}{/Shift}");
     expect(document.activeElement).toBe(cancel);
     await app.user.keyboard("x{Escape}");
-    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
     expect(inList()).toEqual([id]);
 
     menu = await menuOf(app, [(await rows(app))[0]]);
     await app.user.click(menu.getByRole("menuitem", { name: "Mettre à la corbeille…" }));
-    dialog = app.within(app.screen.getByRole("dialog"));
-    await app.user.click(dialog.getByRole("button", { name: "Envoyer à la corbeille" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
+    dialog = app.within(app.screen.getByRole("dialog", { name: "Mettre à la corbeille" }));
     expect(await dialog.findByText(/^1 fichier envoyé à la corbeille/)).toBeTruthy();
     expect(inList()).toEqual([]);
     await app.waitFor(() => {
@@ -151,10 +151,11 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     await app.user.click(
       menu.getByRole("menuitem", { name: "Mettre les 3 morceaux à la corbeille…" }),
     );
+    const question = app.within(app.screen.getByRole("alertdialog"));
+    expect(question.getByText("3 morceaux")).toBeTruthy();
+    expect(question.getByText(/les fichiers reviennent à leur place/)).toBeTruthy();
+    await app.user.click(question.getByRole("button", { name: "Envoyer à la corbeille" }));
     const dialog = app.within(app.screen.getByRole("dialog"));
-    expect(dialog.getByText("3 morceaux")).toBeTruthy();
-    expect(dialog.getByText(/les fichiers reviennent à leur place/)).toBeTruthy();
-    await app.user.click(dialog.getByRole("button", { name: "Envoyer à la corbeille" }));
     expect(await dialog.findByText(/^3 fichiers envoyés à la corbeille/)).toBeTruthy();
     expect((sent("tracks_trash")[0] as { ids: number[] }).ids).toHaveLength(3);
     await app.user.click(dialog.getByRole("button", { name: "Fermer" }));
@@ -183,8 +184,8 @@ describe("« Mettre à la corbeille… » (KAN-94)", () => {
     const app = await renderApp();
     const menu = await menuOf(app, [(await rows(app))[0]]);
     await app.user.click(menu.getByRole("menuitem", { name: "Mettre à la corbeille…" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Envoyer à la corbeille" }));
     const dialog = app.within(app.screen.getByRole("dialog"));
-    await app.user.click(dialog.getByRole("button", { name: "Envoyer à la corbeille" }));
     expect(dialog.getByText("Envoi de 1 fichier…")).toBeTruthy();
     expect(document.activeElement).toBe(app.screen.getByRole("dialog"));
     // Nothing to reach, nothing to close.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { count, formatNumber } from "../lib/libraries";
 import {
   leftText,
@@ -11,6 +11,7 @@ import {
 } from "../lib/tidy";
 import type { Track } from "../lib/tracks";
 import { usePreview, type PreviewState, type TidyRun } from "../lib/useTidy";
+import { Dialog, DialogActions } from "./Dialog";
 
 interface Props {
   /** The tracks chosen; empty for an undo. */
@@ -25,8 +26,6 @@ interface Props {
   onCancel: () => void;
   onClose: () => void;
 }
-
-const FOCUSABLE = ".tidy-dialog input:not(:disabled), .tidy-dialog button:not(:disabled)";
 
 /** The moves the preview lists; past them, only their count. */
 const SHOWN = 200;
@@ -46,44 +45,8 @@ export function TidyDialog({
   onCancel,
   onClose,
 }: Props) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const running = run !== null && run.report === null && run.error === null;
-
-  // Focus inside, then back where it was once closed.
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    return () => {
-      before?.focus();
-    };
-  }, []);
-  useEffect(() => {
-    dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-  }, [run?.report, run?.error, running]);
-
-  // Escape closes it, except while files move. Tab stays inside.
-  // Captured: before the page's own Escape (an album's « back »), which
-  // then sees it handled.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (!running) onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      // Always one button at least: « Annuler », « Arrêter » or « Fermer ».
-      const items = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      event.preventDefault();
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const step = event.shiftKey ? -1 : 1;
-      items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [running, onClose]);
-
+  let title = "Ranger les fichiers";
+  let step = "setup";
   let body;
   if (run === null) {
     body = (
@@ -96,26 +59,22 @@ export function TidyDialog({
       />
     );
   } else if (run.error !== null) {
+    title = run.undo ? "Annulation impossible" : "Rangement impossible";
+    step = "error";
     body = (
       <>
-        <h2 id="tidy-title">{run.undo ? "Annulation impossible" : "Rangement impossible"}</h2>
         <p className="status status-error" role="alert">
           {run.error}
         </p>
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-primary" data-first onClick={onClose}>
-            Fermer
-          </button>
-        </div>
+        <DialogActions action={{ text: "Fermer", onClick: onClose }} />
       </>
     );
   } else if (run.report === null) {
     const progress = run.progress;
+    title = run.undo ? "Annulation du dernier rangement" : "Rangement des fichiers";
+    step = "running";
     body = (
       <>
-        <h2 id="tidy-title">
-          {run.undo ? "Annulation du dernier rangement" : "Rangement des fichiers"}
-        </h2>
         <progress
           className="tag-progress"
           max={progress?.total ?? 1}
@@ -127,18 +86,15 @@ export function TidyDialog({
             ? `${formatNumber(progress.done)} sur ${count(progress.total, "fichier", "fichiers")}`
             : "Préparation…"}
         </p>
-        <div className="dialog-actions">
-          <button type="button" className="btn" data-first onClick={onCancel}>
-            Arrêter
-          </button>
-        </div>
+        <DialogActions cancel={{ text: "Arrêter", onClick: onCancel }} />
       </>
     );
   } else {
     const { report } = run;
+    title = reportTitle(report, run.undo);
+    step = "report";
     body = (
       <>
-        <h2 id="tidy-title">{reportTitle(report, run.undo)}</h2>
         <p role="status">{reportText(report, run.undo)}</p>
         {report.left.length > 0 && (
           <ul className="tag-refused" aria-label="Fichiers laissés en place">
@@ -154,32 +110,27 @@ export function TidyDialog({
         {report.moreLeft > 0 && (
           <p className="hint">Et {count(report.moreLeft, "autre", "autres")}.</p>
         )}
-        <div className="dialog-actions">
+        <DialogActions action={{ text: "Fermer", onClick: onClose }}>
           {!run.undo && report.moved + report.neighbours > 0 && (
             <button type="button" className="btn" onClick={onUndo}>
               Annuler ce rangement
             </button>
           )}
-          <button type="button" className="btn btn-primary" data-first onClick={onClose}>
-            Fermer
-          </button>
-        </div>
+        </DialogActions>
       </>
     );
   }
 
   return (
-    <div className="dialog-backdrop">
-      <div
-        ref={dialog}
-        className="dialog tidy-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tidy-title"
-      >
-        {body}
-      </div>
-    </div>
+    <Dialog
+      title={title}
+      className="tidy-dialog"
+      step={step}
+      busy={step === "running"}
+      onClose={onClose}
+    >
+      {body}
+    </Dialog>
   );
 }
 
@@ -211,23 +162,24 @@ function Setup({
   return (
     <form
       noValidate
+      // A template typed: a click beside the window does not lose it.
+      data-unsaved={(free && template !== initial) || undefined}
       onSubmit={(event) => {
         // « Ranger » is disabled until the preview shows files to move.
         event.preventDefault();
         onApply(ids, template);
       }}
     >
-      <h2 id="tidy-title">Ranger les fichiers</h2>
       <p className="hint tag-subject">{subject}</p>
       <fieldset className="tidy-templates">
         <legend>Modèle de nom</legend>
-        {templates.map((t, i) => (
+        {templates.map((t) => (
           <label key={t} className="tidy-choice">
             <input
               type="radio"
               name="tidy-template"
               checked={!free && template === t}
-              data-first={i === 0 ? true : undefined}
+              data-first={(!free && template === t) || undefined}
               onChange={() => {
                 setFree(false);
                 setTemplate(t);
@@ -241,7 +193,7 @@ function Setup({
             type="radio"
             name="tidy-template"
             checked={free}
-            data-first={templates.length === 0 ? true : undefined}
+            data-first={free || undefined}
             onChange={() => {
               setFree(true);
             }}
@@ -270,14 +222,13 @@ function Setup({
         </div>
       )}
       <Preview state={preview} />
-      <div className="dialog-actions">
-        <button type="button" className="btn" onClick={onClose}>
-          Annuler
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={files === 0}>
-          {files === 0 ? "Ranger" : `Ranger ${count(files, "fichier", "fichiers")}`}
-        </button>
-      </div>
+      <DialogActions
+        cancel={{ text: "Annuler", onClick: onClose }}
+        action={{
+          text: files === 0 ? "Ranger" : `Ranger ${count(files, "fichier", "fichiers")}`,
+          disabled: files === 0,
+        }}
+      />
     </form>
   );
 }

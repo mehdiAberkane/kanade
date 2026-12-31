@@ -2,7 +2,7 @@
 // dialog, the template of the names, the preview of what is copied and what
 // stays, then the progress of the copy and its report. Nothing is ever
 // written over, and the originals are never touched.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { errorText, formatNumber } from "../lib/libraries";
@@ -20,8 +20,7 @@ import {
   type SendTarget,
 } from "../lib/send";
 import type { SendTarget as What } from "../lib/useSend";
-
-const FOCUSABLE = ".send-dialog select:not(:disabled), .send-dialog button:not(:disabled)";
+import { Dialog, DialogActions } from "./Dialog";
 
 /** The files left the preview names; past them, only their count. */
 const SHOWN = 100;
@@ -37,7 +36,6 @@ type Step =
   | { kind: "done"; report: SendReport };
 
 export function SendDialog({ what, onClose }: Props) {
-  const dialog = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<SendState | null>(null);
   const [template, setTemplate] = useState("");
   const [folder, setFolder] = useState<SendTarget | null>(null);
@@ -78,35 +76,6 @@ export function SendDialog({ what, onClose }: Props) {
     );
   }, [folder, template, asked]);
 
-  // Escape closes it, except while files are copied. Tab stays inside.
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    dialog.current?.querySelector<HTMLElement>("button")?.focus();
-    return () => {
-      before?.focus();
-    };
-  }, []);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!sending) onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      event.preventDefault();
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const next = event.shiftKey ? -1 : 1;
-      items[at === -1 ? 0 : (at + next + items.length) % items.length].focus();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [sending, onClose]);
-
   async function choose() {
     setError(null);
     try {
@@ -138,124 +107,103 @@ export function SendDialog({ what, onClose }: Props) {
   const left = preview?.items.filter((i) => itemReason(i.state) !== null) ?? [];
 
   return (
-    <div className="dialog-backdrop">
-      <div
-        ref={dialog}
-        className="dialog send-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="send-title"
-      >
-        <h2 id="send-title">Envoyer vers un dossier : {what.title}</h2>
-        {error && (
-          <p className="status status-error" role="alert">
-            {error}
+    <Dialog
+      title={`Envoyer vers un dossier : ${what.title}`}
+      className="send-dialog"
+      step={step.kind}
+      busy={sending}
+      onClose={onClose}
+    >
+      {error && (
+        <p className="status status-error" role="alert">
+          {error}
+        </p>
+      )}
+      {step.kind === "done" ? (
+        <>
+          <ul className="send-report" aria-label="Bilan de l'envoi">
+            {reportLines(step.report, titles).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <DialogActions action={{ text: "Fermer", onClick: onClose }} />
+        </>
+      ) : sending ? (
+        <>
+          <p role="status">
+            {step.progress
+              ? `${formatNumber(step.progress.done)} sur ${formatNumber(step.progress.total)} fichiers copiés…`
+              : "Préparation de l'envoi…"}
           </p>
-        )}
-        {step.kind === "done" ? (
-          <>
-            <ul className="send-report" aria-label="Bilan de l'envoi">
-              {reportLines(step.report, titles).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <div className="dialog-actions">
-              <button type="button" className="btn btn-primary" onClick={onClose}>
-                Fermer
-              </button>
-            </div>
-          </>
-        ) : sending ? (
-          <>
-            <p role="status">
-              {step.progress
-                ? `${formatNumber(step.progress.done)} sur ${formatNumber(step.progress.total)} fichiers copiés…`
-                : "Préparation de l'envoi…"}
-            </p>
-            <progress
-              max={step.progress?.total ?? 1}
-              value={step.progress?.done ?? 0}
-              aria-label="Avancement de l'envoi"
-            />
-            <div className="dialog-actions">
-              <button type="button" className="btn" onClick={() => void invoke("send_cancel")}>
-                Arrêter
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="hint">
-              Une clé USB, une carte SD ou un dossier synchronisé : les fichiers y sont copiés,
-              rangés d'après leurs tags. Les originaux ne bougent pas, et rien n'est écrasé.
-            </p>
-            <div className="settings-row">
-              <span>{folder ? folder.folder : "Aucun dossier choisi."}</span>
-              <button type="button" className="btn" onClick={() => void choose()}>
-                {folder ? "Changer de dossier…" : "Choisir le dossier…"}
-              </button>
-            </div>
-            {state && (
-              <label className="settings-row">
-                Noms des fichiers
-                <select
-                  value={template}
-                  onChange={(event) => {
-                    setTemplate(event.target.value);
-                  }}
-                >
-                  {[...new Set([template, ...state.templates])].map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {folder && !preview && <p className="hint">Préparation de l'aperçu…</p>}
-            {preview && (
-              <>
-                <p>{previewLine(preview)}</p>
-                {space && (
-                  <p className={space.short ? "status status-error" : "hint"}>{space.text}</p>
-                )}
-                {preview.playlists.length > 0 && (
-                  <p className="hint">
-                    Listes écrites à la racine : {preview.playlists.join(", ")}.
-                  </p>
-                )}
-                {left.length > 0 && (
-                  <ul className="send-left" aria-label="Fichiers laissés">
-                    {left.slice(0, SHOWN).map((item) => (
-                      <li key={item.id}>
-                        {titles.get(item.id) ?? item.to} : {itemReason(item.state)}
-                      </li>
-                    ))}
-                    {left.length > SHOWN && (
-                      <li>… et {formatNumber(left.length - SHOWN)} autres</li>
-                    )}
-                  </ul>
-                )}
-              </>
-            )}
-            <div className="dialog-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={
-                  !preview || preview.copyFiles + preview.playlists.length === 0 || !!space?.short
-                }
-                onClick={() => void send()}
+          <progress
+            max={step.progress?.total ?? 1}
+            value={step.progress?.done ?? 0}
+            aria-label="Avancement de l'envoi"
+          />
+          <DialogActions cancel={{ text: "Arrêter", onClick: () => void invoke("send_cancel") }} />
+        </>
+      ) : (
+        <>
+          <p className="hint">
+            Une clé USB, une carte SD ou un dossier synchronisé : les fichiers y sont copiés, rangés
+            d'après leurs tags. Les originaux ne bougent pas, et rien n'est écrasé.
+          </p>
+          <div className="settings-row">
+            <span>{folder ? folder.folder : "Aucun dossier choisi."}</span>
+            <button type="button" className="btn" data-first onClick={() => void choose()}>
+              {folder ? "Changer de dossier…" : "Choisir le dossier…"}
+            </button>
+          </div>
+          {state && (
+            <label className="settings-row">
+              Noms des fichiers
+              <select
+                value={template}
+                onChange={(event) => {
+                  setTemplate(event.target.value);
+                }}
               >
-                Envoyer
-              </button>
-              <button type="button" className="btn" onClick={onClose}>
-                Annuler
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+                {[...new Set([template, ...state.templates])].map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {folder && !preview && <p className="hint">Préparation de l'aperçu…</p>}
+          {preview && (
+            <>
+              <p>{previewLine(preview)}</p>
+              {space && (
+                <p className={space.short ? "status status-error" : "hint"}>{space.text}</p>
+              )}
+              {preview.playlists.length > 0 && (
+                <p className="hint">Listes écrites à la racine : {preview.playlists.join(", ")}.</p>
+              )}
+              {left.length > 0 && (
+                <ul className="send-left" aria-label="Fichiers laissés">
+                  {left.slice(0, SHOWN).map((item) => (
+                    <li key={item.id}>
+                      {titles.get(item.id) ?? item.to} : {itemReason(item.state)}
+                    </li>
+                  ))}
+                  {left.length > SHOWN && <li>… et {formatNumber(left.length - SHOWN)} autres</li>}
+                </ul>
+              )}
+            </>
+          )}
+          <DialogActions
+            cancel={{ text: "Annuler", onClick: onClose }}
+            action={{
+              text: "Envoyer",
+              disabled:
+                !preview || preview.copyFiles + preview.playlists.length === 0 || !!space?.short,
+              onClick: () => void send(),
+            }}
+          />
+        </>
+      )}
+    </Dialog>
   );
 }

@@ -36,6 +36,7 @@ import {
 } from "../lib/usePlaylists";
 import { useSettings } from "../lib/useSettings";
 import { useTracks, useTrackView } from "../lib/useTracks";
+import { Confirm } from "./Dialog";
 import { NameForm } from "./NameForm";
 import { PlayAll } from "./PlayAll";
 import { PlaylistNav, PlaylistThumb } from "./SideLists";
@@ -243,6 +244,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           setConfirming(true);
         }}
         onDelete={async () => {
+          // Closed first: refused, the page behind says why.
+          setConfirming(false);
           if (await run({ kind: "deleteFolder", id: folder.id })) choose(null);
         }}
         onOpen={(id) => {
@@ -309,9 +312,9 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             setConfirming(false);
           }}
           onDelete={async () => {
+            setConfirming(false);
             if (await run({ kind: "delete", id: playlist.id })) {
               choose(null);
-              setConfirming(false);
               api.say(`Liste « ${playlist.name} » supprimée.`);
             }
           }}
@@ -331,8 +334,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             setFreezing(false);
           }}
           onFreeze={async () => {
-            const done = await run({ kind: "freeze", id: playlist.id });
             setFreezing(false);
+            const done = await run({ kind: "freeze", id: playlist.id });
             if (done) {
               api.say(
                 `« ${playlist.name} » est figée : ${count(done.added, "morceau gardé", "morceaux gardés")}.`,
@@ -777,9 +780,6 @@ function PlaylistHeader(props: HeaderProps) {
             Séparer les dossiers par « / » (pour un téléphone ou un autre système)
           </label>
           <div className="settings-row">
-            <button type="button" className="btn btn-primary" onClick={() => void props.onExport()}>
-              Choisir le fichier…
-            </button>
             <button
               type="button"
               className="btn"
@@ -789,35 +789,35 @@ function PlaylistHeader(props: HeaderProps) {
             >
               Annuler
             </button>
+            <button type="button" className="btn btn-primary" onClick={() => void props.onExport()}>
+              Choisir le fichier…
+            </button>
           </div>
         </fieldset>
       )}
       {props.freezing && (
-        <div className="notice confirm" role="alertdialog" aria-label="Figer la liste">
-          <span>
-            Figer « {playlist.name} » ? Elle garde ses {count(tracks.length, "morceau", "morceaux")}{" "}
-            d'aujourd'hui, devient une liste ordinaire et ne suit plus sa règle.
-          </span>
-          <button type="button" className="btn btn-primary" onClick={() => void props.onFreeze()}>
-            Figer
-          </button>
-          <button type="button" className="btn" onClick={props.onCancelFreeze}>
-            Annuler
-          </button>
-        </div>
+        <Confirm
+          title={`Figer « ${playlist.name} » ?`}
+          action="Figer"
+          onConfirm={() => void props.onFreeze()}
+          onCancel={props.onCancelFreeze}
+        >
+          <p>
+            Elle garde ses {count(tracks.length, "morceau", "morceaux")} d'aujourd'hui, devient une
+            liste ordinaire et ne suit plus sa règle.
+          </p>
+        </Confirm>
       )}
       {props.confirming && (
-        <div className="notice confirm" role="alertdialog" aria-label="Supprimer la liste">
-          <span>
-            Supprimer la liste « {playlist.name} » ? Ses morceaux restent dans tes bibliothèques.
-          </span>
-          <button type="button" className="btn danger" onClick={() => void props.onDelete()}>
-            Supprimer
-          </button>
-          <button type="button" className="btn" onClick={props.onCancelDelete}>
-            Annuler
-          </button>
-        </div>
+        <Confirm
+          title={`Supprimer la liste « ${playlist.name} » ?`}
+          action="Supprimer"
+          destroys
+          onConfirm={() => void props.onDelete()}
+          onCancel={props.onCancelDelete}
+        >
+          <p>Ses morceaux restent dans tes bibliothèques.</p>
+        </Confirm>
       )}
     </header>
   );
@@ -866,17 +866,15 @@ function FolderView(props: FolderProps) {
         </button>
       </div>
       {props.confirming && (
-        <div className="notice confirm" role="alertdialog" aria-label="Supprimer le dossier">
-          <span>
-            Supprimer le dossier « {folder.name} » ? Ses listes restent, hors de tout dossier.
-          </span>
-          <button type="button" className="btn danger" onClick={() => void props.onDelete()}>
-            Supprimer
-          </button>
-          <button type="button" className="btn" onClick={props.onCancel}>
-            Annuler
-          </button>
-        </div>
+        <Confirm
+          title={`Supprimer le dossier « ${folder.name} » ?`}
+          action="Supprimer"
+          destroys
+          onConfirm={() => void props.onDelete()}
+          onCancel={props.onCancel}
+        >
+          <p>Ses listes restent, hors de tout dossier.</p>
+        </Confirm>
       )}
       {playlists.length > 0 && (
         <ul className="folder-playlists">

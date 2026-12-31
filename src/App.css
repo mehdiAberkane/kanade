@@ -381,7 +381,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 }
 
 /* Given the keyboard as they open, to go on from there: not to be used. */
-:where([role="dialog"], main, h1, h2, h3):focus-visible {
+:where([aria-modal="true"], [role="dialog"], main, h1, h2, h3):focus-visible {
   outline: none;
 }
 
@@ -728,14 +728,6 @@ h1 {
   font: inherit;
 }
 
-.confirm {
-  margin-top: 0.5rem;
-  border: 1px solid var(--error);
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  background: var(--error-bg);
-}
-
 /* After .btn, which comes later in the file. */
 .btn.btn-danger {
   border-color: var(--error);
@@ -819,21 +811,6 @@ h1 {
 .excluded-extensions legend {
   padding: 0 0.25rem;
   color: var(--muted);
-}
-
-.menu-confirm {
-  display: flex;
-  flex-direction: column;
-  max-width: 20rem;
-}
-
-.menu-confirm p {
-  margin: 0.25rem 0.75rem;
-}
-
-.track-menu .menu-confirm .danger {
-  color: var(--error);
-  font-weight: 600;
 }
 
 .drop-overlay {
@@ -1618,7 +1595,7 @@ main {
   outline: 2px solid var(--accent);
 }
 
-/* --- The update window (KAN-38) ----------------------------------------- */
+/* --- The windows (KAN-177, Dialog.tsx) ----------------------------------- */
 
 .settings-failure {
   margin: 0 0 1rem;
@@ -1643,7 +1620,7 @@ main {
      come on top of its height. */
   max-height: calc(100vh - 4.5rem - 2px);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--round-panel);
   padding: 1.25rem 1.5rem;
   background: var(--panel);
   box-shadow: var(--shadow-window);
@@ -1651,7 +1628,7 @@ main {
 
 .dialog h2 {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--type-heading);
 }
 
 .dialog h3 {
@@ -1672,9 +1649,15 @@ main {
 
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* A question: two buttons, and a line or two. */
+.confirm-dialog {
+  width: min(28rem, 100%);
 }
 
 /* --- The tag editor (KAN-7) --------------------------------------------- */
@@ -1722,7 +1705,8 @@ main {
   gap: 0.35rem;
 }
 
-.tag-input input {
+.tag-input input,
+.time-field input {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--border);
@@ -1734,6 +1718,7 @@ main {
 }
 
 .tag-input input:focus-visible,
+.time-field input:focus-visible,
 .tag-reset:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
@@ -3895,13 +3880,6 @@ fieldset.settings-section legend + * {
   font-size: 0.8rem;
 }
 
-.play-ask {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
 /* --- A newer version, said once (KAN-51) -------------------------------- */
 
 .update-notice-zone {
@@ -4485,7 +4463,6 @@ fieldset.settings-section legend + * {
   color: var(--muted);
 }
 
-.notice.confirm .danger,
 .btn.danger {
   color: var(--error);
 }
@@ -4841,25 +4818,6 @@ fieldset.settings-section legend + * {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
-}
-
-.dup-confirm {
-  margin-top: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--error);
-  border-radius: 6px;
-  background: var(--error-bg);
-  color: var(--text);
-}
-
-.dup-confirm .btn {
-  margin-right: 8px;
-}
-
-/* Under the report it is about, over the whole line. */
-.health-issue .dup-confirm {
-  flex-basis: 100%;
-  margin-top: 0;
 }
 
 .health-duplicates {
@@ -7244,27 +7202,32 @@ fieldset.settings-section legend + * {
 }
 
 /* The médiathèque's buttons: pills, in outline; the lists of choices too,
-   unless they are among fields. */
-.app-library select:where(:not(.rule-editor *)) {
+   unless they are among fields. A window is drawn out of the layout. */
+.app-library select:where(:not(.rule-editor *)),
+:where(:root:not([data-layout="classic"])) .dialog select {
   border-radius: 999px;
   padding-left: 1rem;
 }
 
-.app-library .btn {
+.app-library .btn,
+:where(:root:not([data-layout="classic"])) .dialog .btn {
   border-radius: 999px;
   padding-inline: 1rem;
   background: transparent;
 }
 
-.app-library .btn:hover:not(:disabled) {
+.app-library .btn:hover:not(:disabled),
+:where(:root:not([data-layout="classic"])) .dialog .btn:hover:not(:disabled) {
   border-color: var(--text);
 }
 
-.app-library .btn-primary {
+.app-library .btn-primary,
+:where(:root:not([data-layout="classic"])) .dialog .btn-primary {
   background: var(--accent);
 }
 
-.app-library .btn-danger {
+.app-library .btn-danger,
+:where(:root:not([data-layout="classic"])) .dialog .btn-danger {
   background: var(--error);
 }
 
@@ -7485,10 +7448,6 @@ fieldset.settings-section legend + * {
   align-items: center;
   gap: 0.75rem;
   margin-top: 0.75rem;
-}
-
-.time-field input {
-  width: 7rem;
 }
 
 /* --- What the built-in player plays (KAN-96) ---------------------------- */

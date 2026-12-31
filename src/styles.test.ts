@@ -486,6 +486,29 @@ describe("a button that deletes", () => {
   });
 });
 
+describe("the buttons of a window", () => {
+  // KAN-177: a window is drawn on the page itself, out of the layout.
+  it.each(LOOKS)("are the layout's own: $palette, $layout", (look) => {
+    const buttons = `<button class="btn"></button><button class="btn btn-primary"></button>
+      <button class="btn btn-danger"></button><select></select>`;
+    show(
+      `<div class="${look.layout === "classic" ? "app" : "app app-library"}">${buttons}</div>
+      <div class="dialog-backdrop"><div class="dialog">${buttons}</div></div>`,
+      [app, themes],
+      look.appearance,
+      look.modes[0],
+    );
+    const drawn = (inside: string) =>
+      ["button:not(.btn-primary, .btn-danger)", ".btn-primary", ".btn-danger", "select"].map(
+        (control) => {
+          const { background, borderRadius, paddingLeft, color } = styleOf(`${inside} ${control}`);
+          return [control, background, borderRadius, paddingLeft, color];
+        },
+      );
+    expect(drawn(".dialog")).toEqual(drawn(".app"));
+  });
+});
+
 describe("the tabs over an image", () => {
   const TABS = `<div class="app"><main>
     <div class="view-tabs" role="tablist">

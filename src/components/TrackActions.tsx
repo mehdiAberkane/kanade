@@ -14,6 +14,7 @@ import { TagEditingContext, useTagEditor } from "../lib/useTagEditor";
 import { TidyingContext, useTidy } from "../lib/useTidy";
 import { BinDialog } from "./BinDialog";
 import { CoverWindow } from "./CoverWindow";
+import { Confirm } from "./Dialog";
 import { PlayElsewhere } from "./PlayElsewhere";
 import { SendDialog } from "./SendDialog";
 import { TagEditor } from "./TagEditor";
@@ -78,15 +79,14 @@ export function PlayerNotices({ actions }: { actions: TrackActions }) {
   return (
     <>
       {player.asking && (
-        <div className="notice play-ask" role="alertdialog" aria-label="Fichiers sur OneDrive">
-          <span>{onlineQuestion(player.asking.online)}</span>
-          <button type="button" className="btn" onClick={player.asking.confirm}>
-            Les lire
-          </button>
-          <button type="button" className="btn" onClick={player.asking.cancel}>
-            Annuler
-          </button>
-        </div>
+        <Confirm
+          title="Fichiers sur OneDrive"
+          action="Les lire"
+          onConfirm={player.asking.confirm}
+          onCancel={player.asking.cancel}
+        >
+          <p>{onlineQuestion(player.asking.online)}</p>
+        </Confirm>
       )}
       {player.status && (
         <p

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -20,6 +20,7 @@ import { switchTimeShown } from "../lib/timeShown";
 import { useTauriEvents } from "../lib/useLibraries";
 import { useOpenLibrary } from "../lib/useModules";
 import { useBuiltinChosen } from "../lib/usePlayer";
+import { Dialog, DialogActions } from "./Dialog";
 import { SettingsLinks } from "./SettingsLinks";
 
 /**
@@ -152,76 +153,21 @@ export function ShortcutTable({ shortcuts, label }: { shortcuts: Shortcut[]; lab
   );
 }
 
-/**
- * Focus inside the window, then back where it was; Escape closes it, Tab
- * stays inside. Captured: before the page's own Escape (an album's
- * « back »), which then sees it handled.
- */
-function useWindowKeys(dialog: RefObject<HTMLElement | null>, onClose: () => void) {
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-    return () => {
-      before?.focus();
-    };
-  }, [dialog]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      // The one window open: the keys of the page wait (windowOpen).
-      const items = [
-        ...document.querySelectorAll<HTMLElement>(
-          '[aria-modal="true"] input, [aria-modal="true"] button:not(:disabled)',
-        ),
-      ];
-      event.preventDefault();
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const step = event.shiftKey ? -1 : 1;
-      items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [dialog, onClose]);
-}
-
 /** F1: the keys of the window. */
 function ShortcutsWindow({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDivElement>(null);
-  useWindowKeys(dialog, onClose);
   return (
-    <div className="dialog-backdrop">
-      <div
-        ref={dialog}
-        className="dialog shortcuts-window"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="shortcuts-title"
-      >
-        <h2 id="shortcuts-title">Raccourcis clavier</h2>
-        <p className="hint">
-          <SettingsLinks onGo={onClose}>
-            {"Ceux de Winamp, pour le lecteur intégré, partout hors d'un champ de texte. Les " +
-              "raccourcis globaux se règlent dans Réglages › Raccourcis clavier."}
-          </SettingsLinks>
-        </p>
-        <div className="shortcuts-scroll">
-          <ShortcutTable shortcuts={SHORTCUTS} label="Raccourcis de la fenêtre" />
-        </div>
-        <div className="dialog-actions">
-          <button type="button" className="btn" data-first onClick={onClose}>
-            Fermer
-          </button>
-        </div>
+    <Dialog title="Raccourcis clavier" className="shortcuts-window" onClose={onClose}>
+      <p className="hint">
+        <SettingsLinks onGo={onClose}>
+          {"Ceux de Winamp, pour le lecteur intégré, partout hors d'un champ de texte. Les " +
+            "raccourcis globaux se règlent dans Réglages › Raccourcis clavier."}
+        </SettingsLinks>
+      </p>
+      <div className="shortcuts-scroll">
+        <ShortcutTable shortcuts={SHORTCUTS} label="Raccourcis de la fenêtre" />
       </div>
-    </div>
+      <DialogActions action={{ text: "Fermer", onClick: onClose }} />
+    </Dialog>
   );
 }
 
@@ -236,9 +182,7 @@ function TimeWindow({
   onGo: (ms: number) => void;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
-  useWindowKeys(dialog, onClose);
   const ms = parseTime(text);
   const tooFar = ms !== null && durationMs !== null && ms >= durationMs;
   let problem: string | null = null;
@@ -248,49 +192,36 @@ function TimeWindow({
     problem = `Le morceau dure ${clock(durationMs)}.`;
   }
   return (
-    <div className="dialog-backdrop">
-      <div
-        ref={dialog}
-        className="dialog time-window"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="time-title"
+    <Dialog title="Aller à un temps" className="time-window" onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ms !== null && !tooFar) onGo(ms);
+        }}
       >
-        <h2 id="time-title">Aller à un temps</h2>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (ms !== null && !tooFar) onGo(ms);
-          }}
-        >
-          <label className="time-field">
-            Temps
-            <input
-              data-first
-              value={text}
-              placeholder="1:23"
-              inputMode="numeric"
-              aria-invalid={problem !== null}
-              aria-describedby="time-hint"
-              onChange={(event) => {
-                setText(event.target.value);
-              }}
-            />
-          </label>
-          <p id="time-hint" className={problem ? "status status-error" : "hint"}>
-            {problem ??
-              (durationMs === null ? "Durée inconnue." : `Le morceau dure ${clock(durationMs)}.`)}
-          </p>
-          <div className="dialog-actions">
-            <button type="button" className="btn" onClick={onClose}>
-              Annuler
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={ms === null || tooFar}>
-              Aller
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <label className="time-field">
+          Temps
+          <input
+            data-first
+            value={text}
+            placeholder="1:23"
+            inputMode="numeric"
+            aria-invalid={problem !== null}
+            aria-describedby="time-hint"
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
+          />
+        </label>
+        <p id="time-hint" className={problem ? "status status-error" : "hint"}>
+          {problem ??
+            (durationMs === null ? "Durée inconnue." : `Le morceau dure ${clock(durationMs)}.`)}
+        </p>
+        <DialogActions
+          cancel={{ text: "Annuler", onClick: onClose }}
+          action={{ text: "Aller", disabled: ms === null || tooFar }}
+        />
+      </form>
+    </Dialog>
   );
 }

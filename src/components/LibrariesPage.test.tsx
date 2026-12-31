@@ -267,18 +267,20 @@ describe("Library card", () => {
     const { calls } = backend();
     const app = await renderApp();
     const musique = await card(app, "Musique");
-    await app.user.click(musique.getByRole("button", { name: "Retirer" }));
-    const confirm = musique.getByRole("alertdialog", { name: "Retirer « Musique » de Kanade ?" });
+    await app.user.click(musique.getByRole("button", { name: "Retirer…" }));
+    const confirm = app.screen.getByRole("alertdialog", {
+      name: "Retirer « Musique » de Kanade ?",
+    });
     expect(confirm.textContent).toContain("Aucun fichier n'est supprimé du disque");
     expect(confirm.textContent).toMatch(/45\s945 en tout/);
     // The safe answer has the focus.
     expect(document.activeElement?.textContent).toBe("Annuler");
-    await app.user.click(musique.getByRole("button", { name: "Annuler" }));
-    expect(musique.queryByRole("alertdialog")).toBeNull();
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
     expect(calls.map((c) => c.cmd)).not.toContain("library_remove");
 
-    await app.user.click(musique.getByRole("button", { name: "Retirer" }));
-    const within = app.within(musique.getByRole("alertdialog"));
+    await app.user.click(musique.getByRole("button", { name: "Retirer…" }));
+    const within = app.within(app.screen.getByRole("alertdialog"));
     await app.user.click(within.getByRole("button", { name: "Retirer" }));
     await app.waitFor(() => {
       expect(app.screen.queryByRole("article", { name: "Musique" })).toBeNull();

@@ -294,8 +294,7 @@ describe("Analyser le volume", () => {
         name: "Analyser le volume…",
       }),
     );
-    const one = await app.screen.findByRole("dialog", { name: /^Analyser le volume : / });
-    expect(one.getAttribute("aria-labelledby")).toBe("loudness-title");
+    await app.screen.findByRole("dialog", { name: /^Analyser le volume : / });
     expect(app.screen.queryByRole("dialog", { name: /morceaux$/ })).toBeNull();
     await app.user.keyboard("{Escape}");
 

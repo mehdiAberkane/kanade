@@ -917,7 +917,7 @@ describe("Playing with Kanade's own player", () => {
     const list = await rows(app);
     await app.user.dblClick(list[0]);
     const ask = await app.screen.findByRole("alertdialog", { name: "Fichiers sur OneDrive" });
-    expect(ask.textContent).toMatch(/^1 morceau n'est que sur OneDrive/);
+    expect(ask.textContent).toContain("1 morceau n'est que sur OneDrive");
     await app.user.click(app.within(ask).getByRole("button", { name: "Les lire" }));
     expect(allowed).toBe(true);
     expect(

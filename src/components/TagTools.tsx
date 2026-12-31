@@ -137,15 +137,15 @@ function Panel({
     // The keys of its own fields, caught as they bubble up (Enter, Escape):
     // the fieldset itself takes no focus and no click.
     // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- see above
-    <fieldset ref={panel} className="tag-tool" onKeyDown={onKeyDown}>
+    <fieldset ref={panel} className="tag-tool" data-escape onKeyDown={onKeyDown}>
       <legend>{title}</legend>
       {children}
       <div className="tag-tool-actions">
-        <button type="button" className="btn btn-small" disabled={!canApply} onClick={onApply}>
-          Appliquer
-        </button>
         <button type="button" className="btn btn-small" onClick={onClose}>
           Fermer
+        </button>
+        <button type="button" className="btn btn-small" disabled={!canApply} onClick={onApply}>
+          Appliquer
         </button>
       </div>
     </fieldset>

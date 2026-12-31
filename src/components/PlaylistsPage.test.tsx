@@ -277,7 +277,9 @@ describe("Listes page", () => {
     expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 8, folder: 1 });
 
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer…" }));
-    const ask = app.within(app.screen.getByRole("alertdialog", { name: "Supprimer la liste" }));
+    const ask = app.within(
+      app.screen.getByRole("alertdialog", { name: "Supprimer la liste « Trajet (copie) » ?" }),
+    );
     expect(ask.getByText(/Ses morceaux restent dans tes bibliothèques/)).toBeTruthy();
     await app.user.click(ask.getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("alertdialog")).toBeNull();
@@ -312,7 +314,7 @@ describe("Listes page", () => {
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer…" }));
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
     await app.waitFor(() => {
-      expect(app.screen.getByRole("alertdialog", { name: "Supprimer la liste" })).toBeTruthy();
+      expect(app.screen.queryByRole("alertdialog")).toBeNull();
     });
     expect(heading(app)).toBe("Apéro jazz");
     const side = app.within(app.screen.getByRole("navigation", { name: "Listes de lecture" }));
@@ -373,8 +375,9 @@ describe("Listes page", () => {
     expect(app.screen.queryByRole("alertdialog")).toBeNull();
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer le dossier…" }));
     expect(
-      app.screen.getByText(/Supprimer le dossier « Soirées » \? Ses listes restent/),
-    ).toBeTruthy();
+      app.screen.getByRole("alertdialog", { name: "Supprimer le dossier « Soirées » ?" })
+        .textContent,
+    ).toContain("Ses listes restent, hors de tout dossier.");
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
     await app.waitFor(() => {
       expect(side.queryByRole("button", { name: /^Soirées/ })).toBeNull();
@@ -1269,9 +1272,9 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
     await playlistGrid(app, "Longues écoutes", 17);
     await app.user.click(app.screen.getByRole("button", { name: "Figer…" }));
-    const ask = app.screen.getByRole("alertdialog", { name: "Figer la liste" });
-    expect(plain(ask.querySelector("span")?.textContent)).toBe(
-      "Figer « Longues écoutes » ? Elle garde ses 17 morceaux d'aujourd'hui, devient une liste ordinaire et ne suit plus sa règle.",
+    const ask = app.screen.getByRole("alertdialog", { name: "Figer « Longues écoutes » ?" });
+    expect(plain(ask.querySelector("p")?.textContent)).toBe(
+      "Elle garde ses 17 morceaux d'aujourd'hui, devient une liste ordinaire et ne suit plus sa règle.",
     );
     await app.user.click(app.within(ask).getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("alertdialog")).toBeNull();

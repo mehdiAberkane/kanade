@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -27,6 +27,7 @@ import { refusalText, reportText, type TagProgress, type TagReport } from "../li
 import type { Track } from "../lib/tracks";
 import type { CoverView } from "../lib/useCoverEditor";
 import { useTauriEvents } from "../lib/useLibraries";
+import { Dialog, DialogActions } from "./Dialog";
 import { LightenCovers } from "./LightenCovers";
 import { OnlineCovers } from "./OnlineCovers";
 
@@ -56,8 +57,6 @@ type Run =
       error: string | null;
     }
   | { kind: "extract"; report: ExtractReport | null; error: string | null };
-
-const FOCUSABLE = ".cover-window button:not(:disabled), .cover-window select:not(:disabled)";
 
 /** One picture of the tracks, as a thumbnail the Rust side makes. */
 function PictureImage({
@@ -106,12 +105,11 @@ function PictureImage({
  */
 export function CoverWindow({
   tracks,
-  title,
+  title: album,
   view: start = "pictures",
   onWritten,
   onClose,
 }: Props) {
-  const dialog = useRef<HTMLDivElement>(null);
   const ids = useMemo(() => tracks.map((t) => t.id), [tracks]);
   const [view, setView] = useState<CoverView>(start);
   const [lightening, setLightening] = useState<LightenOptions>(DEFAULT_LIGHTEN);
@@ -252,57 +250,20 @@ export function CoverWindow({
     ),
   );
 
-  // Focus inside, then back where it was once closed. What had it is taken
-  // at the first render: a window inside (the online search) focuses itself
-  // in its own effects, which run before these.
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
-  useEffect(
-    () => () => {
-      opener?.focus();
-    },
-    [opener],
-  );
-  // Set with what it focuses, in the same commit: the focus is never left
-  // on the page in between (a key typed then would be lost), and whatever
-  // sees the content sees the focus too.
-  useLayoutEffect(() => {
-    dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-  }, [run, found, view]);
-
-  // Escape closes it, except while writing. Tab stays inside.
-  // Captured: before the page's own Escape (an album's « back »), which
-  // then sees it handled.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (!running) onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      event.preventDefault();
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const step = event.shiftKey ? -1 : 1;
-      items[at === -1 ? 0 : (at + step + items.length) % items.length].focus();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [running, onClose]);
-
+  let title = `Pochette · ${album}`;
+  /** What it shows: its first answer takes the focus at each change. */
+  let step = found ? "pictures" : "reading";
   let body;
   if (run?.error) {
+    step = "error";
+    title =
+      run.kind === "extract"
+        ? "Extraction impossible"
+        : run.kind === "lighten"
+          ? "Pochettes non allégées"
+          : "Pochette non écrite";
     body = (
       <>
-        <h2 id="cover-window-title">
-          {run.kind === "extract"
-            ? "Extraction impossible"
-            : run.kind === "lighten"
-              ? "Pochettes non allégées"
-              : "Pochette non écrite"}
-        </h2>
         <p className="status status-error" role="alert">
           {run.error}
         </p>
@@ -310,9 +271,10 @@ export function CoverWindow({
       </>
     );
   } else if (run?.kind === "extract" && run.report) {
+    step = "report";
+    title = "Extraction";
     body = (
       <>
-        <h2 id="cover-window-title">Extraction</h2>
         {extractLines(run.report).map((line) => (
           <p key={line}>{line}</p>
         ))}
@@ -322,9 +284,10 @@ export function CoverWindow({
   } else if (run && run.kind !== "extract" && run.report) {
     const undo = run.kind === "undo";
     const report: TagReport = run.report;
+    step = "report";
+    title = coverReportTitle(report, undo, run.kind === "lighten");
     body = (
       <>
-        <h2 id="cover-window-title">{coverReportTitle(report, undo, run.kind === "lighten")}</h2>
         <p role="status">{reportText(report, undo)}</p>
         {run.kind === "lighten" && run.report.written > 0 && <p>{savedText(run.report)}</p>}
         {report.refused.length > 0 && (
@@ -349,17 +312,17 @@ export function CoverWindow({
     );
   } else if (run) {
     const progress = run.kind === "extract" ? null : run.progress;
+    step = "running";
+    title =
+      run.kind === "extract"
+        ? "Extraction de la pochette"
+        : run.kind === "undo"
+          ? "Annulation de la dernière modification"
+          : run.kind === "lighten"
+            ? "Allègement des pochettes"
+            : "Écriture de la pochette";
     body = (
       <>
-        <h2 id="cover-window-title">
-          {run.kind === "extract"
-            ? "Extraction de la pochette"
-            : run.kind === "undo"
-              ? "Annulation de la dernière modification"
-              : run.kind === "lighten"
-                ? "Allègement des pochettes"
-                : "Écriture de la pochette"}
-        </h2>
         <progress
           className="tag-progress"
           max={progress?.total ?? 1}
@@ -372,28 +335,25 @@ export function CoverWindow({
             : "Préparation…"}
         </p>
         {run.kind !== "extract" && (
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="btn"
-              data-first
-              onClick={() => {
+          <DialogActions
+            cancel={{
+              text: "Arrêter",
+              onClick: () => {
                 invoke("cover_cancel").catch(() => {
                   // Not stopped: the change goes to its end, and says so.
                 });
-              }}
-            >
-              Arrêter
-            </button>
-          </div>
+              },
+            }}
+          />
         )}
       </>
     );
   } else if (view === "lighten") {
+    step = "lighten";
+    title = `Alléger les pochettes · ${album}`;
     body = (
       <LightenCovers
         ids={ids}
-        title={title}
         options={lightening}
         onOptions={setLightening}
         onApply={() => void lighten()}
@@ -404,10 +364,11 @@ export function CoverWindow({
       />
     );
   } else if (online) {
+    step = "online";
+    title = `Pochette en ligne · ${album}`;
     body = (
       <OnlineCovers
         ids={ids}
-        title={title}
         onWrite={(source) => void write(source)}
         onBack={() => {
           setOnline(false);
@@ -419,7 +380,6 @@ export function CoverWindow({
     body = (
       <Pictures
         ids={ids}
-        title={title}
         found={found}
         chosen={chosen}
         onChoose={setChosen}
@@ -443,17 +403,9 @@ export function CoverWindow({
   }
 
   return (
-    <div className="dialog-backdrop">
-      <div
-        ref={dialog}
-        className="dialog cover-window"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cover-window-title"
-      >
-        {body}
-      </div>
-    </div>
+    <Dialog title={title} className="cover-window" step={step} busy={running} onClose={onClose}>
+      {body}
+    </Dialog>
   );
 }
 
@@ -470,7 +422,7 @@ function ReportButtons({
   onUndo?: (() => void) | null;
 }) {
   return (
-    <div className="dialog-actions">
+    <DialogActions action={{ text: "Fermer", onClick: onClose }}>
       {onUndo && (
         <button type="button" className="btn" onClick={onUndo}>
           Annuler cette modification
@@ -479,16 +431,12 @@ function ReportButtons({
       <button type="button" className="btn" onClick={onBack}>
         {view === "lighten" ? "Retour à l'allègement" : "Retour à la pochette"}
       </button>
-      <button type="button" className="btn btn-primary" data-first onClick={onClose}>
-        Fermer
-      </button>
-    </div>
+    </DialogActions>
   );
 }
 
 interface PicturesProps {
   ids: number[];
-  title: string;
   found: AlbumPictures | null;
   chosen: string | null;
   onChoose: (key: string) => void;
@@ -511,12 +459,11 @@ function Pictures(props: PicturesProps) {
       {props.said}
     </p>
   );
-  const heading = <h2 id="cover-window-title">Pochette · {props.title}</h2>;
   if (found === null) {
     return (
       <>
-        {heading}
         {said || <p className="hint">Lecture des images…</p>}
+        <DialogActions cancel={{ text: "Fermer", onClick: props.onClose }} />
       </>
     );
   }
@@ -536,125 +483,119 @@ function Pictures(props: PicturesProps) {
 
   return (
     <>
-      {heading}
-      {
-        <>
-          <div className="cover-main">
-            <figure className="cover-large">
-              {shown ? (
-                <PictureImage ids={ids} pictureKey={shown} size="large" alt={caption ?? ""} />
-              ) : (
-                <span className="cover-blank" role="img" aria-label="Aucune image" />
+      <div className="cover-main">
+        <figure className="cover-large">
+          {shown ? (
+            <PictureImage ids={ids} pictureKey={shown} size="large" alt={caption ?? ""} />
+          ) : (
+            <span className="cover-blank" role="img" aria-label="Aucune image" />
+          )}
+          {caption && <figcaption>{caption}</figcaption>}
+        </figure>
+        <div className="cover-side">
+          <p>{summaryText(found)}</p>
+          {(found.pictures.length > 0 || found.folder) && (
+            <ul className="cover-pictures" aria-label="Images des pistes et du dossier">
+              {found.pictures.map((p) => (
+                <li key={p.key}>
+                  <button
+                    type="button"
+                    aria-pressed={p.key === shown}
+                    onClick={() => {
+                      props.onChoose(p.key);
+                    }}
+                  >
+                    <PictureImage ids={ids} pictureKey={p.key} size="small" alt="" />
+                    <span>
+                      <strong>{kindText(p.kind)}</strong> {tracksText(p, found.read)}
+                      <br />
+                      <span className="hint">{pictureLine(p)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {found.folder && (
+                <li>
+                  <button
+                    type="button"
+                    aria-pressed={shown === FOLDER_KEY}
+                    onClick={() => {
+                      props.onChoose(FOLDER_KEY);
+                    }}
+                  >
+                    <PictureImage ids={ids} pictureKey={FOLDER_KEY} size="small" alt="" />
+                    <span>
+                      <strong>Image du dossier</strong> {found.folder.name}
+                      <br />
+                      <span className="hint">{pictureLine(found.folder)}</span>
+                    </span>
+                  </button>
+                </li>
               )}
-              {caption && <figcaption>{caption}</figcaption>}
-            </figure>
-            <div className="cover-side">
-              <p>{summaryText(found)}</p>
-              {(found.pictures.length > 0 || found.folder) && (
-                <ul className="cover-pictures" aria-label="Images des pistes et du dossier">
-                  {found.pictures.map((p) => (
-                    <li key={p.key}>
-                      <button
-                        type="button"
-                        aria-pressed={p.key === shown}
-                        onClick={() => {
-                          props.onChoose(p.key);
-                        }}
-                      >
-                        <PictureImage ids={ids} pictureKey={p.key} size="small" alt="" />
-                        <span>
-                          <strong>{kindText(p.kind)}</strong> {tracksText(p, found.read)}
-                          <br />
-                          <span className="hint">{pictureLine(p)}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                  {found.folder && (
-                    <li>
-                      <button
-                        type="button"
-                        aria-pressed={shown === FOLDER_KEY}
-                        onClick={() => {
-                          props.onChoose(FOLDER_KEY);
-                        }}
-                      >
-                        <PictureImage ids={ids} pictureKey={FOLDER_KEY} size="small" alt="" />
-                        <span>
-                          <strong>Image du dossier</strong> {found.folder.name}
-                          <br />
-                          <span className="hint">{pictureLine(found.folder)}</span>
-                        </span>
-                      </button>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </div>
-          </div>
-          <div className="settings-row cover-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-first
-              onClick={() => {
-                props.onWrite({ kind: "file" });
-              }}
-            >
-              Choisir une image…
-            </button>
-            <button type="button" className="btn" onClick={props.onPaste}>
-              Coller l'image
-            </button>
-            <button type="button" className="btn" onClick={props.onOnline}>
-              Chercher en ligne…
-            </button>
-            {shown && (
-              <button
-                type="button"
-                className="btn"
-                disabled={everywhere}
-                title={everywhere ? "C'est déjà la pochette de toutes les pistes." : undefined}
-                onClick={() => {
-                  props.onWrite({ kind: "picture", key: shown });
-                }}
-              >
-                {shown === FOLDER_KEY
-                  ? "Mettre l'image du dossier dans les pistes"
-                  : "Mettre cette image sur toutes les pistes"}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn"
-              disabled={fronts.length === 0}
-              onClick={props.onExtract}
-            >
-              Extraire en cover.jpg
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={found.pictures.length === 0}
-              onClick={props.onLighten}
-            >
-              Alléger les pochettes…
-            </button>
-            {props.last && (
-              <button type="button" className="btn" onClick={props.onUndo}>
-                {props.last.lightened
-                  ? "Annuler le dernier allègement"
-                  : "Annuler la dernière modification"}
-              </button>
-            )}
-            <button type="button" className="btn" onClick={props.onClose}>
-              Fermer
-            </button>
-          </div>
-          <p className="hint">Tu peux aussi déposer une image sur cette fenêtre.</p>
-        </>
-      }
+            </ul>
+          )}
+        </div>
+      </div>
+      <div className="settings-row cover-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-first
+          onClick={() => {
+            props.onWrite({ kind: "file" });
+          }}
+        >
+          Choisir une image…
+        </button>
+        <button type="button" className="btn" onClick={props.onPaste}>
+          Coller l'image
+        </button>
+        <button type="button" className="btn" onClick={props.onOnline}>
+          Chercher en ligne…
+        </button>
+        {shown && (
+          <button
+            type="button"
+            className="btn"
+            disabled={everywhere}
+            title={everywhere ? "C'est déjà la pochette de toutes les pistes." : undefined}
+            onClick={() => {
+              props.onWrite({ kind: "picture", key: shown });
+            }}
+          >
+            {shown === FOLDER_KEY
+              ? "Mettre l'image du dossier dans les pistes"
+              : "Mettre cette image sur toutes les pistes"}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn"
+          disabled={fronts.length === 0}
+          onClick={props.onExtract}
+        >
+          Extraire en cover.jpg
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={found.pictures.length === 0}
+          onClick={props.onLighten}
+        >
+          Alléger les pochettes…
+        </button>
+      </div>
+      <p className="hint">Tu peux aussi déposer une image sur cette fenêtre.</p>
       {said}
+      <DialogActions cancel={{ text: "Fermer", onClick: props.onClose }}>
+        {props.last && (
+          <button type="button" className="btn" onClick={props.onUndo}>
+            {props.last.lightened
+              ? "Annuler le dernier allègement"
+              : "Annuler la dernière modification"}
+          </button>
+        )}
+      </DialogActions>
     </>
   );
 }
