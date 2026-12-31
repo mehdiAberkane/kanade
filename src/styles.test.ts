@@ -1046,6 +1046,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <button class="btn-link"></button><button class="link-btn"></button>
         <button class="go-link"></button><button class="chip"></button>
         <button class="update-btn"></button><button class="preset"></button>
+        <div class="fold"><h3><button class="fold-head"></button></h3></div>
         <button class="health-check"></button><button class="play-big"></button>
         <div class="view-tabs"><button role="tab"></button></div>
         <div class="track-head" role="row"><button class="sort-btn"></button></div>
@@ -1079,6 +1080,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".chip",
     ".update-btn",
     ".preset",
+    ".fold-head",
     ".health-check",
     ".play-big",
     "[role=tab]",

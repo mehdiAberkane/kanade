@@ -71,11 +71,29 @@ async function renderApp(image?: (module: ImageModule) => Promise<Uint8Array>) {
 /** The Appearance page, once the saved appearance is read. */
 async function openAppearance(image?: (module: ImageModule) => Promise<Uint8Array>) {
   const app = await renderApp(image);
-  await app.user.click(app.screen.getByRole("button", { name: "Apparence" }));
+  const { screen, user } = app;
+  await user.click(screen.getByRole("button", { name: "Apparence" }));
   await app.waitFor(() => {
-    expect(app.screen.getByRole("radio", { name: "Sombre" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Revenir à l'apparence par défaut" })).toHaveProperty(
+      "disabled",
+      false,
+    );
   });
-  return app;
+  /** One of its tabs (KAN-179). */
+  const tab = (name: "Thème" | "Disposition" | "Confort") =>
+    user.click(screen.getByRole("tab", { name }));
+  /** A part of « Personnaliser », opened when it is not. */
+  const part = async (name: string) => {
+    if (!screen.queryByRole("tab", { name: "Thème", selected: true })) await tab("Thème");
+    const head = screen.getByRole("button", { name: new RegExp(`^${name} `) });
+    if (head.ariaExpanded === "false") await user.click(head);
+  };
+  /** Ticked or not, on the Confort tab. */
+  const comfort = async (name: string | RegExp) => {
+    await tab("Confort");
+    await user.click(screen.getByRole("checkbox", { name }));
+  };
+  return { ...app, tab, part, comfort };
 }
 
 const root = () => document.documentElement;
@@ -106,8 +124,9 @@ afterEach(async () => {
 describe("the Appearance page", () => {
   it("shows each change at once, keeps it, and finds it again after a restart", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, view, fireEvent } = await openAppearance();
+    const { screen, user, waitFor, view, fireEvent, tab, part, comfort } = await openAppearance();
     expect(screen.getByRole("heading", { name: "Apparence" })).toBeTruthy();
+    await part("Clair ou sombre");
     // Dark by default since the médiathèque (KAN-66).
     expect(root().dataset.theme).toBe("dark");
 
@@ -123,19 +142,21 @@ describe("the Appearance page", () => {
     });
     await user.click(screen.getByRole("radio", { name: "Clair" }));
     // The layout (KAN-66): the classic one, then the médiathèque again.
+    await tab("Disposition");
     await user.click(screen.getByRole("radio", { name: /^Classique/ }));
     expect(root().dataset.layout).toBe("classic");
     expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
     await user.click(screen.getByRole("radio", { name: /^Médiathèque/ }));
     expect(root().dataset.layout).toBe("library");
     expect(screen.getByRole("navigation", { name: "Pages" })).toBeTruthy();
-    await user.click(screen.getByRole("checkbox", { name: /Affichage compact/ }));
+    await comfort(/Affichage compact/);
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toMatchObject({ theme: "light", compact: true });
     });
     // Changes in a row are kept once, when they rest: made at once here, as
     // the time between two clicks depends on the machine.
     const saves = () => calls.filter((c) => c === "appearance_set").length;
+    await part("Clair ou sombre");
     const before = saves();
     fireEvent.click(screen.getByRole("radio", { name: "Sombre" }));
     fireEvent.click(screen.getByRole("radio", { name: "Comme Windows" }));
@@ -161,32 +182,40 @@ describe("the Appearance page", () => {
 
   it("changes the main colour, the font, the contrast and the animations", async () => {
     backend();
-    const { screen, user, fireEvent } = await openAppearance();
+    const { screen, user, fireEvent, part, comfort } = await openAppearance();
+    await part("Clair ou sombre");
     await user.click(screen.getByRole("radio", { name: "Clair" }));
+    await part("Couleur principale");
     await user.click(screen.getByRole("radio", { name: "Bleu" }));
+    expect(screen.getByRole("button", { name: "Couleur principale Bleu" })).toBeTruthy();
     expect(variable("--accent")).toBe("#2563eb");
     expect(screen.getByText(/Chaque couleur a sa variante/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Autre couleur"), { target: { value: "#ffff00" } });
     expect(variable("--accent")).not.toBe("#ffff00");
     expect(screen.getByText(/Ta couleur est un peu foncée/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Couleur principale #ffff00" })).toBeTruthy();
+    await part("Clair ou sombre");
     await user.click(screen.getByRole("radio", { name: "Sombre" }));
+    await part("Couleur principale");
     fireEvent.change(screen.getByLabelText("Autre couleur"), { target: { value: "#1e3a8a" } });
     expect(screen.getByText(/Ta couleur est un peu éclaircie/)).toBeTruthy();
 
+    await part("Police");
     await user.click(screen.getByRole("radio", { name: /Nunito/ }));
     expect(variable("--font")).toMatch(/^Nunito/);
-    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    await comfort("Contraste élevé");
     expect(root().dataset.contrast).toBe("high");
-    await user.click(screen.getByRole("checkbox", { name: "Réduire les animations" }));
+    await comfort("Réduire les animations");
     expect(root().dataset.motion).toBe("reduce");
-    await user.click(screen.getByRole("checkbox", { name: "Réduire les animations" }));
+    await comfort("Réduire les animations");
     expect(root().dataset.motion).toBeUndefined();
   });
 
   it("shows the sound's waves behind the player unless turned off (KAN-79)", async () => {
     backend();
-    const { screen, user, waitFor } = await openAppearance();
+    const { screen, user, waitFor, tab } = await openAppearance();
+    await tab("Confort");
     const waves = screen.getByRole("checkbox", {
       name: "Ondes du son derrière la barre du lecteur",
     });
@@ -197,6 +226,64 @@ describe("the Appearance page", () => {
     });
     await user.click(screen.getByRole("checkbox", { name: "Réduire les animations" }));
     expect(waves).toHaveProperty("disabled", true);
+  });
+
+  it("has three tabs, gone through by the keyboard and by « Précédent » (KAN-179)", async () => {
+    backend();
+    const { screen, user, within } = await openAppearance();
+    const shown = () => screen.getByRole("tab", { selected: true }).textContent;
+    const headings = () =>
+      within(screen.getByRole("tabpanel"))
+        .getAllByRole("heading", { level: 2 })
+        .map((h) => h.textContent);
+    expect(headings()).toEqual(["Thèmes tout faits", "Personnaliser"]);
+    screen.getByRole("tab", { name: "Thème" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(headings()).toEqual(["Disposition", "Place des blocs"]);
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(shown()).toBe("Confort");
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Confort" }));
+    expect(headings()).toEqual(["Taille du texte", "Zoom", "Lisibilité", "Animations"]);
+    // Chosen again, it is where the window is.
+    await user.click(screen.getByRole("tab", { name: "Confort" }));
+    await user.click(screen.getByRole("button", { name: "Page précédente" }));
+    expect(shown()).toBe("Disposition");
+    await user.click(screen.getByRole("button", { name: "Page précédente" }));
+    expect(shown()).toBe("Thème");
+  });
+
+  it("opens one part of the theme at a time, each saying what it holds (KAN-179)", async () => {
+    backend();
+    const { screen, user, within } = await openAppearance();
+    const parts = within(screen.getByRole("group", { name: "Personnaliser" }));
+    const heads = () => parts.getAllByRole("button", { expanded: false });
+    expect(heads().map((h) => h.textContent)).toEqual([
+      "Clair ou sombre Sombre",
+      "Palette Base",
+      "Couleur principale Violet",
+      "Police Segoe UI",
+      "Fond d'écran Aucune image",
+      "Effet néon Éteint",
+      "Coins des panneaux Arrondis",
+    ]);
+    await user.click(heads()[1]);
+    expect(parts.getByRole("radiogroup", { name: "Palette" })).toBeTruthy();
+    await user.click(parts.getByRole("button", { name: "Police Segoe UI" }));
+    expect(parts.queryByRole("radiogroup", { name: "Palette" })).toBeNull();
+    expect(parts.getByRole("radiogroup", { name: "Police" })).toBeTruthy();
+    await user.click(parts.getByRole("button", { name: "Police Segoe UI" }));
+    expect(parts.queryByRole("radiogroup")).toBeNull();
+    // A whole theme changes them together.
+    await user.click(screen.getByRole("button", { name: /^Papier/ }));
+    expect(heads().map((h) => h.textContent)).toEqual([
+      "Clair ou sombre Clair",
+      "Palette Papier",
+      "Couleur principale Papier",
+      "Police Georgia",
+      "Fond d'écran Aucune image",
+      "Effet néon Éteint",
+      "Coins des panneaux Arrondis",
+    ]);
   });
 
   it("applies a theme made in advance in one click", async () => {
@@ -219,16 +306,19 @@ describe("the Appearance page", () => {
 
   it("dresses the window in one of Todoom's palettes, its colour offered (KAN-117)", async () => {
     backend();
-    const { screen, user, waitFor, within } = await openAppearance();
-    const group = screen.getByRole("radiogroup", { name: "Palette" });
-    const palette = (name: RegExp) => within(group).getByRole("radio", { name });
+    const { screen, user, waitFor, within, part, comfort } = await openAppearance();
+    await part("Palette");
+    const palette = (name: RegExp) =>
+      within(screen.getByRole("radiogroup", { name: "Palette" })).getByRole("radio", { name });
     expect(palette(/^Base/)).toHaveProperty("checked", true);
     expect(root().dataset.palette).toBeUndefined();
 
     // Its own colour comes with it, first of the main colours, and is kept.
     await user.click(palette(/^Forêt/));
     expect(root().dataset.palette).toBe("foret");
+    await part("Couleur principale");
     expect(screen.getByRole("radio", { name: "Forêt" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("button", { name: "Couleur principale Forêt" })).toBeTruthy();
     expect(variable("--accent")).toBe("#e0a43a");
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toMatchObject({
@@ -239,14 +329,19 @@ describe("the Appearance page", () => {
     // Changed afterwards, the palette stays.
     await user.click(screen.getByRole("radio", { name: "Bleu" }));
     expect(root().dataset.palette).toBe("foret");
-    expect(palette(/^Forêt/)).toHaveProperty("checked", true);
+    expect(screen.getByRole("button", { name: "Palette Forêt" })).toBeTruthy();
 
     // Terminal: dark only, whatever the theme, and its font.
+    await part("Clair ou sombre");
     await user.click(screen.getByRole("radio", { name: "Comme Windows" }));
+    await part("Palette");
+    expect(palette(/^Forêt/)).toHaveProperty("checked", true);
     await user.click(palette(/^Terminal/));
     expect(root().dataset.theme).toBe("dark");
     expect(variable("--font")).toMatch(/^ui-monospace/);
+    await part("Police");
     expect(screen.getByRole("radio", { name: /^Chasse fixe/ })).toHaveProperty("checked", true);
+    await part("Clair ou sombre");
     expect(screen.getByText(/La palette Terminal est sombre seulement/)).toBeTruthy();
     await waitFor(() => {
       expect(appearance.window.theme).toBe("dark");
@@ -255,17 +350,22 @@ describe("the Appearance page", () => {
     expect(root().dataset.theme).toBe("dark");
 
     // Papier: light only; Terminal's font goes with it.
+    await part("Palette");
     await user.click(palette(/^Papier/));
     expect(root().dataset.theme).toBe("light");
     expect(variable("--font")).toMatch(/^"Segoe UI"/);
+    expect(screen.getByText(/Un bureau de papier crème/)).toBeTruthy();
+    await part("Clair ou sombre");
     expect(screen.getByText(/La palette Papier est claire seulement/)).toBeTruthy();
 
     // High contrast comes first.
-    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    await comfort("Contraste élevé");
     expect(root().dataset.palette).toBeUndefined();
+    await part("Palette");
     expect(screen.getByText(/la palette laisse la place au noir et blanc/)).toBeTruthy();
-    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    await comfort("Contraste élevé");
     expect(root().dataset.palette).toBe("papier");
+    await part("Palette");
 
     // A theme made in advance chooses its palette too.
     await user.click(screen.getByRole("button", { name: /^Kanade/ }));
@@ -278,23 +378,26 @@ describe("the Appearance page", () => {
 
   it("shows Shibuya's street behind glass panels, until an image takes its place (KAN-130)", async () => {
     backend();
-    const { screen, user, waitFor, fireEvent, within } = await openAppearance(() =>
+    const { screen, user, waitFor, fireEvent, part, comfort } = await openAppearance(() =>
       Promise.resolve(JPEG),
     );
-    const group = screen.getByRole("radiogroup", { name: "Palette" });
     const backdrop = () => document.querySelector<HTMLElement>(".backdrop-image");
     const preview = () => document.querySelector<HTMLElement>(".background-preview");
     const mica = () => screen.getByRole("checkbox", { name: /Effet Mica/ });
+    await part("Fond d'écran");
     await waitFor(() => {
       expect(mica()).toHaveProperty("disabled", false);
     });
-    await user.click(within(group).getByRole("radio", { name: /^Shibuya/ }));
+    await part("Palette");
+    await user.click(screen.getByRole("radio", { name: "Shibuya" }));
     expect(root().dataset.palette).toBe("shibuya");
     expect(root().dataset.backdrop).toBe("");
     expect(backdrop()?.style.backgroundImage).toContain("shibuya.svg");
     // Glass of night blue, less of it than over any image.
     expect(variable("--glass-tint")).toBe("#071426");
     expect(variable("--glass")).toBe("39%");
+    expect(screen.getByRole("button", { name: "Fond d'écran Décor de la palette" })).toBeTruthy();
+    await part("Fond d'écran");
     expect(preview()?.style.backgroundImage).toContain("shibuya.svg");
     expect(screen.getByText(/Le décor vient de la palette Shibuya/)).toBeTruthy();
     expect(screen.getByRole("slider")).toHaveProperty("disabled", false);
@@ -316,11 +419,12 @@ describe("the Appearance page", () => {
     });
 
     // High contrast first; then another palette: nothing behind.
-    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    await comfort("Contraste élevé");
     expect(backdrop()).toBeNull();
     expect(root().dataset.backdrop).toBeUndefined();
-    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    await comfort("Contraste élevé");
     expect(backdrop()).not.toBeNull();
+    await part("Fond d'écran");
     await user.click(screen.getByRole("button", { name: /^Momiji/ }));
     expect(root().dataset.palette).toBe("momiji");
     expect(backdrop()).toBeNull();
@@ -335,7 +439,8 @@ describe("the Appearance page", () => {
 
   it("lights the neon in the colour and at the speed chosen", async () => {
     backend();
-    const { screen, user, fireEvent } = await openAppearance();
+    const { screen, user, fireEvent, part, comfort } = await openAppearance();
+    await part("Effet néon");
     const cyan = screen.getByRole("radio", { name: "Cyan" });
     expect(cyan).toHaveProperty("disabled", true);
     await user.click(screen.getByRole("checkbox", { name: /Une lumière qui passe/ }));
@@ -353,17 +458,21 @@ describe("the Appearance page", () => {
     await user.click(screen.getByRole("radio", { name: "Rapide" }));
     expect(variable("--neon-duration")).toBe("7s");
 
-    await user.click(screen.getByRole("checkbox", { name: "Réduire les animations" }));
+    await comfort("Réduire les animations");
+    await part("Effet néon");
     expect(screen.getByText(/la lumière reste immobile/)).toBeTruthy();
   });
 
   it("sets a background image, veils it, then removes it", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, fireEvent } = await openAppearance(() => Promise.resolve(JPEG));
+    const { screen, user, waitFor, fireEvent, part } = await openAppearance(() =>
+      Promise.resolve(JPEG),
+    );
+    await part("Fond d'écran");
     const preview = () => document.querySelector<HTMLElement>(".background-preview");
     const dim = screen.getByRole("slider");
     expect(dim).toHaveProperty("disabled", true);
-    expect(screen.getByText("Aucune image")).toBeTruthy();
+    expect(preview()?.textContent).toBe("Aucune image");
 
     const picker = screen.getByLabelText<HTMLInputElement>("Image de fond");
     const opened = vi.spyOn(picker, "click");
@@ -376,6 +485,7 @@ describe("the Appearance page", () => {
       expect(preview()?.style.backgroundImage).toContain("blob:fond-");
     });
     expect(appearance.handle("background_get")).toEqual(JPEG);
+    expect(screen.getByRole("button", { name: "Fond d'écran Ton image" })).toBeTruthy();
     expect(document.querySelector(".backdrop-image")).not.toBeNull();
     expect(root().dataset.backdrop).toBe("");
     fireEvent.change(picker, { target: { files: [] } });
@@ -388,7 +498,7 @@ describe("the Appearance page", () => {
 
     await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
     await waitFor(() => {
-      expect(screen.getByText("Aucune image")).toBeTruthy();
+      expect(preview()?.textContent).toBe("Aucune image");
     });
     expect(calls).toContain("background_clear");
     expect(document.querySelector(".backdrop")).toBeNull();
@@ -396,7 +506,8 @@ describe("the Appearance page", () => {
 
   it("saves a change still waiting when the page goes away, never later", async () => {
     backend();
-    const { screen, user, view } = await openAppearance();
+    const { screen, user, view, part } = await openAppearance();
+    await part("Clair ou sombre");
     await user.click(screen.getByRole("radio", { name: "Clair" }));
     // Gone before its save: made now, so that it never reaches what comes next.
     view.unmount();
@@ -407,7 +518,8 @@ describe("the Appearance page", () => {
   it("lets the image through the panels as chosen, Verre by default (KAN-116)", async () => {
     backend();
     appearance.handle("background_set", JPEG);
-    const { screen, user, waitFor, fireEvent } = await openAppearance();
+    const { screen, user, waitFor, fireEvent, part, comfort } = await openAppearance();
+    await part("Fond d'écran");
     // Black, just enough of it for a white image under the default veil,
     // once the appearance is read (a loaded machine answers late).
     await waitFor(() => {
@@ -438,13 +550,15 @@ describe("the Appearance page", () => {
     // In high contrast, the panel at 84 %, whatever is chosen.
     await user.click(screen.getByRole("radio", { name: /^Verre/ }));
     expect(root().dataset.glass).toBe("glass");
-    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    await comfort("Contraste élevé");
     expect(root().dataset.glass).toBeUndefined();
+    await part("Fond d'écran");
     expect(
       screen.getByText(/En contraste élevé, les panneaux restent presque opaques/),
     ).toBeTruthy();
-    await user.click(screen.getByRole("checkbox", { name: "Contraste élevé" }));
+    await comfort("Contraste élevé");
     expect(root().dataset.glass).toBe("glass");
+    await part("Fond d'écran");
 
     // Nothing behind, no glass.
     await user.click(screen.getByRole("button", { name: "Retirer l'image" }));
@@ -456,7 +570,8 @@ describe("the Appearance page", () => {
 
   it("gives the panels straight corners, and keeps them (KAN-150)", async () => {
     backend();
-    const { screen, user, waitFor, within, view } = await openAppearance();
+    const { screen, user, waitFor, within, view, part } = await openAppearance();
+    await part("Coins des panneaux");
     const corners = () => screen.getByRole("radiogroup", { name: "Coins des panneaux" });
     const corner = (name: string) => within(corners()).getByRole("radio", { name });
     expect(corner("Arrondis")).toHaveProperty("checked", true);
@@ -472,8 +587,11 @@ describe("the Appearance page", () => {
     // Terminal has no others: the page says so, the choice stays.
     const terminal = /La palette Terminal n'a que des coins droits/;
     expect(screen.queryByText(terminal)).toBeNull();
+    await part("Palette");
     await user.click(screen.getByRole("radio", { name: /^Terminal/ }));
+    await part("Coins des panneaux");
     expect(screen.getByText(terminal)).toBeTruthy();
+    await part("Palette");
     await user.click(screen.getByRole("radio", { name: /^Base/ }));
     expect(root().dataset.corners).toBe("square");
     await waitFor(() => {
@@ -485,13 +603,15 @@ describe("the Appearance page", () => {
     root().removeAttribute("data-corners");
     const again = await openAppearance();
     expect(root().dataset.corners).toBe("square");
+    await again.part("Coins des panneaux");
     await again.user.click(corner("Arrondis"));
     expect(root().dataset.corners).toBeUndefined();
   });
 
   it("moves the médiathèque's blocks, keeps them, and puts them back (KAN-155)", async () => {
     backend();
-    const { screen, user, waitFor, within, view } = await openAppearance();
+    const { screen, user, waitFor, within, view, tab } = await openAppearance();
+    await tab("Disposition");
     const place = (group: string, name: string) =>
       within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", { name });
     const reset = () => screen.getByRole("button", { name: "Remettre la disposition d'origine" });
@@ -527,7 +647,7 @@ describe("the Appearance page", () => {
     // A restart: as they were left.
     view.unmount();
     root().removeAttribute("style");
-    await openAppearance();
+    await (await openAppearance()).tab("Disposition");
     expect(place("Place du lecteur", "À droite")).toHaveProperty("checked", true);
     expect(place("Place du menu", "À droite")).toHaveProperty("checked", true);
     expect(variable("--menu-chosen")).toBe("316px");
@@ -546,7 +666,8 @@ describe("the Appearance page", () => {
 
   it("changes the layout to Platine at once, and keeps it (KAN-156)", async () => {
     backend();
-    const { screen, user, waitFor, view } = await openAppearance();
+    const { screen, user, waitFor, view, tab } = await openAppearance();
+    await tab("Disposition");
     const platine = () => screen.getByRole("radio", { name: /^Platine/ });
     expect(platine()).toHaveProperty("checked", false);
     await user.click(platine());
@@ -560,14 +681,15 @@ describe("the Appearance page", () => {
       expect(appearance.handle("appearance_get")).toMatchObject({ layout: "deck" });
     });
     view.unmount();
-    await openAppearance();
+    await (await openAppearance()).tab("Disposition");
     expect(platine()).toHaveProperty("checked", true);
     expect(root().dataset.layout).toBe("deck");
   });
 
   it("keeps the layout chosen under the keyboard, the page drawn anew or not (KAN-157)", async () => {
     backend();
-    const { screen, user, waitFor, view } = await openAppearance();
+    const { screen, user, waitFor, view, tab } = await openAppearance();
+    await tab("Disposition");
     const choice = (name: RegExp) => screen.getByRole("radio", { name });
     for (const [name, id] of [
       [/^Modules/, "modules"],
@@ -583,22 +705,25 @@ describe("the Appearance page", () => {
       expect(document.activeElement).toBe(choice(name));
     }
     expect(screen.queryByRole("radiogroup", { name: "Place du lecteur" })).toBeNull();
-    // Another choice: the page left and opened again takes no focus.
+    // Another choice: the page left and opened again takes no focus. It is on
+    // the tab it was left on.
     await user.click(screen.getByRole("button", { name: "Santé" }));
     await user.click(screen.getByRole("button", { name: "Apparence" }));
+    expect(choice(/^Modules/)).toHaveProperty("checked", true);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Apparence" }));
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toMatchObject({ layout: "modules" });
     });
     view.unmount();
-    await openAppearance();
+    await (await openAppearance()).tab("Disposition");
     expect(choice(/^Modules/)).toHaveProperty("checked", true);
   });
 
   it("shows the image kept at the last launch", async () => {
     backend();
     appearance.handle("background_set", JPEG);
-    const { screen, waitFor } = await openAppearance();
+    const { screen, waitFor, part } = await openAppearance();
+    await part("Fond d'écran");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Changer d'image…" })).toBeTruthy();
     });
@@ -608,7 +733,8 @@ describe("the Appearance page", () => {
     backend();
     let answer = (m: ImageModule): Promise<Uint8Array> =>
       Promise.reject(new m.ImageError("Ce fichier n'est pas une image."));
-    const { screen, fireEvent } = await openAppearance((m) => answer(m));
+    const { screen, fireEvent, part } = await openAppearance((m) => answer(m));
+    await part("Fond d'écran");
     const picker = screen.getByLabelText("Image de fond");
     const pick = () => {
       fireEvent.change(picker, { target: { files: [new File(["x"], "a.txt")] } });
@@ -625,7 +751,8 @@ describe("the Appearance page", () => {
 
   it("makes the text alone bigger, the lists' rows with it, and keeps it (KAN-46)", async () => {
     backend();
-    const { screen, user, waitFor, view } = await openAppearance();
+    const { screen, user, waitFor, view, tab } = await openAppearance();
+    await tab("Confort");
     expect(screen.getByRole("radio", { name: "Normale" })).toHaveProperty("checked", true);
     await user.click(screen.getByRole("radio", { name: "Très grande" }));
     expect(variable("--text-scale")).toBe("1.3");
@@ -651,7 +778,10 @@ describe("the Appearance page", () => {
 
   it("lets Windows 11's Mica through where no image is shown (KAN-46)", async () => {
     backend();
-    const { screen, user, waitFor, fireEvent } = await openAppearance(() => Promise.resolve(JPEG));
+    const { screen, user, waitFor, fireEvent, part } = await openAppearance(() =>
+      Promise.resolve(JPEG),
+    );
+    await part("Fond d'écran");
     const box = () => screen.getByRole("checkbox", { name: /Effet Mica/ });
     await waitFor(() => {
       expect(box()).toHaveProperty("disabled", false);
@@ -665,6 +795,8 @@ describe("the Appearance page", () => {
     });
     expect(root().dataset.backdrop).toBe("");
     expect(appearance.window.mica).toEqual({ on: true, dark: true });
+    await part("Clair ou sombre");
+    expect(screen.getByRole("button", { name: "Fond d'écran Mica" })).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: "Clair" }));
     await waitFor(() => {
       expect(appearance.window.mica).toEqual({ on: true, dark: false });
@@ -672,6 +804,7 @@ describe("the Appearance page", () => {
     expect(root().dataset.mica).toBe("");
 
     // An image hides it, and the box says why it cannot be changed.
+    await part("Fond d'écran");
     fireEvent.change(screen.getByLabelText("Image de fond"), {
       target: { files: [new File(["x"], "fond.png", { type: "image/png" })] },
     });
@@ -698,7 +831,8 @@ describe("the Appearance page", () => {
     appearance = createMockAppearance({ mica: false });
     backend();
     saved({ mica: true });
-    const { screen } = await openAppearance();
+    const { screen, part } = await openAppearance();
+    await part("Fond d'écran");
     const box = screen.getByRole("checkbox", { name: /Effet Mica/ });
     await screen.findByText("Seulement sous Windows 11.");
     expect(box).toHaveProperty("disabled", true);
@@ -710,7 +844,8 @@ describe("the Appearance page", () => {
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the Rust side rejects with the error object
     backend({ window_mica: () => Promise.reject({ code: "window" }) });
     saved({ mica: true });
-    const { screen } = await openAppearance();
+    const { screen, part } = await openAppearance();
+    await part("Fond d'écran");
     await screen.findByText("Seulement sous Windows 11.");
     expect(root().dataset.mica).toBeUndefined();
   });
@@ -718,7 +853,8 @@ describe("the Appearance page", () => {
   it("shows the cover of the track loaded, blurred, in place of the image (KAN-46)", async () => {
     backend();
     appearance.handle("background_set", JPEG);
-    const { screen, user, waitFor, act } = await openAppearance();
+    const { screen, user, waitFor, act, part } = await openAppearance();
+    await part("Fond d'écran");
     const { invoke } = await import("@tauri-apps/api/core");
     const backdrop = () => document.querySelector<HTMLElement>(".backdrop-image");
     await waitFor(() => {
@@ -824,7 +960,9 @@ describe("the Appearance page", () => {
   it("shows no cover when the player cannot be read", async () => {
     backend({ audio_state: () => Promise.reject(new Error("no database")) });
     saved({ coverBackground: true });
-    const { screen } = await openAppearance();
+    const { screen, part } = await openAppearance();
+    await part("Fond d'écran");
+    expect(screen.getByRole("button", { name: /^Fond d'écran Pochette du morceau/ })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: /Pochette du morceau/ })).toHaveProperty(
       "checked",
       true,
@@ -834,7 +972,8 @@ describe("the Appearance page", () => {
 
   it("zooms the whole window from the page, the keyboard and the wheel", async () => {
     backend();
-    const { screen, user, waitFor, fireEvent } = await openAppearance();
+    const { screen, user, waitFor, fireEvent, tab } = await openAppearance();
+    await tab("Confort");
     const zoom = () => (appearance.handle("appearance_get") as Appearance).zoom;
     const shown = () => screen.queryByRole("status")?.textContent;
 
@@ -937,9 +1076,10 @@ describe("the Appearance page", () => {
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
     const refused = () => Promise.reject({ code: "database", message: "verrouillée" });
     backend({ appearance_get: refused, background_get: refused });
-    const { screen, user, waitFor } = await openAppearance();
+    const { screen, user, waitFor, part } = await openAppearance();
     expect(screen.getByRole("alert").textContent).toBe("Erreur de la base de Kanade : verrouillée");
     // Shown all the same; once kept, the message goes.
+    await part("Clair ou sombre");
     await user.click(screen.getByRole("radio", { name: "Clair" }));
     expect(root().dataset.theme).toBe("light");
     await waitFor(() => {
@@ -952,7 +1092,8 @@ describe("the Appearance page", () => {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
       appearance_set: () => Promise.reject({ code: "database", message: "disque plein" }),
     });
-    const { screen, user } = await openAppearance();
+    const { screen, user, part } = await openAppearance();
+    await part("Clair ou sombre");
     await user.click(screen.getByRole("radio", { name: "Clair" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Erreur de la base de Kanade : disque plein",
@@ -966,7 +1107,8 @@ describe("the Appearance page", () => {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
       appearance_set: () => Promise.reject({ code: "database", message: "disque plein" }),
     });
-    const { screen, user, view } = await openAppearance();
+    const { screen, user, view, part } = await openAppearance();
+    await part("Clair ou sombre");
     await user.click(screen.getByRole("radio", { name: "Clair" }));
     view.unmount();
     await new Promise((resolve) => setTimeout(resolve, 0));

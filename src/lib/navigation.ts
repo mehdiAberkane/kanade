@@ -21,6 +21,9 @@ export type Page =
 /** The tabs of the music's page. */
 export type Tab = "tracks" | "albums" | "artists" | "genres" | "folders";
 
+/** The tabs of the Apparence page (KAN-179). */
+export type Section = "theme" | "layout" | "comfort";
+
 /** A playlist, a folder of them or an automatic playlist (KAN-57), on the Listes page. */
 export type ChosenList =
   | { kind: "playlist"; id: number }
@@ -46,6 +49,8 @@ export interface Place {
   list: ChosenList | null;
   /** The tab of the music's page; the tracks, or the one of `reveal`, when left out. */
   tab?: Tab;
+  /** The tab of the Apparence page; its first when left out. */
+  section?: Section;
   /** The search of the music's page or of the favourites', and its filters. */
   query?: string;
   filters?: Filters;
@@ -127,6 +132,7 @@ export function samePlace(a: Place, b: Place): boolean {
     a.library === b.library &&
     sameList(a.list, b.list) &&
     tabOf(a) === tabOf(b) &&
+    a.section === b.section &&
     (a.query ?? "") === (b.query ?? "") &&
     sameFilters(a.filters, b.filters) &&
     (a.guests ?? false) === (b.guests ?? false) &&

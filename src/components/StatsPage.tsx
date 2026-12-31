@@ -25,6 +25,7 @@ import { useMarksMemo, useTracks } from "../lib/useTracks";
 import { BarList, Columns, Ranking, type Bar } from "./Charts";
 import { ListeningStats } from "./ListeningStats";
 import { StatsExport } from "./StatsExport";
+import { TabPanel, Tabs } from "./Tabs";
 
 /** Where the list opens from a figure: a library, and filters. */
 export interface TracksStart {
@@ -35,8 +36,10 @@ export interface TracksStart {
 const ALL = "Toute la musique";
 
 type Tab = "collection" | "listening";
-const TABS: Tab[] = ["collection", "listening"];
-const TAB_LABELS: Record<Tab, string> = { collection: "Collection", listening: "Écoutes" };
+const TABS: { id: Tab; label: string }[] = [
+  { id: "collection", label: "Collection" },
+  { id: "listening", label: "Écoutes" },
+];
 
 /** « 1 234 morceaux · 3 h 20 min · 4,2 Go ». */
 const sliceText = (s: Slice<unknown>) =>
@@ -112,39 +115,20 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
           </label>
         )}
       </div>
-      <div className="view-tabs stats-tabs" role="tablist" aria-label="Statistiques">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            id={`stats-tab-${t}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            aria-controls="stats-panel"
-            tabIndex={tab === t ? 0 : -1}
-            onClick={() => {
-              setTab(t);
-            }}
-            onKeyDown={(event) => {
-              // Left and right go from one tab to the other.
-              const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-              if (step === undefined) return;
-              event.preventDefault();
-              const next = TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length];
-              setTab(next);
-              document.getElementById(`stats-tab-${next}`)?.focus();
-            }}
-          >
-            {TAB_LABELS[t]}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        name="stats"
+        label="Statistiques"
+        className="page-tabs"
+        tabs={TABS}
+        current={tab}
+        onChoose={setTab}
+      />
       {error && (
         <p className="status status-error" role="alert">
           {error}
         </p>
       )}
-      <div id="stats-panel" role="tabpanel" aria-labelledby={`stats-tab-${tab}`}>
+      <TabPanel name="stats" tab={tab}>
         {tab === "listening" ? (
           <ListeningStats
             tracks={tracks}
@@ -170,7 +154,7 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
             show={show}
           />
         )}
-      </div>
+      </TabPanel>
     </section>
   );
 }
