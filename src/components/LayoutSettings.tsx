@@ -1,6 +1,6 @@
-// Apparence › Disposition (KAN-66, KAN-179): how the window is laid out, each
-// way drawn in small, in the colours shown. The player is in the main colour
-// in all of them: where it goes is what changes most.
+// Réglages › Apparence › Disposition (KAN-66, KAN-179): how the window is laid
+// out, each way drawn in small, in the colours shown. The player is in the main
+// colour in all of them: where it goes is what changes most.
 import { useEffect, useRef, type ReactNode } from "react";
 import { LAYOUTS, type Layout } from "../lib/appearance";
 import { useAppearance } from "../lib/useAppearance";
@@ -26,7 +26,7 @@ export function LayoutSettings() {
 
   return (
     <>
-      <Section title="Disposition" disabled={!loaded}>
+      <Section title="Choisir une disposition" disabled={!loaded}>
         <div ref={list} className="layout-grid" role="radiogroup" aria-label="Disposition">
           {LAYOUTS.map((l) => (
             <label key={l.id} className="layout-choice">

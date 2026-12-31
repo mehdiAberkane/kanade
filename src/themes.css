@@ -223,7 +223,7 @@
   box-shadow: 3px 3px 0 var(--manga-ink);
 }
 
-:root[data-palette="manga"] :is(.view-tabs [role="tab"], .pill) {
+:root[data-palette="manga"] .view-tabs [role="tab"] {
   border: 1.5px solid var(--manga-ink);
   border-radius: 9px 9px 9px 1px;
 }
@@ -1192,11 +1192,17 @@
 /* Kanade's own (data-own): a stroke of the main colour before the page open
    and the list chosen, and the play buttons in that colour, lit unless the
    palette says otherwise (--play, --play-text, --play-glow). */
-:root[data-own] :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"]) {
+:root[data-own]
+  :is(.pages-nav .nav-btn.active, .side-title[aria-current], .side-item[aria-current="true"]) {
   position: relative;
 }
 
-:root[data-own] :is(.pages-nav .nav-btn.active, .side-item[aria-current="true"])::before {
+:root[data-own]
+  :is(
+    .pages-nav .nav-btn.active,
+    .side-title[aria-current],
+    .side-item[aria-current="true"]
+  )::before {
   content: "";
   position: absolute;
   top: 20%;

@@ -6,6 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import type { Settings } from "../lib/libraries";
 import { SETTINGS_GROUPS } from "../lib/settingsSections";
 
@@ -41,9 +42,8 @@ async function opened() {
   const { default: App } = await import("../App");
   rtl.render(<App />);
   const user = userEvent.setup();
-  const pages = () => rtl.within(rtl.screen.getByRole("navigation", { name: "Pages" }));
-  const page = (name: RegExp) => user.click(pages().getByRole("button", { name }));
-  await page(/^Réglages/);
+  const page = (name: string) => openPage({ ...rtl, user }, name);
+  await page("Réglages");
   const summary = rtl.within(rtl.screen.getByRole("navigation", { name: "Sommaire des réglages" }));
   return {
     ...rtl,
@@ -55,7 +55,7 @@ async function opened() {
     entries: () => summary.getAllByRole("button").map((button) => button.textContent),
     current: () => summary.queryByRole("button", { current: true })?.textContent,
     /** The titles of the sections shown. */
-    shown: () => rtl.screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent),
+    shown: () => [...document.querySelectorAll(".settings-parts h2")].map((h) => h.textContent),
     search: rtl.screen.getByRole<HTMLInputElement>("searchbox", { name: "Rechercher un réglage" }),
   };
 }
@@ -75,13 +75,15 @@ describe("Réglages (KAN-178)", () => {
     backend();
     const app = await opened();
     const groups: string[] = SETTINGS_GROUPS.map(({ title }) => title);
-    expect(app.current()).toBe(groups[0]);
-    for (const { title, sections } of SETTINGS_GROUPS) {
+    // It opens on the first section of the appearance, whose three are shown
+    // one at a time (KAN-171).
+    expect(app.current()).toBe("Thème");
+    for (const { id, title, sections } of SETTINGS_GROUPS) {
       await app.entry(title);
-      expect(app.current()).toBe(title);
       const titles: string[] = sections.map((section) => section.title);
-      const shown = app.shown().filter((name) => name !== "Médiathèque" && name !== "En cours");
-      expect(shown).toEqual(titles);
+      const apart = id === "appearance";
+      expect(app.current()).toBe(apart ? titles[0] : title);
+      expect(app.shown()).toEqual(apart ? [titles[0]] : titles);
       // Its sections under it, but when it says its only one already.
       const under = titles.length > 1 ? titles : [];
       expect(app.entries().filter((name) => !groups.includes(name))).toEqual(
@@ -110,7 +112,7 @@ describe("Réglages (KAN-178)", () => {
     backend();
     const app = await opened();
     await app.user.type(app.search, "fondu");
-    expect(app.shown().filter((name) => name !== "Médiathèque")).toEqual(["Fondu enchaîné"]);
+    expect(app.shown()).toEqual(["Fondu enchaîné"]);
     expect(app.entries()).toEqual(["Lecture et son", "Fondu enchaîné"]);
     expect(app.current()).toBeUndefined();
     await app.user.clear(app.search);
@@ -119,7 +121,7 @@ describe("Réglages (KAN-178)", () => {
     // Escape empties it; once empty, it is the page's.
     await app.user.keyboard("{Escape}");
     expect(app.search.value).toBe("");
-    expect(app.current()).toBe("Bibliothèque et listes");
+    expect(app.current()).toBe("Thème");
     await app.user.keyboard("{Escape}a{Backspace}");
 
     await app.user.type(app.search, "jeton");
@@ -152,7 +154,7 @@ describe("Réglages (KAN-178)", () => {
   it("is opened on its section by the texts that name one", async () => {
     backend();
     const app = await opened();
-    await app.page(/^Musique/);
+    await app.page("Musique");
     await app.user.keyboard("{F1}");
     const help = app.within(await app.screen.findByRole("dialog"));
     await app.user.click(help.getByRole("button", { name: "Réglages › Raccourcis clavier" }));
@@ -168,6 +170,7 @@ describe("Réglages (KAN-178)", () => {
   it("leads to the settings kept where they act, which the lists follow", async () => {
     const saved = backend();
     const app = await opened();
+    await app.entry("Bibliothèque et listes");
     await app.user.click(
       app.screen.getByRole("button", { name: "dans « Colonnes », au-dessus des morceaux" }),
     );
@@ -194,6 +197,7 @@ describe("Réglages (KAN-178)", () => {
       settings_set: () => Promise.reject({ code: "database", message: "fermée" }),
     });
     const app = await opened();
+    await app.entry("Bibliothèque et listes");
     await app.user.click(app.screen.getByRole("button", { name: "sur l'onglet Artistes" }));
     const box = await app.screen.findByRole<HTMLInputElement>("checkbox", {
       name: "Ranger « A feat. B » sous A",
@@ -203,7 +207,7 @@ describe("Réglages (KAN-178)", () => {
       "Erreur de la base de Kanade : fermée",
     );
     expect(box.checked).toBe(true);
-    await app.page(/^Réglages/);
+    await app.page("Réglages");
     await app.user.click(app.screen.getByRole("button", { name: "sur la page de chacune" }));
     const size = app.screen.getByRole("combobox", { name: /^Les listes automatiques/ });
     await app.user.selectOptions(size, "25 morceaux");

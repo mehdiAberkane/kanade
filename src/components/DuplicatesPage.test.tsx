@@ -8,6 +8,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import type { Found, TrashChange } from "../lib/duplicates";
 import type { TrackRow } from "../lib/tracks";
 
@@ -111,8 +112,9 @@ async function openApp(page = "Doublons") {
   const { default: App } = await import("../App");
   rtl.render(<App />);
   const user = userEvent.setup();
-  await user.click(rtl.screen.getByRole("button", { name: page }));
-  return { ...rtl, user };
+  const app = { ...rtl, user };
+  await openPage(app, page);
+  return app;
 }
 
 type App = Awaited<ReturnType<typeof openApp>>;

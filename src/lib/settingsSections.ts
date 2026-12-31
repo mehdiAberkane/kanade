@@ -1,4 +1,4 @@
-// The sections of the Réglages page (KAN-178), in six groups: what its
+// The sections of the Réglages page (KAN-178), in seven groups: what its
 // summary lists, what its search looks through, and where a link
 // « Réglages › Lecture » leads. Pure; SettingsPage draws each of them.
 import { searchText, searchWords } from "./search";
@@ -14,10 +14,37 @@ interface SettingsSection {
 interface SettingsGroup {
   id: string;
   title: string;
+  /** Its sections are as long as a page each: shown one at a time (KAN-171). */
+  apart?: true;
   sections: readonly SettingsSection[];
 }
 
 export const SETTINGS_GROUPS = [
+  {
+    id: "appearance",
+    title: "Apparence",
+    apart: true,
+    sections: [
+      {
+        id: "theme",
+        title: "Thème",
+        words:
+          "apparence clair sombre palette couleur principale police fond d'écran image néon Mica transparence coins ondes pochette",
+      },
+      {
+        id: "layout",
+        title: "Disposition",
+        words:
+          "apparence médiathèque platine modules mur de pochettes classique colonnes place des blocs lecteur menu densité",
+      },
+      {
+        id: "comfort",
+        title: "Confort",
+        words:
+          "apparence taille du texte zoom lisibilité contraste élevé réduire les animations accessibilité",
+      },
+    ],
+  },
   {
     id: "libraries",
     title: "Bibliothèque et listes",
@@ -140,6 +167,13 @@ export function groupAt(place: string | undefined): Group {
       ({ id, sections }) => id === place || sections.some((section) => section.id === place),
     ) ?? SETTINGS_GROUPS[0]
   );
+}
+
+/** The sections a place shows: those of its group, or one of them alone. */
+export function sectionsAt(place: string | undefined): readonly SettingsSection[] {
+  const { sections, ...group }: SettingsGroup = groupAt(place);
+  if (!group.apart) return sections;
+  return [sections.find(({ id }) => id === place) ?? sections[0]];
 }
 
 /** What a search leaves of the groups: sections with each word, at the start of one of theirs. */

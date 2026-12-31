@@ -8,6 +8,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import type { PlayerState } from "../lib/audio";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
 
@@ -411,14 +412,14 @@ describe("Winamp's keys", () => {
     await app.user.keyboard("{Control>}f{/Control}");
     expect(document.activeElement).toBe(search());
     // Another page: the music, its search taken.
-    await app.user.click(app.screen.getByRole("button", { name: "Santé" }));
+    await openPage(app, "Santé");
     await app.screen.findByRole("heading", { name: "Santé", level: 1 });
     (document.activeElement as HTMLElement).blur();
     await app.user.keyboard("j");
     await app.waitFor(() => {
       expect(document.activeElement).toBe(search());
     });
-    await app.user.click(app.screen.getByRole("button", { name: "Statistiques" }));
+    await openPage(app, "Statistiques");
     await app.screen.findByRole("heading", { name: "Statistiques", level: 1 });
     // From any program (hotkeys.rs), Kanade brought to the front.
     await app.act(() => emit("hotkey-search"));

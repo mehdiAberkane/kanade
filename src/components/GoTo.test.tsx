@@ -10,6 +10,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import { cacheAppearance, DEFAULT_APPEARANCE } from "../lib/appearance";
 import { PLAYER_EVENTS, type Playable, type PlayerState } from "../lib/audio";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
@@ -207,7 +208,7 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     expect(await article(app)).toBe(album);
 
     // From another page, the column's artist.
-    await app.user.click(side(app, "Pages").getByRole("button", { name: /^Statistiques/ }));
+    await openPage(app, "Statistiques");
     const artist = column(app).getAllByRole("button", { name: /^Aller à l'artiste/ })[0];
     const name = /« (.*) »/.exec(artist.getAttribute("aria-label") ?? "")?.[1] ?? "";
     await app.user.click(artist);
@@ -336,7 +337,7 @@ describe("Montrer le morceau en cours (KAN-93)", () => {
     await app.waitFor(() => {
       expect(list[0].classList.contains("current-track")).toBe(true);
     });
-    await app.user.click(side(app, "Pages").getByRole("button", { name: /^Statistiques/ }));
+    await openPage(app, "Statistiques");
     await app.user.click(bar(app).getByRole("button", { name: "Montrer le morceau en cours" }));
     await rows(app, "Liste Apéro jazz");
     const shown = selected(app, "Liste Apéro jazz");
@@ -353,7 +354,7 @@ describe("Montrer le morceau en cours (KAN-93)", () => {
     const list = await rows(app, "Musique");
     await play(app, list[4]);
     const title = cell(app, list[4]);
-    await app.user.click(side(app, "Pages").getByRole("button", { name: /^Statistiques/ }));
+    await openPage(app, "Statistiques");
     await app.user.keyboard("{Shift>}J{/Shift}");
     await rows(app, "Musique");
     expect(selected(app, "Musique").map((r) => cell(app, r))).toEqual([title]);

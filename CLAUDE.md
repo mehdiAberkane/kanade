@@ -1512,7 +1512,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     plusieurs s'annulent de suite (KAN-33 compris).
   - Faux backend : `mockCovers.ts` allège ses fausses images (1 600 px et 1,85 Mo pour
     un album sur 29, `mockCover` de `mockHealth.ts`) ; la Santé suit (`coverOf`).
-- Apparence (KAN-44, page « Apparence ») :
+- Apparence (KAN-44, Réglages › Apparence) :
   - les choix et leur effet sur `<html>` sont dans `src/lib/appearance.ts` : attributs
     `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`,
     `data-palette` (KAN-117), et variables CSS lues par `App.css` et `themes.css` ;
@@ -1536,8 +1536,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la densité et la taille du texte), partagée avec la CSS (`--track-row-height`) ;
   - polices livrées (Atkinson Hyperlegible, Nunito) : paquets `@fontsource` sous OFL,
     importés dans `main.tsx` (latin et latin-ext seulement).
-- Page Apparence en trois onglets (KAN-179, `AppearancePage.tsx`, l'onglet dans la place :
-  `section`) :
+- Réglages › Apparence (KAN-179, KAN-171, `AppearanceSettings.tsx`) : le premier groupe de la
+  page Réglages, en trois sections montrées une à la fois (`apart` de `SETTINGS_GROUPS`,
+  `sectionsAt`), car chacune est longue comme une page :
   - « Thème » (`ThemeSettings.tsx`) : les thèmes tout faits, chacun une fenêtre dessinée dans
     ses couleurs et sa police, puis « Personnaliser », une partie repliée par choix (`Fold`),
     qui dit ce qui y est choisi. Une seule ouverte à la fois. Une palette y est montrée comme
@@ -1545,17 +1546,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Disposition » (`LayoutSettings.tsx`) : chaque disposition dessinée (`PICTURES`), le
     lecteur dans la couleur principale ; une nouvelle disposition y ajoute son dessin.
   - « Confort » (`ComfortSettings.tsx`) : taille du texte, zoom, lisibilité, animations.
-  - Aucun onglet ne dépasse deux écrans de haut à 1 440 × 900, une partie ouverte comprise
-    (1 770 px au plus, le fond d'écran).
-  - `Tabs` et `TabPanel` (`Tabs.tsx`) : les onglets de toutes les pages ; `Choices.tsx` : les
-    blocs, cases et choix de cette page.
+  - Hauteur à 1 440 × 900 : 1 390 px au plus, 1 970 avec la partie « Fond d'écran » ouverte. La
+    garder autour de deux écrans.
+  - `Choices.tsx` : les blocs, cases et choix de ces trois sections. `Tabs` et `TabPanel`
+    (`Tabs.tsx`) : les onglets de toutes les pages.
 - Page Réglages (KAN-178, `src/lib/settingsSections.ts`, `SettingsPage.tsx`) : un sommaire à
-  gauche, en six groupes, un seul montré à la fois ; une recherche qui ne laisse que les
+  gauche, en sept groupes, un seul montré à la fois ; une recherche qui ne laisse que les
   sections trouvées.
   - Une nouvelle section : son titre et les mots par lesquels on la cherche dans
     `SETTINGS_GROUPS`, son composant dans `parts`. Le titre du sommaire est celui de la
     section (un test les compare).
-  - La place garde le groupe ou la section (`section`, comme l'onglet d'Apparence).
+  - La place garde le groupe ou la section (`section`).
   - Un texte qui dit « Réglages › Lecture » passe par `SettingsLinks` : le nom de la section
     devient un lien qui l'ouvre (`onGo` ferme la fenêtre où il est, la Scène est quittée
     d'abord). Un test refuse un nom qui n'est pas celui d'une section.
@@ -1865,8 +1866,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       celle d'avant. `amend` : change la place sans rien ajouter (ce qui était ouvert a
       disparu d'un scan).
     - `placeFrom` : d'une bibliothèque à l'autre, l'onglet et la recherche restent, rien
-      d'ouvert. `returnTo` : le bouton d'une page y revient comme on l'a laissée.
-      « Accueil » (`HOME`) repart de zéro.
+      d'ouvert. `returnTo` : le bouton d'une page y revient comme on l'a laissée ; tout ce
+      qui ouvre une page par son nom passe par `open` d'`useNavigation`, qui le fait.
     - L'album ouvert est désigné par un de ses morceaux (`albumAround`) : renommé, il
       reste ouvert, et une recherche en montre ce qu'elle laisse.
   - Chaque place a un numéro (`ids`), et ce qu'elle garde avec lui (`keep`, `kept`) : le
@@ -1876,9 +1877,20 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     prend le numéro pour clé (`key={id}`).
   - `useKeptView` et `useListSettings` partent de leur dernière lecture (`lastRead`) :
     une liste retrouvée est tout de suite dans son ordre, sinon son défilement bougerait.
-  - Colonne de gauche : les pages, puis la médiathèque (`Mediatheque.tsx`), qui liste avec
-    `LibraryNav` et `PlaylistNav` (`SideLists.tsx`), les mêmes que les colonnes des pages
-    en classique. Le nombre de morceaux d'une bibliothèque y vient de `libraries_list` :
+  - Colonne de gauche (KAN-171), en trois places : en haut, Musique et Favoris
+    (`LISTENING`) ; au milieu, sur toute la hauteur libre, la médiathèque ; en bas
+    (`SideFoot.tsx`), « Entretien », replié au départ (Santé, Doublons, Statistiques,
+    `UPKEEP`), et Réglages, dont Apparence. Une nouvelle page va dans l'un des deux groupes.
+    - À 1 440 × 900, lecteur compris, au moins huit entrées de la médiathèque se voient sans
+      défiler (neuf mesurées) : ne rien ajouter au-dessus ni en dessous sans le revoir.
+    - Ses deux titres, « Bibliothèques » et « Listes », ouvrent leur page. Ils sont là même
+      quand la base ne répond pas : la page dit alors l'erreur. Chacun se replie.
+    - Ce qui est replié est dans le stockage du navigateur (`useFold`, `kanade.folds`).
+    - Platine, Modules et la classique gardent toutes les pages côte à côte ; le menu du mur
+      a la médiathèque à côté, donc ni Listes ni Bibliothèques.
+    - Tests : `openPage` (`src/dev/testPages.ts`), qui déplie « Entretien » s'il le faut.
+  - La médiathèque (`Mediatheque.tsx`) liste avec `LibraryNav` et `PlaylistNav`
+    (`SideLists.tsx`), les mêmes que les colonnes des pages en classique. Le nombre de morceaux d'une bibliothèque y vient de `libraries_list` :
     la liste des morceaux n'est lue que par les pages.
   - La recherche de la page Musique va dans la barre du haut (portail, `searchSlot`) ;
     ses filtres actifs restent sur la page. Ailleurs, la pilule y ramène, le champ pris.

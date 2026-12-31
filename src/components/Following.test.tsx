@@ -8,6 +8,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { openPage } from "../dev/testPages";
 import { groupAlbums } from "../lib/albums";
 import { DATA_IMPORTED } from "../lib/backup";
 import { FollowContext, goToRow, useFollowSetting } from "../lib/follow";
@@ -362,8 +363,7 @@ describe("Réglages › Lecture › Morceau en cours (KAN-163)", () => {
     const { default: App } = await import("../App");
     rtl.render(<App />);
     const user = userEvent.setup();
-    const pages = rtl.within(await rtl.screen.findByRole("navigation", { name: "Pages" }));
-    await user.click(pages.getByRole("button", { name: /^Réglages/ }));
+    await openPage({ ...rtl, user }, "Réglages");
     await user.click(rtl.screen.getByRole("button", { name: "Lecture et son" }));
     const box = () =>
       rtl.screen.getByRole<HTMLInputElement>("checkbox", {

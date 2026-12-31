@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { cutAtSettings, groupAt, searchSettings, SETTINGS_GROUPS } from "./settingsSections";
+import {
+  cutAtSettings,
+  groupAt,
+  searchSettings,
+  sectionsAt,
+  SETTINGS_GROUPS,
+} from "./settingsSections";
 
 /** The titles a search leaves. */
 const found = (query: string) =>
@@ -13,6 +19,7 @@ describe("the sections of Réglages (KAN-178)", () => {
     ]);
     expect(new Set(ids).size).toBe(ids.length);
     expect(SETTINGS_GROUPS.map(({ title }) => title)).toEqual([
+      "Apparence",
       "Bibliothèque et listes",
       "Lecture et son",
       "Clavier",
@@ -23,10 +30,19 @@ describe("the sections of Réglages (KAN-178)", () => {
   });
 
   it("are in the group of a place, the first one without any", () => {
-    expect(groupAt(undefined).id).toBe("libraries");
-    expect(groupAt("theme").id).toBe("libraries");
+    expect(groupAt(undefined).id).toBe("appearance");
+    expect(groupAt("unknown").id).toBe("appearance");
+    expect(groupAt("layout").id).toBe("appearance");
     expect(groupAt("sound").id).toBe("sound");
     expect(groupAt("equalizer").id).toBe("sound");
+  });
+
+  it("show all together, but those of the appearance, long as a page each (KAN-171)", () => {
+    const shown = (place?: string) => sectionsAt(place).map(({ id }) => id);
+    expect(shown("network")).toEqual(["online", "listenbrainz"]);
+    expect(shown("online")).toEqual(["online", "listenbrainz"]);
+    expect(shown("layout")).toEqual(["layout"]);
+    expect([shown(), shown("appearance")]).toEqual([["theme"], ["theme"]]);
   });
 
   it("are found by their title or by another word for them", () => {
@@ -35,10 +51,12 @@ describe("the sections of Réglages (KAN-178)", () => {
     expect(found("replay")).toEqual(["Volume égalisé"]);
     expect(found("articles")).toEqual(["Réglés sur place"]);
     expect(found("musicbrainz")).toEqual(["Recherche en ligne"]);
+    expect(found("apparence")).toEqual(["Thème", "Disposition", "Confort"]);
+    expect(found("néon")).toEqual(["Thème"]);
     // Each word, from the start of one: « gal » is inside « égaliseur ».
     expect(found("fondu volume")).toEqual([]);
     expect(found("gal")).toEqual([]);
-    expect(found("")).toHaveLength(17);
+    expect(found("")).toHaveLength(20);
   });
 
   it("are the links of the texts that name them", () => {

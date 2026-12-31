@@ -1,23 +1,28 @@
-// The Réglages page (KAN-178): a summary beside the settings, in six groups,
+// The Réglages page (KAN-178): a summary beside the settings, in seven groups,
 // one shown at a time; a search that leaves only the sections it finds. A
-// link « Réglages › Lecture » anywhere in Kanade opens its section.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// link « Réglages › Lecture » anywhere in Kanade opens its section. The first
+// group is the appearance (KAN-171).
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigation } from "../lib/navigation";
 import {
   groupAt,
   searchSettings,
+  sectionsAt,
   SETTINGS_GROUPS,
   type SectionId,
   type SettingsPlace,
 } from "../lib/settingsSections";
 import { useSettings } from "../lib/useSettings";
+import { AppearanceSettings } from "./AppearanceSettings";
 import { BackupSettings } from "./BackupSettings";
+import { ComfortSettings } from "./ComfortSettings";
 import { CrossfadeSettings } from "./CrossfadeSettings";
 import { EndlessSettings } from "./EndlessSettings";
 import { EqualizerSettings } from "./EqualizerSettings";
 import { FollowSettings } from "./FollowSettings";
 import { InPlaceSettings } from "./InPlaceSettings";
 import { KeysSettings } from "./KeysSettings";
+import { LayoutSettings } from "./LayoutSettings";
 import { LevelingSettings } from "./LevelingSettings";
 import { LibrarySettings } from "./LibrarySettings";
 import { ListenBrainzSettings } from "./ListenBrainzSettings";
@@ -27,6 +32,7 @@ import { PhoneSettings } from "./PhoneSettings";
 import { PlayerSettings } from "./PlayerSettings";
 import { PlaylistSettings } from "./PlaylistSettings";
 import { PreviousSettings } from "./PreviousSettings";
+import { ThemeSettings } from "./ThemeSettings";
 import { UpdateSettings } from "./UpdateSettings";
 
 interface Props {
@@ -40,22 +46,25 @@ export function SettingsPage({ version, onInstall }: Props) {
   const { settings, failure, save } = useSettings();
   const { place, id, turn, kept } = useNavigation();
   const [query, setQuery] = useState("");
-  const summary = useRef<HTMLElement>(null);
   const opened = groupAt(place.section);
-  const at = place.section ?? opened.id;
+  const here = sectionsAt(place.section);
+  /** Alone on the page, a section is where the page is, not a part of it to go down to. */
+  const alone = here.length < opened.sections.length;
+  const at = alone ? here[0].id : place.section;
   const searching = query.trim() !== "";
-  const found = searchSettings(searching ? query : "").filter(
-    ({ group }) => searching || group === opened,
-  );
+  const found = searching ? searchSettings(query) : [{ group: opened, sections: here }];
 
   // A section asked for is brought to the top, once drawn; gone back to, the
   // page is where it was left (useKeptScroll).
   useEffect(() => {
-    const section = document.getElementById(`settings-${at}`);
+    const section = place.section && document.getElementById(`settings-${place.section}`);
     if (!section || kept("page", true) !== undefined) return;
-    section.scrollIntoView({ block: "start" });
-    // Come from elsewhere, the keyboard starts there too.
-    if (!summary.current?.contains(document.activeElement)) {
+    if (!alone) section.scrollIntoView({ block: "start" });
+    // The keyboard starts there too, unless it is on the button that led there,
+    // the summary's or the page's, or in the section already: a layout chosen
+    // draws the page anew.
+    const focused = document.activeElement;
+    if (!focused?.closest("nav [aria-current]") && !section.contains(focused)) {
       section.focus({ preventScroll: true });
     }
     // Once per place.
@@ -64,6 +73,21 @@ export function SettingsPage({ version, onInstall }: Props) {
 
   const shared = { settings, save };
   const parts: Record<SectionId, ReactNode> = {
+    theme: (
+      <AppearanceSettings title="Thème">
+        <ThemeSettings />
+      </AppearanceSettings>
+    ),
+    layout: (
+      <AppearanceSettings title="Disposition">
+        <LayoutSettings />
+      </AppearanceSettings>
+    ),
+    comfort: (
+      <AppearanceSettings title="Confort">
+        <ComfortSettings />
+      </AppearanceSettings>
+    ),
     scan: <LibrarySettings {...shared} />,
     playlists: <PlaylistSettings />,
     "in-place": <InPlaceSettings />,
@@ -124,10 +148,13 @@ export function SettingsPage({ version, onInstall }: Props) {
                 setQuery("");
               }}
             />
-            <nav ref={summary} aria-label="Sommaire des réglages">
+            <nav aria-label="Sommaire des réglages">
               <ul>
                 {(searching ? found.map(({ group }) => group) : SETTINGS_GROUPS).map((group) => {
-                  const shown = found.find((one) => one.group === group)?.sections ?? [];
+                  const shown =
+                    group === opened && !searching
+                      ? group.sections
+                      : (found.find((one) => one.group === group)?.sections ?? []);
                   return (
                     <li key={group.id}>
                       {entry(group.id, group.title)}

@@ -68,31 +68,35 @@ async function renderApp(image?: (module: ImageModule) => Promise<Uint8Array>) {
   return { ...rtl, view, user: userEvent.setup() };
 }
 
-/** The Appearance page, once the saved appearance is read. */
+/** Réglages › Apparence, once the saved appearance is read. */
 async function openAppearance(image?: (module: ImageModule) => Promise<Uint8Array>) {
   const app = await renderApp(image);
   const { screen, user } = app;
-  await user.click(screen.getByRole("button", { name: "Apparence" }));
+  await user.click(screen.getByRole("button", { name: "Réglages" }));
   await app.waitFor(() => {
     expect(
       screen.getByRole("button", { name: "Revenir à l'apparence par défaut…" }),
     ).toHaveProperty("disabled", false);
   });
-  /** One of its tabs (KAN-179). */
-  const tab = (name: "Thème" | "Disposition" | "Confort") =>
-    user.click(screen.getByRole("tab", { name }));
+  // Another one once a layout has drawn the page anew.
+  const summary = () =>
+    app.within(screen.getByRole("navigation", { name: "Sommaire des réglages" }));
+  const current = () => summary().getByRole("button", { current: true }).textContent;
+  /** One of its three sections, from the summary (KAN-171). */
+  const section = (name: "Thème" | "Disposition" | "Confort") =>
+    user.click(summary().getByRole("button", { name }));
   /** A part of « Personnaliser », opened when it is not. */
   const part = async (name: string) => {
-    if (!screen.queryByRole("tab", { name: "Thème", selected: true })) await tab("Thème");
+    if (current() !== "Thème") await section("Thème");
     const head = screen.getByRole("button", { name: new RegExp(`^${name} `) });
     if (head.ariaExpanded === "false") await user.click(head);
   };
-  /** Ticked or not, on the Confort tab. */
+  /** Ticked or not, in Confort. */
   const comfort = async (name: string | RegExp) => {
-    await tab("Confort");
+    await section("Confort");
     await user.click(screen.getByRole("checkbox", { name }));
   };
-  return { ...app, tab, part, comfort };
+  return { ...app, section, current, part, comfort };
 }
 
 const root = () => document.documentElement;
@@ -120,11 +124,12 @@ afterEach(async () => {
   }
 });
 
-describe("the Appearance page", () => {
+describe("Réglages › Apparence", () => {
   it("shows each change at once, keeps it, and finds it again after a restart", async () => {
     const { calls } = backend();
-    const { screen, user, waitFor, view, fireEvent, tab, part, comfort } = await openAppearance();
-    expect(screen.getByRole("heading", { name: "Apparence" })).toBeTruthy();
+    const { screen, user, waitFor, view, fireEvent, section, part, comfort } =
+      await openAppearance();
+    expect(screen.getByRole("heading", { level: 2, name: "Thème" })).toBeTruthy();
     await part("Clair ou sombre");
     // Dark by default since the médiathèque (KAN-66).
     expect(root().dataset.theme).toBe("dark");
@@ -141,7 +146,7 @@ describe("the Appearance page", () => {
     });
     await user.click(screen.getByRole("radio", { name: "Clair" }));
     // The layout (KAN-66): the classic one, then the médiathèque again.
-    await tab("Disposition");
+    await section("Disposition");
     await user.click(screen.getByRole("radio", { name: /^Classique/ }));
     expect(root().dataset.layout).toBe("classic");
     expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
@@ -213,8 +218,8 @@ describe("the Appearance page", () => {
 
   it("shows the sound's waves behind the player unless turned off (KAN-79)", async () => {
     backend();
-    const { screen, user, waitFor, tab } = await openAppearance();
-    await tab("Confort");
+    const { screen, user, waitFor, section } = await openAppearance();
+    await section("Confort");
     const waves = screen.getByRole("checkbox", {
       name: "Ondes du son derrière la barre du lecteur",
     });
@@ -227,28 +232,30 @@ describe("the Appearance page", () => {
     expect(waves).toHaveProperty("disabled", true);
   });
 
-  it("has three tabs, gone through by the keyboard and by « Précédent » (KAN-179)", async () => {
+  it("shows its three sections one at a time, « Précédent » going back (KAN-171)", async () => {
     backend();
-    const { screen, user, within } = await openAppearance();
-    const shown = () => screen.getByRole("tab", { selected: true }).textContent;
+    const { screen, user, section, current } = await openAppearance();
+    /** The section's title, then those of its blocks. */
     const headings = () =>
-      within(screen.getByRole("tabpanel"))
-        .getAllByRole("heading", { level: 2 })
-        .map((h) => h.textContent);
-    expect(headings()).toEqual(["Thèmes tout faits", "Personnaliser"]);
-    screen.getByRole("tab", { name: "Thème" }).focus();
-    await user.keyboard("{ArrowRight}");
-    expect(headings()).toEqual(["Disposition", "Place des blocs"]);
-    await user.keyboard("{ArrowRight}{ArrowDown}");
-    expect(shown()).toBe("Confort");
-    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Confort" }));
-    expect(headings()).toEqual(["Taille du texte", "Zoom", "Lisibilité", "Animations"]);
+      [...document.querySelectorAll(".settings-parts :is(h2, h3)")].map((h) => h.textContent);
+    expect(current()).toBe("Thème");
+    expect(headings()).toEqual(["Thème", "Thèmes tout faits", "Personnaliser"]);
+    await section("Disposition");
+    expect(headings()).toEqual(["Disposition", "Choisir une disposition", "Place des blocs"]);
+    // Chosen from the summary, the keyboard stays there.
+    expect(document.activeElement?.textContent).toBe("Disposition");
+    await section("Confort");
+    const comfort = ["Confort", "Taille du texte", "Zoom", "Lisibilité", "Animations"];
+    expect(headings()).toEqual(comfort);
     // Chosen again, it is where the window is.
-    await user.click(screen.getByRole("tab", { name: "Confort" }));
+    await section("Confort");
     await user.click(screen.getByRole("button", { name: "Page précédente" }));
-    expect(shown()).toBe("Disposition");
+    expect(current()).toBe("Disposition");
     await user.click(screen.getByRole("button", { name: "Page précédente" }));
-    expect(shown()).toBe("Thème");
+    expect(current()).toBe("Thème");
+    // A search finds them, each whole.
+    await user.type(screen.getByRole("searchbox", { name: "Rechercher un réglage" }), "zoom");
+    expect(headings()).toEqual(comfort);
   });
 
   it("opens one part of the theme at a time, each saying what it holds (KAN-179)", async () => {
@@ -609,8 +616,8 @@ describe("the Appearance page", () => {
 
   it("moves the médiathèque's blocks, keeps them, and puts them back (KAN-155)", async () => {
     backend();
-    const { screen, user, waitFor, within, view, tab } = await openAppearance();
-    await tab("Disposition");
+    const { screen, user, waitFor, within, view, section } = await openAppearance();
+    await section("Disposition");
     const place = (group: string, name: string) =>
       within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", { name });
     const reset = () => screen.getByRole("button", { name: "Remettre la disposition d'origine" });
@@ -646,7 +653,7 @@ describe("the Appearance page", () => {
     // A restart: as they were left.
     view.unmount();
     root().removeAttribute("style");
-    await (await openAppearance()).tab("Disposition");
+    await (await openAppearance()).section("Disposition");
     expect(place("Place du lecteur", "À droite")).toHaveProperty("checked", true);
     expect(place("Place du menu", "À droite")).toHaveProperty("checked", true);
     expect(variable("--menu-chosen")).toBe("316px");
@@ -665,8 +672,8 @@ describe("the Appearance page", () => {
 
   it("changes the layout to Platine at once, and keeps it (KAN-156)", async () => {
     backend();
-    const { screen, user, waitFor, view, tab } = await openAppearance();
-    await tab("Disposition");
+    const { screen, user, waitFor, view, section } = await openAppearance();
+    await section("Disposition");
     const platine = () => screen.getByRole("radio", { name: /^Platine/ });
     expect(platine()).toHaveProperty("checked", false);
     await user.click(platine());
@@ -680,15 +687,15 @@ describe("the Appearance page", () => {
       expect(appearance.handle("appearance_get")).toMatchObject({ layout: "deck" });
     });
     view.unmount();
-    await (await openAppearance()).tab("Disposition");
+    await (await openAppearance()).section("Disposition");
     expect(platine()).toHaveProperty("checked", true);
     expect(root().dataset.layout).toBe("deck");
   });
 
   it("keeps the layout chosen under the keyboard, the page drawn anew or not (KAN-157)", async () => {
     backend();
-    const { screen, user, waitFor, view, tab } = await openAppearance();
-    await tab("Disposition");
+    const { screen, user, waitFor, view, section } = await openAppearance();
+    await section("Disposition");
     const choice = (name: RegExp) => screen.getByRole("radio", { name });
     for (const [name, id] of [
       [/^Modules/, "modules"],
@@ -705,16 +712,16 @@ describe("the Appearance page", () => {
     }
     expect(screen.queryByRole("radiogroup", { name: "Place du lecteur" })).toBeNull();
     // Another choice: the page left and opened again takes no focus. It is on
-    // the tab it was left on.
+    // the section it was left on.
     await user.click(screen.getByRole("button", { name: "Santé" }));
-    await user.click(screen.getByRole("button", { name: "Apparence" }));
+    await user.click(screen.getByRole("button", { name: "Réglages" }));
     expect(choice(/^Modules/)).toHaveProperty("checked", true);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Apparence" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Réglages" }));
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toMatchObject({ layout: "modules" });
     });
     view.unmount();
-    await (await openAppearance()).tab("Disposition");
+    await (await openAppearance()).section("Disposition");
     expect(choice(/^Modules/)).toHaveProperty("checked", true);
   });
 
@@ -750,8 +757,8 @@ describe("the Appearance page", () => {
 
   it("makes the text alone bigger, the lists' rows with it, and keeps it (KAN-46)", async () => {
     backend();
-    const { screen, user, waitFor, view, tab } = await openAppearance();
-    await tab("Confort");
+    const { screen, user, waitFor, view, section } = await openAppearance();
+    await section("Confort");
     expect(screen.getByRole("radio", { name: "Normale" })).toHaveProperty("checked", true);
     await user.click(screen.getByRole("radio", { name: "Très grande" }));
     expect(variable("--text-scale")).toBe("1.3");
@@ -971,8 +978,8 @@ describe("the Appearance page", () => {
 
   it("zooms the whole window from the page, the keyboard and the wheel", async () => {
     backend();
-    const { screen, user, waitFor, fireEvent, tab } = await openAppearance();
-    await tab("Confort");
+    const { screen, user, waitFor, fireEvent, section } = await openAppearance();
+    await section("Confort");
     const zoom = () => (appearance.handle("appearance_get") as Appearance).zoom;
     const shown = () => screen.queryByRole("status")?.textContent;
 

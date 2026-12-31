@@ -14,7 +14,6 @@ const PATHS = {
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1L11 21h4l.3-2.9a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4Z",
   back: "M15 5l-7 7 7 7",
   forward: "M9 5l7 7-7 7",
-  home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM21 21l-5-5",
   locate:
     "M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM12 2v3M12 19v3M2 12h3M19 12h3M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
@@ -61,6 +60,9 @@ const PATHS = {
   /** The wall of covers (KAN-159), and what opens its menu. */
   wall: "M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z",
   menu: "M4 6h16M4 12h16M4 18h16",
+  /* A spanner. */
+  upkeep:
+    "M20.5 7.5a5 5 0 0 1-6.8 4.7l-7.5 7.5a2 2 0 0 1-2.9-2.9l7.5-7.5a5 5 0 0 1 6.1-6.6L14 5.600l.6 3.800 3.800.600Z",
   grip: "M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01",
   /** The Scène (KAN-158): the corners of the whole screen. */
   stage: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",

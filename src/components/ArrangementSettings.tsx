@@ -28,7 +28,7 @@ export function ArrangementSettings({
   return (
     <div className="arrangement">
       <div className="arrangement-choices">
-        <h3 id="player-place-title">Place du lecteur</h3>
+        <h4 id="player-place-title">Place du lecteur</h4>
         <div className="choice-row" role="radiogroup" aria-labelledby="player-place-title">
           {PLAYER_PLACES.map((p) => (
             <label key={p.id} className="choice">
@@ -44,7 +44,7 @@ export function ArrangementSettings({
             </label>
           ))}
         </div>
-        <h3 id="menu-place-title">Place du menu</h3>
+        <h4 id="menu-place-title">Place du menu</h4>
         <div className="choice-row" role="radiogroup" aria-labelledby="menu-place-title">
           {MENU_PLACES.map((m) => (
             <label key={m.id} className="choice">

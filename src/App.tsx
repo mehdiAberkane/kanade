@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { AppearancePage } from "./components/AppearancePage";
 import { AppearanceProvider } from "./components/AppearanceProvider";
 import { ColumnEdge } from "./components/ColumnEdge";
 import { DatabaseBanner } from "./components/DatabaseBanner";
@@ -17,14 +16,15 @@ import { PhoneNotice } from "./components/PhoneNotice";
 import { Mediatheque, MediathequeButton } from "./components/Mediatheque";
 import { ModulesFrame } from "./components/ModulesFrame";
 import { ModulesMenu } from "./components/ModulesMenu";
+import { NavButton } from "./components/NavButton";
 import { Notices } from "./components/Notices";
 import { NowSide } from "./components/NowSide";
 import { QueueMenus } from "./components/QueueMenu";
 import { PlayerKeys } from "./components/PlayerKeys";
 import { PlayerSays } from "./components/PlayerSays";
-import { PlayingMark } from "./components/PlayingMark";
 import { PlaylistsPage } from "./components/PlaylistsPage";
 import { SettingsPage } from "./components/SettingsPage";
+import { SideFoot } from "./components/SideFoot";
 import { Stage } from "./components/Stage";
 import { StatsPage, type TracksStart } from "./components/StatsPage";
 import { TracksProvider } from "./components/TracksProvider";
@@ -39,7 +39,6 @@ import {
   amend,
   closeIn,
   goTo,
-  HOME,
   isWall,
   NavigationContext,
   placeFrom,
@@ -57,7 +56,6 @@ import { SEARCH_HINT } from "./lib/search";
 import { useCoversFollowLibraries } from "./lib/covers";
 import { FollowContext, useFollowSetting } from "./lib/follow";
 import { useKeptScroll } from "./lib/keptScroll";
-import { formatNumber } from "./lib/libraries";
 import { StageContext, useStageState } from "./lib/stage";
 import { statusLine } from "./lib/updater";
 import { useAppearance } from "./lib/useAppearance";
@@ -74,7 +72,7 @@ import "./stage.css";
 // After App.css: a palette's block wins over the base one (KAN-117).
 import "./themes.css";
 
-/** The pages, in the order of the bar or of the column. */
+/** The pages, in the order of the classic bar and of the tabs of Platine and Modules. */
 const PAGES: { page: Page; label: string; icon: IconName }[] = [
   { page: "tracks", label: "Musique", icon: "music" },
   { page: "favorites", label: "Favoris", icon: "heart" },
@@ -83,9 +81,16 @@ const PAGES: { page: Page; label: string; icon: IconName }[] = [
   { page: "health", label: "Santé", icon: "health" },
   { page: "duplicates", label: "Doublons", icon: "duplicates" },
   { page: "stats", label: "Statistiques", icon: "stats" },
-  { page: "appearance", label: "Apparence", icon: "appearance" },
   { page: "settings", label: "Réglages", icon: "settings" },
 ];
+
+/**
+ * In the left column (KAN-171), the pages listened from, over the
+ * médiathèque, which opens the libraries' and the playlists'; those of
+ * « Entretien », under it.
+ */
+const LISTENING: Page[] = ["tracks", "favorites"];
+const UPKEEP: Page[] = ["health", "duplicates", "stats"];
 
 /** Whether the « En cours » column is shown, kept from one launch to the next. */
 const NOW_COLUMN = "kanade.nowColumn";
@@ -180,6 +185,21 @@ function Frame() {
     },
     [openLibrary, wall],
   );
+  const wallLibrary = wallPlace(history).library;
+  const { page } = place;
+  const open = useCallback(
+    (to: Page) => {
+      if (to !== page || (wall && !covered)) {
+        // From another page: as it was left (KAN-167).
+        setHistory((h) => returnTo(h, to, wall));
+        openLibrary();
+      } else if (wall && to === "tracks") {
+        // Over the wall, the music's page has its lists: tracks, artists…
+        go({ page: to, library: wallLibrary, listed: true });
+      } else go({ page: to });
+    },
+    [page, wall, covered, wallLibrary, go, openLibrary],
+  );
   /** What each place of the history keeps, by its number: its scroll… (KAN-167). */
   const [memory] = useState(() => new Map<number, Map<string, unknown>>());
   useEffect(() => {
@@ -190,6 +210,7 @@ function Frame() {
       place,
       id: history.ids[history.at],
       go,
+      open,
       turn: (change) => {
         setHistory((h) => goTo(h, { ...h.places[h.at], ...change }));
       },
@@ -234,7 +255,7 @@ function Frame() {
       },
       searchSlot,
     }),
-    [history, place, go, memory, searchAsked, searchSlot, openLibrary],
+    [history, place, go, open, memory, searchAsked, searchSlot, openLibrary],
   );
   /** Behind a page, the wall stays as it was, its search field put away. */
   const behindPage = useMemo<Navigation>(
@@ -245,7 +266,6 @@ function Frame() {
     }),
     [navigation, history, covered, searchSlot],
   );
-  const wallLibrary = behindPage.place.library;
   /** What was open over the wall goes: an album, or a page. */
   const backToWall = useCallback(() => {
     go({ page: "tracks", library: wallLibrary });
@@ -301,10 +321,9 @@ function Frame() {
     }
   }
 
-  const { page } = place;
-  /** `onChosen`: once one is, the menu of the wall closes. */
-  const pageButtons = (onChosen?: () => void) =>
-    PAGES.map((p) => (
+  /** All the pages' buttons, or these ones; `onChosen`: once one is, the wall's menu closes. */
+  const pageButtons = (only?: Page[], onChosen?: () => void) =>
+    PAGES.filter((p) => !only || only.includes(p.page)).map((p) => (
       <NavButton
         key={p.page}
         active={p.page === page && (!wall || covered)}
@@ -312,14 +331,7 @@ function Frame() {
         count={p.page === "favorites" ? favorites : null}
         playing={p.page === "favorites" ? playingFrom(playing, { kind: "favorites" }) : null}
         onSelect={() => {
-          if (p.page !== page || (wall && !covered)) {
-            // From another page: as it was left (KAN-167).
-            setHistory((h) => returnTo(h, p.page, wall));
-            openLibrary();
-          } else if (wall && p.page === "tracks") {
-            // Over the wall, the music's page has its lists: tracks, artists…
-            go({ page: p.page, library: wallLibrary, listed: true });
-          } else go({ page: p.page });
+          open(p.page);
           onChosen?.();
         }}
       >
@@ -349,7 +361,6 @@ function Frame() {
       )}
       {page === "duplicates" && <DuplicatesPage />}
       {page === "stats" && <StatsPage onShow={showTracks} />}
-      {page === "appearance" && <AppearancePage />}
       {page === "settings" && <SettingsPage version={version} onInstall={confirm} />}
     </PageFrame>
   );
@@ -377,9 +388,14 @@ function Frame() {
         {places.menu === "right" && menuEdge}
         <aside className="library-side">
           <nav className="pages-nav" aria-label="Pages">
-            {pageButtons()}
+            {pageButtons(LISTENING)}
           </nav>
           <Mediatheque />
+          <SideFoot
+            here={UPKEEP.includes(page)}
+            upkeep={pageButtons(UPKEEP)}
+            settings={pageButtons(["settings"])}
+          />
         </aside>
         {places.menu === "left" && menuEdge}
       </Fragment>
@@ -442,7 +458,8 @@ function Frame() {
                                   >
                                     Mur de pochettes
                                   </NavButton>
-                                  {pageButtons(close)}
+                                  {/* The libraries' and the playlists' beside them, in the médiathèque. */}
+                                  {pageButtons([...LISTENING, ...UPKEEP, "settings"], close)}
                                 </>
                               )}
                             />
@@ -474,21 +491,6 @@ function Frame() {
                           )}
                           {tabbed && <MediathequeButton />}
                           <div className="top-center">
-                            {/* Over the pages' tabs, « Musique » is right under it;
-                            the wall's menu starts with the wall. */}
-                            {!tabbed && !wall && (
-                              <button
-                                type="button"
-                                className="round-btn home-btn"
-                                aria-label="Accueil : toute la musique"
-                                title="Accueil"
-                                onClick={() => {
-                                  go(HOME);
-                                }}
-                              >
-                                <Icon name="home" size={22} />
-                              </button>
-                            )}
                             {/* On the music's page or the favourites', its search field comes here. */}
                             {page === "tracks" || page === "favorites" ? (
                               <div ref={setSearchSlot} className="top-search" />
@@ -619,33 +621,6 @@ function PageFrame({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   useKeptScroll(main, "page");
   return <main ref={main}>{children}</main>;
-}
-
-function NavButton(props: {
-  /** The page shown is this one. */
-  active: boolean;
-  icon?: IconName;
-  /** A number said beside the name: the favourites'. Not shown at 0. */
-  count?: number | null;
-  /** The player's queue comes from the page's list: the favourites (KAN-96). */
-  playing?: "playing" | "paused" | null;
-  onSelect: () => void;
-  children: string;
-}) {
-  const { active } = props;
-  const count = props.count ?? 0;
-  return (
-    <button
-      className={`nav-btn${active ? " active" : ""}`}
-      aria-current={active ? "page" : undefined}
-      onClick={props.onSelect}
-    >
-      {props.icon && <Icon name={props.icon} />}
-      {props.icon ? <span>{props.children}</span> : props.children}
-      {props.playing && <PlayingMark playing={props.playing === "playing"} />}
-      {count > 0 && <span className="nav-count">{formatNumber(count)}</span>}
-    </button>
-  );
 }
 
 /**

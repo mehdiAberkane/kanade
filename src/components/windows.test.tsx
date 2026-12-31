@@ -163,7 +163,7 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
         { ...window(["Annuler", "Figer"], "Figer"), role: "alertdialog" },
       ],
       [
-        ["Apparence", "Revenir à l'apparence par défaut…"],
+        ["Réglages", "Revenir à l'apparence par défaut…"],
         /^Revenir à l'apparence par défaut$/,
         question("Tout remettre"),
       ],

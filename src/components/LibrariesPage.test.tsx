@@ -468,6 +468,7 @@ describe("Settings › Bibliothèques", () => {
   async function openSettings() {
     const app = await renderApp();
     await app.user.click(app.screen.getByRole("button", { name: "Réglages" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Bibliothèque et listes" }));
     return app;
   }
 

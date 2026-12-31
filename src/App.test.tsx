@@ -103,16 +103,17 @@ describe("App", () => {
     expect(screen.getByText("…")).toBeTruthy();
   });
 
-  it("switches between the library and the settings from the top bar", async () => {
+  it("switches between the music, the libraries and the settings from the left column", async () => {
     backend();
     const { screen, user, within } = await renderApp();
-    const pages = within(screen.getByRole("navigation", { name: "Pages" }));
-    const settings = pages.getByRole("button", { name: "Réglages" });
+    const settings = within(
+      screen.getByRole("navigation", { name: "Entretien et réglages" }),
+    ).getByRole("button", { name: "Réglages" });
     await user.click(settings);
     expect(screen.getByRole("heading", { name: "Réglages" })).toBeTruthy();
     expect(settings.getAttribute("aria-current")).toBe("page");
-    await user.click(pages.getByRole("button", { name: "Bibliothèques" }));
-    expect(screen.getByRole("heading", { name: "Bibliothèques" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Bibliothèques" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Bibliothèques" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Musique" }));
     expect(screen.getByRole("heading", { level: 1, name: "Toute la musique" })).toBeTruthy();
   });

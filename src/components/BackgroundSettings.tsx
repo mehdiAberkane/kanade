@@ -88,7 +88,7 @@ export function BackgroundSettings() {
           sa place.
         </p>
       )}
-      <h4>Transparence des panneaux</h4>
+      <h5>Transparence des panneaux</h5>
       <Radios
         name="transparency"
         label="Transparence des panneaux"

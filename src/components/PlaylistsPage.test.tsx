@@ -141,7 +141,11 @@ describe("Listes page", () => {
     await side.findByRole("button", { name: /Apéro jazz/ });
     // The médiathèque's column lists them, each saying what it is (KAN-66).
     const tree = app.within(app.screen.getByRole("navigation", { name: "Listes de lecture" }));
-    expect(tree.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    expect(tree.getAllByRole("button").map((b) => b.textContent || b.ariaLabel)).toEqual([
+      // What is over them: their page, a new one, the fold (KAN-171).
+      "Listes",
+      "Créer une liste",
+      "Replier les listes",
       "SoiréesDossier · 2 listes",
       "Apéro jazzListe · 24 morceaux",
       "DînerListe · 12 morceaux",
@@ -1480,6 +1484,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
 describe("Réglages › Listes de lecture (KAN-57)", () => {
   async function openSettings(app: App) {
     await app.user.click(await app.screen.findByRole("button", { name: "Réglages" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Bibliothèque et listes" }));
     const title = await app.screen.findByRole("heading", { level: 2, name: "Listes de lecture" });
     return app.within(title.parentElement as HTMLElement);
   }

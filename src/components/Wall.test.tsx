@@ -434,7 +434,15 @@ describe("the menu of the wall", () => {
       .getAllByRole("button");
     expect(pages[0].textContent).toBe("Mur de pochettes");
     expect(pages[0].getAttribute("aria-current")).toBe("page");
-    expect(pages[1].textContent).toBe("Musique");
+    // The libraries' and the playlists' are opened from the médiathèque beside them.
+    expect(pages.slice(1).map((b) => b.textContent.replace(/[\d\s]+$/, ""))).toEqual([
+      "Musique",
+      "Favoris",
+      "Santé",
+      "Doublons",
+      "Statistiques",
+      "Réglages",
+    ]);
     expect(pages[1].getAttribute("aria-current")).toBeNull();
     await app.user.click(menu.getByRole("button", { name: "Réglages" }));
     // The keyboard is back on the button, which says where one is.
@@ -638,8 +646,8 @@ describe("the background behind the wall", () => {
     expect(document.querySelector(".neon, .backdrop")).toBeNull();
     const mica = calls.filter((c) => c.cmd === "window_mica");
     expect(mica.map((c) => (c.args as { on: boolean }).on)).not.toContain(true);
-    await choose(app, "Apparence");
-    await app.user.click(app.screen.getByRole("tab", { name: "Disposition" }));
+    await choose(app, "Réglages");
+    await app.user.click(app.screen.getByRole("button", { name: "Disposition" }));
     expect(app.screen.getByText(/^Les pochettes tiennent lieu de fond/)).toBeTruthy();
     // Another layout has them back.
     await app.user.click(app.screen.getByRole("radio", { name: /^Médiathèque/ }));

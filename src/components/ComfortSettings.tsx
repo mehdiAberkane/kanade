@@ -1,5 +1,5 @@
-// Apparence › Confort (KAN-179): what makes the window easier to read,
-// whatever it looks like.
+// Réglages › Apparence › Confort (KAN-179): what makes the window easier to
+// read, whatever it looks like.
 import { TEXT_SIZES, ZOOM_LEVELS } from "../lib/appearance";
 import { useAppearance } from "../lib/useAppearance";
 import { Check, Radios, Section } from "./Choices";
