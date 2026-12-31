@@ -13,7 +13,8 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
-import { AlbumTiles, GroupActions } from "./TrackGroup";
+import { GroupHeader } from "./GroupHeader";
+import { AlbumTiles, TracksActions } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
 
 /** Album tiles drawn at first, then at each « Afficher … de plus ». */
@@ -68,18 +69,17 @@ export function GenrePage({
         <button ref={back} type="button" className="btn album-back" onClick={onBack}>
           ‹ Genres
         </button>
-        <header className="album-header">
-          <Cover album={genre.cover} size={160} large />
-          <div>
-            <p className="page-kind">Genre</p>
-            <h2 id="genre-heading">{genre.name}</h2>
-            <p>{genreLine(genre)}</p>
-            <p className="hint">
-              {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
-            </p>
-            <GroupActions tracks={tracks} title={genre.name} />
-          </div>
-        </header>
+        <GroupHeader
+          kind="Genre"
+          picture={<Cover album={genre.cover} size="var(--picture)" large />}
+          heading={<h2 id="genre-heading">{genre.name}</h2>}
+          actions={<TracksActions tracks={tracks} name={genre.name} />}
+        >
+          <p>{genreLine(genre)}</p>
+          <p className="hint">
+            {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
+          </p>
+        </GroupHeader>
         <section aria-labelledby="genre-albums">
           <h3 id="genre-albums">Albums</h3>
           <AlbumTiles albums={albums} onOpen={onOpenAlbum} step={ALBUMS_STEP} />

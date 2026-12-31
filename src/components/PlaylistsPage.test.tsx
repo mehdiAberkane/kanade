@@ -17,6 +17,14 @@ import { TRACKS_MARKED } from "../lib/marks";
 import { PLAYLIST_FOLDER_EVENT } from "../lib/playlistFolder";
 import { ROW_HEIGHTS } from "../lib/appearance";
 import type { Imported, PlaylistEdit, Playlists } from "../lib/playlists";
+import {
+  chooseMore,
+  createOrImport,
+  entriesOf,
+  openMore,
+  openSubMenu,
+  whyOf,
+} from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -82,8 +90,29 @@ const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, "
  */
 async function openPlaylists(app: App) {
   await app.user.click(await app.screen.findByRole("button", { name: "Listes" }));
-  await app.screen.findByRole("group", { name: "Créer ou importer" });
+  await app.screen.findByRole("button", { name: "Créer ou importer" });
   return app.within(document.body);
+}
+
+/** The folders « Ranger dans un dossier » offers, for the playlist shown. */
+async function foldersOffered(app: App) {
+  await openMore(app);
+  return app.within(await openSubMenu(app, "Ranger dans un dossier"));
+}
+
+/** Files the playlist shown in a folder, or in none (« Aucun »). */
+async function fileIn(app: App, folder: string) {
+  const offered = await foldersOffered(app);
+  await app.user.click(offered.getByRole("menuitemradio", { name: folder }));
+}
+
+/** The folder the playlist shown is in, as its menu marks it. */
+async function filedIn(app: App) {
+  const offered = await foldersOffered(app);
+  const marked = offered.getAllByRole("menuitemradio", { checked: true }).map((m) => m.textContent);
+  await app.user.keyboard("{Escape}{Escape}");
+  expect(marked).toHaveLength(1);
+  return marked[0];
 }
 
 /** A playlist's grid, once its rows are drawn. */
@@ -165,13 +194,14 @@ describe("Listes page", () => {
     expect(tree.getByRole("button", { name: /^Apéro jazz/ }).getAttribute("aria-current")).toBe(
       "true",
     );
-    const making = app.within(app.screen.getByRole("group", { name: "Créer ou importer" }));
-    expect(making.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Nouvelle liste",
-      "Nouvelle liste par règle",
-      "Nouveau dossier",
+    await app.user.click(app.screen.getByRole("button", { name: "Créer ou importer" }));
+    expect(entriesOf(app.screen.getByRole("menu", { name: "Créer ou importer" }))).toEqual([
+      "Nouvelle liste…",
+      "Nouvelle liste par règle…",
+      "Nouveau dossier de listes…",
       "Importer…",
     ]);
+    await app.user.keyboard("{Escape}");
     // The first playlist, its sort left to its order.
     expect(heading(app)).toBe("Apéro jazz");
     const grid = await playlistGrid(app, "Apéro jazz", 24);
@@ -195,12 +225,17 @@ describe("Listes page", () => {
     const side = await openPlaylists(app);
     expect(await app.screen.findByText(/Aucune liste de lecture pour l'instant/)).toBeTruthy();
     // The first one, in no folder.
-    await app.user.click(side.getByRole("button", { name: "Nouvelle liste" }));
+    await createOrImport(app, "Nouvelle liste…");
     await app.user.type(side.getByRole("textbox"), "Première{Enter}");
     await app.waitFor(() => {
       expect(heading(app)).toBe("Première");
     });
     expect(edits()).toEqual([{ kind: "create", name: "Première", folder: null, tracks: [] }]);
+    // No folder to file it in, and why.
+    const file = app
+      .within(await openMore(app))
+      .getByRole("menuitem", { name: "Ranger dans un dossier" });
+    expect(whyOf(file)).toBe("Aucun dossier de listes pour l'instant.");
     app.cleanup();
 
     backend({ overrides: { playlists_get: refuse({ code: "database", message: "locked" }) } });
@@ -213,12 +248,13 @@ describe("Listes page", () => {
 
     backend({ overrides: { tracks_list: refuse({ code: "database", message: "locked" }) } });
     const noTracks = await renderApp();
-    const without = await openPlaylists(noTracks);
+    await openPlaylists(noTracks);
     expect((await noTracks.screen.findByRole("alert")).textContent).toBe(
       "Impossible de lire les morceaux : Erreur de la base de Kanade : locked",
     );
     // Nothing to find a file's tracks among: no import.
-    expect(without.queryByRole("button", { name: "Importer…" })).toBeNull();
+    await noTracks.user.click(noTracks.screen.getByRole("button", { name: "Créer ou importer" }));
+    expect(noTracks.screen.queryByRole("menuitem", { name: "Importer…" })).toBeNull();
   });
 
   it("shows nothing outside the app, which gives the playlists", async () => {
@@ -242,7 +278,7 @@ describe("Listes page", () => {
     const side = await openPlaylists(app);
     await side.findByRole("button", { name: /Apéro jazz/ });
 
-    await app.user.click(side.getByRole("button", { name: "Nouvelle liste" }));
+    await createOrImport(app, "Nouvelle liste…");
     const name = side.getByRole("textbox", { name: "Nom de la nouvelle liste" });
     expect(document.activeElement).toBe(name);
     await app.user.type(name, "voiture{Enter}");
@@ -258,30 +294,31 @@ describe("Listes page", () => {
     });
     // Made in the folder of the playlist shown.
     expect(edits().slice(-1)[0]).toEqual({ kind: "create", name: "Route", folder: 1, tracks: [] });
-    expect(app.screen.getByRole("combobox", { name: "Dossier" })).toHaveProperty("value", "1");
+    expect(await filedIn(app)).toBe("Soirées");
 
-    await app.user.click(app.screen.getByRole("button", { name: "Renommer" }));
+    await chooseMore(app, "Renommer…");
     const rename = app.screen.getByRole("textbox", { name: "Nouveau nom de la liste" });
     expect(rename).toHaveProperty("value", "Route");
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("textbox")).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: "Renommer" }));
+    await chooseMore(app, "Renommer…");
     await app.user.type(app.screen.getByRole("textbox"), "{Control>}a{/Control}Trajet{Enter}");
     await app.waitFor(() => {
       expect(heading(app)).toBe("Trajet");
     });
 
-    await app.user.click(app.screen.getByRole("button", { name: "Dupliquer" }));
+    await chooseMore(app, "Dupliquer");
     await app.waitFor(() => {
       expect(heading(app)).toBe("Trajet (copie)");
     });
-    await app.user.selectOptions(app.screen.getByRole("combobox", { name: "Dossier" }), "");
+    await fileIn(app, "Aucun");
     expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 8, folder: null });
-    await app.user.selectOptions(app.screen.getByRole("combobox", { name: "Dossier" }), "1");
+    expect(await filedIn(app)).toBe("Aucun");
+    await fileIn(app, "Soirées");
     expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 8, folder: 1 });
 
     // Not asked: « Annuler » puts it back (KAN-176).
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
+    await chooseMore(app, "Supprimer la liste");
     expect((await app.screen.findByRole("status")).textContent).toBe(
       "Liste « Trajet (copie) » supprimée.",
     );
@@ -293,25 +330,23 @@ describe("Listes page", () => {
     expect(app.screen.queryByRole("status")).toBeNull();
     expect(edits().slice(-1)[0]).toEqual({ kind: "undo", undo: 1 });
     // In the folder it was in.
-    expect(app.screen.getByRole("combobox", { name: "Dossier" })).toHaveProperty("value", "1");
+    expect(await filedIn(app)).toBe("Soirées");
   });
 
   it("puts back a playlist or a folder once the page is left, and says it (KAN-176)", async () => {
     backend();
     const app = await renderApp();
     const side = await openPlaylists(app);
-    const deleted = async (name: RegExp, button: string) => {
-      await app.user.click(await side.findByRole("button", { name }));
-      await app.user.click(app.screen.getByRole("button", { name: button }));
-    };
     const undo = async (said: string) => {
       const notice = (await app.screen.findByText(said)).closest<HTMLElement>(".toast");
       await app.user.click(
         app.within(notice as HTMLElement).getByRole("button", { name: "Annuler" }),
       );
     };
-    await deleted(/^Dîner/, "Supprimer");
-    await deleted(/^Soirées/, "Supprimer le dossier");
+    await app.user.click(await side.findByRole("button", { name: /^Dîner/ }));
+    await chooseMore(app, "Supprimer la liste");
+    await app.user.click(await side.findByRole("button", { name: /^Soirées/ }));
+    await app.user.click(app.screen.getByRole("button", { name: "Supprimer le dossier" }));
     await app.user.click(app.screen.getByRole("button", { name: "Musique" }));
     await undo("Dossier « Soirées » supprimé : ses listes restent.");
     expect(await app.screen.findByText("Dossier « Soirées » remis.")).toBeTruthy();
@@ -329,7 +364,7 @@ describe("Listes page", () => {
     const app = await renderApp();
     const side = await openPlaylists(app);
     await app.user.click(await side.findByRole("button", { name: /^Dîner/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
+    await chooseMore(app, "Supprimer la liste");
     await app.screen.findByText("Liste « Dîner » supprimée.");
     // Undone already, or too many edits since: Rust kept the last ones only.
     const { invoke } = await import("@tauri-apps/api/core");
@@ -346,7 +381,7 @@ describe("Listes page", () => {
     });
     const app = await renderApp();
     await openPlaylists(app);
-    await app.user.click(await app.screen.findByRole("button", { name: "Renommer" }));
+    await chooseMore(app, "Renommer…");
     await app.user.type(app.screen.getByRole("textbox"), "{Control>}a{/Control}Jazz{Enter}");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Le nom « Jazz » est déjà pris : choisis-en un autre.",
@@ -356,13 +391,13 @@ describe("Listes page", () => {
     // An action of the header refused: said the same way.
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("alert")).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: "Dupliquer" }));
+    await chooseMore(app, "Dupliquer");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Le nom « Jazz » est déjà pris : choisis-en un autre.",
     );
     // A deletion refused: the playlist, or the folder, stays.
     await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
-    await app.user.click(app.screen.getByRole("button", { name: "Supprimer" }));
+    await chooseMore(app, "Supprimer la liste");
     expect((await app.screen.findByRole("alert")).textContent).toContain("déjà pris");
     expect(heading(app)).toBe("Apéro jazz");
     await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
@@ -379,19 +414,19 @@ describe("Listes page", () => {
     const side = await openPlaylists(app);
     await side.findByRole("button", { name: /Apéro jazz/ });
 
-    await app.user.click(side.getByRole("button", { name: "Nouveau dossier" }));
+    await createOrImport(app, "Nouveau dossier de listes…");
     await app.user.type(
       side.getByRole("textbox", { name: "Nom du nouveau dossier" }),
       "soirées{Enter}",
     );
     expect(side.getByRole("alert").textContent).toContain("« soirées » est déjà pris");
     await app.user.click(side.getByRole("button", { name: "Annuler" }));
-    await app.user.click(side.getByRole("button", { name: "Nouveau dossier" }));
+    await createOrImport(app, "Nouveau dossier de listes…");
     await app.user.type(side.getByRole("textbox"), "Voyages{Enter}");
     await app.waitFor(() => {
       expect(heading(app)).toBe("Voyages");
     });
-    expect(app.screen.getByText(/Dossier · 0 liste\./)).toBeTruthy();
+    expect(app.screen.getByText(/^0 liste\./)).toBeTruthy();
     await app.user.click(app.screen.getByRole("button", { name: "Renommer le dossier" }));
     await app.user.type(
       app.screen.getByRole("textbox", { name: "Nouveau nom du dossier" }),
@@ -403,7 +438,7 @@ describe("Listes page", () => {
     await app.user.click(app.screen.getByRole("button", { name: "Renommer le dossier" }));
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     // A new playlist goes into the folder shown.
-    await app.user.click(side.getByRole("button", { name: "Nouvelle liste" }));
+    await createOrImport(app, "Nouvelle liste…");
     await app.user.type(side.getByRole("textbox"), "Plage{Enter}");
     await app.waitFor(() => {
       expect(heading(app)).toBe("Plage");
@@ -413,7 +448,7 @@ describe("Listes page", () => {
 
     // A folder's page opens its playlists.
     await app.user.click(side.getByRole("button", { name: /^Soirées/ }));
-    expect(app.screen.getByText(/Dossier · 2 listes\./)).toBeTruthy();
+    expect(app.screen.getByText(/^2 listes\./)).toBeTruthy();
     await app.user.click(app.screen.getByRole("button", { name: "Dîner · 12 morceaux" }));
     expect(heading(app)).toBe("Dîner");
 
@@ -432,7 +467,7 @@ describe("Listes page", () => {
     await app.waitFor(() => {
       expect(heading(app)).toBe("Soirées");
     });
-    expect(app.screen.getByText(/Dossier · 2 listes\./)).toBeTruthy();
+    expect(app.screen.getByText(/^2 listes\./)).toBeTruthy();
   });
 
   it("moves tracks with Alt and the arrows, and takes them out with Delete or the menu", async () => {
@@ -673,9 +708,9 @@ describe("Import and export", () => {
   it("imports a M3U playlist, then Ongaku's backup, and says what it found", async () => {
     backend();
     const app = await renderApp();
-    const side = await openPlaylists(app);
+    await openPlaylists(app);
     await playlistGrid(app, "Apéro jazz", 24);
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     const report = app.within(await app.screen.findByRole("region", { name: "Import de listes" }));
     expect(
       report.getByText("« Soirée d'été » : 8 morceaux retrouvés sur 10 ; 2 introuvables."),
@@ -686,7 +721,7 @@ describe("Import and export", () => {
     expect(heading(app)).toBe("Soirée d'été");
     await playlistGrid(app, "Soirée d'été", 8);
 
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     await app.waitFor(() => {
       expect(
         report.getByText("« Voiture (2) » : 5 morceaux retrouvés sur 6 ; 1 introuvable."),
@@ -727,23 +762,23 @@ describe("Import and export", () => {
     };
     backend({ overrides: { playlist_import: () => answer } });
     const app = await renderApp();
-    const side = await openPlaylists(app);
+    await openPlaylists(app);
     await playlistGrid(app, "Apéro jazz", 24);
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     const report = app.within(await app.screen.findByRole("region", { name: "Import de listes" }));
     expect(report.getAllByRole("listitem")).toHaveLength(200);
     expect(report.getByText("… et 5 autres.")).toBeTruthy();
     expect(report.getByText("4 lignes non comprises.")).toBeTruthy();
 
     answer = { kind: "ongaku", playlists: [], ruleLists: [] };
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     expect(
       await report.findByText("Cette sauvegarde ne contient aucune liste de lecture."),
     ).toBeTruthy();
 
     // The dialog closed: nothing changes.
     answer = null;
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     expect(report.getByText("Cette sauvegarde ne contient aucune liste de lecture.")).toBeTruthy();
   });
 
@@ -763,15 +798,15 @@ describe("Import and export", () => {
     await playlistGrid(app, "Apéro jazz", 24);
     // An automatic playlist copied: named as it was (KAN-57).
     await app.user.click(side.getByRole("button", { name: /^Top 50/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Copier en liste" }));
+    await chooseMore(app, "Copier en liste");
     expect((await app.screen.findByRole("status")).textContent).toBe("Liste « Top 50 » créée.");
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     expect(
       await app.screen.findByText(
         "« Soirée d'été » : 8 morceaux retrouvés sur 10 ; 2 introuvables.",
       ),
     ).toBeTruthy();
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     expect(
       await app.screen.findByText("« Années 80 » : liste par règle, 0 morceau pour l'instant."),
     ).toBeTruthy();
@@ -780,9 +815,9 @@ describe("Import and export", () => {
   it("says why a file could not be imported", async () => {
     backend({ overrides: { playlist_import: refuse({ code: "not_playlist_file" }) } });
     const app = await renderApp();
-    const side = await openPlaylists(app);
+    await openPlaylists(app);
     await playlistGrid(app, "Apéro jazz", 24);
-    await app.user.click(side.getByRole("button", { name: "Importer…" }));
+    await createOrImport(app, "Importer…");
     expect((await app.screen.findByRole("alert")).textContent).toContain(
       "Ce fichier n'est pas une liste de lecture",
     );
@@ -798,8 +833,9 @@ describe("Import and export", () => {
     const app = await renderApp();
     await openPlaylists(app);
     await playlistGrid(app, "Apéro jazz", 24);
-    await app.user.click(app.screen.getByRole("button", { name: "Exporter…" }));
-    const options = app.within(app.screen.getByRole("group", { name: "Exporter en liste M3U8" }));
+    await chooseMore(app, "Exporter en liste M3U8…");
+    const window = { name: "Exporter « Apéro jazz » en liste M3U8" };
+    const options = app.within(app.screen.getByRole("dialog", window));
     expect(options.getByRole("radio", { name: /Chemins relatifs/ })).toHaveProperty(
       "checked",
       true,
@@ -812,25 +848,25 @@ describe("Import and export", () => {
       id: 1,
       options: { relative: false, slash: true },
     });
-    expect(app.screen.getByRole("group", { name: "Exporter en liste M3U8" })).toBeTruthy();
+    expect(app.screen.getByRole("dialog", window)).toBeTruthy();
     saved = { tracks: 24 };
     await app.user.click(options.getByRole("button", { name: "Choisir le fichier…" }));
     expect((await app.screen.findByRole("status")).textContent).toBe(
       "24 morceaux enregistrés dans la liste M3U8.",
     );
-    expect(app.screen.queryByRole("group", { name: "Exporter en liste M3U8" })).toBeNull();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
     // Back to relative paths, then given up.
-    await app.user.click(app.screen.getByRole("button", { name: "Exporter…" }));
+    await chooseMore(app, "Exporter en liste M3U8…");
     await app.user.click(app.screen.getByRole("radio", { name: /Chemins relatifs/ }));
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
-    expect(app.screen.queryByRole("group", { name: "Exporter en liste M3U8" })).toBeNull();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says why a playlist could not be exported", async () => {
     backend({ overrides: { playlist_export: refuse({ code: "io", message: "disque plein" }) } });
     const app = await renderApp();
     await openPlaylists(app);
-    await app.user.click(await app.screen.findByRole("button", { name: "Exporter…" }));
+    await chooseMore(app, "Exporter en liste M3U8…");
     await app.user.click(app.screen.getByRole("button", { name: "Choisir le fichier…" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Erreur de fichier : disque plein",
@@ -1062,12 +1098,26 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     expect(
       app.screen.getByRole("region", { name: "Longues écoutes" }).getAttribute("data-drop"),
     ).toBeNull();
-    expect(app.screen.queryByRole("button", { name: "Remélanger" })).toBeNull();
+    expect(entriesOf(await openMore(app))).toEqual([
+      "Lire ensuite",
+      "Ajouter à la file d'attente",
+      "Modifier la règle…",
+      "Figer…",
+      "Renommer…",
+      "Dupliquer",
+      "Ranger dans un dossier",
+      "Écrire les notes dans les fichiers…",
+      "Envoyer vers un dossier…",
+      "Envoyer vers le téléphone",
+      "Exporter en liste M3U8…",
+      "Supprimer la liste",
+    ]);
+    await app.user.keyboard("{Escape}");
 
     // At random, it can be shuffled again; empty, it says why.
     await app.user.click(sideOf(app).getByRole("button", { name: /^Rock des années 90/ }));
     expect(app.screen.getByText(/Aucun morceau ne répond à cette règle/)).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: "Remélanger" }));
+    await chooseMore(app, "Remélanger");
     await app.waitFor(() => {
       expect(lastEdit(edits)).toMatchObject({ kind: "setRule", id: 5 });
     });
@@ -1087,9 +1137,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     const app = await renderApp();
     await openPlaylists(app);
     await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
-    const open = app.screen.getByRole("button", { name: "Modifier la règle…" });
-    await app.user.click(open);
-    expect(open.getAttribute("aria-expanded")).toBe("true");
+    await chooseMore(app, "Modifier la règle…");
     const form = app.within(app.screen.getByRole("form", { name: "Modifier la règle" }));
     const minimum = form.getByRole("textbox", { name: "Durée de" });
     expect(document.activeElement).toBe(form.getByRole("combobox", { name: "Genre" }));
@@ -1136,17 +1184,17 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     );
 
     // Échap or « Annuler » leave it as it was.
-    await app.user.click(app.screen.getByRole("button", { name: "Modifier la règle…" }));
+    await chooseMore(app, "Modifier la règle…");
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("form")).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: "Modifier la règle…" }));
+    await chooseMore(app, "Modifier la règle…");
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("form")).toBeNull();
     expect(edits()).toHaveLength(1);
 
     // At random, another order and back: the same draw.
     await app.user.click(sideOf(app).getByRole("button", { name: /^Rock des années 90/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Modifier la règle…" }));
+    await chooseMore(app, "Modifier la règle…");
     const order = app.screen.getByRole("combobox", { name: "Ordre" });
     await app.user.selectOptions(order, "Par artiste, album et piste");
     await app.user.selectOptions(order, "Au hasard");
@@ -1160,11 +1208,9 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
   it("makes a new playlist by rule, in the folder shown", async () => {
     const { edits } = backend();
     const app = await renderApp();
-    const side = await openPlaylists(app);
+    await openPlaylists(app);
     await playlistGrid(app, "Apéro jazz", 24);
-    const making = side.getByRole("button", { name: "Nouvelle liste par règle" });
-    await app.user.click(making);
-    expect(making.getAttribute("aria-expanded")).toBe("true");
+    await createOrImport(app, "Nouvelle liste par règle…");
     const form = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
     const name = form.getByRole("textbox", { name: "Nom de la liste" });
     expect(document.activeElement).toBe(name);
@@ -1215,7 +1261,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
       },
     });
     // Back to « —, the decade empties both years.
-    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    await createOrImport(app, "Nouvelle liste par règle…");
     const again = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
     await app.user.selectOptions(again.getByRole("combobox", { name: "ou la décennie" }), latest);
     await app.user.selectOptions(again.getByRole("combobox", { name: "ou la décennie" }), "—");
@@ -1237,7 +1283,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     await playlistGrid(app, "Apéro jazz", 24);
     // From a playlist in no folder.
     await app.user.click(side.getByRole("button", { name: /^Voiture/ }));
-    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    await createOrImport(app, "Nouvelle liste par règle…");
     const form = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
     const formats = app.within(form.getByRole("group", { name: "Formats (un de ceux cochés)" }));
     const first = formats.getAllByRole("checkbox")[0];
@@ -1318,7 +1364,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     // From a folder: made in it.
     await app.user.click(form.getByRole("button", { name: "Annuler" }));
     await app.user.click(side.getByRole("button", { name: /^Soirées/ }));
-    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    await createOrImport(app, "Nouvelle liste par règle…");
     const other = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
     await app.user.type(other.getByRole("combobox", { name: "Genre" }), "Soul");
     await app.user.type(other.getByRole("textbox", { name: "Nom de la liste" }), "Soul{Enter}");
@@ -1334,20 +1380,21 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     await openPlaylists(app);
     await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
     await playlistGrid(app, "Longues écoutes", 17);
-    await app.user.click(app.screen.getByRole("button", { name: "Figer…" }));
+    await chooseMore(app, "Figer…");
     const ask = app.screen.getByRole("alertdialog", { name: "Figer « Longues écoutes » ?" });
     expect(plain(ask.querySelector("p")?.textContent)).toBe(
       "Elle garde ses 17 morceaux d'aujourd'hui, devient une liste ordinaire et ne suit plus sa règle.",
     );
     await app.user.click(app.within(ask).getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("alertdialog")).toBeNull();
-    await app.user.click(app.screen.getByRole("button", { name: "Figer…" }));
+    await chooseMore(app, "Figer…");
     await app.user.click(app.screen.getByRole("button", { name: "Figer" }));
     expect((await app.screen.findByRole("status")).textContent).toBe(
       "« Longues écoutes » est figée : 17 morceaux gardés.",
     );
     expect(lastEdit(edits)).toEqual({ kind: "freeze", id: 6 });
-    expect(app.screen.queryByRole("button", { name: "Modifier la règle…" })).toBeNull();
+    expect(entriesOf(await openMore(app))).not.toContain("Modifier la règle…");
+    await app.user.keyboard("{Escape}");
     expect(app.screen.getByText("Liste de lecture", { selector: ".page-kind" })).toBeTruthy();
     expect(sideOf(app).getByRole("button", { name: /^Longues écoutes/ }).textContent).toBe(
       "Longues écoutesListe · 17 morceaux",
@@ -1359,14 +1406,14 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     const app = await renderApp();
     await openPlaylists(app);
     await app.user.click(await sideOf(app).findByRole("button", { name: /^Longues écoutes/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Figer…" }));
+    await chooseMore(app, "Figer…");
     await app.user.click(app.screen.getByRole("button", { name: "Figer" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Cette liste n'a pas de règle : elle a peut-être été figée entre-temps.",
     );
     expect(app.screen.queryByRole("alertdialog")).toBeNull();
     await app.user.click(sideOf(app).getByRole("button", { name: /^Top 50/ }));
-    await app.user.click(app.screen.getByRole("button", { name: "Copier en liste" }));
+    await chooseMore(app, "Copier en liste");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Cette liste n'a pas de règle : elle a peut-être été figée entre-temps.",
     );
@@ -1379,7 +1426,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     const side = await openPlaylists(app);
     await app.user.click(await side.findByRole("button", { name: /^Top 50/ }));
     expect(app.screen.getByText("Chargement…")).toBeTruthy();
-    await app.user.click(side.getByRole("button", { name: "Nouvelle liste par règle" }));
+    await createOrImport(app, "Nouvelle liste par règle…");
     const form = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
     expect(form.queryByRole("group", { name: /^Formats/ })).toBeNull();
     expect(
@@ -1400,13 +1447,13 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     const grid = await playlistGrid(app, "Top 50", 34);
     expect(app.within(grid).getAllByRole("columnheader")[0].getAttribute("aria-sort")).toBe("none");
 
-    await app.user.click(app.screen.getByRole("button", { name: "Envoyer vers un dossier…" }));
+    await chooseMore(app, "Envoyer vers un dossier…");
     const sending = await app.screen.findByRole("dialog", {
       name: "Envoyer vers un dossier : Top 50",
     });
     await app.user.click(app.within(sending).getByRole("button", { name: "Annuler" }));
 
-    await app.user.click(app.screen.getByRole("button", { name: "Copier en liste" }));
+    await chooseMore(app, "Copier en liste");
     expect((await app.screen.findByRole("status")).textContent).toBe("Liste « Top 50 » créée.");
     const copied = lastEdit(edits) as Extract<PlaylistEdit, { kind: "import" }>;
     expect([copied.kind, copied.name, copied.tracks.length]).toEqual(["import", "Top 50", 34]);
@@ -1446,14 +1493,13 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     expect(sideOf(app).getByRole("button", { name: /^Top 50/ }).textContent).toBe(
       "Top 50Automatique · 0 morceau",
     );
-    expect(app.screen.getByRole("button", { name: "Copier en liste" })).toHaveProperty(
-      "disabled",
-      true,
-    );
-    expect(app.screen.getByRole("button", { name: "Envoyer vers un dossier…" })).toHaveProperty(
-      "disabled",
-      true,
-    );
+    // Nothing to do with it, and why.
+    const more = app.within(await openMore(app));
+    for (const name of ["Lire ensuite", "Copier en liste", "Envoyer vers un dossier…"]) {
+      const entry = more.getByRole("menuitem", { name });
+      expect(entry.getAttribute("aria-disabled")).toBe("true");
+      expect(whyOf(entry)).toBe("Aucun morceau.");
+    }
   });
 
   it("reads the playlists again, once, as tracks are played, rated or found", async () => {

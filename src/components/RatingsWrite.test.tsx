@@ -10,7 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { TagReport } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
-import { chooseIn, openSubMenu } from "../dev/testMenus";
+import { chooseIn, chooseMore, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -175,14 +175,14 @@ describe("Écrire les notes dans les fichiers", () => {
     await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click((await app.within(albums).findAllByRole("option"))[0]);
-    await app.user.click(await app.screen.findByRole("button", { name: write }));
+    await chooseMore(app, write);
     let asked = await question(app);
     await app.user.click(asked.getByRole("button", { name: "Annuler" }));
 
     await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
     const artists = await app.screen.findByRole("listbox", { name: /Artistes/ });
     await app.user.click((await app.within(artists).findAllByRole("option"))[0]);
-    await app.user.click(await app.screen.findByRole("button", { name: write }));
+    await chooseMore(app, write);
     asked = await question(app);
     await app.user.click(asked.getByRole("button", { name: "Annuler" }));
 
@@ -191,7 +191,7 @@ describe("Écrire les notes dans les fichiers", () => {
       await app.screen.findByRole("navigation", { name: "Listes de lecture" }),
     );
     await app.user.click(await side.findByRole("button", { name: /Apéro jazz/ }));
-    await app.user.click(await app.screen.findByRole("button", { name: write }));
+    await chooseMore(app, write);
     asked = await question(app);
     // Every track rated: no « sur ».
     expect(asked.getByText(/^\d+ morceaux notés : leur note sera écrite/)).toBeTruthy();

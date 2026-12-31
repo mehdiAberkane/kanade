@@ -12,7 +12,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { PhoneScenario } from "../dev/mockSend";
 import { PHONE_EVENTS, PHONE_TEMPLATE, type PhoneState } from "../lib/phone";
 import type { SendReport } from "../lib/send";
-import { chooseIn, openSubMenu } from "../dev/testMenus";
+import { chooseIn, openMore, openSubMenu, whyOf } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -247,11 +247,12 @@ describe("Envoyer vers le téléphone", () => {
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click((await app.within(albums).findAllByRole("option"))[1]);
     const send = async () => {
-      const button = await app.screen.findByRole("button", { name: "Envoyer vers le téléphone" });
+      const more = app.within(await openMore(app));
+      const entry = more.getByRole("menuitem", { name: "Envoyer vers le téléphone" });
       await app.waitFor(() => {
-        expect(button).toHaveProperty("disabled", false);
+        expect(entry.getAttribute("aria-disabled")).toBe("false");
       });
-      await app.user.click(button);
+      await app.user.click(entry);
       // A file at a time: an artist's take a while in jsdom.
       await app.screen.findByRole("button", { name: "Voir le bilan" }, { timeout: 5000 });
       await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
@@ -288,8 +289,7 @@ describe("Envoyer vers le téléphone", () => {
     await app.waitFor(() => {
       expect(item.getAttribute("aria-describedby")).toBeTruthy();
     });
-    const why = document.getElementById(item.getAttribute("aria-describedby") ?? "");
-    expect(why?.textContent).toMatch(/^Aucun téléphone relié à Windows/);
+    expect(whyOf(item)).toMatch(/^Aucun téléphone relié à Windows/);
     await app.user.click(item);
     expect(asked("phone_send")).toHaveLength(0);
     expect(app.screen.getByRole("menu", { name: "Envoyer" })).toBeTruthy();
@@ -298,9 +298,10 @@ describe("Envoyer vers le téléphone", () => {
     await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click((await app.within(albums).findAllByRole("option"))[1]);
-    const button = await app.screen.findByRole("button", { name: "Envoyer vers le téléphone" });
-    expect(button).toHaveProperty("disabled", true);
-    expect(button.title).toMatch(/^Aucun téléphone relié à Windows/);
+    const more = app.within(await openMore(app));
+    const entry = more.getByRole("menuitem", { name: "Envoyer vers le téléphone" });
+    expect(whyOf(entry)).toMatch(/^Aucun téléphone relié à Windows/);
+    await app.user.keyboard("{Escape}");
 
     const settings = await openSettings(app);
     expect(settings.getByText(/^Aucun téléphone relié à Windows\. Relie-le/)).toBeTruthy();
@@ -390,14 +391,12 @@ describe("Envoyer vers le téléphone", () => {
     });
   });
 
-  it("is not drawn outside the window, which reads the phone", async () => {
+  it("is not offered outside the window, which reads the phone", async () => {
     backend();
     vi.resetModules();
     const rtl = await import("@testing-library/react");
-    const { SendToPhoneButton, usePhoneEntry } = await import("./SendToPhone");
+    const { usePhoneEntry } = await import("./SendToPhone");
     const target = () => ({ tracks: [], title: "Rien" });
-    const { container } = rtl.render(<SendToPhoneButton target={target} />);
-    expect(container.innerHTML).toBe("");
     expect(rtl.renderHook(() => usePhoneEntry(target)).result.current).toBeNull();
   });
 

@@ -19,15 +19,8 @@ import {
   type PlaylistEdit,
   type PlaylistFolder,
 } from "../lib/playlists";
-import {
-  AUTO_SIZES,
-  AUTO_TEXTS,
-  newSeed,
-  ruleSummary,
-  type AutoList,
-  type Rule,
-} from "../lib/rules";
-import { formatDate, formatTotalDuration, totals, type Track } from "../lib/tracks";
+import { AUTO_SIZES, AUTO_TEXTS, newSeed, ruleSummary, type AutoList } from "../lib/rules";
+import { formatTotalDuration, totals, type Track } from "../lib/tracks";
 import { useAlive } from "../lib/useAlive";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
@@ -40,12 +33,14 @@ import {
 } from "../lib/usePlaylists";
 import { useSettings } from "../lib/useSettings";
 import { useTracks, useTrackView } from "../lib/useTracks";
-import { Confirm } from "./Dialog";
+import { useGroupEntries } from "./groupEntries";
+import { GroupActions, GroupHeader } from "./GroupHeader";
+import { Icon } from "./Icon";
+import { MenuButton } from "./MenuButton";
 import { NameForm } from "./NameForm";
-import { PlayAll } from "./PlayAll";
-import { PlaylistNav, PlaylistThumb } from "./SideLists";
+import { PlaylistHeader } from "./PlaylistHeader";
 import { RuleEditor } from "./RuleEditor";
-import { SendToPhoneButton } from "./SendToPhone";
+import { PlaylistNav, PlaylistThumb } from "./SideLists";
 import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
@@ -64,7 +59,7 @@ const LISTED = 200;
 
 /**
  * The playlists (KAN-31): on the left, the folders and the playlists, with
- * « Nouvelle liste », « Nouveau dossier » and « Importer… »; on the right,
+ * « Créer ou importer » (in the page itself out of the classic layout); on the right,
  * the playlist chosen, its tracks in its order, or a folder's playlists.
  * Tracks come from the music's page (« Ajouter à une liste »). A playlist
  * by rule takes them from its rule, an automatic one from the listens and
@@ -198,6 +193,50 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const isTaken = (name: string) => nameTaken(names, name);
   const folders = all?.folders ?? [];
 
+  async function duplicate({ id }: Playlist) {
+    const done = await run({ kind: "duplicate", id });
+    if (done) choose({ kind: "playlist", id: createdId(done) });
+  }
+
+  async function exportFile({ id }: Playlist) {
+    try {
+      const text = await exportPlaylist(id, exportOptions);
+      if (!text) return;
+      say({ text });
+      setExporting(false);
+    } catch (e) {
+      say({ text: messageOf(e), error: true });
+    }
+  }
+
+  async function deletePlaylist({ id, name }: Playlist) {
+    const done = await take({ kind: "delete", id }, `Liste « ${name} » supprimée.`, (back) => {
+      showAgain("playlist", name, back);
+    });
+    if (done) choose(null);
+  }
+
+  async function deleteFolder({ id, name }: PlaylistFolder) {
+    const done = await take(
+      { kind: "deleteFolder", id },
+      `Dossier « ${name} » supprimé : ses listes restent.`,
+      (back) => {
+        showAgain("folder", name, back);
+      },
+    );
+    if (done) choose(null);
+  }
+
+  /** « Figer »: a playlist by rule becomes one by hand, its tracks as they are. */
+  async function freeze({ id, name }: Playlist) {
+    setFreezing(false);
+    const done = await run({ kind: "freeze", id });
+    if (!done) return;
+    say({
+      text: `« ${name} » est figée : ${count(done.added, "morceau gardé", "morceaux gardés")}.`,
+    });
+  }
+
   /** « Copier en liste »: a playlist by hand holding what an automatic one holds now. */
   async function copyAuto(list: AutoList) {
     const done = await run({ kind: "import", name: list.name, tracks: list.tracks });
@@ -236,9 +275,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         byId={byId}
         loading={tracks === null && !error}
         onCopy={() => void copyAuto(auto)}
-        onSend={(shown) => {
-          actions.send.sending.open({ tracks: shown, playlists: [], title: auto.name });
-        }}
         table={(shown) => (
           <TrackTable
             key={auto.kind}
@@ -271,16 +307,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         onCancel={() => {
           setNaming(null);
         }}
-        onDelete={async () => {
-          const done = await take(
-            { kind: "deleteFolder", id: folder.id },
-            `Dossier « ${folder.name} » supprimé : ses listes restent.`,
-            (back) => {
-              showAgain("folder", folder.name, back);
-            },
-          );
-          if (done) choose(null);
-        }}
+        onDelete={() => void deleteFolder(folder)}
         onOpen={(id) => {
           choose({ kind: "playlist", id });
         }}
@@ -306,48 +333,15 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           onCancelRename={() => {
             setNaming(null);
           }}
-          onDuplicate={async () => {
-            const done = await run({ kind: "duplicate", id: playlist.id });
-            if (done) choose({ kind: "playlist", id: createdId(done) });
-          }}
+          onDuplicate={() => void duplicate(playlist)}
           onMove={(to) => void run({ kind: "moveTo", id: playlist.id, folder: to })}
           exporting={exporting}
           options={exportOptions}
           onOptions={setExportOptions}
           onExporting={setExporting}
-          onExport={async () => {
-            try {
-              const text = await exportPlaylist(playlist.id, exportOptions);
-              if (text) {
-                say({ text });
-                setExporting(false);
-              }
-            } catch (e) {
-              say({ text: messageOf(e), error: true });
-            }
-          }}
-          onSend={() => {
-            actions.send.sending.open({
-              tracks: shown,
-              playlists: [playlist.id],
-              title: playlist.name,
-            });
-          }}
-          onRate={() => {
-            actions.tagEditor.editing.rate(shown);
-          }}
-          onDelete={async () => {
-            const done = await take(
-              { kind: "delete", id: playlist.id },
-              `Liste « ${playlist.name} » supprimée.`,
-              (back) => {
-                showAgain("playlist", playlist.name, back);
-              },
-            );
-            if (done) choose(null);
-          }}
+          onExport={() => void exportFile(playlist)}
+          onDelete={() => void deletePlaylist(playlist)}
           summary={playlist.rule && ruleSummary(playlist.rule, libraryName)}
-          editingRule={ruling?.kind === "edit"}
           onEditRule={() => {
             setRuling({ kind: "edit", id: playlist.id });
           }}
@@ -361,15 +355,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           onCancelFreeze={() => {
             setFreezing(false);
           }}
-          onFreeze={async () => {
-            setFreezing(false);
-            const done = await run({ kind: "freeze", id: playlist.id });
-            if (done) {
-              say({
-                text: `« ${playlist.name} » est figée : ${count(done.added, "morceau gardé", "morceaux gardés")}.`,
-              });
-            }
-          }}
+          onFreeze={() => void freeze(playlist)}
         />
         {ruling?.kind === "edit" && playlist.rule && (
           <RuleEditor
@@ -453,43 +439,50 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
 
   const making = (
     <>
-      <div className="side-actions">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            setNaming({ kind: "newPlaylist" });
-          }}
-        >
-          Nouvelle liste
-        </button>
-        <button
-          type="button"
-          className="btn"
-          aria-expanded={ruling?.kind === "new"}
-          onClick={() => {
-            setNaming(null);
-            setRuling({ kind: "new" });
-          }}
-        >
-          Nouvelle liste par règle
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            setNaming({ kind: "newFolder" });
-          }}
-        >
-          Nouveau dossier
-        </button>
-        {/* Once the tracks are read: the file's are found among them. */}
-        {tracks && (
-          <button type="button" className="btn" onClick={() => void importFile(tracks)}>
-            Importer…
-          </button>
-        )}
-      </div>
+      <MenuButton
+        className="btn action-btn"
+        label="Créer ou importer"
+        groups={[
+          [
+            {
+              label: "Nouvelle liste…",
+              icon: "plus",
+              run: () => {
+                setNaming({ kind: "newPlaylist" });
+              },
+            },
+            {
+              label: "Nouvelle liste par règle…",
+              icon: "rule",
+              hint: "Elle prend d'elle-même les morceaux d'un genre, d'une décennie, d'un dossier…",
+              run: () => {
+                setNaming(null);
+                setRuling({ kind: "new" });
+              },
+            },
+            {
+              label: "Nouveau dossier de listes…",
+              icon: "folder",
+              run: () => {
+                setNaming({ kind: "newFolder" });
+              },
+            },
+          ],
+          // Once the tracks are read: the file's are found among them.
+          [
+            tracks && {
+              label: "Importer…",
+              icon: "import",
+              hint: "Une liste M3U ou M3U8, ou la sauvegarde d'Ongaku",
+              run: () => void importFile(tracks),
+            },
+          ],
+        ]}
+      >
+        <Icon name="plus" size={16} />
+        Créer ou importer
+        <Icon name="down" size={14} />
+      </MenuButton>
       {naming?.kind === "newPlaylist" && (
         <NameForm
           label="Nom de la nouvelle liste"
@@ -563,11 +556,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         data-drop-id={playlist?.id}
         data-drop-name={playlist?.name}
       >
-        {libraryLayout && (
-          <div className="playlists-toolbar" role="group" aria-label="Créer ou importer">
-            {making}
-          </div>
-        )}
+        {libraryLayout && <div className="playlists-toolbar">{making}</div>}
         {api.error && (
           <p className="status status-error" role="alert">
             Impossible de lire les listes : {api.error}
@@ -596,230 +585,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   );
 }
 
-interface HeaderProps {
-  playlist: Playlist;
-  /** Its tracks the list shows. */
-  tracks: Track[];
-  folders: PlaylistFolder[];
-  renaming: boolean;
-  taken: (name: string) => boolean;
-  onRename: () => void;
-  onRenamed: (name: string) => Promise<void>;
-  onCancelRename: () => void;
-  onDuplicate: () => Promise<void>;
-  onMove: (folder: number | null) => void;
-  exporting: boolean;
-  options: ExportOptions;
-  onOptions: (options: ExportOptions) => void;
-  onExporting: (open: boolean) => void;
-  /** « Envoyer vers un dossier… », the playlist and its tracks (KAN-34). */
-  onSend: () => void;
-  /** « Écrire les notes dans les fichiers… », of its tracks (KAN-49). */
-  onRate: () => void;
-  onExport: () => Promise<void>;
-  onDelete: () => Promise<void>;
-  /** A playlist by rule (KAN-57): its rule in words; null for one by hand. */
-  summary: string | null;
-  editingRule: boolean;
-  onEditRule: () => void;
-  /** « Remélanger »: the rule with another seed. */
-  onReshuffle: (rule: Rule) => void;
-  freezing: boolean;
-  onAskFreeze: () => void;
-  onCancelFreeze: () => void;
-  onFreeze: () => Promise<void>;
-}
-
-/** A playlist's name, what it holds, and what can be done with it. */
-function PlaylistHeader(props: HeaderProps) {
-  const { playlist, tracks } = props;
-  const { rule } = playlist;
-  const libraryLayout = useLibraryLayout();
-  const sum = totals(tracks);
-  const line = [
-    count(playlist.tracks.length, "morceau", "morceaux"),
-    formatTotalDuration(sum.durationMs),
-    `modifiée le ${formatDate(playlist.changedMs)}`,
-  ];
-  const title = (
-    <>
-      {props.renaming ? (
-        <NameForm
-          label="Nouveau nom de la liste"
-          initial={playlist.name}
-          taken={props.taken}
-          onSubmit={props.onRenamed}
-          onCancel={props.onCancelRename}
-        />
-      ) : (
-        <h1>{playlist.name}</h1>
-      )}
-      <p className="hint">{line.join(" · ")}</p>
-      {props.summary && <p className="rule-summary">{props.summary}</p>}
-    </>
-  );
-  return (
-    <header className="playlist-header">
-      {/* In the médiathèque, its cover and what it is, large (KAN-66). */}
-      {libraryLayout ? (
-        <div className="page-hero">
-          <PlaylistThumb playlist={playlist} large />
-          <div className="page-hero-text">
-            <p className="page-kind">{rule ? "Liste par règle" : "Liste de lecture"}</p>
-            {title}
-          </div>
-        </div>
-      ) : (
-        title
-      )}
-      <div className="settings-row playlist-actions">
-        <PlayAll ids={tracks.map((t) => t.id)} />
-        {rule && (
-          <>
-            <button
-              type="button"
-              className="btn"
-              aria-expanded={props.editingRule}
-              onClick={props.onEditRule}
-            >
-              Modifier la règle…
-            </button>
-            {rule.order === "random" && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  props.onReshuffle(rule);
-                }}
-              >
-                Remélanger
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn"
-              title="En faire une liste ordinaire, qui garde ses morceaux d'aujourd'hui"
-              onClick={props.onAskFreeze}
-            >
-              Figer…
-            </button>
-          </>
-        )}
-        <button type="button" className="btn" onClick={props.onRename}>
-          Renommer
-        </button>
-        <button type="button" className="btn" onClick={() => void props.onDuplicate()}>
-          Dupliquer
-        </button>
-        <label className="playlist-folder">
-          Dossier
-          <select
-            value={playlist.folder ?? ""}
-            onChange={(event) => {
-              props.onMove(event.target.value === "" ? null : Number(event.target.value));
-            }}
-          >
-            <option value="">Aucun</option>
-            {props.folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="btn"
-          aria-expanded={props.exporting}
-          onClick={() => {
-            props.onExporting(!props.exporting);
-          }}
-        >
-          Exporter…
-        </button>
-        <button type="button" className="btn" disabled={tracks.length === 0} onClick={props.onSend}>
-          Envoyer vers un dossier…
-        </button>
-        <SendToPhoneButton
-          target={() => ({ tracks, playlists: [props.playlist.id], title: props.playlist.name })}
-        />
-        {tracks.some((t) => t.rating > 0) && (
-          <button type="button" className="btn" onClick={props.onRate}>
-            Écrire les notes dans les fichiers…
-          </button>
-        )}
-        <button type="button" className="btn danger" onClick={() => void props.onDelete()}>
-          Supprimer
-        </button>
-      </div>
-      {props.exporting && (
-        <fieldset className="export-options">
-          <legend>Exporter en liste M3U8</legend>
-          <label>
-            <input
-              type="radio"
-              name="export-paths"
-              checked={props.options.relative}
-              onChange={() => {
-                props.onOptions({ ...props.options, relative: true });
-              }}
-            />
-            Chemins relatifs au fichier de la liste (à garder près de la musique)
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="export-paths"
-              checked={!props.options.relative}
-              onChange={() => {
-                props.onOptions({ ...props.options, relative: false });
-              }}
-            />
-            Chemins complets
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={props.options.slash}
-              onChange={(event) => {
-                props.onOptions({ ...props.options, slash: event.target.checked });
-              }}
-            />
-            Séparer les dossiers par « / » (pour un téléphone ou un autre système)
-          </label>
-          <div className="settings-row">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                props.onExporting(false);
-              }}
-            >
-              Annuler
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => void props.onExport()}>
-              Choisir le fichier…
-            </button>
-          </div>
-        </fieldset>
-      )}
-      {props.freezing && (
-        <Confirm
-          title={`Figer « ${playlist.name} » ?`}
-          action="Figer"
-          onConfirm={() => void props.onFreeze()}
-          onCancel={props.onCancelFreeze}
-        >
-          <p>
-            Elle garde ses {count(tracks.length, "morceau", "morceaux")} d'aujourd'hui, devient une
-            liste ordinaire et ne suit plus sa règle.
-          </p>
-        </Confirm>
-      )}
-    </header>
-  );
-}
-
 interface FolderProps {
   folder: PlaylistFolder;
   playlists: Playlist[];
@@ -828,7 +593,7 @@ interface FolderProps {
   onRename: () => void;
   onRenamed: (name: string) => Promise<void>;
   onCancel: () => void;
-  onDelete: () => Promise<void>;
+  onDelete: () => void;
   onOpen: (id: number) => void;
 }
 
@@ -836,30 +601,45 @@ interface FolderProps {
 function FolderView(props: FolderProps) {
   const { folder, playlists } = props;
   return (
-    <section className="playlist-header" aria-label={`Dossier ${folder.name}`}>
-      {props.renaming ? (
-        <NameForm
-          label="Nouveau nom du dossier"
-          initial={folder.name}
-          taken={(name) => nameTaken(props.folders, name, folder.id)}
-          onSubmit={props.onRenamed}
-          onCancel={props.onCancel}
-        />
-      ) : (
-        <h1>{folder.name}</h1>
-      )}
-      <p className="hint">
-        Dossier · {count(playlists.length, "liste", "listes")}. Une liste s'y range par son menu «
-        Dossier ».
-      </p>
-      <div className="settings-row playlist-actions">
-        <button type="button" className="btn" onClick={props.onRename}>
-          Renommer le dossier
-        </button>
-        <button type="button" className="btn danger" onClick={() => void props.onDelete()}>
-          Supprimer le dossier
-        </button>
-      </div>
+    <section aria-label={`Dossier ${folder.name}`}>
+      <GroupHeader
+        kind="Dossier de listes"
+        picture={
+          <span className="folder-mark" aria-hidden="true">
+            <Icon name="folder" size={56} />
+          </span>
+        }
+        heading={
+          props.renaming ? (
+            <NameForm
+              label="Nouveau nom du dossier"
+              initial={folder.name}
+              taken={(name) => nameTaken(props.folders, name, folder.id)}
+              onSubmit={props.onRenamed}
+              onCancel={props.onCancel}
+            />
+          ) : (
+            <h1>{folder.name}</h1>
+          )
+        }
+        actions={
+          <div className="group-actions">
+            <button type="button" className="btn action-btn" onClick={props.onRename}>
+              <Icon name="pencil" size={18} />
+              <span className="action-word">Renommer le dossier</span>
+            </button>
+            <button type="button" className="btn action-btn danger" onClick={props.onDelete}>
+              <Icon name="trash" size={18} />
+              <span className="action-word">Supprimer le dossier</span>
+            </button>
+          </div>
+        }
+      >
+        <p className="hint">
+          {count(playlists.length, "liste", "listes")}. Une liste s'y range par « Plus », puis «
+          Ranger dans un dossier ».
+        </p>
+      </GroupHeader>
       {playlists.length > 0 && (
         <ul className="folder-playlists">
           {playlists.map((p) => (
@@ -940,7 +720,6 @@ interface AutoProps {
   byId: Map<number, Track>;
   loading: boolean;
   onCopy: () => void;
-  onSend: (tracks: Track[]) => void;
   /** The list of its tracks. */
   table: (tracks: Track[]) => ReactNode;
 }
@@ -979,52 +758,37 @@ function AutoSize() {
 }
 
 /** An automatic playlist (KAN-57): what it holds, read only; « Copier en liste » keeps it. */
-function AutoView({ list, byId, loading, onCopy, onSend, table }: AutoProps) {
-  const libraryLayout = useLibraryLayout();
+function AutoView({ list, byId, loading, onCopy, table }: AutoProps) {
   const { tracks } = playlistTracks({ tracks: list.tracks }, byId);
   const sum = totals(tracks);
-  const title = (
-    <>
-      <h1>{list.name}</h1>
-      <p className="hint">
-        {count(list.tracks.length, "morceau", "morceaux")} · {formatTotalDuration(sum.durationMs)}
-      </p>
-      <p className="rule-summary">{AUTO_TEXTS[list.kind]}</p>
-    </>
-  );
+  const entries = useGroupEntries(tracks, list.name);
+  const more = [
+    entries.queue,
+    [
+      {
+        label: "Copier en liste",
+        icon: "duplicates" as const,
+        hint: "Une liste ordinaire, qui garde ses morceaux d'aujourd'hui",
+        why: tracks.length === 0 ? "Aucun morceau." : null,
+        run: onCopy,
+      },
+    ],
+    entries.send,
+  ];
   return (
     <>
-      <header className="playlist-header">
-        {libraryLayout ? (
-          <div className="page-hero">
-            <PlaylistThumb playlist={list} large />
-            <div className="page-hero-text">
-              <p className="page-kind">Liste automatique</p>
-              {title}
-            </div>
-          </div>
-        ) : (
-          title
-        )}
-        <div className="settings-row playlist-actions">
-          <PlayAll ids={tracks.map((t) => t.id)} />
-          <button type="button" className="btn" disabled={tracks.length === 0} onClick={onCopy}>
-            Copier en liste
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={tracks.length === 0}
-            onClick={() => {
-              onSend(tracks);
-            }}
-          >
-            Envoyer vers un dossier…
-          </button>
-          <SendToPhoneButton target={() => ({ tracks, title: list.name })} />
-        </div>
-        <AutoSize />
-      </header>
+      <GroupHeader
+        kind="Liste automatique"
+        picture={<PlaylistThumb playlist={list} large />}
+        heading={<h1>{list.name}</h1>}
+        actions={<GroupActions tracks={tracks} name={list.name} more={more} />}
+      >
+        <p className="hint">
+          {count(list.tracks.length, "morceau", "morceaux")} · {formatTotalDuration(sum.durationMs)}
+        </p>
+        <p className="rule-summary">{AUTO_TEXTS[list.kind]}</p>
+      </GroupHeader>
+      <AutoSize />
       {loading ? (
         <p className="hint">Chargement…</p>
       ) : tracks.length === 0 ? (

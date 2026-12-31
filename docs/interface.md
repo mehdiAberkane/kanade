@@ -21,6 +21,7 @@ En `rem`, pour suivre la taille du texte d'Apparence.
 | `--type-body` | 16 px | le texte de la page, le titre du morceau en cours |
 | `--type-heading` | 20 px | le titre d'une section, d'une fenêtre |
 | `--type-title` | 28 px | le titre de la page |
+| `--type-page` | 44 px | le même titre, là où la place le permet (hors de la disposition classique) |
 
 ## Espaces
 
@@ -103,6 +104,19 @@ Toutes sont faites par `src/components/Dialog.tsx` (KAN-177).
   (des fichiers à télécharger). Une seule forme, la même de partout : son titre nomme ce
   qui est touché, son texte dit ce qui part et ce qui reste.
 - **Pour le reste**, pas de question : c'est fait, et un avis propose d'annuler.
+
+## En-tête d'une page
+
+Le même pour un album, un artiste, un genre, un dossier, une liste et les favoris
+(`src/components/GroupHeader.tsx`, KAN-170).
+
+- **Une seule rangée d'actions** : Lire, Lancer un mix, Ajouter à une liste…, puis « Plus ».
+  Les trois premières servent à écouter ; tout le reste est dans « Plus ».
+- **L'ordre de « Plus »** : la file d'attente, ce qui est propre à la page (renommer, une
+  règle), les tags, la pochette, l'envoi, le fichier, et en dernier la suppression.
+- **Une ligne par fait**, sous le nom. Un long chemin est coupé, et entier sous la souris.
+- **Moins de place** : l'image et le titre rapetissent, puis les boutons ne gardent que leur
+  icône. La rangée ne se plie jamais.
 
 ## Menus du clic droit
 

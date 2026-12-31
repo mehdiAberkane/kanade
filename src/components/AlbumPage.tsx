@@ -12,23 +12,20 @@ import { usePlaying } from "../lib/playing";
 import { useGoTo } from "../lib/reveal";
 import { formatSize, formatTotalDuration, type Context } from "../lib/tracks";
 import { useAction } from "../lib/useAction";
-import { useCoverEditing } from "../lib/useCoverEditor";
-import { useAnalysing } from "../lib/useLoudness";
-import { useSending } from "../lib/useSend";
-import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
 import { AlbumTracks } from "./AlbumTracks";
-import { MixButton } from "./MixButton";
-import { PlayAll } from "./PlayAll";
-import { AddToPlaylist } from "./PlaylistChooser";
-import { QueueButtons } from "./QueueButtons";
-import { SendToPhoneButton } from "./SendToPhone";
+import { useGroupEntries } from "./groupEntries";
+import { GroupActions, GroupHeader } from "./GroupHeader";
 
 /**
  * Tracks drawn at first, then as many more on demand (KAN-86): « Sans
  * album » of an unknown artist may hold tens of thousands of them.
  */
 const PAGE = 500;
+
+/** Folders named under the album, and in what the mouse shows of them. */
+const FOLDERS = 3;
+const LISTED = 20;
 
 /** Tracks drawn at most to go to the one playing (KAN-163): beyond, it stays undrawn. */
 const FOLLOWED = 5_000;
@@ -51,10 +48,6 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
   const back = useRef<HTMLButtonElement>(null);
   const { run } = useAction();
   const goTo = useGoTo();
-  const covers = useCoverEditing();
-  const sending = useSending();
-  const analysing = useAnalysing();
-  const tagging = useTagEditing();
   const missing = useMemo(() => missingTracks(album), [album]);
   const discs = useMemo(() => new Set(album.tracks.map((t) => t.disc)).size, [album]);
   const [drawn, setDrawn] = useKeptState("tracks", PAGE);
@@ -67,6 +60,9 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
   const more = Math.min(PAGE, album.tracks.length - limit);
   // What is played from here comes from the album (KAN-96).
   const { name: title, origin } = useMemo(() => albumGroup(album), [album]);
+  // In the album's order: the tags' tools number them so (KAN-53).
+  const tracks = useMemo(() => album.tracks.map((t) => t.track), [album]);
+  const entries = useGroupEntries(tracks, title);
   // Each track's artist, unless the album's says it all.
   const showArtists =
     album.artist === VARIOUS_ARTISTS ||
@@ -97,6 +93,12 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
       .filter(Boolean)
       .join(" · "),
   ].filter(Boolean);
+  // « Sans album » may come from hundreds of them: some, then how many more.
+  const others = album.folders.length - FOLDERS;
+  const folders =
+    others > 1
+      ? [...album.folders.slice(0, FOLDERS), `et ${formatNumber(others)} autres`]
+      : album.folders;
 
   return (
     <OriginContext.Provider value={origin}>
@@ -104,125 +106,57 @@ export function AlbumPage({ album, offline, context, onBack, backLabel = "Albums
         <button ref={back} type="button" className="btn album-back" onClick={onBack}>
           ‹ {backLabel}
         </button>
-        <header className="album-header">
-          <Cover album={album} size={220} large />
-          <div>
-            <p className="page-kind">Album</p>
-            <h2 id="album-heading">{title}</h2>
-            {/* Each of its artists opens their page. */}
-            <p className="album-page-artist">
-              {namesOf(album.artist).map((name, i) => (
-                <Fragment key={name}>
-                  {i > 0 && "; "}
-                  <button
-                    type="button"
-                    className="go-link"
-                    title="Aller à l'artiste"
-                    onClick={() => {
-                      goTo.open("artist", album.tracks[0].track.id, name);
-                    }}
-                  >
-                    {name}
-                  </button>
-                </Fragment>
-              ))}
-            </p>
-            <p>{albumLine(album)}</p>
-            <p className="hint">{facts.join(" · ")}</p>
-            {album.yearsVary && (
-              <p className="hint">L'année n'est pas la même sur toutes les pistes.</p>
-            )}
-            <p className="hint album-folders">
-              {album.folders.length > 1 ? "Dossiers" : "Dossier"} : {album.folders.join(" ; ")}
-            </p>
-            <div className="settings-row">
-              <PlayAll ids={album.tracks.map((t) => t.track.id)} />
-              <QueueButtons ids={album.tracks.map((t) => t.track.id)} />
-              <MixButton ids={album.tracks.map((t) => t.track.id)} name={title} />
-              <AddToPlaylist tracks={album.tracks.map((t) => t.track.id)} />
-              {covers && (
+        <GroupHeader
+          kind="Album"
+          picture={<Cover album={album} size="var(--picture)" large />}
+          heading={<h2 id="album-heading">{title}</h2>}
+          actions={
+            <GroupActions
+              tracks={tracks}
+              name={title}
+              more={[
+                entries.queue,
+                [entries.editTags, entries.lookupTags, entries.writeRatings],
+                [entries.changeCover, entries.lightenCovers],
+                entries.send,
+                [
+                  entries.analyse,
+                  {
+                    label: "Afficher dans l'Explorateur",
+                    icon: "folder",
+                    run: () => void run(reveal),
+                  },
+                ],
+              ]}
+            />
+          }
+        >
+          {/* Each of its artists opens their page. */}
+          <p className="album-page-artist">
+            {namesOf(album.artist).map((name, i) => (
+              <Fragment key={name}>
+                {i > 0 && "; "}
                 <button
                   type="button"
-                  className="btn"
+                  className="go-link"
+                  title="Aller à l'artiste"
                   onClick={() => {
-                    covers.open(
-                      album.tracks.map((t) => t.track),
-                      title,
-                    );
+                    goTo.open("artist", album.tracks[0].track.id, name);
                   }}
                 >
-                  Pochette…
+                  {name}
                 </button>
-              )}
-              {sending && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    sending.open({
-                      tracks: album.tracks.map((t) => t.track),
-                      playlists: [],
-                      title,
-                    });
-                  }}
-                >
-                  Envoyer vers un dossier…
-                </button>
-              )}
-              <SendToPhoneButton
-                target={() => ({ tracks: album.tracks.map((t) => t.track), title })}
-              />
-              {analysing && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    analysing.open({ tracks: album.tracks.map((t) => t.track), title });
-                  }}
-                >
-                  Analyser le volume…
-                </button>
-              )}
-              {tagging && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    // In the album's order: its tools number them so (KAN-53).
-                    tagging.edit(album.tracks.map((t) => t.track));
-                  }}
-                >
-                  Modifier les tags…
-                </button>
-              )}
-              {tagging && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    tagging.lookup(album.tracks.map((t) => t.track));
-                  }}
-                >
-                  Chercher les tags en ligne…
-                </button>
-              )}
-              {tagging && album.tracks.some((t) => t.track.rating > 0) && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    tagging.rate(album.tracks.map((t) => t.track));
-                  }}
-                >
-                  Écrire les notes dans les fichiers…
-                </button>
-              )}
-              <button type="button" className="btn" onClick={() => void run(reveal)}>
-                Afficher dans l'Explorateur
-              </button>
-            </div>
-          </div>
-        </header>
+              </Fragment>
+            ))}
+          </p>
+          <p className="hint">{[albumLine(album), ...facts].join(" · ")}</p>
+          {album.yearsVary && (
+            <p className="hint">L'année n'est pas la même sur toutes les pistes.</p>
+          )}
+          <p className="hint group-path" title={album.folders.slice(0, LISTED).join("\n")}>
+            {album.folders.length > 1 ? "Dossiers" : "Dossier"} : {folders.join(" ; ")}
+          </p>
+        </GroupHeader>
         <AlbumTracks
           label={`Pistes de « ${title} »`}
           tracks={album.tracks}

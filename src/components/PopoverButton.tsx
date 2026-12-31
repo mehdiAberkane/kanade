@@ -8,6 +8,7 @@ interface Props {
   name?: string;
   /** What the popover is, for a screen reader. */
   label: string;
+  disabled?: boolean;
   /** What it holds; `close` once done. */
   children: (close: () => void) => ReactNode;
 }
@@ -16,7 +17,7 @@ interface Props {
  * A button that opens a small dialog under it. Escape or what it holds
  * closes it, the keyboard back on the button; a click outside closes it too.
  */
-export function PopoverButton({ className, content, name, label, children }: Props) {
+export function PopoverButton({ className, content, name, label, disabled, children }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -55,6 +56,7 @@ export function PopoverButton({ className, content, name, label, children }: Pro
         className={className}
         aria-label={name}
         title={name}
+        disabled={disabled}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => {

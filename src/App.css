@@ -95,6 +95,7 @@
   --type-body: 1rem;
   --type-heading: 1.25rem;
   --type-title: 1.75rem;
+  --type-page: 2.75rem;
 
   /* Space: 4, 8, 12, 16, 24 and 32 px. */
   --space-1: 0.25rem;
@@ -1486,6 +1487,14 @@ main {
   color: var(--muted);
 }
 
+/* Before one of a few choices: the one in use. */
+.menu-check {
+  display: grid;
+  flex: none;
+  width: 1rem;
+  color: var(--accent);
+}
+
 .menu-label {
   flex: 1;
 }
@@ -2400,28 +2409,88 @@ main {
   margin-bottom: 0.75rem;
 }
 
-.album-header {
+/* The head of an album, an artist, a genre, a folder, a playlist and the
+   favourites (KAN-170): its picture, its name and its facts, then one row of
+   buttons. */
+.group-header {
+  container: group-header / inline-size;
   display: flex;
   flex-wrap: wrap;
-  gap: 1.25rem;
-  margin-bottom: 1rem;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
-.album-header h2 {
-  margin: 0 0 0.25rem;
-  font-size: 1.5rem;
+/* In a low or a narrow window, it leaves its room to the rest. */
+.group-picture {
+  --picture: clamp(6rem, min(22vh, 34cqi), 12rem);
+  flex: none;
 }
 
-.album-header p {
-  margin: 0 0 0.25rem;
+/* As high as what is beside it. */
+:root[data-layout="classic"] .group-picture {
+  --picture: 7.5rem;
+}
+
+/* Under the picture where the row is too short for its facts. */
+.group-text {
+  display: flex;
+  flex: 1 1 15rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.group-text > :is(h1, h2, p) {
+  margin: 0;
+}
+
+.group-text > :is(h1, h2) {
+  font-size: var(--type-title);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* Where it is on the disk: a line, the whole of it under the mouse. */
+.group-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .album-page-artist {
-  font-size: 1.1rem;
+  font-weight: 600;
 }
 
-.album-folders {
-  overflow-wrap: anywhere;
+/* One row, whatever its width: the words go before a button does. */
+.group-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  container: group-actions / inline-size;
+}
+
+.action-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.action-btn > .icon {
+  flex: none;
+}
+
+@container group-actions (width < 32rem) {
+  .action-word {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .album-disc h3 {
@@ -2624,19 +2693,21 @@ main {
 .folder-mark {
   display: grid;
   place-items: center;
-  width: 7rem;
-  height: 7rem;
-  border-radius: 8px;
+  width: var(--picture);
+  height: var(--picture);
+  border-radius: var(--round);
   background: var(--bg);
   color: var(--accent);
 }
 
-.folder-header h2:focus {
-  outline: none;
+.folder-mark .icon {
+  width: 40%;
+  height: 40%;
 }
 
-.folder-path {
-  overflow-wrap: anywhere;
+/* Where the keyboard is put as a folder opens. */
+.group-text > h2:focus {
+  outline: none;
 }
 
 .folder-list {
@@ -4574,12 +4645,6 @@ fieldset.settings-section legend + * {
 
 /* --- Playlists (KAN-31) ---------------------------------------------- */
 
-.side-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
 .side-panel .side-folder {
   font-weight: 600;
 }
@@ -4606,39 +4671,13 @@ fieldset.settings-section legend + * {
   gap: 0.5rem;
 }
 
-.playlist-header h1 {
-  margin: 0;
-  font-size: 1.4rem;
-  overflow-wrap: anywhere;
-}
-
-.playlist-header .hint {
-  margin: 0.25rem 0 0.5rem;
-}
-
-.playlist-actions {
-  flex-wrap: wrap;
-}
-
-.playlist-folder {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
 .export-options {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin: 0.5rem 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.5rem 0.75rem;
-}
-
-.export-options legend {
-  padding: 0 0.25rem;
-  color: var(--muted);
+  gap: var(--space-2);
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 
 .export-options input {
@@ -4755,7 +4794,6 @@ fieldset.settings-section legend + * {
 
 /* A playlist by rule's rule, under its name. */
 .rule-summary {
-  margin: 0.15rem 0 0;
   color: var(--muted);
 }
 
@@ -5661,10 +5699,14 @@ fieldset.settings-section legend + * {
 }
 
 .side-thumb-large {
-  width: 12rem;
-  height: 12rem;
-  border-radius: 8px;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+  width: var(--picture);
+  height: var(--picture);
+  border-radius: var(--round);
+}
+
+.side-thumb-large > .icon {
+  width: 40%;
+  height: 40%;
 }
 
 .side-list .side-sub {
@@ -5727,7 +5769,7 @@ fieldset.settings-section legend + * {
 
 .page-title {
   margin: 0.25rem 0 0.75rem;
-  font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+  font-size: clamp(var(--type-title), 3.5vw, var(--type-page));
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
@@ -5735,8 +5777,12 @@ fieldset.settings-section legend + * {
 .playlists-toolbar {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.playlists-toolbar .name-form {
+  align-self: stretch;
 }
 
 .app-library .track-scroll {
@@ -7361,46 +7407,15 @@ fieldset.settings-section legend + * {
   font-weight: 600;
 }
 
-/* A playlist's, an album's, an artist's head: the cover large, the title
-   larger, the round « Lire » first among the actions. */
-.page-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 1.25rem;
-  margin-bottom: 1rem;
-}
-
-.page-hero-text {
-  flex: 1;
-  min-width: 14rem;
-}
-
-.app-library .playlist-header h1,
-.app-library .album-header h2 {
-  margin: 0.15rem 0 0.35rem;
-  font-size: clamp(1.9rem, 4.5vw, 3.75rem);
+/* The head of a page (KAN-170), as large as the music's own title. */
+.app-library .group-text > :is(h1, h2) {
+  font-size: clamp(var(--type-title), 6cqi, var(--type-page));
   font-weight: 800;
-  line-height: 1.05;
-  overflow-wrap: anywhere;
 }
 
-.app-library .album-header {
-  align-items: flex-end;
-}
-
-.app-library .album-header > div {
-  flex: 1;
-  min-width: 16rem;
-}
-
-.app-library .album-header .album-cover {
-  border-radius: 8px;
+.app-library .group-picture > * {
+  border-radius: var(--round);
   box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
-}
-
-.app-library .album-page-artist {
-  font-weight: 600;
 }
 
 .play-big {
@@ -7555,15 +7570,6 @@ fieldset.settings-section legend + * {
 .app-library .btn-danger,
 :where(:root:not([data-layout="classic"])) .dialog .btn-danger {
   background: var(--error);
-}
-
-.app-library .playlists-toolbar .side-actions {
-  justify-content: flex-end;
-}
-
-.app-library .playlists-toolbar .btn {
-  padding: 0.15rem 0.8rem;
-  font-size: 0.85rem;
 }
 
 .app-library .now-btn {

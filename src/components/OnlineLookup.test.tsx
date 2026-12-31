@@ -10,7 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { EditionSummary, PreviewRow, Shown } from "../lib/online";
 import type { TrackRow } from "../lib/tracks";
-import { chooseIn } from "../dev/testMenus";
+import { chooseIn, chooseMore } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -180,7 +180,7 @@ describe("Chercher les tags en ligne", () => {
     await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click((await app.within(albums).findAllByRole("option"))[0]);
-    await app.user.click(await app.screen.findByRole("button", { name: OPEN }));
+    await chooseMore(app, OPEN);
 
     let dialog = await lookup(app);
     // Off: what would be sent, and nothing asked of MusicBrainz yet.
@@ -243,15 +243,14 @@ describe("Chercher les tags en ligne", () => {
     await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click((await app.within(albums).findAllByRole("option"))[0]);
-    const opener = await app.screen.findByRole("button", { name: OPEN });
-    await app.user.click(opener);
+    await chooseMore(app, OPEN);
     const dialog = await lookup(app);
     expect(document.activeElement).toBe(
       await dialog.findByRole("button", { name: "Activer et chercher" }),
     );
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    expect(document.activeElement).toBe(app.screen.getByRole("button", { name: "Plus" }));
   });
 
   it("is turned on in Réglages, and says when MusicBrainz cannot be reached", async () => {

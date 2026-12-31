@@ -15,10 +15,11 @@ import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
 import { foundText } from "../lib/useMusic";
 import { useListSettings, useMarksMemo, useTracks, useTrackView } from "../lib/useTracks";
+import { GroupHeader } from "./GroupHeader";
 import { Icon } from "./Icon";
-import { PlayAll } from "./PlayAll";
 import { SearchBar } from "./SearchBar";
 import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
+import { TracksActions } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
 
 /** What is played from here comes from the favourites (KAN-96). */
@@ -135,36 +136,21 @@ export function FavoritesPage() {
     );
   }
 
-  const title = (
-    <>
-      <h1>Favoris</h1>
-      {listed.length > 0 && <p className="hint">{line}</p>}
-    </>
-  );
   return (
     <section className="tracks-main favorites-page" aria-label="Favoris">
       <TrackContexts actions={actions} mark={mark} origin={FAVORITES}>
-        <header className="playlist-header">
-          {/* In the médiathèque, a large heart and the title larger (KAN-66). */}
-          {libraryLayout ? (
-            <div className="page-hero">
-              <span className="side-thumb side-thumb-all side-thumb-large" aria-hidden="true">
-                <Icon name="heart" size={72} />
-              </span>
-              <div className="page-hero-text">
-                <p className="page-kind">Toutes les bibliothèques</p>
-                {title}
-              </div>
-            </div>
-          ) : (
-            title
-          )}
-          {listed.length > 0 && (
-            <div className="settings-row playlist-actions">
-              <PlayAll ids={shown.map((t) => t.id)} />
-            </div>
-          )}
-        </header>
+        <GroupHeader
+          kind="Toutes les bibliothèques"
+          picture={
+            <span className="side-thumb side-thumb-all side-thumb-large" aria-hidden="true">
+              <Icon name="heart" size={72} />
+            </span>
+          }
+          heading={<h1>Favoris</h1>}
+          actions={listed.length > 0 && <TracksActions tracks={shown} name="Favoris" />}
+        >
+          {listed.length > 0 && <p className="hint">{line}</p>}
+        </GroupHeader>
         {/* In the médiathèque, once its place in the top bar is there. */}
         {listed.length > 0 && (!libraryLayout || searchSlot) && (
           <SearchBar

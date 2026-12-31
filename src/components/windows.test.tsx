@@ -48,7 +48,11 @@ afterEach(async () => {
 });
 
 const press = async (app: App, name: string | RegExp) => {
-  const [button] = await app.screen.findAllByRole("button", { name });
+  // An entry of the menu just opened (« Plus »), if one is.
+  const menu = app.screen.queryByRole("menu");
+  const [button] = menu
+    ? await app.within(menu).findAllByRole("menuitem", { name })
+    : await app.screen.findAllByRole("button", { name });
   await app.user.click(button);
 };
 
@@ -158,9 +162,14 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
     const windows: [path: (string | RegExp)[], title: RegExp, expected: Shown][] = [
       [["Bibliothèques", "Retirer…"], /^Retirer « .+ » de Kanade \?$/, question("Retirer")],
       [
-        ["Listes", /^Longues écoutes/, "Figer…"],
+        ["Listes", /^Longues écoutes/, "Plus", "Figer…"],
         /^Figer « Longues écoutes » \?$/,
         { ...window(["Annuler", "Figer"], "Figer"), role: "alertdialog" },
+      ],
+      [
+        ["Listes", /^Longues écoutes/, "Plus", "Exporter en liste M3U8…"],
+        /^Exporter « Longues écoutes » en liste M3U8$/,
+        window(["Annuler", "Choisir le fichier…"], "Choisir le fichier…"),
       ],
       [
         ["Réglages", "Revenir à l'apparence par défaut…"],
@@ -185,7 +194,8 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
     ];
     for (const [path, title, expected] of windows) {
       for (const step of path) await press(app, step);
-      const opener = path[path.length - 1];
+      // The entry of a menu is gone: its button has the keyboard back.
+      const opener = path.includes("Plus") ? "Plus" : path[path.length - 1];
       await shows(app, title, expected);
       await leave(app);
       const name = document.activeElement?.textContent ?? "";

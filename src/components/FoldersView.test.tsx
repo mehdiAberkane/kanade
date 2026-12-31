@@ -8,6 +8,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { chooseMore, openMore } from "../dev/testMenus";
 import type { PlaylistEdit } from "../lib/playlists";
 import type { TrackRow } from "../lib/tracks";
 
@@ -449,7 +450,9 @@ describe("a playlist that follows a folder (KAN-129)", () => {
     // A library is followed whole by its own page: not from here.
     expect(app.screen.queryByRole("button", { name: /^Suivre/ })).toBeNull();
     await open(app, "Musique");
-    expect(app.screen.queryByRole("button", { name: "Suivre dans une liste…" })).toBeNull();
+    const more = app.within(await openMore(app));
+    expect(more.queryByRole("menuitem", { name: "Suivre dans une liste…" })).toBeNull();
+    await app.user.keyboard("{Escape}");
     let chooser = await follow(app, "Air");
     expect(chooser.getByText(/^La liste suit « Air » et ses sous-dossiers/)).toBeTruthy();
     await app.user.click(chooser.getByRole("button", { name: "Nouvelle liste…" }));
@@ -523,23 +526,23 @@ describe("a playlist that follows a folder (KAN-129)", () => {
 
     await open(app, "Miles Davis");
     await open(app, "1958 - Milestones");
-    await app.user.click(app.screen.getByRole("button", { name: "Suivre dans une liste…" }));
-    expect(app.screen.getByRole("dialog")).toBeTruthy();
+    await chooseMore(app, "Suivre dans une liste…");
+    expect(app.screen.getByRole("menuitem", { name: "Nouvelle liste…" })).toBeTruthy();
     // Escape closes it, not the folder.
     await app.user.keyboard("{Escape}");
-    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(app.screen.queryByRole("menu")).toBeNull();
     expect(app.screen.getByRole("article", { name: "1958 - Milestones" })).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: "Suivre dans une liste…" }));
-    chooser = app.within(app.screen.getByRole("dialog"));
+    await chooseMore(app, "Suivre dans une liste…");
+    chooser = app.within(app.screen.getByRole("menu"));
     // The playlists by hand, or whose rule asks something else, are not there.
-    const offered = chooser.getAllByRole("button").map((b) => b.textContent);
+    const offered = chooser.getAllByRole("menuitem").map((b) => b.textContent);
     expect(offered).toEqual(["Nouvelle liste…", "Air1 dossier"]);
-    await app.user.click(chooser.getByRole("button", { name: /^Air/ }));
+    await app.user.click(chooser.getByRole("menuitem", { name: /^Air/ }));
     expect((await chooser.findByRole("alert")).textContent).toBe(
       "Une liste suit 100 dossiers au plus.",
     );
     refused = false;
-    await app.user.click(chooser.getByRole("button", { name: /^Air/ }));
+    await app.user.click(chooser.getByRole("menuitem", { name: /^Air/ }));
     await app.screen.findByText("« Air » suit maintenant le dossier « 1958 - Milestones ».");
     expect(edits(calls).slice(-1)[0]).toEqual({
       kind: "setRule",

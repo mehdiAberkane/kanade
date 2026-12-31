@@ -43,8 +43,6 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
   const [status, setStatus] = useState<string | null>(null);
   /** Asking before the focused track's folder is left out (KAN-43). */
   const [excluding, setExcluding] = useState(false);
-  /** Choosing the playlist to add them to (KAN-31). */
-  const [adding, setAdding] = useState(false);
   const playlists = usePlaylists();
   const playback = usePlayback();
   const tagging = useTagEditing();
@@ -138,11 +136,12 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
       playlists && {
         label: "Ajouter à une liste…",
         icon: "playlists",
-        stays: true,
         run: () => {
           setStatus(null);
-          setAdding(true);
         },
+        panel: (done) => (
+          <PlaylistChooser api={playlists} tracks={ids} itemRole="menuitem" onDone={done} />
+        ),
       },
       onRemove && {
         label: several
@@ -331,18 +330,8 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
   ];
 
   return (
-    <Menu
-      x={x}
-      y={y}
-      label="Actions sur les morceaux"
-      step={adding ? "lists" : "actions"}
-      onClose={onClose}
-    >
-      {adding && playlists ? (
-        <PlaylistChooser api={playlists} tracks={ids} itemRole="menuitem" onDone={onClose} />
-      ) : (
-        <MenuGroups groups={groups} />
-      )}
+    <Menu x={x} y={y} label="Actions sur les morceaux" onClose={onClose}>
+      <MenuGroups groups={groups} />
       {status && (
         <p className="status status-error" role="alert">
           {status}

@@ -3,6 +3,7 @@ import { formatNumber, messageOf } from "../lib/libraries";
 import { say } from "../lib/notices";
 import { addedText, nameTaken, playlistsByName, type Playlist } from "../lib/playlists";
 import { usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
+import { Icon } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PopoverButton } from "./PopoverButton";
 
@@ -85,12 +86,23 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
   );
 }
 
-/** « Ajouter à une liste… », the chooser under it: on an album's page, an artist's, the queue. */
+/** « Ajouter à une liste… », the chooser under it: among the buttons of a page (GroupHeader.tsx). */
 export function AddToPlaylist({ tracks }: { tracks: number[] }) {
   const api = usePlaylists();
   if (!api) return null;
   return (
-    <PopoverButton className="btn" content="Ajouter à une liste…" label="Ajouter à une liste">
+    <PopoverButton
+      className="btn action-btn"
+      content={
+        <>
+          <Icon name="plus" size={18} />
+          <span className="action-word">Ajouter à une liste…</span>
+        </>
+      }
+      name="Ajouter à une liste…"
+      label="Ajouter à une liste"
+      disabled={tracks.length === 0}
+    >
       {(close) => <PlaylistChooser api={api} tracks={tracks} onDone={close} />}
     </PopoverButton>
   );

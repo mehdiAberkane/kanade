@@ -1,22 +1,17 @@
 // What the page of an artist, a genre (KAN-111) and a folder (KAN-112)
 // share: their albums as tiles, a long list shown a part at a time, and what
 // can be done with all their tracks.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { albumLine, type Album } from "../lib/albums";
 import { albumGroup, groupButton, useGroupPlay, type GroupMenuAsked } from "../lib/groups";
 import { formatNumber } from "../lib/libraries";
 import { useKeptState } from "../lib/navigation";
 import type { Track } from "../lib/tracks";
-import { useCoverEditing } from "../lib/useCoverEditor";
-import { useAnalysing } from "../lib/useLoudness";
-import { useSending } from "../lib/useSend";
-import { useTagEditing } from "../lib/useTagEditor";
 import { Cover } from "./AlbumGrid";
+import { useGroupEntries } from "./groupEntries";
+import { GroupActions } from "./GroupHeader";
 import { GroupMenu } from "./GroupMenu";
-import { MixButton } from "./MixButton";
-import { PlayAll } from "./PlayAll";
-import { AddToPlaylist } from "./PlaylistChooser";
-import { SendToPhoneButton } from "./SendToPhone";
+import type { MenuGroup } from "./Menu";
 import { TilePlay } from "./TilePlay";
 
 /**
@@ -124,74 +119,25 @@ export function ShowMore({
 }
 
 /**
- * Play, start a mix, add to a playlist, send, analyse, lighten the covers,
- * write the ratings; `children`, what only this group can do, beside the
- * playlists.
+ * What can be done with the tracks of an artist, a genre or a folder;
+ * `own`, what only this page has.
  */
-export function GroupActions({
+export function TracksActions({
   tracks,
-  title,
-  children,
+  name,
+  own,
 }: {
   tracks: Track[];
-  title: string;
-  children?: ReactNode;
+  name: string;
+  own?: MenuGroup;
 }) {
-  const sending = useSending();
-  const analysing = useAnalysing();
-  const tagging = useTagEditing();
-  const covers = useCoverEditing();
-  return (
-    <div className="settings-row">
-      <PlayAll ids={tracks.map((t) => t.id)} />
-      <MixButton ids={tracks.map((t) => t.id)} name={title} />
-      <AddToPlaylist tracks={tracks.map((t) => t.id)} />
-      {children}
-      {sending && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            sending.open({ tracks, playlists: [], title });
-          }}
-        >
-          Envoyer vers un dossier…
-        </button>
-      )}
-      <SendToPhoneButton target={() => ({ tracks, title })} />
-      {analysing && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            analysing.open({ tracks, title });
-          }}
-        >
-          Analyser le volume…
-        </button>
-      )}
-      {covers && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            covers.lighten(tracks, title);
-          }}
-        >
-          Alléger les pochettes…
-        </button>
-      )}
-      {tagging && tracks.some((t) => t.rating > 0) && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            tagging.rate(tracks);
-          }}
-        >
-          Écrire les notes dans les fichiers…
-        </button>
-      )}
-    </div>
-  );
+  const entries = useGroupEntries(tracks, name);
+  const more = [
+    entries.queue,
+    ...(own ? [own] : []),
+    [entries.writeRatings, entries.lightenCovers],
+    entries.send,
+    [entries.analyse],
+  ];
+  return <GroupActions tracks={tracks} name={name} more={more} />;
 }

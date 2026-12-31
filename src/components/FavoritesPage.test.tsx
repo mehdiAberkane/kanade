@@ -414,7 +414,6 @@ describe("Favoris page", () => {
     const page = app.within(await openFavorites(app));
     await titles(app, 4);
     expect(page.getByRole("heading", { level: 1 }).textContent).toBe("Favoris");
-    expect(page.queryByText("Toutes les bibliothèques")).toBeNull();
     expect(page.getByRole("searchbox", { name: "Rechercher dans les favoris" })).toBeTruthy();
     expect(page.getByRole("button", { name: "Lire" }).textContent).toBe("Lire");
   });

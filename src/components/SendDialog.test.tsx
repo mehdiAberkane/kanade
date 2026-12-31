@@ -8,7 +8,7 @@ import { emit } from "@tauri-apps/api/event";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { SEND_EVENTS, type SendPreview, type SendReport } from "../lib/send";
-import { chooseIn } from "../dev/testMenus";
+import { chooseIn, chooseMore } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -52,7 +52,7 @@ async function openAlbum(app: App) {
   const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
   const tiles = await app.within(albums).findAllByRole("option");
   await app.user.click(tiles[1]);
-  await app.user.click(await app.screen.findByRole("button", { name: "Envoyer vers un dossier…" }));
+  await chooseMore(app, "Envoyer vers un dossier…");
   return dialog(app);
 }
 
@@ -94,7 +94,7 @@ describe("Envoyer vers un dossier", () => {
     await app.user.click(send.getByRole("button", { name: "Fermer" }));
 
     // Again: everything is there.
-    await app.user.click(app.screen.getByRole("button", { name: "Envoyer vers un dossier…" }));
+    await chooseMore(app, "Envoyer vers un dossier…");
     const again = await dialog(app);
     await app.user.click(again.getByRole("button", { name: "Choisir le dossier…" }));
     expect(await again.findByText(/^Rien à copier, \d+ déjà là\.$/)).toBeTruthy();
@@ -234,9 +234,7 @@ describe("Envoyer vers un dossier", () => {
     const list = await app.screen.findByRole("listbox", { name: /Artistes/ });
     const artists = await app.within(list).findAllByRole("option");
     await app.user.click(artists[0]);
-    await app.user.click(
-      await app.screen.findByRole("button", { name: "Envoyer vers un dossier…" }),
-    );
+    await chooseMore(app, "Envoyer vers un dossier…");
     await dialog(app);
     await app.user.keyboard("{Escape}");
 
@@ -245,9 +243,7 @@ describe("Envoyer vers un dossier", () => {
       await app.screen.findByRole("navigation", { name: "Listes de lecture" }),
     );
     await app.user.click(await side.findByRole("button", { name: /Apéro jazz/ }));
-    await app.user.click(
-      await app.screen.findByRole("button", { name: "Envoyer vers un dossier…" }),
-    );
+    await chooseMore(app, "Envoyer vers un dossier…");
     const send = await dialog(app);
     await app.user.click(send.getByRole("button", { name: "Choisir le dossier…" }));
     expect(await send.findByText(/Listes écrites à la racine : .+\.m3u8\./)).toBeTruthy();

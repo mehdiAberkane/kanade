@@ -10,7 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { AlbumView } from "../lib/albums";
 import type { TrackRow } from "../lib/tracks";
-import { labelsOf, openSubMenu } from "../dev/testMenus";
+import { chooseMore, entriesOf, labelsOf, openMore, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -327,8 +327,9 @@ describe("Albums", () => {
     const page = app.screen.getByRole("article", { name: "Kind of Blue" });
     const inPage = app.within(page);
     expect(inPage.getByText("Miles Davis")).toBeTruthy();
-    expect(inPage.getByText("1959 · 2 disques · 3 pistes")).toBeTruthy();
-    expect(inPage.getByText("15:00 · 85,8 Mo · FLAC · 900 kb/s")).toBeTruthy();
+    expect(
+      inPage.getByText("1959 · 2 disques · 3 pistes · 15:00 · 85,8 Mo · FLAC · 900 kb/s"),
+    ).toBeTruthy();
     expect(inPage.getByText("Dossier : D:\\Musique\\Kind of Blue")).toBeTruthy();
     const first = inPage.getByRole("rowgroup", { name: "Disque 1" });
     expect(app.within(first).getByText("Il manque la piste 2.")).toBeTruthy();
@@ -436,10 +437,10 @@ describe("Albums", () => {
     const app = await renderApp();
     await albums(app);
     await app.user.click(app.screen.getByText("Kind of Blue"));
-    await app.user.click(app.screen.getByRole("button", { name: "Afficher dans l'Explorateur" }));
+    await chooseMore(app, "Afficher dans l'Explorateur");
     expect(calls).toContainEqual({ cmd: "track_reveal", args: { id: 1 } });
     refused = true;
-    await app.user.click(app.screen.getByRole("button", { name: "Afficher dans l'Explorateur" }));
+    await chooseMore(app, "Afficher dans l'Explorateur");
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Ce morceau n'est plus dans Kanade.",
     );
@@ -604,8 +605,33 @@ describe("Albums, odd cases", () => {
     expect(app.screen.queryByRole("article")).toBeNull();
     await app.user.click(app.screen.getByText("Half"));
     const page = app.screen.getByRole("article", { name: "Half" });
-    expect(app.within(page).getByText("10:00 · 57,2 Mo · FLAC")).toBeTruthy();
+    expect(app.within(page).getByText(/ · 10:00 · 57,2 Mo · FLAC$/)).toBeTruthy();
     expect(pistes(app, page)).toEqual(["1Un5:00", "2DeuxGuest5:00"]);
+  });
+});
+
+describe("The folders of an album (KAN-170)", () => {
+  it("are on one line: the first three named, the others under the mouse", async () => {
+    const folder = (n: number) => `D:\\Musique\\Vrac ${String(n)}`;
+    backend({
+      tracks: () =>
+        [1, 2, 3, 4, 5, 6].map((n) =>
+          row({
+            title: `Seul ${String(n)}`,
+            album: null,
+            artist: "Un",
+            folder: `Vrac ${String(n)}`,
+          }),
+        ),
+    });
+    const app = await renderApp();
+    await albums(app);
+    await app.user.click(app.screen.getByText("Sans album"));
+    const line = app.screen.getByText(/^Dossiers :/);
+    expect(line.textContent).toBe(
+      `Dossiers : ${folder(1)} ; ${folder(2)} ; ${folder(3)} ; et 3 autres`,
+    );
+    expect(line.title.split("\n")).toEqual([1, 2, 3, 4, 5, 6].map(folder));
   });
 });
 
@@ -673,6 +699,23 @@ describe("An album played and filed from the grid (KAN-174)", () => {
     // Another key is not the grid's.
     await app.user.keyboard("m");
     expect(app.screen.getByRole("listbox")).toBe(grid);
+  });
+
+  it("offers another player's queue from the grid", async () => {
+    const vlc = { id: "vlc", name: "VLC", path: "C:\\VLC\\vlc.exe", enqueue: true };
+    const { app, grid } = await opened({
+      players_list: () => ({
+        chosen: { kind: "program", player: vlc, available: true },
+        detected: [vlc],
+      }),
+    });
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: app.within(grid).getByText("Abbey Road"),
+    });
+    expect(
+      await menu(app).findByRole("menuitem", { name: "Ajouter à la file de VLC" }),
+    ).toBeTruthy();
   });
 
   it("adds an album to a playlist, and to the queue, from the grid", async () => {
@@ -859,12 +902,33 @@ describe("An album's tracks (KAN-166)", () => {
     expect(selected()).toEqual([]);
   });
 
+  it("has three buttons to listen to it, and the rest in « Plus » (KAN-170)", async () => {
+    const { app, page } = await open();
+    const actions = app.within(page.querySelector<HTMLElement>(".group-actions") as HTMLElement);
+    expect(actions.getAllByRole("button").map((b) => b.textContent || b.ariaLabel)).toEqual([
+      "Lire",
+      "Lancer un mix",
+      "Ajouter à une liste…",
+      "Plus",
+    ]);
+    expect(entriesOf(await openMore(app))).toEqual([
+      "Lire ensuite",
+      "Ajouter à la file d'attente",
+      "Modifier les tags…",
+      "Chercher les tags en ligne…",
+      "Voir et changer la pochette…",
+      "Alléger les pochettes…",
+      "Envoyer vers un dossier…",
+      "Envoyer vers le téléphone",
+      "Analyser le volume…",
+      "Afficher dans l'Explorateur",
+    ]);
+  });
+
   it("adds the whole album to what plays", async () => {
-    const { app, page, sent } = await open();
-    await app.user.click(app.within(page).getByRole("button", { name: "Lire ensuite" }));
-    await app.user.click(
-      app.within(page).getByRole("button", { name: "Ajouter à la file d'attente" }),
-    );
+    const { app, sent } = await open();
+    await chooseMore(app, "Lire ensuite");
+    await chooseMore(app, "Ajouter à la file d'attente");
     expect(sent("audio_add")).toEqual([
       expect.objectContaining({ ids: [1, 2, 3], mode: "next" }),
       expect.objectContaining({ ids: [1, 2, 3], mode: "last" }),
@@ -873,14 +937,15 @@ describe("An album's tracks (KAN-166)", () => {
 
   it("offers another player only what it can do", async () => {
     const vlc = { id: "vlc", name: "VLC", path: "C:\\VLC\\vlc.exe", enqueue: true };
-    const { app, page, sent } = await open("Kind of Blue", {
+    const { app, sent } = await open("Kind of Blue", {
       players_list: () => ({
         chosen: { kind: "program", player: vlc, available: true },
         detected: [vlc],
       }),
     });
-    const add = await app.within(page).findByRole("button", { name: "Ajouter à la file de VLC" });
-    expect(app.within(page).queryByRole("button", { name: "Lire ensuite" })).toBeNull();
+    const more = app.within(await openMore(app));
+    const add = await more.findByRole("menuitem", { name: "Ajouter à la file de VLC" });
+    expect(more.queryByRole("menuitem", { name: "Lire ensuite" })).toBeNull();
     await app.user.click(add);
     expect(sent("tracks_play")).toEqual([{ ids: [1, 2, 3], enqueue: true, allowOnline: false }]);
     const { cleanup } = await import("@testing-library/react");
@@ -889,8 +954,9 @@ describe("An album's tracks (KAN-166)", () => {
     const windows = await open("Kind of Blue", {
       players_list: () => ({ chosen: { kind: "default", opensWith: null }, detected: [] }),
     });
+    const theirs = windows.app.within(await openMore(windows.app));
     await windows.app.waitFor(() => {
-      expect(windows.app.screen.queryByRole("button", { name: /^Ajouter à la file/ })).toBeNull();
+      expect(theirs.queryByRole("menuitem", { name: /^Ajouter à la file/ })).toBeNull();
     });
   });
 

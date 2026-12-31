@@ -7,8 +7,9 @@ import userEvent from "@testing-library/user-event";
 import { PlayerContext, type Playback } from "../lib/player";
 import { fromRow, type Track } from "../lib/tracks";
 import { mockTracks } from "../dev/mockTracks";
-import { chooseIn, labelsOf, openSubMenu } from "../dev/testMenus";
+import { chooseIn, labelsOf, openSubMenu, whyOf } from "../dev/testMenus";
 import { Menu, MenuGroups, type MenuGroup } from "./Menu";
+import { MenuButton } from "./MenuButton";
 import { TrackMenu } from "./TrackMenu";
 
 const focused = () =>
@@ -216,8 +217,7 @@ describe("a menu", () => {
     const sub = within(await openSubMenu(app, "Envoyer"));
     const item = sub.getByRole("menuitem", { name: "Téléphone" });
     expect(item.ariaDisabled).toBe("true");
-    const why = document.getElementById(item.getAttribute("aria-describedby") ?? "");
-    expect(why?.textContent).toBe("Aucun téléphone.");
+    expect(whyOf(item)).toBe("Aucun téléphone.");
     await userEvent.click(item);
     expect([ran, closed]).toEqual([[], 0]);
   });
@@ -241,6 +241,91 @@ describe("a menu", () => {
     expect(closed).toBe(1);
     await chooseIn(app, "Tags", "Historique");
     expect([ran, closed]).toEqual([["Historique"], 2]);
+  });
+});
+
+describe("a button that opens a menu (KAN-170)", () => {
+  const ran = vi.fn();
+  const groups: MenuGroup[] = [
+    [
+      {
+        label: "Ajouter à une liste…",
+        panel: (done) => (
+          <>
+            <p>Dans quelle liste ?</p>
+            <button type="button" role="menuitem" onClick={done}>
+              Voiture
+            </button>
+          </>
+        ),
+      },
+    ],
+    [
+      { label: "Aucun", checked: false, run: ran },
+      { label: "Soirées", checked: true, run: ran },
+    ],
+  ];
+
+  function open() {
+    render(
+      <MenuButton className="btn" label="Autres actions" groups={groups}>
+        Plus
+      </MenuButton>,
+    );
+    return screen.getByRole("button", { name: "Plus" });
+  }
+
+  beforeEach(() => {
+    ran.mockClear();
+  });
+
+  it("opens it and closes it, the keyboard given back", async () => {
+    const button = open();
+    expect([button.getAttribute("aria-haspopup"), button.ariaExpanded]).toEqual(["menu", "false"]);
+    await userEvent.click(button);
+    expect([menus(), focused(), button.ariaExpanded]).toEqual([
+      ["Autres actions"],
+      "Ajouter à une liste…",
+      "true",
+    ]);
+    // Pressed again: closed, not opened anew.
+    await userEvent.click(button);
+    expect([screen.queryByRole("menu"), document.activeElement]).toEqual([null, button]);
+    await userEvent.keyboard("{Enter}");
+    expect(menus()).toEqual(["Autres actions"]);
+    await userEvent.keyboard("{Escape}");
+    expect([screen.queryByRole("menu"), document.activeElement]).toEqual([null, button]);
+    // A press elsewhere closes it too.
+    await userEvent.click(button);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("marks the choice in use", async () => {
+    await userEvent.click(open());
+    const choices = screen.getAllByRole("menuitemradio");
+    expect(choices.map((c) => [c.textContent, c.ariaChecked])).toEqual([
+      ["Aucun", "false"],
+      ["Soirées", "true"],
+    ]);
+    expect(choices.map((c) => c.querySelector(".menu-check .icon") !== null)).toEqual([
+      false,
+      true,
+    ]);
+    await userEvent.click(choices[0]);
+    expect(ran).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("shows an entry's panel in the place of the entries", async () => {
+    const button = open();
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Ajouter à une liste…" }));
+    expect(screen.getByText("Dans quelle liste ?")).toBeTruthy();
+    expect(screen.queryByRole("menuitemradio")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Voiture");
+    await userEvent.keyboard("{Enter}");
+    expect([screen.queryByRole("menu"), document.activeElement]).toEqual([null, button]);
   });
 });
 

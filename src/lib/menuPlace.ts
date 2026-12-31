@@ -34,6 +34,41 @@ function along(at: number, length: number, room: number): number {
   return Math.max(EDGE, room - EDGE - length);
 }
 
+/** Space between a button and the menu it opens. */
+const UNDER = 4;
+
+/** A button's sides, in the window's coordinates. */
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The place of a menu of this `size` opened from a button (KAN-170): under
+ * it, their left sides aligned, or their right ones near the window's edge;
+ * above it when the room under it is short, and there is more above.
+ */
+export function placeUnder(button: Box, size: Size, view: Size): MenuPlace {
+  const maxWidth = Math.max(0, view.width - 2 * EDGE);
+  const width = Math.min(size.width, maxWidth);
+  const under = view.height - EDGE - (button.bottom + UNDER);
+  const above = button.top - UNDER - EDGE;
+  const up = size.height > under && above > under;
+  // What does not fit scrolls: the menu never covers its button.
+  const maxHeight = Math.max(0, up ? above : under);
+  return {
+    left: Math.max(
+      EDGE,
+      button.left + width <= view.width - EDGE ? button.left : button.right - width,
+    ),
+    top: up ? button.top - UNDER - Math.min(size.height, maxHeight) : button.bottom + UNDER,
+    maxWidth,
+    maxHeight,
+  };
+}
+
 /** Where a sub-menu goes: beside its entry, whose `sides` are in the window's coordinates. */
 export interface Sides {
   left: number;

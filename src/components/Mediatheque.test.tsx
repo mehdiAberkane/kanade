@@ -8,6 +8,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { createOrImport } from "../dev/testMenus";
 import { openPage } from "../dev/testPages";
 import {
   cacheAppearance,
@@ -329,8 +330,7 @@ describe("the médiathèque", () => {
     await app.user.click(side(app, "Listes de lecture").getByRole("button", { name: /^Soirées/ }));
     expect(heading(app)).toBe("Soirées");
     // The page's toolbar makes them too.
-    const making = app.within(app.screen.getByRole("group", { name: "Créer ou importer" }));
-    await app.user.click(making.getByRole("button", { name: "Nouvelle liste" }));
+    await createOrImport(app, "Nouvelle liste…");
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("textbox", { name: "Nom de la nouvelle liste" })).toBeNull();
     await app.user.click(app.screen.getByRole("button", { name: "Musique" }));
@@ -814,13 +814,8 @@ describe("the classic layout", () => {
     const lists = side(app, "Listes de lecture");
     // Each with its number at the right.
     const names = (await lists.findAllByRole("button")).map((b) => b.textContent);
-    expect(names.slice(0, 4)).toEqual([
-      "Nouvelle liste",
-      "Nouvelle liste par règle",
-      "Nouveau dossier",
-      "Importer…",
-    ]);
-    expect(names.slice(4).map((n) => n.replace(/\d+$/, "#"))).toEqual([
+    expect(names[0]).toBe("Créer ou importer");
+    expect(names.slice(1).map((n) => n.replace(/\d+$/, "#"))).toEqual([
       "Soirées#",
       "Apéro jazz#",
       "Dîner#",
@@ -837,13 +832,11 @@ describe("the classic layout", () => {
       "Les moins écoutés#",
       "Mieux notés#",
     ]);
-    // An automatic playlist: its name, no picture nor kind.
+    // An automatic playlist, then one by hand.
     await app.user.click(lists.getByRole("button", { name: /^Top / }));
     expect(heading(app)).toBe("Top 50");
-    expect(app.screen.queryByText("Liste automatique")).toBeNull();
     await app.user.click(lists.getByRole("button", { name: /^Apéro jazz/ }));
     expect(heading(app)).toBe("Apéro jazz");
-    expect(app.screen.queryByText("Liste de lecture")).toBeNull();
     // « Lire » says its word, and plays.
     const play = app.screen.getByRole("button", { name: "Lire" });
     expect(play.textContent).toBe("Lire");
