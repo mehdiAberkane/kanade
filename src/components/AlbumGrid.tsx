@@ -402,7 +402,8 @@ export function Cover({
   large = false,
 }: {
   album: Album;
-  size: number;
+  /** In pixels, or as the styles say it. */
+  size: number | string;
   large?: boolean;
 }) {
   const track = album.coverTrack;

@@ -12,7 +12,7 @@ import {
 } from "react";
 import type { KeyboardEvent, PointerEvent, ReactElement, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
-import { placeBeside, placeMenu, type MenuPlace, type Size } from "../lib/menuPlace";
+import { placeBeside, placeMenu, placeUnder, type MenuPlace, type Size } from "../lib/menuPlace";
 import { Icon, type IconName } from "./Icon";
 
 /** The keys an entry says, and their names for a screen reader. */
@@ -25,17 +25,22 @@ const KEYS = {
 /** An entry of a menu. */
 export interface MenuEntry {
   label: string;
-  run: () => void;
+  /** What it does; an entry with a `panel` may do nothing else. */
+  run?: () => void;
+  /** Shown in the menu in place of its entries (choosing a playlist); `done` closes it. */
+  panel?: (done: () => void) => ReactNode;
   icon?: IconName;
   /** The key that does the same without the menu, said on its right. */
   keys?: keyof typeof KEYS;
   /** More about it, under the mouse. */
   hint?: string;
+  /** One of a few choices: whether it is the one in use. */
+  checked?: boolean;
   /** It takes something away: in red. */
   danger?: boolean;
   /** Greyed: why it cannot be used now. */
   why?: string | null;
-  /** The menu stays: `run` closes it, or shows something else in it. */
+  /** The menu stays: `run` closes it, or says something in it. */
   stays?: boolean;
 }
 
@@ -68,14 +73,21 @@ interface Opened {
 interface Shared {
   opened: Opened | null;
   open: (opened: Opened) => void;
+  /** The entry whose panel is shown, by its name. */
+  panel: string | null;
+  showPanel: (label: string) => void;
   /** Closes the whole menu. */
   close: () => void;
 }
 
+const nothing = () => undefined;
+
 const MenuContext = createContext<Shared>({
   opened: null,
-  open: () => undefined,
-  close: () => undefined,
+  open: nothing,
+  panel: null,
+  showPanel: nothing,
+  close: nothing,
 });
 
 /**
@@ -130,24 +142,25 @@ function step(menu: HTMLElement, key: string): boolean {
   return true;
 }
 
+/** The mouse, or the button that opens the menu: it goes under it. */
+type From =
+  | { x: number; y: number; from?: undefined }
+  | { from: RefObject<HTMLElement | null>; x?: undefined; y?: undefined };
+
 /**
- * A menu opened by a right click. It is drawn on the page itself, out of
+ * A menu opened by a right click, or by a button. It is drawn on the page itself, out of
  * the columns: a panel of glass (`backdrop-filter`, KAN-116) would place a
  * `position: fixed` menu from its own corner, not the window's (KAN-136).
  */
 export function Menu({
   x,
   y,
+  from,
   label,
-  step: shown,
   onClose,
   children,
-}: {
-  x: number;
-  y: number;
+}: From & {
   label: string;
-  /** What it shows: once it changes, the keyboard goes to its first entry. */
-  step?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -155,16 +168,22 @@ export function Menu({
   /** Drawn again, so placed again, when the window changes size. */
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [panel, showPanel] = useState<string | null>(null);
   const hover = useRef<number | undefined>(undefined);
 
+  // Again once a panel takes the place of its entries.
   useEffect(() => {
     menu.current?.querySelector<HTMLElement>(ITEMS)?.focus();
-  }, [shown]);
+  }, [panel]);
 
   // After every drawing, before it shows: what it holds changes its size
   // (choosing a playlist, an error).
   useLayoutEffect(() => {
-    if (menu.current) place(menu.current, (size, view) => placeMenu(x, y, size, view));
+    if (!menu.current) return;
+    const button = from?.current?.getBoundingClientRect();
+    place(menu.current, (size, view) =>
+      button ? placeUnder(button, size, view) : placeMenu(x ?? 0, y ?? 0, size, view),
+    );
   });
 
   // The window changing size: kept in it rather than closed, as WebView2
@@ -178,15 +197,17 @@ export function Menu({
   }, []);
 
   useEffect(() => {
-    // Its sub-menu is beside it on the page, not in it.
+    // Its sub-menu is beside it on the page, not in it. The button it is
+    // opened from closes it by itself.
     const outside = (event: globalThis.MouseEvent) => {
-      if (!(event.target as Element).closest(".track-menu")) onClose();
+      const target = event.target as Element;
+      if (!target.closest(".track-menu") && !from?.current?.contains(target)) onClose();
     };
     document.addEventListener("mousedown", outside);
     return () => {
       document.removeEventListener("mousedown", outside);
     };
-  }, [onClose]);
+  }, [onClose, from]);
 
   // What happens in a sub-menu comes here too: it is a child of this one,
   // wherever it is drawn.
@@ -228,8 +249,8 @@ export function Menu({
       window.clearTimeout(hover.current);
       setOpened(next);
     };
-    return { opened, open, close: onClose };
-  }, [opened, onClose]);
+    return { opened, open, panel, showPanel, close: onClose };
+  }, [opened, panel, onClose]);
   return createPortal(
     <div
       ref={menu}
@@ -264,10 +285,20 @@ function present(group: MenuGroup): (MenuEntry | SubMenu | ReactElement)[] {
   ) as (MenuEntry | SubMenu | ReactElement)[];
 }
 
-/** The entries of a menu, a line between the groups; it closes as one is chosen. */
+const isEntry = (entry: MenuEntry | SubMenu | ReactElement): entry is MenuEntry =>
+  !isValidElement(entry) && !isSub(entry);
+
+/**
+ * The entries of a menu, a line between the groups; it closes as one is
+ * chosen, or shows that one's panel.
+ */
 export function MenuGroups({ groups }: { groups: MenuGroup[] }) {
-  return groups
-    .map(present)
+  const { panel, close } = useContext(MenuContext);
+  const there = groups.map(present);
+  const chosen = there.flat().find((entry) => isEntry(entry) && entry.label === panel) as
+    MenuEntry | undefined;
+  if (chosen?.panel) return chosen.panel(close);
+  return there
     .filter((group) => group.length > 0)
     .map((group, i) => (
       <div key={i} className="menu-group" role="none">
@@ -285,14 +316,15 @@ export function MenuGroups({ groups }: { groups: MenuGroup[] }) {
 }
 
 function Entry({ entry }: { entry: MenuEntry }) {
-  const { close } = useContext(MenuContext);
-  const { label, run, icon, keys, hint, danger, why, stays } = entry;
+  const { close, showPanel } = useContext(MenuContext);
+  const { label, run, panel, icon, checked, keys, hint, danger, why, stays } = entry;
   const reason = useId();
   const greyed = Boolean(why);
   return (
     <button
       type="button"
-      role="menuitem"
+      role={checked === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={checked}
       className={["menu-entry", danger && "menu-danger", greyed && "menu-greyed"]
         .filter(Boolean)
         .join(" ")}
@@ -303,11 +335,15 @@ function Entry({ entry }: { entry: MenuEntry }) {
       aria-keyshortcuts={keys && KEYS[keys]}
       onClick={() => {
         if (greyed) return;
-        run();
-        if (!stays) close();
+        run?.();
+        if (panel) showPanel(label);
+        else if (!stays) close();
       }}
     >
       {icon && <Icon name={icon} size={16} />}
+      {checked !== undefined && (
+        <span className="menu-check">{checked && <Icon name="check" size={16} />}</span>
+      )}
       <span className="menu-label">
         {label}
         {greyed && (

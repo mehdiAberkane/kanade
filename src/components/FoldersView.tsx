@@ -21,10 +21,11 @@ import {
   type Track,
   type TrackView,
 } from "../lib/tracks";
-import { FollowFolder } from "./FollowFolder";
+import { FollowFolder, useFollowEntry } from "./FollowFolder";
+import { GroupHeader } from "./GroupHeader";
 import { GroupMenu } from "./GroupMenu";
 import { Icon } from "./Icon";
-import { GroupActions, ShowMore, type MoreWords } from "./TrackGroup";
+import { ShowMore, TracksActions, type MoreWords } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
 
 /** Folders drawn at first, then at each « Afficher … de plus ». */
@@ -195,6 +196,7 @@ function FolderPage({
   // « Lire » it has.
   const origin = useMemo(() => (top ? null : folderOrigin(folder)), [top, folder]);
   const groups = useGroupPlay();
+  const following = useFollowEntry(folder);
   const [menu, setMenu] = useState<GroupMenuAsked | null>(null);
 
   useKeptScroll(page, "scroll");
@@ -254,25 +256,28 @@ function FolderPage({
         </nav>
       )}
       {!top && (
-        <header className="album-header folder-header">
-          <span className="folder-mark" aria-hidden="true">
-            <Icon name="folder" size={56} />
-          </span>
-          <div>
-            <p className="page-kind">{folder.libraryId !== null ? "Bibliothèque" : "Dossier"}</p>
+        <GroupHeader
+          kind={folder.libraryId !== null ? "Bibliothèque" : "Dossier"}
+          picture={
+            <span className="folder-mark" aria-hidden="true">
+              <Icon name="folder" size={56} />
+            </span>
+          }
+          heading={
             <h2 id="folder-heading" ref={heading} tabIndex={-1}>
               {folder.name}
             </h2>
-            <p className="hint folder-path">{folder.path}</p>
-            <p>{folderLine(folder)}</p>
-            <p className="hint">
-              {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
-            </p>
-            <GroupActions tracks={all} title={folder.name}>
-              <FollowFolder folder={folder} />
-            </GroupActions>
-          </div>
-        </header>
+          }
+          actions={<TracksActions tracks={all} name={folder.name} own={[following]} />}
+        >
+          <p className="hint group-path" title={folder.path}>
+            {folder.path}
+          </p>
+          <p>{folderLine(folder)}</p>
+          <p className="hint">
+            {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
+          </p>
+        </GroupHeader>
       )}
       {folder.folders.length > 0 && (
         <section aria-labelledby="folder-folders">
@@ -293,7 +298,7 @@ function FolderPage({
                   <span className="folder-name">{child.name}</span>
                   <span className="folder-line">{folderLine(child)}</span>
                 </button>
-                <FollowFolder folder={child} compact />
+                <FollowFolder folder={child} />
               </li>
             ))}
           </ul>

@@ -9,7 +9,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { LIBRARY_EVENTS } from "../lib/libraries";
 import { LOUDNESS_EVENTS, type LoudnessReport } from "../lib/loudness";
-import { chooseIn } from "../dev/testMenus";
+import { chooseIn, chooseMore } from "../dev/testMenus";
 import { openPage } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
@@ -54,7 +54,7 @@ async function openAlbum(app: App) {
   const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
   const tiles = await app.within(albums).findAllByRole("option");
   await app.user.click(tiles[1]);
-  await app.user.click(await app.screen.findByRole("button", { name: "Analyser le volume…" }));
+  await chooseMore(app, "Analyser le volume…");
   return dialog(app);
 }
 
@@ -102,7 +102,7 @@ describe("Analyser le volume", () => {
     expect(app.screen.queryByText(/^Analyse du volume/)).toBeNull();
 
     // Again: the album has its gains.
-    await app.user.click(app.screen.getByRole("button", { name: "Analyser le volume…" }));
+    await chooseMore(app, "Analyser le volume…");
     const again = await dialog(app);
     expect(await again.findByText(/^Rien à analyser\.$/)).toBeTruthy();
     expect(again.getByRole<HTMLButtonElement>("button", { name: "Analyser" }).disabled).toBe(true);
@@ -164,7 +164,7 @@ describe("Analyser le volume", () => {
     await app.user.keyboard("{Escape}");
     expect(await app.screen.findByText(/^Analyse du volume : préparation…/)).toBeTruthy();
     // While it runs, the window opened again shows it, not a new one.
-    await app.user.click(app.screen.getByRole("button", { name: "Analyser le volume…" }));
+    await chooseMore(app, "Analyser le volume…");
     expect(await (await dialog(app)).findByText("Préparation de l'analyse…")).toBeTruthy();
     await app.user.keyboard("{Escape}");
     await app.act(async () => {
@@ -206,7 +206,7 @@ describe("Analyser le volume", () => {
     // The window's list (KAN-86), read again and refused.
     failing = true;
     await app.act(() => emit(LIBRARY_EVENTS.changed));
-    await app.user.click(await app.screen.findByRole("button", { name: "Analyser le volume…" }));
+    await chooseMore(app, "Analyser le volume…");
     const analyse = await dialog(app);
     expect(await analyse.findByRole("alert")).toBeTruthy();
     expect(analyse.queryByText("Préparation de l'aperçu…")).toBeNull();
@@ -322,7 +322,7 @@ describe("Analyser le volume", () => {
     const list = await app.screen.findByRole("listbox", { name: /Artistes/ });
     const artists = await app.within(list).findAllByRole("option");
     await app.user.click(artists[0]);
-    await app.user.click(await app.screen.findByRole("button", { name: "Analyser le volume…" }));
+    await chooseMore(app, "Analyser le volume…");
     await dialog(app);
     await app.user.keyboard("{Escape}");
 

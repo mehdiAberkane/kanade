@@ -13,7 +13,8 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { Cover } from "./AlbumGrid";
-import { AlbumTiles, GroupActions } from "./TrackGroup";
+import { GroupHeader } from "./GroupHeader";
+import { AlbumTiles, TracksActions } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
 
 interface Props {
@@ -61,18 +62,17 @@ export function ArtistPage({
         <button ref={back} type="button" className="btn album-back" onClick={onBack}>
           ‹ Artistes
         </button>
-        <header className="album-header">
-          <Cover album={artist.cover} size={160} large />
-          <div>
-            <p className="page-kind">Artiste</p>
-            <h2 id="artist-heading">{artist.name}</h2>
-            <p>{artistLine(artist)}</p>
-            <p className="hint">
-              {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
-            </p>
-            <GroupActions tracks={tracks} title={artist.name} />
-          </div>
-        </header>
+        <GroupHeader
+          kind="Artiste"
+          picture={<Cover album={artist.cover} size="var(--picture)" large />}
+          heading={<h2 id="artist-heading">{artist.name}</h2>}
+          actions={<TracksActions tracks={tracks} name={artist.name} />}
+        >
+          <p>{artistLine(artist)}</p>
+          <p className="hint">
+            {formatTotalDuration(sum.durationMs)} · {formatSize(sum.size)}
+          </p>
+        </GroupHeader>
         {artist.albums.length > 0 && (
           <section aria-labelledby="artist-albums">
             <h3 id="artist-albums">Albums</h3>

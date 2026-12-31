@@ -62,8 +62,23 @@ const PATHS = {
   menu: "M4 6h16M4 12h16M4 18h16",
   /* A spanner. */
   upkeep:
-    "M20.5 7.5a5 5 0 0 1-6.8 4.7l-7.5 7.5a2 2 0 0 1-2.9-2.9l7.5-7.5a5 5 0 0 1 6.1-6.6L14 5.600l.6 3.800 3.800.600Z",
+    "M20.5 7.5a5 5 0 0 1-6.8 4.7l-7.5 7.5a2 2 0 0 1-2.9-2.9l7.5-7.5a5 5 0 0 1 6.1-6.6L14 5.6l.6 3.8 3.8.6Z",
   grip: "M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01",
+  /** « Plus »: what else can be done (KAN-170). */
+  more: "M5 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1ZM12 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1ZM19 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1Z",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  pencil: "M4 20l1-4L16.5 4.5l3 3L8 19ZM14 7l3 3",
+  star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.8l-5.3 2.9 1.1-5.9L3.5 9.7l5.9-.8Z",
+  /** A playlist's rule. */
+  rule: "M4 5h16l-6 7.5V18l-4 2v-7.5Z",
+  /** Pictures made lighter. */
+  shrink: "M4 9h5V4M15 4v5h5M20 15h-5v5M9 20v-5H4",
+  /** A file made from it. */
+  export: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v5h16v-5",
+  import: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4 15v5h16v-5",
+  phone: "M7 3h10v18H7ZM11 18h2",
+  /** How loud it is. */
+  loudness: "M4 14v-4M8 18V6M12 21V3M16 17V7M20 14v-4",
   /** The Scène (KAN-158): the corners of the whole screen. */
   stage: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   /** Back to the main window. */

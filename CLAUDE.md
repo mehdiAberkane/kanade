@@ -602,8 +602,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     qui en a le plus. Mesuré sur 50 000 morceaux : 5 à 16 ms ;
   - la page d'un genre : ses albums par artiste, 60 à la fois (« Afficher … de plus »),
     puis ses morceaux. Ce qui y est lu vient du genre (`Origin::Genre`) ;
-  - la liste (`CoverList.tsx`) et les boutons de la page (`TrackGroup.tsx`) sont ceux
-    des artistes.
+  - la liste (`CoverList.tsx`) et l'en-tête de la page (`TracksActions` de
+    `TrackGroup.tsx`) sont ceux des artistes.
 - Dossiers (KAN-112, `src/lib/folders.ts`, onglet « Dossiers », `FoldersView.tsx`) :
   - l'arbre se fait dans l'interface, avec les chemins que la liste a déjà
     (`folderTree`, gardé par liste et par bibliothèques) : sous la racine de la
@@ -634,13 +634,29 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     artiste), c'en est un.
   - Clic droit, touche Menu ou Maj+F10 (`isMenuKey`) : `GroupMenu`. La tuile reste marquée
     (`asked`), et le clavier y revient (`useGiveBack`).
+- En-tête d'une page (KAN-170, `GroupHeader.tsx`, règles dans `docs/interface.md`) : le même
+  pour un album, un artiste, un genre, un dossier, une liste, un dossier de listes et les
+  Favoris. Une nouvelle page de ce genre le prend aussi.
+  - `GroupHeader` : l'image, ce que c'est, le nom, une ligne par fait. `GroupActions` : une
+    seule rangée, « Lire », « Lancer un mix », « Ajouter à une liste… », puis « Plus ». Une
+    action de plus va dans « Plus », jamais dans la rangée.
+  - `useGroupEntries` (`groupEntries.ts`) : les entrées de « Plus » communes à ces pages. Chaque
+    page les range et y met les siennes.
+  - Il suit sa propre largeur (`@container`) : l'image et le titre rapetissent, puis les
+    boutons ne gardent que leur icône (`.action-word`). Jamais deux rangées, jusqu'à 860 px
+    avec le texte à 130 %.
+  - Page Listes : tout ce qui crée une liste est dans un menu, « Créer ou importer ».
 - Menus (KAN-172, `Menu.tsx`, règles dans `docs/interface.md`) : un menu est écrit en
-  groupes (`MenuGroups`), des données que lui seul dessine. `TrackMenu`, `GroupMenu` et
-  `QueueMenu` en sont faits ; un nouveau menu aussi.
+  groupes (`MenuGroups`), des données que lui seul dessine. `TrackMenu`, `GroupMenu`,
+  `QueueMenu` et « Plus » en sont faits ; un nouveau menu aussi.
+  - Ouvert à la souris (`x`, `y`), ou par un bouton (`MenuButton.tsx`, `from`) : sous lui, ou
+    au-dessus quand la place manque (`placeUnder`). Fermé, le bouton reprend le clavier.
   - Une entrée (`MenuEntry`) dit son nom, son icône, la touche qui fait pareil (`keys`),
     pourquoi elle ne sert pas maintenant (`why`, grisée), si elle retire quelque chose
-    (`danger`, en rouge, toujours la dernière). Une entrée absente, un groupe ou un
-    sous-menu vide ne laissent rien.
+    (`danger`, en rouge, toujours la dernière), si elle est le choix en cours parmi quelques
+    autres (`checked`). Une entrée absente, un groupe ou un sous-menu vide ne laissent rien.
+  - `panel` : ce qui prend la place des entrées une fois choisie (choisir une liste, suivre un
+    dossier).
   - Le premier niveau du menu d'un morceau tient en 14 lignes, celui d'une liste compris
     (un test) : une nouvelle entrée va dans un sous-menu (Tags, Pochette, Fichier, Envoyer).
   - `keys` ne se dit que si la touche fait la même chose là où le menu s'ouvre : Entrée sur
@@ -652,8 +668,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     arrêt, ← et → la parcourent), → ou Entrée ouvre un sous-menu, ← ou Échap le ferme et
     revient sur son entrée. À la souris, il s'ouvre après 150 ms ; le clavier n'est jamais
     laissé dans un sous-menu qui part.
-  - Tests : `src/dev/testMenus.ts` (`chooseIn` pour une entrée d'un sous-menu, `labelsOf`
-    pour les noms sans leur touche).
+  - Tests : `src/dev/testMenus.ts` (`chooseIn` pour une entrée d'un sous-menu, `chooseMore`
+    pour une de « Plus », `createOrImport`, `labelsOf` pour les noms sans leur touche).
 - Recherche et filtres (`src/lib/search.ts`, barre au-dessus des onglets) : en
   mémoire, comme le tri.
   - Chaque morceau a un texte normalisé (`searchText`), fait une fois et préparé en
@@ -1400,8 +1416,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     refusée dit pourquoi (`invalid_rule`, `RuleProblem`). Ni dépôt de fichiers, ni
     glisser, ni tri : `fixedOrder` de `TrackTable`.
   - Suivre un dossier (KAN-129, `src/lib/following.ts`, `FollowFolder.tsx`) : un bouton
-    sur chaque sous-dossier de l'onglet Dossiers, et « Suivre dans une liste… » sur la
-    page du dossier ouvert (pas sur la racine d'une bibliothèque). Une nouvelle liste,
+    sur chaque sous-dossier de l'onglet Dossiers, et « Suivre dans une liste… » dans
+    « Plus » du dossier ouvert (`useFollowEntry`, pas sur la racine d'une bibliothèque). Une nouvelle liste,
     ou un dossier de plus à une liste qui ne suit que des dossiers (`followedFolders`) :
     ce sont `createRule` et `setRule`, l'interface lit les règles sans les évaluer.
     - Ordre `folder` (`Order::Folder`) : celui de `folderTracks` (`folders.ts`), refait
@@ -1454,8 +1470,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`forgetCovers`, KAN-89) ; les autres suivent la date du fichier ;
   - le faux backend les dessine en SVG.
 - Changer la pochette d'un album (KAN-33, `library/cover_write.rs`, `cover_changes.rs`,
-  `album_covers.rs`, `src/lib/coverEdit.ts`, `CoverWindow.tsx`) : « Pochette… » d'un
-  album, « Pochette › Voir et changer la pochette… » du menu d'un morceau.
+  `album_covers.rs`, `src/lib/coverEdit.ts`, `CoverWindow.tsx`) : « Plus › Voir et
+  changer la pochette… » d'un album, « Pochette › Voir et changer la pochette… » du menu
+  d'un morceau.
   - La fenêtre montre chaque image des pistes une fois, avec le nombre de pistes qui la
     portent, et l'image du dossier. La nouvelle vient d'un fichier choisi, d'une image
     déposée ou collée, d'une image de l'album, ou de Cover Art Archive (KAN-69, plus
@@ -2354,9 +2371,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Synchronisation, MTP et conversion : KAN-60, KAN-62. Le téléphone : KAN-61,
     ci-dessous.
 - Envoyer vers le téléphone (KAN-61, `library/phone.rs`, `src/lib/phone.ts`,
-  `usePhone.ts`, `SendToPhone.tsx`, `PhoneNotice.tsx`, `PhoneSettings.tsx`) : « Envoyer
-  vers le téléphone » des pages d'un album, d'un artiste (genre, dossier) ou d'une liste, et
-  « Envoyer › Vers le téléphone » du menu d'un morceau ou d'une sélection (`usePhoneEntry`).
+  `usePhone.ts`, `SendToPhone.tsx`, `PhoneNotice.tsx`, `PhoneSettings.tsx`) : « Plus ›
+  Envoyer vers le téléphone » des pages d'un album, d'un artiste (genre, dossier) ou d'une
+  liste, et « Envoyer › Vers le téléphone » du menu d'un morceau ou d'une sélection
+  (`usePhoneEntry`).
   - Le téléphone relié à Windows 11 par « Appareils mobiles » (app « Lien avec
     Windows ») : un dossier synchronisé, comme OneDrive,
     `%USERPROFILE%\CrossDevice\<téléphone>\storage\Music`. Un fichier écrit là reste

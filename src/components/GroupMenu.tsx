@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import type { GroupMenuAsked } from "../lib/groups";
 import { PlayerContext } from "../lib/player";
 import { useGoTo } from "../lib/reveal";
@@ -15,7 +15,6 @@ export function GroupMenu({ x, y, group, onClose }: GroupMenuAsked & { onClose: 
   const playback = useContext(PlayerContext);
   const playlists = usePlaylists();
   const goTo = useGoTo();
-  const [adding, setAdding] = useState(false);
   const close = useGiveBack(onClose);
   const { origin, artists = [] } = group;
 
@@ -50,10 +49,14 @@ export function GroupMenu({ x, y, group, onClose }: GroupMenuAsked & { onClose: 
       playlists && {
         label: "Ajouter à une liste…",
         icon: "playlists",
-        stays: true,
-        run: () => {
-          setAdding(true);
-        },
+        panel: (done) => (
+          <PlaylistChooser
+            api={playlists}
+            tracks={group.tracks()}
+            itemRole="menuitem"
+            onDone={done}
+          />
+        ),
       },
     ],
     artists.map(({ label, name, track }) => ({
@@ -66,23 +69,8 @@ export function GroupMenu({ x, y, group, onClose }: GroupMenuAsked & { onClose: 
   ];
 
   return (
-    <Menu
-      x={x}
-      y={y}
-      label={`Actions sur « ${group.name} »`}
-      step={adding ? "lists" : "actions"}
-      onClose={close}
-    >
-      {adding && playlists ? (
-        <PlaylistChooser
-          api={playlists}
-          tracks={group.tracks()}
-          itemRole="menuitem"
-          onDone={close}
-        />
-      ) : (
-        <MenuGroups groups={groups} />
-      )}
+    <Menu x={x} y={y} label={`Actions sur « ${group.name} »`} onClose={close}>
+      <MenuGroups groups={groups} />
     </Menu>
   );
 }

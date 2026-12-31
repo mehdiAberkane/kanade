@@ -14,7 +14,7 @@ import { createMockOnline, NOT_MINE as NOT_ONLINE, type OnlineScenario } from ".
 import { COVER_EVENTS, type LightenReport } from "../lib/coverEdit";
 import type { TagReport } from "../lib/tags";
 import { fromRow, type TrackRow } from "../lib/tracks";
-import { chooseIn } from "../dev/testMenus";
+import { chooseIn, chooseMore } from "../dev/testMenus";
 
 type Override = (args: InvokeArgs | undefined) => unknown;
 
@@ -791,7 +791,7 @@ describe("Opening the cover window", () => {
     const albums = await page.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     const tile = (await page.within(albums).findAllByRole("option"))[1];
     await page.user.click(tile);
-    await page.user.click(await page.screen.findByRole("button", { name: "Pochette…" }));
+    await chooseMore(page, "Voir et changer la pochette…");
     const heading = await page.screen.findByRole("heading", { name: /^Pochette · / });
     expect(heading.textContent).toBe(
       `Pochette · ${page.within(page.screen.getByRole("main")).getByRole("heading", { level: 2, name: /^(?!Pochette)/ }).textContent}`,
@@ -830,7 +830,7 @@ describe("Opening the cover window", () => {
     await page.user.click((await page.within(artists).findAllByRole("option"))[0]);
     await page.screen.findByRole("button", { name: "‹ Artistes" });
     const name = document.getElementById("artist-heading")?.textContent;
-    await page.user.click(page.screen.getByRole("button", { name: "Alléger les pochettes…" }));
+    await chooseMore(page, "Alléger les pochettes…");
     expect(
       (await page.screen.findByRole("heading", { name: /^Alléger les pochettes · / })).textContent,
     ).toBe(`Alléger les pochettes · ${name}`);

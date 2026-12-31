@@ -10,7 +10,7 @@ import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { TAGS_PROGRESS, type TagReport } from "../lib/tags";
 import type { TrackRow } from "../lib/tracks";
-import { chooseIn, openSubMenu } from "../dev/testMenus";
+import { chooseIn, chooseMore, openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -729,18 +729,18 @@ describe("Tag editor tools (KAN-53)", () => {
     await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
     const albums = await app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click((await app.within(albums).findAllByRole("option"))[0]);
-    await app.user.click(await app.screen.findByRole("button", { name: "Modifier les tags…" }));
+    await chooseMore(app, "Modifier les tags…");
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
     expect(dialog.getByText("3 morceaux")).toBeTruthy();
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("dialog")).toBeNull();
-    expect(app.screen.getByRole("button", { name: "Modifier les tags…" })).toBeTruthy();
+    expect(app.screen.getByRole("button", { name: "Plus" })).toBeTruthy();
 
     // Nor the cover's window takes the page back.
-    await app.user.click(app.screen.getByRole("button", { name: "Pochette…" }));
+    await chooseMore(app, "Voir et changer la pochette…");
     await app.screen.findByRole("heading", { name: /^Pochette · / });
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("dialog")).toBeNull();
-    expect(app.screen.getByRole("button", { name: "Modifier les tags…" })).toBeTruthy();
+    expect(app.screen.getByRole("button", { name: "Plus" })).toBeTruthy();
   });
 });

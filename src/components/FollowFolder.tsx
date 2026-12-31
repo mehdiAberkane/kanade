@@ -14,24 +14,25 @@ import { useNavigation } from "../lib/navigation";
 import { createdId, nameTaken } from "../lib/playlists";
 import { sayOf, usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { Icon } from "./Icon";
+import type { MenuEntry } from "./Menu";
 import { NameForm } from "./NameForm";
 import { PopoverButton } from "./PopoverButton";
 
 /**
- * « Suivre dans une liste… » (KAN-129): a playlist that follows a folder of
- * the « Dossiers » tab, a new one or one that already follows others.
- * Nothing for a library's root, or where there are no playlists.
+ * « Suivre dans une liste » (KAN-129): a playlist that follows a folder of
+ * the « Dossiers » tab, a new one or one that already follows others. Beside
+ * each folder listed; nothing where there are no playlists.
  */
-export function FollowFolder({ folder, compact }: { folder: Folder; compact?: boolean }) {
+export function FollowFolder({ folder }: { folder: Folder }) {
   const api = usePlaylists();
   const wanted = followable(folder);
   if (!api || !wanted) return null;
   const label = `Suivre « ${folder.name} » dans une liste`;
   return (
     <PopoverButton
-      className={compact ? "folder-follow" : "btn"}
-      content={compact ? <Icon name="playlists" /> : "Suivre dans une liste…"}
-      name={compact ? label : undefined}
+      className="folder-follow"
+      content={<Icon name="playlists" />}
+      name={label}
       label={label}
     >
       {(close) => <FollowChooser api={api} name={folder.name} wanted={wanted} onDone={close} />}
@@ -39,15 +40,37 @@ export function FollowFolder({ folder, compact }: { folder: Folder; compact?: bo
   );
 }
 
+/** The same in « Plus », on the folder's own page; null for a library's root. */
+export function useFollowEntry(folder: Folder): MenuEntry | null {
+  const api = usePlaylists();
+  const wanted = followable(folder);
+  if (!api || !wanted) return null;
+  return {
+    label: "Suivre dans une liste…",
+    icon: "playlists",
+    panel: (done) => (
+      <FollowChooser
+        api={api}
+        name={folder.name}
+        wanted={wanted}
+        itemRole="menuitem"
+        onDone={done}
+      />
+    ),
+  };
+}
+
 interface ChooserProps {
   api: PlaylistsApi;
   /** The folder's own name. */
   name: string;
   wanted: Followed;
+  /** In a menu: its items take the menu's keys. */
+  itemRole?: "menuitem";
   onDone: () => void;
 }
 
-function FollowChooser({ api, name, wanted, onDone }: ChooserProps) {
+function FollowChooser({ api, name, wanted, itemRole, onDone }: ChooserProps) {
   const { go } = useNavigation();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +123,7 @@ function FollowChooser({ api, name, wanted, onDone }: ChooserProps) {
       {!creating && !own && (
         <button
           type="button"
+          role={itemRole}
           className="chooser-new"
           onClick={() => {
             setError(null);
@@ -118,6 +142,7 @@ function FollowChooser({ api, name, wanted, onDone }: ChooserProps) {
               <button
                 key={playlist.id}
                 type="button"
+                role={itemRole}
                 onClick={() => {
                   if (has) go({ page: "playlists", list: { kind: "playlist", id: playlist.id } });
                   else void addTo(follower);

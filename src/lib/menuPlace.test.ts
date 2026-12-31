@@ -1,7 +1,7 @@
 // Where a menu opened at the mouse goes (KAN-136): at the pointer, turned
 // away from the edges it would cross, never out of the window.
 import { describe, expect, it } from "vitest";
-import { EDGE, placeBeside, placeMenu } from "./menuPlace";
+import { EDGE, placeBeside, placeMenu, placeUnder } from "./menuPlace";
 
 const VIEW = { width: 1024, height: 768 };
 const MENU = { width: 240, height: 500 };
@@ -54,6 +54,48 @@ describe("a menu opened at the pointer", () => {
       maxWidth: 0,
       maxHeight: 0,
     });
+  });
+});
+
+describe("a menu opened by a button (KAN-170)", () => {
+  const button = (left: number, top: number) => ({
+    left,
+    right: left + 100,
+    top,
+    bottom: top + 40,
+  });
+
+  it("goes under it, their left sides aligned", () => {
+    const place = placeUnder(button(100, 100), MENU, VIEW);
+    expect([place.left, place.top]).toEqual([100, 144]);
+    // Down to the window's edge: past it, it scrolls.
+    expect(place.maxHeight).toBe(768 - EDGE - 144);
+    expect(place.maxWidth).toBe(1024 - 2 * EDGE);
+  });
+
+  it("has their right sides aligned near the window's edge", () => {
+    expect(placeUnder(button(900, 100), MENU, VIEW).left).toBe(1000 - 240);
+    // Never past the other edge.
+    expect(placeUnder(button(0, 100), { width: 2000, height: 100 }, VIEW).left).toBe(EDGE);
+  });
+
+  it("goes above it when there is more room there, and never covers it", () => {
+    const low = placeUnder(button(100, 600), MENU, VIEW);
+    expect([low.top, low.maxHeight]).toEqual([600 - 4 - 500, 600 - 4 - EDGE]);
+    // Short on both sides: where there is more, and it scrolls.
+    const tall = { width: 240, height: 700 };
+    const above = placeUnder(button(100, 500), tall, VIEW);
+    expect([above.top, above.maxHeight]).toEqual([EDGE, 500 - 4 - EDGE]);
+    const under = placeUnder(button(100, 200), tall, VIEW);
+    expect([under.top, under.maxHeight]).toEqual([244, 768 - EDGE - 244]);
+  });
+
+  it("has no room at all in a window too small for it", () => {
+    const place = placeUnder({ left: 0, right: 8, top: 0, bottom: 8 }, MENU, {
+      width: 10,
+      height: 10,
+    });
+    expect([place.maxWidth, place.maxHeight]).toEqual([0, 0]);
   });
 });
 
