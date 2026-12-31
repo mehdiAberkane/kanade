@@ -123,7 +123,7 @@ export function ListenBrainzSettings() {
               )}
               <button
                 type="button"
-                className="btn"
+                className="btn btn-danger"
                 disabled={busy}
                 onClick={() => void control("disconnect")}
               >

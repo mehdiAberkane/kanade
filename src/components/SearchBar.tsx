@@ -197,7 +197,7 @@ export function SearchBar({
       </div>
       <button
         type="button"
-        className={`btn${count > 0 ? " btn-primary" : ""}`}
+        className={count > 0 ? "btn btn-on" : "btn"}
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => {
@@ -232,7 +232,7 @@ export function SearchBar({
           </li>
         ))}
       </ul>
-      <button type="button" className="btn-link" onClick={clearAll}>
+      <button type="button" className="btn btn-small btn-quiet" onClick={clearAll}>
         Tout effacer
       </button>
     </div>

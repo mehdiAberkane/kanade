@@ -16,6 +16,7 @@ import dayTiles from "../assets/sento-tiles-light.svg?raw";
 import whiteThread from "../assets/sashiko-dark.svg?raw";
 import blueThread from "../assets/sashiko-light.svg?raw";
 import shibuyaDrawing from "../assets/shibuya.svg?raw";
+import app from "../App.css?raw";
 import themes from "../themes.css?raw";
 import {
   ACCENTS,
@@ -478,6 +479,39 @@ describe("the palettes (KAN-117)", () => {
       for (const colour of [c.text, c.muted, c.error]) {
         const at = `${palette.id} ${mode} ${colour}`;
         expect.soft(contrast(colour, under), at).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  // The shares are read where they are: App.css, « Buttons ».
+  it("keep a button apart from what it is on, and its words readable (KAN-199)", () => {
+    const shares = (rule: RegExp) =>
+      [...app.matchAll(rule)].map(([, share]) => Number(share) / 100);
+    const [light, dark] = shares(
+      /--edge: color-mix\(in srgb, var\(--text\) (\d+)%, var\(--panel\)\)/g,
+    );
+    const [ground] = shares(
+      /--button: color-mix\(in srgb, var\(--text\) (\d+)%, var\(--panel\)\)/g,
+    );
+    const [hover] = shares(/--hover: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)/g);
+    const [red, redUnder] = shares(
+      /\n {2}color: color-mix\(in srgb, var\(--error\) (\d+)%, var\(--text\)\)/g,
+    );
+    for (const { palette, mode } of SHOWN) {
+      const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
+      for (const page of palette.id === "base" ? [c, LIBRARY[mode]] : [c]) {
+        const at = `${palette.id} ${mode} ${page.panel}`;
+        // The line at its foot, on a panel, on the page and on a card.
+        const edge = mix(c.text, page.panel, mode === "dark" ? dark : light);
+        for (const under of [page.panel, page.bg, mix(c.text, page.panel, 0.06)])
+          expect.soft(contrast(edge, under), at).toBeGreaterThanOrEqual(3);
+        // Its words, in red too, then under the mouse.
+        const button = mix(c.text, page.panel, ground);
+        const pointed = mix(c.text, button, hover);
+        for (const words of [c.text, mix(c.error, c.text, red)])
+          expect.soft(contrast(words, button), at).toBeGreaterThanOrEqual(4.5);
+        for (const words of [c.text, mix(c.error, c.text, redUnder)])
+          expect.soft(contrast(words, pointed), at).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

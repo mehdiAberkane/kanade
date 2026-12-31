@@ -269,7 +269,7 @@ function CheckList(props: {
 
   return (
     <>
-      <button className="btn-link" onClick={props.onBack}>
+      <button className="link-btn" onClick={props.onBack}>
         ← Tous les contrôles
       </button>
       <h2>{check.label}</h2>
@@ -281,7 +281,7 @@ function CheckList(props: {
       {all && (
         <p className="settings-row">
           <button
-            className="btn"
+            className="btn btn-primary"
             onClick={() => {
               props.onFix(all);
             }}
@@ -297,7 +297,7 @@ function CheckList(props: {
       {onLighten && left.length > 1 && (
         <p className="settings-row">
           <button
-            className="btn"
+            className="btn btn-primary"
             onClick={() => {
               onLighten(left, count(left.length, "album", "albums"));
             }}
@@ -427,12 +427,12 @@ function IssueRow(props: {
           </button>
         )}
         {props.onShow ? (
-          <button className="btn" onClick={props.onShow}>
+          <button className="btn btn-quiet" onClick={props.onShow}>
             Voir dans la liste
           </button>
         ) : (
           <button
-            className="btn"
+            className="btn btn-quiet"
             onClick={() => {
               // A track gone since the list was made: nothing to open.
               invoke("track_reveal", { id: issue.trackIds[0] }).catch(() => undefined);
@@ -443,7 +443,7 @@ function IssueRow(props: {
         )}
         {going && (
           <button
-            className="btn danger"
+            className="btn btn-danger"
             onClick={() => {
               setAsking(true);
             }}
@@ -451,7 +451,7 @@ function IssueRow(props: {
             Envoyer à la corbeille…
           </button>
         )}
-        <button className="btn" onClick={() => void props.onToggle(issue)}>
+        <button className="btn btn-quiet" onClick={() => void props.onToggle(issue)}>
           {props.ignored ? "Ne plus ignorer" : "Ignorer"}
         </button>
       </div>

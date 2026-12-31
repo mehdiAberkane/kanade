@@ -631,7 +631,7 @@ function FolderView(props: FolderProps) {
               <Icon name="pencil" size={18} />
               <span className="action-word">Renommer le dossier</span>
             </button>
-            <button type="button" className="btn action-btn danger" onClick={props.onDelete}>
+            <button type="button" className="btn action-btn btn-danger" onClick={props.onDelete}>
               <Icon name="trash" size={18} />
               <span className="action-word">Supprimer le dossier</span>
             </button>

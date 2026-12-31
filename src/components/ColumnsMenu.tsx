@@ -117,7 +117,7 @@ export function ColumnsMenu({
               </label>
               <button
                 type="button"
-                className="btn icon"
+                className="btn btn-small btn-quiet icon"
                 aria-label={`Monter ${label}`}
                 disabled={i === 0}
                 onClick={() => {
@@ -128,7 +128,7 @@ export function ColumnsMenu({
               </button>
               <button
                 type="button"
-                className="btn icon"
+                className="btn btn-small btn-quiet icon"
                 aria-label={`Descendre ${label}`}
                 disabled={i === view.columns.length - 1}
                 onClick={() => {

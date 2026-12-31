@@ -84,9 +84,38 @@ Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
 ## Contrôles et fonds
 
 - `--control` (32 px) : la hauteur d'un bouton, d'un champ, d'une liste déroulante.
-  `--control-small` (28 px) : la même dans un endroit dense (une ligne, une barre d'outils).
+  `--control-small` (28 px) : la même dans un endroit dense (une ligne, un outil d'une
+  fenêtre).
 - `--raised` : une carte posée sur un panneau. `--hover` : une ligne sous la souris. Les deux
   valent pour chaque disposition.
+
+## Boutons
+
+Trois niveaux (KAN-199, « Buttons » en tête d'`App.css`), dans chaque disposition et chaque
+palette.
+
+| Niveau | Classe | Pour |
+| --- | --- | --- |
+| Principal, plein | `btn btn-primary` | ce pour quoi la zone est là : un seul par zone |
+| Secondaire, sur un fond | `btn` | ce qu'on y fait souvent |
+| Discret, en texte seul | `btn btn-quiet` | ce qu'on y fait rarement, à côté des autres |
+
+- **Une zone** : la page, une carte, une fenêtre, un formulaire, la barre du haut. Deux boutons
+  pleins dans une même zone : l'un des deux est secondaire (`src/components/buttons.test.tsx`
+  les compte sur chaque page).
+- **Ce qui supprime, ou retire sans retour d'un clic** (`btn btn-danger`) : écrit en rouge, sur
+  le fond d'un secondaire. Plein et rouge (`btn btn-primary btn-danger`) seulement dans la
+  question qui suit.
+- **Ce qui est en marche** (un filtre qui filtre, un choix pressé) : `btn-on`, ou
+  `aria-pressed`. Les couleurs d'une ligne choisie, pas celles d'un bouton principal.
+- **Deux hauteurs**, 32 px et 28 (`btn-small`), et une seule taille de texte. Un signe seul
+  (`icon`) est carré.
+- **Des coins de 8 px.** La pastille est pour les onglets, les filtres et la recherche.
+- **Presque pas de contour** : un fond (`--button`), un cran au-dessus de celui d'une carte, et
+  un trait à son pied (`--edge`). Le fond seul ne se voit pas assez (1,4:1 au mieux) ; plus clair, il
+  rendrait son texte illisible. Le trait fait au moins 3:1 sur un panneau, une carte et la
+  page, dans chaque palette (`appearance.test.ts`). En contraste élevé, le contour est entier.
+- **Un lien** (`link-btn`) mène ailleurs ; un bouton fait quelque chose.
 
 ## Fenêtres et questions
 

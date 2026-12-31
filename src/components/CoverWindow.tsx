@@ -553,10 +553,12 @@ function Pictures(props: PicturesProps) {
         <button type="button" className="btn" onClick={props.onOnline}>
           Chercher en ligne…
         </button>
+      </div>
+      <div className="settings-row cover-actions">
         {shown && (
           <button
             type="button"
-            className="btn"
+            className="btn btn-quiet"
             disabled={everywhere}
             title={everywhere ? "C'est déjà la pochette de toutes les pistes." : undefined}
             onClick={() => {
@@ -570,7 +572,7 @@ function Pictures(props: PicturesProps) {
         )}
         <button
           type="button"
-          className="btn"
+          className="btn btn-quiet"
           disabled={fronts.length === 0}
           onClick={props.onExtract}
         >
@@ -578,7 +580,7 @@ function Pictures(props: PicturesProps) {
         </button>
         <button
           type="button"
-          className="btn"
+          className="btn btn-quiet"
           disabled={found.pictures.length === 0}
           onClick={props.onLighten}
         >
