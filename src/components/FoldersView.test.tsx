@@ -298,6 +298,33 @@ describe("Folders", () => {
     });
   });
 
+  it("plays and files a folder from its row (KAN-174)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await folders(app);
+    const added = () => calls.filter((c) => c.cmd === "audio_add").map((c) => c.args);
+    // A library's root, from its library.
+    const root = app.screen.getByRole("button", { name: /^Musique ?\d/ });
+    root.focus();
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(added()).toEqual([
+      expect.objectContaining({ mode: "play", origin: { kind: "library", id: 1 } }),
+    ]);
+    await open(app, "Musique");
+    await app.user.pointer({
+      keys: "[MouseRight]",
+      target: app.screen.getByRole("button", { name: /^Miles Davis ?\d/ }),
+    });
+    const menu = app.screen.getByRole("menu", { name: "Actions sur « Miles Davis »" });
+    await app.user.click(app.within(menu).getByRole("menuitem", { name: "Lire" }));
+    expect(added()[1]).toMatchObject({
+      ids: [4, 3, 2, 1],
+      origin: { kind: "directory", name: "Miles Davis" },
+    });
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(app.screen.getByRole("article", { name: "Musique" })).toBeTruthy();
+  });
+
   it("starts from a library's root when one is shown", async () => {
     backend();
     const app = await renderApp();

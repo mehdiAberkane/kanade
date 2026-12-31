@@ -119,6 +119,35 @@ describe("What plays, marked (KAN-96)", () => {
     expect(marked()).toEqual([again[1]]);
   });
 
+  it("pauses and resumes an album, then an artist, from where they are listed (KAN-174)", async () => {
+    const { origins, player } = backend();
+    const app = await renderApp();
+    await app.user.click(await app.screen.findByRole("tab", { name: "Albums" }));
+    const grid = app.within(await app.screen.findByRole("listbox"));
+    const first = (await grid.findAllByTitle(/^Lire « /))[0].title.replace("Lire ", "");
+    await app.user.click(grid.getByTitle(`Lire ${first}`));
+    await app.user.click(await grid.findByTitle(`Pause ${first}`));
+    const resume = await grid.findByTitle(`Reprendre ${first}`);
+    expect(player().playing).toBe(false);
+    await app.user.click(resume);
+    expect(await grid.findByTitle(`Pause ${first}`)).toBeTruthy();
+    expect(player().playing).toBe(true);
+    expect(origins()).toHaveLength(1);
+    // The others still offer to play.
+    expect(grid.queryAllByTitle(/^(Pause|Reprendre) « /)).toHaveLength(1);
+
+    await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
+    const list = app.within(await app.screen.findByRole("listbox"));
+    expect(list.queryAllByTitle(/^(Pause|Reprendre) « /)).toHaveLength(0);
+    app.screen.getByRole("listbox").focus();
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(await list.findByTitle(/^Pause « /)).toBeTruthy();
+    expect(origins()[1]).toMatchObject({ kind: "artist" });
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(await list.findByTitle(/^Reprendre « /)).toBeTruthy();
+    expect(origins()).toHaveLength(2);
+  });
+
   it("marks the playlist played, says it in the queue, and nothing once emptied", async () => {
     const { origins } = backend();
     const app = await renderApp();

@@ -76,13 +76,13 @@ export function ArtistPage({
         {artist.albums.length > 0 && (
           <section aria-labelledby="artist-albums">
             <h3 id="artist-albums">Albums</h3>
-            <AlbumTiles albums={artist.albums} onOpen={onOpenAlbum} />
+            <AlbumTiles albums={artist.albums} onOpen={onOpenAlbum} artist={artist.name} />
           </section>
         )}
         {artist.appearances.length > 0 && (
           <section aria-labelledby="artist-appearances">
             <h3 id="artist-appearances">Apparaît aussi sur</h3>
-            <AlbumTiles albums={artist.appearances} onOpen={onOpenAlbum} />
+            <AlbumTiles albums={artist.appearances} onOpen={onOpenAlbum} artist={artist.name} />
           </section>
         )}
         <section className="artist-tracks" aria-labelledby="artist-tracks">

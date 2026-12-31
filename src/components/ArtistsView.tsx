@@ -6,9 +6,10 @@ import {
   namedArtistKey,
   sortArtists,
   trackArtistKey,
+  type Artist,
 } from "../lib/artists";
 import { useNavigation } from "../lib/navigation";
-import type { Context, Track, TrackView } from "../lib/tracks";
+import { sortTracks, type Context, type Track, type TrackView } from "../lib/tracks";
 import { TOP, type GridPlace } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
 import { ArtistList } from "./ArtistList";
@@ -86,6 +87,11 @@ export function ArtistsView({
   const toArtist = useCallback(() => {
     close({ album: undefined });
   }, [close]);
+  const tracksOf = useCallback(
+    (of: Artist) =>
+      sortTracks(of.tracks, view.sort, { ignoreArticles, context }).map((track) => track.id),
+    [view.sort, ignoreArticles, context],
+  );
   const onMoved = useCallback(
     (at: GridPlace) => {
       keep("artists", at);
@@ -126,6 +132,7 @@ export function ArtistsView({
     <ArtistList
       key={id}
       artists={shown}
+      tracksOf={tracksOf}
       showAll={showAll}
       onShowAll={(guests) => {
         amend({ guests });

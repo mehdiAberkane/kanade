@@ -621,6 +621,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     ou depuis la bibliothèque pour sa racine ;
   - mesuré sur 50 000 morceaux (5 251 dossiers) : l'arbre en 24 à 39 ms, les 45 945
     morceaux d'une racine rangés en 43 à 62 ms à son ouverture.
+- Lire et ranger depuis une tuile ou une ligne (KAN-174, `src/lib/groups.ts`,
+  `TilePlay.tsx`, `GroupMenu.tsx`) : un album, un artiste, un genre ou un dossier, sans
+  l'ouvrir, dans l'onglet comme sur le Mur.
+  - Un `Group` dit son nom, l'origine de ce qu'il joue et ses morceaux, dans l'ordre de sa
+    page (`tracks`, calculés à la demande : `lazily`). Une nouvelle liste de ce genre en
+    donne un.
+  - Le bouton rond se voit sous la souris, sous le clavier, et sur ce qui joue, où il met en
+    pause (`playAllDoes`). Ctrl+Entrée fait la même chose. Dans une grille ou une liste
+    (`role="listbox"`), dont les lignes ne contiennent pas de bouton, il est seulement
+    dessiné : la liste répond à son clic (`data-play`). À côté d'un vrai bouton (la page d'un
+    artiste), c'en est un.
+  - Clic droit, touche Menu ou Maj+F10 (`isMenuKey`) : `GroupMenu`. La tuile reste marquée
+    (`asked`), et le clavier y revient (`useGiveBack`).
 - Recherche et filtres (`src/lib/search.ts`, barre au-dessus des onglets) : en
   mémoire, comme le tri.
   - Chaque morceau a un texte normalisé (`searchText`), fait une fois et préparé en

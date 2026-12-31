@@ -207,6 +207,10 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "Ctrl+T", does: "Temps restant ou durée du morceau" },
   { keys: "F11", does: "Scène : la musique en plein écran, et retour" },
   { keys: "Ctrl+Espace", does: "Choisir ou laisser la ligne sous le clavier, dans une liste" },
+  {
+    keys: "Ctrl+Entrée",
+    does: "Lire l'album, l'artiste, le genre ou le dossier sous le clavier, sans l'ouvrir",
+  },
   { keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },
   { keys: "F1", does: "Cette liste" },
 ];

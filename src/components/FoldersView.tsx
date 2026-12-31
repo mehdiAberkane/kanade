@@ -8,6 +8,7 @@ import {
   type Folder,
   type FolderRoot,
 } from "../lib/folders";
+import { groupButton, useGroupPlay, type Group, type GroupMenuAsked } from "../lib/groups";
 import { useKeptScroll } from "../lib/keptScroll";
 import { useKeptState, useNavigation } from "../lib/navigation";
 import { OriginContext } from "../lib/player";
@@ -21,6 +22,7 @@ import {
   type TrackView,
 } from "../lib/tracks";
 import { FollowFolder } from "./FollowFolder";
+import { GroupMenu } from "./GroupMenu";
 import { Icon } from "./Icon";
 import { GroupActions, ShowMore, type MoreWords } from "./TrackGroup";
 import { TrackTable } from "./TrackTable";
@@ -150,6 +152,18 @@ interface PageProps {
   context: Context;
 }
 
+/** A library's root plays from the library; a folder from itself. */
+const folderOrigin = (folder: Folder): PlayOrigin =>
+  folder.libraryId !== null
+    ? { kind: "library", id: folder.libraryId }
+    : { kind: "directory", name: folder.name };
+
+const folderGroup = (folder: Folder): Group => ({
+  name: folder.name,
+  origin: folderOrigin(folder),
+  tracks: () => folderTracks(folder).map((t) => t.id),
+});
+
 function FolderPage({
   folder,
   top,
@@ -177,17 +191,11 @@ function FolderPage({
   // Back up: enough folders drawn to show the one left.
   const left = focus === null ? -1 : folder.folders.findIndex((f) => f.key === focus);
   const shown = Math.max(asked, Math.ceil((left + 1) / FOLDERS_STEP) * FOLDERS_STEP);
-  // A library's root plays from the library; a folder from itself; the top
-  // from the page (the library shown), whose title and « Lire » it has.
-  const origin = useMemo<PlayOrigin | null>(
-    () =>
-      top
-        ? null
-        : folder.libraryId !== null
-          ? { kind: "library", id: folder.libraryId }
-          : { kind: "directory", name: folder.name },
-    [top, folder],
-  );
+  // The top plays from the page (the library shown), whose title and
+  // « Lire » it has.
+  const origin = useMemo(() => (top ? null : folderOrigin(folder)), [top, folder]);
+  const groups = useGroupPlay();
+  const [menu, setMenu] = useState<GroupMenuAsked | null>(null);
 
   useKeptScroll(page, "scroll");
   useEffect(() => {
@@ -279,6 +287,7 @@ function FolderPage({
                   onClick={() => {
                     onOpen(child);
                   }}
+                  {...groupButton(folderGroup(child), groups?.play, setMenu)}
                 >
                   <Icon name="folder" />
                   <span className="folder-name">{child.name}</span>
@@ -296,6 +305,14 @@ function FolderPage({
               setAsked(shown + FOLDERS_STEP);
             }}
           />
+          {menu && (
+            <GroupMenu
+              {...menu}
+              onClose={() => {
+                setMenu(null);
+              }}
+            />
+          )}
         </section>
       )}
       {own.length > 0 && (

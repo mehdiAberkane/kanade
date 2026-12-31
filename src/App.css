@@ -367,6 +367,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   [role="row"],
   .artist-row,
   .album-cover,
+  .tile-play,
   .palette-choice,
   .layout-choice,
   .swatch
@@ -424,14 +425,14 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   border-right-color: var(--accent);
 }
 
-:is(.now-play, .play-big, .mini-play):hover:not(:disabled),
+:is(.now-play, .play-big, .mini-play, .tile-play):hover:not(:disabled),
 .swatch:hover:not(:has(input:disabled)) {
   filter: brightness(1.1);
   scale: var(--lift);
 }
 
 /* Pressed: smaller and darker, or a row's ground more marked. */
-:is(button, .now-play, .palette-choice, .layout-choice, .swatch):active:not(:disabled) {
+:is(button, .tile-play, .palette-choice, .layout-choice, .swatch):active:not(:disabled) {
   filter: brightness(0.85);
   scale: var(--press);
 }
@@ -464,13 +465,13 @@ input:where([type="checkbox"], [type="radio"]):disabled {
     .preset,
     .fold-head,
     .track-body .track-row:not(.selected)
-  ):active:not(:has(button:active)) {
+  ):active:not(:has(:is(button, .tile-play):active)) {
   background-color: var(--pressed);
   filter: none;
   scale: none;
 }
 
-.album-tile:active:not(:has(button:active)) .album-cover {
+.album-tile:active:not(:has(.tile-play:active)) .album-cover {
   scale: max(0.98, var(--press));
 }
 
@@ -2248,7 +2249,7 @@ main {
   user-select: none;
 }
 
-.album-scroll:focus .album-tile.focused,
+.album-scroll:is(:focus, .asked) .album-tile.focused,
 .album-view:has(> .jump-to) .album-tile.focused {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -2284,6 +2285,37 @@ main {
 .album-tile:hover .album-cover {
   box-shadow: var(--shadow-lifted);
   filter: brightness(1.12);
+}
+
+/* Plays what the cover is of (KAN-174): there under the mouse and the
+   keyboard, and as long as it is what plays. */
+.tile-play {
+  position: absolute;
+  right: 0.5rem;
+  top: calc(var(--cover, 140px) - 3.25rem);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: none;
+  border-radius: 50%;
+  padding: 0 0 0 var(--space-1);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-lifted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tile-play.pauses {
+  padding: 0;
+}
+
+:is(.album-tile, .artist-row, .album-tiles li):hover .tile-play,
+:is(.album-scroll, .artist-scroll):is(:focus, .asked) .focused .tile-play,
+.album-tiles li:focus-within .tile-play,
+.tile-play.now {
+  opacity: 1;
 }
 
 .album-title,
@@ -2431,7 +2463,7 @@ main {
   background: var(--bg);
 }
 
-.artist-scroll:focus .artist-row.focused,
+.artist-scroll:is(:focus, .asked) .artist-row.focused,
 .artist-view:has(> .jump-to) .artist-row.focused {
   outline: 1px dashed var(--accent);
   outline-offset: -1px;
@@ -2443,6 +2475,15 @@ main {
 
 .artist-row .album-cover.placeholder {
   font-size: 1.2rem;
+}
+
+/* In the middle of its small cover. */
+.artist-row .tile-play {
+  top: calc(50% - 1rem);
+  right: auto;
+  left: calc(0.5rem + 22px - 1rem);
+  width: 2rem;
+  height: 2rem;
 }
 
 .artist-name {
@@ -2465,6 +2506,10 @@ main {
   list-style: none;
   margin: 0 0 1rem;
   padding: 0;
+}
+
+.album-tiles li {
+  position: relative;
 }
 
 .album-tile-button {
@@ -6672,7 +6717,7 @@ fieldset.settings-section legend + * {
 }
 
 .wall .album-tile:hover .wall-caption,
-.wall .album-scroll:focus .focused .wall-caption,
+.wall .album-scroll:is(:focus, .asked) .focused .wall-caption,
 .wall .album-view:has(> .jump-to) .focused .wall-caption {
   opacity: 1;
 }
@@ -6683,7 +6728,7 @@ fieldset.settings-section legend + * {
   outline: none;
 }
 
-.wall .album-scroll:focus .focused::after,
+.wall .album-scroll:is(:focus, .asked) .focused::after,
 .wall .album-view:has(> .jump-to) .focused::after {
   content: "";
   position: absolute;
@@ -6694,6 +6739,11 @@ fieldset.settings-section legend + * {
 
 .app-library:has(> .now-playing) .wall .jump-to {
   bottom: var(--pill-room);
+}
+
+/* Clear of the title, which is on the foot of the cover. */
+.wall .tile-play {
+  top: 0.5rem;
 }
 
 .wall-empty {

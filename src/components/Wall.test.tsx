@@ -297,6 +297,24 @@ describe("the wall", () => {
     expect(panel(app, "Album")).toBeTruthy();
   });
 
+  it("plays an album from its cover, and goes to its artist, without opening it (KAN-174)", async () => {
+    const { app, calls } = await opened();
+    const tile = app.screen.getByRole("option", { name: /^Kind of Blue,/ });
+    await app.user.click(app.within(tile).getByTitle("Lire « Kind of Blue »"));
+    expect(calls.filter((c) => c.cmd === "audio_add").map((c) => c.args)).toEqual([
+      expect.objectContaining({
+        mode: "play",
+        origin: { kind: "album", title: "Kind of Blue", artist: "Miles Davis" },
+      }),
+    ]);
+    expect(aside()).toBe(false);
+    expect(focused()).toBe("Kind of Blue");
+    await app.user.pointer({ keys: "[MouseRight]", target: tile });
+    await app.user.click(app.screen.getByRole("menuitem", { name: "Aller à l'artiste" }));
+    expect(await app.screen.findByRole("article", { name: "Miles Davis" })).toBeTruthy();
+    expect(aside()).toBe(true);
+  });
+
   it("keeps the same albums at the top as the window is resized", async () => {
     const resize = sized(1000, 500);
     const { app } = await opened({ tracks: MANY });
