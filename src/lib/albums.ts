@@ -70,6 +70,19 @@ export function albumWith(albums: Album[], id: number): { album: Album; track: T
   return undefined;
 }
 
+/**
+ * The album of `albums` this track is on; when a search left the track out,
+ * the one that holds what it left of that album, `everything` being the
+ * tracks before the search (KAN-167).
+ */
+export function albumAround(albums: Album[], id: number, everything: Track[]): Album | undefined {
+  const found = albumWith(albums, id)?.album;
+  if (found) return found;
+  const whole = albumWith(groupAlbums(everything), id)?.album.tracks ?? [];
+  const ids = new Set(whole.map((t) => t.track.id));
+  return albums.find((album) => album.tracks.some((t) => ids.has(t.track.id)));
+}
+
 /** « CD1 », « Disc 2 », « Disque 3 », « CD 04 », « disk_5 » at the end of a folder name. */
 const DISC_FOLDER = /(?:^|[\s_.-])(?:cd|dis[ck]|disque)[\s_.-]*0*(\d{1,2})$/i;
 

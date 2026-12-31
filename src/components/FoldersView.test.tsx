@@ -336,8 +336,55 @@ describe("Folders", () => {
     expect(listed(app)).toHaveLength(230);
     await open(app, "Band 1150");
     await app.user.keyboard("{Escape}");
-    expect(listed(app)).toHaveLength(200);
+    // As it was left (KAN-167).
+    expect(listed(app)).toHaveLength(230);
     expect(document.activeElement?.textContent).toBe("Band 11501 morceau");
+  });
+
+  it("draws enough folders to come back to one that a scan pushed further", async () => {
+    let from = 1000;
+    backend({
+      tracks: () => {
+        nextId = 1;
+        return Array.from({ length: 1150 - from }, (_, i) => {
+          const name = `Band ${String(from + i)}`;
+          return row({ path: `${M}\\${name}\\t.flac`, title: "t", artist: name, album: null });
+        });
+      },
+    });
+    const app = await renderApp();
+    await folders(app);
+    await open(app, "Musique");
+    expect(listed(app)).toHaveLength(100);
+    await open(app, "Band 1099");
+    // Twenty folders come before it.
+    from = 980;
+    await app.act(() => emit("libraries-changed"));
+    await app.waitFor(() => {
+      expect(app.screen.getByRole("article", { name: "Band 1099" })).toBeTruthy();
+    });
+    await app.user.keyboard("{Escape}");
+    await app.waitFor(() => {
+      expect(listed(app)).toHaveLength(170);
+    });
+    expect(document.activeElement?.textContent).toBe("Band 10991 morceau");
+  });
+
+  it("leaves the keyboard to the search typed over a folder", async () => {
+    backend();
+    const app = await renderApp();
+    await folders(app);
+    await open(app, "Musique");
+    await open(app, "Miles Davis");
+    const field = app.screen.getByRole<HTMLInputElement>("searchbox");
+    await app.user.type(field, "so");
+    // A search is a place of its own: the folder is drawn anew, still open.
+    await app.waitFor(() => {
+      expect(listed(app)).toHaveLength(1);
+    });
+    expect(app.screen.getByRole("article", { name: "Miles Davis" })).toBeTruthy();
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("so");
   });
 
   it("goes up to the nearest folder still there when a scan takes the one open away", async () => {

@@ -8,6 +8,8 @@ import {
   type Folder,
   type FolderRoot,
 } from "../lib/folders";
+import { useKeptScroll } from "../lib/keptScroll";
+import { useKeptState, useNavigation } from "../lib/navigation";
 import { OriginContext } from "../lib/player";
 import {
   formatSize,
@@ -49,8 +51,9 @@ interface Props {
 
 /**
  * The « Dossiers » tab (KAN-112): the music folder by folder, from the
- * libraries' roots. A folder shows its folders, then its own tracks; the
- * path above goes back up, and so does Escape.
+ * libraries' roots. A folder, the one the place shown opens, shows its
+ * folders, then its own tracks; the path above goes back up, and so does
+ * Escape.
  */
 export function FoldersView({ tracks, libraries, single, label, ...rest }: Props) {
   const tree = useMemo(() => folderTree(tracks, libraries), [tracks, libraries]);
@@ -70,15 +73,27 @@ export function FoldersView({ tracks, libraries, single, label, ...rest }: Props
           },
     [tree, single, label],
   );
+  const { place, id, turn, close, amend } = useNavigation();
   /** The folder open, by its key; null: the top. */
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  /** The folder just left by going up: it has the keyboard in its parent. */
-  const [from, setFrom] = useState<string | null>(null);
+  const openKey = place.group ?? null;
   const shown = nearest(tree, openKey) ?? top;
   // What was open left the library (a scan, a search): the nearest above.
+  // Not before the libraries are read, which gives each folder its place.
+  const lost = libraries !== null && openKey !== null && shown.key !== openKey;
+  const instead = shown === top ? undefined : shown.key;
   useEffect(() => {
-    if (openKey !== null && shown.key !== openKey) setOpenKey(shown === top ? null : shown.key);
-  }, [openKey, shown, top]);
+    if (lost) amend({ group: instead });
+  }, [lost, instead, amend]);
+
+  /** The folder just left by going up: it has the keyboard in its parent. */
+  const [last, setLast] = useState(shown);
+  const [from, setFrom] = useState<string | null>(null);
+  if (last.key !== shown.key) {
+    let under: Folder | null = last;
+    while (under && (under.parent ?? top).key !== shown.key) under = under.parent;
+    setLast(shown);
+    setFrom(under?.key ?? null);
+  }
 
   /** The folders from the top down to the one shown. */
   const trail = useMemo(() => {
@@ -89,24 +104,23 @@ export function FoldersView({ tracks, libraries, single, label, ...rest }: Props
 
   const go = useCallback(
     (to: Folder) => {
-      // The folder of the trail just under it (`to` is never the last one):
-      // the one the keyboard comes back to.
-      setFrom(trail[trail.indexOf(to) + 1].key);
-      setOpenKey(to === top ? null : to.key);
+      close({ group: to === top ? undefined : to.key });
     },
-    [trail, top],
+    [close, top],
   );
   const onUp = useCallback(() => {
     go(trail[trail.length - 2]);
   }, [go, trail]);
-  const onOpen = useCallback((folder: Folder) => {
-    setFrom(null);
-    setOpenKey(folder.key);
-  }, []);
+  const onOpen = useCallback(
+    (folder: Folder) => {
+      turn({ group: folder.key });
+    },
+    [turn],
+  );
 
   return (
     <FolderPage
-      key={shown.key}
+      key={`${String(id)} ${shown.key}`}
       folder={shown}
       top={shown === top}
       trail={trail}
@@ -150,6 +164,7 @@ function FolderPage({
   onView,
   context,
 }: PageProps) {
+  const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const all = useMemo(() => (top ? [] : folderTracks(folder)), [top, folder]);
@@ -158,11 +173,10 @@ function FolderPage({
     () => sortTracks(folder.tracks, view.sort, { ignoreArticles, context }),
     [folder.tracks, view.sort, ignoreArticles, context],
   );
+  const [asked, setAsked] = useKeptState("folders", FOLDERS_STEP);
   // Back up: enough folders drawn to show the one left.
-  const [shown, setShown] = useState(() => {
-    const index = focus === null ? -1 : folder.folders.findIndex((f) => f.key === focus);
-    return Math.max(FOLDERS_STEP, Math.ceil((index + 1) / FOLDERS_STEP) * FOLDERS_STEP);
-  });
+  const left = focus === null ? -1 : folder.folders.findIndex((f) => f.key === focus);
+  const shown = Math.max(asked, Math.ceil((left + 1) / FOLDERS_STEP) * FOLDERS_STEP);
   // A library's root plays from the library; a folder from itself; the top
   // from the page (the library shown), whose title and « Lire » it has.
   const origin = useMemo<PlayOrigin | null>(
@@ -175,11 +189,14 @@ function FolderPage({
     [top, folder],
   );
 
+  useKeptScroll(page, "scroll");
   useEffect(() => {
+    // A search typed over it goes on.
+    if (document.activeElement?.matches("input")) return;
     const back =
       focus === null ? null : list.current?.querySelector(`[data-key="${CSS.escape(focus)}"]`);
     if (back instanceof HTMLElement) back.focus();
-    else if (!top) heading.current?.focus();
+    else if (!top) heading.current?.focus({ preventScroll: true });
   }, [focus, top]);
 
   useEffect(() => {
@@ -196,8 +213,9 @@ function FolderPage({
     };
   }, [top, onUp]);
 
-  const page = (
+  const drawn = (
     <article
+      ref={page}
       className="album-page artist-page folder-page"
       aria-label={top ? `Dossiers : ${folder.name}` : undefined}
       aria-labelledby={top ? undefined : "folder-heading"}
@@ -275,7 +293,7 @@ function FolderPage({
             step={FOLDERS_STEP}
             words={FOLDERS}
             onMore={() => {
-              setShown(shown + FOLDERS_STEP);
+              setAsked(shown + FOLDERS_STEP);
             }}
           />
         </section>
@@ -295,5 +313,5 @@ function FolderPage({
       )}
     </article>
   );
-  return origin ? <OriginContext.Provider value={origin}>{page}</OriginContext.Provider> : page;
+  return origin ? <OriginContext.Provider value={origin}>{drawn}</OriginContext.Provider> : drawn;
 }

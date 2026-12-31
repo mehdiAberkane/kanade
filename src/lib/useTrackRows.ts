@@ -34,6 +34,8 @@ interface Rows {
   reveal: (index: number) => void;
   /** How many rows a page is, for Page up and Page down. */
   page: () => number;
+  /** The rows selected as the list opens: those it was left with. */
+  start?: Selection;
   /** Where the menu opens from the keyboard, on the row at `index`. */
   menuAt: (index: number) => { x: number; y: number };
 }
@@ -44,10 +46,17 @@ export function rowAt(event: MouseEvent): number {
   return row ? Number(row.dataset.index) : -1;
 }
 
-export function useTrackRows({ tracks, all = tracks, reveal, page, menuAt }: Rows) {
+export function useTrackRows({
+  tracks,
+  all = tracks,
+  reveal,
+  page,
+  start = NO_SELECTION,
+  menuAt,
+}: Rows) {
   const mark = useMarks();
   const playback = usePlayback();
-  const [selection, setSelection] = useState<Selection>(NO_SELECTION);
+  const [selection, setSelection] = useState<Selection>(start);
   const [menu, setMenu] = useState<RowMenu | null>(null);
   const indexOf = useMemo(() => new Map(tracks.map((t, i) => [t.id, i])), [tracks]);
   // The focused track may have left the list (a scan removed it): no focus.

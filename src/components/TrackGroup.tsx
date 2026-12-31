@@ -1,9 +1,10 @@
 // What the page of an artist, a genre (KAN-111) and a folder (KAN-112)
 // share: their albums as tiles, a long list shown a part at a time, and what
 // can be done with all their tracks.
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { albumLine, NO_ALBUM, type Album } from "../lib/albums";
 import { formatNumber } from "../lib/libraries";
+import { useKeptState } from "../lib/navigation";
 import type { Track } from "../lib/tracks";
 import { useCoverEditing } from "../lib/useCoverEditor";
 import { useAnalysing } from "../lib/useLoudness";
@@ -28,7 +29,8 @@ export function AlbumTiles({
   onOpen: (album: Album) => void;
   step?: number;
 }) {
-  const [shown, setShown] = useState(step ?? albums.length);
+  const [asked, setAsked] = useKeptState("tiles", step ?? 0);
+  const shown = step === undefined ? albums.length : asked;
   const more = albums.length - shown;
   return (
     <>
@@ -55,7 +57,7 @@ export function AlbumTiles({
           step={step}
           words={ALBUMS}
           onMore={() => {
-            setShown(shown + step);
+            setAsked(shown + step);
           }}
         />
       )}

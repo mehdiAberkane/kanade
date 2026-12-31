@@ -51,7 +51,7 @@ const drawTile = (album: Album) => <WallTile album={album} />;
  * other pages (`covered`, App.tsx): the wall stays there, as it was.
  */
 export function Wall({ covered }: { covered: boolean }) {
-  const { place, go, searchSlot } = useNavigation();
+  const { place, turn, close: closeIn, search, searchSlot } = useNavigation();
   const { tracks, error, mark, refresh } = useTracks();
   const actions = useTrackActions(refresh);
   const { add, adding, refusal } = useAddLibrary();
@@ -64,26 +64,23 @@ export function Wall({ covered }: { covered: boolean }) {
     () => sortAlbums(groupAlbums(found), view.sort, ignoreArticles),
     [found, view.sort, ignoreArticles],
   );
-  const { library, reveal } = place;
+  const { reveal } = place;
   // All of the album, whatever the search left of it on the wall.
   const open = useMemo(
-    () => (reveal ? albumWith(groupAlbums(inLibrary), reveal.track)?.album : undefined),
+    () =>
+      reveal?.kind === "album" ? albumWith(groupAlbums(inLibrary), reveal.track)?.album : undefined,
     [inLibrary, reveal],
   );
   const over = covered || open !== undefined;
 
   const close = useCallback(() => {
-    go({ page: "tracks", library });
-  }, [go, library]);
+    closeIn({ reveal: undefined });
+  }, [closeIn]);
   const openAlbum = useCallback(
     (album: Album) => {
-      go({
-        page: "tracks",
-        library,
-        reveal: { kind: "album", track: album.tracks[0].track.id },
-      });
+      turn({ reveal: { kind: "album", track: album.tracks[0].track.id } });
     },
-    [go, library],
+    [turn],
   );
 
   /** Where the wall of each library was left; a search has its own, from the top. */
@@ -108,7 +105,6 @@ export function Wall({ covered }: { covered: boolean }) {
   }, [over]);
 
   const origin = useMemo<PlayOrigin>(() => ({ kind: "library", id: libraryId }), [libraryId]);
-  const { setQuery, setFilters } = music;
   const problems = [error && `Impossible de lire les morceaux : ${error}`, refusal].filter(Boolean);
 
   return (
@@ -151,13 +147,11 @@ export function Wall({ covered }: { covered: boolean }) {
             query={music.query}
             // What it finds is on the wall: the album open over it goes.
             onQuery={(query) => {
-              setQuery(query);
-              close();
+              search({ query, reveal: undefined });
             }}
             filters={music.filters}
             onFilters={(filters) => {
-              setFilters(filters);
-              close();
+              search({ filters, reveal: undefined });
             }}
             now={music.now}
           />

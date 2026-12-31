@@ -430,6 +430,10 @@ describe("the menu of the wall", () => {
       expect(page.getAllByRole("row")).toHaveLength(2);
     });
     expect(titles()).toHaveLength(3);
+    // « Musique » chosen again: the same list (KAN-167).
+    await choose(app, "Musique");
+    expect(search(app).value).toBe("waterloo");
+    expect(page.getByRole("heading", { level: 1 }).textContent).toBe("Musique");
     // « / » goes to a title of one list at a time.
     await app.user.click(page.getByRole("tab", { name: "Albums" }));
     await app.user.keyboard("/");

@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PlayOrigin } from "../lib/audio";
 import { cardState, count } from "../lib/libraries";
-import { useNavigation } from "../lib/navigation";
-import {
-  filterCount,
-  matcher,
-  NO_FILTERS,
-  readsMarks,
-  searchWords,
-  warmSearch,
-  type Filters,
-} from "../lib/search";
+import { isSearching, useNavigation } from "../lib/navigation";
+import { matcher, NO_FILTERS, readsMarks, warmSearch } from "../lib/search";
 import {
   formatSize,
   formatTotalDuration,
@@ -46,7 +38,7 @@ interface Kept {
  * click.
  */
 export function FavoritesPage() {
-  const { place, searchSlot } = useNavigation();
+  const { place, search, searchSlot } = useNavigation();
   const libraryLayout = useLibraryLayout();
   const { libraries } = useLibraries();
   const { tracks, marks, error, mark, markError, refresh } = useTracks();
@@ -54,19 +46,10 @@ export function FavoritesPage() {
   const { view, update } = useTrackView();
   const { ignoreArticles } = useListSettings();
   const context = useLibraryContext(libraries);
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  // The track playing brought forward (KAN-93): the search cleared, so
-  // that its row is there.
+  // Of the place shown, so that « Précédent » comes back to them (KAN-167).
+  const { query = "", filters = NO_FILTERS } = place;
+  // The track playing brought forward (KAN-93), on a place without a search.
   const show = place.reveal?.kind === "track" ? place.reveal : null;
-  const [seen, setSeen] = useState(show);
-  if (show !== seen) {
-    setSeen(show);
-    if (show) {
-      setQuery("");
-      setFilters(NO_FILTERS);
-    }
-  }
 
   // Each new list, and each heart set, adds its favourites to those listed;
   // none leaves while the page lives (but with its track, gone from the index).
@@ -89,7 +72,7 @@ export function FavoritesPage() {
   // « Ajoutés récemment » counts from when the list was read.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list, a new « now »
   const now = useMemo(() => Date.now(), [tracks]);
-  const searching = searchWords(query).length > 0 || filterCount(filters) > 0;
+  const searching = isSearching(place);
   const shown = useMarksMemo(
     () => {
       const found = searching ? listed.filter(matcher(query, filters, now)) : listed;
@@ -129,8 +112,7 @@ export function FavoritesPage() {
           type="button"
           className="btn"
           onClick={() => {
-            setQuery("");
-            setFilters(NO_FILTERS);
+            search({ query: "", filters: NO_FILTERS });
           }}
         >
           Tout effacer
@@ -189,9 +171,13 @@ export function FavoritesPage() {
             label="Rechercher dans les favoris"
             tracks={listed}
             query={query}
-            onQuery={setQuery}
+            onQuery={(typed) => {
+              search({ query: typed });
+            }}
             filters={filters}
-            onFilters={setFilters}
+            onFilters={(chosen) => {
+              search({ filters: chosen });
+            }}
             now={now}
           />
         )}

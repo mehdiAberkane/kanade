@@ -311,22 +311,36 @@ export function useFavoriteCount(): number | null {
   return count;
 }
 
+/**
+ * What each view and the lists' settings were when last read: a page shown
+ * again has them at once, so its list comes back in its order (KAN-167).
+ */
+const lastRead = new Map<string, unknown>();
+
+type ListSettings = Pick<Settings, "ignoreArticles" | "groupFeaturing">;
+
 /** How the lists sort and group: the settings of Réglages, read once. */
-export function useListSettings() {
-  const [ignoreArticles, setIgnoreArticles] = useState(true);
-  const [groupFeaturing, setGroupFeaturing] = useState(true);
+export function useListSettings(): ListSettings {
+  const [settings, setSettings] = useState<ListSettings>(
+    () =>
+      (lastRead.get("settings_get") as ListSettings | undefined) ?? {
+        ignoreArticles: true,
+        groupFeaturing: true,
+      },
+  );
   useEffect(() => {
     invoke<Settings>("settings_get").then(
-      (settings) => {
-        setIgnoreArticles(settings.ignoreArticles);
-        setGroupFeaturing(settings.groupFeaturing);
+      ({ ignoreArticles, groupFeaturing }) => {
+        const read = { ignoreArticles, groupFeaturing };
+        lastRead.set("settings_get", read);
+        setSettings(read);
       },
       () => {
         // Not read: the defaults, articles ignored and « feat. » grouped.
       },
     );
   }, []);
-  return { ignoreArticles, groupFeaturing };
+  return settings;
 }
 
 /** A view changed, said to whoever shows the same one. */
@@ -344,14 +358,16 @@ function useKeptView<T>(
   initial: () => T,
   complete: (kept: T | null) => T,
 ) {
-  const [view, setView] = useState<T>(initial);
+  const [view, setView] = useState<T>(() => (lastRead.get(get) as T | undefined) ?? initial());
   /** Only a change of the user's is saved, not the one read at first. */
   const changed = useRef(false);
 
   useEffect(() => {
     invoke<T | null>(get).then(
       (kept) => {
-        setView(complete(kept));
+        const read = complete(kept);
+        lastRead.set(get, read);
+        setView(read);
       },
       () => {
         // Not read: the default, which is all the user loses.
@@ -385,9 +401,10 @@ function useKeptView<T>(
   const update = useCallback(
     (next: T) => {
       changed.current = true;
+      lastRead.set(get, next);
       window.dispatchEvent(new CustomEvent(VIEW_CHANGED, { detail: { set, view: next } }));
     },
-    [set],
+    [get, set],
   );
 
   return { view, update };

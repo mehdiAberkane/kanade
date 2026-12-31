@@ -4,6 +4,7 @@
 // player's bar and the « En cours » column, and « Montrer le morceau en
 // cours » (its button, Maj+J) in the list the queue plays from. The fake
 // backend plays the fake tracks.
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -12,6 +13,7 @@ import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { cacheAppearance, DEFAULT_APPEARANCE } from "../lib/appearance";
 import { PLAYER_EVENTS, type Playable, type PlayerState } from "../lib/audio";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
+import type { Place } from "../lib/navigation";
 import { defaultView, fromRow, type TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
@@ -119,12 +121,17 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     const page = app.within(app.screen.getByRole("article"));
     expect(page.getByText(title)).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe("");
-    // « Albums » chosen again: the album stays.
+    // « Albums » chosen again: all of them. Back to the album, then to the
+    // search it was opened from (KAN-167).
     await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));
+    expect(app.screen.queryByRole("article")).toBeNull();
+    const back = () => app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
+    await back();
     expect(await article(app)).toBe(album);
-
-    // Back: the list, as it was left.
+    await back();
+    expect((field as HTMLInputElement).value).toBe(title);
     await app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
+    expect((field as HTMLInputElement).value).toBe("");
     expect(app.screen.getByRole("tab", { name: "Morceaux" }).getAttribute("aria-selected")).toBe(
       "true",
     );
@@ -164,24 +171,26 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     const favorites = await app.screen.findByRole("grid", { name: "Favoris" });
     app.fireEvent.contextMenu(app.within(favorites).getAllByRole("row")[1]);
     await app.user.click(app.screen.getByRole("menuitem", { name: "Aller à l'artiste" }));
-    const artist = await article(app);
+    await article(app);
     expect(app.screen.getByRole("heading", { level: 1 }).textContent).toBe("Toute la musique");
-    // All the music chosen again: the artist stays.
+    // All the music chosen again: its artists (KAN-167).
     await app.user.click(
       side(app, "Bibliothèques suivies").getByRole("button", { name: /^Toute/ }),
     );
-    expect(await article(app)).toBe(artist);
+    expect(app.screen.queryByRole("article")).toBeNull();
+    expect(app.screen.getByRole("listbox", { name: /^Artistes/ })).toBeTruthy();
 
     // The same for an album.
     await app.user.click(side(app, "Pages").getByRole("button", { name: /^Favoris/ }));
     const listed = await app.screen.findByRole("grid", { name: "Favoris" });
     app.fireEvent.contextMenu(app.within(listed).getAllByRole("row")[1]);
     await app.user.click(app.screen.getByRole("menuitem", { name: "Aller à l'album" }));
-    const album = await article(app);
+    await article(app);
     await app.user.click(
       side(app, "Bibliothèques suivies").getByRole("button", { name: /^Toute/ }),
     );
-    expect(await article(app)).toBe(album);
+    expect(app.screen.queryByRole("article")).toBeNull();
+    expect(app.screen.getByRole("listbox", { name: /^Albums/ })).toBeTruthy();
   });
 
   it("opens them from the player's bar and the « En cours » column", async () => {
@@ -243,16 +252,14 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
       expect(app.screen.getByRole("article").querySelector("h2")?.textContent).toBe(first);
     });
 
-    // The artists: twice the same artist, then back twice, to the list.
+    // The artists: twice the same artist, once in the history: back to the list.
     await app.user.click(app.screen.getByRole("tab", { name: "Artistes" }));
     await app.screen.findByRole("listbox", { name: /^Artistes/ });
     const goArtist = () =>
       app.user.click(bar(app).getByRole("button", { name: /^Aller à l'artiste/ }));
     await goArtist();
-    const artist = await article(app);
+    await article(app);
     await goArtist();
-    await back();
-    expect(await article(app)).toBe(artist);
     await back();
     await app.waitFor(() => {
       expect(app.screen.queryByRole("article")).toBeNull();
@@ -402,40 +409,51 @@ describe("A track the albums and artists do not have (KAN-93)", () => {
     backend();
     const mock = libraries as MockLibraries;
     const tracks = (mock.handle("tracks_list") as TrackRow[]).map(fromRow).slice(0, 20);
-    const { render, screen } = await import("@testing-library/react");
+    const { cleanup, render, screen } = await import("@testing-library/react");
     const { AlbumsView } = await import("./AlbumsView");
     const { ArtistsView } = await import("./ArtistsView");
-    const unknown = { kind: "album", track: 999_999 } as const;
-    render(
-      <AlbumsView
-        tracks={tracks}
-        ignoreArticles
-        offline={new Set()}
-        context={{ libraryNames: new Map() }}
-        label="Albums"
-        reveal={unknown}
-      />,
+    const navigation = await import("../lib/navigation");
+    const changes: Partial<Place>[] = [];
+    const at = (kind: "album" | "artist", child: ReactNode) => (
+      <navigation.NavigationContext.Provider
+        value={{
+          ...navigation.OUTSIDE,
+          place: { ...navigation.HOME, tab: undefined, reveal: { kind, track: 999_999 } },
+          amend: (change) => changes.push(change),
+        }}
+      >
+        {child}
+      </navigation.NavigationContext.Provider>
     );
+    const shared = {
+      tracks,
+      everything: tracks,
+      ignoreArticles: true,
+      offline: new Set<number>(),
+      context: { libraryNames: new Map<number, string>() },
+    };
+    render(at("album", <AlbumsView {...shared} label="Albums" />));
     expect(await screen.findByRole("listbox", { name: "Albums" })).toBeTruthy();
     expect(screen.queryByRole("article")).toBeNull();
-    const { cleanup } = await import("@testing-library/react");
     cleanup();
     render(
-      <ArtistsView
-        tracks={tracks}
-        ignoreArticles
-        groupFeaturing
-        showAll={false}
-        onShowAll={() => undefined}
-        offline={new Set()}
-        label="Artistes"
-        view={defaultView()}
-        onView={() => undefined}
-        context={{ libraryNames: new Map() }}
-        reveal={{ kind: "artist", track: 999_999 }}
-      />,
+      at(
+        "artist",
+        <ArtistsView
+          {...shared}
+          groupFeaturing
+          label="Artistes"
+          view={defaultView()}
+          onView={() => undefined}
+        />,
+      ),
     );
     expect(await screen.findByRole("listbox", { name: "Artistes" })).toBeTruthy();
     expect(screen.queryByRole("article")).toBeNull();
+    // Nothing is open there: the place says so.
+    expect(changes).toEqual([
+      { reveal: undefined },
+      { group: undefined, reveal: undefined, album: undefined },
+    ]);
   });
 });

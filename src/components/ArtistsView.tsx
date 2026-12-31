@@ -1,27 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { albumWith, groupAlbums, type Album } from "../lib/albums";
+import { useCallback, useEffect, useMemo } from "react";
+import { albumAround, albumWith, groupAlbums, type Album } from "../lib/albums";
 import {
   albumArtists,
   groupArtists,
   namedArtistKey,
   sortArtists,
   trackArtistKey,
-  type Artist,
 } from "../lib/artists";
-import type { Reveal } from "../lib/navigation";
+import { useNavigation } from "../lib/navigation";
 import type { Context, Track, TrackView } from "../lib/tracks";
+import { TOP, type GridPlace } from "./AlbumGrid";
 import { AlbumPage } from "./AlbumPage";
 import { ArtistList } from "./ArtistList";
 import { ArtistPage } from "./ArtistPage";
 
 interface Props {
   tracks: Track[];
+  /** The tracks before the search: the artist open keeps what it leaves of theirs. */
+  everything: Track[];
   ignoreArticles: boolean;
   /** « A feat. B » under A (Réglages). */
   groupFeaturing: boolean;
-  /** The track-only artists are listed too; kept while the page lives. */
-  showAll: boolean;
-  onShowAll: (showAll: boolean) => void;
   offline: Set<number>;
   /** Name of the list, for screen readers. */
   label: string;
@@ -29,91 +28,75 @@ interface Props {
   view: TrackView;
   onView: (view: TrackView) => void;
   context: Context;
-  /** A track whose artist to open (KAN-93), once for each one given. */
-  reveal?: Reveal | null;
 }
 
 /**
- * The « Artistes » tab: the list, an artist's page, or an album opened from
- * it. Each goes back to the one before, where it was left.
+ * The « Artistes » tab: the list, or an artist's page, or an album opened
+ * from it, as the place shown says. Each goes back to the one before, where
+ * it was left.
  */
 export function ArtistsView({
   tracks,
+  everything,
   ignoreArticles,
   groupFeaturing,
-  showAll,
-  onShowAll,
   offline,
   label,
   view,
   onView,
   context,
-  reveal = null,
 }: Props) {
+  const { place, id, turn, close, amend, kept, keep } = useNavigation();
+  const { reveal, group, album: openedAlbum, guests: showAll = false } = place;
   const albums = useMemo(() => groupAlbums(tracks), [tracks]);
   const all = useMemo(() => groupArtists(albums, groupFeaturing), [albums, groupFeaturing]);
   const shown = useMemo(
     () => sortArtists(showAll ? all : albumArtists(all), ignoreArticles),
     [all, showAll, ignoreArticles],
   );
-  /** The artist a track is filed under, « A feat. B » under A; or the one named. */
-  const keyOf = (asked: Reveal | null) => {
-    if (asked?.name !== undefined) return namedArtistKey(asked.name, groupFeaturing);
-    const on = asked === null ? undefined : albumWith(albums, asked.track);
-    return on ? trackArtistKey(on.album, on.track, groupFeaturing) : null;
-  };
-  const [artistKey, setArtistKey] = useState(() => keyOf(reveal));
-  const [albumKey, setAlbumKey] = useState<string | null>(null);
-  const [seen, setSeen] = useState(reveal);
-  /** What was open before an artist was brought forward here, for « Précédent ». */
-  const [before, setBefore] = useState<{ artist: string | null; album: string | null } | null>(
-    null,
+  /**
+   * The artist open: by their key, the one named, or the one a track is
+   * filed under (KAN-93), « A feat. B » under A.
+   */
+  const artistKey = useMemo(() => {
+    if (group !== undefined || !reveal) return group;
+    if (reveal.name !== undefined) return namedArtistKey(reveal.name, groupFeaturing);
+    const on = albumWith(groupAlbums(everything), reveal.track);
+    return on && trackArtistKey(on.album, on.track, groupFeaturing);
+  }, [group, reveal, everything, groupFeaturing]);
+  const artist = artistKey === undefined ? undefined : all.find((a) => a.key === artistKey);
+  const album = useMemo(
+    () =>
+      openedAlbum === undefined || !artist
+        ? undefined
+        : albumAround([...artist.albums, ...artist.appearances], openedAlbum, everything),
+    [openedAlbum, artist, everything],
   );
-  if (reveal !== seen) {
-    setSeen(reveal);
-    if (reveal) {
-      setBefore(before ?? { artist: artistKey, album: albumKey });
-      setArtistKey(keyOf(reveal));
-      setAlbumKey(null);
-    } else if (before) {
-      setArtistKey(before.artist);
-      setAlbumKey(before.album);
-      setBefore(null);
-    }
-  }
-  const position = useRef<{ key: string | null; scrollTop: number }>({
-    key: null,
-    scrollTop: 0,
-  });
-
-  const artist = artistKey === null ? undefined : all.find((a) => a.key === artistKey);
-  const album =
-    albumKey === null || !artist
-      ? undefined
-      : [...artist.albums, ...artist.appearances].find((a) => a.key === albumKey);
-  // What was open left the library (a scan changed it): one step back.
+  // What was open left the list (a search, a scan): one step back.
+  const lost = (group !== undefined || reveal !== undefined) && !artist;
+  const lostAlbum = openedAlbum !== undefined && !album;
   useEffect(() => {
-    if (artistKey !== null && !artist) setArtistKey(null);
-    if (albumKey !== null && !album) setAlbumKey(null);
-  }, [artistKey, artist, albumKey, album]);
+    if (lost) amend({ group: undefined, reveal: undefined, album: undefined });
+    else if (lostAlbum) amend({ album: undefined });
+  }, [lost, lostAlbum, amend]);
 
   const toList = useCallback(() => {
-    setArtistKey(null);
-  }, []);
+    close({ group: undefined, reveal: undefined });
+  }, [close]);
   const toArtist = useCallback(() => {
-    setAlbumKey(null);
-  }, []);
-  const onOpen = useCallback((chosen: Artist, scrollTop: number) => {
-    position.current = { key: chosen.key, scrollTop };
-    setArtistKey(chosen.key);
-  }, []);
-  const onOpenAlbum = useCallback((chosen: Album) => {
-    setAlbumKey(chosen.key);
-  }, []);
+    close({ album: undefined });
+  }, [close]);
+  const onMoved = useCallback(
+    (at: GridPlace) => {
+      keep("artists", at);
+    },
+    [keep],
+  );
 
   if (artist && album) {
     return (
       <AlbumPage
+        key={id}
         album={album}
         offline={offline}
         context={context}
@@ -125,6 +108,7 @@ export function ArtistsView({
   if (artist) {
     return (
       <ArtistPage
+        key={id}
         artist={artist}
         view={view}
         onView={onView}
@@ -132,18 +116,27 @@ export function ArtistsView({
         ignoreArticles={ignoreArticles}
         offline={offline}
         onBack={toList}
-        onOpenAlbum={onOpenAlbum}
+        onOpenAlbum={(chosen: Album) => {
+          turn({ album: chosen.tracks[0].track.id });
+        }}
       />
     );
   }
   return (
     <ArtistList
+      key={id}
       artists={shown}
       showAll={showAll}
-      onShowAll={onShowAll}
+      onShowAll={(guests) => {
+        amend({ guests });
+      }}
       label={label}
-      start={position.current}
-      onOpen={onOpen}
+      start={(kept("artists") as GridPlace | undefined) ?? TOP}
+      onMoved={onMoved}
+      onOpen={(chosen, scrollTop) => {
+        onMoved({ key: chosen.key, scrollTop });
+        turn({ group: chosen.key });
+      }}
     />
   );
 }

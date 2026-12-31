@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AppearancePage } from "./components/AppearancePage";
 import { AppearanceProvider } from "./components/AppearanceProvider";
@@ -33,11 +33,16 @@ import { WallMenu } from "./components/WallMenu";
 import { WallPanel } from "./components/WallPanel";
 import { columnsOf, NO_ROOM_FOR_PLAYER, noRoomForDeck, placesOf } from "./lib/arrangement";
 import {
+  alike,
+  amend,
+  closeIn,
   goTo,
   HOME,
   isWall,
   NavigationContext,
-  placeOf,
+  placeFrom,
+  returnTo,
+  searchIn,
   START,
   step,
   wallPlace,
@@ -48,6 +53,7 @@ import {
 } from "./lib/navigation";
 import { useCoversFollowLibraries } from "./lib/covers";
 import { FollowContext, useFollowSetting } from "./lib/follow";
+import { useKeptScroll } from "./lib/keptScroll";
 import { formatNumber } from "./lib/libraries";
 import { StageContext, useStageState } from "./lib/stage";
 import { statusLine } from "./lib/updater";
@@ -166,15 +172,42 @@ function Frame() {
 
   const go = useCallback(
     (to: Destination) => {
-      setHistory((h) => goTo(h, placeOf(to)));
+      setHistory((h) => goTo(h, placeFrom(h, to, wall)));
       openLibrary();
     },
-    [openLibrary],
+    [openLibrary, wall],
   );
+  /** What each place of the history keeps, by its number: its scroll… (KAN-167). */
+  const [memory] = useState(() => new Map<number, Map<string, unknown>>());
+  useEffect(() => {
+    for (const id of memory.keys()) if (!history.ids.includes(id)) memory.delete(id);
+  }, [memory, history.ids]);
   const navigation = useMemo<Navigation>(
     () => ({
       place,
+      id: history.ids[history.at],
       go,
+      turn: (change) => {
+        setHistory((h) => goTo(h, { ...h.places[h.at], ...change }));
+      },
+      close: (change) => {
+        setHistory((h) => closeIn(h, change));
+      },
+      search: (change) => {
+        setHistory((h) => searchIn(h, change));
+      },
+      amend: (change) => {
+        setHistory((h) => amend(h, change));
+      },
+      kept: (name, returned) =>
+        alike(history, returned)
+          .map((id) => memory.get(id)?.get(name))
+          .find((value) => value !== undefined),
+      keep: (name, value) => {
+        const id = history.ids[history.at];
+        const here = memory.get(id) ?? new Map<string, unknown>();
+        memory.set(id, here.set(name, value));
+      },
       back: () => {
         setHistory((h) => step(h, -1));
         openLibrary();
@@ -187,9 +220,8 @@ function Frame() {
       canForward: history.at < history.places.length - 1,
       // Offered on the other pages: the music's search is on its own.
       askSearch: () => {
-        setHistory((h) => goTo(h, HOME));
+        go({ page: "tracks" });
         setSearchAsked((n) => n + 1);
-        openLibrary();
       },
       searchAsked,
       takeSearch: () => {
@@ -199,7 +231,7 @@ function Frame() {
       },
       searchSlot,
     }),
-    [history, place, go, searchAsked, searchSlot, openLibrary],
+    [history, place, go, memory, searchAsked, searchSlot, openLibrary],
   );
   /** Behind a page, the wall stays as it was, its search field put away. */
   const behindPage = useMemo<Navigation>(
@@ -277,9 +309,14 @@ function Frame() {
         count={p.page === "favorites" ? favorites : null}
         playing={p.page === "favorites" ? playingFrom(playing, { kind: "favorites" }) : null}
         onSelect={() => {
-          // Over the wall, the music's page has its lists: tracks, artists…
-          if (wall && p.page === "tracks") go({ page: p.page, library: wallLibrary, listed: true });
-          else go({ page: p.page });
+          if (p.page !== page || (wall && !covered)) {
+            // From another page: as it was left (KAN-167).
+            setHistory((h) => returnTo(h, p.page, wall));
+            openLibrary();
+          } else if (wall && p.page === "tracks") {
+            // Over the wall, the music's page has its lists: tracks, artists…
+            go({ page: p.page, library: wallLibrary, listed: true });
+          } else go({ page: p.page });
           onChosen?.();
         }}
       >
@@ -294,7 +331,7 @@ function Frame() {
     go({ page: "tracks", library: start.libraryId, filters: start.filters });
   };
   const main = (
-    <main>
+    <PageFrame>
       {page === "tracks" && <TracksPage />}
       {page === "favorites" && <FavoritesPage />}
       {page === "playlists" && <PlaylistsPage />}
@@ -311,7 +348,7 @@ function Frame() {
       {page === "stats" && <StatsPage onShow={showTracks} />}
       {page === "appearance" && <AppearancePage />}
       {page === "settings" && <SettingsPage version={version} onInstall={confirm} />}
-    </main>
+    </PageFrame>
   );
 
   const bar = (
@@ -567,6 +604,13 @@ function Frame() {
       </PlayingContext.Provider>
     </NavigationContext.Provider>
   );
+}
+
+/** The page, whose scroll is kept with its place (KAN-167). */
+function PageFrame({ children }: { children: ReactNode }) {
+  const main = useRef<HTMLElement>(null);
+  useKeptScroll(main, "page");
+  return <main ref={main}>{children}</main>;
 }
 
 function NavButton(props: {
