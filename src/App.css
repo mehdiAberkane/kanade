@@ -146,6 +146,12 @@ body {
   margin: 0;
 }
 
+/* The window itself never scrolls (KAN-164): what is in it does. */
+html,
+body {
+  overflow: hidden;
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -535,6 +541,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 .nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
 }
 
@@ -1059,11 +1066,18 @@ h1 {
 /* Read by screen readers, not shown. */
 .sr-only {
   position: absolute;
+  overflow: hidden;
   width: 1px;
   height: 1px;
-  overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* What holds such a text keeps it: placed from the page instead, it stretches
+   the window to where it would be in a list unrolled (KAN-164). Of no weight:
+   an element placed otherwise stays so. */
+:where(:has(> :is(.sr-only, .action-word))) {
+  position: relative;
 }
 
 .app {

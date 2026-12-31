@@ -1941,6 +1941,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `[data-layout="library"]`.
     Un bouton de plus dans la barre : revoir 800, 960 et 1 200 px de large, texte à 130 %
     compris (rien l'un sur l'autre, le titre lisible).
+  - La fenêtre ne défile jamais, ce qu'elle contient défile (KAN-164, `overflow: hidden` sur
+    `html` et `body`). Un texte caché pour les lecteurs d'écran (`.sr-only`, `.action-word`)
+    reste dans ce qui le tient, par une règle sans poids d'`App.css` : placé depuis la page, il
+    étirait la fenêtre jusqu'où il serait dans la liste déroulée. Une autre façon de cacher un
+    texte s'y ajoute. Dans une fenêtre étroite, une disposition replie ses rangées : ce qui
+    dépasse ne s'atteint plus.
   - Place des blocs (KAN-155, `src/lib/arrangement.ts`, `ArrangementSettings.tsx`,
     `ColumnEdge.tsx`, champ `arrangement` de l'apparence) : le lecteur en bas (par
     défaut), en haut, ou en colonne à gauche ou à droite ; le menu à gauche ou à droite,
