@@ -26,6 +26,7 @@ fn source(id: i64, path: &Path, has_cover: bool) -> CoverSource {
         path: path.to_string_lossy().into_owned(),
         modified_ms: stamp_of(path).modified_ms,
         has_cover,
+        hash: None,
         present: true,
     }
 }
@@ -186,6 +187,7 @@ fn no_cover_anywhere_gives_nothing() {
             .into_owned(),
         modified_ms: 0,
         has_cover: true,
+        hash: None,
         present: false,
     };
     assert!(cover(&nowhere, CoverSize::Small, &cache).is_empty());
@@ -195,6 +197,51 @@ fn no_cover_anywhere_gives_nothing() {
         ..nowhere
     };
     assert!(cover(&bare, CoverSize::Small, &cache).is_empty());
+}
+
+#[test]
+fn a_picture_many_tracks_hold_is_made_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("cache");
+    let names = || {
+        let mut names: Vec<String> = fs::read_dir(&cache)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let tracks = ["01.mp3", "02.mp3"].map(|name| {
+        let track = dir.path().join(name);
+        tagged_copy("tone.mp3", &track, name);
+        track
+    });
+    let hash = fnv1a_bytes(&embedded(&tracks[0]).unwrap());
+    let held = |id: i64, hash: u64| CoverSource {
+        hash: Some(hash),
+        ..source(id, &tracks[usize::try_from(id).unwrap() - 1], true)
+    };
+    let first = cover(&held(1, hash), CoverSize::Small, &cache);
+    assert!(!first.is_empty());
+    assert_eq!(cover(&held(2, hash), CoverSize::Small, &cache), first);
+    let shared = format!("p{hash:016x}-small.jpg");
+    assert_eq!(names(), std::slice::from_ref(&shared));
+    // Once made, the file is not read again.
+    fs::remove_file(&tracks[1]).unwrap();
+    let gone = CoverSource {
+        id: 2,
+        ..held(1, hash)
+    };
+    assert_eq!(cover(&gone, CoverSize::Small, &cache), first);
+    // The file holds another picture than the scan saw: for this track only.
+    let other = cover(&held(1, hash ^ 1), CoverSize::Small, &cache);
+    assert_eq!(other, first);
+    let all = names();
+    assert_eq!(all.len(), 2);
+    assert!(
+        all.contains(&shared) && all[1].starts_with("t1-"),
+        "{all:?}"
+    );
 }
 
 #[test]
@@ -216,15 +263,18 @@ fn the_purge_removes_what_no_track_uses_any_more() {
     let odd = file("tx-small.jpg", day);
     let recent = file("f00ff-small.jpg", day);
     let old = file("f0abc-small.jpg", 100 * day);
+    let shared = file("p00ff-small.jpg", day);
+    let unused = file("p0abc-small.jpg", 100 * day);
+    let before = file("t1-5-large.jpg", 100 * day);
     let crash = file(".42-0.tmp", day);
     let other = file("notes.txt", day);
 
     let removed = purge(dir.path(), &HashSet::from([(1, 5)]), now);
-    assert_eq!(removed, 5);
-    for kept in [&live, &recent, &other] {
+    assert_eq!(removed, 7);
+    for kept in [&live, &recent, &shared, &other] {
         assert!(kept.exists(), "{}", kept.display());
     }
-    for removed in [&changed, &gone, &odd, &old, &crash] {
+    for removed in [&changed, &gone, &odd, &old, &unused, &before, &crash] {
         assert!(!removed.exists(), "{}", removed.display());
     }
     // No cache folder yet: nothing to do.

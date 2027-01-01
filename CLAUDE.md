@@ -498,6 +498,23 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Le panneau des colonnes est placé comme un menu (`putMenu` de `menuPlace.ts`), sur
       `document.body`.
     - L'en-tête du tableau est plus bas qu'une ligne : `headHeight`, jamais `rowHeight`.
+  - Deux affichages (KAN-202, les deux boutons au bout des outils) : « Tableau serré », celui
+    de départ, et « Lignes avec pochette » (`covers` de `TrackView`, des deux côtés, gardé avec
+    la vue) : neuf lignes à 1 440 × 900, lecteur et « En cours » ouverts.
+    - Chacun a ses colonnes : celles de l'affichage montré sont dans `columns`, les autres dans
+      `others` ; `withCovers` les échange. Tout ce qui lit `view.columns` suit donc. Au départ,
+      avec les pochettes : Titre, Album, Durée, Favori (`BESIDE_COVERS`).
+    - L'artiste est sous le titre : un vrai texte (`.cell-artist`), ou seulement dessiné
+      (`data-artist`) quand la colonne Artiste est montrée aussi. Le CSV lui rend sa colonne.
+    - Une liste de lecture garde toujours les pochettes, sauf en disposition classique, où elle
+      suit le choix.
+    - Changer la hauteur des lignes (affichage, densité, taille du texte) garde la première
+      ligne à l'écran.
+    - Mesuré en version de production sur 50 000 morceaux, des JPEG de 25 Ko : 9 à 12 ms par
+      pas de dix lignes ou d'un écran entier, comme le tableau. En mode développement, le faux
+      serveur dessine ses pochettes dans la page : trois fois plus, à ne pas croire.
+  - Le morceau en cours : une ligne teintée de la couleur principale (10 % sur le panneau), son
+    titre entre cette couleur et celle du texte, 4,5:1 dans chaque palette (un test).
   - « Lire » de la page Musique (KAN-77, `PlayAll`, devant le titre) : ce que la
     page montre (bibliothèque, recherche, filtres), dans l'ordre de la liste, sans les
     morceaux introuvables, illisibles ou d'une bibliothèque hors ligne : trois de suite
@@ -1474,8 +1491,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     jamais l'image d'origine ni un chemin ;
   - l'image vient des tags (couverture avant d'abord), sinon de
     `cover/folder/front/albumart` du dossier ;
-  - elle est gardée dans `cache\covers` (pas dans `kanade.db`), avec les morceaux
-    disparus ou modifiés purgés au lancement ;
+  - elle est gardée dans `cache\covers` (pas dans `kanade.db`), une fois par image
+    (KAN-202, `p<empreinte>` : celle des `details`, vérifiée avant de la garder), donc une fois
+    pour tout un album ; par morceau (`t<id>-<date>`) seulement si l'empreinte manque ou ne
+    correspond plus. Purgées au lancement : celles des morceaux disparus ou modifiés, et toutes
+    celles de plus de 90 jours ;
   - une image est bornée avant décodage (32 Mo, 8 000 px) et une panique est rattrapée ;
   - l'interface demande 6 pochettes à la fois et en garde 1 000 (plus que n'en montre un
     écran 4K rempli des plus petites, environ 40 Mo). Celles qui attendent leur tour
@@ -2073,8 +2093,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
     de la page : changer ces nombres = refaire les tests de contraste de
     `appearance.test.ts`.
-  - Lignes : `ROW_HEIGHTS.airy` dans les listes, `covered` dans une liste de lecture
-    (pochette, artiste sous le titre par `data-artist` et la CSS : pas un second texte).
+  - Lignes : `ROW_HEIGHTS.airy` dans les listes, `covered` dans une liste de lecture et dans
+    « Lignes avec pochette » (KAN-202).
 - Base de données (`src-tauri/src/store`) : un seul fichier, `kanade.db`, dans
   `%LOCALAPPDATA%\fr.devsecopsforce.kanade` (jamais un dossier synchronisé), ouvert au
   lancement. Tout y est précieux (morceaux et leurs identifiants, puis données de

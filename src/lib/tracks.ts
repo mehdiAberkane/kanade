@@ -454,8 +454,16 @@ export interface SortPref extends SortKey {
 }
 
 export interface TrackView {
+  /** Those of the display shown: the table, or the rows with covers. */
   columns: ColumnPref[];
   sort: SortPref | null;
+  /**
+   * Rows with their covers, the artist under the title, rather than the
+   * table (KAN-202). Absent from a layout kept before it: the table.
+   */
+  covers?: boolean;
+  /** The columns of the other display, as they were left. */
+  others?: ColumnPref[];
 }
 
 const firstPref = (c: Column): ColumnPref => ({
@@ -465,11 +473,32 @@ const firstPref = (c: Column): ColumnPref => ({
   chosen: false,
 });
 
+/** The columns first shown beside a cover, in this order: the artist is under the title. */
+const BESIDE_COVERS: ColumnId[] = ["title", "album", "duration", "favorite"];
+
+/** The columns of a display as it is first shown: the table, or the rows with covers. */
+export function defaultColumns(covers: boolean): ColumnPref[] {
+  if (!covers) return COLUMNS.map(firstPref);
+  const beside = new Set(BESIDE_COVERS);
+  return [
+    ...BESIDE_COVERS.map((id) => ({ ...firstPref(columnById(id) as Column), visible: true })),
+    ...COLUMNS.filter((c) => !beside.has(c.id)).map((c) => ({ ...firstPref(c), visible: false })),
+  ];
+}
+
 export function defaultView(): TrackView {
   return {
-    columns: COLUMNS.map(firstPref),
+    columns: defaultColumns(false),
     sort: null,
+    covers: false,
+    others: defaultColumns(true),
   };
+}
+
+/** The other display, or the same: each keeps its own columns (KAN-202). */
+export function withCovers(view: TrackView, covers: boolean): TrackView {
+  if ((view.covers ?? false) === covers) return view;
+  return { ...view, covers, columns: view.others ?? defaultColumns(covers), others: view.columns };
 }
 
 /**
@@ -480,20 +509,30 @@ export function defaultView(): TrackView {
  */
 export function completeView(view: TrackView | null): TrackView {
   if (!view) return defaultView();
-  const known = view.columns.filter((c) => BY_ID.has(c.id as ColumnId));
+  const covers = view.covers ?? false;
+  return {
+    columns: completeColumns(view.columns, covers),
+    sort: knownSort(view.sort),
+    covers,
+    others: completeColumns(view.others ?? [], !covers),
+  };
+}
+
+function completeColumns(kept: ColumnPref[], covers: boolean): ColumnPref[] {
+  const known = kept.filter((c) => BY_ID.has(c.id as ColumnId));
   const listed = new Set(known.map((c) => c.id));
   const whole = [...known];
-  COLUMNS.forEach((c, i) => {
+  const first = defaultColumns(covers);
+  first.forEach((c, i) => {
     if (listed.has(c.id)) return;
     // The one before is there by now: kept, or put back just before.
-    const after = i === 0 ? -1 : whole.findIndex((k) => k.id === COLUMNS[i - 1].id);
-    whole.splice(after + 1, 0, firstPref(c));
+    const after = i === 0 ? -1 : whole.findIndex((k) => k.id === first[i - 1].id);
+    whole.splice(after + 1, 0, c);
   });
-  const columns = whole.map((c) => ({
+  return whole.map((c) => ({
     ...keptWidth(c),
     visible: c.id === "title" || c.visible,
   }));
-  return { columns, sort: knownSort(view.sort) };
 }
 
 /** The width of a column kept: the user's, or the one of this version. */
@@ -509,8 +548,8 @@ function keptWidth(pref: ColumnPref): ColumnPref {
  * How the columns shown share the width of the list (KAN-189), for a grid:
  * a width chosen as it is; numbers as wide as they need, following the size
  * of the text; the columns of text the room left, each its part, down to the
- * least it takes. `least` is the width under which the list scrolls. In a
- * playlist, the title has its cover beside it (`covered`, KAN-66).
+ * least it takes. `least` is the width under which the list scrolls. The
+ * title may have its cover beside it (`covered`, KAN-66, KAN-202).
  */
 export function columnTracks(
   columns: Omit<ColumnPref, "visible">[],

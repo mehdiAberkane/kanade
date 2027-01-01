@@ -506,6 +506,36 @@ describe("the palettes (KAN-117)", () => {
     for (const mode of THEMES) expect(overlayOf(high, mode)).toBe(surfacesOf(high, mode).panel);
   });
 
+  // The shares are read where they are: App.css, under the playing mark.
+  it("keep the row of the track playing readable, its title in the accent (KAN-202)", () => {
+    const share = (rule: RegExp) => Number(rule.exec(app)?.[1]) / 100;
+    const tint = share(
+      /current-track:not\(\.selected\) \{\s*background: color-mix\(in srgb, var\(--accent\) (\d+)%/,
+    );
+    const title = share(
+      /:has\(> \.playing-mark\) \{\s*color: color-mix\(in srgb, var\(--text\) (\d+)%/,
+    );
+    const hover = share(/--hover: color-mix\(in srgb, var\(--text\) (\d+)%/);
+    for (const { palette, mode } of SHOWN) {
+      const shown = { palette: palette.id, highContrast: false };
+      const c = surfacesOf(shown, mode);
+      for (const panel of palette.id === "base" ? [c.panel, LIBRARY[mode].panel] : [c.panel]) {
+        for (const offered of [palette.accent.light, ...ACCENTS.map((a) => a.light)]) {
+          const { accent } = accentColors({ ...shown, accent: offered }, mode);
+          const ground = mix(accent, panel, tint);
+          for (const colour of [c.text, c.muted, mix(c.text, accent, title)]) {
+            const at = `${palette.id} ${mode} ${offered} ${colour}`;
+            expect.soft(contrast(colour, ground), at).toBeGreaterThanOrEqual(4.5);
+          }
+          const under = mix(c.text, ground, hover);
+          expect
+            .soft(contrast(mix(c.text, accent, title), under), `${palette.id} ${mode} under`)
+            .toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   // The shares are read where they are: App.css, « Buttons ».
   it("keep a button apart from what it is on, and its words readable (KAN-199)", () => {
     const shares = (rule: RegExp) =>

@@ -14,6 +14,9 @@ const PATHS = {
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1L11 21h4l.3-2.9a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4Z",
   back: "M15 5l-7 7 7 7",
   columns: "M4 4h16v16H4ZM9.5 4v16M15 4v16",
+  /** How a list of tracks is shown (KAN-202): a table, or rows with covers. */
+  table: "M3 5h18M3 9.7h18M3 14.4h18M3 19h18",
+  covers: "M3 4h6v6H3ZM13 5.5h8M13 8.8h5M3 14h6v6H3ZM13 15.5h8M13 18.8h5",
   forward: "M9 5l7 7-7 7",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM21 21l-5-5",
   locate:

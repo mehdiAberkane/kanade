@@ -6417,6 +6417,8 @@ pub(crate) mod tests {
         let view = serde_json::json!({
             "columns": [{ "id": "title", "width": 300, "visible": true }],
             "sort": { "column": "artist", "descending": false },
+            "covers": true,
+            "others": [{ "id": "year", "width": 80, "visible": true }],
         });
         assert_eq!(
             invoke(

@@ -123,8 +123,17 @@ impl RevealTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackView {
+    /// Those of the display shown: the table, or the rows with covers.
     pub columns: Vec<ColumnPref>,
     pub sort: Option<SortPref>,
+    /// Rows with their covers rather than the table (KAN-202). False in a
+    /// layout kept before it.
+    #[serde(default)]
+    pub covers: bool,
+    /// The columns of the other display, as they were left; empty until it
+    /// has been shown.
+    #[serde(default)]
+    pub others: Vec<ColumnPref>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,14 +178,15 @@ impl TrackView {
     /// Only what the interface can have written: known shapes, widths in
     /// range, no duplicate column.
     pub fn sanitized(mut self) -> Self {
-        let mut seen = std::collections::HashSet::new();
-        self.columns
-            .retain(|c| valid_id(&c.id) && seen.insert(c.id.clone()));
-        self.columns.truncate(MAX_COLUMNS);
-        for column in &mut self.columns {
-            column.width = column
-                .width
-                .clamp(*COLUMN_WIDTHS.start(), *COLUMN_WIDTHS.end());
+        for columns in [&mut self.columns, &mut self.others] {
+            let mut seen = std::collections::HashSet::new();
+            columns.retain(|c| valid_id(&c.id) && seen.insert(c.id.clone()));
+            columns.truncate(MAX_COLUMNS);
+            for column in columns {
+                column.width = column
+                    .width
+                    .clamp(*COLUMN_WIDTHS.start(), *COLUMN_WIDTHS.end());
+            }
         }
         self.sort = self.sort.filter(|s| valid_id(&s.column)).map(|mut s| {
             s.then = s
@@ -313,6 +323,7 @@ impl Index {
             id: id.0,
             modified_ms: indexed.track.stamp.modified_ms,
             has_cover: indexed.track.has_cover,
+            hash: indexed.track.details.cover.map(|c| c.hash),
             present: indexed.status == TrackStatus::Present,
             path: indexed.track.path,
         })
@@ -674,10 +685,13 @@ mod tests {
                 path: tagged.track.path.clone(),
                 modified_ms: tagged.track.stamp.modified_ms,
                 has_cover: true,
+                hash: tagged.track.details.cover.map(|c| c.hash),
                 present: true,
             }
         );
-        assert!(!index.cover_source(bare.id).unwrap().has_cover);
+        assert!(source.hash.is_some());
+        let none = index.cover_source(bare.id).unwrap();
+        assert!(!none.has_cover && none.hash.is_none());
         assert_eq!(
             index.cover_source(TrackId(9999)).unwrap_err(),
             LibraryError::TrackNotFound
@@ -810,8 +824,21 @@ mod tests {
                     descending: true,
                 }),
             }),
+            covers: true,
+            others: ["title", "title", "../x"]
+                .map(|id| ColumnPref {
+                    id: id.into(),
+                    width: 9000,
+                    visible: true,
+                    chosen: None,
+                })
+                .into(),
         };
         let saved = index.save_track_view(view).unwrap();
+        // The rows with covers, and the table's columns kept beside (KAN-202).
+        assert!(saved.covers);
+        assert_eq!(saved.others.len(), 1);
+        assert_eq!(saved.others[0].width, 2000);
         assert_eq!(saved.columns.len(), 2);
         assert_eq!(saved.columns[0].width, 320);
         assert_eq!(saved.columns[1].width, 40);
@@ -826,6 +853,8 @@ mod tests {
                     descending: false,
                     then: None,
                 }),
+                covers: false,
+                others: vec![],
             })
             .unwrap();
         assert_eq!(unsorted.sort, None);
@@ -842,14 +871,18 @@ mod tests {
                             descending: false,
                         }),
                     }),
+                    covers: false,
+                    others: vec![],
                 })
                 .unwrap();
             assert_eq!(one.sort.and_then(|s| s.then), None, "{then}");
         }
-        // A layout kept before KAN-113 reads, without a second column.
+        // A layout kept before KAN-113 and KAN-202 reads: no second column,
+        // the table.
         let before: TrackView =
             serde_json::from_str(r#"{"columns":[],"sort":{"column":"year","descending":false}}"#)
                 .unwrap();
+        assert!(!before.covers && before.others.is_empty());
         assert_eq!(before.sort.unwrap().then, None);
 
         // A layout that no longer reads: the default one.

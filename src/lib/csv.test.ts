@@ -52,6 +52,13 @@ describe("the list as CSV (KAN-94)", () => {
     ]);
   });
 
+  it("gives the artist of the rows with covers, under the title there, a column (KAN-202)", () => {
+    const tracks = [track("So What", { 6: "Miles Davis" })];
+    const covered = (...ids: string[]) => ({ ...view(...ids), covers: true });
+    expect(lines(csvOf(tracks, covered("title", "year"), context))[0]).toBe("Titre;Artiste;Année");
+    expect(lines(csvOf(tracks, covered("artist", "title"), context))[0]).toBe("Artiste;Titre");
+  });
+
   it("gives numbers a spreadsheet counts with, their unit in the header", () => {
     const shown = view("favorite", "rating", "duration", "bitrate", "replayGain", "size");
     const tracks = [

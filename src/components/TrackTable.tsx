@@ -11,12 +11,14 @@ import {
   resizeColumn,
   statusLine,
   totals,
+  withCovers,
   type Context,
   type Selection,
   type Track,
   type TrackView,
 } from "../lib/tracks";
 import { ColumnsMenu, type ColumnsAt } from "./ColumnsMenu";
+import { Icon } from "./Icon";
 import { JumpTo } from "./JumpTo";
 import { ListExport } from "./ListExport";
 import { Marked } from "./Marked";
@@ -45,6 +47,12 @@ export const DRAG_EDGE = 32;
 
 /** The columns a search looks in (`haystack`); the path only for its file name. */
 const SEARCHED = new Set(["title", "artist", "albumArtist", "composer", "album", "genre"]);
+
+/** How the list is shown (KAN-202). */
+const DISPLAYS = [
+  { covers: false, label: "Tableau serré", icon: "table" },
+  { covers: true, label: "Lignes avec pochette", icon: "covers" },
+] as const;
 
 export const FLAGS = { present: null, missing: "introuvable", unreadable: "illisible" } as const;
 
@@ -202,9 +210,11 @@ function PlacedTable({
 }: Props) {
   /** In the playlist's order: no column sorts it. */
   const inOrder = ordered !== undefined || fixedOrder;
-  // The médiathèque's rows are airier, a playlist's have their covers (KAN-66).
+  // The médiathèque's rows are airier, a playlist's have their covers
+  // (KAN-66); every list's, if the user chose them (KAN-202).
   const libraryLayout = useLibraryLayout();
-  const covered = libraryLayout && inOrder;
+  const always = libraryLayout && inOrder;
+  const covered = always || view.covers === true;
   const rowHeight = useRowHeight(covered ? "covered" : libraryLayout ? "airy" : "track");
   const mark = useMarks();
   /** The track the player has, marked wherever it is listed (KAN-96). */
@@ -238,6 +248,8 @@ function PlacedTable({
     });
   // They share the width of the list (KAN-189): it scrolls under the least they take.
   const { template, least } = columnTracks(columns, covered);
+  /** The artist has a column: under the title, they are only drawn (App.css). */
+  const artistColumn = columns.some((c) => c.id === "artist");
 
   const first = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
   const last = Math.min(tracks.length, Math.ceil((scrollTop + height) / rowHeight) + OVERSCAN);
@@ -276,6 +288,16 @@ function PlacedTable({
     if (toRestore.current > 0) scrollTo(toRestore.current);
     toRestore.current = 0;
   }, []);
+
+  // Rows of another height (the covers, the density, the size of the text):
+  // the first one on screen stays there.
+  const drawnAt = useRef(rowHeight);
+  useLayoutEffect(() => {
+    if (drawnAt.current === rowHeight) return;
+    scrollTo((scrollTop / drawnAt.current) * rowHeight);
+    drawnAt.current = rowHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a new height only, as said
+  }, [rowHeight]);
 
   /** The last track brought forward: each one once, not again when gone back to. */
   const shown = useRef<Reveal | null>(back ? show : null);
@@ -579,6 +601,25 @@ function PlacedTable({
         onAt={setColumnsAt}
         sorts={!inOrder}
       />
+      {!always && (
+        <div className="display-choice" role="group" aria-label="Affichage de la liste">
+          {DISPLAYS.map(({ covers, label, icon }) => (
+            <button
+              key={icon}
+              type="button"
+              className="btn icon"
+              aria-label={label}
+              title={label}
+              aria-pressed={covered === covers}
+              onClick={() => {
+                onView(withCovers(view, covers));
+              }}
+            >
+              <Icon name={icon} size={16} />
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 
@@ -748,10 +789,19 @@ function PlacedTable({
                     ) : c.id === "rating" ? (
                       <Stars track={track} mark={mark} />
                     ) : c.id === "title" && covered ? (
-                      // The artist under the title, drawn by the CSS: not
-                      // a second text for a search of the page.
-                      <span className="cell-title" data-artist={track.artist}>
-                        {c.text(track, context)}
+                      // The artist under the title. When they have their own
+                      // column, drawn by the CSS: not a second text for a
+                      // search of the page.
+                      <span
+                        className="cell-title"
+                        data-artist={artistColumn ? track.artist : undefined}
+                      >
+                        <Marked text={c.text(track, context)} words={words} />
+                        {!artistColumn && (
+                          <span className="cell-artist">
+                            <Marked text={track.artist ?? ""} words={words} />
+                          </span>
+                        )}
                       </span>
                     ) : (
                       <span className="cell-text">
@@ -809,7 +859,7 @@ function PlacedTable({
   );
 }
 
-/** A row's cover, in a playlist of the médiathèque (KAN-66). */
+/** A row's cover (KAN-66, KAN-202). */
 function RowCover({ track }: { track: Track }) {
   const url = useCover(track.id, track.modifiedMs, "small");
   return url ? (

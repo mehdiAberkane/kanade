@@ -197,6 +197,11 @@ cours », huit à 1 024 × 680. À remesurer dès qu'une rangée s'ajoute au-des
   sélection a toujours les siens.
 - **Moins de place** : le titre garde la sienne, les totaux sont coupés ; les outils ne gardent
   que leur icône.
+- **Deux affichages** (KAN-202) : « Tableau serré », ou « Lignes avec pochette » (vignette de
+  40 px, l'artiste sous le titre, puis Album, Durée, Favori). Chacun garde ses colonnes.
+- **Un seul filet**, sous l'en-tête. Les traits entre les colonnes ne se voient qu'avec la souris
+  sur l'en-tête, là où une largeur se règle.
+- **Le morceau en cours** a sa ligne teintée de la couleur principale.
 - **La liste va jusqu'au bas du panneau**, sans marge : ce qui y est défile.
 
 ## Menus du clic droit

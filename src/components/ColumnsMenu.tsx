@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { placeMenu, placeUnder, putMenu } from "../lib/menuPlace";
-import { columnById, defaultView, type TrackView } from "../lib/tracks";
+import { columnById, defaultColumns, type TrackView } from "../lib/tracks";
 import { Icon } from "./Icon";
 import { SettingBox } from "./SettingBox";
 
@@ -150,7 +150,7 @@ export function ColumnsMenu({
           type="button"
           className="btn"
           onClick={() => {
-            onView({ ...defaultView(), sort: view.sort });
+            onView({ ...view, columns: defaultColumns(view.covers ?? false) });
           }}
         >
           Rétablir les colonnes
