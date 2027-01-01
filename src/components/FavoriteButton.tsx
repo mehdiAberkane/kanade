@@ -1,5 +1,6 @@
 import { useFavorite } from "../lib/favorite";
 import { Icon } from "./Icon";
+import { useKeys } from "../lib/useKeys";
 
 interface Props {
   id: number | null;
@@ -15,6 +16,7 @@ interface Props {
 export function FavoriteButton({ id, title, className }: Props) {
   const { favorite, toggle } = useFavorite(id, title);
   const on = favorite ?? false;
+  const keys = useKeys();
   return (
     <button
       type="button"
@@ -24,9 +26,7 @@ export function FavoriteButton({ id, title, className }: Props) {
       title={
         id !== null && id < 0
           ? "Pas de favori pour un fichier hors des bibliothèques"
-          : on
-            ? "Retirer des favoris"
-            : "Ajouter aux favoris"
+          : keys.hint(on ? "Retirer des favoris" : "Ajouter aux favoris", "favorite")
       }
       disabled={favorite === null}
       onClick={toggle}

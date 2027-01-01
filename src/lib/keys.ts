@@ -22,6 +22,12 @@ export type KeyAction =
   | { kind: "palette" }
   /** F2: the playlist or the folder of them shown, renamed (KAN-186). */
   | { kind: "rename" }
+  /** Ctrl+N: the name of a new playlist (KAN-182). */
+  | { kind: "newPlaylist" }
+  /** F: the heart of the track playing, where no list has the key (KAN-182). */
+  | { kind: "favorite" }
+  /** Ctrl+,: Réglages (KAN-182). */
+  | { kind: "settings" }
   /** L: audio files chosen in Windows' picker, played at once. */
   | { kind: "open" }
   /** Ctrl+J: a time of the track to go to. */
@@ -139,15 +145,15 @@ const ACTIONS = [
   {
     id: "louder",
     does: "Volume plus fort",
-    winamp: ["arrowup", "pad8"],
-    usual: ["arrowup", "ctrl+arrowup", "pad8"],
+    // With Ctrl, from a list too, which has the arrow alone.
+    winamp: ["arrowup", "ctrl+arrowup", "pad8"],
   },
   {
     id: "quieter",
     does: "Volume moins fort",
-    winamp: ["arrowdown", "pad2"],
-    usual: ["arrowdown", "ctrl+arrowdown", "pad2"],
+    winamp: ["arrowdown", "ctrl+arrowdown", "pad2"],
   },
+  { id: "mute", does: "Couper ou remettre le son", winamp: ["m"] },
   { id: "shuffle", does: "Lecture aléatoire", winamp: ["s"], usual: ["ctrl+s"] },
   {
     id: "repeat",
@@ -189,10 +195,17 @@ const ACTIONS = [
     winamp: ["shift+j"],
     usual: ["ctrl+l"],
   },
+  {
+    id: "favorite",
+    does: "Favori : la sélection d'une liste, sinon le morceau en cours",
+    winamp: ["f"],
+  },
   { id: "time", does: "Aller à un temps du morceau", winamp: ["ctrl+j"] },
   { id: "clock", does: "Temps restant ou durée du morceau", winamp: ["ctrl+t"] },
   { id: "stage", does: "Scène : la musique en plein écran, et retour", winamp: ["f11"] },
   { id: "rename", does: "Renommer la liste ou le groupe de listes ouvert", winamp: ["f2"] },
+  { id: "newPlaylist", does: "Nouvelle liste de lecture", winamp: ["ctrl+n"] },
+  { id: "settings", does: "Réglages", winamp: ["ctrl+,"] },
   { id: "help", does: "Cette liste", winamp: ["f1"] },
 ] as const satisfies readonly Action[];
 
@@ -325,6 +338,8 @@ function doing(id: ActionId, state: PlayerState | null, builtin: boolean): KeyAc
     case "jump":
     case "clock":
     case "rename":
+    case "newPlaylist":
+    case "settings":
     case "help":
       return { kind: id };
     case "stage":
@@ -355,6 +370,8 @@ function doing(id: ActionId, state: PlayerState | null, builtin: boolean): KeyAc
       return louder(state, VOLUME_STEP);
     case "quieter":
       return louder(state, -VOLUME_STEP);
+    case "mute":
+      return control({ action: "mute", muted: !state.muted });
     case "shuffle":
       return control({ action: "shuffle", shuffle: !state.shuffle });
     case "repeat":
@@ -364,8 +381,10 @@ function doing(id: ActionId, state: PlayerState | null, builtin: boolean): KeyAc
     case "time":
       return state.current && { kind: "time" };
     case "reveal":
-      // A track of the libraries: one played in passing is in no list.
-      return (state.current?.id ?? 0) > 0 ? { kind: "reveal" } : null;
+    case "favorite":
+      // A track of the libraries: one played in passing is in no list, and no
+      // favourite.
+      return (state.current?.id ?? 0) > 0 ? { kind: id } : null;
   }
 }
 
@@ -411,10 +430,14 @@ export const LIST_KEYS: Shortcut[] = [
   },
   {
     keys: ["Ctrl+Entrée"],
-    does: "Lire l'album, l'artiste, le genre, le dossier ou la liste sous le clavier, sans l'ouvrir",
+    does: "Lire ensuite les morceaux choisis ; lire, sans l'ouvrir, l'album, l'artiste ou la liste sous le clavier",
   },
+  { keys: ["Maj+Entrée"], does: "Ajouter les morceaux choisis à la file d'attente" },
   { keys: ["Menu", "Maj+F10"], does: "Ouvrir le menu du clic droit" },
-  { keys: ["Suppr"], does: "Retirer la sélection d'une liste faite à la main, ou de la file" },
+  {
+    keys: ["Suppr"],
+    does: "Retirer la sélection d'une liste faite à la main, ou de la file ; ailleurs, la mettre à la corbeille, après une question",
+  },
   {
     keys: ["Alt+↑", "Alt+↓"],
     does: "Déplacer la sélection dans une liste faite à la main, ou dans la file",

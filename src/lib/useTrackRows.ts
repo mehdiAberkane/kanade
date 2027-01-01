@@ -1,7 +1,7 @@
 // What a list of tracks answers to, whatever draws its rows: the table of
 // the music's page (TrackTable) and an album's page (AlbumTracks, KAN-166).
 // A click selects, a double click or Enter plays, a right click opens the
-// menu, the arrows move, 0 to 5 rate. A row is an element that says its
+// menu, the arrows move, 0 to 5 rate, F makes favourites, Suppr asks for the bin. A row is an element that says its
 // place, `data-index`; Ctrl and a click on the name of its artist or its
 // album opens that page (KAN-217).
 import { useEffect, useMemo, useState } from "react";
@@ -10,7 +10,9 @@ import { isMenuKey } from "./groups";
 import { useMarks } from "./marks";
 import { usePlayback } from "./player";
 import { clickRow, moveTo, NO_SELECTION, selectAll, type Selection, type Track } from "./tracks";
-import { isCtrlArrow } from "./combos";
+import { comboOf, isCtrlArrow } from "./combos";
+import { useBinning, withFile } from "./useBinning";
+import { useKeys } from "./useKeys";
 import { useGoTo } from "./reveal";
 
 /** Keys that rate the selected tracks (KAN-32): 0 takes the rating away. */
@@ -94,6 +96,12 @@ export function useTrackRows({
   const mark = useMarks();
   const playback = usePlayback();
   const goTo = useGoTo();
+  const binning = useBinning();
+  const { map } = useKeys();
+  const isFavoriteKey = (event: KeyboardEvent) => {
+    const combo = comboOf(event);
+    return combo !== null && map.favorite.includes(combo);
+  };
   useCtrlShown();
   const [selection, setSelection] = useState<Selection>(start);
   const [menu, setMenu] = useState<RowMenu | null>(null);
@@ -122,6 +130,10 @@ export function useTrackRows({
     if (selected.length > 0) return selected.map((t) => t.id);
     return focusIndex >= 0 ? [tracks[focusIndex].id] : [];
   }
+
+  /** The tracks themselves, for what asks about them. */
+  const chosenTracks = () =>
+    selected.length > 0 ? selected : tracks.slice(focusIndex, focusIndex + 1);
 
   /**
    * A row double-clicked: Kanade's own player plays the list from it, as an
@@ -203,8 +215,14 @@ export function useTrackRows({
     } else if (event.key === "Enter") {
       event.preventDefault();
       const ids = chosen();
-      if (ids.length === 1) playRow(tracks.findIndex((t) => t.id === ids[0]));
-      else if (ids.length > 1) playback?.play(ids, false);
+      if (ids.length === 0) return;
+      if (event.ctrlKey || event.metaKey) {
+        // Next; with Shift, at the end of the queue (KAN-182).
+        if (playback?.builtin) playback.playNext(ids);
+      } else if (event.shiftKey) {
+        if (playback?.enqueue) playback.play(ids, true);
+      } else if (ids.length === 1) playRow(tracks.findIndex((t) => t.id === ids[0]));
+      else playback?.play(ids, false);
     } else if (event.key === " " && (event.ctrlKey || event.metaKey)) {
       // As in the Explorer; Space alone is the player's pause (KAN-180).
       event.preventDefault();
@@ -216,6 +234,22 @@ export function useTrackRows({
       event.preventDefault();
       const ids = chosen();
       if (ids.length > 0) mark(ids, { rating: Number(event.code.slice(-1)) });
+    } else if (event.key === "Delete") {
+      // To the bin, once asked (KAN-182). In a playlist by hand, the table
+      // takes them out of it first.
+      const files = withFile(chosenTracks());
+      if (files.length === 0) return;
+      event.preventDefault();
+      if (!event.repeat) binning?.open(files);
+    } else if (isFavoriteKey(event)) {
+      const about = chosenTracks();
+      if (about.length === 0) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      mark(
+        about.map((t) => t.id),
+        { favorite: !about.every((t) => t.favorite) },
+      );
     }
     // Letters are the player's, as in Winamp (KAN-75, PlayerKeys); « / »
     // first, they go to a title (JumpTo).

@@ -535,11 +535,11 @@ describe("Built-in player", () => {
     await app.waitFor(() => {
       expect(full()).toBe(true);
     });
-    expect(heart.getAttribute("title")).toBe("Retirer des favoris");
+    expect(heart.getAttribute("title")).toBe("Retirer des favoris (F)");
     on = false;
     await app.user.click(heart);
     expect(full()).toBe(false);
-    expect(heart.getAttribute("title")).toBe("Ajouter aux favoris");
+    expect(heart.getAttribute("title")).toBe("Ajouter aux favoris (F)");
 
     id = -1;
     await app.act(() => emit(PLAYER_EVENTS.state, stateOf(id)));

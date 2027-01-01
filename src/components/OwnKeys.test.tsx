@@ -97,12 +97,12 @@ describe("Réglages › Raccourcis clavier, the keys of the window", () => {
     const table = await settings(app, true);
     await change(app, table, "B", "Morceau suivant");
     expect(document.activeElement).toBe(field(app));
-    // Ctrl, on the way to Ctrl+N: nothing yet.
-    await app.user.keyboard("{Control>}n{/Control}");
-    expect(keysOf(table, "Morceau suivant")).toEqual(["Ctrl+N", "pavé 6"]);
-    expect(document.activeElement?.textContent).toBe("Ctrl+N");
+    // Ctrl, on the way to Ctrl+G: nothing yet.
+    await app.user.keyboard("{Control>}g{/Control}");
+    expect(keysOf(table, "Morceau suivant")).toEqual(["Ctrl+G", "pavé 6"]);
+    expect(document.activeElement?.textContent).toBe("Ctrl+G");
     await app.waitFor(() => {
-      expect(saved()).toEqual({ next: ["ctrl+n", "pad6"] });
+      expect(saved()).toEqual({ next: ["ctrl+g", "pad6"] });
     });
     expect(app.screen.getByText("1 action a ses propres touches.")).toBeTruthy();
 
@@ -110,7 +110,7 @@ describe("Réglages › Raccourcis clavier, the keys of the window", () => {
     expect(sent()).toEqual([]);
     await app.user.keyboard("b");
     expect(sent()).toEqual([]);
-    await app.user.keyboard("{Control>}n{/Control}");
+    await app.user.keyboard("{Control>}g{/Control}");
     expect(sent()).toEqual(["next"]);
 
     // F1 lists the keys in use, those without one left out.
@@ -120,7 +120,7 @@ describe("Réglages › Raccourcis clavier, the keys of the window", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Ajouter une touche (Stop)");
     await app.user.keyboard("{F1}");
     const help = app.within(await app.screen.findByRole("dialog", { name: "Raccourcis clavier" }));
-    expect(help.getByText("Ctrl+N")).toBeTruthy();
+    expect(help.getByText("Ctrl+G")).toBeTruthy();
     expect(help.getByText("Arrêt en fondu")).toBeTruthy();
     expect(help.queryByText("Stop")).toBeNull();
   });

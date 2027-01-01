@@ -8,6 +8,7 @@ import type { Track } from "../lib/tracks";
 import { TracksContext } from "../lib/useTracks";
 import type { MenuEntry } from "./Menu";
 import { NameForm } from "./NameForm";
+import { useKeys } from "../lib/useKeys";
 
 /** What the menu is called, on « + » as on a button of its own. */
 export const MAKE_LISTS = "Créer ou importer";
@@ -19,13 +20,18 @@ type Making = MenuEntry & Required<Pick<MenuEntry, "icon" | "run">>;
  * « + » of the médiathèque's column, the classic layout's own column, the
  * page while there is none, or the palette of commands. `form` is the name asked, where the caller puts
  * it. What is made goes in the folder the page shows, if one is, and opens;
- * `onMade` once the page has it.
+ * `onMade` once the page has it. `asked`: the name asked at once (Ctrl+N),
+ * given up as it is given.
  */
-export function useMakeLists(onMade?: () => void): { groups: Making[][]; form: ReactNode } {
+export function useMakeLists(
+  onMade?: () => void,
+  asked: "playlist" | null = null,
+): { groups: Making[][]; form: ReactNode } {
   const api = usePlaylists();
   const store = useContext(TracksContext);
   const { place, go } = useNavigation();
-  const [naming, setNaming] = useState<"playlist" | "folder" | null>(null);
+  const [naming, setNaming] = useState<"playlist" | "folder" | null>(asked);
+  const keys = useKeys();
   const all = api?.playlists;
   if (!api || !all || !store) return { groups: [], form: null };
   const { edit, editor, tell } = api;
@@ -72,6 +78,7 @@ export function useMakeLists(onMade?: () => void): { groups: Making[][]; form: R
       {
         label: "Nouvelle liste…",
         icon: "plus",
+        keys: keys.one("newPlaylist"),
         run: () => {
           setNaming("playlist");
         },
@@ -112,6 +119,7 @@ export function useMakeLists(onMade?: () => void): { groups: Making[][]; form: R
       onSubmit={naming === "playlist" ? create : createFolder}
       onCancel={() => {
         setNaming(null);
+        if (asked) onMade?.();
       }}
     />
   );

@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { appliedText, type Control, type PlayerState } from "../lib/audio";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
+import { useKeys } from "../lib/useKeys";
 
 /**
  * The sound cut or given back, and how loud it is: in the player of each
@@ -19,6 +20,7 @@ export function Volume({
   button?: string;
   icon?: ComponentProps<typeof Icon>["size"];
 }) {
+  const keys = useKeys();
   const mute = state.muted ? "Remettre le son" : "Couper le son";
   return (
     <>
@@ -27,7 +29,7 @@ export function Volume({
         className={button}
         aria-label={mute}
         aria-pressed={state.muted}
-        title={mute}
+        title={keys.hint(mute, "mute")}
         onClick={() => {
           control({ action: "mute", muted: !state.muted });
         }}

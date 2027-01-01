@@ -1262,6 +1262,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la touche Stop du clavier : pause en fondu, puis stop), `stop_after` (Ctrl+V : le
     suivant attend à son début, une fois ; dit sur la barre du lecteur, que ✕ annule),
     `seek_by` (±5 s, ←/→).
+  - F (KAN-182) : une liste prend la touche pour sa sélection (`useTrackRows`), sinon c'est le
+    cœur du morceau en cours (`askFavorite`, un évènement que prend le premier cœur affiché).
+    Ctrl+N : le nom d'une nouvelle liste (`useMakeLists`, `asked`).
+  - Dans une liste (KAN-182) : Ctrl+Entrée lit la sélection ensuite, Maj+Entrée l'ajoute à la
+    file, Suppr demande à la mettre à la corbeille, sauf dans une liste faite à la main, d'où
+    elle la retire.
   - Maj+J : montrer le morceau en cours dans sa liste (KAN-93, plus bas). F11 : la Scène
     (KAN-158, plus bas).
   - Ctrl+J : aller à un temps (`parseTime` : « 83 », « 1:23 », « 1:02:03 »). Ctrl+T ou
@@ -1373,9 +1379,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `tracks` : ils suivent le morceau renommé ou déplacé ;
   - la liste les montre tout de suite (`mark` de `useTracks`, donné aux listes par
     `MarksContext`), puis les envoie à `tracks_mark` ; un refus relit la liste ;
-  - touches 0 à 5 du haut du clavier : la sélection, sinon le morceau qui a le focus.
-    Les lettres et le pavé sont au lecteur (KAN-75). Le favori : le cœur ou le menu du
-    morceau ;
+  - touches 0 à 5 du haut du clavier : la sélection, sinon le morceau qui a le focus. Le
+    favori : F (KAN-182), le cœur ou le menu du morceau. Les autres lettres et le pavé sont
+    au lecteur (KAN-75) ;
   - échange (`marks_export`, `marks_import`, Réglages › Favoris, notes et écoutes) : un
     JSON `kanade-marks` qui décrit chaque morceau par titre, artiste et album, avec ses
     écoutes (KAN-48). La sauvegarde d'Ongaku se lit aussi (ses favoris et ses
