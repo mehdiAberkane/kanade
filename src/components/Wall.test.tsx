@@ -447,9 +447,12 @@ describe("the menu of the wall", () => {
     ]);
     expect(pages[1].getAttribute("aria-current")).toBeNull();
     await app.user.click(menu.getByRole("button", { name: "Réglages" }));
-    // The keyboard is back on the button, which says where one is.
+    // The button says where one is; the keyboard is on the page's title (KAN-191).
     expect(app.screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(button(app, "Réglages : ouvrir le menu"));
+    expect(button(app, "Réglages : ouvrir le menu")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      app.within(panel(app, "Réglages")).getByRole("heading", { level: 1 }),
+    );
     expect(app.within(panel(app, "Réglages")).getByRole("main")).toBeTruthy();
     expect(aside()).toBe(true);
     // The search is the music's: on another page, the button that goes there.

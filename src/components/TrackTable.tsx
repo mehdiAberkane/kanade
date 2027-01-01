@@ -26,6 +26,7 @@ import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
 import { useFollows } from "../lib/follow";
 import { trackStarts } from "../lib/jump";
+import { formatNumber } from "../lib/libraries";
 import { MAX_RATING, ratingText, useMarks, type Marker } from "../lib/marks";
 import { isSearching, useNavigation, type Reveal } from "../lib/navigation";
 import { usePlaying } from "../lib/playing";
@@ -110,6 +111,18 @@ export function Heart({ track, mark }: { track: Track; mark: Marker }) {
     >
       ♥
     </MarkButton>
+  );
+}
+
+/**
+ * How many tracks are chosen, read out as the choice grows (KAN-191): the
+ * line of the totals says it to the eye alone. One is the row's to say.
+ */
+export function ChosenSaid({ count: chosen }: { count: number }) {
+  return (
+    <p className="sr-only" aria-live="polite">
+      {chosen > 1 && `${formatNumber(chosen)} morceaux sélectionnés`}
+    </p>
   );
 }
 
@@ -820,6 +833,7 @@ function PlacedTable({
           })}
         </div>
       </div>
+      <ChosenSaid count={selected.length} />
       <JumpTo
         label="Aller au titre"
         count={tracks.length}

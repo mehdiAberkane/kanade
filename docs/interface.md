@@ -46,6 +46,22 @@ Ce que disent les boutons et les erreurs (KAN-190).
   dit Windows », repliés (`WindowsSays.tsx`), là où ils aident : une bibliothèque hors ligne, une
   base qui ne s'ouvre pas.
 
+## Clavier et lecteur d'écran
+
+KAN-191.
+
+- **Le nom d'un bouton dit ce qu'il ouvre** : « Aller à l'album de « titre » » quand le texte est
+  le titre du morceau, pas celui de l'album.
+- **Une page qui s'ouvre prend le clavier sur son titre** (`usePageTitle`), sauf si elle l'a déjà
+  mis ailleurs (un morceau montré) ou qu'on est en train d'écrire. Espace y lance la musique,
+  Tab continue dans la page.
+- **Une infobulle** (`title`) se montre aussi sous le clavier, après une demi-seconde
+  (`FocusTips.tsx`) : rien à faire pour un nouveau bouton. Elle ne dit rien que le bouton
+  montre déjà.
+- **Une sélection de plusieurs morceaux est lue à voix haute** (`ChosenSaid`). Une ligne d'état
+  qui change a `role="status"`, une erreur `role="alert"`, comme le texte d'un avis.
+- **Une cible fait 24 px au moins** (`--space-5`), le cœur et les étoiles d'une ligne compris.
+
 ## Espaces
 
 En `rem` aussi. Plus deux choses vont ensemble, plus l'espace est petit.
@@ -102,6 +118,7 @@ Ce qui passe devant quoi, dans la fenêtre entière.
 | `--layer-window` | une fenêtre |
 | `--layer-menu` | un menu, d'où qu'il s'ouvre |
 | `--layer-drop` | le bandeau des fichiers qu'on dépose |
+| `--layer-tip` | l'infobulle du clavier |
 
 Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
 

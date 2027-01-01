@@ -23,7 +23,8 @@ export function GoToLink({
     <button
       type="button"
       className={className ? `go-link ${className}` : "go-link"}
-      aria-label={`${SAID[kind]} « ${text} »`}
+      // The title is the track's, not its album's (KAN-191).
+      aria-label={`${SAID[kind]}${kind === "album" && text !== track.album ? " de" : ""} « ${text} »`}
       title={SAID[kind]}
       onClick={() => {
         open(kind, track.id);

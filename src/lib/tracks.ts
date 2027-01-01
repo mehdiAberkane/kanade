@@ -296,7 +296,7 @@ function column(
  * their least, in a window of 1,440 px with « En cours » open.
  */
 const LEAST: Partial<Record<ColumnId, number>> = {
-  title: 130,
+  title: 104,
   artist: 80,
   albumArtist: 136,
   composer: 100,
@@ -337,7 +337,7 @@ export const COLUMNS: Column[] = [
   column(
     "rating",
     "Note",
-    88,
+    120,
     "number",
     (t) => t.rating || null,
     (t) => "★".repeat(t.rating),

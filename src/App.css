@@ -129,7 +129,8 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* What is over what, over the whole window: a panel a page opens, what
-     the player opens, the notices, a window, a menu, files dragged in.
+     the player opens, the notices, a window, a menu, files dragged in,
+     what a button says.
      Inside one block, 1 is above its neighbours and -1 behind its text. */
   --layer-panel: 4;
   --layer-player: 10;
@@ -137,6 +138,7 @@
   --layer-window: 20;
   --layer-menu: 25;
   --layer-drop: 30;
+  --layer-tip: 35;
 
   /* A row under the mouse, on any ground. */
   --hover: color-mix(in srgb, var(--text) 8%, transparent);
@@ -175,6 +177,7 @@
   .chooser-popover,
   .sleep-choices,
   .jump-to,
+  .focus-tip,
   .toast
 ) {
   --panel: var(--surface-overlay);
@@ -198,6 +201,7 @@
   .chooser-popover,
   .sleep-choices,
   .jump-to,
+  .focus-tip,
   .toast
 ) {
   --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
@@ -1733,6 +1737,22 @@ main {
   font-size: var(--type-note);
 }
 
+/* What a button says, under the keyboard (KAN-191, FocusTips.tsx). */
+.focus-tip {
+  position: fixed;
+  z-index: var(--layer-tip);
+  box-sizing: border-box;
+  width: max-content;
+  border: 1px solid var(--border);
+  border-radius: var(--round-small);
+  padding: var(--space-1) var(--space-2);
+  background: var(--panel);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: var(--type-note);
+  pointer-events: none;
+}
+
 /* --- Favourites and ratings (KAN-32) ------------------------------------ */
 
 :root {
@@ -1746,17 +1766,20 @@ main {
 
 .track-row .mark-cell {
   justify-content: center;
-  padding: 0 0.25rem;
+  padding: 0;
 }
 
 .stars {
   display: flex;
 }
 
+/* 24 px to aim at, side by side (KAN-191): five of them are their column. */
 .mark,
 .menu-stars [role="menuitemradio"] {
+  min-width: var(--space-5);
+  height: var(--space-5);
   border: none;
-  padding: 0 1px;
+  padding: 0;
   background: none;
   color: var(--muted);
   font-size: var(--type-body);
@@ -1812,7 +1835,6 @@ main {
 
 .menu-stars [role="menuitemradio"] {
   border-radius: 4px;
-  padding: 0.1rem 0.2rem;
   font-size: var(--type-heading);
 }
 
