@@ -1462,6 +1462,7 @@ describe("the ring of the keyboard (KAN-203)", () => {
         `:root[data-keys] ${LISTS}:focus .focused`,
         ":is(.album-scroll, .artist-scroll).asked .focused",
         ":is(.album-view, .artist-view):has(> .jump-to) .focused",
+        ":root[data-keys] .palette .focused",
         ":is(.swatch, .layout-choice, .palette-choice):has(input:focus-visible)",
       ].join(", "),
       // What is chosen, not what has the keyboard.
@@ -1485,6 +1486,7 @@ describe("the ring of the keyboard (KAN-203)", () => {
       ':where([aria-modal="true"], [role="dialog"], main, h1, h2, h3):focus-visible',
       ".columns-panel:focus",
       ".group-text > h1:focus",
+      ".palette-field > input",
       ".wall .album-scroll",
       ".wall .album-scroll .album-tile.focused",
       ".stage",

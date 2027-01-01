@@ -221,6 +221,9 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
     await app.user.keyboard("{F1}");
     await shows(app, /^Raccourcis clavier$/, window(["Fermer"], "Fermer"));
     await leave(app);
+    await app.user.keyboard("{Control>}k{/Control}");
+    await shows(app, /^Palette de commandes$/, window([], "Aller à une page, un réglage…"));
+    await leave(app);
     const [, row] = await app.within(grid).findAllByRole("row");
     await app.user.dblClick(row);
     await shows(app, /^Fichiers sur OneDrive$/, {

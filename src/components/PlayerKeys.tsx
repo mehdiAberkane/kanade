@@ -12,6 +12,7 @@ import {
   parseTime,
   SHORTCUTS,
   windowOpen,
+  type KeyAction,
   type Shortcut,
 } from "../lib/keys";
 import { goToSearch, useNavigation } from "../lib/navigation";
@@ -22,14 +23,16 @@ import { switchTimeShown } from "../lib/timeShown";
 import { useTauriEvents } from "../lib/useLibraries";
 import { useOpenLibrary } from "../lib/useModules";
 import { useBuiltinChosen } from "../lib/usePlayer";
+import { CommandPalette } from "./CommandPalette";
 import { Dialog, DialogActions } from "./Dialog";
 import { SettingsLinks } from "./SettingsLinks";
 
 /**
  * The built-in player's keys, Winamp's (KAN-75), anywhere in the window but
  * in a text field or an open window: Z, X, C, V, B, the arrows, the keypad…
- * (lib/keys.ts). F1 lists them; Ctrl+J asks a time to go to. Ctrl+Alt+J,
- * from any program (hotkeys.rs), comes to the search.
+ * (lib/keys.ts). F1 lists them; Ctrl+J asks a time to go to; Ctrl+K opens
+ * the palette of commands. Ctrl+Alt+J, from any program (hotkeys.rs), comes
+ * to the search.
  */
 export function PlayerKeys() {
   const { state, control } = useAudio(playerRefused);
@@ -39,15 +42,10 @@ export function PlayerKeys() {
   const openLibrary = useOpenLibrary();
   // On the Scène (KAN-158), what looks for a track goes back to the page.
   const { open: onStage, toggle: toggleStage, leave: leaveStage } = useStage();
-  const [shown, setShown] = useState<"help" | "time" | null>(null);
+  const [shown, setShown] = useState<"help" | "time" | "palette" | null>(null);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      // A list's own arrows, or an editor's keys, are theirs.
-      if (event.defaultPrevented || windowOpen()) return;
-      const action = keyAction(event, focusOf(event.target), state, builtin);
-      if (!action) return;
-      event.preventDefault();
+  const run = useCallback(
+    (action: KeyAction) => {
       switch (action.kind) {
         case "control":
           control(action.control);
@@ -89,25 +87,28 @@ export function PlayerKeys() {
           break;
         case "time":
         case "help":
+        case "palette":
           setShown(action.kind);
           break;
       }
+    },
+    [control, navigation, showPlaying, openLibrary, onStage, toggleStage, leaveStage],
+  );
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // A list's own arrows, or an editor's keys, are theirs.
+      if (event.defaultPrevented || windowOpen()) return;
+      const action = keyAction(event, focusOf(event.target), state, builtin);
+      if (!action) return;
+      event.preventDefault();
+      run(action);
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [
-    state,
-    builtin,
-    control,
-    navigation,
-    showPlaying,
-    openLibrary,
-    onStage,
-    toggleStage,
-    leaveStage,
-  ]);
+  }, [state, builtin, run]);
 
   useTauriEvents(
     useCallback(
@@ -126,6 +127,16 @@ export function PlayerKeys() {
     setShown(null);
   }, []);
   if (shown === "help") return <ShortcutsWindow onClose={close} />;
+  if (shown === "palette") {
+    return (
+      <CommandPalette
+        state={builtin ? state : null}
+        canReveal={showPlaying !== null}
+        onDo={run}
+        onClose={close}
+      />
+    );
+  }
   if (shown === "time" && state?.current) {
     return (
       <TimeWindow

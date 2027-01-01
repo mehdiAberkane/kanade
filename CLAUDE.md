@@ -1204,6 +1204,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `keyAction`, une fonction pure. Les lettres par leur nom (`key`), le pavé par sa
     place (`code`), quel que soit Verr. num. Une touche tenue ne rebascule rien
     (`repeat`) ; Alt reste à l'historique.
+  - Palette de commandes (KAN-214, Ctrl+K de partout, `src/lib/palette.ts`,
+    `CommandPalette.tsx`) : les pages (`PAGES` de `pages.ts`), les sections de Réglages
+    (`SETTINGS_GROUPS`), ce qu'on peut faire à l'instant, puis artistes, albums, listes et
+    bibliothèques. Une page ou une section de plus y est donc d'elle-même ; une action de plus
+    s'ajoute à `useCommands`.
+    - Une action qui a une touche passe par `onDo`, le même chemin que la touche
+      (`PlayerKeys`), et la montre par son nom (`keysOf`, l'`id` de `SHORTCUTS`).
+    - Trouvé par le début des mots (`find`, une fonction pure), le nom avant le reste ; le
+      groupe le plus proche d'abord. La hauteur ne change pas pendant la frappe.
+    - Ce qui mène à une page quitte la Scène ; une action y reste.
+    - Mesuré sur 50 000 morceaux : 10 à 40 ms par lettre, affichage compris.
   - Espace (KAN-180) : lecture et pause, partout sauf dans un champ, sur un curseur ou sur
     ce qu'il presse (un bouton, un onglet, une case : `focusOf` dit `button` ou `choice`).
     Tenu, il ne rebascule pas et ne fait rien défiler (`held`). Dans une liste, choisir une

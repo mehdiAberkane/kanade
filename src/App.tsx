@@ -11,7 +11,7 @@ import { UpdateNotice } from "./components/UpdateNotice";
 import { FocusTips } from "./components/FocusTips";
 import { HealthPage } from "./components/HealthPage";
 import { HomePage } from "./components/HomePage";
-import { Icon, type IconName } from "./components/Icon";
+import { Icon } from "./components/Icon";
 import { LibrariesPage } from "./components/LibrariesPage";
 import { LoudnessDialog, LoudnessNotice } from "./components/LoudnessDialog";
 import { PhoneNotice } from "./components/PhoneNotice";
@@ -67,6 +67,7 @@ import { FollowContext, useFollowSetting } from "./lib/follow";
 import { isRecent, keepRecent } from "./lib/home";
 import { useKeptScroll } from "./lib/keptScroll";
 import { openingPlace, useOpeningKept } from "./lib/opening";
+import { PAGES } from "./lib/pages";
 import { StageContext, useStageState } from "./lib/stage";
 import { statusLine } from "./lib/updater";
 import { useAppearance } from "./lib/useAppearance";
@@ -83,19 +84,6 @@ import "./App.css";
 import "./stage.css";
 // After App.css: a palette's block wins over the base one (KAN-117).
 import "./themes.css";
-
-/** The pages, in the order of the classic bar and of the tabs of Platine and Modules. */
-const PAGES: { page: Page; label: string; icon: IconName }[] = [
-  { page: "home", label: "Accueil", icon: "home" },
-  { page: "tracks", label: "Musique", icon: "music" },
-  { page: "favorites", label: "Favoris", icon: "heart" },
-  { page: "playlists", label: "Listes", icon: "playlists" },
-  { page: "libraries", label: "Bibliothèques", icon: "libraries" },
-  { page: "health", label: "Santé", icon: "health" },
-  { page: "duplicates", label: "Doublons", icon: "duplicates" },
-  { page: "stats", label: "Statistiques", icon: "stats" },
-  { page: "settings", label: "Réglages", icon: "settings" },
-];
 
 /**
  * In the left column (KAN-171), the pages listened from, over the

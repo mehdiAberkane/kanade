@@ -86,6 +86,9 @@ KAN-191.
 - **Une sélection de plusieurs morceaux est lue à voix haute** (`ChosenSaid`). Une ligne d'état
   qui change a `role="status"`, une erreur `role="alert"`, comme le texte d'un avis.
 - **Une cible fait 24 px au moins** (`--space-5`), le cœur et les étoiles d'une ligne compris.
+- **Ctrl+K mène partout** (KAN-214) : une page, un réglage, une action, un artiste, un album ou
+  une liste, par quelques lettres. Une nouvelle action utile de partout s'y ajoute, avec sa
+  touche si elle en a une.
 
 ## Fenêtre basse ou étroite
 

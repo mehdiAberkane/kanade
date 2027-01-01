@@ -6,20 +6,22 @@ import { createdId, folderShown, listShown, nameTaken, playlistTree } from "../l
 import { importPlaylists, usePlaylists } from "../lib/usePlaylists";
 import type { Track } from "../lib/tracks";
 import { TracksContext } from "../lib/useTracks";
-import type { MenuGroup } from "./Menu";
+import type { MenuEntry } from "./Menu";
 import { NameForm } from "./NameForm";
 
 /** What the menu is called, on « + » as on a button of its own. */
 export const MAKE_LISTS = "Créer ou importer";
 
+type Making = MenuEntry & Required<Pick<MenuEntry, "icon" | "run">>;
+
 /**
  * All that makes playlists (KAN-186), the same wherever it is opened from:
- * « + » of the médiathèque's column, the classic layout's own column, or the
- * page while there is none. `form` is the name asked, where the caller puts
+ * « + » of the médiathèque's column, the classic layout's own column, the
+ * page while there is none, or the palette of commands. `form` is the name asked, where the caller puts
  * it. What is made goes in the folder the page shows, if one is, and opens;
  * `onMade` once the page has it.
  */
-export function useMakeLists(onMade?: () => void): { groups: MenuGroup[]; form: ReactNode } {
+export function useMakeLists(onMade?: () => void): { groups: Making[][]; form: ReactNode } {
   const api = usePlaylists();
   const store = useContext(TracksContext);
   const { place, go } = useNavigation();
@@ -65,7 +67,7 @@ export function useMakeLists(onMade?: () => void): { groups: MenuGroup[]; form: 
     }
   }
 
-  const groups: MenuGroup[] = [
+  const groups: Making[][] = [
     [
       {
         label: "Nouvelle liste…",

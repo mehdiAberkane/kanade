@@ -716,6 +716,7 @@ kbd {
 
 .menu-entry:hover,
 .menu-entry:focus-visible,
+.menu-entry.focused,
 .menu-entry[aria-expanded="true"] {
   background: var(--hover);
 }
@@ -779,6 +780,7 @@ kbd {
 :root[data-keys] :is(.track-scroll, .album-tracks, .album-scroll, .artist-scroll):focus .focused,
 :is(.album-scroll, .artist-scroll).asked .focused,
 :is(.album-view, .artist-view):has(> .jump-to) .focused,
+:root[data-keys] .palette .focused,
 :is(.swatch, .layout-choice, .palette-choice):has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: var(--ring-offset, 2px);
@@ -814,6 +816,7 @@ kbd {
   .queue-list,
   .track-menu,
   .sleep-choices,
+  .palette-list,
   .chooser,
   .view-tabs,
   .trail,

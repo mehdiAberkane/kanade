@@ -866,3 +866,105 @@
   gap: var(--space-3);
   margin-top: var(--space-3);
 }
+
+/* The palette of commands (KAN-214): at the same height whatever it finds,
+   so that nothing moves while one types. */
+.palette {
+  overflow: hidden;
+  width: min(38rem, 100%);
+  height: min(34rem, 100vh - 4.5rem);
+  padding: 0;
+}
+
+/* A name asked: a small window like another. */
+.palette-asks {
+  height: auto;
+}
+
+.palette > h2 {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.palette-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  padding: var(--space-3) var(--space-4);
+}
+
+.palette-field > .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The entry chosen below has the ring: what is typed is here, always. */
+.palette-field > input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: var(--type-heading);
+  outline: none;
+}
+
+.palette-list {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: var(--space-2) calc(var(--space-2) - var(--scroll-bar)) var(--space-2) var(--space-2);
+}
+
+.palette-group + .palette-group {
+  margin-top: var(--space-3);
+}
+
+.dialog .palette-kind {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.palette-entry {
+  min-height: var(--control);
+}
+
+/* Gone to by the keys, the first of a group comes with what it is. */
+.palette-kind + .palette-entry {
+  scroll-margin-top: var(--space-6);
+}
+
+.palette-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-line {
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--type-note);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-entry > kbd {
+  flex: none;
+  margin-left: auto;
+}
+
+.palette-form {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: var(--space-4) calc(var(--space-4) - var(--scroll-bar)) var(--space-4) var(--space-4);
+}
