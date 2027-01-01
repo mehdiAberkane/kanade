@@ -315,7 +315,7 @@ disposition et chaque palette.
   le titre de l'autre.
 - **Un texte en couleur est un lien, ou ce qui joue** : jamais ce qui est actif.
 - **Le texte gris** se rapproche de celui du texte sur une ligne sélectionnée ou active
-  (`--active-muted`) : 4,5:1 dans chaque palette.
+  (`--active-muted`) : 4,5:1 dans chaque palette, souris dessus comprise.
 - À part : un menu a une coche, une case est cochée, un cœur est plein, et la pastille de la
   couleur principale choisie est cerclée de la couleur du texte (un trait de sa propre couleur
   ne se verrait pas).

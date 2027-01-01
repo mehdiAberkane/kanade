@@ -557,6 +557,7 @@ describe("the palettes (KAN-117)", () => {
           for (const [colour, on] of [
             [muted, mix(c.text, panel, active)],
             [muted, row],
+            [muted, mix(c.text, row, hover)],
             [mix(c.text, accent, both), row],
             [mix(c.text, accent, both), mix(c.text, row, hover)],
           ])
