@@ -1387,6 +1387,8 @@ describe("the three states (KAN-204)", () => {
       <ul class="queue-list"><li id="row"></li><li class="chosen"></li>
         <li aria-current="true"><b class="queue-title"></b></li>
         <li class="chosen" aria-current="true"><b class="queue-title"></b></li></ul>
+      <ol class="now-album"><li aria-current="true"><button class="now-next-play">
+        <b class="now-next-title"></b></button></li></ol>
     </main></div>`;
   const grounds = (...selectors: string[]) =>
     new Set(selectors.map((selector) => styleOf(selector).backgroundColor));
@@ -1427,6 +1429,8 @@ describe("the three states (KAN-204)", () => {
     expect(seen(queued).slice(1)).toEqual([selected, playing, both]);
     expect(new Set([none, selected, playing]).size).toBe(3);
     expect(both).toBe(selected);
+    // And « Sur cet album » (KAN-220), where nothing is selected.
+    expect(styleOf(".now-album button").backgroundColor).toBe(playing);
     // The title of the track playing is in the main colour, selected or not.
     const title = (row: string, cell: string) => styleOf(`${row} ${cell}`).color;
     for (const [at, list, cell] of [
@@ -1436,6 +1440,7 @@ describe("the three states (KAN-204)", () => {
       [3, queued, ".queue-title"],
     ] as const)
       expect(title(list[at], cell)).not.toBe(words);
+    expect(title(".now-album", ".now-next-title")).toBe(title(queued[2], ".queue-title"));
   });
 
   it("are written once: no other rule draws one of them", () => {
@@ -1453,7 +1458,7 @@ describe("the three states (KAN-204)", () => {
       expect.stringMatching(/^:is\( ?\.nav-btn\.active, .* ?\)$/),
       expect.stringMatching(/^:root:root :is\( :is\(\.preset, \.cover-pictures button\)/),
       ":root:root :is(.track-body .track-row.selected, .queue-list li.chosen)",
-      expect.stringMatching(/^:root:root :is\(\.track-body \.track-row\.current-track, /),
+      expect.stringMatching(/^:root:root :is\( ?\.track-body \.track-row\.current-track, /),
       ".track-body .track-row:is(.selected, .current-track):hover",
       expect.stringMatching(/^\.track-body \.track-row\.current-track \[role="gridcell"\]/),
       // The last step of a path, and a heart: full, it says it by itself.
@@ -1665,6 +1670,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <div class="sleep-choices"><button class="menu-entry"></button></div>
         <section class="queue-panel"><button class="queue-play"></button></section>
         <ol class="now-next"><li><button class="now-next-play"></button></li></ol>
+        <h3><button class="now-card-fold"></button></h3>
       </footer>
     </div>
     <div class="track-menu"><button class="menu-entry" role="menuitem"></button>
@@ -1703,6 +1709,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".sleep-choices .menu-entry",
     ".queue-play",
     ".now-next-play",
+    ".now-card-fold",
     ".menu-entry",
     ".menu-danger",
     ".toast-close",

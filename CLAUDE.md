@@ -2142,6 +2142,15 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     joueront (`audio_coming`, redemandés quand la file, l'aléatoire ou la répétition
     changent). Masquée par son ✕ ou le bouton du lecteur, gardé dans le stockage du
     navigateur (`kanade.nowColumn`) ; sous 1 100 px, elle laisse la place à la page.
+    - Ses cartes (KAN-220, `NowCards.tsx`, `Coming.tsx`, `src/lib/nowCards.ts`) : « Ensuite »,
+      « Sur cet album » (un clic saute au morceau dans la file, ou lit l'album s'il n'y est
+      pas), « Du même artiste ». Les deux dernières viennent de la liste des morceaux, une
+      fois qu'une page l'a lue.
+    - `layOut` partage la hauteur, mesurée par `useSpace` : la pochette cède d'abord, puis les
+      cartes sans place se replient, « Ensuite » en dernier. Il compte les lignes à la hauteur
+      que leur donne `library.css` : changer l'une, c'est changer l'autre.
+    - Repliée ou dépliée à la main, une carte le reste (`kanade.nowCards`) ; la dernière
+      dépliée a sa place d'abord.
   - La barre du lecteur de la médiathèque (KAN-161) est 80 % plus haute que celle des
     autres dispositions (133 px contre 74), au choix de l'utilisateur. Tout y suit la
     taille de la pochette, `--player-size`, qui suit le texte et cède dans une fenêtre
@@ -2167,7 +2176,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       chaque combinaison et trois largeurs de fenêtre.
     - Le lecteur en colonne (`tall` de `NowPlaying`, `.now-column.now-tall` : les palettes
       l'habillent comme « En cours ») montre la grande pochette et « Ensuite »
-      (`BigCover` et `Coming` de `NowSide.tsx`), et remplace la colonne « En cours ». Sous
+      (`BigCover` de `NowSide.tsx`, `Coming` de `Coming.tsx`), et remplace la colonne « En cours ». Sous
       960 px (`NO_ROOM_FOR_PLAYER`), il redevient une barre en bas.
     - La file d'attente et la minuterie s'ouvrent vers la page : sous la barre du haut, à
       côté de la colonne. Seul `.now-body` y défile, jamais `.now-tall`, qui les couperait.

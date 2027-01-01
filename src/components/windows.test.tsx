@@ -10,6 +10,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { openSubMenu } from "../dev/testMenus";
+import type { Settings } from "../lib/libraries";
 
 let libraries: MockLibraries | undefined;
 
@@ -22,7 +23,14 @@ function backend(overrides: Partial<Record<string, Override>> = {}) {
     (cmd, args) => {
       const override = overrides[cmd];
       if (override) return override(args);
-      return handleMockCommand(cmd, args, { libraries: mock, update: "available" });
+      const answer = handleMockCommand(cmd, args, { libraries: mock, update: "available" });
+      // No check by itself five seconds in: « Vérifier les mises à jour »
+      // would be gone by the time a slow run comes to it.
+      if (cmd !== "settings_get") return answer;
+      return Promise.resolve(answer).then((settings) => ({
+        ...(settings as Settings),
+        checkUpdates: false,
+      }));
     },
     { shouldMockEvents: true },
   );
