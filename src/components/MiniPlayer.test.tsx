@@ -175,7 +175,10 @@ describe("Mini player (KAN-78)", () => {
     for (const name of ["Lecture aléatoire", "Précédent", "Lecture", "Suivant", "Favori"]) {
       expect(button(mini, name).hasAttribute("disabled")).toBe(true);
     }
-    expect(mini.screen.queryByRole("slider")).toBeNull();
+    // Only the volume is left to set (KAN-219).
+    expect(mini.screen.getAllByRole("slider")).toEqual([
+      mini.screen.getByRole("slider", { name: "Volume" }),
+    ]);
     // A heart set in the main window: nothing here to show it on.
     await mini.act(() => emit<Marked>(TRACKS_MARKED, { ids: [1], favorite: true, rating: null }));
     expect(button(mini, "Favori").hasAttribute("disabled")).toBe(true);
@@ -348,6 +351,143 @@ describe("Mini player (KAN-78)", () => {
     await mini.waitFor(() => {
       expect(pin.getAttribute("aria-pressed")).toBe("true");
     });
+  });
+
+  it("changes the volume, by its slider or a wheel turned anywhere (KAN-219)", async () => {
+    const { calls, tracks } = backend();
+    const mini = await renderMini();
+    await shown(mini, tracks[0]);
+    const volumes = () =>
+      calls
+        .filter((c) => c.cmd === "audio_control")
+        .map((c) => (c.args as { control: { action: string; volume?: number } }).control)
+        .filter((sent) => sent.action === "volume")
+        .map((sent) => sent.volume);
+    const slider = mini.screen.getByRole<HTMLInputElement>("slider", { name: "Volume" });
+    const open = () => slider.closest(".mini-volume")?.hasAttribute("data-open");
+    mini.fireEvent.change(slider, { target: { value: "60" } });
+    await mini.waitFor(() => {
+      expect(slider.value).toBe("60");
+    });
+    expect(open()).toBe(false);
+
+    // Two notches at once, before the player answers, then back.
+    const main = mini.screen.getByRole("main");
+    mini.fireEvent.wheel(main, { deltaY: 100 });
+    mini.fireEvent.wheel(mini.screen.getByText(tracks[0].title), { deltaY: 100 });
+    expect(open()).toBe(true);
+    mini.fireEvent.wheel(main, { deltaY: -100 });
+    expect(volumes()).toEqual([0.6, 0.55, 0.5, 0.55]);
+    // A zoom is not the volume's, nor what a touchpad slides across.
+    mini.fireEvent.wheel(main, { deltaY: 100, ctrlKey: true });
+    mini.fireEvent.wheel(main, { deltaX: 100 });
+    expect(volumes()).toHaveLength(4);
+    // Seen a moment, then gone.
+    await mini.waitFor(
+      () => {
+        expect(open()).toBe(false);
+      },
+      { timeout: 3000 },
+    );
+
+    await mini.user.click(button(mini, "Couper le son"));
+    expect(button(mini, "Remettre le son").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("stops at either end of the volume, and adds up what a touchpad turns (KAN-219)", async () => {
+    const { calls, tracks } = backend();
+    const mini = await renderMini();
+    await shown(mini, tracks[0]);
+    const main = mini.screen.getByRole("main");
+    const slider = mini.screen.getByRole<HTMLInputElement>("slider", { name: "Volume" });
+    const volumes = () => calls.filter((c) => c.cmd === "audio_control").length;
+    expect(slider.value).toBe("100");
+    mini.fireEvent.wheel(main, { deltaY: -100 });
+    expect(volumes()).toBe(0);
+    // A tenth of a notch: half a hundredth, said once it makes one.
+    mini.fireEvent.wheel(main, { deltaY: 8 });
+    expect(volumes()).toBe(0);
+    mini.fireEvent.wheel(main, { deltaY: 8 });
+    expect(volumes()).toBe(1);
+    await mini.waitFor(() => {
+      expect(slider.value).toBe("99");
+    });
+    for (let turn = 0; turn < 8; turn += 1) mini.fireEvent.wheel(main, { deltaY: 900 });
+    await mini.waitFor(() => {
+      expect(slider.value).toBe("0");
+    });
+  });
+
+  it("shows the five tracks that come next, and plays the one clicked (KAN-219)", async () => {
+    const { mini: windows, tracks } = backend();
+    let mini = await renderMini();
+    await shown(mini, tracks[0]);
+    const more = button(mini, "Morceaux suivants");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(mini.screen.queryByRole("region", { name: "Ensuite" })).toBeNull();
+    // Two clicks at once ask the window once.
+    mini.fireEvent.click(more);
+    mini.fireEvent.click(more);
+    const next = await mini.screen.findByRole("region", { name: "Ensuite" });
+    expect(windows.window.next).toBe(true);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    const names = () =>
+      mini
+        .within(next)
+        .getAllByRole("button")
+        .map((row) => row.textContent.split(" · ")[0]);
+    await mini.waitFor(() => {
+      expect(names()).toEqual(tracks.slice(1, 6).map((t) => t.title));
+    });
+    await mini.user.click(mini.within(next).getAllByRole("button")[2]);
+    await mini.waitFor(() => {
+      expect(names()).toEqual(tracks.slice(4, 9).map((t) => t.title));
+    });
+    expect(document.querySelector(".mini-title")?.textContent).toBe(tracks[3].title);
+
+    // Kept for the next time the window opens; folded again on a click.
+    mini.cleanup();
+    mini = await renderMini();
+    await mini.screen.findByRole("region", { name: "Ensuite" });
+    await mini.user.click(button(mini, "Morceaux suivants"));
+    await mini.waitFor(() => {
+      expect(mini.screen.queryByRole("region", { name: "Ensuite" })).toBeNull();
+    });
+    expect(windows.window.next).toBe(false);
+  });
+
+  it("says when nothing comes next, and names a track gone from Kanade (KAN-219)", async () => {
+    localStorage.setItem("kanade.miniNext", "above");
+    let coming: unknown[] = [];
+    const { tracks } = backend({ audio_coming: () => coming });
+    let mini = await renderMini();
+    await shown(mini, tracks[0]);
+    await mini.screen.findByText("Rien à la suite.");
+    expect(mini.screen.getByRole("main").dataset.next).toBe("above");
+    mini.cleanup();
+    coming = [{ ...tracks[1], title: "", artist: "", position: 1 }];
+    mini = await renderMini();
+    await mini.screen.findByRole("button", { name: "Morceau introuvable" });
+  });
+
+  it("stays folded when the window will not grow (KAN-219)", async () => {
+    const asked = vi.fn();
+    const { tracks } = backend({
+      mini_next: () => {
+        asked();
+        return refuse("not allowed")();
+      },
+    });
+    const mini = await renderMini();
+    await shown(mini, tracks[0]);
+    const more = button(mini, "Morceaux suivants");
+    for (const times of [1, 2]) {
+      await mini.user.click(more);
+      await mini.waitFor(() => {
+        expect(asked).toHaveBeenCalledTimes(times);
+      });
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+    }
   });
 
   it("closes to bring Kanade back", async () => {

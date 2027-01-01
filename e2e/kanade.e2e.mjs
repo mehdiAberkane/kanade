@@ -595,6 +595,18 @@ function mainShown() {
   );
 }
 
+/** The height the mini player has, and where it is on its screen (KAN-219). */
+function miniBox() {
+  return kanade.run(`
+    return {
+      height: window.innerHeight,
+      top: window.screenY,
+      next: document.querySelector(".mini").dataset.next ?? null,
+      room: window.screen.availTop + window.screen.availHeight,
+    };
+  `);
+}
+
 // KAN-78: the mini player is a second window, with its own page and only
 // its own commands. Opened from the player's bar, it takes Kanade's place
 // and shows the track playing, then a file opened from the Explorer, which
@@ -633,6 +645,33 @@ it("opens the mini player in Kanade's place, and brings Kanade back from it", as
     },
     () => `« ${title} » in the mini player, got ${JSON.stringify(shown)}`,
   );
+
+  // What comes next (KAN-219): the window grows for it, up at the foot of the
+  // screen, where it first opens, and comes back to its place.
+  const folded = await miniBox();
+  const turn = () =>
+    kanade.run(`document.querySelector('[aria-label="Morceaux suivants"]').click();`);
+  await turn();
+  let box = null;
+  await waitFor(
+    async () => {
+      box = await miniBox();
+      return box.next !== null && box.height > folded.height + 150;
+    },
+    () => `the mini player grown from ${JSON.stringify(folded)}, got ${JSON.stringify(box)}`,
+  );
+  const up = box.next === "above";
+  expect(up).toBe(folded.top + box.height > folded.room);
+  expect(Math.abs(folded.top - box.top - (up ? box.height - folded.height : 0))).toBeLessThan(3);
+  await turn();
+  await waitFor(
+    async () => {
+      box = await miniBox();
+      return box.next === null && Math.abs(box.top - folded.top) < 3;
+    },
+    () => `the mini player back to ${JSON.stringify(folded)}, got ${JSON.stringify(box)}`,
+  );
+  expect(box.height).toBe(folded.height);
 
   openFromExplorer();
   await waitFor(

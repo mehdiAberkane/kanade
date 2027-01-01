@@ -13,13 +13,18 @@ describe("createMockMini", () => {
   it("records the mini player opened, pinned and closed", () => {
     const mini = createMockMini();
     expect(mini.handle("mini_open", { onTop: true })).toBeNull();
-    expect(mini.window).toEqual({ opened: 1, onTop: true, closed: 0 });
+    expect(mini.window).toEqual({ opened: 1, onTop: true, closed: 0, next: false });
     expect(mini.handle("plugin:window|set_always_on_top", { value: false })).toBeNull();
     expect(mini.handle("plugin:window|start_dragging")).toBeNull();
     expect(mini.handle("plugin:window|close")).toBeNull();
-    expect(mini.window).toEqual({ opened: 1, onTop: false, closed: 1 });
+    expect(mini.window).toEqual({ opened: 1, onTop: false, closed: 1, next: false });
     mini.handle("mini_open");
     expect(mini.window.onTop).toBe(false);
+    // Higher for what comes next (KAN-219), from its opening or later.
+    mini.handle("mini_open", { onTop: false, next: true });
+    expect(mini.window.next).toBe(true);
+    expect(mini.handle("mini_next", { show: false, above: false })).toBe(false);
+    expect(mini.window.next).toBe(false);
     expect(mini.handle("tracks_list")).toBe(NOT_MINE);
   });
 
