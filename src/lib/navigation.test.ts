@@ -4,7 +4,7 @@ import {
   amend,
   closeIn,
   goTo,
-  HOME,
+  MUSIC,
   isSearching,
   isWall,
   KEPT_PLACES,
@@ -13,7 +13,7 @@ import {
   returnTo,
   samePlace,
   searchIn,
-  START,
+  startAt,
   step,
   tabOf,
   wallPlace,
@@ -27,8 +27,8 @@ const library = (id: number): Place => placeOf({ page: "tracks", library: id });
 describe("the places gone to (KAN-66)", () => {
   it("goes to a place, back and forth, and drops what came after on a new one", () => {
     const health = placeOf({ page: "health" });
-    let history = goTo(goTo(START, library(1)), health);
-    expect(history.places).toEqual([HOME, library(1), health]);
+    let history = goTo(goTo(startAt(MUSIC), library(1)), health);
+    expect(history.places).toEqual([MUSIC, library(1), health]);
     history = step(step(history, -1), -1);
     expect(history.at).toBe(0);
     expect(step(history, -1)).toBe(history);
@@ -38,7 +38,7 @@ describe("the places gone to (KAN-66)", () => {
   });
 
   it("adds nothing for the place shown, but for a track brought forward", () => {
-    const history = goTo(START, library(2));
+    const history = goTo(startAt(MUSIC), library(2));
     expect(goTo(history, library(2))).toBe(history);
     const list = placeOf({ page: "playlists", list: { kind: "playlist", id: 4 } });
     const withList = goTo(history, list);
@@ -73,7 +73,7 @@ describe("the places gone to (KAN-66)", () => {
   });
 
   it("keeps a bounded number of places behind", () => {
-    let history = START;
+    let history = startAt(MUSIC);
     for (let i = 1; i <= KEPT_PLACES + 10; i++) history = goTo(history, library(i));
     expect(history.places).toHaveLength(KEPT_PLACES + 1);
     expect(history.at).toBe(KEPT_PLACES);
@@ -86,14 +86,14 @@ describe("what is being done on a playlist (KAN-186)", () => {
   const health = placeOf({ page: "health" });
 
   it("is another place, left with it", () => {
-    const naming = goTo(goTo(START, list), { ...list, doing: "rename" });
+    const naming = goTo(goTo(startAt(MUSIC), list), { ...list, doing: "rename" });
     expect(naming.at).toBe(2);
     // Done, or given up: the playlist itself, as before.
-    expect(amend(naming, { doing: undefined })).toMatchObject({ at: 1, places: [HOME, list] });
+    expect(amend(naming, { doing: undefined })).toMatchObject({ at: 1, places: [MUSIC, list] });
     // Gone elsewhere: « Précédent » shows the playlist, not its name to give.
-    const away = goTo(amend(goTo(START, list), { doing: "rename" }), health);
+    const away = goTo(amend(goTo(startAt(MUSIC), list), { doing: "rename" }), health);
     expect(away.places[1].doing).toBeUndefined();
-    const ruling = goTo(START, placeOf({ page: "playlists", doing: "rule" }));
+    const ruling = goTo(startAt(MUSIC), placeOf({ page: "playlists", doing: "rule" }));
     const back = step(ruling, -1);
     expect(back.places[1].doing).toBeUndefined();
     expect(returnTo(goTo(ruling, health), "playlists").places[1].doing).toBeUndefined();
@@ -105,30 +105,30 @@ describe("the wall of covers (KAN-159)", () => {
   const listed = placeOf({ page: "tracks", library: 2, listed: true });
 
   it("is the music, with an album open over it or not", () => {
-    expect([HOME, library(2), album].map(isWall)).toEqual([true, true, true]);
+    expect([MUSIC, library(2), album].map(isWall)).toEqual([true, true, true]);
     const over = [
       listed,
       placeOf({ page: "health" }),
-      placeFrom(START, { page: "tracks", filters: NO_FILTERS }, true),
-      placeFrom(START, { page: "tracks", reveal: { kind: "artist", track: 9 } }, true),
-      placeFrom(START, { page: "tracks", reveal: { kind: "track", track: 9 } }, true),
+      placeFrom(startAt(MUSIC), { page: "tracks", filters: NO_FILTERS }, true),
+      placeFrom(startAt(MUSIC), { page: "tracks", reveal: { kind: "artist", track: 9 } }, true),
+      placeFrom(startAt(MUSIC), { page: "tracks", reveal: { kind: "track", track: 9 } }, true),
     ];
     expect(over.map(isWall)).toEqual(over.map(() => false));
   });
 
   it("stays behind the pages open over it as it was last", () => {
-    expect(wallPlace(START)).toBe(HOME);
-    let history = goTo(goTo(goTo(START, library(2)), listed), placeOf({ page: "stats" }));
+    expect(wallPlace(startAt(MUSIC))).toBe(MUSIC);
+    let history = goTo(goTo(goTo(startAt(MUSIC), library(2)), listed), placeOf({ page: "stats" }));
     expect(wallPlace(history)).toEqual(library(2));
     // Of what is behind only, not of what « Suivant » would bring back.
-    history = step(step(step(goTo(START, album), -1), 1), -1);
-    expect(wallPlace(history)).toBe(HOME);
+    history = step(step(step(goTo(startAt(MUSIC), album), -1), 1), -1);
+    expect(wallPlace(history)).toBe(MUSIC);
     // The oldest places are dropped: with none left, all the music.
-    let long = START;
+    let long = startAt(MUSIC);
     for (let i = 0; i <= KEPT_PLACES; i++) {
       long = goTo(long, placeOf({ page: i % 2 ? "health" : "stats" }));
     }
-    expect(wallPlace(long)).toBe(HOME);
+    expect(wallPlace(long)).toBe(MUSIC);
   });
 
   it("is another place than the music's own page over it", () => {
@@ -140,7 +140,7 @@ describe("the wall of covers (KAN-159)", () => {
 describe("what is kept from a place to another (KAN-167)", () => {
   /** The history once these were gone to, one after the other, as chosen by the user. */
   const visit = (...changes: ((h: History) => History)[]) =>
-    changes.reduce((h, change) => change(h), START);
+    changes.reduce((h, change) => change(h), startAt(MUSIC));
   const now = (h: History) => h.places[h.at];
   const turn = (change: Partial<Place>) => (h: History) => goTo(h, { ...now(h), ...change });
   const go = (to: Parameters<typeof placeFrom>[1], wall?: boolean) => (h: History) =>
@@ -164,16 +164,16 @@ describe("what is kept from a place to another (KAN-167)", () => {
     expect(now(open).reveal).toBe(album);
     expect(now(back(open)).page).toBe("settings");
     // A page not seen yet, at its start.
-    expect(now(returnTo(START, "health"))).toEqual(placeOf({ page: "health" }));
+    expect(now(returnTo(startAt(MUSIC), "health"))).toEqual(placeOf({ page: "health" }));
   });
 
   it("goes back from an album to its grid, and from a tab to the one before", () => {
     const open = visit(turn({ tab: "albums" }), turn({ reveal: { kind: "album", track: 9 } }));
-    expect(now(back(open))).toEqual({ ...HOME, tab: "albums" });
-    expect(now(back(back(open)))).toBe(HOME);
+    expect(now(back(open))).toEqual({ ...MUSIC, tab: "albums" });
+    expect(now(back(back(open)))).toBe(MUSIC);
     const artist = visit(turn({ tab: "artists" }), turn({ group: "air" }), turn({ album: 4 }));
-    expect(now(back(artist))).toEqual({ ...HOME, tab: "artists", group: "air" });
-    expect(now(back(back(artist)))).toEqual({ ...HOME, tab: "artists" });
+    expect(now(back(artist))).toEqual({ ...MUSIC, tab: "artists", group: "air" });
+    expect(now(back(back(artist)))).toEqual({ ...MUSIC, tab: "artists" });
   });
 
   it("closes what is open by a step back, or goes on when it was not opened from there", () => {
@@ -188,7 +188,8 @@ describe("what is kept from a place to another (KAN-167)", () => {
     const on = closeIn(from, { reveal: undefined });
     expect(on.at).toBe(3);
     expect(tabOf(now(from))).toBe("albums");
-    expect(closeIn(START, { reveal: undefined })).toBe(START);
+    const start = startAt(MUSIC);
+    expect(closeIn(start, { reveal: undefined })).toBe(start);
   });
 
   it("makes one place of a search, however it is typed, and none of one emptied", () => {
@@ -199,7 +200,7 @@ describe("what is kept from a place to another (KAN-167)", () => {
     expect(typed.ids).toEqual([0, 1, 2]);
     const emptied = search("")(typed);
     expect(emptied).toMatchObject({ at: 1, ids: [0, 1] });
-    expect(now(emptied)).toEqual({ ...HOME, tab: "albums" });
+    expect(now(emptied)).toEqual({ ...MUSIC, tab: "albums" });
     // Emptied twice (« Tout effacer »: the search, then the filters).
     expect(searchIn(emptied, { filters: NO_FILTERS })).toBe(emptied);
     // Spaces are no search yet.
@@ -215,7 +216,7 @@ describe("what is kept from a place to another (KAN-167)", () => {
   it("drops the numbers of the places dropped, and gives none twice", () => {
     const gone = visit(go({ page: "stats" }), back, go({ page: "health" }));
     expect(gone).toMatchObject({ ids: [0, 2], made: 3 });
-    let long = START;
+    let long = startAt(MUSIC);
     for (let i = 1; i <= KEPT_PLACES + 2; i++) long = goTo(long, library(i));
     expect(long.ids).toHaveLength(KEPT_PLACES + 1);
     expect(long.ids[0]).toBe(2);
@@ -240,7 +241,7 @@ describe("what is kept from a place to another (KAN-167)", () => {
     expect(now(away)).toMatchObject({ library: 2, tab: "artists", query: "air" });
     // What names its tab starts afresh; a track brought forward, without a
     // search that could hide it; a figure, with its own filters.
-    expect(placeFrom(open, HOME)).toEqual(HOME);
+    expect(placeFrom(open, MUSIC)).toEqual(MUSIC);
     const track = { kind: "track", track: 9 } as const;
     expect(placeFrom(open, { page: "tracks", reveal: track })).toEqual(
       placeOf({ page: "tracks", reveal: track }),

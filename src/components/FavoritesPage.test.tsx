@@ -189,7 +189,7 @@ describe("Favoris page", () => {
     expect(
       pages
         .getAllByRole("button")
-        .slice(0, 2)
+        .slice(1, 3)
         .map((b) => b.textContent),
     ).toEqual(["Musique", expect.stringMatching(/^Favoris/)]);
     await entryCount(app, "4");

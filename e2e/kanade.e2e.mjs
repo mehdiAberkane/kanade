@@ -16,7 +16,10 @@ const screenshots = inject("screenshots");
 
 let kanade = null;
 
-/** Starts Kanade, once sure it is the test build, on the test's database. */
+/**
+ * Starts Kanade, once sure it is the test build, on the test's database. It
+ * opens on « Accueil » (KAN-213): the music next, where the scenarios begin.
+ */
 async function launch() {
   kanade = await Session.start(inject("driver"), {
     "tauri:options": { application: inject("app") },
@@ -37,6 +40,15 @@ async function launch() {
       ),
     "Kanade's page loaded",
     15_000,
+  );
+  const page = await kanade.run(`
+    const button = document.querySelector('nav[aria-label="Pages"] [aria-current="page"]');
+    return button.getAttribute("aria-label") ?? button.textContent;
+  `);
+  expect(page).toBe("Accueil");
+  // In a low window the pages are icons, named but without words (KAN-192).
+  await kanade.click(
+    `//nav[@aria-label="Pages"]//button[normalize-space()="Musique" or @aria-label="Musique"]`,
   );
   return kanade;
 }
@@ -178,8 +190,7 @@ function looks() {
 // (each session starts WebView2 with empty storage).
 it("keeps the theme and the zoom chosen, in the window too, after a restart", async () => {
   await launch();
-  // It opens on Apparence › Thème (KAN-171). In a low window, as on the CI's
-  // screen, the pages are icons, named but without words (KAN-192).
+  // It opens on Apparence › Thème (KAN-171).
   await kanade.click(`//button[normalize-space()="Réglages" or @aria-label="Réglages"]`);
   await waitFor(
     () => kanade.run(`return !document.querySelector(".preset").matches(":disabled");`),

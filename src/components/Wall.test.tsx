@@ -438,6 +438,7 @@ describe("the menu of the wall", () => {
     expect(pages[0].getAttribute("aria-current")).toBe("page");
     // The libraries' and the playlists' are opened from the médiathèque beside them.
     expect(pages.slice(1).map((b) => b.textContent.replace(/[\d\s]+$/, ""))).toEqual([
+      "Accueil",
       "Musique",
       "Favoris",
       "Santé",

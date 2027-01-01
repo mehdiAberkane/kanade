@@ -10,6 +10,25 @@ import { errorText, type Settings } from "./libraries";
 /** The settings were saved: whoever keeps one of them reads it again (KAN-163). */
 export const SETTINGS_SAVED = "kanade:settings";
 
+/**
+ * `apply`, given the settings once they are read, then each time they are
+ * saved or come in a backup. Not read: nothing changes.
+ */
+export function useSettingsRead(apply: (settings: Settings) => void): void {
+  useEffect(() => {
+    const read = () => {
+      invoke<Settings>("settings_get").then(apply, () => undefined);
+    };
+    read();
+    window.addEventListener(SETTINGS_SAVED, read);
+    window.addEventListener(DATA_IMPORTED, read);
+    return () => {
+      window.removeEventListener(SETTINGS_SAVED, read);
+      window.removeEventListener(DATA_IMPORTED, read);
+    };
+  }, [apply]);
+}
+
 /** What was last read or saved: a box shown again is right at once. */
 let last: Settings | null = null;
 

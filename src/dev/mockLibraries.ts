@@ -319,6 +319,7 @@ export function createMockLibraries({
     onlineLookup: false,
     autoListSize: 50,
     followPlaying: true,
+    opensHome: true,
   };
   let view: TrackView | null = null;
   let albumView: AlbumView | null = null;

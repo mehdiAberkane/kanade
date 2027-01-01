@@ -3,6 +3,11 @@ import { useNavigation, type Destination } from "../lib/navigation";
 /** The settings kept where they act: what each does, and the way there. */
 const PLACES: { what: string; where: string; to: Destination }[] = [
   {
+    what: "Ouvrir Kanade sur l'accueil, ou sur la musique",
+    where: "au pied de la page Accueil",
+    to: { page: "home" },
+  },
+  {
     what: "Trier sans les articles (« The Beatles » à B)",
     where: "dans « Colonnes », au-dessus des morceaux",
     to: { page: "tracks", tab: "tracks", listed: true },

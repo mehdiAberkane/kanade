@@ -10,6 +10,7 @@ import { FavoritesPage } from "./components/FavoritesPage";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { FocusTips } from "./components/FocusTips";
 import { HealthPage } from "./components/HealthPage";
+import { HomePage } from "./components/HomePage";
 import { Icon, type IconName } from "./components/Icon";
 import { LibrariesPage } from "./components/LibrariesPage";
 import { LoudnessDialog, LoudnessNotice } from "./components/LoudnessDialog";
@@ -52,7 +53,7 @@ import {
   placeFrom,
   returnTo,
   searchIn,
-  START,
+  startAt,
   step,
   wallPlace,
   type Destination,
@@ -63,7 +64,9 @@ import {
 import { SEARCH_HINT } from "./lib/search";
 import { useCoversFollowLibraries } from "./lib/covers";
 import { FollowContext, useFollowSetting } from "./lib/follow";
+import { isRecent, keepRecent } from "./lib/home";
 import { useKeptScroll } from "./lib/keptScroll";
+import { openingPlace, useOpeningKept } from "./lib/opening";
 import { StageContext, useStageState } from "./lib/stage";
 import { statusLine } from "./lib/updater";
 import { useAppearance } from "./lib/useAppearance";
@@ -83,6 +86,7 @@ import "./themes.css";
 
 /** The pages, in the order of the classic bar and of the tabs of Platine and Modules. */
 const PAGES: { page: Page; label: string; icon: IconName }[] = [
+  { page: "home", label: "Accueil", icon: "home" },
   { page: "tracks", label: "Musique", icon: "music" },
   { page: "favorites", label: "Favoris", icon: "heart" },
   { page: "playlists", label: "Listes", icon: "playlists" },
@@ -98,7 +102,7 @@ const PAGES: { page: Page; label: string; icon: IconName }[] = [
  * médiathèque, which opens the libraries' and the playlists'; those of
  * « Entretien », under it.
  */
-const LISTENING: Page[] = ["tracks", "favorites"];
+const LISTENING: Page[] = ["home", "tracks", "favorites"];
 const UPKEEP: Page[] = ["health", "duplicates", "stats"];
 
 /** Whether the « En cours » column is shown, kept from one launch to the next. */
@@ -115,6 +119,7 @@ function storedNowColumn(): boolean {
 function App() {
   /** Whether the lists go to each new track of the player (KAN-163). */
   const follows = useFollowSetting();
+  useOpeningKept();
   return (
     <AppearanceProvider>
       <FollowContext.Provider value={follows}>
@@ -132,12 +137,12 @@ function App() {
  */
 function Frame() {
   const [version, setVersion] = useState("");
-  const [history, setHistory] = useState<History>(START);
   const [searchAsked, setSearchAsked] = useState(0);
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const searchTaken = useRef(0);
-  const place = history.places[history.at];
   const { appearance } = useAppearance();
+  const [history, setHistory] = useState<History>(() => startAt(openingPlace(appearance.layout)));
+  const place = history.places[history.at];
   const libraryLayout = appearance.layout !== "classic";
   /** Platine (KAN-156): the player in a large column, the rest at its right. */
   const deck = appearance.layout === "deck";
@@ -186,6 +191,11 @@ function Frame() {
   const favorites = useFavoriteCount();
   /** The track the player has and where its queue comes from, marked in the lists (KAN-96). */
   const playing = useFollowPlaying();
+  const { origin } = playing;
+  useEffect(() => {
+    // Offered again by « Accueil » (KAN-213).
+    if (isRecent(origin)) keepRecent(origin);
+  }, [origin]);
   // The player's cover, the « En cours » column's and the background follow
   // the libraries (KAN-89).
   useCoversFollowLibraries();
@@ -363,6 +373,7 @@ function Frame() {
   };
   const main = (
     <PageFrame>
+      {page === "home" && <HomePage />}
       {page === "tracks" && <TracksPage />}
       {page === "favorites" && <FavoritesPage />}
       {page === "playlists" && <PlaylistsPage />}

@@ -13,6 +13,8 @@ export default defineConfig((env) =>
       // The first test of a component file loads the whole App: under
       // coverage, on a busy machine, it went past the 5 s of the default.
       testTimeout: 15_000,
+      // Kanade opens on the music in the tests, where most of them begin.
+      setupFiles: ["src/dev/testSetup.ts"],
       // The music line for Claude Code (claude-mod, KAN-119): what it makes of the
       // script's lines is plain code, tested here too, its test kit read as
       // Vitest. The rest needs Claude Code itself (`claude plugin test`).

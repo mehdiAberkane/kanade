@@ -363,6 +363,7 @@ describe("fake tracks", () => {
       onlineLookup: false,
       autoListSize: 50,
       followPlaying: true,
+      opensHome: true,
     });
     expect(await invoke("backup_before_update")).toBeNull();
   });
@@ -502,6 +503,7 @@ describe("installMockBackend", () => {
       onlineLookup: false,
       autoListSize: 50,
       followPlaying: true,
+      opensHome: true,
     });
   });
 });

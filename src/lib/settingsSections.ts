@@ -59,7 +59,7 @@ export const SETTINGS_GROUPS = [
         id: "in-place",
         title: "Réglés sur place",
         words:
-          "ignorer articles the le la les trier tri colonnes artistes invités feat ft featuring taille listes automatiques",
+          "page d'ouverture accueil démarrage lancement ignorer articles the le la les trier tri colonnes artistes invités feat ft featuring taille listes automatiques",
       },
     ],
   },

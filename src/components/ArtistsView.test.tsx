@@ -202,6 +202,7 @@ describe("Artists", () => {
           onlineLookup: false,
           autoListSize: 50,
           followPlaying: true,
+          opensHome: true,
         }),
       },
     });
@@ -403,6 +404,7 @@ describe("The grouping of « feat. », on the tab (KAN-178)", () => {
           onlineLookup: false,
           autoListSize: 50,
           followPlaying: true,
+          opensHome: true,
         },
       },
     });
