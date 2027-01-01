@@ -229,14 +229,6 @@
   border-radius: 9px 9px 9px 1px;
 }
 
-/* Its border covers the line the classic layout draws under the tab chosen
-   (KAN-122): the bubble is filled instead, as in the médiathèque. */
-:root[data-palette="manga"] .view-tabs [role="tab"][aria-selected="true"] {
-  background: var(--text);
-  color: var(--panel);
-  text-shadow: none;
-}
-
 /* Papier (TOD-139): a paper desk, light only. Cream paper with a faint
    grain, a red margin down the page, a notebook's ruled lines beside it,
    a strip of tape on the cover playing; dark blue ink, titles in the
@@ -968,8 +960,10 @@
   .app-library
   .center-column
   .view-tabs
-  [role="tab"]:not([aria-selected="true"]) {
-  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  [role="tab"] {
+  --active-ground: color-mix(in srgb, var(--text) 16%, var(--panel));
+
+  background-color: color-mix(in srgb, var(--panel) 72%, transparent);
 }
 
 /* Kabuki (KAN-225): the theatre's curtain, dark only. Its three stripes, black,
@@ -1183,30 +1177,8 @@
   padding: 0.25rem 0.8rem;
 }
 
-/* Kanade's own (data-own): a stroke of the main colour before the page open
-   and the list chosen, and the play buttons in that colour, lit unless the
-   palette says otherwise (--play, --play-text, --play-glow). */
-:root[data-own]
-  :is(.pages-nav .nav-btn.active, .side-title[aria-current], .side-item[aria-current="true"]) {
-  position: relative;
-}
-
-:root[data-own]
-  :is(
-    .pages-nav .nav-btn.active,
-    .side-title[aria-current],
-    .side-item[aria-current="true"]
-  )::before {
-  content: "";
-  position: absolute;
-  top: 20%;
-  bottom: 20%;
-  left: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
+/* Kanade's own (data-own): the play buttons in the main colour, lit unless
+   the palette says otherwise (--play, --play-text, --play-glow). */
 :root[data-own] :is(.play-big, .tile-play),
 :root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play,
 :root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play:hover:not(:disabled) {

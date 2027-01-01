@@ -514,7 +514,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       pas de dix lignes ou d'un écran entier, comme le tableau. En mode développement, le faux
       serveur dessine ses pochettes dans la page : trois fois plus, à ne pas croire.
   - Le morceau en cours : une ligne teintée de la couleur principale (10 % sur le panneau), son
-    titre entre cette couleur et celle du texte, 4,5:1 dans chaque palette (un test).
+    titre entre cette couleur et celle du texte, 4,5:1 dans chaque palette (un test), ligne
+    sélectionnée comprise (KAN-204).
   - « Lire » de la page Musique (KAN-77, `PlayAll`, devant le titre) : ce que la
     page montre (bibliothèque, recherche, filtres), dans l'ordre de la liste, sans les
     morceaux introuvables, illisibles ou d'une bibliothèque hors ligne : trois de suite
@@ -710,6 +711,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - une sélection de plusieurs morceaux est lue à voix haute (`ChosenSaid` de `TrackTable`) ;
   - le cœur et les étoiles d'une ligne font 24 px : la colonne Note en fait 120, et le titre
     cède jusqu'à 104 px pour que les colonnes tiennent à 1 440.
+- Actif, sélectionné, en lecture (KAN-204, « The three states » en tête d'`App.css`, règles dans
+  `docs/interface.md`) : un habillage par état, écrit une fois pour tous les écrans. Une page, un
+  onglet, un bouton en marche : un fond gris et un trait de la couleur principale ; une ligne
+  sélectionnée : toute teintée ; ce qui joue : le haut-parleur et le titre en couleur. Un nouvel
+  endroit s'ajoute à leurs listes, jamais par une règle à lui (un test de `src/styles.test.ts`).
 - Mots de l'interface (KAN-190, règles dans `docs/interface.md`) : « … » sur ce qui ouvre une
   fenêtre, une question ou un formulaire ; « dossier » pour un dossier du disque seulement (des
   listes se rangent dans un « groupe ») ; un message venu de Rust passe par `told`
@@ -1085,7 +1091,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     changent.
   - Marques : le haut-parleur (`PlayingMark`, « En lecture » ou « En pause » pour un
     lecteur d'écran) sur la ligne du morceau, partout où il est listé (titre en couleur
-    d'accent, sauf ligne choisie), sur la pochette d'une liste illustrée, dans les
+    d'accent), file d'attente comprise, sur la pochette d'une liste illustrée, dans les
     pistes d'un album ; et sur l'entrée de la liste d'où vient la file (médiathèque,
     colonnes de la disposition classique, bouton « Favoris »). Dans le DOM après le
     titre (les tests lisent le premier enfant de la cellule), dessiné avant (`order`).
@@ -1853,8 +1859,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     couleurs de la palette (`wavesOf`).
   - Ce que les feuilles de style donnent ensemble, pour chaque palette et chaque
     disposition (KAN-122, `src/styles.test.ts`) : jsdom applique les vraies feuilles,
-    dans leur ordre. Y sont vérifiés l'onglet choisi, qui se voit autrement que par le
-    gras, le halo des onglets sur une image, et la fenêtre du mini-lecteur,
+    dans leur ordre. Y sont vérifiés les trois états (KAN-204, plus haut), le halo des onglets sur une image, et la fenêtre du mini-lecteur,
     transparente autour de sa carte (`!important` dans `mini.css`, sinon le fond de
     page d'une palette remplit ses coins), et les trois niveaux de boutons (KAN-199).
   - `data-font="mono"` sur `<html>` avec la chasse fixe : les noms des colonnes y sont
@@ -1879,10 +1884,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests vérifient le texte sur chaque couleur du SVG, saturée, sous chaque voile.
     Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
     barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
-  - Chaque palette de Kanade (`own` de `PALETTES`, `data-own` sur `<html>`) : un trait de la
-    couleur principale devant la page ouverte et la liste choisie, et les boutons de lecture
-    dans cette couleur, qui luisent. `--play`, `--play-text` et `--play-glow` changent leur fond,
-    leur dessin et leur lueur.
+  - Chaque palette de Kanade (`own` de `PALETTES`, `data-own` sur `<html>`) : les boutons de
+    lecture dans la couleur principale, qui luisent. `--play`, `--play-text` et `--play-glow`
+    changent leur fond, leur dessin et leur lueur.
 - Matsuri (KAN-152, un des aperçus choisis par l'utilisateur) : un soir de fête d'été au
   Japon. Deux dessins de `draw.py` dans `--decor`, sur la page :
   - des feux d'artifice en haut à droite (`matsuri-fireworks.svg`), sur un ciel plus

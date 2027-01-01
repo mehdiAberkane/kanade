@@ -23,6 +23,7 @@ import { DRAG_START, scrollAtEdge, swallowClick } from "../lib/drag";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PlayingFrom } from "./PlayingFrom";
+import { PlayingMark } from "./PlayingMark";
 
 /** How the queue is shown around the track playing: this much before, and after. */
 const BEFORE = 20;
@@ -449,6 +450,7 @@ export function QueuePanel({
                 }}
                 onContextMenu={menu}
               >
+                {i === state.at && <PlayingMark playing={state.playing} />}
                 <span className="queue-title">{titleOf(track)}</span>
                 <span className="queue-artist">{track.artist}</span>
                 <span className="queue-time">

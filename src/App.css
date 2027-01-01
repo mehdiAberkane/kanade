@@ -207,6 +207,13 @@
   --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
   --button: color-mix(in srgb, var(--text) 12%, var(--panel));
   --edge: color-mix(in srgb, var(--text) var(--edge-share), var(--panel));
+
+  /* The three states (KAN-204), below: what is active, selected, playing. */
+  --active-ground: color-mix(in srgb, var(--text) 16%, transparent);
+  --active-muted: color-mix(in srgb, var(--text) 60%, var(--muted));
+  --selected-ground: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  --playing-ground: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --playing-words: color-mix(in srgb, var(--text) 40%, var(--accent));
 }
 
 :root {
@@ -508,13 +515,6 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   color: var(--danger-text);
 }
 
-/* On, as a filter that filters: drawn as a row chosen. */
-.btn-on,
-.btn[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
-}
-
 .btn:disabled {
   cursor: default;
   opacity: 0.6;
@@ -752,6 +752,98 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   animation: fade-in var(--time-menu) var(--ease);
 }
 
+/* --- The three states (KAN-204) -----------------------------------------
+   Active: the page, the tab, the choice in use, what is on. A ground in the
+   text's colour, a stroke of the main colour: before a row of a column, under
+   what has others beside it, around a picture.
+   Selected: what the next gesture is about, rows. Their whole ground in the
+   main colour.
+   Playing: the speaker (PlayingMark), and the title in the main colour; the
+   ground a little of it. A row may be both: the ground of the one, the
+   speaker and the title of the other.
+   Over what each of them does under the mouse. */
+:root:root
+  :is(
+    .nav-btn.active,
+    .side-title[aria-current="page"],
+    .side-item[aria-current="true"],
+    .side-panel li button[aria-current="true"],
+    .dup-kept,
+    .view-tabs [role="tab"][aria-selected="true"],
+    .btn-on,
+    .btn[aria-pressed="true"],
+    :is(.now-btn, .mini-btn):is([aria-pressed="true"], .now-on):not(.now-heart, .mini-heart)
+  ) {
+  --muted: var(--active-muted);
+
+  background-color: var(--active-ground);
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: var(--stroke-at, center bottom);
+  background-size: var(--stroke, 1rem 3px);
+  color: var(--text);
+}
+
+:is(
+  .pages-nav .nav-btn:not(.nav-bare),
+  .side-title,
+  .side-item,
+  .side-panel li button,
+  .dup-copies > li
+) {
+  --stroke-at: left center;
+  --stroke: 3px 60%;
+}
+
+:is(
+  .nav-btn.active,
+  .side-panel li button[aria-current="true"],
+  .view-tabs [aria-selected="true"]
+) {
+  font-weight: 600;
+}
+
+/* On a ground of its own already. */
+.btn {
+  --active-ground: color-mix(in srgb, var(--text) 16%, var(--button));
+}
+
+:root:root
+  :is(
+    :is(.preset, .cover-pictures button)[aria-pressed="true"],
+    :is(.layout-choice, .palette-choice, .online-edition):has(input:checked)
+  ) {
+  --muted: var(--active-muted);
+
+  border-color: var(--accent);
+  background: var(--active-ground);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:root:root :is(.track-body .track-row.selected, .queue-list li.chosen) {
+  --muted: var(--active-muted);
+  --playing-words: color-mix(in srgb, var(--text) 65%, var(--accent));
+
+  background: var(--selected-ground);
+}
+
+:root:root
+  :is(.track-body .track-row.current-track, .queue-list li[aria-current="true"]):not(
+    .selected,
+    .chosen
+  ) {
+  background: var(--playing-ground);
+}
+
+.track-body .track-row:is(.selected, .current-track):hover {
+  box-shadow: var(--wash);
+}
+
+.track-body .track-row.current-track [role="gridcell"]:has(> .playing-mark),
+.queue-list li[aria-current="true"] .queue-title {
+  color: var(--playing-words);
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -783,12 +875,6 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 .nav-btn:hover {
   color: var(--text);
-}
-
-.nav-btn.active {
-  color: var(--text);
-  background: var(--hover);
-  font-weight: 600;
 }
 
 .update-btn {
@@ -1427,11 +1513,6 @@ main {
   background: var(--hover);
 }
 
-.side-panel li button[aria-current="true"] {
-  background: var(--hover);
-  font-weight: 600;
-}
-
 .side-name {
   flex: 1;
   overflow: hidden;
@@ -1724,10 +1805,6 @@ main {
 
 .track-body .track-row:hover {
   background: var(--hover);
-}
-
-.track-body .track-row.selected {
-  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
 }
 
 .track-row.dim {
@@ -2352,10 +2429,6 @@ main {
   cursor: pointer;
 }
 
-.online-edition:has(input:checked) {
-  border-color: var(--accent);
-}
-
 .online-edition input {
   margin-top: 0.2rem;
 }
@@ -2546,15 +2619,10 @@ main {
 .view-tabs [role="tab"] {
   margin-bottom: -1px;
   border: none;
-  border-bottom: 2px solid transparent;
-  padding: 0.35rem 0.9rem;
+  border-radius: var(--round) var(--round) 0 0;
+  padding: var(--space-2) var(--space-4);
   background: none;
   cursor: pointer;
-}
-
-.view-tabs [role="tab"][aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  font-weight: 600;
 }
 
 .view-panel {
@@ -3713,12 +3781,6 @@ fieldset.settings-section legend + * {
   cursor: pointer;
 }
 
-.preset[aria-pressed="true"],
-:is(.layout-choice, .palette-choice):has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
 .choice-name {
   font-weight: 600;
 }
@@ -4034,14 +4096,18 @@ fieldset.settings-section legend + * {
    swatch still show. */
 @media (forced-colors: active) {
   .track-body .track-row.selected,
-  .side-panel li button[aria-current="true"] {
+  .queue-list li.chosen,
+  :is(.nav-btn.active, .side-title[aria-current], .side-item[aria-current="true"]),
+  .side-panel li button[aria-current="true"],
+  .view-tabs [role="tab"][aria-selected="true"],
+  :is(.btn, .now-btn, .mini-btn):is(.btn-on, .now-on, [aria-pressed="true"]) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
 
   .swatch:has(input:checked),
-  :is(.layout-choice, .palette-choice):has(input:checked),
-  .preset[aria-pressed="true"] {
+  :is(.layout-choice, .palette-choice, .online-edition):has(input:checked),
+  :is(.preset, .cover-pictures button)[aria-pressed="true"] {
     outline: 3px solid Highlight;
   }
 
@@ -4768,15 +4834,8 @@ fieldset.settings-section legend + * {
   cursor: default;
 }
 
-.now-btn[aria-pressed="true"] {
-  background: var(--hover);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
 /* Full in the main colour (KAN-162): the heart says it by itself. */
-.now-heart[aria-pressed="true"] {
-  background: none;
-  box-shadow: none;
+.now-btn.now-heart[aria-pressed="true"] {
   color: var(--accent);
 }
 
@@ -4895,18 +4954,8 @@ fieldset.settings-section legend + * {
   border-radius: 6px;
 }
 
-.queue-list li[aria-current="true"] {
-  background: var(--hover);
-  font-weight: 600;
-}
-
 .queue-list li.dim {
   opacity: 0.55;
-}
-
-/* Chosen with Ctrl or Shift, as a row of a list. */
-.queue-list li.chosen {
-  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
 }
 
 /* A row dragged in the queue (KAN-114), and where it would go. */
@@ -4951,6 +5000,16 @@ fieldset.settings-section legend + * {
 
 .queue-title {
   grid-area: title;
+}
+
+/* Before the title of the track playing, as in a list. */
+.queue-play > .playing-mark {
+  grid-area: title;
+  justify-self: start;
+}
+
+.queue-play > .playing-mark + .queue-title {
+  padding-left: var(--space-5);
 }
 
 .queue-artist {
@@ -5375,11 +5434,6 @@ fieldset.settings-section legend + * {
   background: var(--hover);
 }
 
-.cover-pictures button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
-}
-
 .cover-pictures img,
 .cover-pictures .cover-blank {
   flex: none;
@@ -5532,10 +5586,6 @@ fieldset.settings-section legend + * {
 /* What tells it from the others. */
 .dup-path strong {
   color: var(--text);
-}
-
-.dup-kept {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .dup-going .dup-copy,
@@ -5925,15 +5975,6 @@ fieldset.settings-section legend + * {
   background: var(--hover);
 }
 
-.pages-nav .nav-btn.active {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.pages-nav .nav-btn.active .icon {
-  color: var(--accent);
-}
-
 /* A page's picture alone (KAN-192); the favourites' mark in its corner. */
 .nav-btn.nav-bare {
   display: flex;
@@ -6035,11 +6076,6 @@ fieldset.settings-section legend + * {
   color: var(--muted);
 }
 
-.side-title[aria-current="page"],
-.side-title[aria-current="page"] .icon {
-  color: var(--accent);
-}
-
 .side-head .round-btn {
   background: none;
   color: var(--muted);
@@ -6072,13 +6108,8 @@ fieldset.settings-section legend + * {
   cursor: pointer;
 }
 
-.side-item:hover,
-.side-item[aria-current="true"] {
+.side-item:hover {
   background: var(--hover);
-}
-
-.side-item[aria-current="true"] .side-name {
-  color: var(--accent);
 }
 
 .side-text {
@@ -6241,11 +6272,6 @@ fieldset.settings-section legend + * {
   background: var(--hover);
 }
 
-.app-library .view-tabs [role="tab"][aria-selected="true"] {
-  background: var(--text);
-  color: var(--panel);
-}
-
 .app-library .search-field {
   border-radius: 999px;
   padding-inline: 1rem;
@@ -6392,12 +6418,6 @@ fieldset.settings-section legend + * {
 .app-library .now-btn:hover:not(:disabled) {
   background: none;
   color: var(--text);
-}
-
-.app-library .now-btn[aria-pressed="true"] {
-  background: none;
-  box-shadow: none;
-  color: var(--accent);
 }
 
 .app-library .now-play,
@@ -6908,11 +6928,6 @@ fieldset.settings-section legend + * {
 
 .pages-tabs .nav-btn:hover {
   background: var(--hover);
-}
-
-.pages-tabs .nav-btn.active {
-  background: var(--hover);
-  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .pages-tabs .nav-count {
@@ -7573,10 +7588,6 @@ fieldset.settings-section legend + * {
   box-shadow: var(--shadow-lifted);
 }
 
-:where(:root[data-layout="wall"] .top-search) .btn-on {
-  border-color: var(--accent);
-}
-
 :root[data-layout="wall"] .history-btns .round-btn {
   width: 2.75rem;
   height: 2.75rem;
@@ -7872,9 +7883,7 @@ fieldset.settings-section legend + * {
   text-shadow: inherit;
 }
 
-/* Nor on the tab chosen, filled outside the classic layout. */
-:root[data-backdrop][data-glass="high"] :is(.btn, .dialog, .track-head, .track-row.selected),
-:root[data-backdrop][data-glass="high"] .app-library .view-tabs [aria-selected="true"] {
+:root[data-backdrop][data-glass="high"] :is(.btn, .dialog, .track-head, .track-row.selected) {
   text-shadow: none;
 }
 
@@ -8098,18 +8107,6 @@ fieldset.settings-section legend + * {
 
 /* --- Crossfade, equalizer and sleep timer (KAN-92) ------------------------ */
 
-/* The sleep timer set: its button drawn as a pressed one. */
-.now-btn.now-on {
-  background: var(--hover);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-.app-library .now-btn.now-on {
-  background: none;
-  box-shadow: none;
-  color: var(--accent);
-}
-
 .sleep-menu {
   position: relative;
   display: inline-flex;
@@ -8277,20 +8274,6 @@ fieldset.settings-section legend + * {
 /* Before a track's title, though said after it. */
 .track-row [role="gridcell"] > .playing-mark {
   order: -1;
-}
-
-/* The track it has: on a ground tinted with the accent (KAN-202), its title
-   in that colour, nearer the text's to read there; unless selected. */
-.track-body .track-row.current-track:not(.selected) {
-  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
-}
-
-.track-body .track-row.current-track:hover:not(.selected) {
-  box-shadow: var(--wash);
-}
-
-.track-body .track-row.current-track:not(.selected) [role="gridcell"]:has(> .playing-mark) {
-  color: color-mix(in srgb, var(--text) 40%, var(--accent));
 }
 
 /* In the rows with covers, over the track's. */

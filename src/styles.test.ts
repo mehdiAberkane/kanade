@@ -185,7 +185,8 @@ describe("the heart of the track playing (KAN-162)", () => {
     );
     const heart = styleOf(".now-heart");
     expect(heart.color).toBe(styleOf("i").color);
-    expect([heart.boxShadow, heart.backgroundImage]).toEqual(["none", "none"]);
+    expect(heart.boxShadow).not.toContain("inset");
+    expect(heart.backgroundImage).not.toContain("gradient");
   });
 });
 
@@ -290,8 +291,8 @@ describe("the blocks of Platine", () => {
         look.appearance,
         "dark",
       );
-      const { backgroundColor, boxShadow } = styleOf(".nav-btn.active");
-      expect(boxShadow).toContain("inset");
+      const { backgroundColor, backgroundImage } = styleOf(".nav-btn.active");
+      expect(backgroundImage).toContain("linear-gradient");
       expect(backgroundColor).not.toBe(styleOf(".nav-btn:not(.active)").backgroundColor);
     },
   );
@@ -635,17 +636,15 @@ describe("the tabs over an image", () => {
       const halo = styleOf("main").textShadow;
       expect(halo).not.toBe("");
       expect(styleOf('[aria-selected="false"]').textShadow).toBe(halo);
-      // Manga's is filled: no halo blurs the text on it.
-      const own = look.palette === "manga" ? "none" : halo;
-      expect(styleOf('[aria-selected="true"]').textShadow).toBe(own);
+      expect(styleOf('[aria-selected="true"]').textShadow).toBe(halo);
     },
   );
 });
 
 describe("the tabs on the glass", () => {
-  // KAN-156: a halo of the glass's colour blurred the text of the one filled.
+  // The one chosen too: its ground lets the glass through (KAN-204).
   it.each(LOOKS.filter((look) => look.layout !== "classic"))(
-    "have a halo on « Forte », not the one filled: $palette, $layout",
+    "have a halo on « Forte »: $palette, $layout",
     (look) => {
       show(
         `<div class="app app-library"><div class="center-column"><main>
@@ -662,7 +661,7 @@ describe("the tabs on the glass", () => {
       root.setAttribute("data-glass", "high");
       root.style.setProperty("--glass-tint", "#000000");
       expect(styleOf('[aria-selected="false"]').textShadow).toContain("0px 0px 5px");
-      expect(styleOf('[aria-selected="true"]').textShadow).toBe("none");
+      expect(styleOf('[aria-selected="true"]').textShadow).toContain("0px 0px 5px");
     },
   );
 });
@@ -1010,9 +1009,8 @@ describe("the seams of Sashiko (KAN-226)", () => {
   );
 });
 
-describe("what is open and what plays (data-own)", () => {
-  const PAGE = `<div class="app app-library"><nav class="pages-nav"><button class="nav-btn active">
-      </button></nav><button class="play-big"></button>
+describe("the play buttons (data-own)", () => {
+  const PAGE = `<div class="app app-library"><button class="play-big"></button>
       <footer class="now-playing"><button class="now-btn now-play"></button></footer></div>`;
 
   it.each(LOOKS.filter((look) => look.layout === "library"))(
@@ -1021,7 +1019,6 @@ describe("what is open and what plays (data-own)", () => {
       const { own } = PALETTES.find((p) => p.id === palette) ?? {};
       show(PAGE, [app, themes], appearance, modes[0]);
       expect(root.dataset.own).toBe(own ? "true" : undefined);
-      expect(styleOf(".nav-btn").position === "relative").toBe(own === true);
       // The page's button and the player's, dressed alike.
       const [page, player] = [".play-big", ".now-play"].map((selector) => {
         const { background, boxShadow } = styleOf(selector);
@@ -1161,6 +1158,135 @@ const RULES = [app, themes, stage, mini].flatMap((sheet) =>
   ),
 );
 
+describe("the three states (KAN-204)", () => {
+  /** What is active: the page, the tab, the choice in use, what is on. */
+  const BESIDE = [
+    ".pages-nav .nav-btn",
+    ".side-title",
+    ".side-item",
+    ".side-panel button",
+    ".dup-kept",
+  ];
+  const UNDER = [
+    ".topbar .nav-btn",
+    ".pages-tabs .nav-btn",
+    ".nav-bare",
+    '[role="tab"]',
+    ".btn-on",
+    ".btn.icon",
+    "#shuffle",
+    "#timer",
+    "#pin",
+  ];
+  const AROUND = [".preset", ".palette-choice", ".layout-choice", ".online-edition", ".picture"];
+  const STATES = (layout: Layout) => `
+    <div class="${layout === "classic" ? "app" : "app app-library"}"><main class="center-column">
+      <nav class="topbar"><button class="nav-btn active"></button></nav>
+      <nav class="pages-tabs"><button class="nav-btn active"></button></nav>
+      <nav class="pages-nav"><button class="nav-btn active"></button>
+        <button class="nav-btn nav-bare active"></button></nav>
+      <button class="side-title" aria-current="page"></button>
+      <button class="side-item" aria-current="true"></button>
+      <ul class="side-panel"><li><button aria-current="true"></button></li></ul>
+      <ul class="dup-copies"><li class="dup-kept"></li></ul>
+      <div class="view-tabs"><button role="tab" aria-selected="true"></button></div>
+      <button class="btn btn-on"></button><button class="btn icon" aria-pressed="true"></button>
+      <button class="now-btn" id="shuffle" aria-pressed="true"></button>
+      <button class="now-btn now-on" id="timer"></button>
+      <button class="mini-btn" id="pin" aria-pressed="true"></button>
+      <button class="preset" aria-pressed="true"></button>
+      <label class="palette-choice"><input type="radio" checked></label>
+      <label class="layout-choice"><input type="radio" checked></label>
+      <label class="online-edition"><input type="radio" checked></label>
+      <ul class="cover-pictures"><li><button class="picture" aria-pressed="true"></button></li></ul>
+      <div class="track-body">
+        ${["", "selected", "current-track", "selected current-track"]
+          .map(
+            (state) => `<div class="track-row ${state}"><div role="gridcell">
+              ${state.includes("current") ? '<span class="playing-mark"></span>' : ""}</div></div>`,
+          )
+          .join("")}
+      </div>
+      <ul class="queue-list"><li id="row"></li><li class="chosen"></li>
+        <li aria-current="true"><b class="queue-title"></b></li>
+        <li class="chosen" aria-current="true"><b class="queue-title"></b></li></ul>
+    </main></div>`;
+  const grounds = (...selectors: string[]) =>
+    new Set(selectors.map((selector) => styleOf(selector).backgroundColor));
+
+  it.each(LOOKS)("have one look each: $palette, $layout", (look) => {
+    show(STATES(look.layout), [app, stage, themes, mini], look.appearance, look.modes[0]);
+    // A stroke of the main colour, at the side of a row, under the rest.
+    const strokes = [...BESIDE, ...UNDER].map((selector) => {
+      const { backgroundImage, backgroundPosition, color } = styleOf(selector);
+      return [selector, backgroundImage, backgroundPosition, color];
+    });
+    const [, image, , words] = strokes[0];
+    expect(image).toMatch(/^linear-gradient\((#|rgb)/);
+    expect(strokes).toEqual([
+      ...BESIDE.map((selector) => [selector, image, "0% 50%", words]),
+      ...UNDER.map((selector) => [selector, image, "50% 100%", words]),
+    ]);
+    const lines = AROUND.map((selector) => styleOf(selector).boxShadow);
+    expect(new Set(lines).size).toBe(1);
+    expect(lines[0]).toMatch(/^(#|rgb).* 0px 0px 0px 1px inset$/);
+    // One ground, but for a button, which has its own under it, and a tab on
+    // the painting of Sentō.
+    const own = [".btn-on", ".btn.icon", ...(look.palette === "sento" ? ['[role="tab"]'] : [])];
+    const all = [...BESIDE, ...UNDER, ...AROUND].filter((selector) => !own.includes(selector));
+    expect(grounds(...all).size).toBe(1);
+    // The rows of a list and of the queue, alike; both states at once.
+    const rows = ["", ".selected", ".current-track", ".selected.current-track"].map(
+      (state) => `.track-row${state}${state.includes(".") ? "" : ":first-child"}`,
+    );
+    const queued = [
+      "#row",
+      ".chosen",
+      "#row ~ [aria-current]:not(.chosen)",
+      ".chosen[aria-current]",
+    ];
+    const seen = (selectors: string[]) => selectors.map((s) => styleOf(s).backgroundColor);
+    const [none, selected, playing, both] = seen(rows);
+    expect(seen(queued).slice(1)).toEqual([selected, playing, both]);
+    expect(new Set([none, selected, playing]).size).toBe(3);
+    expect(both).toBe(selected);
+    // The title of the track playing is in the main colour, selected or not.
+    const title = (row: string, cell: string) => styleOf(`${row} ${cell}`).color;
+    for (const [at, list, cell] of [
+      [2, rows, '[role="gridcell"]'],
+      [3, rows, '[role="gridcell"]'],
+      [2, queued, ".queue-title"],
+      [3, queued, ".queue-title"],
+    ] as const)
+      expect(title(list[at], cell)).not.toBe(words);
+  });
+
+  it("are written once: no other rule draws one of them", () => {
+    const state =
+      /\[aria-(?:selected|pressed|current)|\.(?:active|selected|chosen|btn-on|now-on|current-track|dup-kept)(?![\w-])|:checked/;
+    const drawn = RULES.filter(
+      ({ selector, says }) =>
+        state.test(selector.replace(/:not\([^()]*(?:\([^()]*\)[^()]*)*\)/g, "")) &&
+        /(?:^|;)\s*(?:background|border|box-shadow|color|font-weight)/.test(says),
+    ).map(({ selector }) => selector);
+    expect(drawn).toEqual([
+      // A box ticked: a control, not a state of Kanade's own.
+      'input:where([type="checkbox"], [type="radio"]):checked',
+      expect.stringMatching(/^:root:root :is\( \.nav-btn\.active, /),
+      expect.stringMatching(/^:is\( ?\.nav-btn\.active, .* ?\)$/),
+      expect.stringMatching(/^:root:root :is\( :is\(\.preset, \.cover-pictures button\)/),
+      ":root:root :is(.track-body .track-row.selected, .queue-list li.chosen)",
+      expect.stringMatching(/^:root:root :is\(\.track-body \.track-row\.current-track, /),
+      ".track-body .track-row:is(.selected, .current-track):hover",
+      expect.stringMatching(/^\.track-body \.track-row\.current-track \[role="gridcell"\]/),
+      // The last step of a path, and a heart: full, it says it by itself.
+      ".trail [aria-current]",
+      '.now-btn.now-heart[aria-pressed="true"]',
+      '.mini-heart[aria-pressed="true"]',
+    ]);
+  });
+});
+
 describe("the ring of the keyboard (KAN-203)", () => {
   const LISTS = ":is(.track-scroll, .album-tracks, .album-scroll, .artist-scroll)";
 
@@ -1177,7 +1303,7 @@ describe("the ring of the keyboard (KAN-203)", () => {
       ].join(", "),
       // What is chosen, not what has the keyboard.
       ".swatch:has(input:checked:not(:focus-visible))",
-      '.track-body .track-row.selected, .side-panel li button[aria-current="true"]',
+      expect.stringMatching(/^\.track-body \.track-row\.selected, \.queue-list li\.chosen, /),
       expect.stringMatching(/^\.swatch:has\(input:checked\), /),
       // Where what is dragged would go.
       ".playlist-tree.drop-into, .playlist-tree .drop-into",
