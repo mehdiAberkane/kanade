@@ -147,7 +147,7 @@ body,
   cursor: pointer;
 }
 
-.mini-btn:hover:not(:disabled) {
+.mini-btn:not(.mini-play):hover:not(:disabled) {
   background: rgb(255 255 255 / 0.14);
 }
 
@@ -168,12 +168,6 @@ body,
 .mini-play {
   width: 2.5rem;
   height: 2.5rem;
-  color: #111111;
-  background: #f5f5f7;
-}
-
-.mini-play:hover:not(:disabled) {
-  background: #ffffff;
 }
 
 /* The heart at the far right, as in a phone's player. */

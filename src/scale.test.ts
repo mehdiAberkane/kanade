@@ -123,12 +123,11 @@ const FAMILIES = {
     own: {
       "0 0 0 5px #4a1612": 1,
       "0 0 24px rgb(233 140 70 / 0.35), 0 8px 28px rgb(0 0 0 / 0.45)": 1,
-      "0 0 7px color-mix(in srgb, var(--accent) 38%, transparent)": 1,
       "0 0 7px color-mix(in srgb, var(--neon-cyan) 38%, transparent)": 1,
+      "0 0 7px color-mix(in srgb, var(--neon-violet) 38%, transparent)": 1,
       "0 1.5vh 6vh rgb(0 0 0 / 0.35)": 1,
       "0 1px 1px rgb(60 45 10 / 0.2)": 1,
       "0 2px 14px rgb(0 0 0 / 0.55)": 1,
-      "3px 3px 0 var(--manga-ink)": 1,
       "4px 4px 0 var(--manga-ink)": 1,
     },
   },

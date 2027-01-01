@@ -223,16 +223,13 @@
   height: 52%;
 }
 
-.stage .now-btn:hover:not(:disabled) {
+.stage .now-btn:not(.now-play):hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 14%, transparent);
 }
 
-.stage .now-play,
-.stage .now-play:hover:not(:disabled) {
+.stage .now-play {
   width: calc(var(--stage-btn) * 1.35);
   height: calc(var(--stage-btn) * 1.35);
-  background: var(--accent);
-  color: var(--accent-text);
 }
 
 .stage .now-stop-after {
