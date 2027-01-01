@@ -267,6 +267,9 @@ describe("Winamp's keys", () => {
     expect(document.activeElement).toBe(link);
     expect(app.within(help).getByRole("table", { name: "Raccourcis de la fenêtre" })).toBeTruthy();
     expect(app.within(help).getByText("Arrêt après ce morceau")).toBeTruthy();
+    expect(
+      app.within(help).getByRole("heading", { name: "Listes et navigation" }).nextElementSibling,
+    ).toBe(app.within(help).getByRole("table", { name: "Raccourcis des listes" }));
     await app.user.keyboard("{Escape}");
     expect(app.screen.queryByRole("dialog", { name: "Raccourcis clavier" })).toBeNull();
     await app.user.keyboard("{F1}");

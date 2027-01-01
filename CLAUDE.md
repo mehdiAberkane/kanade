@@ -1284,7 +1284,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       sélecteur sur un autre fil.
   - La liste des touches (`shortcutsOf`, `LIST_KEYS`, `GLOBAL_SHORTCUTS`) est montrée par
     F1 et dans Réglages › Raccourcis clavier : une action de plus s'ajoute à `ACTIONS`, et
-    ce qu'elle fait à `doing`.
+    ce qu'elle fait à `doing` ; une touche qui n'est à aucune action (d'une liste, de la
+    fenêtre), à `LIST_KEYS`. Son bouton la dit par `hint` (KAN-181).
 - Aller à une ligne par ses premières lettres (KAN-115, `src/lib/jump.ts`, `JumpTo.tsx`) :
   « / », d'où que l'on soit sur la page hors d'un champ, ouvre une petite saisie sur la
   liste montrée (`TrackTable`, `AlbumGrid`, `CoverList`), choisi par l'utilisateur le
@@ -2879,9 +2880,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `handed::play_dropped`), sans évènement : `listen` de chaque fenêtre reçoit tous
     les évènements, la fenêtre principale cachée les aurait aussi.
   - Le déplacer : tout ce qui n'est pas un bouton (`data-tauri-drag-region`).
-  - Clavier : les touches du lecteur qui passent par `audio_control` (`keyAction`),
-    rien d'autre (ni recherche, ni fichiers à ouvrir) : pas de commande de plus pour
-    elles (KAN-89).
+  - Clavier : les touches du lecteur qui passent par `audio_control` (`keyAction`), et celle
+    du temps affiché ; rien d'autre (ni recherche, ni fichiers à ouvrir) : pas de commande
+    de plus pour elles (KAN-89).
   - Limites du runtime de test de Tauri : `AppHandle::primary_monitor` y panique (le
     mini passe par l'écran de la fenêtre principale), et `destroy()` n'y dit pas
     `Destroyed` (les tests appellent `on_window_event` eux-mêmes).

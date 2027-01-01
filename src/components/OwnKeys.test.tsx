@@ -289,6 +289,30 @@ describe("the keys in use", () => {
     });
   });
 
+  it("are on each button of the player that has one (KAN-181)", async () => {
+    localStorage.setItem("kanade.keys", JSON.stringify({ toggle: ["p"], repeat: [] }));
+    backend({
+      settings_get: () => ({
+        ...(libraries?.handle("settings_get") as object),
+        keys: { toggle: ["p"], repeat: [] },
+      }),
+    });
+    const app = await renderApp();
+    await settings(app, true);
+    const player = app.screen.getByRole("region", { name: "Lecteur" });
+    const tips = [...player.querySelectorAll<HTMLElement>(".now-buttons button")].map(
+      (button) => button.title,
+    );
+    expect(tips).toEqual([
+      "Lecture aléatoire (S)",
+      "Précédent (Z)",
+      "Pause (P)",
+      "Suivant (B)",
+      // None given: the button alone.
+      "Répéter : non",
+    ]);
+  });
+
   it("are on the search's field without Ctrl too", async () => {
     localStorage.setItem("kanade.keys", JSON.stringify({ search: ["f4"] }));
     backend({

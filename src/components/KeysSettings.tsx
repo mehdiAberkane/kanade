@@ -40,7 +40,7 @@ export function KeysSettings() {
         {keys.hint("La liste se montre aussi d'une touche", "help")}.
       </p>
       <OwnKeys />
-      <h3>Dans les listes</h3>
+      <h3>Listes et navigation</h3>
       <p className="hint">Ces touches ne se changent pas.</p>
       <ShortcutTable shortcuts={LIST_KEYS} label="Raccourcis des listes" />
       <h3>Dans tout Windows</h3>

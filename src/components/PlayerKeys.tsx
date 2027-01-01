@@ -197,7 +197,10 @@ function ShortcutsWindow({ onClose }: { onClose: () => void }) {
         </SettingsLinks>
       </p>
       <div className="shortcuts-scroll">
-        <ShortcutTable shortcuts={[...answering, ...LIST_KEYS]} label="Raccourcis de la fenêtre" />
+        <h3>Lecteur et fenêtre</h3>
+        <ShortcutTable shortcuts={answering} label="Raccourcis de la fenêtre" />
+        <h3>Listes et navigation</h3>
+        <ShortcutTable shortcuts={LIST_KEYS} label="Raccourcis des listes" />
       </div>
       <DialogActions action={{ text: "Fermer", onClick: onClose }} />
     </Dialog>

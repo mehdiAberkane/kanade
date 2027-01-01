@@ -23,6 +23,7 @@ import { Progress } from "./NowPlaying";
 import { useVolumeWheel } from "../lib/volume";
 import { useComing } from "./Coming";
 import { Volume } from "./Volume";
+import { switchTimeShown } from "../lib/timeShown";
 
 /**
  * The mini player (KAN-78), the whole page of its window: the track
@@ -35,7 +36,8 @@ import { Volume } from "./Volume";
  */
 export function MiniPlayer() {
   const { state, control, error } = useAudio();
-  const { map } = useKeys();
+  const keys = useKeys();
+  const { map } = keys;
   const current = state?.current ?? null;
   /** Nothing to drive until a track is loaded. */
   const idle = current === null;
@@ -67,14 +69,15 @@ export function MiniPlayer() {
 
   // The player's keys (KAN-75), those that drive it through audio_control:
   // the mini has no other command (KAN-89), so no search, no files to
-  // open, no time to type.
+  // open, no time to type; and the one of its clock, which needs none.
   useEffect(() => {
     if (!state) return;
     const onKey = (event: KeyboardEvent) => {
       const action = keyAction(event, focusOf(event.target), state, true, map);
-      if (action?.kind !== "control" && action?.kind !== "held") return;
+      if (action?.kind === "control") control(action.control);
+      else if (action?.kind === "clock") switchTimeShown();
+      else if (action?.kind !== "held") return;
       event.preventDefault();
-      if (action.kind === "control") control(action.control);
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -159,7 +162,7 @@ export function MiniPlayer() {
             className="mini-btn"
             aria-label="Lecture aléatoire"
             aria-pressed={shuffle}
-            title="Lecture aléatoire"
+            title={keys.hint("Lecture aléatoire", "shuffle")}
             disabled={idle}
             onClick={() => {
               control({ action: "shuffle", shuffle: !shuffle });
@@ -171,7 +174,7 @@ export function MiniPlayer() {
             type="button"
             className="mini-btn"
             aria-label="Précédent"
-            title="Précédent"
+            title={keys.hint("Précédent", "previous")}
             disabled={idle}
             onClick={() => {
               control({ action: "previous" });
@@ -183,7 +186,7 @@ export function MiniPlayer() {
             type="button"
             className="mini-btn mini-play"
             aria-label={state?.playing ? "Pause" : "Lecture"}
-            title={state?.playing ? "Pause" : "Lecture"}
+            title={keys.hint(state?.playing ? "Pause" : "Lecture", "toggle")}
             disabled={idle}
             onClick={() => {
               control({ action: "toggle" });
@@ -195,7 +198,7 @@ export function MiniPlayer() {
             type="button"
             className="mini-btn"
             aria-label="Suivant"
-            title="Suivant"
+            title={keys.hint("Suivant", "next")}
             disabled={idle}
             onClick={() => {
               control({ action: "next" });
@@ -208,7 +211,7 @@ export function MiniPlayer() {
             className="mini-btn"
             aria-label={REPEAT_LABELS[repeat]}
             aria-pressed={repeat !== "off"}
-            title={REPEAT_LABELS[repeat]}
+            title={keys.hint(REPEAT_LABELS[repeat], "repeat")}
             disabled={idle}
             onClick={() => {
               control({ action: "repeat", repeat: nextRepeat(repeat) });

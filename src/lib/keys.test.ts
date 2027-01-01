@@ -24,7 +24,7 @@ import {
   type Focus,
   type KeyMap,
 } from "./keys";
-import { isCombo, type Press } from "./combos";
+import { isCombo, refusal, type Press } from "./combos";
 import { FLAT_EQUALIZER } from "./equalizer";
 
 const playing: PlayerState = {
@@ -383,7 +383,47 @@ describe("the lists of keys", () => {
       combos: ["space", "c"],
       keys: ["Espace", "C"],
     });
-    expect(LIST_KEYS.every((s) => s.keys.length === 1)).toBe(true);
+  });
+
+  it("lists the keys that are no action's, all those an action is refused (KAN-181)", () => {
+    const told = LIST_KEYS.flatMap((s) => s.keys);
+    expect(new Set(told).size).toBe(told.length);
+    const refused: [string, string, Partial<Press>?][] = [
+      ["Entrée", "Enter"],
+      ["Ctrl+Entrée", "Enter", { ctrlKey: true }],
+      ["Origine", "Home"],
+      ["Fin", "End"],
+      ["Page préc.", "PageUp"],
+      ["Page suiv.", "PageDown"],
+      ["Ctrl+Espace", " ", { ctrlKey: true }],
+      ["Ctrl+A", "a", { ctrlKey: true }],
+      ["Ctrl++", "+", { ctrlKey: true }],
+      ["Ctrl+-", "-", { ctrlKey: true }],
+      ["Ctrl+0", "0", { ctrlKey: true }],
+      ["Suppr", "Delete"],
+      ["Menu", "ContextMenu"],
+      ["Maj+F10", "F10", { shiftKey: true }],
+      ["Alt+↑", "ArrowUp", { altKey: true }],
+      ["Alt+↓", "ArrowDown", { altKey: true }],
+      ["Alt+←", "ArrowLeft", { altKey: true }],
+      ["Alt+→", "ArrowRight", { altKey: true }],
+      ["Échap", "Escape"],
+    ];
+    for (const [name, key, more] of refused) {
+      expect([name, refusal(press(key, more)) !== null]).toEqual([name, true]);
+      expect(told).toContain(name);
+    }
+    // The rest: the mouse's, those rated by, and the arrows, the player's
+    // where no list has them.
+    expect(told.filter((name) => !refused.some(([other]) => other === name))).toEqual([
+      "↑",
+      "↓",
+      "0 à 5",
+      "Ctrl+clic",
+      "←",
+      "→",
+      "Ctrl+molette",
+    ]);
   });
 
   it("lists every global key", () => {
