@@ -15,6 +15,7 @@ import { exclusionCount } from "../lib/exclusions";
 import { Confirm } from "./Dialog";
 import { LibraryExclusions } from "./LibraryExclusions";
 import { ScanErrorsPanel } from "./ScanErrorsPanel";
+import { WindowsSays } from "./WindowsSays";
 
 const BADGES = {
   scanning: "Scan en cours",
@@ -45,6 +46,8 @@ export function LibraryCard({ library }: { library: LibraryView }) {
   }
 
   const busy = state === "scanning" || state === "queued";
+  const offline = state === "offline";
+  const last = library.lastScan?.outcome;
   const online = onlineOnlyLine(library.lastScan);
   const errors = library.lastScan?.errors ?? 0;
   const badge = BADGES[state];
@@ -81,7 +84,15 @@ export function LibraryCard({ library }: { library: LibraryView }) {
         />
         Surveiller le dossier en temps réel
       </label>
-      <p className={`hint watch-${library.watcher.state}`}>{watchLine(library.watcher)}</p>
+      <p className={`hint watch-${offline ? "off" : library.watcher.state}`}>
+        {watchLine(library.watcher, offline)}
+      </p>
+      <WindowsSays
+        messages={[
+          last && "message" in last ? last.message : null,
+          library.watcher.state === "failed" ? library.watcher.reason : null,
+        ]}
+      />
 
       {online && !busy && (
         <div className="notice">
@@ -119,7 +130,7 @@ export function LibraryCard({ library }: { library: LibraryView }) {
               Rescanner
             </button>
           )}
-          {state === "offline" && (
+          {offline && (
             <button className="btn" onClick={() => void run("library_relocate")}>
               Changer l'emplacement…
             </button>
@@ -150,7 +161,7 @@ export function LibraryCard({ library }: { library: LibraryView }) {
               setMode("rename");
             }}
           >
-            Renommer
+            Renommer…
           </button>
           <button
             className="btn btn-danger"

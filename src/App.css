@@ -4003,6 +4003,22 @@ fieldset.settings-section legend + * {
   color: var(--error);
 }
 
+/* What Windows answered, folded (KAN-190). */
+.windows-says {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.windows-says summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.windows-says p {
+  margin: var(--space-1) 0 0;
+}
+
 /* The tabs, and on their right the tools of the list of tracks. */
 .view-bar {
   container: view-bar / inline-size;

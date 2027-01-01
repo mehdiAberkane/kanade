@@ -214,7 +214,7 @@ export const SHORTCUTS: Shortcut[] = [
     keys: "Ctrl+Entrée",
     does: "Lire l'album, l'artiste, le genre ou le dossier sous le clavier, sans l'ouvrir",
   },
-  { keys: "F2", does: "Renommer la liste ou le dossier de listes ouvert" },
+  { keys: "F2", does: "Renommer la liste ou le groupe de listes ouvert" },
   { keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },
   { keys: "F1", does: "Cette liste" },
 ];

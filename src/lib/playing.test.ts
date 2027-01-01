@@ -118,7 +118,7 @@ describe("what the lists mark of the player (KAN-96)", () => {
     expect(said({ kind: "library", id: 2 })).toBe("la bibliothèque « Musique »");
     expect(said({ kind: "favorites" }, UNREAD)).toBe("les favoris");
     expect(said(LIST)).toBe("la liste « Jazz »");
-    expect(said({ kind: "folder", id: 1 })).toBe("le dossier de listes « Soirées »");
+    expect(said({ kind: "folder", id: 1 })).toBe("le groupe de listes « Soirées »");
     expect(said({ kind: "auto", id: "neverPlayed" })).toBe("la liste « Jamais écoutés »");
     expect(said({ kind: "album", title: "Blue", artist: null }, UNREAD)).toBe("l'album « Blue »");
     expect(said({ kind: "artist", name: "Nina" }, UNREAD)).toBe("l'artiste « Nina »");

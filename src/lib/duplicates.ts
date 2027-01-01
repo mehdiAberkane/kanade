@@ -7,6 +7,7 @@ import { formatNumber } from "./libraries";
 import { firstName } from "./names";
 import { isLossless, searchText } from "./search";
 import { formatSize, type Track } from "./tracks";
+import { told } from "./windowsError";
 
 /** How sure: the same bytes, the same sound, or the same song by its tags. */
 export type DuplicateKind = "identical" | "sound" | "probable";
@@ -256,7 +257,7 @@ export function trashLines(report: TrashReport, titles: Map<number, string>): st
   for (const { id, refusal } of report.refused) {
     const why =
       refusal.code === "failed"
-        ? `${REFUSALS.failed} (${refusal.message})`
+        ? `${REFUSALS.failed} (${told(refusal.message)})`
         : REFUSALS[refusal.code];
     lines.push(`« ${titles.get(id) ?? `n° ${String(id)}`} » laissé : ${why}.`);
   }

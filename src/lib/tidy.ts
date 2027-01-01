@@ -3,6 +3,7 @@
 // the moves from the tracks' ids and moves the files (tidy.rs): the
 // interface never gives a path.
 import { count } from "./libraries";
+import { told } from "./windowsError";
 
 /** The fields a template can hold, as the user types them (naming.rs). */
 export const TEMPLATE_FIELDS = [
@@ -129,7 +130,7 @@ export function leftText(left: Left, undo = false): string {
     case "album_left":
       return "reste avec les morceaux de son album qui n'ont pas bougé";
     case "failed":
-      return `Windows a refusé, fichier laissé en place (${left.message})`;
+      return `Windows a refusé, fichier laissé en place (${told(left.message)})`;
   }
 }
 

@@ -117,7 +117,7 @@ describe("Envoyer vers le téléphone", () => {
     expect(request.request.ids).toHaveLength(2);
     expect(request.request.playlists).toEqual([]);
 
-    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan…" }));
     const report = app.within(
       await app.screen.findByRole("dialog", {
         name: "Envoi vers le téléphone : 2 morceaux",
@@ -225,7 +225,7 @@ describe("Envoyer vers le téléphone", () => {
     });
     await app.user.click(phone);
     expect((await notice(app)).textContent).toMatch(/rien de nouveau à copier\./);
-    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan…" }));
     const report = app.within(await app.screen.findByRole("dialog"));
     expect(report.queryByText(/Windows les passe au téléphone/)).toBeNull();
     await app.user.click(report.getByRole("button", { name: "Fermer" }));
@@ -234,7 +234,7 @@ describe("Envoyer vers le téléphone", () => {
     await menuOn(app, 1);
     await chooseIn(app, "Envoyer", "Vers le téléphone");
     expect((await notice(app)).textContent).toMatch(/^L'envoi vers le téléphone a échoué\./);
-    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan…" }));
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "« Pixel 8 » n'est plus là : relie de nouveau le téléphone, ou rebranche la carte.",
     );
@@ -254,7 +254,7 @@ describe("Envoyer vers le téléphone", () => {
       });
       await app.user.click(entry);
       // A file at a time: an artist's take a while in jsdom.
-      await app.screen.findByRole("button", { name: "Voir le bilan" }, { timeout: 5000 });
+      await app.screen.findByRole("button", { name: "Voir le bilan…" }, { timeout: 5000 });
       await app.user.click(app.screen.getByRole("button", { name: "Fermer l'avis" }));
     };
     await send();

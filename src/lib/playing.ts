@@ -130,10 +130,7 @@ export function originText(origin: PlayOrigin, names: OriginNames): string | nul
     case "playlist":
       return named("la liste", playlists?.playlists.find((p) => p.id === origin.id)?.name);
     case "folder":
-      return named(
-        "le dossier de listes",
-        playlists?.folders.find((f) => f.id === origin.id)?.name,
-      );
+      return named("le groupe de listes", playlists?.folders.find((f) => f.id === origin.id)?.name);
     case "auto":
       return named("la liste", playlists?.auto.find((a) => a.kind === origin.id)?.name);
     case "album":

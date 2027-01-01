@@ -663,7 +663,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Clic droit, touche Menu ou Maj+F10 (`isMenuKey`) : `GroupMenu`. La tuile reste marquée
     (`asked`), et le clavier y revient (`useGiveBack`).
 - En-tête d'une page (KAN-170, `GroupHeader.tsx`, règles dans `docs/interface.md`) : le même
-  pour un album, un artiste, un genre, un dossier, une liste, un dossier de listes et les
+  pour un album, un artiste, un genre, un dossier, une liste, un groupe de listes et les
   Favoris. Une nouvelle page de ce genre le prend aussi.
   - `GroupHeader` : l'image, ce que c'est, le nom, une ligne par fait. `GroupActions` : une
     seule rangée, « Lire », « Lancer un mix », « Ajouter à une liste… », puis « Plus ». Une
@@ -696,6 +696,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Mesuré à 1 440 × 900, « En cours » ouverte : la pochette et dix pistes d'un album, 11 px
       de reste (six pistes avant). Une ligne de plus dans l'en-tête en coûte une.
     - Tests : `openTab`, `backTo` et `trailOf` (`src/dev/testPages.ts`).
+- Mots de l'interface (KAN-190, règles dans `docs/interface.md`) : « … » sur ce qui ouvre une
+  fenêtre, une question ou un formulaire ; « dossier » pour un dossier du disque seulement (des
+  listes se rangent dans un « groupe ») ; un message venu de Rust passe par `told`
+  (`src/lib/windowsError.ts`) avant d'être montré, jamais « os error ».
 - Menus (KAN-172, `Menu.tsx`, règles dans `docs/interface.md`) : un menu est écrit en
   groupes (`MenuGroups`), des données que lui seul dessine. `TrackMenu`, `GroupMenu`,
   `QueueMenu` et « Plus » en sont faits ; un nouveau menu aussi.
@@ -1046,14 +1050,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Ce qui joue, marqué (KAN-96, `audio/origin.rs`, `src/lib/playing.ts`, `PlayingMark.tsx`,
   `PlayingFrom.tsx`) : le morceau du lecteur intégré et la liste d'où vient sa file.
   - Origine de la file (`Origin`) : une bibliothèque (ou toute la musique), les favoris,
-    une liste, un dossier de listes, une liste automatique, un album (titre et artiste),
+    une liste, un groupe de listes, une liste automatique, un album (titre et artiste),
     un artiste, un genre (KAN-111), un dossier du disque (KAN-112, son nom seulement,
     jamais son chemin). Envoyée par `audio_add` (`origin`) avec « Lire »
     (`mode: play`) ;
     gardée avec la file (`Memory`, `PlayerState`) ; « Lire ensuite » et « Ajouter à la file
     d'attente » la gardent ; les fichiers de l'Explorateur (`Engine::play`) et « Vider »
     l'effacent. Un nom d'album, d'artiste, de genre ou de dossier est coupé comme un
-    tag (1 024 caractères). Un dossier de listes se dit « le dossier de listes ».
+    tag (1 024 caractères). Un groupe de listes se dit « le groupe de listes ».
   - Chaque page dit la liste qu'elle montre (`OriginContext`, par `TrackContexts`,
     `AlbumPage`, `ArtistPage`) ; `usePlayback` l'ajoute à `play` et `playFrom`.
   - `App` suit le lecteur une seule fois (`useFollowPlaying`, `PlayingContext`) : un
@@ -1113,7 +1117,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     cours » (`GoToLink`, des boutons).
   - « Montrer le morceau en cours » (bouton de la barre du lecteur, Maj+J) : dans la
     liste d'où vient la file (`playingPlace` : bibliothèque, favoris, liste, liste
-    automatique ; pour un dossier de listes, la première des siennes qui le tient),
+    automatique ; pour un groupe de listes, la première des siennes qui le tient),
     sinon dans la musique (un album, un artiste, les fichiers de l'Explorateur).
   - Un morceau lu de passage (identifiant négatif) n'est nulle part : texte simple, ni
     bouton ni Maj+J (`listed`).
@@ -1416,8 +1420,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Listes de lecture (KAN-31, `library/playlists.rs`, `m3u.rs`, `ongaku.rs`,
   `src/lib/playlists.ts`, page « Listes ») :
   - une liste tient ses morceaux par identifiant, dans l'ordre, chacun une fois
-    (100 000 au plus). Les dossiers de listes n'ont qu'un niveau ; les noms sont uniques
-    sans la casse (`name_key`), les listes d'un côté, les dossiers de l'autre ;
+    (100 000 au plus). Les groupes de listes (`folder` dans le code, KAN-190) n'ont qu'un
+    niveau ; les noms sont uniques sans la casse (`name_key`), les listes d'un côté, les
+    groupes de l'autre ;
   - tables `playlists`, `playlist_folders`, `playlist_tracks` (étape 12). Un changement
     est un `PlaylistEdit` (`playlists_edit`), tout ou rien, qui renvoie toutes les
     listes ;
@@ -1445,7 +1450,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     pour un commentaire (KAN-88) ;
   - la crate `zip`, déjà là par le module de mise à jour, lit la sauvegarde d'Ongaku
     (option `deflate-flate2` seulement) ; ses favoris aussi (KAN-32) ;
-  - listes par règle, listes automatiques, dossier de listes tenu à jour : KAN-57,
+  - listes par règle, listes automatiques, copie des listes dans un dossier : KAN-57,
     ci-dessous.
 - Listes par règle et listes automatiques (KAN-57, `library/rules.rs`,
   `playlist_folder.rs`, `src/lib/rules.ts`, `RuleEditor.tsx`, `playlistFolder.ts`,
@@ -1490,7 +1495,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Sauvegarde d'Ongaku : ses `ruleLists` deviennent des listes par règle, chacune à
     part ; une règle refusée est dite dans le compte rendu. Sauvegarde des données
     (KAN-42) : la règle suit sa liste, sa bibliothèque par sa racine.
-  - Dossier de listes tenu à jour (Réglages › Listes de lecture) : choisi par le
+  - Copie des listes dans un dossier (Réglages › Listes de lecture) : choisi par le
     sélecteur côté Rust (`playlist_folder_pick`), gardé dans `playlist-folder.json` à
     côté de `kanade.db` (propre à ce PC, hors de la sauvegarde). Un fil à lui
     (`Keeper`) récrit les M3U8 des listes changées : quelques secondes après

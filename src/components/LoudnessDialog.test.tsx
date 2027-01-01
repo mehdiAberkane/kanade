@@ -141,7 +141,7 @@ describe("Analyser le volume", () => {
     expect(
       await app.screen.findByText(/^Analyse du volume : 1 sur 4 fichiers analysés…/),
     ).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: "Afficher" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Afficher…" }));
     const shown = await dialog(app);
     await app.user.click(shown.getByRole("button", { name: "Arrêter" }));
     expect(await shown.findByText(/^Analyse arrêtée/)).toBeTruthy();
@@ -172,7 +172,7 @@ describe("Analyser le volume", () => {
       await Promise.resolve();
     });
     expect(await app.screen.findByText(/^Analyse du volume terminée\./)).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Voir le bilan…" }));
     const report = await dialog(app);
     expect(report.getByText("ReplayGain écrit dans 1 fichier.")).toBeTruthy();
     await app.user.click(report.getByRole("button", { name: "Fermer" }));

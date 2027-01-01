@@ -180,7 +180,7 @@ export function LoudnessNotice({
         : "L'analyse du volume a échoué.";
   useStanding("loudness", {
     text,
-    action: { label: running ? "Afficher" : "Voir le bilan", run: onShow },
+    action: { label: running ? "Afficher…" : "Voir le bilan…", run: onShow },
     onClose: running ? undefined : onClose,
   });
   return null;

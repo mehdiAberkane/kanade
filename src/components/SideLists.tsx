@@ -148,7 +148,7 @@ function useFiling(folders: PlaylistFolder[]) {
     try {
       await edit?.({ kind: "moveTo", id, folder: into });
       say({
-        text: to ? `« ${name} » rangée dans « ${to.name} ».` : `« ${name} » sortie de son dossier.`,
+        text: to ? `« ${name} » rangée dans « ${to.name} ».` : `« ${name} » sortie de son groupe.`,
         action: {
           label: "Annuler",
           run: async () => {
@@ -253,7 +253,7 @@ export function PlaylistNav(props: {
                 <Icon name="folder" />
               </span>
             }
-            sub={`Dossier · ${count(playlists.length, "liste", "listes")}`}
+            sub={`Groupe · ${count(playlists.length, "liste", "listes")}`}
           />
           {playlists.length > 0 && <ul className="side-sub">{playlists.map(item)}</ul>}
         </li>

@@ -104,7 +104,7 @@ describe("the sending's texts", () => {
       "Liste « Matin.m3u8 » laissée : un autre fichier porte ce nom.",
       "« So What » laissé : trop gros pour ce disque (FAT32 : 4 Go par fichier).",
       "« n° 2 » laissé : la copie a échoué (accès refusé).",
-      "« n° 3 » laissé : son fichier n'a pas pu être lu (Accès refusé. (os error 5)).",
+      "« n° 3 » laissé : son fichier n'a pas pu être lu (accès refusé par Windows).",
     ]);
     const empty = {
       copied: 0,

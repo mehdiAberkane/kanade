@@ -10,7 +10,7 @@ export function PlaylistSettings() {
   return (
     <div className="settings-section">
       <h2>Listes de lecture</h2>
-      <h3>Dossier de listes tenu à jour</h3>
+      <h3>Copie des listes dans un dossier</h3>
       <p className="hint">
         Kanade écrit chaque liste, faite à la main ou par règle, dans un fichier M3U8 de ce dossier,
         et le récrit quand la liste change : un autre lecteur (foobar2000, VLC, un téléphone
@@ -48,7 +48,7 @@ export function PlaylistSettings() {
               Changer de dossier…
             </button>
             <button type="button" className="btn" onClick={() => void clear()}>
-              Ne plus tenir de dossier
+              Ne plus copier les listes
             </button>
           </div>
           <p className="hint">

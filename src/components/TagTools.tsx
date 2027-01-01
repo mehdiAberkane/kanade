@@ -72,7 +72,7 @@ export function TagTools({ tracks, valueOf, onFill }: Props) {
               setOpen(tool);
             }}
           >
-            {label}
+            {label}…
           </button>
         ))}
       </div>

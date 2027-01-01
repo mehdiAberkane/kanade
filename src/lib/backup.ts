@@ -218,7 +218,7 @@ export function sectionLines(preview: BackupPreview, section: Section): string[]
         );
       }
       if (folders > 0) {
-        lines.push(`${count(folders, "dossier de listes créé", "dossiers de listes créés")}.`);
+        lines.push(`${count(folders, "groupe de listes créé", "groupes de listes créés")}.`);
       }
       return lines;
     }

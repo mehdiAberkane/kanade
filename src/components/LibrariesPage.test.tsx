@@ -85,6 +85,15 @@ describe("Libraries page", () => {
     const external = await card(app, "Disque externe");
     expect(external.getByText("Hors ligne")).toBeTruthy();
     expect(external.getByText(/^Hors ligne depuis le .*grisés\.$/)).toBeTruthy();
+    // What Windows answered, its number with it, only once asked (KAN-190).
+    expect(external.getByText(/^La surveillance reprendra d'elle-même/)).toBeTruthy();
+    const said = external.getByText("Ce que dit Windows").closest("details");
+    expect(said?.open).toBe(false);
+    expect([...(said?.querySelectorAll("p") ?? [])].map((p) => p.textContent)).toEqual([
+      "Le chemin d’accès spécifié est introuvable. (os error 3)",
+      "Le périphérique n’est pas prêt. (os error 21)",
+    ]);
+    expect(musique.queryByText("Ce que dit Windows")).toBeNull();
     expect(external.getByText(/^3\s210 morceaux$/)).toBeTruthy();
   });
 
@@ -94,9 +103,7 @@ describe("Libraries page", () => {
     const musique = await card(app, "Musique");
     expect(musique.getByText(/^Surveillé : /)).toBeTruthy();
     const external = await card(app, "Disque externe");
-    expect(
-      external.getByText(/^Windows ne peut pas surveiller ce dossier \(Le périphérique/),
-    ).toBeTruthy();
+    expect(external.getByText(/^La surveillance reprendra d'elle-même/)).toBeTruthy();
 
     const onedrive = await card(app, "OneDrive");
     const box = onedrive.getByRole("checkbox", { name: "Surveiller le dossier en temps réel" });
@@ -244,7 +251,7 @@ describe("Library card", () => {
     backend();
     const app = await renderApp();
     const musique = await card(app, "Musique");
-    await app.user.click(musique.getByRole("button", { name: "Renommer" }));
+    await app.user.click(musique.getByRole("button", { name: "Renommer…" }));
     const name = musique.getByRole("textbox", { name: "Nom" });
     await app.user.clear(name);
     await app.user.click(musique.getByRole("button", { name: "Enregistrer" }));
@@ -257,7 +264,7 @@ describe("Library card", () => {
 
     // Cancelled: nothing changes.
     const renamed = await card(app, "Ma musique");
-    await app.user.click(renamed.getByRole("button", { name: "Renommer" }));
+    await app.user.click(renamed.getByRole("button", { name: "Renommer…" }));
     await app.user.type(renamed.getByRole("textbox", { name: "Nom" }), " bis");
     await app.user.click(renamed.getByRole("button", { name: "Annuler" }));
     expect(app.screen.getByRole("article", { name: "Ma musique" })).toBeTruthy();
@@ -406,7 +413,7 @@ describe("Scan errors", () => {
     );
     await app.user.click(musique.getByRole("button", { name: "Exporter en texte…" }));
     expect(
-      await app.screen.findByText("Erreur de fichier : Accès refusé. (os error 5)"),
+      await app.screen.findByText("Erreur de fichier : accès refusé par Windows"),
     ).toBeTruthy();
   });
 });

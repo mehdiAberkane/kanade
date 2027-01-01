@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { count, errorText, type LibraryView, type ScanErrors } from "../lib/libraries";
 import { useAction } from "../lib/useAction";
+import { told } from "../lib/windowsError";
 
 /** The files the last scan could not read, and their export as text. */
 export function ScanErrorsPanel({ library }: { library: LibraryView }) {
@@ -31,7 +32,7 @@ export function ScanErrorsPanel({ library }: { library: LibraryView }) {
             {errors.errors.map((error, i) => (
               <li key={i}>
                 <span className="error-path">{error.path}</span>
-                <span className="hint">{error.message}</span>
+                <span className="hint">{told(error.message)}</span>
               </li>
             ))}
           </ul>

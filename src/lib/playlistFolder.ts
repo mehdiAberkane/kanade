@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { count, messageOf, scanDate } from "./libraries";
 import { useTauriEvents } from "./useLibraries";
+import { told } from "./windowsError";
 
 /** Where the folder stands. */
 export interface FolderState {
@@ -28,7 +29,7 @@ export const PLAYLIST_FOLDER_EVENT = "playlist-folder";
 export function folderLine(state: FolderState): string | null {
   if (state.folder === null) return null;
   if (state.error !== null) {
-    return `Impossible d'écrire dans ce dossier (${state.error}) : Kanade réessaie toutes les minutes.`;
+    return `Impossible d'écrire dans ce dossier (${told(state.error)}) : Kanade réessaie toutes les minutes.`;
   }
   if (state.updatedMs === null) return "Mise à jour en cours…";
   return `${count(state.files, "liste à jour", "listes à jour")}, le ${scanDate(state.updatedMs)}.`;

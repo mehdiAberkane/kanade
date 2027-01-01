@@ -178,7 +178,7 @@ const refuse = (error: unknown) => () =>
 /** The popover of « Suivre « name » dans une liste… », from its row of the list. */
 async function follow(app: App, name: string) {
   const label = `Suivre « ${name} » dans une liste`;
-  await app.user.click(app.screen.getByRole("button", { name: label }));
+  await app.user.click(app.screen.getByRole("button", { name: `${label}…` }));
   return app.within(app.screen.getByRole("dialog", { name: label }));
 }
 
@@ -468,7 +468,7 @@ describe("a playlist that follows a folder (KAN-129)", () => {
     // The keyboard is back on the button.
     expect(app.screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Suivre « Air » dans une liste",
+      "Suivre « Air » dans une liste…",
     );
     // Time to go there.
     await app.act(() => vi.advanceTimersByTimeAsync(5_000));

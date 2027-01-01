@@ -12,6 +12,7 @@ import type { QueueRow } from "./queue";
 import type { AutoKind } from "./rules";
 import { formatGain } from "./tracks";
 import { useTauriEvents } from "./useLibraries";
+import { told } from "./windowsError";
 
 export const PLAYER_EVENTS = {
   state: "player-state",
@@ -316,7 +317,7 @@ export function noticeText(notice: Notice): string {
     case "stopped":
       return "Lecture arrêtée : plusieurs morceaux de suite ne se lisent pas.";
     case "no_output":
-      return `Aucune sortie audio : ${notice.message}`;
+      return `Aucune sortie audio : ${told(notice.message)}`;
     case "output_gone":
       return "Sortie audio débranchée : lecture en pause.";
   }

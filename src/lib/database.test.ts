@@ -46,6 +46,7 @@ describe("databaseMessage", () => {
     expect(message).toEqual({
       tone: "error",
       text: "Impossible d'ouvrir la base de Kanade : disk full",
+      detail: "disk full",
     });
   });
 });
