@@ -667,6 +667,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     artiste), c'en est un.
   - Clic droit, touche Menu ou Maj+F10 (`isMenuKey`) : `GroupMenu`. La tuile reste marquée
     (`asked`), et le clavier y revient (`useGiveBack`).
+  - Les lignes de la médiathèque aussi (KAN-185, `src/lib/sideMenu.ts`, `SideMenus.tsx`) : une
+    liste, un groupe, une liste automatique, une bibliothèque (`SideThing`). Double clic : lire
+    (jamais une pause) ; Ctrl+Entrée : comme le bouton rond ; F2 et « Renommer… » : le nom se
+    tape sous la ligne (`NameHere`), sauf F2 sur la liste montrée, dont la page a le sien.
+    - Un seul `SideMenus` pour la fenêtre, comme `QueueMenus` : la colonne peut être dans un
+      volet, fermé avant la question ou la fenêtre que son menu ouvre.
+    - Les morceaux sont lus par `read` au moment de jouer, jamais avant. Ceux d'une bibliothèque,
+      dans l'ordre de la page Musique (`libraryOrder`).
+    - Ce qu'il partage avec « Plus » d'une liste est dans `playlistEntries.ts` et
+      `ExportPlaylist.tsx`. Une modification dite par un avis, d'où qu'elle vienne : `editsSaid`.
 - En-tête d'une page (KAN-170, `GroupHeader.tsx`, règles dans `docs/interface.md`) : le même
   pour un album, un artiste, un genre, un dossier, une liste, un groupe de listes et les
   Favoris. Une nouvelle page de ce genre le prend aussi.

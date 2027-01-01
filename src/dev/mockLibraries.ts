@@ -819,6 +819,15 @@ export function createMockLibraries({
         stop(entry);
         changed();
         return null;
+      case "library_reveal":
+        // The Explorer opens on the Rust side: nothing to show here.
+        return entry.reachable
+          ? null
+          : refuse({
+              code: "root_unavailable",
+              root: entry.view.root,
+              message: "folder not found",
+            });
       case "library_relocate":
         // The drive came back as F:.
         entry.view.root = entry.view.root.replace(/^[A-Z]:/, "F:");

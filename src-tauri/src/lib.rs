@@ -284,6 +284,7 @@ pub fn run() {
             commands::track_cover,
             commands::tracks_list,
             commands::track_reveal,
+            commands::library_reveal,
             commands::track_view_get,
             commands::track_view_set,
             commands::album_view_get,

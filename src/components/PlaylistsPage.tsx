@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { cardState, count, formatNumber, messageOf } from "../lib/libraries";
+import { cardState, count, formatNumber } from "../lib/libraries";
 import { isMaking, useNavigation, type ChosenList, type Place } from "../lib/navigation";
 import { say } from "../lib/notices";
 import {
   createdId,
-  DEFAULT_EXPORT,
   folderShown,
   importedRuleText,
   importedText,
@@ -15,10 +14,8 @@ import {
   playlistTree,
   listCover,
   RENAME_KEY,
-  type ExportOptions,
   type ImportReport,
   type Playlist,
-  type PlaylistEdit,
   type PlaylistFolder,
 } from "../lib/playlists";
 import { LIST_BACK } from "../lib/playlistUndo";
@@ -26,7 +23,7 @@ import { AUTO_SIZES, AUTO_TEXTS, newSeed, ruleSummary, type AutoList } from "../
 import { formatSize, formatTotalDuration, totals, type Track } from "../lib/tracks";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
-import { exportPlaylist, usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
+import { editsSaid, usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { useSettings } from "../lib/useSettings";
 import { useTracks, useTrackView } from "../lib/useTracks";
 import { useGroupEntries } from "./groupEntries";
@@ -35,6 +32,7 @@ import { Icon } from "./Icon";
 import { MenuButton } from "./MenuButton";
 import { MAKE_LISTS, useMakeLists } from "./MakeLists";
 import { NamedHeading } from "./NamedHeading";
+import { copyEntry } from "./playlistEntries";
 import { PlaylistHeader } from "./PlaylistHeader";
 import { RuleEditor } from "./RuleEditor";
 import { PlaylistNav, PlaylistThumb } from "./SideLists";
@@ -75,7 +73,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   /** The rule of the playlist shown being changed. */
   const [ruling, setRuling] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [exportOptions, setExportOptions] = useState<ExportOptions>(DEFAULT_EXPORT);
   // Another playlist chosen, here or in the médiathèque's column: what was
   // being done with the one before is dropped.
   const [shownAt, setShownAt] = useState<Place>(place);
@@ -160,22 +157,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     };
   }, [go]);
 
-  /** Runs an edit; what went wrong is said. */
-  async function run(edit: PlaylistEdit) {
-    try {
-      return await api.edit(edit);
-    } catch (e) {
-      say({ text: messageOf(e), error: true });
-      return null;
-    }
-  }
-
-  /** Runs an edit that takes something, and says it, « Annuler » beside it (KAN-176). */
-  async function take(edit: PlaylistEdit) {
-    const done = await run(edit);
-    if (done?.gesture) say({ text: done.gesture.done, gesture: done.gesture });
-    return done;
-  }
+  const { run, take } = editsSaid(api.edit);
 
   /** Takes tracks out of a playlist. */
   const takeOut = ({ id }: Playlist, tracks: number[]) => take({ kind: "remove", id, tracks });
@@ -187,17 +169,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   async function duplicate({ id }: Playlist) {
     const done = await run({ kind: "duplicate", id });
     if (done) choose({ kind: "playlist", id: createdId(done) });
-  }
-
-  async function exportFile({ id }: Playlist) {
-    try {
-      const text = await exportPlaylist(id, exportOptions);
-      if (!text) return;
-      say({ text });
-      setExporting(false);
-    } catch (e) {
-      say({ text: messageOf(e), error: true });
-    }
   }
 
   async function deletePlaylist({ id }: Playlist) {
@@ -330,10 +301,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           onDuplicate={() => void duplicate(playlist)}
           onMove={(to) => void run({ kind: "moveTo", id: playlist.id, folder: to })}
           exporting={exporting}
-          options={exportOptions}
-          onOptions={setExportOptions}
           onExporting={setExporting}
-          onExport={() => void exportFile(playlist)}
           onDelete={() => void deletePlaylist(playlist)}
           summary={playlist.rule && ruleSummary(playlist.rule, libraryName)}
           onEditRule={() => {
@@ -665,19 +633,7 @@ function AutoView({ list, byId, loading, onCopy, table }: AutoProps) {
   const { tracks } = playlistTracks({ tracks: list.tracks }, byId);
   const sum = totals(tracks);
   const entries = useGroupEntries(tracks, list.name);
-  const more = [
-    entries.queue,
-    [
-      {
-        label: "Copier en liste",
-        icon: "duplicates" as const,
-        hint: "Une liste ordinaire, qui garde ses morceaux d'aujourd'hui",
-        why: tracks.length === 0 ? "Aucun morceau." : null,
-        run: onCopy,
-      },
-    ],
-    entries.send,
-  ];
+  const more = [entries.queue, [copyEntry(tracks.length, onCopy)], entries.send];
   return (
     <>
       <GroupHeader

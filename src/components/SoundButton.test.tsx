@@ -76,14 +76,19 @@ describe("« Son »", () => {
     expect(document.activeElement).toBe(on);
     await user.click(on);
     await waitFor(() => {
-      expect(controls.pop()).toMatchObject({ action: "equalizer", equalizer: { on: true } });
+      expect(controls[controls.length - 1]).toMatchObject({
+        action: "equalizer",
+        equalizer: { on: true },
+      });
       // Said by its button too, once closed.
       expect(button.getAttribute("aria-label")).toBe("Son : égaliseur activé");
       expect(button.classList.contains("now-on")).toBe(true);
     });
     await user.selectOptions(panel.getByRole("combobox", { name: "Préréglage" }), "Rock");
     await waitFor(() => {
-      expect(controls.pop()).toMatchObject({ equalizer: { on: true, preset: "rock" } });
+      expect(controls[controls.length - 1]).toMatchObject({
+        equalizer: { on: true, preset: "rock" },
+      });
     });
 
     await user.keyboard("{Escape}");

@@ -2,10 +2,13 @@
 // and the Listes pages in the classic layout, in the médiathèque's column
 // otherwise (KAN-66), where each has a picture and says what it is. The one
 // the built-in player's queue comes from is marked (KAN-96).
-import { useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { comboOf } from "../lib/combos";
 import { useCover } from "../lib/covers";
 import { followDrag, scrollAtEdge } from "../lib/drag";
 import { scrollerOf } from "../lib/follow";
+import { thingButton } from "../lib/groups";
 import {
   ALL_MUSIC,
   cardState,
@@ -14,21 +17,67 @@ import {
   messageOf,
   type LibraryView,
 } from "../lib/libraries";
-import type { ChosenList } from "../lib/navigation";
+import { useNavigation, type ChosenList } from "../lib/navigation";
 import { say } from "../lib/notices";
 import { playingFrom, usePlaying } from "../lib/playing";
-import type { Playlist, PlaylistFolder } from "../lib/playlists";
+import { nameTaken, type Playlist, type PlaylistFolder } from "../lib/playlists";
 import type { AutoList } from "../lib/rules";
+import { useSideMenu, type SideThing } from "../lib/sideMenu";
+import { useKeys } from "../lib/useKeys";
 import { usePlaylists } from "../lib/usePlaylists";
 import { Icon } from "./Icon";
+import { NameForm } from "./NameForm";
 import { PlayingMark } from "./PlayingMark";
 
 const BADGES = { scanning: "scan", queued: "en attente", offline: "hors ligne", idle: null };
 
 const tracksText = (n: number) => count(n, "morceau", "morceaux");
 
-/** A line of a column: its name, and what the médiathèque adds. */
+/** The name a line asks for, under it (KAN-185). */
+interface Renaming {
+  label: string;
+  /** Whether another already has the name. */
+  taken: (name: string) => boolean;
+  rename: (name: string) => Promise<unknown>;
+}
+
+/**
+ * The field for it: given or not, `onDone`. Another page opened: the name is
+ * given up, as on a playlist's own.
+ */
+function NameHere(props: Renaming & { name: string; onDone: () => void; onGiveUp: () => void }) {
+  const { onDone, onGiveUp } = props;
+  const { place } = useNavigation();
+  const [from] = useState(place);
+  useEffect(() => {
+    if (place !== from) onGiveUp();
+  }, [place, from, onGiveUp]);
+  return (
+    // Its Escape leaves open the popover the column may be in.
+    <div className="side-rename" data-escape>
+      <NameForm
+        label={props.label}
+        initial={props.name}
+        taken={props.taken}
+        onSubmit={async (name) => {
+          await props.rename(name);
+          onDone();
+        }}
+        onCancel={onDone}
+      />
+    </div>
+  );
+}
+
+/**
+ * A line of a column: its name, and what the médiathèque adds. A click opens
+ * its page; a double click plays it, a right click has the rest (KAN-185).
+ */
 function Item(props: {
+  /** What it stands for. */
+  thing: SideThing;
+  /** What has a name of the user's. */
+  renaming?: Renaming;
   current: boolean;
   onClick: () => void;
   onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
@@ -46,14 +95,46 @@ function Item(props: {
   /** The player's queue comes from it, playing or paused. */
   playing?: "playing" | "paused" | null;
 }) {
-  return (
+  const { thing, renaming } = props;
+  const menus = useSideMenu();
+  const { map } = useKeys();
+  const button = useRef<HTMLButtonElement>(null);
+  const [naming, setNaming] = useState(false);
+  const askName =
+    renaming &&
+    (() => {
+      setNaming(true);
+    });
+  const asks = thingButton(
+    () => {
+      menus.play(thing, true);
+    },
+    (at) => {
+      menus.ask({ ...at, thing, onRename: askName });
+    },
+  );
+  const line = (
     <button
+      ref={button}
       type="button"
       className={
         [props.rich ? "side-item" : "", props.className ?? ""].join(" ").trim() || undefined
       }
       aria-current={props.current ? "true" : undefined}
       onClick={props.onClick}
+      onDoubleClick={() => {
+        menus.play(thing, false);
+      }}
+      onContextMenu={asks.onContextMenu}
+      onKeyDown={(event) => {
+        const combo = comboOf(event);
+        // Of the playlist shown, it is the page's (KAN-186).
+        const here = askName && !(props.current && thing.kind !== "library");
+        if (here && combo !== null && map.rename.includes(combo)) {
+          event.preventDefault();
+          askName();
+        } else asks.onKeyDown(event);
+      }}
       onPointerDown={props.onPointerDown}
     >
       {props.rich && props.thumb}
@@ -72,6 +153,24 @@ function Item(props: {
       {props.badge && <span className="badge">{props.badge}</span>}
       {!props.rich && <span className="count">{formatNumber(props.number)}</span>}
     </button>
+  );
+  return (
+    <>
+      {line}
+      {naming && renaming && (
+        <NameHere
+          {...renaming}
+          name={props.name}
+          onDone={() => {
+            setNaming(false);
+            (button.current as HTMLButtonElement).focus();
+          }}
+          onGiveUp={() => {
+            setNaming(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -92,6 +191,7 @@ export function LibraryNav(props: {
     <ul>
       <li>
         <Item
+          thing={{ kind: "library", library: null }}
           current={props.current === null}
           playing={playingFrom(playing, { kind: "library", id: null })}
           onClick={() => {
@@ -114,6 +214,13 @@ export function LibraryNav(props: {
         return (
           <li key={l.id}>
             <Item
+              thing={{ kind: "library", library: l }}
+              renaming={{
+                label: "Nouveau nom de la bibliothèque",
+                // Two may have the same: their folders tell them apart.
+                taken: () => false,
+                rename: (name) => invoke("library_rename", { id: l.id, name }),
+              }}
               current={props.current === l.id}
               playing={playingFrom(playing, { kind: "library", id: l.id })}
               onClick={() => {
@@ -205,14 +312,24 @@ export function PlaylistNav(props: {
 }) {
   const { tree, current, rich } = props;
   const playing = usePlaying();
+  const edit = usePlaylists()?.edit;
   const { filing, start } = useFiling(tree.folders.map((f) => f.folder));
   const isCurrent = (kind: ChosenList["kind"], id: ChosenList["id"]) =>
     current?.kind === kind && current.id === id;
   // One shown stays, even emptied: the page shows it.
   const auto = props.auto.filter((a) => a.tracks.length > 0 || isCurrent("auto", a.kind));
+  const all = [...tree.folders.flatMap((f) => f.playlists), ...tree.loose];
   const item = (p: Playlist) => (
     <li key={p.id}>
       <Item
+        thing={{ kind: "playlist", playlist: p }}
+        renaming={
+          edit && {
+            label: "Nouveau nom de la liste",
+            taken: (name) => nameTaken(all, name, p.id),
+            rename: (name) => edit({ kind: "rename", id: p.id, name }),
+          }
+        }
         className={filing?.playlist === p.id ? "dragged" : undefined}
         current={isCurrent("playlist", p.id)}
         playing={playingFrom(playing, { kind: "playlist", id: p.id })}
@@ -242,6 +359,19 @@ export function PlaylistNav(props: {
       {tree.folders.map(({ folder, playlists }) => (
         <li key={`folder-${String(folder.id)}`} className={into(folder.id)} data-folder={folder.id}>
           <Item
+            thing={{ kind: "folder", folder, playlists }}
+            renaming={
+              edit && {
+                label: "Nouveau nom du groupe",
+                taken: (name) =>
+                  nameTaken(
+                    tree.folders.map((f) => f.folder),
+                    name,
+                    folder.id,
+                  ),
+                rename: (name) => edit({ kind: "renameFolder", id: folder.id, name }),
+              }
+            }
             className="side-folder"
             current={isCurrent("folder", folder.id)}
             playing={playingFrom(playing, { kind: "folder", id: folder.id })}
@@ -270,6 +400,7 @@ export function PlaylistNav(props: {
             {auto.map((a) => (
               <li key={a.kind}>
                 <Item
+                  thing={{ kind: "auto", list: a }}
                   current={isCurrent("auto", a.kind)}
                   playing={playingFrom(playing, { kind: "auto", id: a.kind })}
                   onClick={() => {

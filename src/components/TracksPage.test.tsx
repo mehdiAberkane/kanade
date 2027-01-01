@@ -1467,7 +1467,7 @@ describe("Track menu", () => {
 
     await app.user.pointer({ keys: "[MouseRight]", target: rowOf("Andy") });
     await chooseIn(app, "Fichier", "Afficher dans l'Explorateur");
-    expect(calls[calls.length - 1].cmd).toBe("track_reveal");
+    expect(calls.filter((c) => c.cmd === "track_reveal")).toHaveLength(1);
     expect(app.screen.queryByRole("menu")).toBeNull();
   });
 

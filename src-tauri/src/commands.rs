@@ -3168,6 +3168,13 @@ pub fn track_reveal(id: TrackId, libraries: State<'_, Libraries>) -> Result<(), 
     open_explorer(&target)
 }
 
+/// The same, for the folder of a library (KAN-185).
+#[tauri::command(async)]
+pub fn library_reveal(id: LibraryId, libraries: State<'_, Libraries>) -> Result<(), LibraryError> {
+    let target = libraries.get()?.reveal_library(id)?;
+    open_explorer(&target)
+}
+
 fn open_explorer(target: &RevealTarget) -> Result<(), LibraryError> {
     let program = windows_program("explorer.exe", windows_folder().as_deref()).map_err(io_error)?;
     let mut explorer = std::process::Command::new(program);

@@ -36,14 +36,8 @@ function sayError(error: unknown) {
 }
 
 export function usePlayer() {
-  const [players, setPlayers] = useState<Players | null>(null);
+  const players = usePlayers();
   const [asking, setAsking] = useState<Asking | null>(null);
-
-  useEffect(() => {
-    invoke<Players>("players_list").then(setPlayers, () => {
-      // Not read: Windows' own player, which needs nothing.
-    });
-  }, []);
 
   const run = useCallback(async (ids: number[], play: Play, allowOnline: boolean) => {
     hush(KEY);
@@ -162,19 +156,16 @@ export function usePlayer() {
   };
 }
 
-/** Said once another player is chosen in Réglages › Lecture: the keys follow. */
+/** Said once another player is chosen in Réglages › Lecture: what plays follows. */
 export const PLAYER_CHOSEN = "kanade:player-chosen";
 
-/**
- * Whether Kanade's own player is the one chosen (KAN-75): its keys do
- * nothing with another. Kanade's own until told.
- */
-export function useBuiltinChosen(): boolean {
+/** The players, read again when another is chosen; null until told. */
+function usePlayers(): Players | null {
   const [players, setPlayers] = useState<Players | null>(null);
   useEffect(() => {
     const read = () => {
       invoke<Players>("players_list").then(setPlayers, () => {
-        // Not read: Kanade's own, the default.
+        // Not read: Kanade's own, which needs nothing.
       });
     };
     read();
@@ -185,5 +176,13 @@ export function useBuiltinChosen(): boolean {
       window.removeEventListener(DATA_IMPORTED, read);
     };
   }, []);
-  return playerInUse(players).builtin;
+  return players;
+}
+
+/**
+ * Whether Kanade's own player is the one chosen (KAN-75): its keys do
+ * nothing with another. Kanade's own until told.
+ */
+export function useBuiltinChosen(): boolean {
+  return playerInUse(usePlayers()).builtin;
 }

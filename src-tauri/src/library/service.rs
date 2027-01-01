@@ -682,6 +682,10 @@ impl LibraryService {
         self.index().reveal_target(id)
     }
 
+    pub fn reveal_library(&self, id: LibraryId) -> Result<RevealTarget, LibraryError> {
+        self.index().reveal_library(id)
+    }
+
     /// The cover of track `id` as a JPEG, empty when it has none, made from
     /// its tags or its folder and kept in `cache`. The index is free again
     /// before the image is read.

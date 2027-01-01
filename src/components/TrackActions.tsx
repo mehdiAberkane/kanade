@@ -73,7 +73,7 @@ export function TrackContexts({
 }
 
 /** The player's question: files on OneDrive. What it says is a notice (usePlayer). */
-export function PlayerQuestion({ actions }: { actions: TrackActions }) {
+export function PlayerQuestion({ actions }: { actions: Pick<TrackActions, "player"> }) {
   const { asking } = actions.player;
   return (
     asking && (
