@@ -233,7 +233,7 @@
 }
 
 :root[data-theme="dark"] {
-  --edge-share: 50%;
+  --edge-share: 53%;
 }
 
 body {
@@ -371,16 +371,31 @@ textarea {
   scrollbar-width: thin;
 }
 
-/* A list of choices, as high as the buttons, its arrow in the text's colour. */
-select {
-  appearance: none;
+/* What is typed in and a list of choices (KAN-208), as high as the buttons:
+   their edge is the line at a button's foot, 3:1 inside and out. */
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])),
+select,
+textarea {
   box-sizing: border-box;
   max-width: 100%;
   min-height: var(--control);
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   border-radius: var(--round);
-  padding: 0.2rem 1.75rem 0.2rem 0.7rem;
+  padding: var(--space-1) var(--space-2);
   background-color: var(--bg);
+  color: var(--text);
+}
+
+/* The example in an empty one: as readable as any second line. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The arrow of a list, in the text's colour. */
+select {
+  appearance: none;
+  padding-right: 1.75rem;
   background-image:
     linear-gradient(45deg, transparent 50%, currentcolor 50%),
     linear-gradient(-45deg, transparent 50%, currentcolor 50%);
@@ -389,12 +404,14 @@ select {
     right 0.7rem top 55%;
   background-size: 4px 4px;
   background-repeat: no-repeat;
-  color: var(--text);
   text-overflow: ellipsis;
   cursor: pointer;
 }
 
-select:hover:not(:disabled) {
+input:where(
+    :not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])
+  ):hover:not(:disabled),
+:is(select, textarea):hover:not(:disabled) {
   border-color: var(--text);
 }
 
@@ -954,7 +971,6 @@ svg.icon {
 
 .update-btn.busy {
   cursor: default;
-  opacity: 0.85;
 }
 
 .banner {
@@ -1185,15 +1201,6 @@ h1 {
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.5rem;
-}
-
-.library-actions input {
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.35rem 0.5rem;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
 }
 
 .scan-errors {
@@ -1636,12 +1643,6 @@ main {
 .jump-to input {
   width: 12rem;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.3rem 0.5rem;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
 }
 
 .track-table {
@@ -1873,7 +1874,10 @@ main {
   background: var(--hover);
 }
 
-.track-row.dim {
+/* What cannot be played, or was set aside (KAN-208): in the grey of a second
+   line, as readable as it is. Never by its opacity, which nothing measures. */
+:is(.track-row, .album-tile, .queue-list li, .now-next li, .found-groups li).dim,
+.health-issue.ignored {
   color: var(--muted);
 }
 
@@ -2218,16 +2222,6 @@ main {
 .time-field input {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.35rem 0.5rem;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-
-.tag-input input::placeholder {
-  color: var(--muted);
 }
 
 .tag-field.touched input {
@@ -2297,15 +2291,6 @@ main {
   gap: 0.5rem;
   align-items: center;
   margin-top: 0.4rem;
-}
-
-.tag-tool-row input[type="text"] {
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.3rem 0.5rem;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
 }
 
 .tag-tool-row input[aria-invalid="true"] {
@@ -2752,8 +2737,10 @@ main {
   user-select: none;
 }
 
-.album-tile.dim {
-  opacity: 0.55;
+/* Its picture fades, never its words (KAN-208). */
+.album-tile.dim .album-cover {
+  opacity: 0.45;
+  filter: grayscale(0.6);
 }
 
 .album-cover {
@@ -3214,12 +3201,7 @@ main {
 .search-field {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.4rem 0.7rem;
   background: var(--panel);
-  color: var(--text);
-  font: inherit;
 }
 
 /* The field, and at its end what was found and the key that comes back to it
@@ -3316,10 +3298,6 @@ mark {
   position: relative;
   display: flex;
   max-width: 22rem;
-}
-
-.found-groups li.dim {
-  color: var(--muted);
 }
 
 .found-card {
@@ -3698,6 +3676,11 @@ mark {
 :root[data-backdrop] .search-field {
   background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
   backdrop-filter: var(--glass-filter);
+}
+
+/* Its edge, on the glass: the grey that is readable there. */
+:root[data-backdrop] :is(.search-field, .search-pill) {
+  --edge: var(--muted);
 }
 
 /* The header of the list stays nearly solid: rows scroll under it. */
@@ -4251,10 +4234,6 @@ fieldset.settings-section legend + * {
   justify-content: space-between;
   gap: 0.5rem 1rem;
   padding: 0.5rem 0.8rem;
-}
-
-.health-issue.ignored {
-  opacity: 0.6;
 }
 
 .health-issue-text {
@@ -4966,10 +4945,6 @@ fieldset.settings-section legend + * {
   border-radius: var(--round);
 }
 
-.queue-list li.dim {
-  opacity: 0.55;
-}
-
 /* A row dragged in the queue (KAN-114), and where it would go. */
 .queue-list.dragging {
   cursor: grabbing;
@@ -5136,19 +5111,6 @@ fieldset.settings-section legend + * {
   font-size: var(--type-note);
 }
 
-.rule-editor input:not([type="checkbox"]) {
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.3rem 0.45rem;
-  background: var(--bg);
-  color: var(--text);
-}
-
-/* As high as the fields beside them. */
-.rule-editor select {
-  min-height: 2.25rem;
-}
-
 .rule-editor input[type="checkbox"] {
   margin-right: 0.35rem;
 }
@@ -5253,14 +5215,6 @@ fieldset.settings-section legend + * {
   gap: 0.2rem;
   min-width: 12rem;
   flex: 1;
-}
-
-.name-form input {
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.35rem 0.5rem;
-  background: var(--bg);
-  color: var(--text);
 }
 
 .name-form-buttons {
@@ -5912,7 +5866,7 @@ fieldset.settings-section legend + * {
   gap: 0.6rem;
   min-width: 0;
   height: 2.75rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--edge);
   border-radius: var(--round-pill);
   padding: 0 1rem;
   background: var(--panel);
@@ -5922,7 +5876,7 @@ fieldset.settings-section legend + * {
 }
 
 .search-pill:hover {
-  border-color: var(--border);
+  border-color: var(--text);
   color: var(--text);
 }
 
@@ -6373,12 +6327,8 @@ fieldset.settings-section legend + * {
   white-space: nowrap;
 }
 
-.now-next-artist,
-.now-next li.dim {
-  color: var(--muted);
-}
-
 .now-next-artist {
+  color: var(--muted);
   font-size: var(--type-note);
 }
 
@@ -7429,10 +7379,6 @@ fieldset.settings-section legend + * {
 }
 
 /* Its disk is not there: greyed, what is written on it as readable as ever. */
-.wall .album-tile.dim {
-  opacity: 1;
-}
-
 .wall .dim .wall-cover {
   opacity: 0.4;
 }
@@ -7555,9 +7501,13 @@ fieldset.settings-section legend + * {
 }
 
 :root[data-layout="wall"] .history-btns .round-btn,
-:root[data-layout="wall"] :is(.mediatheque-btn, .search-pill, .search-field),
+:root[data-layout="wall"] .mediatheque-btn,
 :where(:root[data-layout="wall"] .top-search) .btn {
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-lifted);
+}
+
+:root[data-layout="wall"] :is(.search-pill, .search-field) {
   box-shadow: var(--shadow-lifted);
 }
 
@@ -8002,15 +7952,8 @@ fieldset.settings-section legend + * {
 
 .search-bar-top .search-field {
   height: 2.75rem;
-  box-sizing: border-box;
-  border-color: transparent;
   border-radius: var(--round-pill);
   padding-left: 2.75rem;
-  background: var(--panel);
-}
-
-.search-bar-top .search-field:hover {
-  border-color: var(--border);
 }
 
 .search-bar-top .search-row .btn {
@@ -8132,8 +8075,13 @@ fieldset.settings-section legend + * {
   margin: 0.25rem 0 0.75rem;
 }
 
+/* Off: its curve in grey. */
 .eq-off {
-  opacity: 0.6;
+  color: var(--muted);
+}
+
+.eq-off .slider {
+  --slider-fill: var(--muted);
 }
 
 .eq-band {
@@ -8228,7 +8176,7 @@ fieldset.settings-section legend + * {
 }
 
 .playing-mark.paused {
-  opacity: 0.6;
+  color: var(--muted);
 }
 
 .nav-btn .playing-mark {
@@ -8269,11 +8217,4 @@ fieldset.settings-section legend + * {
 
 .listenbrainz-token input {
   width: 22rem;
-  max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--round);
-  padding: 0.4rem 0.6rem;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
 }

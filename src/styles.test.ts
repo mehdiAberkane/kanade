@@ -1067,6 +1067,72 @@ describe("the play buttons (KAN-207)", () => {
   });
 });
 
+describe("the fields and the greyed (KAN-208)", () => {
+  /** Each place a field is typed in, and a list of choices. */
+  const PAGE = `<div class="app"><input class="search-field"><select></select><textarea></textarea>
+      <div class="library-actions"><input></div><div class="tag-input"><input type="text"></div>
+      <div class="tag-tool-row"><input type="text"></div><div class="rule-editor"><input type="number">
+      </div><form class="name-form"><input></form><div class="listenbrainz-token">
+      <input type="password"></div><input type="search" class="filter-genre"><input type="search" class="chooser-search"></div>`;
+
+  it.each(LOOKS.filter((look) => look.layout === "library"))(
+    "have one edge everywhere: $palette",
+    ({ appearance, modes }) => {
+      for (const mode of modes) {
+        show(PAGE, [FIELDS, app, themes], appearance, mode);
+        const edges = [...document.querySelectorAll(".app :is(input, select, textarea)")].map(
+          (field) => {
+            const { borderTopWidth, borderTopStyle, borderTopColor, minHeight } =
+              getComputedStyle(field);
+            return [borderTopWidth, borderTopStyle, borderTopColor, minHeight].join(" ");
+          },
+        );
+        expect(edges).toHaveLength(11);
+        expect(new Set(edges).size).toBe(1);
+        expect(edges[0]).toMatch(/^1px solid /);
+      }
+    },
+  );
+
+  it("draw that edge in one rule, and every example in the second line's grey", () => {
+    const own = RULES.filter(
+      ({ selector, says }) =>
+        /(\b(input|select|textarea)|\.search-(field|pill))\)?$/.test(selector) &&
+        /border(-color)?: [^;]*var\(--border\)/.test(says),
+    );
+    expect(own.map(({ selector }) => selector)).toEqual([".swatch-free input"]);
+    const examples = RULES.filter(({ selector }) => selector.endsWith("::placeholder"));
+    expect(examples).toHaveLength(1);
+    expect(examples[0].says).toMatch(/color: var\(--muted\);\s+opacity: 1;/);
+  });
+
+  it("grey words by their colour, never by an opacity nothing measures", () => {
+    // What cannot be used, is pressed or dragged; pictures, lights and waves.
+    const allowed =
+      /:disabled|:has\(input:disabled\)|:active$|dragged|cover$|\.icon$|\.neon |now-waves$|^\.mark$|\.mark:hover ~ \.mark$/;
+    const faded = RULES.filter(({ says }) => /(^|[^-\w])opacity: (?![01];)/.test(says));
+    expect(faded.length).toBeGreaterThan(10);
+    const wrong = faded.filter(({ selector }) =>
+      selector.split(/,(?![^(]*\))/).some((one) => !allowed.test(one.trim())),
+    );
+    expect(wrong.map(({ selector }) => selector)).toEqual([]);
+    show(
+      `<ul class="queue-list"><li class="dim" id="queue"></li></ul>
+        <div class="album-tile dim" id="tile"><img class="album-cover" alt=""></div>
+        <div class="card health-issue ignored" id="issue"></div><div class="eq-off" id="off"></div>
+        <i id="muted" style="color: var(--muted)"></i>`,
+      [app, themes],
+      DEFAULT_APPEARANCE,
+      "dark",
+    );
+    for (const id of ["#queue", "#tile", "#issue", "#off"]) {
+      expect(styleOf(id).color).toBe(styleOf("#muted").color);
+      expect(styleOf(id).opacity || "1").toBe("1");
+    }
+    expect(Number(styleOf("#tile .album-cover").opacity)).toBeLessThan(1);
+  });
+});
+
 describe("the main colour (KAN-207)", () => {
   it("lights the window once, and no panel", () => {
     const frame =

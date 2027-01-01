@@ -71,7 +71,6 @@ body,
   flex: 1;
   font-size: var(--type-note);
   font-weight: 600;
-  opacity: 0.9;
 }
 
 /* The sleep timer set (KAN-92). */
