@@ -65,42 +65,22 @@ const FAMILIES = {
   spaces: {
     property: /^(?:(?:row-|column-)?gap|(?:padding|margin)(?:-[a-z-]+)?)$/,
     parts: lengths,
-    steps: ["0.25rem", "0.5rem", "0.75rem", "1rem", "1.5rem", "2rem"],
-    before: {
-      "0.05em": 1,
-      "0.05rem": 3,
+    // By the variables only (KAN-209).
+    steps: [],
+    before: {},
+    own: {
+      // A tab over the line under it.
       "1px": 1,
-      "0.1rem": 9,
-      "2px": 1,
-      "0.15rem": 8,
-      "0.2rem": 14,
-      "4px": 8,
-      "0.3em": 1,
-      "0.3rem": 18,
-      "0.35rem": 33,
-      "0.4rem": 39,
-      "7px": 5,
-      "0.45rem": 3,
-      "8px": 2,
-      "0.55rem": 2,
-      "0.6rem": 33,
-      "0.65rem": 1,
-      "0.7rem": 6,
-      "0.8rem": 4,
-      "0.85rem": 2,
-      "0.9rem": 14,
-      "16px": 1,
-      "1.1rem": 1,
-      "1.2rem": 6,
-      "1.25rem": 15,
-      "1.35rem": 1,
-      "1.6rem": 3,
-      "1.75rem": 3,
-      "1.8rem": 1,
-      "36px": 1,
+      // A field's text, after the glass drawn in it.
       "2.75rem": 2,
+      // The widest margins, where the rest follows the window.
       "4rem": 1,
       "6rem": 2,
+      // The drawings: Manga's hard shadows, Papier's tape, Kabuki's curtain,
+      // Sashiko's seam.
+      "4px": 5,
+      "36px": 1,
+      "7px": 5,
     },
   },
   corners: {
@@ -179,7 +159,9 @@ describe("the scales", () => {
         ([, value]) => value,
       );
     expect(variables("type")).toEqual(FAMILIES.text.steps);
-    expect(variables("space")).toEqual(FAMILIES.spaces.steps);
+    expect(variables("space")).toEqual([
+      ...["0.125rem", "0.25rem", "0.5rem", "0.75rem", "1rem", "1.5rem", "2rem"],
+    ]);
     expect(variables("round")).toEqual([
       "min(4px, var(--frame-radius))",
       "min(8px, var(--frame-radius))",

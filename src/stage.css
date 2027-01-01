@@ -23,7 +23,7 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: clamp(1.25rem, 5vh, 4rem) var(--stage-edge) 0;
+  padding: clamp(var(--space-5), 5vh, 4rem) var(--stage-edge) 0;
   overflow: hidden;
   background: var(--decor, none), var(--page-pattern, none), var(--bg);
   color: var(--text);
@@ -100,7 +100,7 @@
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: clamp(1.5rem, 5vw, 6rem);
+  gap: clamp(var(--space-5), 5vw, 6rem);
   min-height: 0;
 }
 
@@ -136,7 +136,7 @@
   flex: 1 1 0;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(0.4rem, 1.4vh, 1.25rem);
+  gap: clamp(var(--space-2), 1.4vh, var(--space-4));
   min-width: 0;
   max-height: 100%;
 }
@@ -155,7 +155,7 @@
 .stage-title {
   --stage-size: clamp(2rem, min(6vw, 11vh), 8rem);
 
-  padding-block: 0.05em;
+  padding-block: var(--space-half);
   font-size: var(--stage-size);
   font-weight: 800;
   line-height: 1.08;
@@ -197,12 +197,12 @@
 /* --- The buttons, as large as the rest ----------------------------------- */
 
 .stage-buttons {
-  margin-top: clamp(0.5rem, 2vh, 2rem);
+  margin-top: clamp(var(--space-2), 2vh, var(--space-6));
 }
 
 .stage .now-buttons {
   flex-wrap: wrap;
-  gap: clamp(0.35rem, 1vw, 1.25rem);
+  gap: clamp(var(--space-2), 1vw, var(--space-5));
 }
 
 .stage .now-btn {
@@ -233,7 +233,7 @@
 }
 
 .stage .now-stop-after {
-  padding: 0.2rem 0.9rem;
+  padding: var(--space-1) var(--space-4);
   font-size: clamp(0.9rem, 1.2vw, 1.4rem);
 }
 
@@ -247,11 +247,11 @@
 
 .stage-foot {
   flex: none;
-  padding-block: clamp(0.5rem, 2vh, 1.75rem) clamp(0.5rem, 2vh, 1.5rem);
+  padding-block: clamp(var(--space-2), 2vh, var(--space-5));
 }
 
 .stage .now-progress {
-  gap: clamp(0.5rem, 1.2vw, 1.5rem);
+  gap: clamp(var(--space-2), 1.2vw, var(--space-5));
 }
 
 .stage .slider {
@@ -268,7 +268,7 @@
 
 .stage-next {
   min-height: 1.4em;
-  margin: 0.3em 0 0;
+  margin: var(--space-1) 0 0;
   overflow: hidden;
   color: var(--text);
   font-size: clamp(1rem, min(1.5vw, 3vh), 2rem);

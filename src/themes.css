@@ -514,7 +514,7 @@
 
 /* In the player's bar, the record comes half out of its sleeve. */
 :root[data-palette="momiji"] .now-cover-frame {
-  margin-right: 1.8rem;
+  margin-right: var(--space-6);
   isolation: isolate;
 }
 
@@ -808,12 +808,12 @@
 :root[data-palette="train"]:not([data-backdrop]) .now-playing {
   --tactile: 11px;
 
-  padding-top: calc(var(--tactile) + 0.4rem);
+  padding-top: calc(var(--tactile) + var(--space-2));
   background: linear-gradient(#1d2225, #15191b), var(--panel);
 }
 
 :root[data-palette="train"]:not([data-backdrop]) .app-library .now-playing {
-  padding-top: calc(var(--tactile) + 0.5rem);
+  padding-top: calc(var(--tactile) + var(--space-2));
 }
 
 :root[data-palette="train"]:not([data-backdrop]) .now-playing::before {
@@ -834,7 +834,7 @@
 /* The station's sign, in « En cours » and where the player is a column. */
 :root[data-palette="train"] :is(.now-column-titles, .now-tall .now-titles) {
   border-radius: var(--round-small);
-  padding: 0.7rem 0.85rem 1.35rem;
+  padding: var(--space-3) var(--space-4) var(--space-5);
   background:
     linear-gradient(var(--accent), var(--accent)) left bottom / 100% 0.6rem no-repeat,
     var(--sign);
@@ -866,7 +866,7 @@
 /* The line and its stops. */
 :root[data-palette="train"] .now-next li {
   position: relative;
-  padding-left: 1.6rem;
+  padding-left: var(--space-5);
 }
 
 :root[data-palette="train"] .now-next li::before,
@@ -1019,7 +1019,7 @@
   --stripe: 2.5rem;
 
   border-bottom: none;
-  padding-bottom: calc(0.5rem + 7px);
+  padding-bottom: calc(var(--space-2) + 7px);
   background:
     repeating-linear-gradient(
         90deg,
@@ -1124,7 +1124,7 @@
 }
 
 :root[data-palette="sashiko"] .app-library > .library-side {
-  padding: calc(0.5rem - 7px);
+  padding: calc(var(--space-2) - 7px);
 }
 
 :root[data-palette="sashiko"] .library-side .mediatheque {
@@ -1132,7 +1132,8 @@
 }
 
 :root[data-palette="sashiko"] .app-library > .now-column:not(.now-tall) {
-  padding: calc(0.75rem - 7px) calc(1rem - 7px - var(--scroll-bar)) calc(1rem - 7px);
+  padding: calc(var(--space-3) - 7px) calc(var(--space-4) - 7px - var(--scroll-bar))
+    calc(var(--space-4) - 7px);
 }
 
 /* What lies right on the tiles of Sentō or the curtain of Kabuki has a ground
@@ -1176,5 +1177,5 @@
   .topbar
   .brand {
   border-radius: var(--round-pill);
-  padding: 0.25rem 0.8rem;
+  padding: var(--space-1) var(--space-3);
 }

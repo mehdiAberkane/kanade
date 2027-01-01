@@ -1681,6 +1681,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Il tient aussi la liste des valeurs d'avant (`before`), avec leur nombre : elle ne fait
     que raccourcir. Une valeur qui a une raison de rester (le dessin d'une palette, la
     Scène) va dans `own`.
+  - Espaces (KAN-209) : par les variables seulement. Trois rythmes : 8 px dans un contrôle, 12
+    entre deux contrôles, 24 entre deux sections.
   - `--hover` et `--raised` valent pour chaque disposition.
   - Ce qui flotte (KAN-201, « What floats » en tête d'`App.css`) : menus, panneaux ouverts par un
     bouton, file, minuterie, avis. Son fond (`--surface-overlay`) remplace `--panel` pour tout
