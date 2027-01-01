@@ -198,6 +198,8 @@ export interface Settings {
   autoListSize: number;
   /** The list on the page goes to each new track of the player (KAN-163). */
   followPlaying: boolean;
+  /** Kanade opens on « Accueil » (KAN-213), rather than on the music. */
+  opensHome: boolean;
 }
 
 /** The events the Rust side sends (commands.rs). */

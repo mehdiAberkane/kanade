@@ -154,7 +154,7 @@ describe("the médiathèque", () => {
       side(app, nav)
         .getAllByRole("button")
         .map((b) => b.textContent.replace(/[\d\s]+$/, ""));
-    expect(names("Pages")).toEqual(["Musique", "Favoris"]);
+    expect(names("Pages")).toEqual(["Accueil", "Musique", "Favoris"]);
     expect(names("Entretien et réglages")).toEqual(["Entretien", "Réglages"]);
     const foot = side(app, "Entretien et réglages");
     const upkeep = foot.getByRole("button", { name: "Entretien" });
@@ -577,14 +577,14 @@ describe("a window with little room (KAN-192)", () => {
     side(app, list)
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label"));
-  const PAGES = ["Musique", "Favoris", "Santé", "Doublons", "Statistiques", "Réglages"];
+  const PAGES = ["Accueil", "Musique", "Favoris", "Santé", "Doublons", "Statistiques", "Réglages"];
 
   it("has the pages on a row of pictures when it is low", async () => {
     const low = windowMatching(lowWindow(100));
     backend({ overrides: { favorites_count: () => 12 } });
     const app = await renderApp();
     await rows(app);
-    expect(names(app, "Pages")).toEqual([null, null]);
+    expect(names(app, "Pages")).toEqual([null, null, null]);
     low(app, true);
     expect(names(app, "Pages")).toEqual(PAGES);
     // Nothing is folded any more: each is a click away.
@@ -603,7 +603,7 @@ describe("a window with little room (KAN-192)", () => {
     ).toBeTruthy();
     expect(blocks(app)).toContain("Largeur du menu");
     low(app, false);
-    expect(names(app, "Pages")).toEqual([null, null]);
+    expect(names(app, "Pages")).toEqual([null, null, null]);
   });
 
   it("has a rail when it is narrow, which opens the médiathèque beside it", async () => {
@@ -764,6 +764,7 @@ describe("Platine (KAN-156)", () => {
     await rows(app);
     const pages = side(app, "Pages");
     expect(pages.getAllByRole("button").map((b) => b.textContent.replace(/[\d\s]+$/, ""))).toEqual([
+      "Accueil",
       "Musique",
       "Favoris",
       "Listes",
@@ -987,11 +988,11 @@ describe("outside the app", () => {
   it("goes nowhere, and « Lire » has no player to ask", async () => {
     vi.resetModules();
     const { render, renderHook } = await import("@testing-library/react");
-    const { HOME, useNavigation } = await import("../lib/navigation");
+    const { MUSIC, useNavigation } = await import("../lib/navigation");
     const { PlayAll } = await import("./PlayAll");
     const { result } = renderHook(() => useNavigation());
     const nav = result.current;
-    expect(nav.place).toBe(HOME);
+    expect(nav.place).toBe(MUSIC);
     nav.go({ page: "health" });
     nav.open("health");
     for (const change of [nav.turn, nav.close, nav.search, nav.amend]) change({ query: "air" });

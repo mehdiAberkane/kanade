@@ -4,10 +4,11 @@ import { useSettings } from "../lib/useSettings";
 /**
  * A setting beside what it changes (KAN-178) rather than on the Réglages
  * page: how the lists sort, in « Colonnes »; how the artists are grouped, on
- * their tab. The lists follow at once (useListSettings).
+ * their tab; the page Kanade opens on, at the foot of « Accueil ». The lists
+ * follow at once (useListSettings).
  */
 export function SettingBox(props: {
-  name: "ignoreArticles" | "groupFeaturing";
+  name: "ignoreArticles" | "groupFeaturing" | "opensHome";
   title?: string;
   children: string;
 }) {

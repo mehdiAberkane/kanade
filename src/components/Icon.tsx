@@ -2,6 +2,7 @@
 // theme or the high contrast changes them too. Each is shown beside its
 // words, never alone without a name.
 const PATHS = {
+  home: "M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6",
   music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   playlists: "M3 6h12M3 12h12M3 18h8M17 18V8l4-1M17 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
   libraries: "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",

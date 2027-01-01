@@ -10,6 +10,7 @@ import { filterCount, NO_FILTERS, searchWords, type Filters } from "./search";
 import type { SettingsPlace } from "./settingsSections";
 
 export type Page =
+  | "home"
   | "tracks"
   | "favorites"
   | "playlists"
@@ -87,13 +88,14 @@ export interface History {
   made: number;
 }
 
-/** The music, all of it: where Kanade opens. */
-export const HOME: Place = { page: "tracks", library: null, list: null, tab: "tracks" };
+/** The music, all of it. */
+export const MUSIC: Place = { page: "tracks", library: null, list: null, tab: "tracks" };
 
 /** Places kept behind the one shown, at most. */
 export const KEPT_PLACES = 50;
 
-export const START: History = { places: [HOME], at: 0, ids: [0], made: 1 };
+/** The history of a window that opens on `place` (opening.ts). */
+export const startAt = (place: Place): History => ({ places: [place], at: 0, ids: [0], made: 1 });
 
 /** The tab a track is brought forward on (KAN-93). */
 const REVEAL_TABS: Record<Reveal["kind"], Tab> = {
@@ -172,7 +174,7 @@ function lastPlace({ places, at }: History, like: (place: Place) => boolean): Pl
 
 /** What the wall shows behind a page open over it: as it was left. */
 export function wallPlace(history: History): Place {
-  return lastPlace(history, isWall) ?? HOME;
+  return lastPlace(history, isWall) ?? MUSIC;
 }
 
 /** `history`, what was being done on the place shown given up. */
@@ -249,7 +251,7 @@ export const placeOf = (to: Destination): Place => ({ library: null, list: null,
  * Where `to` leads from `history` (KAN-167): the music's page, and the
  * favourites', keep their tab and their search from a library to another
  * and from one visit to the next, with nothing open. Not what comes with its
- * own: a figure's filters, a track that a search could hide, `HOME`.
+ * own: a figure's filters, a track that a search could hide, `MUSIC`.
  * On the wall of covers, the wall and the lists open over it each keep theirs.
  */
 export function placeFrom(history: History, to: Destination, wall = false): Place {
@@ -360,7 +362,7 @@ export function goToList() {
 
 /** Outside App (a component tested alone): the music, and nowhere to go. */
 export const OUTSIDE: Navigation = {
-  place: HOME,
+  place: MUSIC,
   id: 0,
   go: () => undefined,
   open: () => undefined,

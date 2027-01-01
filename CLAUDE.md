@@ -697,6 +697,26 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Mesuré à 1 440 × 900, « En cours » ouverte : la pochette et dix pistes d'un album, 11 px
       de reste (six pistes avant). Une ligne de plus dans l'en-tête en coûte une.
     - Tests : `openTab`, `backTo` et `trailOf` (`src/dev/testPages.ts`).
+- Accueil (KAN-213, `src/lib/home.ts`, `HomePage.tsx`, `src/lib/opening.ts`) : la page où Kanade
+  s'ouvre. Quatre rangées de pochettes : « Reprendre », « Ajoutés récemment », « Les plus écoutés
+  ces 30 derniers jours », « Favoris au hasard ». Une rangée vide n'est pas montrée.
+  - Rien de nouveau n'est mesuré : la liste des morceaux, l'historique d'écoute, et les dernières
+    listes jouées (album, liste, liste automatique, favoris), que `App` garde dans le stockage du
+    navigateur (`keepRecent`, `kanade.recents`, 24 au plus). Trop peu encore : les albums des
+    derniers morceaux écoutés. Ce qui est gardé est un `PlayOrigin`, cherché de nouveau à
+    l'ouverture de la page : disparu, il n'est pas montré.
+  - Seulement ce qui peut jouer (`playableAlbums`). Comme partout, le bouton rond lit, un clic
+    ouvre, un clic droit a le menu du groupe.
+  - Les rangées viennent toutes à la fois, et ce qu'on y lit n'en déplace aucune tant que la page
+    est ouverte. Le tirage des favoris suit un numéro (`drawnFavourites`), gardé avec la place.
+  - Une rangée tient sur une ligne : de deux à huit pochettes selon sa largeur (`@container home`).
+  - Réglage `opensHome` (au pied de la page, activé par défaut) : décoché, Kanade s'ouvre sur
+    Musique. Lu dans une copie du stockage du navigateur (`openingPlace`), pour que la bonne page
+    soit là tout de suite. Le mur de pochettes s'ouvre toujours sur lui-même.
+  - Mesuré sur 50 000 morceaux : 35 ms pour les quatre rangées, après le groupement en albums
+    (160 ms, gardé, le même que celui de l'onglet Albums).
+  - Tests : `src/dev/testSetup.ts` les fait tous commencer sur Musique ; ceux de l'accueil retirent
+    ce remplacement (`vi.unmock("../lib/opening")`).
 - Premier lancement (KAN-193, `Welcome.tsx`, `blank` d'`useMusic`) : sans aucun morceau dans
   Kanade, l'accueil prend la place de la musique, ni titre de page, ni onglets, ni recherche ;
   puis la progression du premier scan, jusqu'aux premiers morceaux. Commun à la page Musique et
@@ -1669,9 +1689,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un texte qui dit « Réglages › Lecture » passe par `SettingsLinks` : le nom de la section
     devient un lien qui l'ouvre (`onGo` ferme la fenêtre où il est, la Scène est quittée
     d'abord). Un test refuse un nom qui n'est pas celui d'une section.
-  - Trois réglages sont là où ils agissent (`SettingBox`, `AutoSize`) : trier sans les
+  - Quatre réglages sont là où ils agissent (`SettingBox`, `AutoSize`) : trier sans les
     articles dans « Colonnes », ranger « A feat. B » sous A sur l'onglet Artistes, la taille des
-    listes automatiques sur leur page. « Réglés sur place » y mène depuis Réglages.
+    listes automatiques sur leur page, la page d'ouverture au pied de l'accueil. « Réglés sur place » y mène depuis Réglages.
     `useListSettings` les relit à `SETTINGS_SAVED` : la liste suit tout de suite.
   - Dans une page étroite, le sommaire passe au-dessus (`@container settings-rail`). La
     requête est sur sa propre colonne, jamais sur la page : un conteneur deviendrait le coin
@@ -2041,12 +2061,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     prend le numéro pour clé (`key={id}`).
   - `useKeptView` et `useListSettings` partent de leur dernière lecture (`lastRead`) :
     une liste retrouvée est tout de suite dans son ordre, sinon son défilement bougerait.
-  - Colonne de gauche (KAN-171), en trois places : en haut, Musique et Favoris
-    (`LISTENING`) ; au milieu, sur toute la hauteur libre, la médiathèque ; en bas
+  - Colonne de gauche (KAN-171), en trois places : en haut, Accueil, Musique et
+    Favoris (`LISTENING`) ; au milieu, sur toute la hauteur libre, la médiathèque ; en bas
     (`SideFoot.tsx`), « Entretien », replié au départ (Santé, Doublons, Statistiques,
     `UPKEEP`), et Réglages, dont Apparence. Une nouvelle page va dans l'un des deux groupes.
     - À 1 440 × 900, lecteur compris, au moins huit entrées de la médiathèque se voient sans
-      défiler (neuf mesurées) : ne rien ajouter au-dessus ni en dessous sans le revoir.
+      défiler (huit mesurées) : ne rien ajouter au-dessus ni en dessous sans le revoir.
     - Ses deux titres, « Bibliothèques » et « Listes », ouvrent leur page. Ils sont là même
       quand la base ne répond pas : la page dit alors l'erreur. Chacun se replie.
     - Ce qui est replié est dans le stockage du navigateur (`useFold`, `kanade.folds`).

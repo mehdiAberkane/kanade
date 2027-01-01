@@ -1,4 +1,4 @@
-/* The other pages: the first launch, the libraries, Santé, Doublons,
+/* The other pages: « Accueil », the first launch, the libraries, Santé, Doublons,
    Statistiques, the playlists. */
 
 /* --- Kanade with no track yet (KAN-193) ---------------------------------- */
@@ -84,6 +84,116 @@
 /* No search is coming: nothing in its place. */
 .app-library:has(.welcome) .top-search:empty {
   background: none;
+}
+
+/* --- Accueil (KAN-213) ---------------------------------------------------- */
+
+.home {
+  padding: var(--space-4);
+}
+
+.home-row {
+  margin-top: var(--space-5);
+  container: home / inline-size;
+}
+
+.home-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-small);
+  margin-bottom: var(--space-2);
+}
+
+.home-row-head h2 {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
+/* One row of covers as wide as the page: as many as it has room for, the
+   first ones. */
+.home .album-tiles {
+  --across: 8;
+  --tile: calc((100cqw - (var(--across) - 1) * var(--space-4)) / var(--across));
+  --cover: var(--tile);
+
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  margin: 0;
+}
+
+.home .album-tile-button {
+  width: 100%;
+}
+
+.home-list {
+  width: var(--tile);
+  height: var(--tile);
+}
+
+.home-opens {
+  margin: var(--space-5) 0 0;
+}
+
+@container home (width < 67rem) {
+  .home .album-tiles {
+    --across: 7;
+  }
+
+  .home .album-tiles li:nth-child(n + 8) {
+    display: none;
+  }
+}
+
+@container home (width < 58.5rem) {
+  .home .album-tiles {
+    --across: 6;
+  }
+
+  .home .album-tiles li:nth-child(n + 7) {
+    display: none;
+  }
+}
+
+@container home (width < 50rem) {
+  .home .album-tiles {
+    --across: 5;
+  }
+
+  .home .album-tiles li:nth-child(n + 6) {
+    display: none;
+  }
+}
+
+@container home (width < 41.5rem) {
+  .home .album-tiles {
+    --across: 4;
+  }
+
+  .home .album-tiles li:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+@container home (width < 33rem) {
+  .home .album-tiles {
+    --across: 3;
+  }
+
+  .home .album-tiles li:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@container home (width < 24.5rem) {
+  .home .album-tiles {
+    --across: 2;
+  }
+
+  .home .album-tiles li:nth-child(n + 3) {
+    display: none;
+  }
 }
 
 /* --- The libraries ------------------------------------------------------- */

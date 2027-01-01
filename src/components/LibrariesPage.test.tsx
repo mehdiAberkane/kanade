@@ -501,6 +501,7 @@ describe("Settings › Bibliothèques", () => {
           onlineLookup: false,
           autoListSize: 50,
           followPlaying: true,
+          opensHome: true,
         },
       },
     });

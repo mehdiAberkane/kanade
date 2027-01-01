@@ -1,11 +1,8 @@
 // The lists follow the music (KAN-163): when the player goes to another
 // track, the list on the page moves to it. A setting of Réglages › Lecture,
 // on by default; read once, in App, and given to the lists by the context.
-import { createContext, useContext, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { DATA_IMPORTED } from "./backup";
-import type { Settings } from "./libraries";
-import { SETTINGS_SAVED } from "./useSettings";
+import { createContext, useCallback, useContext, useState } from "react";
+import { useSettingsRead } from "./useSettings";
 
 /** Outside App (a component tested alone), and until it is read: no list moves by itself. */
 export const FollowContext = createContext(false);
@@ -14,28 +11,14 @@ export function useFollows(): boolean {
   return useContext(FollowContext);
 }
 
-/** The setting, for FollowContext: read again when it is saved, or comes in a backup. */
+/** The setting, for FollowContext. Not read: the lists stay where the user leaves them. */
 export function useFollowSetting(): boolean {
   const [follows, setFollows] = useState(false);
-  useEffect(() => {
-    const read = () => {
-      invoke<Settings>("settings_get").then(
-        (settings) => {
-          setFollows(settings.followPlaying);
-        },
-        () => {
-          // Not read: the lists stay where the user leaves them.
-        },
-      );
-    };
-    read();
-    window.addEventListener(SETTINGS_SAVED, read);
-    window.addEventListener(DATA_IMPORTED, read);
-    return () => {
-      window.removeEventListener(SETTINGS_SAVED, read);
-      window.removeEventListener(DATA_IMPORTED, read);
-    };
-  }, []);
+  useSettingsRead(
+    useCallback(({ followPlaying }) => {
+      setFollows(followPlaying);
+    }, []),
+  );
   return follows;
 }
 

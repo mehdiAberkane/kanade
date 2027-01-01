@@ -418,7 +418,7 @@ describe("A track the albums and artists do not have (KAN-93)", () => {
       <navigation.NavigationContext.Provider
         value={{
           ...navigation.OUTSIDE,
-          place: { ...navigation.HOME, tab: undefined, reveal: { kind, track: 999_999 } },
+          place: { ...navigation.MUSIC, tab: undefined, reveal: { kind, track: 999_999 } },
           amend: (change) => changes.push(change),
         }}
       >
