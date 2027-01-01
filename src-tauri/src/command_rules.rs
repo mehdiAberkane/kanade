@@ -329,9 +329,11 @@ fn each_window_is_granted_its_own_commands() {
             "audio_state",
             "audio_control",
             "audio_scope",
+            "audio_coming",
             "track_cover",
             "track_favorite",
             "tracks_mark",
+            "mini_next",
         ]
     );
     assert!(mini.iter().all(|name| source.registered.contains(name)));

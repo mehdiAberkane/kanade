@@ -57,6 +57,17 @@ body,
   z-index: var(--layer-sticky);
 }
 
+/* The player keeps its height, whatever shows under it or over it (KAN-219):
+   that of the window folded (mini.rs), less its border and its padding. */
+.mini-player {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  height: calc(11rem - 2px - 2 * var(--space-2));
+}
+
 .mini-head {
   display: flex;
   align-items: center;
@@ -65,6 +76,9 @@ body,
 
 .mini-brand {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   font-size: var(--type-note);
   font-weight: 600;
 }
@@ -82,8 +96,37 @@ body,
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
 }
 
+/* The volume: its button, and its slider once hovered, dragged, reached with
+   the keyboard, or changed by the wheel. Not a mere focus: a click on the
+   button would leave it open. */
+.mini-volume {
+  display: flex;
+  align-items: center;
+}
+
+.mini .now-volume {
+  width: 0;
+  opacity: 0;
+  transition:
+    width var(--time-menu) var(--ease),
+    opacity var(--time-menu) var(--ease);
+}
+
+.mini-volume:is(:hover, :active, :has(:focus-visible), [data-open]) .now-volume {
+  width: 6rem;
+  margin-right: var(--space-1);
+  opacity: 1;
+}
+
+.mini-track {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .mini-titles {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
@@ -150,7 +193,7 @@ body,
   background: rgb(255 255 255 / 0.14);
 }
 
-.mini-btn:focus-visible {
+:is(.mini-btn, .mini-next-play):focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 1px;
 }
@@ -169,13 +212,79 @@ body,
   height: 2.5rem;
 }
 
-/* The heart at the far right, as in a phone's player. */
-.mini-heart {
+/* What comes next, at the far right. */
+.mini-more {
   margin-left: auto;
 }
 
 .mini-buttons .mini-btn:first-child {
   margin-left: auto;
+}
+
+/* --- What comes next (KAN-219) ------------------------------------------- */
+
+.mini[data-next="above"] .mini-next {
+  order: -1;
+}
+
+.mini-next {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  margin-top: var(--space-1);
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  padding-top: var(--space-1);
+  overflow: hidden;
+}
+
+.mini[data-next="above"] .mini-next {
+  margin: 0 0 var(--space-1);
+  border-top: none;
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  padding: 0 0 var(--space-1);
+}
+
+.mini-next ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mini-next p {
+  margin: var(--space-2);
+  font-size: var(--type-note);
+}
+
+.mini-next-play {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.25rem;
+  border: none;
+  border-radius: var(--round);
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--type-row);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  cursor: pointer;
+}
+
+.mini-next-play span {
+  color: rgb(245 245 247 / 0.78);
+}
+
+.mini-next-play:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.mini-next-play:focus-visible {
+  outline-offset: -2px;
 }
 
 /* High contrast: no veil over a picture, plain black and white. */

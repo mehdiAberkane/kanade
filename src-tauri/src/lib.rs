@@ -373,6 +373,7 @@ pub fn run() {
             window::window_mica,
             window::window_full_screen,
             mini::mini_open,
+            mini::mini_next,
             handed::handed_play,
             handed::handed_tracks,
             handed::handed_libraries,

@@ -1,18 +1,30 @@
+import type { ComponentProps } from "react";
 import { appliedText, type Control, type PlayerState } from "../lib/audio";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
 
 /**
  * The sound cut or given back, and how loud it is: in the player of each
- * layout, and on the Scène (KAN-218).
+ * layout, on the Scène (KAN-218) and in the mini player (KAN-219), whose
+ * buttons are its own.
  */
-export function Volume({ state, control }: { state: PlayerState; control: (c: Control) => void }) {
+export function Volume({
+  state,
+  control,
+  button = "now-btn",
+  icon,
+}: {
+  state: PlayerState;
+  control: (c: Control) => void;
+  button?: string;
+  icon?: ComponentProps<typeof Icon>["size"];
+}) {
   const mute = state.muted ? "Remettre le son" : "Couper le son";
   return (
     <>
       <button
         type="button"
-        className="now-btn"
+        className={button}
         aria-label={mute}
         aria-pressed={state.muted}
         title={mute}
@@ -20,7 +32,7 @@ export function Volume({ state, control }: { state: PlayerState; control: (c: Co
           control({ action: "mute", muted: !state.muted });
         }}
       >
-        <Icon name={state.muted || state.volume === 0 ? "mute" : "volume"} />
+        <Icon name={state.muted || state.volume === 0 ? "mute" : "volume"} size={icon} />
       </button>
       <Slider
         className="now-volume"

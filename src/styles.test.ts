@@ -1489,7 +1489,7 @@ describe("the ring of the keyboard (KAN-203)", () => {
       expect.stringMatching(/^:root\[data-palette="train"\] .* :focus-visible$/),
       expect.stringMatching(/^:root\[data-palette="sashiko"\]/),
       // On the cover behind the mini-player.
-      ".mini-btn:focus-visible",
+      ":is(.mini-btn, .mini-next-play):focus-visible",
     ]);
     expect(drawn[0].says).toContain("outline: 2px solid var(--accent);");
     // Taken off what is given the keyboard to go on from there, and off a

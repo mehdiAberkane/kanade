@@ -226,10 +226,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     lui donnent. Il écrit aussi le jeu `main-window` (`permissions/main-window.toml`,
     ignoré par git) : toutes les commandes, pour la fenêtre `main`
     (`capabilities/default.json`). Une nouvelle commande n'a rien d'autre à faire.
-  - Le mini-lecteur (`mini`, `capabilities/mini.json`) n'a que les six de
-    `permissions/mini-player.toml` (le lecteur, les pochettes, le cœur), et de la
-    fenêtre seulement la déplacer, l'épingler et la fermer. Lui en donner une autre se
-    fait à la main, et la PR dit pourquoi.
+  - Le mini-lecteur (`mini`, `capabilities/mini.json`) n'a que les huit de
+    `permissions/mini-player.toml` (le lecteur et sa suite, les pochettes, le cœur, sa
+    hauteur), et de la fenêtre seulement la déplacer, l'épingler et la fermer. Lui en
+    donner une autre se fait à la main, et la PR dit pourquoi.
   - `each_window_is_granted_its_own_commands` (`command_rules.rs`) vérifie les deux
     capacités et les deux jeux ; `each_window_reaches_only_the_commands_it_is_granted`
     (`mini.rs`) les essaie depuis chaque fenêtre.
@@ -2829,13 +2829,21 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Les ondes sont demandées par fenêtre (`SoundScope`, par libellé) : la fenêtre
     cachée ne les arrête pas pour l'autre.
   - Cœur : celui du lecteur (KAN-162). Un morceau lu de passage n'en a pas.
+  - Volume (KAN-219) : celui du lecteur (`Volume.tsx`), ouvert au survol de son bouton, et
+    la molette n'importe où sur la fenêtre (`useVolumeWheel` de `src/lib/volume.ts`, un cran
+    vaut 5 %, comme la touche ; avec Ctrl, rien).
+  - Les cinq morceaux suivants (KAN-219, `MiniNext`), dépliés par une flèche, gardés d'une
+    fois à l'autre (`kanade.miniNext`). `mini_next` donne à la fenêtre la hauteur qu'il leur
+    faut (`NEXT` de `mini.rs`, d'accord avec `mini.css`) : vers le bas, ou vers le haut quand
+    l'écran n'a plus de place dessous. La suite est alors au-dessus du lecteur, qui ne bouge
+    pas ; repliée, la fenêtre retrouve sa place.
   - Fichiers déposés dessus : joués tout de suite, côté Rust (`mini::dropped`,
     `handed::play_dropped`), sans évènement : `listen` de chaque fenêtre reçoit tous
     les évènements, la fenêtre principale cachée les aurait aussi.
   - Le déplacer : tout ce qui n'est pas un bouton (`data-tauri-drag-region`).
   - Clavier : les touches du lecteur qui passent par `audio_control` (`keyAction`),
-    rien d'autre (ni recherche, ni fichiers à ouvrir) : pas de septième commande
-    (KAN-89).
+    rien d'autre (ni recherche, ni fichiers à ouvrir) : pas de commande de plus pour
+    elles (KAN-89).
   - Limites du runtime de test de Tauri : `AppHandle::primary_monitor` y panique (le
     mini passe par l'écran de la fenêtre principale), et `destroy()` n'y dit pas
     `Destroyed` (les tests appellent `on_window_event` eux-mêmes).

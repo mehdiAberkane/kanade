@@ -10,13 +10,19 @@
 //!   brought back into view if its screen is gone.
 //! - Its size follows the text size of Appearance (KAN-46): all in it is
 //!   in `rem`, and would not fit in a window of the size of 100 %.
+//! - It shows what comes next once asked (`mini_next`, KAN-219): the window
+//!   grows down, or up when its screen has no room below, so that the player
+//!   in it stays where it is. Kept for the next time, by the page.
 //! - Its page (`mini.html`) reaches only its own commands
 //!   (permissions/mini-player.toml, capabilities/mini.json).
 //! - Files dropped on it play at once, as on the player's bar (KAN-74).
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, Window};
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window,
+};
 
 use crate::commands::{Audio, Libraries, SoundScope};
 use crate::library::LibraryError;
@@ -28,30 +34,99 @@ pub const MINI: &str = "mini";
 /// Its size, in logical pixels, with the text at 100 %: it is not resized.
 pub const SIZE: (f64, f64) = (380.0, 176.0);
 
+/// What the five tracks that come next add to its height (mini.css).
+const NEXT: f64 = 196.0;
+
 /// Its gap from the corner of the screen, the first time it opens.
 const MARGIN: f64 = 24.0;
 
-/// Opens the mini player, above the other windows when `on_top`, and hides
-/// the main window. One already open comes to the front.
+/// Opens the mini player, above the other windows when `on_top`, as high as
+/// what comes next needs when `next`, and hides the main window. One already
+/// open comes to the front.
 #[tauri::command(async)]
 // Tauri hands a command its arguments by value, the app included.
 #[allow(clippy::needless_pass_by_value)]
-pub fn mini_open<R: Runtime>(app: AppHandle<R>, on_top: bool) -> Result<(), LibraryError> {
-    open(&app, on_top)?;
+pub fn mini_open<R: Runtime>(
+    app: AppHandle<R>,
+    on_top: bool,
+    next: bool,
+) -> Result<(), LibraryError> {
+    open(&app, on_top, next)?;
     if let Some(main) = app.get_webview_window(window::MAIN) {
         let _ = main.hide();
     }
     Ok(())
 }
 
-fn open<R: Runtime>(app: &AppHandle<R>, on_top: bool) -> Result<(), LibraryError> {
+/// Gives the mini player the height it takes with what comes next, or
+/// without; says whether it shows over the player. `above`: where it shows
+/// until now.
+#[tauri::command(async)]
+// Tauri hands a command its arguments by value, the app included.
+#[allow(clippy::needless_pass_by_value)]
+pub fn mini_next<R: Runtime>(app: AppHandle<R>, show: bool, above: bool) -> bool {
+    let Some(mini) = app.get_webview_window(MINI) else {
+        return false;
+    };
+    let (across, folded) = size(&app, false);
+    let full = size(&app, true).1;
+    let (x, y, screen) = place(&mini);
+    let (at, above) = turned(y, folded, full - folded, screen, show, above);
+    let move_it = || {
+        // Its foot stays where it is: it is never seen past its screen's.
+        if above {
+            let _ = mini.set_position(LogicalPosition::new(x, at));
+        }
+    };
+    if show {
+        move_it();
+    }
+    let _ = mini.set_size(LogicalSize::new(across, if show { full } else { folded }));
+    if !show {
+        move_it();
+    }
+    above
+}
+
+/// Where the mini player is, and the top and the bottom of the work area of
+/// its screen if it is known, all in logical pixels.
+fn place<R: Runtime>(mini: &WebviewWindow<R>) -> (f64, f64, Option<(f64, f64)>) {
+    let scale = mini.scale_factor().unwrap_or(1.0);
+    let at = mini.outer_position().unwrap_or_default();
+    let screen = mini.current_monitor().ok().flatten().map(|screen| {
+        let area = screen.work_area();
+        let top = f64::from(area.position.y);
+        (top / scale, (top + f64::from(area.size.height)) / scale)
+    });
+    (f64::from(at.x) / scale, f64::from(at.y) / scale, screen)
+}
+
+/// The top of a mini player at `y` once it shows what comes next, `added` to
+/// its height, or no more; and whether that is over the player: only when
+/// the screen (its top, its bottom) has no room below, and has it above.
+fn turned(
+    y: f64,
+    folded: f64,
+    added: f64,
+    screen: Option<(f64, f64)>,
+    show: bool,
+    above: bool,
+) -> (f64, bool) {
+    if !show {
+        return (if above { y + added } else { y }, above);
+    }
+    let above = screen.is_some_and(|(top, bottom)| y + folded + added > bottom && y - added >= top);
+    (if above { y - added } else { y }, above)
+}
+
+fn open<R: Runtime>(app: &AppHandle<R>, on_top: bool, next: bool) -> Result<(), LibraryError> {
     if let Some(mini) = app.get_webview_window(MINI) {
         let _ = mini.unminimize();
         let _ = mini.show();
         let _ = mini.set_focus();
         return Ok(());
     }
-    let size = size(app);
+    let size = size(app, next);
     let mut builder = WebviewWindowBuilder::new(app, MINI, WebviewUrl::App("mini.html".into()))
         .title("Kanade")
         .inner_size(size.0, size.1)
@@ -95,20 +170,21 @@ fn browser_options<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
         .and_then(|config| config.additional_browser_args.clone())
 }
 
-/// Its size, in logical pixels, for the text size the user chose; that of
-/// 100 % without a database.
-fn size<R: Runtime>(app: &AppHandle<R>) -> (f64, f64) {
+/// Its size, in logical pixels, for the text size the user chose, with what
+/// comes `next` or without; that of 100 % without a database.
+fn size<R: Runtime>(app: &AppHandle<R>, next: bool) -> (f64, f64) {
     let percent = app
         .try_state::<Libraries>()
         .and_then(|libraries| libraries.get().ok()?.appearance().ok())
         .map_or(100, |appearance| appearance.text_size);
-    scaled(percent)
+    scaled(percent, next)
 }
 
 /// Its size for a text at `percent` of its size.
-fn scaled(percent: u16) -> (f64, f64) {
+fn scaled(percent: u16, next: bool) -> (f64, f64) {
     let scale = f64::from(percent) / 100.0;
-    (SIZE.0 * scale, SIZE.1 * scale)
+    let height = if next { SIZE.1 + NEXT } else { SIZE.1 };
+    (SIZE.0 * scale, height * scale)
 }
 
 /// Where it opens the first time, in logical pixels: the bottom right of
@@ -196,6 +272,7 @@ mod tests {
             .plugin(window::place_plugin())
             .invoke_handler(tauri::generate_handler![
                 mini_open,
+                mini_next,
                 commands::track_favorite,
                 commands::tracks_mark
             ])
@@ -252,11 +329,12 @@ mod tests {
     /// in `rem`. Without a database, the size of 100 %.
     #[test]
     fn it_grows_with_the_text() {
-        assert_eq!(scaled(100), SIZE);
-        assert_eq!(scaled(130), (494.0, 228.8));
-        assert_eq!(scaled(90), (342.0, 158.4));
-        assert_eq!(size(app().handle()), SIZE);
-        assert_eq!(size(app_without_player().handle()), SIZE);
+        assert_eq!(scaled(100, false), SIZE);
+        assert_eq!(scaled(130, false), (494.0, 228.8));
+        assert_eq!(scaled(90, false), (342.0, 158.4));
+        assert_eq!(scaled(100, true), (SIZE.0, 372.0));
+        assert_eq!(size(app().handle(), false), SIZE);
+        assert_eq!(size(app_without_player().handle(), false), SIZE);
 
         let dir = tempfile::tempdir().unwrap();
         let app = app();
@@ -266,7 +344,57 @@ mod tests {
         appearance.text_size = 130;
         service.save_appearance(appearance).unwrap();
         app.manage(libraries);
-        assert_eq!(size(app.handle()), scaled(130));
+        assert_eq!(size(app.handle(), false), scaled(130, false));
+        assert_eq!(size(app.handle(), true), scaled(130, true));
+    }
+
+    /// What comes next shows under the player, or over it at the foot of a
+    /// screen: the player stays where it is, and comes back there.
+    #[test]
+    fn it_grows_where_its_screen_has_room() {
+        let (folded, added) = (SIZE.1, NEXT);
+        let screen = Some((0.0, 1040.0));
+        let show = |y| turned(y, folded, added, screen, true, false);
+        let hide = |y, above| turned(y, folded, added, screen, false, above);
+        assert_eq!(show(100.0), (100.0, false));
+        assert_eq!(hide(100.0, false), (100.0, false));
+        // Just enough, then a pixel short of it.
+        let last = 1040.0 - folded - added;
+        assert_eq!(show(last), (last, false));
+        assert_eq!(show(last + 1.0), (last + 1.0 - added, true));
+        let corner = 1040.0 - folded - MARGIN;
+        let (up, above) = show(corner);
+        assert!(above);
+        assert_eq!(hide(up, above).0, corner);
+        // No room either way, or no screen known: below.
+        assert_eq!(
+            turned(50.0, folded, added, Some((0.0, 300.0)), true, false),
+            (50.0, false)
+        );
+        assert_eq!(
+            turned(900.0, folded, added, None, true, false),
+            (900.0, false)
+        );
+    }
+
+    /// Asked by its page, and by no window before it opens. The mock runtime
+    /// has no screen: it grows down.
+    #[test]
+    fn it_shows_what_comes_next_when_asked() {
+        let app = app();
+        let main = open_window(&app, window::MAIN);
+        let turn = |show: bool| {
+            invoke(&main, "mini_next", json!({ "show": show, "above": false })).unwrap()
+        };
+        assert_eq!(turn(true), json!(false));
+        invoke(&main, "mini_open", json!({ "onTop": true, "next": true })).unwrap();
+        let mini = app.get_webview_window(MINI).expect("opened");
+        assert_eq!(place(&mini).2, None);
+        assert_eq!(turn(false), json!(false));
+        assert_eq!(turn(true), json!(false));
+        // Over the player until now: it goes back down as it folds.
+        let folded = invoke(&mini, "mini_next", json!({ "show": false, "above": true }));
+        assert_eq!(folded.unwrap(), json!(true));
     }
 
     /// It opens from the main window, once; gone, it stops the waves it
@@ -281,10 +409,10 @@ mod tests {
         let main = open_window(&app, window::MAIN);
         assert_eq!(first_place::<MockRuntime>(None, SIZE), None);
         assert_eq!(first_place(Some(&main), SIZE), None);
-        invoke(&main, "mini_open", json!({ "onTop": true })).unwrap();
+        invoke(&main, "mini_open", json!({ "onTop": true, "next": false })).unwrap();
         let mini = app.get_webview_window(MINI).expect("opened");
         // Again: the one open comes to the front, no other is made.
-        invoke(&main, "mini_open", json!({ "onTop": false })).unwrap();
+        invoke(&main, "mini_open", json!({ "onTop": false, "next": false })).unwrap();
         assert_eq!(app.webview_windows().len(), 2);
 
         // Both show the waves; the mini player goes, the main one still does.

@@ -7,8 +7,8 @@ import { NOT_MINE } from "./mockLibraries";
 
 export interface MockMini {
   handle: (cmd: string, args?: InvokeArgs) => unknown;
-  /** What the windows were asked: the mini opened, pinned, closed. */
-  window: { opened: number; onTop: boolean | null; closed: number };
+  /** What the windows were asked: the mini opened, pinned, closed, higher. */
+  window: { opened: number; onTop: boolean | null; closed: number; next: boolean };
 }
 
 export function createMockMini(
@@ -17,7 +17,7 @@ export function createMockMini(
     pages?: boolean;
   } = {},
 ): MockMini {
-  const window: MockMini["window"] = { opened: 0, onTop: null, closed: 0 };
+  const window: MockMini["window"] = { opened: 0, onTop: null, closed: 0, next: false };
   const go = (page: string) => {
     if (options.pages) globalThis.location.assign(page + globalThis.location.search);
   };
@@ -28,8 +28,13 @@ export function createMockMini(
       case "mini_open":
         window.opened += 1;
         window.onTop = named.onTop === true;
+        window.next = named.next === true;
         go("/mini.html");
         return null;
+      case "mini_next":
+        // Always room below: a page has no screen.
+        window.next = named.show === true;
+        return false;
       case "plugin:window|set_always_on_top":
         window.onTop = named.value === true;
         return null;

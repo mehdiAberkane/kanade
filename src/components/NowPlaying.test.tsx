@@ -691,8 +691,8 @@ describe("Built-in player", () => {
     await app.user.click(mini);
     await app.waitFor(() => {
       expect(calls.filter((c) => c.cmd === "mini_open").map((c) => c.args)).toEqual([
-        { onTop: true },
-        { onTop: false },
+        { onTop: true, next: false },
+        { onTop: false, next: false },
       ]);
     });
     expect(bar(app).getByRole("button", { name: "Mini-lecteur" })).toBeTruthy();
