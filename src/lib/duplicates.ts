@@ -6,7 +6,7 @@
 import { formatNumber } from "./libraries";
 import { firstName } from "./names";
 import { isLossless, searchText } from "./search";
-import { formatSize, type Track } from "./tracks";
+import { formatDuration, formatSize, type Track } from "./tracks";
 import { told } from "./windowsError";
 
 /** How sure: the same bytes, the same sound, or the same song by its tags. */
@@ -201,6 +201,94 @@ export function keeperOf(tracks: Track[]): { track: Track; reason: Reason } {
   return { track: best, reason };
 }
 
+/**
+ * What tells the copies of a group apart (KAN-194), in the order shown:
+ * their tags, then their files. `same`: how it is said once, of them all.
+ */
+const FACTS: {
+  name: string;
+  /** Words, which ask for room. */
+  words?: boolean;
+  of: (t: Track, libraryNames: Map<number, string>) => string;
+  same?: (value: string) => string;
+}[] = [
+  { name: "Titre", words: true, of: (t) => t.title },
+  { name: "Artiste", words: true, of: (t) => t.artist ?? "" },
+  { name: "Album", words: true, of: (t) => t.album ?? "" },
+  { name: "Année", of: (t) => String(t.year ?? "") },
+  { name: "Piste", of: (t) => String(t.track ?? "") },
+  { name: "Genre", words: true, of: (t) => t.genre ?? "" },
+  { name: "Format", of: (t) => t.format, same: (v) => v },
+  {
+    name: "Débit",
+    of: (t) => (t.bitrateKbps === null ? "" : `${String(t.bitrateKbps)} kb/s`),
+    same: (v) => v,
+  },
+  { name: "Taille", of: (t) => formatSize(t.size), same: (v) => v },
+  { name: "Durée", of: (t) => formatDuration(t.durationMs), same: (v) => v },
+  {
+    name: "Pochette",
+    of: (t) => (t.hasCover ? "Oui" : "Non"),
+    same: (v) => (v === "Oui" ? "avec pochette" : "sans pochette"),
+  },
+  {
+    name: "Tags",
+    of: (t) => (tagsComplete(t) ? "Complets" : "Incomplets"),
+    same: (v) => `tags ${v.toLowerCase()}`,
+  },
+  { name: "Bibliothèque", words: true, of: (t, names) => names.get(t.libraryId) ?? "" },
+];
+
+export interface Comparison {
+  /** What they have alike, said once: « FLAC », « 900 kb/s »… */
+  same: string[];
+  /** What differs, each with its value in every copy, in their order; « » where it has none. */
+  apart: { name: string; words: boolean; values: string[] }[];
+}
+
+/** What the copies of a group have alike, and what tells them apart. */
+export function compareCopies(tracks: Track[], libraryNames: Map<number, string>): Comparison {
+  const same: string[] = [];
+  const apart: Comparison["apart"] = [];
+  for (const fact of FACTS) {
+    const values = tracks.map((t) => fact.of(t, libraryNames));
+    if (values.some((v) => v !== values[0]))
+      apart.push({ name: fact.name, words: fact.words ?? false, values });
+    else if (values[0] && fact.same) same.push(fact.same(values[0]));
+  }
+  return { same, apart };
+}
+
+/** A path in three: what it shares with the others' start, its own part, and their end. */
+export interface PathApart {
+  start: string;
+  own: string;
+  end: string;
+}
+
+/** Each path cut, folder by folder, where it differs from the group's others. */
+export function pathsApart(paths: string[]): PathApart[] {
+  const cut = paths.map((path) => path.split("\\"));
+  const shortest = Math.min(...cut.map((names) => names.length));
+  /** Windows' names are the same whatever their case. */
+  const alike = (nameOf: (names: string[]) => string) =>
+    new Set(cut.map((names) => nameOf(names).toLowerCase())).size === 1;
+  let start = 0;
+  while (start < shortest && alike((names) => names[start])) start += 1;
+  let end = 0;
+  while (end < shortest - start && alike((names) => names[names.length - 1 - end])) end += 1;
+  return cut.map((names) => {
+    const until = names.length - end;
+    const join = (part: string[], last: boolean) =>
+      part.map((name, i) => (last && i === part.length - 1 ? name : `${name}\\`)).join("");
+    return {
+      start: join(names.slice(0, start), start === names.length),
+      own: join(names.slice(start, until), end === 0),
+      end: join(names.slice(until), true),
+    };
+  });
+}
+
 export const KIND_TITLES: Record<DuplicateKind, string> = {
   identical: "Fichiers identiques",
   sound: "Même son, tags différents",
@@ -226,6 +314,12 @@ const REASONS: Record<Reason, string> = {
 /** « Proposé : « So What » (FLAC), sans perte. » */
 export function reasonText(track: Track, reason: Reason): string {
   return `Proposé : « ${track.title} » (${track.format}), ${REASONS[reason]}.`;
+}
+
+/** « 2 fichiers, 43,6 Mo en trop »: what a group folded says. */
+export function groupText(tracks: Track[], kept: Track): string {
+  const extra = tracks.reduce((sum, t) => sum + t.size, 0) - kept.size;
+  return `${formatNumber(tracks.length)} fichiers, ${formatSize(extra)} en trop`;
 }
 
 /** What the confirmation says before sending files to the bin. */

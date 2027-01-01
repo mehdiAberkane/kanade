@@ -147,6 +147,8 @@ describe("the Doublons page", () => {
       .getAllByRole("heading", { level: 2 })
       .map((h) => h.textContent);
     expect(titles).toEqual(["Fichiers identiques", "Probablement le même morceau"]);
+    // One group of identical files: nothing to do of them all at once.
+    expect(app.screen.queryByRole("button", { name: /par groupe/ })).toBeNull();
 
     const blue = await group(app, /Probablement le même morceau/);
     const keepFlac = blue.getByRole("radio", { name: "Garder Blue in Green, FLAC" });
@@ -285,6 +287,114 @@ describe("the Doublons page", () => {
     expect(await empty.screen.findByText("Aucune mise à la corbeille à annuler.")).toBeTruthy();
   });
 
+  it("says once what the copies share, then only what tells them apart (KAN-194)", async () => {
+    const copy = row(2, "So What", 545_000, false, " (1)");
+    copy[9] = 1;
+    const untagged = row(4, "Blue in Green", 337_500, true);
+    untagged[12] = null;
+    backend([TRACKS[0], copy, TRACKS[2], untagged], FOUND);
+    const app = await openApp();
+    const so = await group(app, /Fichiers identiques/);
+    expect(
+      so.getByText("En commun : FLAC, 900 kb/s, 28,6 Mo, 9:05, avec pochette, tags complets."),
+    ).toBeTruthy();
+    expect(so.queryByRole("term")).toBeNull();
+    // Each copy's own part of its path, that its controls are said with.
+    const own = so.getAllByRole("listitem").map((li) => li.querySelector("strong")?.textContent);
+    expect(own).toEqual(["So What.flac", "So What (1).flac"]);
+    const second = so.getAllByRole("radio")[1];
+    expect(
+      document.getElementById(second.getAttribute("aria-describedby") ?? "")?.textContent,
+    ).toBe("D:\\Musique\\Kind of Blue\\So What (1).flac");
+
+    const blue = await group(app, /Probablement/);
+    const mp3 = app.within(blue.getAllByRole("listitem")[1]);
+    expect(mp3.getAllByRole("term").map((dt) => dt.textContent)).toEqual([
+      "Piste",
+      "Genre",
+      "Format",
+      "Débit",
+      "Taille",
+      "Durée",
+      "Tags",
+    ]);
+    expect(mp3.getAllByRole("definition").map((dd) => dd.textContent)).toEqual([
+      "4",
+      "vide",
+      "MP3",
+      "320 kb/s",
+      "6 Mo",
+      "5:38",
+      "Incomplets",
+    ]);
+  });
+
+  it("opens the ten first groups, and keeps one copy of each identical file", async () => {
+    const many: TrackRow[] = [];
+    const groups: Found["groups"] = [];
+    for (let i = 0; i < 12; i++) {
+      many.push(
+        row(i * 2 + 1, `Titre ${String(i)}`, 100_000 + i * 10_000),
+        row(i * 2 + 2, `Titre ${String(i)}`, 100_000 + i * 10_000, false, " (1)"),
+      );
+      groups.push({ kind: "identical", ids: [i * 2 + 1, i * 2 + 2] });
+    }
+    let answer: (report: unknown) => void = () => undefined;
+    const { calls } = backend(
+      many,
+      { groups, unprinted: 0 },
+      { duplicates_trash: () => new Promise((resolve) => (answer = resolve)) },
+    );
+    const app = await openApp();
+    const heads = async () =>
+      (await app.screen.findAllByRole("button", { name: /fichiers, .* en trop$/ })).map((b) =>
+        b.getAttribute("aria-expanded"),
+      );
+    expect(await heads()).toEqual([...Array<string>(10).fill("true"), "false", "false"]);
+    const last = await group(app, /Titre 11$/);
+    const fold = last.getByRole("button", { name: /^Titre 11/ });
+    expect(last.queryByRole("radio")).toBeNull();
+    await app.user.click(fold);
+    expect(last.getAllByRole("radio")).toHaveLength(2);
+    await app.user.click(fold);
+    expect(last.queryByRole("radio")).toBeNull();
+
+    // The copy picked by hand is the one kept.
+    const first = await group(app, /Titre 0$/);
+    await app.user.click(first.getAllByRole("radio")[1]);
+    const each = app.screen.getByRole("button", { name: "Ne garder qu'une copie par groupe…" });
+    await app.user.click(each);
+    await app.user.click(
+      app.within(app.screen.getByRole("alertdialog")).getByRole("button", { name: "Annuler" }),
+    );
+    expect(calls.some((c) => c.cmd === "duplicates_trash")).toBe(false);
+    await app.user.click(each);
+    const question = app.within(app.screen.getByRole("alertdialog"));
+    expect(question.getByText("12 morceaux")).toBeTruthy();
+    await app.user.click(question.getByRole("button", { name: "Envoyer à la corbeille" }));
+    const sent = calls.find((c) => c.cmd === "duplicates_trash")?.args as { groups: unknown[] };
+    expect(sent.groups).toHaveLength(12);
+    expect(sent.groups.slice(0, 2)).toEqual([
+      { keep: 2, trash: [1] },
+      { keep: 3, trash: [4] },
+    ]);
+    const busy = app.screen.getByRole("button", { name: "Envoi à la corbeille…" });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    // What was left is said, the first ones by name, the others counted.
+    await app.act(async () => {
+      answer({
+        trashed: 3,
+        freed: 1024,
+        refused: many.slice(3, 12).map(([id]) => ({ id, refusal: { code: "changed" } })),
+      });
+      await Promise.resolve();
+    });
+    expect(await app.screen.findByText(/^Et \d+ autres\.$/)).toBeTruthy();
+    expect(
+      app.screen.getByRole("button", { name: "Ne garder qu'une copie par groupe…" }),
+    ).toBeTruthy();
+  });
+
   it("shows the groups by thirty, and a group refused", async () => {
     const many: TrackRow[] = [];
     const groups: Found["groups"] = [];
@@ -345,8 +455,9 @@ describe("the Doublons page", () => {
     );
     const app = await openApp();
     const bareGroup = await group(app, /Fichiers identiques : Bare/);
-    expect(bareGroup.getAllByText("Non")).toHaveLength(2);
-    expect(bareGroup.getAllByText("Incomplets")).toHaveLength(2);
+    expect(
+      bareGroup.getByText("En commun : FLAC, 28,6 Mo, 3:20, sans pochette, tags incomplets."),
+    ).toBeTruthy();
     await app.user.click(bareGroup.getAllByRole("button", { name: "Écouter Bare, FLAC" })[0]);
     expect(await app.screen.findByText(/locked/)).toBeTruthy();
     await app.user.click(bareGroup.getByRole("button", { name: "Ce ne sont pas des doublons" }));

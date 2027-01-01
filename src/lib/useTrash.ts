@@ -26,8 +26,8 @@ const KEY = "trash";
 export interface Trash {
   /** The last sending, while it can be undone. */
   last: TrashChange | null;
-  /** Sends the duplicates let go; `tracks` names them in what is said. */
-  letGo: (group: LetGo, tracks: Track[]) => Promise<void>;
+  /** Sends the duplicates let go, of one group or of many; `tracks` names them in what is said. */
+  letGo: (groups: LetGo[], tracks: Track[]) => Promise<void>;
   /** Sends a file Kanade could not read. */
   unreadable: (track: Track) => Promise<void>;
   /**
@@ -92,10 +92,8 @@ export function useTrash(): Trash {
   return useMemo(
     () => ({
       last,
-      letGo: async (group, tracks) => {
-        tell(
-          await send(tracks, () => invoke<TrashReport>("duplicates_trash", { groups: [group] })),
-        );
+      letGo: async (groups, tracks) => {
+        tell(await send(tracks, () => invoke<TrashReport>("duplicates_trash", { groups })));
       },
       unreadable: async (track) => {
         tell(

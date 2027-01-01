@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  compareCopies,
   duplicateGroups,
   groupKey,
+  groupText,
   keeperOf,
+  pathsApart,
   probableGroups,
   reasonText,
   restoreText,
@@ -55,6 +58,96 @@ function track(fields: Partial<Track> = {}): Track {
     ...fields,
   };
 }
+
+describe("what tells the copies of a group apart (KAN-194)", () => {
+  const names = new Map([
+    [1, "Musique"],
+    [2, "Disque externe"],
+  ]);
+
+  it("says once what they have alike, and each value of what differs", () => {
+    const twin = track();
+    expect(compareCopies([twin, { ...twin, id: 900 }], names)).toEqual({
+      same: ["FLAC", "900 kb/s", "57,2 Mo", "9:05", "avec pochette", "tags complets"],
+      apart: [],
+    });
+    const other = track({
+      title: "So What (live)",
+      artist: null,
+      album: null,
+      track: null,
+      year: null,
+      genre: null,
+      format: "MP3",
+      bitrateKbps: null,
+      hasCover: false,
+      libraryId: 2,
+    });
+    const { same, apart } = compareCopies([twin, other], names);
+    expect(same).toEqual(["57,2 Mo", "9:05"]);
+    expect(apart.map(({ name, values }) => [name, ...values])).toEqual([
+      ["Titre", "So What", "So What (live)"],
+      ["Artiste", "Miles Davis", ""],
+      ["Album", "Kind of Blue", ""],
+      ["Année", "1959", ""],
+      ["Piste", "1", ""],
+      ["Genre", "Jazz", ""],
+      ["Format", "FLAC", "MP3"],
+      ["Débit", "900 kb/s", ""],
+      ["Pochette", "Oui", "Non"],
+      ["Tags", "Complets", "Incomplets"],
+      ["Bibliothèque", "Musique", "Disque externe"],
+    ]);
+    expect(apart.filter(({ words }) => words).map(({ name }) => name)).toEqual([
+      "Titre",
+      "Artiste",
+      "Album",
+      "Genre",
+      "Bibliothèque",
+    ]);
+  });
+
+  it("leaves aside what none has, and a library it does not know", () => {
+    const bare = { artist: null, bitrateKbps: null, hasCover: false, libraryId: 9 };
+    expect(compareCopies([track(bare), track(bare)], names)).toEqual({
+      same: ["FLAC", "57,2 Mo", "9:05", "sans pochette", "tags incomplets"],
+      apart: [],
+    });
+  });
+
+  it("finds the part of each path that is its own", () => {
+    const cut = (...paths: string[]) =>
+      pathsApart(paths).map(({ start, own, end }) => [start, own, end]);
+    // The name of the file.
+    expect(cut("D:\\M\\A\\1.flac", "D:\\M\\A\\1 (1).flac")).toEqual([
+      ["D:\\M\\A\\", "1.flac", ""],
+      ["D:\\M\\A\\", "1 (1).flac", ""],
+    ]);
+    // A folder of it, whatever the case of the others.
+    expect(cut("D:\\M\\A\\1.flac", "d:\\m\\B\\C\\1.FLAC")).toEqual([
+      ["D:\\M\\", "A\\", "1.flac"],
+      ["d:\\m\\", "B\\C\\", "1.FLAC"],
+    ]);
+    // Another disk.
+    expect(cut("D:\\M\\1.flac", "E:\\M\\1.flac")).toEqual([
+      ["", "D:\\", "M\\1.flac"],
+      ["", "E:\\", "M\\1.flac"],
+    ]);
+    // One folder deeper: the other has nothing more.
+    expect(cut("D:\\M\\1.flac", "D:\\M\\M\\1.flac")).toEqual([
+      ["D:\\M\\", "", "1.flac"],
+      ["D:\\M\\", "M\\", "1.flac"],
+    ]);
+    expect(cut("D:\\M\\1.flac")).toEqual([["D:\\M\\1.flac", "", ""]]);
+  });
+
+  it("counts the room the copies take past the one kept", () => {
+    const kept = track();
+    expect(groupText([kept, track({ size: 1024 }), track({ size: 1024 })], kept)).toBe(
+      "3 fichiers, 2 Ko en trop",
+    );
+  });
+});
 
 const ids = (groups: Track[][]) => groups.map((g) => g.map((t) => t.id));
 
