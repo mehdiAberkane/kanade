@@ -81,6 +81,8 @@ export function TracksPage() {
   const opened =
     !music.nothing &&
     (place.group !== undefined || (place.reveal !== undefined && place.reveal.kind !== "track"));
+  /** The title and the tabs, over what they show: not over the welcome either (KAN-193). */
+  const headed = !opened && !music.blank;
   /** Over it: the music, then the tab it was opened from. */
   const trail = [
     { id: "tracks", name: label } as const,
@@ -214,7 +216,7 @@ export function TracksPage() {
       )}
       <section className="tracks-main" aria-label={label}>
         {/* In the médiathèque, once its place in the top bar is there. */}
-        {tracks !== null && libraries?.length !== 0 && (!libraryLayout || searchSlot) && (
+        {tracks !== null && !music.blank && (!libraryLayout || searchSlot) && (
           <SearchBar
             slot={libraryLayout ? searchSlot : undefined}
             library={libraryId}
@@ -232,14 +234,14 @@ export function TracksPage() {
           />
         )}
         <TrackContexts actions={actions} mark={mark} origin={origin}>
-          {!opened && libraryLayout && (
+          {headed && libraryLayout && (
             <div className="music-head">
               {play}
               <h1 className="page-title">{label}</h1>
               <div ref={setTotals} className="list-totals" />
             </div>
           )}
-          {!opened && (
+          {headed && (
             <div className="view-bar">
               {!libraryLayout && (
                 <>
@@ -268,7 +270,7 @@ export function TracksPage() {
               « {label} » est hors ligne : ses morceaux restent, grisés, jusqu'à son retour.
             </p>
           )}
-          <TabPanel name="view" tab={tab} className="view-panel" alone={opened}>
+          <TabPanel name="view" tab={tab} className="view-panel" alone={!headed}>
             {/* Not over a page opened from the results, nor those the tab lists. */}
             {named && (
               <FoundGroups

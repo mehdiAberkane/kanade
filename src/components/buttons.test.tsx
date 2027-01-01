@@ -96,7 +96,7 @@ describe("the main button of a zone (KAN-199)", () => {
 
   it("is the first step without a library", async () => {
     const { screen, ...app } = await renderApp("empty");
-    await screen.findByText(/^Aucune bibliothèque pour l'instant/);
+    await screen.findByRole("heading", { level: 1, name: "Bienvenue dans Kanade" });
     expect(mainButtons("Musique")).toContain("Ajouter un dossier…");
     await openPage({ screen, ...app }, "Bibliothèques");
     await screen.findByRole("heading", { level: 1, name: "Bibliothèques" });

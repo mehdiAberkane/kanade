@@ -696,6 +696,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Mesuré à 1 440 × 900, « En cours » ouverte : la pochette et dix pistes d'un album, 11 px
       de reste (six pistes avant). Une ligne de plus dans l'en-tête en coûte une.
     - Tests : `openTab`, `backTo` et `trailOf` (`src/dev/testPages.ts`).
+- Premier lancement (KAN-193, `Welcome.tsx`, `blank` d'`useMusic`) : sans aucun morceau dans
+  Kanade, l'accueil prend la place de la musique, ni titre de page, ni onglets, ni recherche ;
+  puis la progression du premier scan, jusqu'aux premiers morceaux. Commun à la page Musique et
+  au mur. Une bibliothèque vide à côté d'autres garde les onglets (`NoMusic`). L'icône vient de
+  `src-tauri/icons` : elle suit celle de l'app.
 - Clavier et lecteur d'écran (KAN-191, règles dans `docs/interface.md`,
   `src/accessibility.test.tsx`) :
   - une page qui s'ouvre prend le clavier sur son titre (`usePageTitle`, `pageTitle.ts`) ; une

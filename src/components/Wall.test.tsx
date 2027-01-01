@@ -582,6 +582,7 @@ describe("a wall with nothing on it", () => {
     const { calls } = backend({ scenario: "empty" });
     const app = await renderApp();
     expect(await app.screen.findByRole("button", { name: "Ajouter un dossier…" })).toBeTruthy();
+    expect(app.screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(app.screen.queryByRole("searchbox")).toBeNull();
     // A page opens over it too, and closes with no tile to go back to.
     await choose(app, "Réglages");
@@ -619,7 +620,9 @@ describe("a wall with nothing on it", () => {
       answer([]);
       await Promise.resolve();
     });
-    expect(await app.screen.findByText("Aucun morceau pour l'instant.")).toBeTruthy();
+    expect(
+      await app.screen.findByRole("heading", { level: 1, name: "Aucun morceau pour l'instant" }),
+    ).toBeTruthy();
   });
 
   it("closes an album that is no longer there", async () => {

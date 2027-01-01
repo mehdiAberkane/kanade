@@ -114,7 +114,7 @@ export function Wall({ covered }: { covered: boolean }) {
   return (
     <TrackContexts actions={actions} mark={mark} origin={origin}>
       <div ref={wall} className="wall" role={over ? undefined : "main"} inert={over}>
-        <h1 className="sr-only">{label}</h1>
+        {!music.blank && <h1 className="sr-only">{label}</h1>}
         {music.nothing ? (
           <div className="wall-empty">
             <NoMusic
@@ -144,7 +144,7 @@ export function Wall({ covered }: { covered: boolean }) {
       </div>
       <div className="wall-notes">
         <DatabaseBanner />
-        {searchSlot && tracks !== null && music.libraries?.length !== 0 && (
+        {searchSlot && tracks !== null && !music.blank && (
           <SearchBar
             slot={searchSlot}
             library={music.libraryId}

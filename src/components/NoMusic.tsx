@@ -1,4 +1,5 @@
 import type { Music } from "../lib/useMusic";
+import { Welcome } from "./Welcome";
 
 interface Props {
   music: Music;
@@ -12,19 +13,8 @@ interface Props {
 
 /** In place of the music when there is none to show: why, and what to do. */
 export function NoMusic({ music, reading, failed, onAdd, adding }: Props) {
-  if (music.libraries?.length === 0) {
-    return (
-      <div className="empty">
-        <p>
-          Aucune bibliothèque pour l'instant. Ajoute le dossier où se trouve ta musique : ses
-          morceaux s'afficheront ici au fil du scan.
-        </p>
-        <button className="btn btn-primary" onClick={onAdd} disabled={adding}>
-          Ajouter un dossier…
-        </button>
-      </div>
-    );
-  }
+  if (music.blank && music.libraries)
+    return <Welcome libraries={music.libraries} onAdd={onAdd} adding={adding} />;
   if (reading) return failed ? null : <p className="hint">Chargement…</p>;
   if (music.searching && music.inLibrary.length > 0) {
     return (
