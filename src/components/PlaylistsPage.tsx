@@ -450,7 +450,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     );
   } else {
     main = (
-      <div className="empty">
+      <div className="card empty">
         <p>
           Aucune liste de lecture pour l'instant. Crée-en une, puis ajoute-y des morceaux depuis la
           page Musique ; ou fais une liste par règle, qui prend d'elle-même les morceaux d'un genre,

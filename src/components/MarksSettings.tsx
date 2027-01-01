@@ -18,7 +18,7 @@ export function MarksSettings() {
   const tagEditor = useTagEditor(nothing);
 
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Favoris, notes et écoutes</h2>
       <div className="settings-row">
         <button type="button" className="btn" disabled={busy} onClick={() => void run(exportMarks)}>

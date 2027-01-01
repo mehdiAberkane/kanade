@@ -57,7 +57,7 @@ export function ListenBrainzSettings() {
   const { state, failure, busy, connect, control } = useListenBrainz();
   const problem = state?.problem ?? null;
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Envoi des écoutes à ListenBrainz</h2>
       <p className="hint">
         ListenBrainz (listenbrainz.org) est un carnet d'écoutes en ligne, gratuit, fait par les

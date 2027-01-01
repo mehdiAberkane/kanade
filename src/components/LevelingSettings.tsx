@@ -24,7 +24,7 @@ export function LevelingSettings() {
 
   const off = leveling?.mode === "off";
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Volume égalisé</h2>
       <p className="hint">
         Le lecteur intégré corrige le volume de chaque morceau d'après ses tags ReplayGain, pour que

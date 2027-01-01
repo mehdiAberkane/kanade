@@ -213,7 +213,7 @@
   place-items: center;
   width: var(--stage-btn);
   height: var(--stage-btn);
-  border-radius: 50%;
+  border-radius: var(--round-disc);
   padding: 0;
   color: var(--text);
 }

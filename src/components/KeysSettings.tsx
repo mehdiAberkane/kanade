@@ -28,7 +28,7 @@ export function KeysSettings() {
 
   const refused = hotkeys && refusedText(hotkeys.refused);
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Raccourcis clavier</h2>
       <label className="settings-row">
         <input

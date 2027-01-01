@@ -106,11 +106,15 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
 
-  /* Corners: what is small, a control or a card, a panel or a window. Fully
-     round is 999px, a disc 50%. */
-  --round-small: 4px;
-  --round: 8px;
-  --round-panel: 12px;
+  /* Corners: what is small, a control or a card, a panel or a window, a
+     pill, a round button. The palette gives the panels theirs: what is in
+     them is never rounder (KAN-205). */
+  --frame-radius: 12px;
+  --round-small: min(4px, var(--frame-radius));
+  --round: min(8px, var(--frame-radius));
+  --round-panel: var(--frame-radius);
+  --round-pill: 999px;
+  --round-disc: 50%;
 
   /* Shadows: a cover or a card lifted, a menu or a notice, a window. */
   --shadow-lifted: 0 2px 10px rgb(0 0 0 / 25%);
@@ -142,6 +146,14 @@
 
   /* A row under the mouse, on any ground. */
   --hover: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* Straight corners (KAN-150): everywhere, whatever the palette. What is a disc
+   by nature stays one: a radio, a colour, an artist's picture. */
+:root:root[data-corners="square"] {
+  --frame-radius: 0px;
+  --round-pill: 0px;
+  --round-disc: 0px;
 }
 
 /* On a dark page, a shadow is barely seen: deeper. */
@@ -266,7 +278,7 @@ textarea {
   box-sizing: border-box;
   height: 1.25rem;
   margin: 2px;
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: none;
   vertical-align: middle;
   cursor: pointer;
@@ -274,7 +286,7 @@ textarea {
 
 .slider::-webkit-slider-runnable-track {
   block-size: var(--slider-track);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: linear-gradient(
     var(--slider-way),
     var(--slider-rail) calc(var(--fill-from) * 100%),
@@ -386,7 +398,7 @@ input:where([type="checkbox"], [type="radio"]) {
   height: 1rem;
   margin: 0.15rem 0.2rem;
   border: 1.5px solid var(--muted);
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: var(--bg);
   /* Its own baseline is its tick's foot: the box would hang under the line. */
   vertical-align: middle;
@@ -518,6 +530,24 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 .btn:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+/* --- Cards (KAN-205) ----------------------------------------------------
+   One card, on every page: a ground a step above the panel it is on, no
+   line around it, the corners of a control. Right on the page in the classic
+   layout: a panel's own ground. Its room inside is its own class's. */
+.card {
+  border: 1px solid transparent;
+  border-radius: var(--round);
+  background: var(--card, var(--raised));
+}
+
+:root[data-layout="classic"] main {
+  --card: var(--panel);
+}
+
+:root[data-contrast="high"] .card {
+  border-color: var(--border);
 }
 
 /* --- Answers to a gesture (KAN-196) -------------------------------------
@@ -867,7 +897,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 .nav-btn {
   background: none;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.35rem 0.75rem;
   color: var(--muted);
   cursor: pointer;
@@ -880,7 +910,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 .update-btn {
   margin-left: auto;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0.2rem 0.7rem;
   background: var(--accent);
   color: var(--accent-text);
@@ -949,9 +979,6 @@ h1 {
 }
 
 .empty {
-  background: var(--panel);
-  border: 1px dashed var(--border);
-  border-radius: 10px;
   padding: 1.5rem;
   text-align: center;
 }
@@ -1053,9 +1080,6 @@ h1 {
 }
 
 .library-card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
   padding: 1rem 1.25rem;
 }
 
@@ -1094,7 +1118,7 @@ h1 {
 
 .badge {
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0.05rem 0.6rem;
   background: var(--bg);
   font-size: var(--type-small);
@@ -1120,7 +1144,7 @@ h1 {
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 0.5rem;
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.5rem 0.75rem;
   background: var(--warning-bg);
 }
@@ -1135,7 +1159,7 @@ h1 {
 
 .library-actions input {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.35rem 0.5rem;
   background: var(--bg);
   color: var(--text);
@@ -1212,7 +1236,7 @@ h1 {
   gap: 0.35rem 1rem;
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.5rem 0.75rem;
 }
 
@@ -1233,7 +1257,7 @@ h1 {
 }
 
 .drop-overlay p {
-  border-radius: 10px;
+  border-radius: var(--round);
   padding: 1rem 1.5rem;
   background: var(--panel);
   font-size: var(--type-heading);
@@ -1278,7 +1302,7 @@ h1 {
 .drop-target {
   position: fixed;
   border: 3px solid var(--accent);
-  border-radius: 10px;
+  border-radius: var(--round);
   pointer-events: none;
 }
 
@@ -1293,9 +1317,6 @@ h1 {
 }
 
 .settings-section {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
   padding: 1rem 1.25rem;
 }
 
@@ -1502,7 +1523,7 @@ main {
   gap: 0.4rem;
   width: 100%;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.35rem 0.6rem;
   background: none;
   text-align: left;
@@ -1522,7 +1543,7 @@ main {
 
 .side-badge,
 .track-flag {
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0 0.45rem;
   background: var(--warning-bg);
   color: var(--text);
@@ -1570,7 +1591,7 @@ main {
   gap: 0.25rem 0.75rem;
   max-width: calc(100% - 3rem);
   border: 1px solid var(--accent);
-  border-radius: 10px;
+  border-radius: var(--round-panel);
   padding: 0.5rem 0.75rem;
   background: var(--panel);
   box-shadow: var(--shadow-menu);
@@ -1586,7 +1607,7 @@ main {
   width: 12rem;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.3rem 0.5rem;
   background: var(--bg);
   color: var(--text);
@@ -1644,7 +1665,7 @@ main {
   overflow: auto;
   scrollbar-gutter: stable both-edges;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--round-panel);
   padding: 0.75rem calc(0.75rem - var(--scroll-bar));
   background: var(--panel);
   box-shadow: var(--shadow-menu);
@@ -1678,7 +1699,7 @@ main {
   overflow: auto;
   scrollbar-gutter: stable;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--round);
   background: var(--panel);
   font-size: var(--type-row);
 }
@@ -2021,7 +2042,7 @@ main {
 }
 
 .menu-stars [role="menuitemradio"] {
-  border-radius: 4px;
+  border-radius: var(--round-small);
   font-size: var(--type-heading);
 }
 
@@ -2142,7 +2163,7 @@ main {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.35rem 0.5rem;
   background: var(--bg);
   color: var(--text);
@@ -2163,7 +2184,7 @@ main {
 
 .tag-reset {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0 0.6rem;
   background: var(--panel);
   cursor: pointer;
@@ -2200,8 +2221,6 @@ main {
 .tag-tool {
   min-width: 0;
   margin: 0.75rem 0 0;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
   padding: 0.5rem 0.8rem 0.7rem;
 }
 
@@ -2224,7 +2243,7 @@ main {
 
 .tag-tool-row input[type="text"] {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.3rem 0.5rem;
   background: var(--bg);
   color: var(--text);
@@ -2274,8 +2293,6 @@ main {
   scrollbar-gutter: stable;
   max-height: 14rem;
   margin-top: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
 }
 
 .tag-detail table {
@@ -2423,7 +2440,7 @@ main {
   gap: 0.6rem;
   align-items: flex-start;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0.45rem 0.7rem;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -2456,8 +2473,6 @@ main {
   min-height: 7rem;
   max-height: 22rem;
   margin-top: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .online-preview table {
@@ -2480,7 +2495,7 @@ main {
   z-index: 1;
   /* A collapsed border scrolls away with the rows: a line that stays. */
   box-shadow: inset 0 -1px 0 var(--border);
-  background: var(--panel);
+  background: var(--raised);
 }
 
 .online-preview tbody th {
@@ -2661,7 +2676,7 @@ main {
   padding: var(--space-1) var(--space-1) 0;
   overflow: auto;
   scrollbar-gutter: stable;
-  border-radius: 8px;
+  border-radius: var(--round);
 }
 
 .album-body {
@@ -2673,7 +2688,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0;
   cursor: pointer;
   user-select: none;
@@ -2686,7 +2701,7 @@ main {
 .album-cover {
   display: block;
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--round);
   object-fit: cover;
   background: var(--panel);
   box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
@@ -2722,7 +2737,7 @@ main {
   width: 2.75rem;
   height: 2.75rem;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--round-disc);
   padding: 0 0 0 var(--space-1);
   background: var(--accent);
   color: var(--accent-text);
@@ -3031,7 +3046,7 @@ main {
   gap: 0.1rem;
   width: 140px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0;
   background: none;
   text-align: left;
@@ -3083,15 +3098,12 @@ main {
 /* A folder, then « Suivre dans une liste » at its right (KAN-129). */
 .folder-item {
   display: flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .folder-follow {
   height: 100%;
   border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0 7px 7px 0;
+  border-radius: 0 var(--round) var(--round) 0;
   padding: 0 0.6rem;
   background: none;
   color: var(--muted);
@@ -3119,7 +3131,7 @@ main {
   column-gap: 0.6rem;
   min-width: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--round);
   padding: 0.5rem 0.75rem;
   background: none;
   color: inherit;
@@ -3165,7 +3177,7 @@ main {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.4rem 0.7rem;
   background: var(--panel);
   color: var(--text);
@@ -3353,7 +3365,7 @@ mark {
   max-height: 76vh;
   margin-top: 0.25rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--round-panel);
   background: var(--panel);
   box-shadow: var(--shadow-menu);
 }
@@ -3448,7 +3460,7 @@ mark {
 
 .chip {
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0.1rem 0.6rem;
   background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   font-size: var(--type-note);
@@ -3611,33 +3623,6 @@ mark {
   }
 }
 
-/* Straight corners (KAN-150): the window's panels and the blocks on the page,
-   in both layouts. Buttons, covers, menus and dialogs keep theirs. Before
-   any corner a palette gives them (themes.css: Manga's have more weight than
-   this rule), hence !important, as Terminal does. A new block on the page
-   goes here too. */
-:root[data-corners="square"]
-  :is(
-    .library-side,
-    .center-column,
-    .now-column,
-    .now-playing,
-    .module,
-    .pages-tabs,
-    .side-panel,
-    .now-card,
-    .track-scroll,
-    .settings-section,
-    .library-card,
-    .empty,
-    .stats-section,
-    .health-check,
-    .health-issue,
-    .dup-group
-  ) {
-  border-radius: 0 !important;
-}
-
 /* Over a background, the page lets it through: panels a little transparent
    and blurred behind, so the text stays on a calm surface. Légère (KAN-116):
    the panel at 84 %, opaque enough that grey text keeps 4.5:1 in the worst
@@ -3668,9 +3653,7 @@ mark {
 :root[data-backdrop] .topbar,
 :root[data-backdrop] .side-panel,
 :root[data-backdrop] .track-scroll,
-:root[data-backdrop] .settings-section,
-:root[data-backdrop] .library-card,
-:root[data-backdrop] .empty,
+:root[data-backdrop] .card,
 :root[data-backdrop] .search-field {
   background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
   backdrop-filter: var(--glass-filter);
@@ -3697,17 +3680,7 @@ mark {
   text-shadow: inherit;
 }
 
-:root[data-backdrop]
-  :is(
-    .settings-section,
-    .library-card,
-    .track-scroll,
-    .side-panel,
-    .empty,
-    .search-field,
-    .btn,
-    .dialog
-  ) {
+:root[data-backdrop] :is(.card, .track-scroll, .side-panel, .search-field, .btn, .dialog) {
   text-shadow: none;
 }
 
@@ -3718,7 +3691,7 @@ mark {
   left: 50%;
   z-index: var(--layer-window);
   transform: translateX(-50%);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0.35rem 1rem;
   background: var(--text);
   color: var(--bg);
@@ -3999,7 +3972,7 @@ fieldset.settings-section legend + * {
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--round);
   background: var(--bg) center / cover;
 }
 
@@ -4044,7 +4017,7 @@ fieldset.settings-section legend + * {
   aspect-ratio: 3 / 2;
   box-sizing: border-box;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 4px;
   background: var(--bg);
   font-size: var(--type-small);
@@ -4055,7 +4028,7 @@ fieldset.settings-section legend + * {
   place-items: center;
   overflow: hidden;
   box-sizing: border-box;
-  border-radius: 4px;
+  border-radius: var(--round-small);
 }
 
 .arrangement-picture > span:not(.picture-columns),
@@ -4195,10 +4168,7 @@ fieldset.settings-section legend + * {
   align-items: center;
   gap: 0.25rem 0.75rem;
   width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 8px;
   padding: 0.5rem 0.8rem;
-  background: var(--panel);
   text-align: left;
   cursor: pointer;
 }
@@ -4239,10 +4209,7 @@ fieldset.settings-section legend + * {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
   padding: 0.5rem 0.8rem;
-  background: var(--panel);
 }
 
 .health-issue.ignored {
@@ -4279,8 +4246,8 @@ fieldset.settings-section legend + * {
 }
 
 .summary-bg {
-  fill: var(--panel);
-  stroke: var(--border);
+  rx: var(--round);
+  fill: var(--card, var(--raised));
 }
 
 .summary-title {
@@ -4341,10 +4308,7 @@ fieldset.settings-section legend + * {
   break-inside: avoid;
   margin: 0 0 1rem;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
   padding: 1rem 1.1rem;
-  background: var(--panel);
 }
 
 .stats-section.wide {
@@ -4394,7 +4358,7 @@ fieldset.settings-section legend + * {
 .bar-track {
   grid-area: track;
   height: 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--border);
   overflow: hidden;
 }
@@ -4402,7 +4366,7 @@ fieldset.settings-section legend + * {
 .bar-fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--accent);
 }
 
@@ -4479,7 +4443,7 @@ fieldset.settings-section legend + * {
 }
 
 .stats-figures div {
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0.5rem 0.75rem;
   background: var(--hover);
 }
@@ -4714,7 +4678,7 @@ fieldset.settings-section legend + * {
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 4px;
+  border-radius: var(--round-small);
   object-fit: cover;
 }
 
@@ -4817,7 +4781,7 @@ fieldset.settings-section legend + * {
 
 .now-btn {
   border: none;
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.15rem 0.45rem;
   background: none;
   font-size: var(--type-body);
@@ -4843,7 +4807,7 @@ fieldset.settings-section legend + * {
 .now-play:hover:not(:disabled) {
   width: 2.2rem;
   height: 2.2rem;
-  border-radius: 50%;
+  border-radius: var(--round-disc);
   background: var(--accent);
   color: var(--accent-text);
 }
@@ -4906,7 +4870,7 @@ fieldset.settings-section legend + * {
   width: min(26rem, calc(100vw - 2rem));
   max-height: 60vh;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--round-panel);
   padding: 0.75rem;
   background: var(--panel);
   box-shadow: var(--shadow-menu);
@@ -4951,7 +4915,7 @@ fieldset.settings-section legend + * {
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  border-radius: 6px;
+  border-radius: var(--round);
 }
 
 .queue-list li.dim {
@@ -5089,8 +5053,6 @@ fieldset.settings-section legend + * {
   flex-direction: column;
   gap: 0.6rem;
   margin: 0.5rem 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
   padding: 0.75rem 1rem;
 }
 
@@ -5104,9 +5066,10 @@ fieldset.settings-section legend + * {
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
   gap: 0.5rem 1rem;
   margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: none;
+  border-radius: var(--round);
   padding: 0.5rem 0.75rem;
+  background: var(--hover);
 }
 
 .rule-editor legend {
@@ -5127,7 +5090,7 @@ fieldset.settings-section legend + * {
 
 .rule-editor input:not([type="checkbox"]) {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.3rem 0.45rem;
   background: var(--bg);
   color: var(--text);
@@ -5246,7 +5209,7 @@ fieldset.settings-section legend + * {
 
 .name-form input {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.35rem 0.5rem;
   background: var(--bg);
   color: var(--text);
@@ -5303,7 +5266,7 @@ fieldset.settings-section legend + * {
   align-items: center;
   gap: 0.5rem;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--round-small);
   padding: 0.4rem 0.75rem;
   background: none;
   color: var(--text);
@@ -5341,7 +5304,7 @@ fieldset.settings-section legend + * {
   left: 0;
   z-index: var(--layer-player);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0.25rem;
   background: var(--panel);
   box-shadow: var(--shadow-menu);
@@ -5385,7 +5348,7 @@ fieldset.settings-section legend + * {
   display: block;
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 8px;
+  border-radius: var(--round);
   object-fit: contain;
   background: var(--bg);
 }
@@ -5422,7 +5385,7 @@ fieldset.settings-section legend + * {
   gap: 0.6rem;
   width: 100%;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.3rem;
   background: none;
   color: var(--text);
@@ -5439,7 +5402,7 @@ fieldset.settings-section legend + * {
   flex: none;
   width: 56px;
   height: 56px;
-  border-radius: 4px;
+  border-radius: var(--round-small);
   object-fit: cover;
   background: var(--bg);
 }
@@ -5495,9 +5458,6 @@ fieldset.settings-section legend + * {
 }
 
 .dup-group {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--round-panel);
   padding: var(--space-1) var(--space-2);
   margin: var(--space-2) 0;
 }
@@ -5703,7 +5663,6 @@ fieldset.settings-section legend + * {
 
 :root:not([data-layout="classic"]) {
   --frame-gap: 8px;
-  --frame-radius: var(--round-panel);
   --side-width: min(var(--menu-chosen, min(18.75rem, 25vw)), 30vw);
   --now-width: min(var(--now-chosen, min(20rem, 27vw)), 30vw);
 }
@@ -5801,7 +5760,7 @@ fieldset.settings-section legend + * {
   justify-self: end;
   width: var(--frame-gap);
   margin-right: calc(-1 * var(--frame-gap));
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   cursor: col-resize;
   touch-action: none;
   user-select: none;
@@ -5825,7 +5784,7 @@ fieldset.settings-section legend + * {
   content: "";
   position: absolute;
   inset: 0.5rem calc(50% - 1.5px);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--accent);
   opacity: 0;
 }
@@ -5840,7 +5799,7 @@ fieldset.settings-section legend + * {
 .app-library .module {
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--frame-radius);
+  border-radius: var(--round-panel);
   background: var(--panel);
 }
 
@@ -5883,7 +5842,7 @@ fieldset.settings-section legend + * {
   width: 2rem;
   height: 2rem;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--round-disc);
   padding: 0;
   background: var(--hover);
   color: var(--text);
@@ -5907,7 +5866,7 @@ fieldset.settings-section legend + * {
   min-width: 0;
   height: 2.75rem;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0 1rem;
   background: var(--panel);
   color: var(--muted);
@@ -5951,7 +5910,7 @@ fieldset.settings-section legend + * {
   display: flex;
   align-items: center;
   gap: 0.9rem;
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0.2rem 0.75rem;
   font-weight: 600;
   text-align: left;
@@ -6101,7 +6060,7 @@ fieldset.settings-section legend + * {
   gap: 0.75rem;
   width: 100%;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: var(--space-1) var(--space-2);
   background: none;
   text-align: left;
@@ -6267,21 +6226,14 @@ fieldset.settings-section legend + * {
 .app-library .view-tabs [role="tab"] {
   margin: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0.25rem 0.9rem;
   background: var(--hover);
 }
 
 .app-library .search-field {
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding-inline: 1rem;
-}
-
-.app-library .settings-section,
-.app-library .library-card,
-.app-library .empty {
-  border-color: transparent;
-  background: var(--raised);
 }
 
 .app-library .page {
@@ -6318,7 +6270,7 @@ fieldset.settings-section legend + * {
 .now-column-cover {
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 8px;
+  border-radius: var(--round);
   object-fit: cover;
   box-shadow: var(--shadow-menu);
 }
@@ -6339,9 +6291,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-card {
-  border-radius: 10px;
   padding: 0.75rem 0.9rem;
-  background: var(--raised);
 }
 
 .now-card-head {
@@ -6400,7 +6350,7 @@ fieldset.settings-section legend + * {
 /* The player: on the background, the play button round and light. */
 .app-library .now-playing {
   border: none;
-  border-radius: var(--frame-radius);
+  border-radius: var(--round-panel);
   padding: 0.5rem 0.75rem;
   background: color-mix(in srgb, var(--panel) 70%, transparent);
 }
@@ -6408,7 +6358,7 @@ fieldset.settings-section legend + * {
 .app-library .now-cover {
   width: 56px;
   height: 56px;
-  border-radius: 6px;
+  border-radius: var(--round);
 }
 
 .app-library .now-btn {
@@ -6788,7 +6738,7 @@ fieldset.settings-section legend + * {
   display: flex;
   box-sizing: border-box;
   width: min(20rem, 100vw - var(--side-width) - 3 * var(--frame-gap));
-  border-radius: var(--frame-radius);
+  border-radius: var(--round-panel);
   padding: 0 var(--space-2);
 }
 
@@ -6863,7 +6813,7 @@ fieldset.settings-section legend + * {
   max-width: min(16rem, 40vw);
   height: 2.75rem;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0 0.9rem;
   background: var(--panel);
   cursor: pointer;
@@ -6897,7 +6847,7 @@ fieldset.settings-section legend + * {
   box-sizing: border-box;
   width: min(22rem, 100% - 4.85rem);
   max-height: min(36rem, 100vh - 5rem);
-  border-radius: var(--frame-radius);
+  border-radius: var(--round-panel);
   padding: 0 0.5rem 0.5rem;
 }
 
@@ -6912,7 +6862,7 @@ fieldset.settings-section legend + * {
   flex-wrap: wrap;
   box-sizing: border-box;
   gap: 0.15rem;
-  border-radius: var(--frame-radius);
+  border-radius: var(--round-panel);
   padding: 0.25rem;
   background: var(--panel);
 }
@@ -6921,7 +6871,7 @@ fieldset.settings-section legend + * {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0.35rem 0.5rem;
   font-size: var(--type-row);
 }
@@ -7006,7 +6956,7 @@ fieldset.settings-section legend + * {
   place-items: center;
   width: min(3rem, 16cqw);
   height: min(3rem, 16cqw);
-  border-radius: 50%;
+  border-radius: var(--round-disc);
   padding: 0;
 }
 
@@ -7151,7 +7101,7 @@ fieldset.settings-section legend + * {
 .modules-line {
   position: absolute;
   z-index: 5;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--accent);
   pointer-events: none;
 }
@@ -7226,7 +7176,7 @@ fieldset.settings-section legend + * {
   width: 1.6rem;
   height: 1.6rem;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0;
   background: none;
   color: var(--muted);
@@ -7727,7 +7677,7 @@ fieldset.settings-section legend + * {
   max-width: 100%;
   margin: 0.5rem 0 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--round-panel);
   padding: 0.4rem 0.9rem;
   box-shadow: var(--shadow-lifted);
 }
@@ -7761,7 +7711,7 @@ fieldset.settings-section legend + * {
 .app-library > .wall-panel > .center-column {
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--frame-radius);
+  border-radius: var(--round-panel);
   box-shadow: var(--shadow-window);
 }
 
@@ -7868,8 +7818,7 @@ fieldset.settings-section legend + * {
   :is(.library-side, .center-column, .now-column, .module),
 :root[data-backdrop][data-glass="high"] .app-library main,
 :root[data-backdrop][data-glass="high"] .pages-tabs,
-:root[data-backdrop][data-glass="high"]
-  :is(.settings-section, .library-card, .track-scroll, .side-panel, .empty, .search-field) {
+:root[data-backdrop][data-glass="high"] :is(.card, .track-scroll, .side-panel, .search-field) {
   text-shadow:
     0 0 2px var(--glass-tint),
     0 0 5px var(--glass-tint);
@@ -7917,7 +7866,7 @@ fieldset.settings-section legend + * {
   width: 2.5rem;
   height: 2.5rem;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--round-disc);
   padding: 0 0 0 0.2rem;
   background: var(--accent);
   color: var(--accent-text);
@@ -7970,7 +7919,7 @@ fieldset.settings-section legend + * {
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: var(--raised);
   color: var(--muted);
   object-fit: cover;
@@ -8010,7 +7959,7 @@ fieldset.settings-section legend + * {
 
 .top-search:empty {
   height: 2.75rem;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   background: var(--panel);
 }
 
@@ -8036,7 +7985,7 @@ fieldset.settings-section legend + * {
   height: 2.75rem;
   box-sizing: border-box;
   border-color: transparent;
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding-left: 2.75rem;
   background: var(--panel);
 }
@@ -8046,7 +7995,7 @@ fieldset.settings-section legend + * {
 }
 
 .search-bar-top .search-row .btn {
-  border-radius: 999px;
+  border-radius: var(--round-pill);
 }
 
 /* Wider than the field it opens under. */
@@ -8078,7 +8027,7 @@ fieldset.settings-section legend + * {
 /* The time left or the length: a button, drawn as the time beside it. */
 .now-time-switch {
   border: none;
-  border-radius: 4px;
+  border-radius: var(--round-small);
   padding: 0;
   background: none;
   cursor: pointer;
@@ -8092,7 +8041,7 @@ fieldset.settings-section legend + * {
 .now-stop-after {
   margin-left: 0.25rem;
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0.05rem 0.55rem;
   background: none;
   color: var(--text);
@@ -8122,7 +8071,7 @@ fieldset.settings-section legend + * {
   flex-direction: column;
   min-width: 15rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--round);
   padding: 0.25rem;
   background: var(--panel);
   box-shadow: var(--shadow-menu);
@@ -8141,7 +8090,7 @@ fieldset.settings-section legend + * {
   justify-content: space-between;
   gap: 1rem;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--round-small);
   padding: 0.4rem 0.75rem;
   background: none;
   color: var(--text);
@@ -8221,7 +8170,7 @@ fieldset.settings-section legend + * {
 
 :is(.shortcut-table, .welcome-lines) kbd {
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--round-small);
   padding: 0.05rem 0.35rem;
   background: var(--bg);
   font-family: inherit;
@@ -8283,7 +8232,7 @@ fieldset.settings-section legend + * {
   z-index: 1;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 4px;
+  border-radius: var(--round-small);
   background: rgb(0 0 0 / 55%);
   color: #fff;
 }
@@ -8307,7 +8256,7 @@ fieldset.settings-section legend + * {
   width: 22rem;
   max-width: 100%;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--round);
   padding: 0.4rem 0.6rem;
   background: var(--bg);
   color: var(--text);

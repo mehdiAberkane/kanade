@@ -30,7 +30,7 @@ export function PhoneSettings() {
   const away = to?.kind === "phone" && !state?.phones.includes(to.name) ? to.name : null;
   const line = state && followingLine(state.following);
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Téléphone</h2>
       <p className="hint">
         « Envoyer vers le téléphone », dans le menu d'un morceau et sur la page d'un album, d'un

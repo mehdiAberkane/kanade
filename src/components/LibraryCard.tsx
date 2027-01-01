@@ -54,7 +54,7 @@ export function LibraryCard({ library }: { library: LibraryView }) {
   const excluded = exclusionCount(library.exclusions);
 
   return (
-    <article className={`library-card state-${state}`} aria-labelledby={titleId}>
+    <article className={`card library-card state-${state}`} aria-labelledby={titleId}>
       <div className="library-head">
         <h2 id={titleId}>{library.name}</h2>
         {badge && <span className={`badge badge-${state}`}>{badge}</span>}

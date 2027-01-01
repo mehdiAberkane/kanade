@@ -270,7 +270,7 @@ describe("Réglages › Apparence", () => {
       "Police Segoe UI",
       "Fond d'écran Aucune image",
       "Effet néon Éteint",
-      "Coins des panneaux Arrondis",
+      "Coins Arrondis",
     ]);
     await user.click(heads()[1]);
     expect(parts.getByRole("radiogroup", { name: "Palette" })).toBeTruthy();
@@ -288,7 +288,7 @@ describe("Réglages › Apparence", () => {
       "Police Georgia",
       "Fond d'écran Aucune image",
       "Effet néon Éteint",
-      "Coins des panneaux Arrondis",
+      "Coins Arrondis",
     ]);
   });
 
@@ -577,8 +577,8 @@ describe("Réglages › Apparence", () => {
   it("gives the panels straight corners, and keeps them (KAN-150)", async () => {
     backend();
     const { screen, user, waitFor, within, view, part } = await openAppearance();
-    await part("Coins des panneaux");
-    const corners = () => screen.getByRole("radiogroup", { name: "Coins des panneaux" });
+    await part("Coins");
+    const corners = () => screen.getByRole("radiogroup", { name: "Coins" });
     const corner = (name: string) => within(corners()).getByRole("radio", { name });
     expect(corner("Arrondis")).toHaveProperty("checked", true);
     expect(root().dataset.corners).toBeUndefined();
@@ -595,7 +595,7 @@ describe("Réglages › Apparence", () => {
     expect(screen.queryByText(terminal)).toBeNull();
     await part("Palette");
     await user.click(screen.getByRole("radio", { name: /^Terminal/ }));
-    await part("Coins des panneaux");
+    await part("Coins");
     expect(screen.getByText(terminal)).toBeTruthy();
     await part("Palette");
     await user.click(screen.getByRole("radio", { name: /^Base/ }));
@@ -609,7 +609,7 @@ describe("Réglages › Apparence", () => {
     root().removeAttribute("data-corners");
     const again = await openAppearance();
     expect(root().dataset.corners).toBe("square");
-    await again.part("Coins des panneaux");
+    await again.part("Coins");
     await again.user.click(corner("Arrondis"));
     expect(root().dataset.corners).toBeUndefined();
   });

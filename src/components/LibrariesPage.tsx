@@ -32,7 +32,7 @@ export function LibrariesPage() {
       {libraries === null ? (
         !error && <p className="hint">Chargement…</p>
       ) : libraries.length === 0 ? (
-        <div className="empty">
+        <div className="card empty">
           <p>
             Aucune bibliothèque pour l'instant. Ajoute le dossier où se trouve ta musique : Kanade
             lit ses morceaux sans jamais modifier les fichiers.

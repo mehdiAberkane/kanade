@@ -261,7 +261,7 @@ function Editions({
       {rows === null && error === null && <p className="hint">Préparation de l'aperçu…</p>}
       {rows && (
         <>
-          <div className="online-preview">
+          <div className="card online-preview">
             <table>
               <caption className="sr-only">Ce que deviendrait chaque fichier</caption>
               <thead>

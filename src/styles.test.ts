@@ -575,7 +575,9 @@ describe("the buttons (KAN-199)", () => {
         "28px",
       ]);
       expect(new Set(ALL.map((selector) => styleOf(selector).fontSize))).toEqual(new Set(["14px"]));
-      const round = look.palette === "terminal" ? "0px" : "8px";
+      // Never rounder than the panels, whose corners are the palette's (KAN-205).
+      const panels = parseFloat(styleOf(":root").getPropertyValue("--frame-radius"));
+      const round = `${String(Math.min(8, panels))}px`;
       expect(new Set(ALL.map((selector) => styleOf(selector).borderRadius))).toEqual(
         new Set([round]),
       );
@@ -703,81 +705,104 @@ describe("the headers of the list", () => {
   });
 });
 
-describe("the corners of the panels", () => {
-  const BLOCKS = `
-    <div class="settings-section"></div><div class="library-card"></div>
-    <div class="empty"></div><div class="stats-section"></div>
-    <div class="health-check"></div><div class="health-issue"></div>
-    <div class="dup-group"></div><div class="track-scroll"></div>`;
-  const KEPT = `
-    <button class="btn"></button><img class="album-cover" alt="">
-    <div class="track-menu"></div><div class="dialog"></div>`;
-  const PAGES: Record<Layout, string> = {
-    library: `<div class="app app-library">
-        <aside class="library-side"></aside>
-        <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
-        <aside class="now-column"><section class="now-card"></section></aside>
-        <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
-      </div>`,
-    deck: `<div class="app app-library">
-        <section class="now-column now-tall now-deck"></section>
-        <header class="topbar"><nav class="pages-tabs"></nav></header>
-        <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
-      </div>`,
-    modules: `<div class="app app-library"><div class="modules">
-        <div class="modules-column"><section class="module"></section></div>
-        <div class="modules-column">
-          <section class="module center-column"><main>${BLOCKS}${KEPT}</main></section>
-        </div>
-      </div></div>`,
-    wall: `<div class="app app-library">
-        <div class="wall"></div>
-        <section class="wall-panel">
-          <div class="center-column"><main>${BLOCKS}${KEPT}</main></div>
-        </section>
-        <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
-      </div>`,
-    classic: `<div class="app">
-        <main><nav class="side-panel"></nav>${BLOCKS}${KEPT}</main>
-        <footer class="now-playing"><canvas class="now-waves"></canvas></footer>
-      </div>`,
-  };
-  /** What App.css and the palettes round, past the blocks on the page. */
-  const PANELS: Record<Layout, string[]> = {
-    library: [".library-side", ".center-column", ".now-column", ".now-card", ".now-playing"],
-    deck: [".now-deck", ".pages-tabs", ".center-column"],
-    modules: [".module", ".center-column"],
-    wall: [".center-column", ".now-playing"],
-    classic: [".side-panel"],
-  };
-  const ON_PAGE = [
-    ".settings-section",
-    ".library-card",
-    ".empty",
-    ".stats-section",
-    ".health-check",
-    ".health-issue",
-    ".dup-group",
-    ".track-scroll",
+describe("the cards and the corners (KAN-205)", () => {
+  /** Every block a page puts its content in. */
+  const CARDS = [
+    "settings-section",
+    "library-card",
+    "empty",
+    "stats-section",
+    "health-check",
+    "health-issue",
+    "dup-group",
+    "rule-editor",
+    "folder-item",
+    "tag-tool",
+    "tag-detail",
+    "online-preview",
   ];
-  const others = [".btn", ".album-cover", ".track-menu", ".dialog"];
-  const radii = (selectors: string[]) =>
-    selectors.map((selector) => [selector, styleOf(selector).borderRadius]);
+  const cards = CARDS.map((name) => `<div class="card ${name}"></div>`).join("");
+  const CONTROLS = `<button class="btn"></button><img class="album-cover" alt="">
+    <input class="search-field"><div class="track-scroll"></div>
+    <div class="view-tabs"><button role="tab"></button></div><button class="play-big"></button>`;
+  /** Over the page, out of the layout. */
+  const OVER = `<div class="track-menu"><button class="menu-entry"></button></div>
+    <div class="dialog"><div class="card tag-detail" id="inside"></div></div>
+    <div class="columns-panel"></div>`;
+  const PAGE = (layout: Layout) =>
+    layout === "classic"
+      ? `<div class="app"><main><nav class="side-panel"></nav>${cards}${CONTROLS}</main></div>${OVER}`
+      : `<div class="app app-library"><aside class="library-side"><button class="side-item"></button>
+          </aside><div class="center-column"><main>${cards}${CONTROLS}</main></div>
+          <aside class="now-column"><section class="card now-card"></section></aside>
+          <section class="module"></section><footer class="now-playing"><button class="now-btn">
+          </button><button class="now-btn now-play"></button></footer></div>${OVER}`;
+  const inPage = (layout: Layout) => (layout === "classic" ? CARDS : [...CARDS, "now-card"]);
+  const EVERYTHING = (layout: Layout) => [
+    ".card",
+    ".btn",
+    ".album-cover",
+    ".search-field",
+    ".track-scroll",
+    '[role="tab"]',
+    ".play-big",
+    ".track-menu",
+    ".menu-entry",
+    ".dialog",
+    ".columns-panel",
+    ...(layout === "classic"
+      ? []
+      : [
+          ".library-side",
+          ".side-item",
+          ".center-column",
+          ".now-column",
+          ".module",
+          ".now-playing",
+          ".now-btn",
+          ".now-play",
+        ]),
+  ];
+
+  it.each(LOOKS)("show one card on every page: $palette, $layout", (look) => {
+    show(PAGE(look.layout), [app, themes], look.appearance, look.modes[0]);
+    const drawn = inPage(look.layout).map((name) => {
+      const { backgroundColor, borderTopWidth, borderTopColor, borderRadius } = styleOf(`.${name}`);
+      return [backgroundColor, borderTopWidth, borderTopColor, borderRadius].join(" ");
+    });
+    expect(new Set(drawn).size).toBe(1);
+    // A ground of its own, apart from what it is on.
+    const on = look.layout === "classic" ? "body" : ".center-column";
+    expect(styleOf(".card").backgroundColor).not.toBe(styleOf(on).backgroundColor);
+    // In a window too, a step above it.
+    expect(styleOf("#inside").backgroundColor).not.toBe(styleOf(".dialog").backgroundColor);
+  });
+
+  it.each(LOOKS)("are never rounder than what they are in: $palette, $layout", (look) => {
+    show(PAGE(look.layout), [app, themes], look.appearance, look.modes[0]);
+    const corner = (selector: string) => parseFloat(styleOf(selector).borderTopRightRadius);
+    const panel = look.palette === "terminal" ? 0 : corner(".dialog");
+    const card = corner(look.layout === "classic" ? ".btn" : ".settings-section");
+    expect(card).toBe(Math.min(8, panel));
+    for (const selector of [".btn", ".album-cover", ".track-scroll", ".track-menu"])
+      expect([selector, corner(selector)]).toEqual([selector, card]);
+    expect(corner(".menu-entry")).toBe(Math.min(4, panel));
+  });
 
   // KAN-150: Manga's own corners have more weight than a plain rule.
-  it.each(LOOKS)("are straight when chosen, the rest as before: $palette, $layout", (look) => {
-    const panels = [...PANELS[look.layout], ...ON_PAGE];
-    show(PAGES[look.layout], [app, themes], look.appearance, "dark");
-    const round = radii(panels);
-    const kept = radii(others);
-    show(PAGES[look.layout], [app, themes], { ...look.appearance, corners: "square" }, "dark");
-    expect(radii(panels)).toEqual(panels.map((selector) => [selector, "0px"]));
-    expect(radii(others)).toEqual(kept);
-    // Terminal is straight all over, whatever is chosen.
-    const straight = round.filter(([, radius]) => radius === "0px").length;
-    if (look.palette === "terminal") expect(straight).toBe(panels.length);
-    else
-      expect(round.filter(([s]) => s !== ".side-panel").every(([, r]) => r !== "0px")).toBe(true);
+  it.each(LOOKS)("are straight when chosen, everywhere: $palette, $layout", (look) => {
+    const radii = () =>
+      EVERYTHING(look.layout).map((selector) => [selector, styleOf(selector).borderRadius]);
+    show(PAGE(look.layout), [app, themes], look.appearance, look.modes[0]);
+    const round = radii().filter(([, radius]) => radius !== "0px");
+    expect(round).toHaveLength(look.palette === "terminal" ? 0 : EVERYTHING(look.layout).length);
+    show(
+      PAGE(look.layout),
+      [app, themes],
+      { ...look.appearance, corners: "square" },
+      look.modes[0],
+    );
+    expect(radii()).toEqual(EVERYTHING(look.layout).map((selector) => [selector, "0px"]));
   });
 });
 
@@ -977,7 +1002,7 @@ describe("the seams of Sashiko (KAN-226)", () => {
   const PAGE = (layout: Layout) => `<div class="app${layout === "classic" ? "" : " app-library"}">
       <nav class="library-side"></nav><main class="center-column"></main>
       <aside class="now-column"></aside><section class="module"></section>
-      <section class="settings-section"></section><footer class="now-playing"></footer></div>`;
+      <section class="card settings-section"></section><footer class="now-playing"></footer></div>`;
 
   it.each(looks)("sews each panel along its edge: $layout", (look) => {
     const classic = look.layout === "classic";
@@ -1469,7 +1494,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <button class="go-link"></button><button class="chip"></button>
         <button class="update-btn"></button><button class="preset"></button>
         <div class="fold"><h4><button class="fold-head"></button></h4></div>
-        <button class="health-check"></button><button class="play-big"></button>
+        <button class="card health-check"></button><button class="play-big"></button>
         <div class="view-tabs"><button role="tab"></button></div>
         <div class="track-head" role="row"><button class="sort-btn"></button></div>
         <div class="track-body"><div class="track-row" role="row"></div></div>

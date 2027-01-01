@@ -373,7 +373,7 @@ function Detail({ tracks, each }: { tracks: Track[]; each: EachValues }) {
   // The fields typed are the same for every file: the inputs show them.
   const rows = useMemo(() => fileChanges(tracks, {}, each), [tracks, each]);
   return (
-    <div className="tag-detail">
+    <div className="card tag-detail">
       <table aria-label="Détail par fichier">
         <thead>
           <tr>

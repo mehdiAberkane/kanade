@@ -7,7 +7,7 @@ import { useAudio } from "../lib/audio";
 export function EndlessSettings() {
   const { state, control, error } = useAudio();
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>File sans fin</h2>
       <label className="settings-row">
         <input

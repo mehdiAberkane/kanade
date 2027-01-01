@@ -245,7 +245,7 @@ function GroupCard(props: {
   const going = group.tracks.filter((t) => chosen.has(t.id) && t.id !== kept.id);
 
   return (
-    <article className="dup-group" aria-label={`${KIND_TITLES[group.kind]} : ${kept.title}`}>
+    <article className="card dup-group" aria-label={`${KIND_TITLES[group.kind]} : ${kept.title}`}>
       <h3>
         <button
           type="button"

@@ -29,7 +29,7 @@ const CHOSEN = PRESET_IDS.filter(
  */
 export function EqualizerSettings() {
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Égaliseur</h2>
       <p className="hint">
         Renforce ou atténue les basses, les médiums ou les aigus du lecteur intégré, après le volume

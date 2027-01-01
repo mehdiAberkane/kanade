@@ -106,17 +106,11 @@ const FAMILIES = {
   corners: {
     property: /^border(?:-[a-z]+-[a-z]+)?-radius$/,
     parts: lengths,
-    steps: ["4px", "8px", "12px", "999px"],
-    before: {
-      "1px": 1,
-      "2px": 1,
-      "3px": 2,
-      "6px": 24,
-      "7px": 4,
-      "9px": 3,
-      "10px": 12,
-      "14px": 1,
-    },
+    // By the variables only: « Coins » of Apparence changes them all (KAN-205).
+    steps: [],
+    before: {},
+    // Manga's panels and tabs, drawn by hand.
+    own: { "1px": 1, "2px": 1, "3px": 1, "6px": 1, "7px": 1, "9px": 3 },
   },
   shadows: {
     property: /^box-shadow$/,
@@ -187,7 +181,13 @@ describe("the scales", () => {
       );
     expect(variables("type")).toEqual(FAMILIES.text.steps);
     expect(variables("space")).toEqual(FAMILIES.spaces.steps);
-    expect([...variables("round"), "999px"]).toEqual(FAMILIES.corners.steps);
+    expect(variables("round")).toEqual([
+      "min(4px, var(--frame-radius))",
+      "min(8px, var(--frame-radius))",
+      "var(--frame-radius)",
+      // A pill, a round button; then both straight, when chosen.
+      ...["999px", "50%", "0px", "0px"],
+    ]);
     expect(variables("shadow")).toHaveLength(6);
     expect(variables("time")).toEqual(["120ms", "180ms", "240ms"]);
     expect(variables("control")).toEqual(["1.75rem", "2rem"]);

@@ -45,7 +45,7 @@ export function TagHistory({ onUndo, onClose }: Props) {
   } else if (changes === null) {
     body = <p className="hint">Lecture de l'historique…</p>;
   } else if (changes.length === 0) {
-    body = <p className="empty">Aucune modification des tags pour l'instant.</p>;
+    body = <p className="card empty">Aucune modification des tags pour l'instant.</p>;
   } else {
     body = (
       <ol className="tag-history-list" aria-label="Modifications">

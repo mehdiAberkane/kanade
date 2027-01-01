@@ -239,7 +239,7 @@ function FolderPage({
           <h2 id="folder-folders">Dossiers</h2>
           <ul ref={list} className="folder-list">
             {folder.folders.slice(0, shown).map((child) => (
-              <li key={child.key} className="folder-item">
+              <li key={child.key} className="card folder-item">
                 <button
                   type="button"
                   className="folder-row"

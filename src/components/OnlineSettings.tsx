@@ -10,7 +10,7 @@ interface Props {
 /** Réglages › Recherche en ligne (KAN-30): off until the user turns it on. */
 export function OnlineSettings({ settings, save }: Props) {
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Recherche en ligne</h2>
       <label className="settings-row">
         <input

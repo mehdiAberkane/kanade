@@ -93,7 +93,7 @@ export function HealthPage(props: {
       {!tracks || !health ? (
         <p className="hint">Contrôle de la bibliothèque…</p>
       ) : tracks.length === 0 ? (
-        <p className="empty">Rien à contrôler : ajoute d'abord une bibliothèque.</p>
+        <p className="card empty">Rien à contrôler : ajoute d'abord une bibliothèque.</p>
       ) : check ? (
         <CheckList
           check={check}
@@ -186,7 +186,7 @@ function Dashboard(props: {
           return (
             <li key={c.id}>
               <button
-                className={`health-check severity-${c.severity}${left === 0 ? " clear" : ""}`}
+                className={`card health-check severity-${c.severity}${left === 0 ? " clear" : ""}`}
                 disabled={pending}
                 onClick={() => {
                   props.onOpen(c.id);
@@ -322,7 +322,7 @@ function CheckList(props: {
         </label>
       )}
       {list.length === 0 ? (
-        <p className="empty">Rien à signaler.</p>
+        <p className="card empty">Rien à signaler.</p>
       ) : (
         <ul className="health-issues" aria-label={check.label}>
           {list.slice(0, limit).map((issue) => (
@@ -403,7 +403,7 @@ function IssueRow(props: {
   const [asking, setAsking] = useState(false);
   const going = unreadable?.disposable;
   return (
-    <li className={`health-issue${props.ignored ? " ignored" : ""}`}>
+    <li className={`card health-issue${props.ignored ? " ignored" : ""}`}>
       <div className="health-issue-text">
         <strong>{issue.title}</strong>
         {unreadable?.reason && <span>{unreadable.reason}</span>}

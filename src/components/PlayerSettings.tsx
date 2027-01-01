@@ -72,7 +72,7 @@ export function PlayerSettings() {
   const opensWith = chosen && chosen.kind !== "program" ? chosen.opensWith : null;
 
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Lecture</h2>
       <p className="hint">
         Ce que font le double clic et Entrée dans la liste, et « Lire » dans le menu du morceau.

@@ -99,7 +99,7 @@ export function FavoritesPage() {
     main = !error && <p className="hint">Chargement…</p>;
   } else if (listed.length === 0) {
     main = (
-      <div className="empty">
+      <div className="card empty">
         <p>
           Aucun favori pour l'instant. Pour en ajouter un, clique sur le cœur d'un morceau dans la
           liste, ou choisis « Ajouter aux favoris » dans son menu.
@@ -108,7 +108,7 @@ export function FavoritesPage() {
     );
   } else if (shown.length === 0) {
     main = (
-      <div className="empty">
+      <div className="card empty">
         <p>Aucun favori ne correspond à cette recherche ni à ces filtres.</p>
         <button
           type="button"
