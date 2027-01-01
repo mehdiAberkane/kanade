@@ -6,7 +6,7 @@
 import { count, formatNumber } from "./libraries";
 import { matchKey, trackFinder, type Mark } from "./marks";
 import { firstName } from "./names";
-import type { ChosenList, Place } from "./navigation";
+import { isMaking, type ChosenList, type Place } from "./navigation";
 import type { AutoList, Rule } from "./rules";
 import { searchText, searchWords } from "./search";
 import { collator, type Track } from "./tracks";
@@ -112,7 +112,8 @@ export function playlistTree(all: Playlists): PlaylistTree {
  */
 export function listShown(place: Place, tree: PlaylistTree | null): ChosenList | null {
   if (place.page !== "playlists") return null;
-  if (place.list) return place.list;
+  // A new playlist by rule asked from the music (KAN-188): none is shown.
+  if (place.list || isMaking(place)) return place.list;
   const first = tree?.folders.flatMap((f) => f.playlists)[0] ?? tree?.loose[0];
   return first ? { kind: "playlist", id: first.id } : null;
 }

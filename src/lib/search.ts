@@ -159,13 +159,35 @@ export function isLossy(track: Track): boolean {
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
+/** In minutes, the end left out. */
 const DURATIONS = {
-  short: { label: "Moins de 2 min", test: (ms: number) => ms < 2 * MINUTE },
-  medium: { label: "2 à 5 min", test: (ms: number) => ms >= 2 * MINUTE && ms < 5 * MINUTE },
-  long: { label: "5 à 10 min", test: (ms: number) => ms >= 5 * MINUTE && ms < 10 * MINUTE },
-  veryLong: { label: "Plus de 10 min", test: (ms: number) => ms >= 10 * MINUTE },
+  short: { label: "Moins de 2 min", from: 0, to: 2 },
+  medium: { label: "2 à 5 min", from: 2, to: 5 },
+  long: { label: "5 à 10 min", from: 5, to: 10 },
+  veryLong: { label: "Plus de 10 min", from: 10, to: Infinity },
 } as const;
 type Duration = keyof typeof DURATIONS;
+
+const lasts = (ms: number, d: Duration) =>
+  ms >= DURATIONS[d].from * MINUTE && ms < DURATIONS[d].to * MINUTE;
+
+/**
+ * Durations that follow each other as one, in whole seconds, both ends
+ * kept, as a rule bounds them (rules.ts); null when they do not, or are all.
+ */
+export function durationRange(
+  durations: Duration[],
+): { minSeconds?: number; maxSeconds?: number } | null {
+  const ranges = durations.map((d) => DURATIONS[d]).sort((a, b) => a.from - b.from);
+  if (ranges.some((r, i) => i > 0 && r.from !== ranges[i - 1].to)) return null;
+  const { from } = ranges[0];
+  const { to } = ranges[ranges.length - 1];
+  if (from === 0 && to === Infinity) return null;
+  return {
+    ...(from > 0 ? { minSeconds: from * 60 } : {}),
+    ...(to < Infinity ? { maxSeconds: to * 60 - 1 } : {}),
+  };
+}
 
 const RECENT = { 7: "7 derniers jours", 30: "30 derniers jours", 90: "3 derniers mois" };
 export type Recent = 7 | 30 | 90;
@@ -273,7 +295,7 @@ function passes(track: Track, group: FilterGroup, filters: Filters, now: number)
       return (
         filters.durations.length === 0 ||
         (track.durationMs !== null &&
-          filters.durations.some((d) => DURATIONS[d].test(track.durationMs as number)))
+          filters.durations.some((d) => lasts(track.durationMs as number, d)))
       );
     case "recent":
       return (
@@ -440,9 +462,8 @@ export function facets(tracks: Track[], query: string, filters: Filters, now: nu
     durations: (Object.keys(DURATIONS) as Duration[]).map((value) => ({
       value,
       label: DURATIONS[value].label,
-      count: durationTracks.filter(
-        (t) => t.durationMs !== null && DURATIONS[value].test(t.durationMs),
-      ).length,
+      count: durationTracks.filter((t) => t.durationMs !== null && lasts(t.durationMs, value))
+        .length,
     })),
     recent: ([7, 30, 90] as Recent[]).map((value) => ({
       value,
@@ -463,6 +484,29 @@ export function facets(tracks: Track[], query: string, filters: Filters, now: nu
       count: count("minRating", (t) => t.rating >= value),
     })),
   };
+}
+
+/** The genres offered at once: the most used, or those found. */
+export const GENRES_SHOWN = 10;
+
+/**
+ * The genres of the panel (KAN-188): the most used ones and those chosen, or
+ * the ones whose name has every word typed; and how many are left out.
+ */
+export function genresFound(
+  choices: Choice<string>[],
+  chosen: string[],
+  typed: string,
+): { shown: Choice<string>[]; more: number } {
+  const words = searchWords(typed);
+  const found = choices.filter(({ label }) => {
+    const text = searchText(label);
+    return words.every((word) => text.includes(word));
+  });
+  const shown = found.filter(
+    ({ value }, i) => i < GENRES_SHOWN || (words.length === 0 && chosen.includes(value)),
+  );
+  return { shown, more: found.length - shown.length };
 }
 
 /** Each genre key's spelling, as the tags show it. */

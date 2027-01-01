@@ -3212,22 +3212,55 @@ mark {
   position: absolute;
   right: 0;
   z-index: var(--layer-panel);
-  width: min(44rem, 100%);
-  max-height: 70vh;
-  overflow: auto;
-  scrollbar-gutter: stable both-edges;
+  display: flex;
+  flex-direction: column;
+  width: min(56rem, 100%);
+  max-height: 76vh;
   margin-top: 0.25rem;
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 0.75rem calc(1rem - var(--scroll-bar));
   background: var(--panel);
   box-shadow: var(--shadow-menu);
 }
 
+/* All that scrolls in it (KAN-188): no group has a bar of its own. */
 .filter-panel-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: 0.75rem 1.25rem;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  padding: 0.75rem calc(1rem - var(--scroll-bar)) 0;
+}
+
+/* One group under another, as many as each column holds. */
+.filter-columns {
+  columns: 12rem;
+  column-gap: 1.25rem;
+}
+
+.filter-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border);
+  padding: var(--space-2) 1rem;
+}
+
+.filter-genre {
+  width: 100%;
+}
+
+/* Ten genres, and the line under them: nothing moves as one is typed. */
+.filter-genre ~ ul {
+  min-height: 17.25rem;
+}
+
+.filter-more {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-note);
 }
 
 .filter-group {
@@ -3237,6 +3270,11 @@ mark {
   padding: 0;
 }
 
+.filter-columns > * {
+  break-inside: avoid;
+  margin-bottom: var(--space-3);
+}
+
 .filter-group legend {
   margin-bottom: 0.25rem;
   padding: 0;
@@ -3244,9 +3282,6 @@ mark {
 }
 
 .filter-group ul {
-  max-height: 12rem;
-  overflow: auto;
-  scrollbar-gutter: stable;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3254,6 +3289,13 @@ mark {
 
 .filter-group li {
   padding: 0.1rem 0;
+}
+
+/* A second line goes under the first, not under the box. */
+.filter-group label {
+  display: block;
+  padding-left: 1.5rem;
+  text-indent: -1.5rem;
 }
 
 .filter-chips {
@@ -7390,6 +7432,12 @@ fieldset.settings-section legend + * {
   cursor: pointer;
 }
 
+/* The search is at the left of the window: its filters go on to the right. */
+:root[data-layout="wall"] .search-bar-top .filter-panel {
+  right: auto;
+  left: 0;
+}
+
 :root[data-layout="wall"] .search-bar-top .icon-search {
   left: 0.75rem;
 }
@@ -7801,8 +7849,13 @@ fieldset.settings-section legend + * {
   border-color: var(--border);
 }
 
-.search-bar-top .btn {
+.search-bar-top .search-row .btn {
   border-radius: 999px;
+}
+
+/* Wider than the field it opens under. */
+.search-bar-top .filter-panel {
+  width: min(56rem, 70vw);
 }
 
 .app-library .filter-chips {

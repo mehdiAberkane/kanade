@@ -727,6 +727,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Mesuré sur 50 000 morceaux : préparation d'environ 450 ms en étapes de 9 ms ;
     recherche en 10 à 15 ms ; nombres du panneau en 20 à 40 ms.
   - Pas de SQL, donc rien de tapé n'atteint une requête.
+  - Panneau des filtres (KAN-188, `FilterPanel.tsx`) : une seule barre de défilement, aucune
+    à 1 440 × 900. Les dix genres les plus fréquents, un champ pour les autres
+    (`genresFound`), sur une hauteur qui ne change pas pendant la frappe.
+    - « Enregistrer comme liste par règle… » (`ruleDraft`) : ce qu'une règle sait dire
+      remplit l'éditeur (`doing` de la place) ; le reste y est nommé, jamais laissé de côté
+      en silence. Un nouveau filtre va dans l'un ou l'autre.
   - Un panneau ou un menu qui se ferme sur Échap écoute en capture et marque la touche
     traitée, pour que la page dessous (un artiste, un album) ne recule pas aussi.
   - Résultats (KAN-173, `src/lib/results.ts`, `FoundGroups.tsx`) : dès qu'un mot est tapé,

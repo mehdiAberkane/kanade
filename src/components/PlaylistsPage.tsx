@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { cardState, count, formatNumber, messageOf } from "../lib/libraries";
-import { useNavigation, type ChosenList, type Place } from "../lib/navigation";
+import { isMaking, useNavigation, type ChosenList, type Place } from "../lib/navigation";
 import { say } from "../lib/notices";
 import {
   createdId,
@@ -124,8 +124,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     [folder, auto, playlist],
   );
   /** A new playlist by rule is being written, in the place of what is shown. */
-  const newRule = place.doing === "rule";
   const renaming = place.doing === "rename";
+  const newRule = isMaking(place);
   const rename = useCallback(() => {
     amend({ doing: "rename", list: shown });
   }, [amend, shown]);
@@ -279,13 +279,14 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     main = (
       <RuleEditor
         rule={null}
+        draft={typeof place.doing === "object" ? place.doing : undefined}
         libraries={known}
         tracks={tracks}
         taken={isTaken}
         onSubmit={async (name, rule) => {
           // In the folder it was asked from, if one was shown.
-          const inFolder = place.list ? folderShown(place, all) : null;
-          const done = await api.edit({ kind: "createRule", name, folder: inFolder, rule });
+          const folder = folderShown(place, all);
+          const done = await api.edit({ kind: "createRule", name, folder, rule });
           settle({ kind: "playlist", id: createdId(done) });
         }}
         onCancel={back}

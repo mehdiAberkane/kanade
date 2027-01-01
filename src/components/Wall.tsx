@@ -147,6 +147,7 @@ export function Wall({ covered }: { covered: boolean }) {
         {searchSlot && tracks !== null && music.libraries?.length !== 0 && (
           <SearchBar
             slot={searchSlot}
+            library={music.libraryId}
             tracks={inLibrary}
             query={music.query}
             // What it finds is on the wall: the album open over it goes.
