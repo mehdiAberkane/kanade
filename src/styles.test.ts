@@ -101,13 +101,13 @@ function gridOf() {
 }
 
 describe("the window (KAN-164)", () => {
-  // Placed from the page, « Écouter » of the duplicates' table made the whole
+  // Placed from the page, the hidden head of a table's column made the whole
   // window scroll, both ways, to where it would be in the list unrolled.
   it.each(LOOKS)("never scrolls, for a hidden text either: $palette, $layout", (look) => {
     const library = look.layout === "classic" ? "app" : "app app-library";
     show(
       `<div class="${library}"><main class="center-column"><div class="page">
-        <div class="dup-scroll"><table class="dup-table"><tbody>
+        <div class="track-scroll"><table><tbody>
           <tr><th><span class="sr-only"></span></th></tr></tbody></table></div>
         <div class="group-actions"><button class="btn action-btn">
           <span class="action-word"></span></button></div>

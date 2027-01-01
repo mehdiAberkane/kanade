@@ -5481,70 +5481,130 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: var(--space-2) var(--space-3);
+}
+
+.dup-kind {
+  margin-top: var(--space-5);
+}
+
+.dup-kind h2 {
+  margin: 0;
+}
+
+.dup-kind h2 + .hint {
+  margin: var(--space-1) 0 var(--space-3);
 }
 
 .dup-group {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin: 12px 0;
+  border-radius: var(--round-panel);
+  padding: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0;
 }
 
-.dup-group h2 {
+.dup-group h3 {
+  margin: 0;
   font-size: var(--type-body);
-  margin: 0 0 4px;
 }
 
-.dup-scroll {
-  overflow-x: auto;
-}
-
-.dup-table {
-  border-collapse: collapse;
-  width: 100%;
+.dup-group .fold-value {
   font-size: var(--type-row);
 }
 
-.dup-table th,
-.dup-table td {
-  padding: 4px 8px;
-  text-align: left;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
+.dup-body {
+  padding: 0 var(--space-2) var(--space-2);
 }
 
-.dup-table th {
+.dup-copies {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  font-size: var(--type-row);
+}
+
+/* A copy (KAN-194): what is done of it, what it has of its own over where it
+   is, and its button. Nothing of it is wider than the group. */
+.dup-copies li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.dup-choices {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.dup-choices label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dup-copy {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+/* The same columns in each copy, one over the other: their widths are not
+   those of what they hold. */
+.dup-copy dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.dup-copy dl > div {
+  flex: 0 1 5.5rem;
+  min-width: 0;
+}
+
+.dup-copy dl > .dup-words {
+  flex-basis: 14rem;
+}
+
+.dup-copy dt {
   color: var(--muted);
-  font-weight: 600;
+  font-size: var(--type-small);
 }
 
-.dup-table td.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.dup-table tr.dup-kept td {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.dup-table tr.dup-going td {
-  color: var(--muted);
-  text-decoration: line-through;
+.dup-copy dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .dup-path {
-  max-width: 420px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* What tells it from the others. */
+.dup-path strong {
+  color: var(--text);
+}
+
+.dup-kept {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.dup-going .dup-copy,
+.dup-going .dup-path strong {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .dup-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .health-duplicates {

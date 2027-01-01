@@ -815,6 +815,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     compteur) : elle ne lit plus de fichier et répond `duplicates_outdated`, que
     l'interface ignore (`whileLive`, page Doublons et lien de la Santé).
   - « Ce ne sont pas des doublons » va avec les signalements ignorés (`doublons|12,40`).
+  - Un groupe (KAN-194) dit une fois ce que ses copies ont en commun, puis, copie par copie,
+    seulement ce qui les distingue (`compareCopies`), et leur chemin avec la partie qui
+    diffère en gras (`pathsApart`) : jamais un tableau, rien n'y défile en largeur. Une
+    nouvelle donnée à comparer s'ajoute à `FACTS`. Les dix premiers groupes sont ouverts, les
+    autres pliés. « Ne garder qu'une copie par groupe… » : les fichiers identiques seulement,
+    les autres se comparent un par un.
   - Un doublon ne part que si le morceau gardé est sur le disque (KAN-83). Favori, note
     et listes passent au morceau gardé. Le reste est dans le module commun, ci-dessous.
   - Mesuré sur 50 000 morceaux : les probables en 160 à 220 ms dans l'interface.
