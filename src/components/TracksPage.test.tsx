@@ -821,6 +821,66 @@ describe("Selection", () => {
     expect(selected()).toHaveLength(3);
   });
 
+  it("opens an artist or an album with Ctrl and a click on its name (KAN-217)", async () => {
+    const guest: TrackRow = [
+      ...row({ title: "Invité", artist: "Ella; Louis", album: "Porgy", track: 2 }),
+    ];
+    guest[6] = "Louis; Chet";
+    backend({
+      tracks: [
+        row({ title: "Duo", artist: "Ella; Louis", album: "Porgy", track: 1 }),
+        guest,
+        row({ title: "Solo", artist: "Ella", track: 2 }),
+        row({ title: "Sans nom" }),
+      ],
+    });
+    const app = await renderApp();
+    await grid(app);
+    const shown = () => app.screen.getByRole("heading", { level: 1 }).textContent;
+    const selected = () =>
+      app.screen
+        .queryAllByRole("row", { selected: true })
+        .map((r) => r.querySelector("[role=gridcell]")?.firstChild?.textContent);
+    const named = (title: string, name: string) =>
+      app.within(app.screen.getByRole("row", { name: new RegExp(title) })).getByText(name);
+    const back = async () => {
+      await app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
+      await grid(app);
+    };
+    // A click selects, on a name too; Ctrl held, the name says it is a link.
+    await app.user.click(named("Solo", "Ella"));
+    expect(selected()).toEqual(["Solo"]);
+    const held = () => document.documentElement.hasAttribute("data-ctrl");
+    await app.user.keyboard("{Control>}");
+    expect(held()).toBe(true);
+    await app.user.click(named("Duo", "Louis"));
+    await app.user.keyboard("{/Control}");
+    expect(held()).toBe(false);
+    expect(shown()).toBe("Louis");
+    // Back to the list, the rows chosen as they were.
+    await back();
+    expect(selected()).toEqual(["Solo"]);
+    await app.user.keyboard("{Meta>}");
+    await app.user.click(named("Duo", "Porgy"));
+    await app.user.keyboard("{/Meta}");
+    expect(shown()).toBe("Porgy");
+
+    // In the tracks of the album too.
+    await app.user.keyboard("{Control>}");
+    await app.user.click(named("Invité", "Chet"));
+    app.fireEvent.blur(window);
+    expect(held()).toBe(false);
+    await app.user.keyboard("{/Control}");
+    expect(shown()).toBe("Chet");
+    await app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
+    await back();
+    // Ctrl and a click elsewhere on the row: one more row chosen.
+    await app.user.keyboard("{Control>}");
+    await app.user.click(named("Sans nom", "Sans nom"));
+    await app.user.keyboard("{/Control}");
+    expect(selected()).toEqual(["Solo", "Sans nom"]);
+  });
+
   it("moves and selects with the keyboard; letters are the player's", async () => {
     backend();
     const app = await renderApp();

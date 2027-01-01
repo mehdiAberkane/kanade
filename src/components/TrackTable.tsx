@@ -36,6 +36,7 @@ import { useCover } from "../lib/covers";
 import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
 import { rowAt, useTrackRows } from "../lib/useTrackRows";
 import { DRAG_EDGE, DRAG_START } from "../lib/drag";
+import { rowNames } from "./rowNames";
 
 /** Every row has this height: the table draws only the rows on screen. */
 const OVERSCAN = 8;
@@ -807,13 +808,15 @@ function PlacedTable({
                         <Marked text={c.text(track, context)} words={words} />
                         {!artistColumn && (
                           <span className="cell-artist">
-                            <Marked text={track.artist ?? ""} words={words} />
+                            {rowNames(track.artist ?? "", "artist", words)}
                           </span>
                         )}
                       </span>
                     ) : (
                       <span className="cell-text">
-                        {SEARCHED.has(c.id) ? (
+                        {c.id === "artist" || c.id === "album" ? (
+                          rowNames(c.text(track, context), c.id, words)
+                        ) : SEARCHED.has(c.id) ? (
                           <Marked text={c.text(track, context)} words={words} />
                         ) : (
                           c.text(track, context)

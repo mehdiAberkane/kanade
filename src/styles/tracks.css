@@ -241,6 +241,12 @@
   text-overflow: ellipsis;
 }
 
+/* The name of an artist or an album, its page a click away (KAN-217). */
+:root[data-ctrl] .track-row [data-go]:hover {
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .track-row .num {
   justify-content: flex-end;
   font-variant-numeric: tabular-nums;
