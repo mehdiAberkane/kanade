@@ -1,6 +1,7 @@
 import { statusLine } from "../lib/updater";
 import { useUpdater } from "../lib/useUpdater";
 import { Dialog, DialogActions } from "./Dialog";
+import { UpdateStatusLine } from "./UpdateStatusLine";
 
 interface Props {
   /** Installed version; empty until the Rust side answers. */
@@ -41,8 +42,8 @@ export function UpdateDialog({ version, onClose }: Props) {
         redémarre.
       </p>
       {line && (
-        <p className={`status status-${line.tone}`} title={line.detail} role="status">
-          {line.text}
+        <p>
+          <UpdateStatusLine line={line} />
         </p>
       )}
       <DialogActions

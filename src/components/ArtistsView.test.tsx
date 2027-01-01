@@ -232,14 +232,14 @@ describe("Artists", () => {
         .within(own)
         .getAllByRole("button", { name: NOT_PLAY })
         .map((b) => b.textContent),
-    ).toEqual(["♪Gold1992 · 1 piste"]);
+    ).toEqual(["Gold1992 · 1 piste"]);
     const other = inPage.getByRole("region", { name: "Apparaît aussi sur" });
     expect(
       app
         .within(other)
         .getAllByRole("button", { name: NOT_PLAY })
         .map((b) => b.textContent),
-    ).toEqual(["♪Hits2000 · 2 pistes"]);
+    ).toEqual(["Hits2000 · 2 pistes"]);
     const table = inPage.getByRole("grid", { name: "Morceaux de Abba" });
     expect(app.within(table).getAllByRole("row")).toHaveLength(3);
     expect(document.activeElement).toBe(inPage.getByRole("heading", { level: 1, name: "Abba" }));
@@ -259,7 +259,7 @@ describe("Artists", () => {
         .within(own)
         .getAllByRole("button", { name: NOT_PLAY })
         .map((b) => b.textContent),
-    ).toEqual(["♪Milestones1958 · 1 piste", "♪Kind of Blue1959 · 2 pistes"]);
+    ).toEqual(["Milestones1958 · 1 piste", "Kind of Blue1959 · 2 pistes"]);
     await app.user.click(app.within(own).getByText("Kind of Blue"));
     expect(app.screen.getByRole("article", { name: "Kind of Blue" })).toBeTruthy();
     expect(trailOf(app)).toEqual(["Toute la musique", "Artistes", "Miles Davis", "Kind of Blue"]);
@@ -419,7 +419,7 @@ describe("Artists, odd cases", () => {
     await app.user.click(app.screen.getByText("Solo"));
     const own = app.screen.getByRole("region", { name: "Albums" });
     expect(app.within(own).getByRole("button", { name: NOT_PLAY }).textContent).toBe(
-      "♪Sans album1 piste",
+      "Sans album1 piste",
     );
   });
 });

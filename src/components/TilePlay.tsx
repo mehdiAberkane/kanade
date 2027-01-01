@@ -28,7 +28,7 @@ export function TilePlay({
   const does = groups.does(group);
   const label = `${GROUP_WORDS[does]} « ${group.name} »`;
   const className = `tile-play${does === "play" ? "" : " now"}${does === "pause" ? " pauses" : ""}`;
-  const icon = <Icon name={does === "pause" ? "pause" : "play"} size={20} />;
+  const icon = <Icon name={does === "pause" ? "pause" : "play"} />;
   return onContextMenu ? (
     <button
       type="button"

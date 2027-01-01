@@ -144,7 +144,7 @@ export function FavoritesPage() {
           kind="Toutes les bibliothèques"
           picture={
             <span className="side-thumb side-thumb-all side-thumb-large" aria-hidden="true">
-              <Icon name="heart" size={72} />
+              <Icon name="heart" />
             </span>
           }
           heading={<h1>Favoris</h1>}

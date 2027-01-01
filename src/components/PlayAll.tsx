@@ -40,7 +40,7 @@ export function PlayAll({
       disabled={ids.length === 0}
       onClick={onClick}
     >
-      <Icon name={does === "pause" ? "pause" : "play"} size={22} />
+      <Icon name={does === "pause" ? "pause" : "play"} size={24} />
     </button>
   ) : (
     <button

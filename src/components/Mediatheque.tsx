@@ -95,7 +95,7 @@ function Head(props: {
           }}
         >
           <span>{props.title}</span>
-          <Icon name="forward" size={14} />
+          <Icon name="forward" size={16} />
         </button>
       </h2>
       {props.children}

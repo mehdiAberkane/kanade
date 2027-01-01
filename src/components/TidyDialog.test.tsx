@@ -160,7 +160,7 @@ describe("Tidying", () => {
     await app.user.click(radios[1]);
     expect(await dialog.findByText("1 morceau à déplacer")).toBeTruthy();
     const moves = dialog.getByRole("list", { name: "Aperçu des déplacements" });
-    expect(moves.textContent).toMatch(/→/);
+    expect(moves.textContent).toMatch(/ devient /);
     await app.user.click(dialog.getByRole("button", { name: "Ranger 1 fichier" }));
     // Moved whole: the window gives way to a notice (KAN-176).
     expect(await app.screen.findByText(/^Fichiers rangés : 1 morceau déplacé/)).toBeTruthy();
@@ -271,7 +271,7 @@ describe("Tidying", () => {
       .getAllByRole("listitem");
     expect(items).toHaveLength(200);
     expect(items[0].textContent).toBe(
-      "Rip\\x.flac→ devient Miles Davis\\x.flacun fichier porte déjà ce nom",
+      "Rip\\x.flac devient Miles Davis\\x.flacun fichier porte déjà ce nom",
     );
     expect(dialog.getByText("Et 7 autres.")).toBeTruthy();
     await app.user.click(dialog.getByRole("button", { name: "Ranger 206 fichiers" }));

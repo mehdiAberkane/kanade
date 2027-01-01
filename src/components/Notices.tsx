@@ -8,6 +8,7 @@ import { messageOf } from "../lib/libraries";
 import { useNavigation, type Navigation } from "../lib/navigation";
 import { dismiss, NOTICE_MS, say, useNotices, type NoticeAction, type Shown } from "../lib/notices";
 import { useStage } from "../lib/stage";
+import { Icon } from "./Icon";
 import { SettingsLinks } from "./SettingsLinks";
 
 /** Lines of a notice shown; past them, only their count. */
@@ -157,7 +158,7 @@ function Toast({ notice, held, go }: { notice: Shown; held: boolean; go: Navigat
           title="Fermer"
           onClick={close}
         >
-          ✕
+          <Icon name="close" size={16} />
         </button>
       )}
     </div>

@@ -31,6 +31,7 @@ import { useHealth } from "../lib/useHealth";
 import { useTagEditor } from "../lib/useTagEditor";
 import { useTrash, type Trash } from "../lib/useTrash";
 import { CoverWindow } from "./CoverWindow";
+import { Icon } from "./Icon";
 import { SettingsLinks } from "./SettingsLinks";
 import type { TracksStart } from "./StatsPage";
 import { TagEditor } from "./TagEditor";
@@ -270,7 +271,7 @@ function CheckList(props: {
   return (
     <>
       <button className="link-btn" onClick={props.onBack}>
-        ← Tous les contrôles
+        <Icon name="back" size={16} /> Tous les contrôles
       </button>
       <h2>{check.label}</h2>
       <p className="hint">

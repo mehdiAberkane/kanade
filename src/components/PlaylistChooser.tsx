@@ -160,7 +160,7 @@ export function AddToPlaylist({ tracks }: { tracks: number[] }) {
       className="btn action-btn"
       content={
         <>
-          <Icon name="plus" size={18} />
+          <Icon name="plus" />
           <span className="action-word">Ajouter à une liste…</span>
         </>
       }

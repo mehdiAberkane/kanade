@@ -309,14 +309,7 @@ const LEAST: Partial<Record<ColumnId, number>> = {
 export const COLUMNS: Column[] = [
   column("title", "Titre", 280, "articles", (t) => t.title),
   // KAN-32: drawn as buttons by the list; unmarked tracks sort last.
-  column(
-    "favorite",
-    "Favori",
-    60,
-    "number",
-    (t) => (t.favorite ? 1 : null),
-    (t) => (t.favorite ? "♥" : ""),
-  ),
+  column("favorite", "Favori", 60, "number", (t) => (t.favorite ? 1 : null)),
   column("artist", "Artiste", 200, "articles", (t) => t.artist),
   column("albumArtist", "Artiste de l'album", 200, "articles", (t) => t.albumArtist),
   // KAN-26: hidden at first.
@@ -334,14 +327,7 @@ export const COLUMNS: Column[] = [
   ),
   column("year", "Année", 60, "number", (t) => t.year),
   column("genre", "Genre", 140, "text", (t) => t.genre),
-  column(
-    "rating",
-    "Note",
-    120,
-    "number",
-    (t) => t.rating || null,
-    (t) => "★".repeat(t.rating),
-  ),
+  column("rating", "Note", 120, "number", (t) => t.rating || null),
   // KAN-48: hidden at first; tracks never played (or never skipped) last.
   column("plays", "Écoutes", 90, "number", (t) => t.plays || null),
   column(

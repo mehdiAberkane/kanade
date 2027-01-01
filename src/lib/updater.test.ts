@@ -402,19 +402,19 @@ describe("statusLine", () => {
   });
 
   it("describes each result", () => {
-    expect(statusLine({ kind: "upToDate" })).toEqual({ text: "✓ Kanade est à jour", tone: "ok" });
+    expect(statusLine({ kind: "upToDate" })).toEqual({ text: "Kanade est à jour", tone: "ok" });
     expect(statusLine({ kind: "checkFailed", message: "dns error" })).toEqual({
-      text: "⚠ Impossible de joindre GitHub, réessaie plus tard.",
+      text: "Impossible de joindre GitHub, réessaie plus tard.",
       tone: "error",
       detail: "dns error",
     });
     expect(statusLine({ kind: "installFailed", message: "bad signature" })).toEqual({
-      text: "⚠ La mise à jour a échoué, réessaie.",
+      text: "La mise à jour a échoué, réessaie.",
       tone: "error",
       detail: "bad signature",
     });
     expect(statusLine({ kind: "backupFailed", message: "disk full" })).toEqual({
-      text: "⚠ Sauvegarde des données impossible : rien n'a été installé.",
+      text: "Sauvegarde des données impossible : rien n'a été installé.",
       tone: "error",
       detail: "disk full",
     });

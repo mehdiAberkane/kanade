@@ -565,8 +565,19 @@ describe("Sort and columns", () => {
     const { calls } = backend({ tracks, overrides: { track_view_get: () => view } });
     const app = await renderApp();
     await grid(app);
-    const headers = app.screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers).toEqual(["Titre", "Écoutes ▼", "Dernière écoute", "Passages"]);
+    const headers = app.screen.getAllByRole("columnheader");
+    expect(headers.map((h) => h.textContent)).toEqual([
+      "Titre",
+      "Écoutes",
+      "Dernière écoute",
+      "Passages",
+    ]);
+    expect(headers.map((h) => h.querySelector(".icon")?.classList[1])).toEqual([
+      undefined,
+      "icon-descending",
+      undefined,
+      undefined,
+    ]);
     const cells = (title: string) =>
       app
         .within(app.screen.getByRole("row", { name: new RegExp(title) }))
@@ -689,7 +700,8 @@ describe("Sort and columns", () => {
       app.fireEvent.pointerDown(title, { clientX: 250, button: 0 });
       app.fireEvent.pointerUp(window, { clientX: 250 });
       app.fireEvent.click(title);
-      expect(names().slice(0, 4)).toEqual(["Favori", "Artiste", "Titre ▲", "Album"]);
+      expect(names().slice(0, 4)).toEqual(["Favori", "Artiste", "Titre", "Album"]);
+      expect(header("Titre").querySelector(".icon-ascending")).not.toBeNull();
     } finally {
       box.mockRestore();
     }

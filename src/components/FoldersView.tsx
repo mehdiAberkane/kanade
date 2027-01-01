@@ -215,7 +215,7 @@ function FolderPage({
         <GroupHeader
           picture={
             <span className="folder-mark" aria-hidden="true">
-              <Icon name="folder" size={56} />
+              <Icon name="folder" />
             </span>
           }
           heading={

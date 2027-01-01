@@ -384,7 +384,7 @@ function Marks({ tracks, keys, onClose }: { tracks: Track[]; keys: boolean; onCl
               onClose();
             }}
           >
-            ★
+            <Icon name="star" filled={rating !== null && rating >= n} />
           </button>
         ))}
       </div>

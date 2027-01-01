@@ -25,6 +25,7 @@ import type { OnlineField } from "../lib/online";
 import type { Track } from "../lib/tracks";
 import type { RatingsTarget, TagRun } from "../lib/useTagEditor";
 import { Dialog, DialogActions } from "./Dialog";
+import { Icon } from "./Icon";
 import { OnlineLookup } from "./OnlineLookup";
 import { TagTools, type Fills } from "./TagTools";
 
@@ -334,7 +335,7 @@ function Fields({
                       setEach(without(each, field));
                     }}
                   >
-                    ↺
+                    <Icon name="undo" size={16} />
                   </button>
                 )}
               </div>

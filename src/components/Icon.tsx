@@ -74,6 +74,13 @@ const PATHS = {
   /** « Plus »: what else can be done (KAN-170). */
   more: "M5 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1ZM12 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1ZM19 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1Z",
   check: "M5 12.5l4.5 4.5L19 7.5",
+  warning: "M12 4 2.5 20h19ZM12 10v4M12 17h.01",
+  /** The way a column is sorted (KAN-206). */
+  ascending: "M12 19V5M6.5 10.5 12 5l5.5 5.5",
+  descending: "M12 5v14M6.5 13.5 12 19l5.5-5.5",
+  /** From one name to the next, and back as it was. */
+  becomes: "M4 12h16M14 6l6 6-6 6",
+  undo: "M9 4 4 9l5 5M4 9h10a5.5 5.5 0 0 1 0 11h-3",
   pencil: "M4 20l1-4L16.5 4.5l3 3L8 19ZM14 7l3 3",
   star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.8l-5.3 2.9 1.1-5.9L3.5 9.7l5.9-.8Z",
   /** A playlist's rule. */
@@ -99,7 +106,10 @@ export type IconName = keyof typeof PATHS;
 
 /**
  * An icon, hidden from screen readers: its button or link says what it
- * does. `filled`: drawn full (a favourite's heart).
+ * does. `filled`: drawn full (a favourite's heart). Its size, in pixels at
+ * the usual « Taille du texte », which it follows: 16 beside words, 20 in a
+ * button of its own, 24 in a large one (KAN-206). In the place of a cover,
+ * the sheet sizes it.
  */
 export function Icon({
   name,
@@ -107,14 +117,15 @@ export function Icon({
   filled = FILLED.has(name),
 }: {
   name: IconName;
-  size?: number;
+  size?: 16 | 20 | 24;
   filled?: boolean;
 }) {
+  const side = `${String(size / 16)}rem`;
   return (
     <svg
       className={`icon icon-${name}`}
-      width={size}
-      height={size}
+      width={side}
+      height={side}
       viewBox="0 0 24 24"
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"

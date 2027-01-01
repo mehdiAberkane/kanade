@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, SyntheticEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { messageOf, type LibraryView } from "../lib/libraries";
-import { MAX_RATING } from "../lib/marks";
+import { MAX_RATING, ratingText } from "../lib/marks";
 import { namesOf } from "../lib/names";
 import { MAX_NAME_CHARS } from "../lib/playlists";
 import {
@@ -25,6 +25,7 @@ import {
 } from "../lib/rules";
 import type { RuleDraft } from "../lib/ruleDraft";
 import type { Track } from "../lib/tracks";
+import { Icon } from "./Icon";
 
 /** The preview waits this long after the last change. */
 const PREVIEW_MS = 250;
@@ -335,7 +336,7 @@ export function RuleEditor({ rule, draft, libraries, tracks, taken, onSubmit, on
             <option value={0}>Peu importe</option>
             {Array.from({ length: MAX_RATING }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
-                {"★".repeat(n)} ou plus
+                {ratingText(n)} ou plus
               </option>
             ))}
           </select>
@@ -418,14 +419,14 @@ export function RuleEditor({ rule, draft, libraries, tracks, taken, onSubmit, on
               {(form.folders.length > 1 || row.folder !== "" || row.library !== "") && (
                 <button
                   type="button"
-                  className="btn"
+                  className="btn icon"
                   aria-label={`Retirer le dossier${place}`}
                   title="Retirer ce dossier"
                   onClick={() => {
                     changeFolder(index, null);
                   }}
                 >
-                  ✕
+                  <Icon name="close" size={16} />
                 </button>
               )}
             </div>

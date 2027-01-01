@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { nextRepeat, REPEAT_LABELS, type Control, type PlayerState } from "../lib/audio";
 import { PLAYER, playerRefused, say } from "../lib/notices";
-import type { IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { SleepLeft } from "./SleepMenu";
 
 /** « Continuer dans le même esprit » (KAN-95): why nothing follows is said. */
@@ -18,14 +18,11 @@ export function goOn(): void {
 export function PlayerButtons({
   state,
   control,
-  glyph,
   onGoOn,
   children,
 }: {
   state: PlayerState;
   control: (sent: Control) => void;
-  /** What a button shows: an icon, or a character in the classic layout. */
-  glyph: (name: IconName, text: string) => ReactNode;
   onGoOn: () => void;
   /** One more button after them: the Scène's heart (KAN-162). */
   children?: ReactNode;
@@ -42,7 +39,7 @@ export function PlayerButtons({
           control({ action: "shuffle", shuffle: !state.shuffle });
         }}
       >
-        {glyph("shuffle", "⤮")}
+        <Icon name="shuffle" />
       </button>
       <button
         type="button"
@@ -53,7 +50,7 @@ export function PlayerButtons({
           control({ action: "previous" });
         }}
       >
-        {glyph("previous", "⏮")}
+        <Icon name="previous" />
       </button>
       <button
         type="button"
@@ -65,7 +62,7 @@ export function PlayerButtons({
           control({ action: "toggle" });
         }}
       >
-        {state.playing ? glyph("pause", "⏸") : glyph("play", "▶")}
+        <Icon name={state.playing ? "pause" : "play"} />
       </button>
       <button
         type="button"
@@ -76,7 +73,7 @@ export function PlayerButtons({
           control({ action: "next" });
         }}
       >
-        {glyph("next", "⏭")}
+        <Icon name="next" />
       </button>
       <button
         type="button"
@@ -88,7 +85,7 @@ export function PlayerButtons({
           control({ action: "repeat", repeat: nextRepeat(state.repeat) });
         }}
       >
-        {state.repeat === "one" ? glyph("repeatOne", "🔂") : glyph("repeat", "🔁")}
+        <Icon name={state.repeat === "one" ? "repeatOne" : "repeat"} />
       </button>
       {children}
       {state.stopAfter && (
@@ -101,7 +98,8 @@ export function PlayerButtons({
             control({ action: "stopAfter", on: false });
           }}
         >
-          Arrêt après ce morceau <span aria-hidden="true">✕</span>
+          Arrêt après ce morceau
+          <Icon name="close" size={16} />
         </button>
       )}
       {state.sleep && <SleepLeft sleep={state.sleep} control={control} />}

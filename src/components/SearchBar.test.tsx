@@ -437,7 +437,7 @@ describe("Filters", () => {
         .within(app.screen.getByRole("list", { name: "Filtres actifs" }))
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["2 à 5 min ×", "Ajoutés : 30 derniers jours ×", "Tags incomplets ×"]);
+    ).toEqual(["2 à 5 min", "Ajoutés : 30 derniers jours", "Tags incomplets"]);
   });
 
   it("keeps the favourites, or the tracks rated so many stars or more", async () => {
@@ -465,7 +465,7 @@ describe("Filters", () => {
         .within(app.screen.getByRole("list", { name: "Filtres actifs" }))
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["3 étoiles ou plus ×"]);
+    ).toEqual(["3 étoiles ou plus"]);
   });
 
   it("finds a genre by its name among many (KAN-188)", async () => {

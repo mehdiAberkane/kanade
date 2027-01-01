@@ -532,6 +532,19 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   opacity: 0.6;
 }
 
+/* --- Icons (KAN-206, Icon.tsx) -------------------------------------------
+   Drawn, never a character: a font has its own, or none. Beside words, it
+   sits on their line. In the place of a cover, it takes its share of it. */
+svg.icon {
+  flex: none;
+  vertical-align: text-bottom;
+}
+
+:is(.now-cover-none, .row-cover, .album-cover, .folder-mark, .side-thumb-large) > .icon {
+  width: 40%;
+  height: 40%;
+}
+
 /* --- Cards (KAN-205) ----------------------------------------------------
    One card, on every page: a ground a step above the panel it is on, no
    line around it, the corners of a control. Right on the page in the classic
@@ -1042,10 +1055,6 @@ h1 {
   display: flex;
   gap: var(--space-3);
   color: var(--muted);
-}
-
-.welcome-lines .icon {
-  flex: none;
 }
 
 /* On the page's own panel: nothing around it, over an image either. */
@@ -1777,7 +1786,9 @@ main {
 }
 
 .sort-btn {
+  display: flex;
   flex: 1;
+  align-items: center;
   overflow: hidden;
   border: none;
   padding: 0;
@@ -1785,8 +1796,21 @@ main {
   color: var(--muted);
   font-weight: 600;
   text-align: inherit;
-  text-overflow: ellipsis;
   cursor: pointer;
+}
+
+.num > .sort-btn {
+  justify-content: flex-end;
+}
+
+.sort-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sorted by it: the arrow is always seen, in the margin of a narrow column. */
+.sort-btn:has(.icon) {
+  margin-right: calc(-1 * var(--space-2));
 }
 
 /* The fixed-width font is wider than the others: « Favori » would not fit
@@ -1892,7 +1916,6 @@ main {
 }
 
 .menu-entry > .icon {
-  flex: none;
   color: var(--muted);
 }
 
@@ -1984,14 +2007,14 @@ main {
 /* 24 px to aim at, side by side (KAN-191): five of them are their column. */
 .mark,
 .menu-stars [role="menuitemradio"] {
+  display: grid;
+  place-items: center;
   min-width: var(--space-5);
   height: var(--space-5);
   border: none;
   padding: 0;
   background: none;
   color: var(--muted);
-  font-size: var(--type-body);
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -2014,7 +2037,7 @@ main {
   opacity: 1;
 }
 
-/* Hovered, the stars light up to the one under the mouse. */
+/* Hovered, the stars light up to the one under the mouse, full. */
 .stars .mark:hover ~ .mark {
   color: var(--muted);
   opacity: var(--mark-shown, 0);
@@ -2022,6 +2045,14 @@ main {
 
 .menu-stars [role="menuitemradio"]:hover ~ [role="menuitemradio"] {
   color: var(--muted);
+}
+
+:is(.stars, .menu-stars):hover .icon {
+  fill: currentColor;
+}
+
+:is(.stars, .menu-stars) > button:hover ~ button .icon {
+  fill: none;
 }
 
 /* The heart and the stars, on one row (KAN-172). */
@@ -2043,7 +2074,6 @@ main {
 
 .menu-stars [role="menuitemradio"] {
   border-radius: var(--round-small);
-  font-size: var(--type-heading);
 }
 
 /* --- The windows (KAN-177, Dialog.tsx) ----------------------------------- */
@@ -2183,6 +2213,8 @@ main {
 }
 
 .tag-reset {
+  display: inline-grid;
+  place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--round);
   padding: 0 0.6rem;
@@ -2606,8 +2638,8 @@ main {
   color: var(--muted);
 }
 
-.tidy-arrow {
-  margin-right: 0.4rem;
+.tidy-moves .icon {
+  margin-right: var(--space-2);
   color: var(--muted);
 }
 
@@ -2713,7 +2745,6 @@ main {
   justify-content: center;
   border: 1px solid var(--border);
   color: var(--muted);
-  font-size: var(--type-page);
   box-shadow: none;
 }
 
@@ -2807,11 +2838,9 @@ main {
   white-space: nowrap;
 }
 
-.trail li + li::before {
-  content: "›";
-  margin-right: var(--space-2);
+.trail .icon {
+  margin-right: var(--space-1);
   color: var(--muted);
-  font-weight: 400;
 }
 
 .trail [aria-current] {
@@ -2891,10 +2920,6 @@ main {
   align-items: center;
   gap: var(--space-2);
   white-space: nowrap;
-}
-
-.action-btn > .icon {
-  flex: none;
 }
 
 @container group-actions (width < 33rem) {
@@ -3001,10 +3026,6 @@ main {
   color: var(--muted);
 }
 
-.artist-row .album-cover.placeholder {
-  font-size: var(--type-heading);
-}
-
 /* In the middle of its small cover. */
 :is(.artist-row, .found-groups li) .tile-play {
   top: calc(50% - 1rem);
@@ -3074,11 +3095,6 @@ main {
   border-radius: var(--round);
   background: var(--bg);
   color: var(--accent);
-}
-
-.folder-mark .icon {
-  width: 40%;
-  height: 40%;
 }
 
 /* Where the keyboard is put as a folder opens. */
@@ -3459,6 +3475,9 @@ mark {
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--round-pill);
   padding: 0.1rem 0.6rem;
@@ -4417,6 +4436,11 @@ fieldset.settings-section legend + * {
   font-size: var(--type-row);
 }
 
+.stats-path .icon {
+  margin-inline: var(--space-1);
+  color: var(--muted);
+}
+
 /* --- Listening statistics (KAN-50) --------------------------------------- */
 
 .page-tabs {
@@ -4609,7 +4633,9 @@ fieldset.settings-section legend + * {
 }
 
 .toast-close {
+  display: grid;
   flex: none;
+  place-items: center;
   width: var(--control-small);
   height: var(--control-small);
   border: none;
@@ -4617,8 +4643,6 @@ fieldset.settings-section legend + * {
   padding: 0;
   background: none;
   color: var(--muted);
-  font-size: var(--type-row);
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -4780,9 +4804,12 @@ fieldset.settings-section legend + * {
 }
 
 .now-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   border: none;
   border-radius: var(--round);
-  padding: 0.15rem 0.45rem;
+  padding: 0.3rem;
   background: none;
   font-size: var(--type-body);
   line-height: 1.2;
@@ -5925,11 +5952,6 @@ fieldset.settings-section legend + * {
   white-space: nowrap;
 }
 
-.pages-nav .nav-btn > .icon,
-.side-title > .icon {
-  flex: none;
-}
-
 .pages-nav .nav-btn:hover {
   background: var(--hover);
 }
@@ -6117,11 +6139,6 @@ fieldset.settings-section legend + * {
   width: var(--picture);
   height: var(--picture);
   border-radius: var(--round);
-}
-
-.side-thumb-large > .icon {
-  width: 40%;
-  height: 40%;
 }
 
 .side-list .side-sub {
@@ -6401,10 +6418,6 @@ fieldset.settings-section legend + * {
   height: var(--player-size);
 }
 
-:root[data-layout="library"] .now-playing .now-cover-none {
-  font-size: calc(var(--player-size) * 0.35);
-}
-
 :root[data-layout="library"] .now-playing .now-title {
   font-size: max(var(--type-body), var(--player-size) * 0.2);
 }
@@ -6425,13 +6438,13 @@ fieldset.settings-section legend + * {
 }
 
 :root[data-layout="library"] .now-playing .now-btn .icon {
-  width: max(18px, var(--player-size) * 0.2);
-  height: max(18px, var(--player-size) * 0.2);
+  width: max(1.25rem, var(--player-size) * 0.2);
+  height: max(1.25rem, var(--player-size) * 0.2);
 }
 
 :root[data-layout="library"] .now-playing .now-buttons .now-btn .icon {
-  width: max(18px, var(--player-size) * 0.26);
-  height: max(18px, var(--player-size) * 0.26);
+  width: max(1.25rem, var(--player-size) * 0.26);
+  height: max(1.25rem, var(--player-size) * 0.26);
 }
 
 :root[data-layout="library"] .now-playing .now-play {
@@ -6824,10 +6837,6 @@ fieldset.settings-section legend + * {
   border-color: var(--border);
 }
 
-.mediatheque-btn .icon {
-  flex: none;
-}
-
 .mediatheque-btn-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6961,8 +6970,8 @@ fieldset.settings-section legend + * {
 }
 
 .now-deck .now-buttons .now-btn .icon {
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 .now-deck .now-buttons .now-play,
@@ -8007,13 +8016,6 @@ fieldset.settings-section legend + * {
   margin: 0 0 0.5rem;
 }
 
-.app-library .now-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.3rem;
-}
-
 .app-library .now-buttons {
   gap: 0.6rem;
 }
@@ -8039,6 +8041,9 @@ fieldset.settings-section legend + * {
 
 /* « Arrêt après ce morceau » (Ctrl+V), beside the buttons, undone by a click. */
 .now-stop-after {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   margin-left: 0.25rem;
   border: 1px solid var(--accent);
   border-radius: var(--round-pill);
@@ -8087,6 +8092,7 @@ fieldset.settings-section legend + * {
 
 .sleep-choices button {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   border: none;
@@ -8104,8 +8110,7 @@ fieldset.settings-section legend + * {
   background: var(--hover);
 }
 
-.sleep-choices [aria-checked="true"]::after {
-  content: "✓";
+.sleep-choices .icon {
   color: var(--accent);
 }
 

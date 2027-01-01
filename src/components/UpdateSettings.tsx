@@ -1,6 +1,7 @@
 import { statusLine } from "../lib/updater";
 import type { Settings } from "../lib/libraries";
 import { useUpdater } from "../lib/useUpdater";
+import { UpdateStatusLine } from "./UpdateStatusLine";
 
 interface Props {
   /** null until the Rust side answers: the box waits, disabled. */
@@ -37,11 +38,7 @@ export function UpdateSettings({ settings, save, version, onInstall }: Props) {
             {status.kind === "checking" ? "Vérification…" : "Vérifier les mises à jour"}
           </button>
         )}
-        {line && (
-          <span className={`status status-${line.tone}`} title={line.detail} role="status">
-            {line.text}
-          </span>
-        )}
+        {line && <UpdateStatusLine line={line} />}
       </div>
       <label className="settings-row">
         <input

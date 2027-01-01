@@ -67,7 +67,7 @@ export function GroupActions({
         title="Plus d'actions"
         groups={more}
       >
-        <Icon name="more" size={18} />
+        <Icon name="more" />
         <span className="action-word">Plus</span>
       </MenuButton>
     </div>

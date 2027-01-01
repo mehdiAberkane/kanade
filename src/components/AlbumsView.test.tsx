@@ -190,9 +190,8 @@ const rowsOf = (app: App, within: HTMLElement) =>
     .getAllByRole("row")
     .filter((r) => r.dataset.index !== undefined);
 
-/** What each of them says, its heart aside. */
-const pistes = (app: App, within: HTMLElement) =>
-  rowsOf(app, within).map((r) => r.textContent.replace("♥", ""));
+/** What each of them says. */
+const pistes = (app: App, within: HTMLElement) => rowsOf(app, within).map((r) => r.textContent);
 
 afterEach(async () => {
   const { cleanup } = await import("@testing-library/react");

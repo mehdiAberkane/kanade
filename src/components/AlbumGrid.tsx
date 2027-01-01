@@ -16,6 +16,7 @@ import { nameStarts } from "../lib/jump";
 import { formatNumber } from "../lib/libraries";
 import { rowAt } from "../lib/useTrackRows";
 import { GroupMenu } from "./GroupMenu";
+import { Icon } from "./Icon";
 import { JumpTo } from "./JumpTo";
 import { Slider } from "./Slider";
 import { onPlayButton, TilePlay } from "./TilePlay";
@@ -343,7 +344,7 @@ export function AlbumViewControls({ view, onView }: ViewProps) {
           onView({ ...view, sort: { ...view.sort, descending: !view.sort.descending } });
         }}
       >
-        <span aria-hidden="true">{view.sort.descending ? "▼" : "▲"}</span>
+        <Icon name={view.sort.descending ? "descending" : "ascending"} size={16} />
         <span className="sr-only">Ordre décroissant</span>
       </button>
       <label>
@@ -420,7 +421,7 @@ export function Cover({
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      ♪
+      <Icon name="music" />
     </span>
   );
 }

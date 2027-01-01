@@ -88,12 +88,7 @@ export function Stage({ onLeave }: { onLeave: () => void }) {
           )}
           {state && state.queueLength > 0 && (
             <div className="stage-fades stage-buttons">
-              <PlayerButtons
-                state={state}
-                control={control}
-                glyph={(name) => <Icon name={name} />}
-                onGoOn={goOn}
-              >
+              <PlayerButtons state={state} control={control} onGoOn={goOn}>
                 <FavoriteButton id={current?.id ?? null} className="now-btn now-heart" />
               </PlayerButtons>
             </div>

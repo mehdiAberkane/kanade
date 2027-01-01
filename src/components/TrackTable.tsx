@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   columnById,
@@ -74,7 +74,7 @@ function MarkButton({
   label: string;
   on: boolean;
   onPress: () => void;
-  children: string;
+  children: ReactNode;
 }) {
   return (
     <button
@@ -109,7 +109,7 @@ export function Heart({ track, mark }: { track: Track; mark: Marker }) {
         mark([track.id], { favorite: !track.favorite });
       }}
     >
-      ♥
+      <Icon name="heart" size={16} filled={track.favorite} />
     </MarkButton>
   );
 }
@@ -139,7 +139,7 @@ function Stars({ track, mark }: { track: Track; mark: Marker }) {
             mark([track.id], { rating: track.rating === n ? 0 : n });
           }}
         >
-          ★
+          <Icon name="star" size={16} filled={track.rating >= n} />
         </MarkButton>
       ))}
     </span>
@@ -719,13 +719,11 @@ function PlacedTable({
                       if (!headerDragged.current) sortBy(c.id, event.shiftKey);
                     }}
                   >
-                    {c.label}
-                    {sorted && (
-                      <span aria-hidden="true">{view.sort?.descending ? " ▼" : " ▲"}</span>
-                    )}
+                    <span className="sort-name">{c.label}</span>
+                    {sorted && <SortMark descending={view.sort?.descending} />}
                     {then && (
                       <span className="sort-then" aria-hidden="true">
-                        {then.descending ? " ▼" : " ▲"}
+                        <SortMark descending={then.descending} />
                         <sup>2</sup>
                       </span>
                     )}
@@ -870,6 +868,11 @@ function PlacedTable({
   );
 }
 
+/** The way a column is sorted, beside its name. */
+function SortMark({ descending = false }: { descending?: boolean }) {
+  return <Icon name={descending ? "descending" : "ascending"} size={16} />;
+}
+
 /** A row's cover (KAN-66, KAN-202). */
 function RowCover({ track }: { track: Track }) {
   const url = useCover(track.id, track.modifiedMs, "small");
@@ -877,7 +880,7 @@ function RowCover({ track }: { track: Track }) {
     <img className="row-cover" src={url} alt="" />
   ) : (
     <span className="row-cover" aria-hidden="true">
-      ♪
+      <Icon name="music" />
     </span>
   );
 }

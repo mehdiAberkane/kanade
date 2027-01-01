@@ -24,7 +24,7 @@ export function MixButton({ ids, name }: { ids: number[]; name: string }) {
         playback.mix(ids, name);
       }}
     >
-      <Icon name="mix" size={18} />
+      <Icon name="mix" />
       <span className="action-word">Lancer un mix</span>
     </button>
   );

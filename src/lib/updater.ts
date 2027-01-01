@@ -201,18 +201,18 @@ export function statusLine(
     case "checking":
       return null;
     case "upToDate":
-      return { text: "✓ Kanade est à jour", tone: "ok" };
+      return { text: "Kanade est à jour", tone: "ok" };
     case "backingUp":
       return { text: "Sauvegarde des données…", tone: "info" };
     case "backupFailed":
       return {
-        text: "⚠ Sauvegarde des données impossible : rien n'a été installé.",
+        text: "Sauvegarde des données impossible : rien n'a été installé.",
         tone: "error",
         detail: status.message,
       };
     case "checkFailed":
       return {
-        text: `⚠ ${checkFailureText(status.message)}`,
+        text: checkFailureText(status.message),
         tone: "error",
         detail: status.message,
       };
@@ -222,7 +222,7 @@ export function statusLine(
       return { text: `Téléchargement… ${Math.round(status.progress * 100)}${NBSP}%`, tone: "info" };
     case "installFailed":
       return {
-        text: "⚠ La mise à jour a échoué, réessaie.",
+        text: "La mise à jour a échoué, réessaie.",
         tone: "error",
         detail: status.message,
       };

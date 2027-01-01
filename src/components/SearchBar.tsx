@@ -264,7 +264,8 @@ export function SearchBar({
                 onFilters(tag.without);
               }}
             >
-              {tag.label} <span aria-hidden="true">×</span>
+              {tag.label}
+              <Icon name="close" size={16} />
             </button>
           </li>
         ))}
