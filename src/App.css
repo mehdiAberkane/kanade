@@ -98,7 +98,9 @@
   --type-title: 1.75rem;
   --type-page: 2.5rem;
 
-  /* Space: 4, 8, 12, 16, 24 and 32 px. */
+  /* Space: 4, 8, 12, 16, 24 and 32 px; half a step, 2 px, between a title and
+     its second line. */
+  --space-half: 0.125rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -278,7 +280,7 @@ textarea {
   appearance: none;
   box-sizing: border-box;
   height: 1.25rem;
-  margin: 2px;
+  margin: var(--space-half);
   border-radius: var(--round-small);
   background: none;
   vertical-align: middle;
@@ -395,7 +397,7 @@ textarea {
 /* The arrow of a list, in the text's colour. */
 select {
   appearance: none;
-  padding-right: 1.75rem;
+  padding-right: var(--space-6);
   background-image:
     linear-gradient(45deg, transparent 50%, currentcolor 50%),
     linear-gradient(-45deg, transparent 50%, currentcolor 50%);
@@ -434,7 +436,7 @@ input:where([type="checkbox"], [type="radio"]) {
   box-sizing: border-box;
   width: 1rem;
   height: 1rem;
-  margin: 0.15rem 0.2rem;
+  margin: var(--space-half) var(--space-1);
   border: 1.5px solid var(--muted);
   border-radius: var(--round-small);
   background: var(--bg);
@@ -928,8 +930,8 @@ svg.icon {
 .topbar {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
-  padding: 0.5rem 1.25rem;
+  gap: var(--space-5);
+  padding: var(--space-2) var(--space-4);
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
@@ -942,14 +944,14 @@ svg.icon {
 .nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 .nav-btn {
   background: none;
   border: none;
   border-radius: var(--round);
-  padding: 0.35rem 0.75rem;
+  padding: var(--space-1) var(--space-3);
   color: var(--muted);
   cursor: pointer;
 }
@@ -962,7 +964,7 @@ svg.icon {
   margin-left: auto;
   border: none;
   border-radius: var(--round-pill);
-  padding: 0.2rem 0.7rem;
+  padding: var(--space-1) var(--space-3);
   background: var(--accent);
   color: var(--accent-text);
   font-size: var(--type-note);
@@ -976,8 +978,8 @@ svg.icon {
 .banner {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.6rem 1.25rem;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border);
   font-size: var(--type-row);
 }
@@ -999,11 +1001,11 @@ svg.icon {
 .page {
   max-width: 760px;
   margin: 0 auto;
-  padding: 2rem 1.25rem;
+  padding: var(--space-6) var(--space-4);
 }
 
 h1 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
   font-size: var(--type-title);
 }
 
@@ -1013,15 +1015,15 @@ h1 {
 }
 
 .settings h1 {
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--space-4);
 }
 
 .page-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
 .page-head h1 {
@@ -1029,7 +1031,7 @@ h1 {
 }
 
 .empty {
-  padding: 1.5rem;
+  padding: var(--space-5);
   text-align: center;
 }
 
@@ -1040,7 +1042,7 @@ h1 {
   place-content: safe center;
   min-height: 0;
   max-height: 100%;
-  padding: var(--space-4) calc(1rem - var(--scroll-bar));
+  padding: var(--space-4) calc(var(--space-4) - var(--scroll-bar));
   overflow: hidden auto;
   scrollbar-gutter: stable both-edges;
 }
@@ -1076,7 +1078,7 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .welcome-lines {
@@ -1122,22 +1124,22 @@ h1 {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .library-card {
-  padding: 1rem 1.25rem;
+  padding: var(--space-4);
 }
 
 .library-card p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
 }
 
 .library-head {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.25rem;
+  gap: var(--space-3);
+  margin-bottom: var(--space-1);
 }
 
 .library-head h2 {
@@ -1165,7 +1167,7 @@ h1 {
 .badge {
   border: 1px solid var(--border);
   border-radius: var(--round-pill);
-  padding: 0.05rem 0.6rem;
+  padding: 0 var(--space-2);
   background: var(--bg);
   font-size: var(--type-small);
 }
@@ -1188,10 +1190,10 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
   border-radius: var(--round);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: var(--warning-bg);
 }
 
@@ -1199,14 +1201,14 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 .scan-errors {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
   border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
+  padding-top: var(--space-3);
 }
 
 .scan-errors ul {
@@ -1214,7 +1216,7 @@ h1 {
   max-height: 16rem;
   overflow: auto;
   scrollbar-gutter: stable;
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
   padding: 0;
 }
 
@@ -1222,7 +1224,7 @@ h1 {
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--border);
-  padding: 0.3rem 0;
+  padding: var(--space-1) 0;
 }
 
 /* --- What a library leaves out (KAN-43) --------------------------------- */
@@ -1231,10 +1233,10 @@ h1 {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
   border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
+  padding-top: var(--space-3);
 }
 
 .exclusions h3 {
@@ -1249,7 +1251,7 @@ h1 {
 .excluded-folders {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-1);
   width: 100%;
   margin: 0;
   padding: 0;
@@ -1260,7 +1262,7 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .excluded-folders .folder {
@@ -1270,15 +1272,15 @@ h1 {
 .excluded-extensions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 1rem;
+  gap: var(--space-1) var(--space-4);
   margin: 0;
   border: 1px solid var(--border);
   border-radius: var(--round);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
 }
 
 .excluded-extensions legend {
-  padding: 0 0.25rem;
+  padding: 0 var(--space-1);
   color: var(--muted);
 }
 
@@ -1295,7 +1297,7 @@ h1 {
 
 .drop-overlay p {
   border-radius: var(--round);
-  padding: 1rem 1.5rem;
+  padding: var(--space-4) var(--space-5);
   background: var(--panel);
   font-size: var(--type-heading);
   font-weight: 600;
@@ -1354,15 +1356,15 @@ h1 {
 }
 
 .settings-section {
-  padding: 1rem 1.25rem;
+  padding: var(--space-4);
 }
 
 .settings-section + .settings-section {
-  margin-top: 1rem;
+  margin-top: var(--space-5);
 }
 
 .settings-section h2 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
   font-size: var(--type-heading);
 }
 
@@ -1372,7 +1374,7 @@ h1 {
 }
 
 .settings-section p {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--space-3);
 }
 
 /* The Réglages page (KAN-178): its summary beside the settings while there is
@@ -1456,7 +1458,7 @@ h1 {
 }
 
 .settings-part + .settings-part {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
 }
 
 .shortcut-tables {
@@ -1478,8 +1480,8 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
 }
 
 .status-ok {
@@ -1540,11 +1542,11 @@ main {
 .side-panel {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
   overflow: auto;
   scrollbar-gutter: stable;
   border-right: 1px solid var(--border);
-  padding: 0.75rem 0 0.75rem 0.5rem;
+  padding: var(--space-3) 0 var(--space-3) var(--space-2);
   background: var(--panel);
 }
 
@@ -1557,11 +1559,11 @@ main {
 .side-panel li button {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-2);
   width: 100%;
   border: none;
   border-radius: var(--round);
-  padding: 0.35rem 0.6rem;
+  padding: var(--space-1) var(--space-2);
   background: none;
   text-align: left;
   cursor: pointer;
@@ -1581,7 +1583,7 @@ main {
 .side-badge,
 .track-flag {
   border-radius: var(--round-pill);
-  padding: 0 0.45rem;
+  padding: 0 var(--space-2);
   background: var(--warning-bg);
   color: var(--text);
   font-size: var(--type-small);
@@ -1601,12 +1603,12 @@ main {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 0.75rem calc(var(--side) - var(--scroll-bar)) 0.75rem var(--side);
+  padding: var(--space-3) calc(var(--side) - var(--scroll-bar)) var(--space-3) var(--side);
 }
 
 .tracks-main > .notice,
 .tracks-main > .status {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
 }
 
 /* « / », then the first letters of a row (KAN-115): a box over the bottom
@@ -1625,11 +1627,11 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-1) var(--space-3);
   max-width: calc(100% - 3rem);
   border: 1px solid var(--accent);
   border-radius: var(--round-panel);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: var(--panel);
   box-shadow: var(--shadow-menu);
 }
@@ -1637,7 +1639,7 @@ main {
 .jump-to label {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .jump-to input {
@@ -1670,7 +1672,7 @@ main {
 .list-tools {
   display: flex;
   flex: none;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin-left: auto;
 }
 
@@ -1697,7 +1699,7 @@ main {
   scrollbar-gutter: stable both-edges;
   border: 1px solid var(--border);
   border-radius: var(--round-panel);
-  padding: 0.75rem calc(0.75rem - var(--scroll-bar));
+  padding: var(--space-3) calc(var(--space-3) - var(--scroll-bar));
   background: var(--panel);
   box-shadow: var(--shadow-menu);
 }
@@ -1708,15 +1710,15 @@ main {
 
 .columns-panel ul {
   list-style: none;
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
   padding: 0;
 }
 
 .columns-panel li {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.15rem 0;
+  gap: var(--space-1);
+  padding: var(--space-half) 0;
 }
 
 .columns-panel label {
@@ -1768,9 +1770,9 @@ main {
 .track-row [role="columnheader"] {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-2);
   overflow: hidden;
-  padding: 0 0.5rem;
+  padding: 0 var(--space-2);
   white-space: nowrap;
 }
 
@@ -1933,7 +1935,7 @@ main {
   gap: var(--space-3);
   border: none;
   border-radius: var(--round-small);
-  padding: 0.4rem var(--space-3);
+  padding: var(--space-1) var(--space-3);
   background: none;
   color: inherit;
   text-align: left;
@@ -1970,7 +1972,7 @@ main {
 }
 
 .track-menu p {
-  margin: 0.25rem 0.5rem;
+  margin: var(--space-1) var(--space-2);
   max-width: 20rem;
 }
 
@@ -2109,7 +2111,7 @@ main {
 /* --- The windows (KAN-177, Dialog.tsx) ----------------------------------- */
 
 .settings-failure {
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-4);
 }
 
 .dialog-backdrop {
@@ -2119,7 +2121,7 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: var(--space-4);
   background: rgb(0 0 0 / 45%);
 }
 
@@ -2134,7 +2136,7 @@ main {
   scrollbar-gutter: stable both-edges;
   border: 1px solid var(--border);
   border-radius: var(--round-panel);
-  padding: 1.25rem calc(1.5rem - var(--scroll-bar));
+  padding: var(--space-5) calc(var(--space-5) - var(--scroll-bar));
   background: var(--panel);
   box-shadow: var(--shadow-window);
 }
@@ -2145,19 +2147,19 @@ main {
 }
 
 .dialog h3 {
-  margin: 0.75rem 0 0.25rem;
+  margin: var(--space-3) 0 var(--space-1);
   font-size: var(--type-body);
 }
 
 .dialog p {
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 .update-notes {
   overflow-y: auto;
   scrollbar-gutter: stable;
   margin: 0;
-  padding-left: 1.2rem;
+  padding-left: var(--space-5);
   overflow-wrap: anywhere;
 }
 
@@ -2165,7 +2167,7 @@ main {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin-top: var(--space-5);
 }
 
@@ -2188,14 +2190,14 @@ main {
 .tag-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.6rem 1rem;
-  margin-top: 0.75rem;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-3);
 }
 
 .tag-field {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -2215,7 +2217,7 @@ main {
 
 .tag-input {
   display: flex;
-  gap: 0.35rem;
+  gap: var(--space-1);
 }
 
 .tag-input input,
@@ -2237,7 +2239,7 @@ main {
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--round);
-  padding: 0 0.6rem;
+  padding: 0 var(--space-2);
   background: var(--panel);
   cursor: pointer;
 }
@@ -2249,15 +2251,15 @@ main {
 
 .tag-progress {
   width: 100%;
-  margin-top: 1rem;
+  margin-top: var(--space-4);
 }
 
 .tag-refused {
   overflow-y: auto;
   scrollbar-gutter: stable;
   max-height: 12rem;
-  margin: 0.5rem 0 0;
-  padding-left: 1.2rem;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
   overflow-wrap: anywhere;
 }
 
@@ -2266,31 +2268,31 @@ main {
 .tag-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.75rem;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .tag-tool {
   min-width: 0;
-  margin: 0.75rem 0 0;
-  padding: 0.5rem 0.8rem 0.7rem;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
 .tag-tool legend {
-  padding: 0 0.3rem;
+  padding: 0 var(--space-1);
   font-weight: 600;
 }
 
 .tag-tool .hint,
 .tag-tool .tag-error {
-  margin: 0.4rem 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 .tag-tool-row {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-3);
   align-items: center;
-  margin-top: 0.4rem;
+  margin-top: var(--space-2);
 }
 
 .tag-tool-row input[aria-invalid="true"] {
@@ -2310,24 +2312,24 @@ main {
 .tag-tool-templates {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem 1rem;
-  margin-top: 0.4rem;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-2);
 }
 
 .tag-tool-templates {
-  gap: 0.3rem;
+  gap: var(--space-1);
 }
 
 .tag-tool-examples {
-  margin: 0.2rem 0 0;
-  padding-left: 1.2rem;
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
   overflow-wrap: anywhere;
 }
 
 .tag-tool-actions {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.6rem;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 /* What each file would get: its height given up first. */
@@ -2335,7 +2337,7 @@ main {
   overflow: auto;
   scrollbar-gutter: stable;
   max-height: 14rem;
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 .tag-detail table {
@@ -2347,7 +2349,7 @@ main {
 .tag-detail th,
 .tag-detail td {
   max-width: 14rem;
-  padding: 0.25rem 0.5rem;
+  padding: var(--space-1) var(--space-2);
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -2366,7 +2368,7 @@ main {
 }
 
 .tag-detail > .hint {
-  margin: 0.3rem 0.5rem;
+  margin: var(--space-1) var(--space-2);
 }
 
 .tag-changed {
@@ -2386,44 +2388,44 @@ main {
 }
 
 .tag-history-list {
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .tag-history-list > li {
-  padding: 0.6rem 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--border);
 }
 
 .tag-history-list p {
-  margin: 0.15rem 0;
+  margin: var(--space-half) 0;
 }
 
 .tag-history-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-1) var(--space-3);
   align-items: baseline;
 }
 
 .tag-history-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-3);
   align-items: center;
-  margin-top: 0.35rem;
+  margin-top: var(--space-1);
 }
 
 .tag-history-files ul {
-  margin: 0.4rem 0 0;
-  padding-left: 1.2rem;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
   list-style: none;
   overflow-wrap: anywhere;
 }
 
 .tag-history-files > ul > li + li {
-  margin-top: 0.4rem;
+  margin-top: var(--space-2);
 }
 
 .tag-history-before {
@@ -2455,21 +2457,21 @@ main {
 .online-editions,
 .online-fields {
   min-width: 0;
-  margin: 0.75rem 0 0;
+  margin: var(--space-3) 0 0;
   border: 0;
   padding: 0;
 }
 
 .online-editions legend,
 .online-fields legend {
-  margin-bottom: 0.4rem;
+  margin-bottom: var(--space-2);
   padding: 0;
   font-weight: 600;
 }
 
 .online-editions ul {
   display: grid;
-  gap: 0.3rem;
+  gap: var(--space-1);
   overflow-y: auto;
   scrollbar-gutter: stable;
   max-height: 14rem;
@@ -2480,17 +2482,17 @@ main {
 
 .online-edition {
   display: flex;
-  gap: 0.6rem;
+  gap: var(--space-2);
   align-items: flex-start;
   border: 1px solid var(--border);
   border-radius: var(--round);
-  padding: 0.45rem 0.7rem;
+  padding: var(--space-2) var(--space-3);
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .online-edition input {
-  margin-top: 0.2rem;
+  margin-top: var(--space-1);
 }
 
 .online-edition .hint {
@@ -2504,9 +2506,9 @@ main {
 
 .online-fields label {
   display: inline-flex;
-  gap: 0.35rem;
+  gap: var(--space-1);
   align-items: center;
-  margin-right: 1rem;
+  margin-right: var(--space-4);
 }
 
 .online-preview {
@@ -2515,7 +2517,7 @@ main {
   scrollbar-gutter: stable;
   min-height: 7rem;
   max-height: 22rem;
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 .online-preview table {
@@ -2527,7 +2529,7 @@ main {
 .online-preview th,
 .online-preview td {
   border-bottom: 1px solid var(--border);
-  padding: 0.3rem 0.6rem;
+  padding: var(--space-1) var(--space-2);
   text-align: left;
   vertical-align: top;
 }
@@ -2573,27 +2575,27 @@ main {
 .tidy-templates {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin: 0.75rem 0 0;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
   border: 0;
   padding: 0;
 }
 
 .tidy-templates legend {
-  margin-bottom: 0.35rem;
+  margin-bottom: var(--space-2);
   font-weight: 600;
 }
 
 /* Réglages › Téléphone (KAN-61): the phones found, or a folder. */
 .phone-targets {
   min-width: 0;
-  margin: 0.75rem 0 0;
+  margin: var(--space-3) 0 0;
   border: 0;
   padding: 0;
 }
 
 .phone-targets legend {
-  margin-bottom: 0.35rem;
+  margin-bottom: var(--space-2);
   padding: 0;
   font-weight: 600;
 }
@@ -2601,7 +2603,7 @@ main {
 .tidy-choice {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: var(--space-2);
   overflow-wrap: anywhere;
 }
 
@@ -2614,8 +2616,8 @@ main {
 .tidy-free {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .tidy-free input {
@@ -2625,21 +2627,21 @@ main {
 .tidy-fields {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: var(--space-1);
 }
 
 .tidy-moves {
   overflow-y: auto;
   scrollbar-gutter: stable;
   max-height: 16rem;
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
 }
 
 .tidy-moves li {
-  padding: 0.3rem 0;
+  padding: var(--space-1) 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -2669,8 +2671,8 @@ main {
 
 .view-tabs {
   display: flex;
-  gap: 0.25rem;
-  margin-bottom: 0.5rem;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -2701,8 +2703,8 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .album-count {
@@ -2730,7 +2732,7 @@ main {
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: var(--space-half);
   border-radius: var(--round);
   padding: 0;
   cursor: pointer;
@@ -2806,7 +2808,7 @@ main {
 }
 
 .album-title {
-  margin-top: 0.35rem;
+  margin-top: var(--space-1);
   font-weight: 600;
 }
 
@@ -2918,7 +2920,7 @@ main {
 .group-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin-top: var(--space-2);
   container: group-actions / inline-size;
 }
@@ -2943,12 +2945,12 @@ main {
 }
 
 .album-disc h2 {
-  margin: 1rem 0 0.25rem;
+  margin: var(--space-4) 0 var(--space-1);
   font-size: var(--type-body);
 }
 
 .album-disc .notice {
-  margin: 0.25rem 0;
+  margin: var(--space-1) 0;
 }
 
 /* The album's tracks (KAN-166): rows of the music's list, all drawn, one
@@ -2988,7 +2990,7 @@ main {
 
 /* The next tracks of a long album (KAN-86). */
 .album-more {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 /* --- Artists: list and page (KAN-5) ------------------------------------- */
@@ -3019,10 +3021,10 @@ main {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
   height: var(--artist-row-height);
   border-bottom: 1px solid var(--border);
-  padding: 0 0.5rem;
+  padding: 0 var(--space-2);
   cursor: pointer;
   user-select: none;
 }
@@ -3060,9 +3062,9 @@ main {
 .album-tiles {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: var(--space-4);
   list-style: none;
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-4);
   padding: 0;
 }
 
@@ -3073,7 +3075,7 @@ main {
 .album-tile-button {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: var(--space-half);
   width: 140px;
   border: none;
   border-radius: var(--round);
@@ -3084,7 +3086,7 @@ main {
 }
 
 .artist-page h2 {
-  margin: 1rem 0 0.5rem;
+  margin: var(--space-4) 0 var(--space-2);
   font-size: var(--type-body);
 }
 
@@ -3114,8 +3116,8 @@ main {
 .folder-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: 0.5rem;
-  margin: 0 0 1rem;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
   padding: 0;
   list-style: none;
 }
@@ -3129,7 +3131,7 @@ main {
   height: 100%;
   border: 0;
   border-radius: 0 var(--round) var(--round) 0;
-  padding: 0 0.6rem;
+  padding: 0 var(--space-2);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -3153,11 +3155,11 @@ main {
   flex: 1;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.6rem;
+  column-gap: var(--space-2);
   min-width: 0;
   border: 0;
   border-radius: var(--round);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: none;
   color: inherit;
   font: inherit;
@@ -3190,12 +3192,12 @@ main {
 
 .search-bar {
   position: relative;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-2);
 }
 
 .search-row {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-3);
 }
 
 .search-field {
@@ -3378,8 +3380,8 @@ mark {
   display: flex;
   flex-direction: column;
   width: min(56rem, 100%);
-  max-height: 76vh;
-  margin-top: 0.25rem;
+  max-height: 77vh;
+  margin-top: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--round-panel);
   background: var(--panel);
@@ -3392,22 +3394,22 @@ mark {
   min-height: 0;
   overflow: auto;
   scrollbar-gutter: stable both-edges;
-  padding: 0.75rem calc(1rem - var(--scroll-bar)) 0;
+  padding: var(--space-3) calc(var(--space-4) - var(--scroll-bar)) 0;
 }
 
 /* One group under another, as many as each column holds. */
 .filter-columns {
   columns: 12rem;
-  column-gap: 1.25rem;
+  column-gap: var(--space-5);
 }
 
 .filter-panel-foot {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-3);
   border-top: 1px solid var(--border);
-  padding: var(--space-2) 1rem;
+  padding: var(--space-2) var(--space-4);
 }
 
 .filter-genre {
@@ -3439,7 +3441,7 @@ mark {
 }
 
 .filter-group legend {
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-1);
   padding: 0;
   font-weight: 600;
 }
@@ -3451,13 +3453,13 @@ mark {
 }
 
 .filter-group li {
-  padding: 0.1rem 0;
+  padding: var(--space-half) 0;
 }
 
 /* A second line goes under the first, not under the box. */
 .filter-group label {
   display: block;
-  padding-left: 1.5rem;
+  padding-left: var(--space-5);
   text-indent: -1.5rem;
 }
 
@@ -3465,8 +3467,8 @@ mark {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.4rem;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .filter-chips ul {
@@ -3480,7 +3482,7 @@ mark {
   gap: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--round-pill);
-  padding: 0.1rem 0.6rem;
+  padding: var(--space-half) var(--space-2);
   background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   font-size: var(--type-note);
   cursor: pointer;
@@ -3493,29 +3495,29 @@ mark {
 /* --- Appearance (KAN-44): density, motion, background, neon, zoom ------ */
 
 :root[data-density="compact"] .topbar {
-  padding: 0.3rem 1rem;
+  padding: var(--space-1) var(--space-4);
 }
 
 :root[data-density="compact"] .page {
-  padding: 1.25rem 1rem;
+  padding: var(--space-4);
 }
 
 :root[data-density="compact"] .settings-section,
 :root[data-density="compact"] .library-card {
-  padding: 0.7rem 1rem;
+  padding: var(--space-3) var(--space-4);
 }
 
 :root[data-density="compact"] .settings-section + .settings-section {
-  margin-top: 0.6rem;
+  margin-top: var(--space-2);
 }
 
 :root[data-density="compact"] .side-panel {
-  gap: 0.4rem;
-  padding: 0.5rem 0.4rem;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1);
 }
 
 :root[data-density="compact"] .side-panel li button {
-  padding: 0.2rem 0.5rem;
+  padding: var(--space-half) var(--space-2);
 }
 
 /* Fewer animations: asked on the Appearance page, or by Windows. The states
@@ -3716,7 +3718,7 @@ mark {
   z-index: var(--layer-window);
   transform: translateX(-50%);
   border-radius: var(--round-pill);
-  padding: 0.35rem 1rem;
+  padding: var(--space-1) var(--space-4);
   background: var(--text);
   color: var(--bg);
   font-weight: 600;
@@ -3908,23 +3910,23 @@ fieldset.settings-section legend + * {
 .choice-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 1.25rem;
-  margin-bottom: 0.75rem;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .choice {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--space-2);
 }
 
 .font-list {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--space-2);
 }
 
 .font-list + .hint {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 /* The name on one line, what it is beside it. */
@@ -3939,8 +3941,8 @@ fieldset.settings-section legend + * {
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 .swatch {
@@ -3984,8 +3986,8 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .background-preview {
@@ -4003,7 +4005,7 @@ fieldset.settings-section legend + * {
 .background-actions {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-3);
 }
 
 .zoom-value {
@@ -4014,9 +4016,9 @@ fieldset.settings-section legend + * {
 .arrangement {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 2rem;
+  gap: var(--space-3) var(--space-6);
   align-items: flex-start;
-  margin-top: 1rem;
+  margin-top: var(--space-4);
 }
 
 .arrangement > .hint {
@@ -4029,20 +4031,20 @@ fieldset.settings-section legend + * {
 }
 
 .arrangement-choices > h4 {
-  margin: 0 0 0.4rem;
+  margin: 0 0 var(--space-2);
   font-size: var(--type-row);
 }
 
 .arrangement-picture {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   width: 15rem;
   aspect-ratio: 3 / 2;
   box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: var(--round);
-  padding: 4px;
+  padding: var(--space-1);
   background: var(--bg);
   font-size: var(--type-small);
 }
@@ -4073,7 +4075,7 @@ fieldset.settings-section legend + * {
   display: flex;
   flex: 1;
   align-items: stretch;
-  gap: 4px;
+  gap: var(--space-1);
   border-radius: 0;
 }
 
@@ -4116,7 +4118,7 @@ fieldset.settings-section legend + * {
 /* --- Watching the folders (KAN-27) ------------------------------------- */
 
 .watch-row {
-  margin: 0.5rem 0 0.25rem;
+  margin: var(--space-2) 0 var(--space-1);
 }
 
 .library-card .hint.watch-failed {
@@ -4169,7 +4171,7 @@ fieldset.settings-section legend + * {
 /* --- Health of the library (KAN-28) ------------------------------------ */
 
 .health-score {
-  margin: 0.5rem 0 1rem;
+  margin: var(--space-2) 0 var(--space-4);
   font-size: var(--type-body);
 }
 
@@ -4180,7 +4182,7 @@ fieldset.settings-section legend + * {
 .health-checks,
 .health-issues {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4190,9 +4192,9 @@ fieldset.settings-section legend + * {
   display: grid;
   grid-template-columns: 6.5rem 1fr auto;
   align-items: center;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-1) var(--space-3);
   width: 100%;
-  padding: 0.5rem 0.8rem;
+  padding: var(--space-2) var(--space-3);
   text-align: left;
   cursor: pointer;
 }
@@ -4232,20 +4234,20 @@ fieldset.settings-section legend + * {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 0.8rem;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
 }
 
 .health-issue-text {
   display: grid;
-  gap: 0.1rem;
+  gap: var(--space-half);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .health-issue-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-3);
 }
 
 /* --- Statistics of the library (KAN-36) -------------------------------- */
@@ -4255,7 +4257,7 @@ fieldset.settings-section legend + * {
 }
 
 .stats-scope select {
-  margin-left: 0.25rem;
+  margin-left: var(--space-1);
 }
 
 .summary-card {
@@ -4314,21 +4316,21 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.75rem 0 1.25rem;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-5);
 }
 
 /* In columns, each section its own height; the charts across them all. */
 .stats-grid {
   columns: 320px;
-  column-gap: 1rem;
+  column-gap: var(--space-5);
 }
 
 .stats-section {
   break-inside: avoid;
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-5);
   min-width: 0;
-  padding: 1rem 1.1rem;
+  padding: var(--space-4);
 }
 
 .stats-section.wide {
@@ -4336,12 +4338,12 @@ fieldset.settings-section legend + * {
 }
 
 .stats-section h2 {
-  margin: 0 0 0.6rem;
+  margin: 0 0 var(--space-2);
   font-size: var(--type-heading);
 }
 
 .stats-section h3 {
-  margin: 1rem 0 0.4rem;
+  margin: var(--space-4) 0 var(--space-2);
   color: var(--muted);
   font-size: var(--type-row);
   font-weight: 600;
@@ -4349,7 +4351,7 @@ fieldset.settings-section legend + * {
 
 .bar-list {
   display: grid;
-  gap: 0.3rem;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4363,7 +4365,7 @@ fieldset.settings-section legend + * {
     "name value"
     "track track";
   align-items: baseline;
-  gap: 0.15rem 0.75rem;
+  gap: var(--space-half) var(--space-3);
   font-size: var(--type-row);
 }
 
@@ -4415,7 +4417,7 @@ fieldset.settings-section legend + * {
   display: block;
   width: 100%;
   height: auto;
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-3);
 }
 
 .columns .column {
@@ -4433,7 +4435,7 @@ fieldset.settings-section legend + * {
 }
 
 .stats-path {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-2);
   font-size: var(--type-row);
 }
 
@@ -4451,25 +4453,25 @@ fieldset.settings-section legend + * {
 .stats-year,
 .stats-choice {
   display: block;
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-3);
 }
 
 .stats-year select,
 .stats-choice select {
-  margin-left: 0.25rem;
+  margin-left: var(--space-1);
 }
 
 /* Today, this week, this month…: side by side, as many as fit. */
 .stats-figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.5rem;
-  margin: 0 0 1rem;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
 }
 
 .stats-figures div {
   border-radius: var(--round);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: var(--hover);
 }
 
@@ -4480,7 +4482,7 @@ fieldset.settings-section legend + * {
 }
 
 .stats-figures dd {
-  margin: 0.15rem 0 0;
+  margin: var(--space-half) 0 0;
   font-size: var(--type-heading);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -4488,8 +4490,8 @@ fieldset.settings-section legend + * {
 
 .stats-facts {
   display: grid;
-  gap: 0.4rem;
-  margin: 0 0 0.5rem;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
 }
 
 .stats-facts dd {
@@ -4499,8 +4501,8 @@ fieldset.settings-section legend + * {
 
 .rediscover {
   display: grid;
-  gap: 0.3rem;
-  margin: 0.5rem 0 0;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
   font-size: var(--type-row);
@@ -4509,7 +4511,7 @@ fieldset.settings-section legend + * {
 .rediscover li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.75rem;
+  gap: var(--space-3);
   align-items: baseline;
 }
 
@@ -4529,15 +4531,15 @@ fieldset.settings-section legend + * {
 
 .player-choices {
   display: grid;
-  gap: 0.35rem;
-  margin: 0.6rem 0;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
 }
 
 .player-choice {
   display: grid;
   grid-template-columns: auto 24px auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--space-2);
   cursor: pointer;
 }
 
@@ -4550,15 +4552,15 @@ fieldset.settings-section legend + * {
 /* Settings › Lecture › Volume égalisé (KAN-63). */
 .leveling-modes {
   display: grid;
-  gap: 0.35rem;
-  margin: 0.6rem 0 0.9rem;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 var(--space-4);
 }
 
 .leveling-mode {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--space-2);
   cursor: pointer;
 }
 
@@ -4655,9 +4657,9 @@ fieldset.settings-section legend + * {
   /* The volume and its buttons never go over the player's (KAN-158). */
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(max-content, 1fr);
   align-items: center;
-  gap: 0.25rem 1rem;
+  gap: var(--space-1) var(--space-4);
   border-top: 1px solid var(--border);
-  padding: 0.4rem 1rem;
+  padding: var(--space-2) var(--space-4);
   background: var(--panel);
 }
 
@@ -4688,7 +4690,7 @@ fieldset.settings-section legend + * {
 .now-track {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--space-3);
   min-width: 0;
   container: now-track / inline-size;
 }
@@ -4775,7 +4777,7 @@ fieldset.settings-section legend + * {
   flex: none;
   align-items: center;
   align-self: center;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 /* One over the other beside a small cover: the title needs the room. */
@@ -4797,7 +4799,7 @@ fieldset.settings-section legend + * {
 .now-side {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 .now-side {
@@ -4807,10 +4809,10 @@ fieldset.settings-section legend + * {
 .now-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-1);
   border: none;
   border-radius: var(--round);
-  padding: 0.3rem;
+  padding: var(--space-1);
   background: none;
   font-size: var(--type-body);
   line-height: 1.2;
@@ -4839,7 +4841,7 @@ fieldset.settings-section legend + * {
 .now-progress {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   width: 100%;
 }
 
@@ -4875,7 +4877,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-count {
-  margin-left: 0.25rem;
+  margin-left: var(--space-1);
   color: var(--muted);
   font-size: var(--type-small);
 }
@@ -4898,7 +4900,7 @@ fieldset.settings-section legend + * {
   max-height: 60vh;
   border: 1px solid var(--border);
   border-radius: var(--round-panel);
-  padding: 0.75rem;
+  padding: var(--space-3);
   background: var(--panel);
   box-shadow: var(--shadow-menu);
 }
@@ -4914,7 +4916,7 @@ fieldset.settings-section legend + * {
 .queue-head {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 /* Its title on one line, its buttons drawn (KAN-175); or the rows chosen. */
@@ -4933,7 +4935,7 @@ fieldset.settings-section legend + * {
 .queue-list {
   overflow-y: auto;
   scrollbar-gutter: stable;
-  margin: 0.5rem calc(-1 * var(--scroll-bar)) 0 0;
+  margin: var(--space-2) calc(-1 * var(--scroll-bar)) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -4941,7 +4943,7 @@ fieldset.settings-section legend + * {
 .queue-list li {
   display: flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--space-1);
   border-radius: var(--round);
 }
 
@@ -4972,7 +4974,7 @@ fieldset.settings-section legend + * {
   grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
   border: none;
-  padding: 0.3rem 0.4rem;
+  padding: var(--space-1) var(--space-2);
   background: none;
   text-align: left;
   cursor: pointer;
@@ -5008,7 +5010,7 @@ fieldset.settings-section legend + * {
 
 .queue-time {
   grid-area: time;
-  padding-left: 0.5rem;
+  padding-left: var(--space-2);
   color: var(--muted);
   font-size: var(--type-note);
   font-variant-numeric: tabular-nums;
@@ -5037,8 +5039,8 @@ fieldset.settings-section legend + * {
 /* « Listes automatiques » (KAN-57): a heading, not a button. */
 .side-heading {
   display: block;
-  margin-top: 0.75rem;
-  padding: 0.25rem 0.5rem;
+  margin-top: var(--space-3);
+  padding: var(--space-1) var(--space-2);
   color: var(--muted);
   font-size: var(--type-note);
   font-weight: 600;
@@ -5047,13 +5049,13 @@ fieldset.settings-section legend + * {
 }
 
 .side-panel .side-sub {
-  margin-left: 0.75rem;
+  margin-left: var(--space-3);
   border-left: 1px solid var(--border);
-  padding-left: 0.25rem;
+  padding-left: var(--space-1);
 }
 
 .playlist-main {
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .export-options {
@@ -5066,7 +5068,7 @@ fieldset.settings-section legend + * {
 }
 
 .export-options input {
-  margin-right: 0.4rem;
+  margin-right: var(--space-2);
 }
 
 /* A playlist's rule (KAN-57): the conditions in a grid of labelled
@@ -5074,9 +5076,9 @@ fieldset.settings-section legend + * {
 .rule-editor {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  margin: 0.5rem 0;
-  padding: 0.75rem 1rem;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding: var(--space-3) var(--space-4);
 }
 
 .rule-editor h2 {
@@ -5087,23 +5089,23 @@ fieldset.settings-section legend + * {
 .rule-editor fieldset {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.5rem 1rem;
+  gap: var(--space-2) var(--space-4);
   margin: 0;
   border: none;
   border-radius: var(--round);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: var(--hover);
 }
 
 .rule-editor legend {
-  padding: 0 0.25rem;
+  padding: 0 var(--space-1);
   color: var(--muted);
 }
 
 .rule-editor label {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: var(--space-1);
 }
 
 .rule-editor label > span {
@@ -5112,7 +5114,7 @@ fieldset.settings-section legend + * {
 }
 
 .rule-editor input[type="checkbox"] {
-  margin-right: 0.35rem;
+  margin-right: var(--space-1);
 }
 
 .rule-name {
@@ -5123,7 +5125,7 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.4rem;
+  gap: var(--space-3);
 }
 
 .rule-range label:has(input[type="checkbox"]) {
@@ -5142,7 +5144,7 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.4rem 1rem;
+  gap: var(--space-2) var(--space-4);
   width: 100%;
 }
 
@@ -5155,7 +5157,7 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   grid-column: 1 / -1;
-  gap: 0.25rem 0.9rem;
+  gap: var(--space-1) var(--space-4);
 }
 
 .rule-formats label {
@@ -5171,8 +5173,8 @@ fieldset.settings-section legend + * {
 .folder-playlists {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 0.5rem 0 0;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -5195,7 +5197,7 @@ fieldset.settings-section legend + * {
 
 .import-report ul {
   max-height: 12rem;
-  margin: 0.35rem 0 0;
+  margin: var(--space-1) 0 0;
   overflow: auto;
   scrollbar-gutter: stable;
   overflow-wrap: anywhere;
@@ -5205,21 +5207,21 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.4rem;
-  margin: 0.25rem 0;
+  gap: var(--space-3);
+  margin: var(--space-1) 0;
 }
 
 .name-form label {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: var(--space-1);
   min-width: 12rem;
   flex: 1;
 }
 
 .name-form-buttons {
   display: flex;
-  gap: 0.35rem;
+  gap: var(--space-3);
 }
 
 .name-form .status {
@@ -5235,7 +5237,7 @@ fieldset.settings-section legend + * {
 }
 
 .chooser-title {
-  margin: 0.25rem 0.75rem;
+  margin: var(--space-1) var(--space-3);
   color: var(--muted);
   font-size: var(--type-note);
 }
@@ -5266,10 +5268,10 @@ fieldset.settings-section legend + * {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   border: none;
   border-radius: var(--round-small);
-  padding: 0.4rem 0.75rem;
+  padding: var(--space-1) var(--space-3);
   background: none;
   color: var(--text);
   text-align: left;
@@ -5293,7 +5295,7 @@ fieldset.settings-section legend + * {
 }
 
 .chooser .name-form {
-  padding: 0 0.5rem;
+  padding: 0 var(--space-2);
 }
 
 .popover-button {
@@ -5307,7 +5309,7 @@ fieldset.settings-section legend + * {
   z-index: var(--layer-player);
   border: 1px solid var(--border);
   border-radius: var(--round);
-  padding: 0.25rem;
+  padding: var(--space-1);
   background: var(--panel);
   box-shadow: var(--shadow-menu);
 }
@@ -5331,8 +5333,8 @@ fieldset.settings-section legend + * {
 .cover-main {
   display: grid;
   grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr);
-  gap: 1rem;
-  margin-top: 0.75rem;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
 }
 
 @media (max-width: 640px) {
@@ -5356,7 +5358,7 @@ fieldset.settings-section legend + * {
 }
 
 .cover-large figcaption {
-  margin-top: 0.4rem;
+  margin-top: var(--space-2);
   color: var(--muted);
   font-size: var(--type-note);
 }
@@ -5372,9 +5374,9 @@ fieldset.settings-section legend + * {
 .cover-pictures {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: var(--space-1);
   max-height: 18rem;
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding: 0;
@@ -5384,11 +5386,11 @@ fieldset.settings-section legend + * {
 .cover-pictures button {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--space-2);
   width: 100%;
   border: 1px solid transparent;
   border-radius: var(--round);
-  padding: 0.3rem;
+  padding: var(--space-1);
   background: none;
   color: var(--text);
   text-align: left;
@@ -5415,7 +5417,7 @@ fieldset.settings-section legend + * {
 
 .cover-actions {
   flex-wrap: wrap;
-  margin-top: 1rem;
+  margin-top: var(--space-4);
 }
 
 .cover-actions + .cover-actions {
@@ -5427,8 +5429,8 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .online-covers-edition select {
@@ -5559,12 +5561,12 @@ fieldset.settings-section legend + * {
 .dup-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin-top: var(--space-2);
 }
 
 .health-duplicates {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 /* --- Envoyer vers un dossier (KAN-34) ------------------------------------ */
@@ -5582,8 +5584,8 @@ fieldset.settings-section legend + * {
   max-height: 14rem;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  margin: 8px 0;
-  padding-left: 1.2rem;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
 }
 
 /* --- The import of a backup (KAN-42) ------------------------------------ */
@@ -5598,27 +5600,27 @@ fieldset.settings-section legend + * {
 }
 
 .backup-section {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
   border-top: 1px solid var(--border);
-  padding-top: 0.6rem;
+  padding-top: var(--space-3);
 }
 
 .backup-section-title {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   font-weight: 600;
 }
 
 .backup-section ul,
 .backup-missing {
-  margin: 0.35rem 0 0;
-  padding-left: 1.6rem;
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
   overflow-wrap: anywhere;
 }
 
 .backup-section .hint {
-  margin: 0.25rem 0 0 1.6rem;
+  margin: var(--space-1) 0 0 var(--space-5);
 }
 
 .backup-missing {
@@ -5641,8 +5643,8 @@ fieldset.settings-section legend + * {
   max-height: 14rem;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  margin: 8px 0;
-  padding-left: 1.2rem;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
 }
 
 /* --- The médiathèque (KAN-66) ------------------------------------------
@@ -5810,28 +5812,28 @@ fieldset.settings-section legend + * {
 
 /* The top bar: on the background, the history and the search. */
 .app-library .topbar {
-  gap: 0.75rem;
+  gap: var(--space-3);
   border: none;
-  padding: 0.5rem 0.25rem;
+  padding: var(--space-2) var(--space-1);
   background: none;
 }
 
 .app-library .brand {
-  padding-left: 0.5rem;
+  padding-left: var(--space-2);
   font-size: var(--type-heading);
   letter-spacing: 0.02em;
 }
 
 .history-btns {
   display: flex;
-  gap: 0.35rem;
+  gap: var(--space-1);
 }
 
 .top-center {
   display: flex;
   flex: 0 1 34rem;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   min-width: 0;
   margin: 0 auto;
 }
@@ -5863,12 +5865,12 @@ fieldset.settings-section legend + * {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--space-2);
   min-width: 0;
   height: 2.75rem;
   border: 1px solid var(--edge);
   border-radius: var(--round-pill);
-  padding: 0 1rem;
+  padding: 0 var(--space-4);
   background: var(--panel);
   color: var(--muted);
   text-align: left;
@@ -5896,23 +5898,23 @@ fieldset.settings-section legend + * {
 .library-side {
   display: flex;
   flex-direction: column;
-  padding: 0.5rem;
+  padding: var(--space-2);
 }
 
 .pages-nav {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: var(--space-half);
   border-bottom: 1px solid var(--border);
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--space-2);
 }
 
 .pages-nav .nav-btn {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
+  gap: var(--space-3);
   border-radius: var(--round);
-  padding: 0.2rem 0.75rem;
+  padding: var(--space-1) var(--space-3);
   font-weight: 600;
   text-align: left;
 }
@@ -6047,13 +6049,13 @@ fieldset.settings-section legend + * {
 }
 
 .side-list .hint {
-  margin: 0.25rem 0.75rem;
+  margin: var(--space-1) var(--space-3);
 }
 
 .side-item {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
   width: 100%;
   border: none;
   border-radius: var(--round);
@@ -6112,7 +6114,7 @@ fieldset.settings-section legend + * {
 }
 
 .side-list .side-sub {
-  margin: 0 0 0 1.5rem;
+  margin: 0 0 0 var(--space-5);
 }
 
 .side-list .side-folder .side-name {
@@ -6145,7 +6147,7 @@ fieldset.settings-section legend + * {
 
 /* The number of favourites, beside their page's name. */
 .nav-count {
-  margin-left: 0.4rem;
+  margin-left: var(--space-2);
   color: var(--muted);
   font-size: var(--type-small);
   font-variant-numeric: tabular-nums;
@@ -6160,7 +6162,7 @@ fieldset.settings-section legend + * {
 .app-library .tracks-main {
   --side: 1.25rem;
 
-  padding-block: 1rem 0;
+  padding-block: var(--space-4) 0;
 }
 
 /* « Lire », the title and the totals: one row, so that the list has the page. */
@@ -6196,7 +6198,7 @@ fieldset.settings-section legend + * {
 
 .app-library .view-tabs {
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--space-2);
   border-bottom: none;
 }
 
@@ -6204,13 +6206,13 @@ fieldset.settings-section legend + * {
   margin: 0;
   border: none;
   border-radius: var(--round-pill);
-  padding: 0.25rem 0.9rem;
+  padding: var(--space-1) var(--space-3);
   background: var(--hover);
 }
 
 .app-library .search-field {
   border-radius: var(--round-pill);
-  padding-inline: 1rem;
+  padding-inline: var(--space-4);
 }
 
 .app-library .page {
@@ -6221,10 +6223,10 @@ fieldset.settings-section legend + * {
 .app-library > .now-column {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: var(--space-3);
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
-  padding: 0.75rem calc(1rem - var(--scroll-bar)) 1rem;
+  padding: var(--space-3) calc(var(--space-4) - var(--scroll-bar)) var(--space-4);
 }
 
 .now-column-head {
@@ -6268,7 +6270,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-card {
-  padding: 0.75rem 0.9rem;
+  padding: var(--space-3);
 }
 
 .now-card-head {
@@ -6336,7 +6338,7 @@ fieldset.settings-section legend + * {
 .app-library .now-playing {
   border: none;
   border-radius: var(--round-panel);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: color-mix(in srgb, var(--panel) 70%, transparent);
 }
 
@@ -6369,9 +6371,9 @@ fieldset.settings-section legend + * {
 }
 
 :root[data-layout="library"] .app-library > .now-playing {
-  column-gap: 1.25rem;
+  column-gap: var(--space-4);
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) minmax(max-content, 1.5fr);
-  padding: 0.7rem 1rem;
+  padding: var(--space-3) var(--space-4);
 }
 
 :root[data-layout="library"] .now-playing .now-track {
@@ -6399,7 +6401,7 @@ fieldset.settings-section legend + * {
 :root[data-layout="library"] .now-playing .now-buttons {
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.25rem max(0.4rem, var(--player-size) * 0.12);
+  gap: var(--space-1) max(var(--space-2), var(--player-size) * 0.12);
 }
 
 :root[data-layout="library"] .now-playing .now-btn .icon {
@@ -6450,9 +6452,9 @@ fieldset.settings-section legend + * {
 /* Its buttons on one line for as long as they can be. */
 @media (width < 900px) {
   :root[data-layout="library"] .app-library > .now-playing {
-    column-gap: 0.6rem;
+    column-gap: var(--space-2);
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) max-content;
-    padding: 0.5rem 0.75rem;
+    padding: var(--space-2) var(--space-3);
   }
 
   :root[data-layout="library"] .now-playing .now-side {
@@ -6492,7 +6494,7 @@ fieldset.settings-section legend + * {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
   min-height: 0;
@@ -6504,7 +6506,7 @@ fieldset.settings-section legend + * {
   display: grid;
   flex: none;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .now-cover-space {
@@ -6538,8 +6540,8 @@ fieldset.settings-section legend + * {
 
 .now-tall .now-center {
   flex: none;
-  gap: 0.5rem;
-  padding-block: 0.5rem;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
 }
 
 /* Over the waves, which are behind them only. */
@@ -6771,12 +6773,12 @@ fieldset.settings-section legend + * {
 :root:is([data-layout="deck"], [data-layout="modules"], [data-layout="wall"]) .topbar {
   position: relative;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
   padding: 0;
 }
 
 :root[data-layout="deck"] .app-library:not(:has(> .now-tall)) .topbar {
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }
 
 :root:is([data-layout="deck"], [data-layout="modules"]) .top-center {
@@ -6787,12 +6789,12 @@ fieldset.settings-section legend + * {
 .mediatheque-btn {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   max-width: min(16rem, 40vw);
   height: 2.75rem;
   border: 1px solid transparent;
   border-radius: var(--round-pill);
-  padding: 0 0.9rem;
+  padding: 0 var(--space-3);
   background: var(--panel);
   cursor: pointer;
 }
@@ -6822,7 +6824,7 @@ fieldset.settings-section legend + * {
   width: min(22rem, 100% - 4.85rem);
   max-height: min(36rem, 100vh - 5rem);
   border-radius: var(--round-panel);
-  padding: 0 0.5rem 0.5rem;
+  padding: 0 var(--space-2) var(--space-2);
 }
 
 .topbar .chooser-popover .mediatheque {
@@ -6835,18 +6837,18 @@ fieldset.settings-section legend + * {
   flex: 1 0 100%;
   flex-wrap: wrap;
   box-sizing: border-box;
-  gap: 0.15rem;
+  gap: var(--space-half);
   border-radius: var(--round-panel);
-  padding: 0.25rem;
+  padding: var(--space-1);
   background: var(--panel);
 }
 
 .pages-tabs .nav-btn {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-2);
   border-radius: var(--round);
-  padding: 0.35rem 0.5rem;
+  padding: var(--space-1) var(--space-2);
   font-size: var(--type-row);
 }
 
@@ -6879,7 +6881,7 @@ fieldset.settings-section legend + * {
 .now-deck .now-body {
   --side: 1.25rem;
 
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .now-deck .now-cover-space {
@@ -6916,13 +6918,13 @@ fieldset.settings-section legend + * {
 
 /* The buttons large, and still on one line in a narrow column. */
 .now-deck .now-center {
-  gap: 0.75rem;
+  gap: var(--space-3);
   padding-block: 0;
   container-type: inline-size;
 }
 
 .now-deck .now-buttons {
-  gap: min(0.5rem, 2cqw);
+  gap: min(var(--space-2), 2cqw);
 }
 
 .now-deck .now-buttons .now-btn {
@@ -6978,10 +6980,10 @@ fieldset.settings-section legend + * {
 
 .now-deck .now-next-play {
   flex-direction: row;
-  gap: 1rem;
+  gap: var(--space-4);
   align-items: baseline;
   justify-content: space-between;
-  padding: 0.1rem var(--space-2);
+  padding: var(--space-half) var(--space-2);
 }
 
 .now-deck .now-next-artist {
@@ -7005,7 +7007,7 @@ fieldset.settings-section legend + * {
 }
 
 :root[data-layout="modules"] .topbar {
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }
 
 /* Under its button, at the other end of the bar. */
@@ -7015,18 +7017,18 @@ fieldset.settings-section legend + * {
   flex-direction: column;
   width: min(18rem, 100%);
   overflow-y: auto;
-  padding: 0.75rem;
+  padding: var(--space-3);
 }
 
 .modules-menu {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .modules-menu .hint {
-  margin: 0.25rem 0;
+  margin: var(--space-1) 0;
 }
 
 .modules {
@@ -7108,9 +7110,9 @@ fieldset.settings-section legend + * {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-1);
   min-height: 2rem;
-  padding: 0 0.35rem;
+  padding: 0 var(--space-1);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -7182,7 +7184,7 @@ fieldset.settings-section legend + * {
   border: none;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
-  padding: 0 0.75rem 0.35rem;
+  padding: 0 var(--space-3) var(--space-1);
   background: none;
 }
 
@@ -7198,8 +7200,8 @@ fieldset.settings-section legend + * {
 }
 
 .now-block .now-body {
-  gap: 0.4rem;
-  padding: 0.25rem calc(0.9rem - var(--scroll-bar)) 0.75rem;
+  gap: var(--space-2);
+  padding: var(--space-1) calc(var(--space-4) - var(--scroll-bar)) var(--space-3);
 }
 
 .now-block .now-track {
@@ -7211,7 +7213,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-block .now-center {
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 .now-block :is(.now-buttons, .now-progress) {
@@ -7230,11 +7232,11 @@ fieldset.settings-section legend + * {
 }
 
 .now-block-empty {
-  padding: 0.25rem 0.9rem 0.75rem;
+  padding: var(--space-1) var(--space-4) var(--space-3);
 }
 
 .now-block-empty .hint {
-  margin: 0.25rem 0 0;
+  margin: var(--space-1) 0 0;
 }
 
 /* The queue: its list scrolls, the rest stays. */
@@ -7243,15 +7245,15 @@ fieldset.settings-section legend + * {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding: 0 0.6rem 0.6rem;
+  padding: 0 var(--space-2) var(--space-2);
 }
 
 .queue-block .queue-head {
-  gap: 0.35rem;
+  gap: var(--space-1);
 }
 
 .queue-block > .hint {
-  margin: 0.35rem 0.4rem 0;
+  margin: var(--space-1) var(--space-2) 0;
 }
 
 /* In the place of the title, which the block has already. */
@@ -7263,7 +7265,7 @@ fieldset.settings-section legend + * {
 
 .queue-none {
   margin: 0;
-  padding: 0.25rem 0.9rem 0.75rem;
+  padding: var(--space-1) var(--space-4) var(--space-3);
 }
 
 /* The equalizer: its ten bands in the width of the column. */
@@ -7273,27 +7275,27 @@ fieldset.settings-section legend + * {
   flex-flow: row wrap;
   align-content: flex-start;
   align-items: center;
-  gap: 0 0.9rem;
-  padding: 0.1rem 0.9rem 0.6rem;
+  gap: 0 var(--space-4);
+  padding: var(--space-half) var(--space-4) var(--space-2);
 }
 
 .eq-block .settings-row {
   position: relative;
   flex-wrap: nowrap;
-  gap: 0.4rem;
-  margin-bottom: 0.35rem;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
   font-size: var(--type-row);
 }
 
 .eq-block .eq-bands {
   flex: 1 0 100%;
   gap: 0;
-  margin: 0.15rem 0 0;
+  margin: var(--space-half) 0 0;
 }
 
 .eq-block .eq-band {
   flex: 1;
-  gap: 0.15rem;
+  gap: var(--space-half);
   min-width: 0;
 }
 
@@ -7364,10 +7366,10 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.35rem;
+  gap: var(--space-1);
   box-sizing: border-box;
   height: 100%;
-  padding: 0.75rem;
+  padding: var(--space-3);
   background: var(--tile);
   color: #ffffff;
   text-align: center;
@@ -7423,9 +7425,9 @@ fieldset.settings-section legend + * {
   inset: auto 0 0;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
-  padding: 1.75rem 0.6rem 0.5rem;
-  background: linear-gradient(to top, rgb(0 0 0 / 78%) calc(100% - 1.75rem), transparent);
+  gap: var(--space-half);
+  padding: var(--space-5) var(--space-2) var(--space-2);
+  background: linear-gradient(to top, rgb(0 0 0 / 78%) calc(100% - var(--space-5)), transparent);
   color: #ffffff;
   opacity: 0;
   transition: opacity var(--time-hover) var(--ease);
@@ -7468,7 +7470,7 @@ fieldset.settings-section legend + * {
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   place-items: center;
-  padding: 1rem;
+  padding: var(--space-4);
 }
 
 .wall-empty .empty {
@@ -7479,8 +7481,8 @@ fieldset.settings-section legend + * {
 :root[data-layout="wall"] .app-library > .topbar {
   z-index: 5;
   flex-wrap: nowrap;
-  gap: 0.5rem;
-  margin: 0.75rem 0.75rem 0;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-3) 0;
   padding: 0;
 }
 
@@ -7593,14 +7595,14 @@ fieldset.settings-section legend + * {
   left: 0;
   width: min(42rem, 100%);
   max-height: min(42rem, 100vh - 5rem);
-  padding: 0.5rem;
+  padding: var(--space-2);
 }
 
 .wall-menu {
   display: grid;
   flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 0.75rem;
+  gap: 0 var(--space-3);
   min-height: 0;
 }
 
@@ -7616,8 +7618,8 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.75rem;
+  gap: var(--space-3);
+  padding: var(--space-3);
 }
 
 @media (width < 700px) {
@@ -7641,17 +7643,17 @@ fieldset.settings-section legend + * {
   flex-direction: column;
   grid-area: notes;
   align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0 0.75rem;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
 }
 
 .wall-notes > * {
   box-sizing: border-box;
   max-width: 100%;
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   border: 1px solid var(--border);
   border-radius: var(--round-panel);
-  padding: 0.4rem 0.9rem;
+  padding: var(--space-2) var(--space-4);
   box-shadow: var(--shadow-lifted);
 }
 
@@ -7678,7 +7680,7 @@ fieldset.settings-section legend + * {
   grid-area: center;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
-  margin: 0.75rem clamp(0.75rem, 5vw, 6rem);
+  margin: var(--space-3) clamp(var(--space-3), 5vw, 6rem);
 }
 
 .app-library > .wall-panel > .center-column {
@@ -7704,7 +7706,7 @@ fieldset.settings-section legend + * {
 
   display: flex;
   flex-direction: column;
-  padding: 1rem calc(var(--side) - var(--scroll-bar)) 1rem var(--side);
+  padding: var(--space-4) calc(var(--side) - var(--scroll-bar)) var(--space-4) var(--side);
 }
 
 /* The player: a pill, on its own surface. */
@@ -7712,10 +7714,10 @@ fieldset.settings-section legend + * {
   justify-self: center;
   box-sizing: border-box;
   width: min(100% - 1.5rem, 64rem);
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-3);
   border: 1px solid var(--border);
   border-radius: calc(var(--frame-radius) * 3);
-  padding: 0.6rem 1.5rem;
+  padding: var(--space-2) var(--space-5);
   background: var(--panel);
   box-shadow: var(--shadow-window);
 }
@@ -7839,7 +7841,7 @@ fieldset.settings-section legend + * {
   width: 2.5rem;
   height: 2.5rem;
   border: none;
-  padding: 0 0 0 0.2rem;
+  padding: 0 0 0 var(--space-1);
   cursor: pointer;
 }
 
@@ -7877,7 +7879,7 @@ fieldset.settings-section legend + * {
 .track-table-covered .track-body [role="gridcell"]:has(> .cell-title) {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr) auto;
-  column-gap: 0.65rem;
+  column-gap: var(--space-3);
   align-items: center;
 }
 
@@ -7966,11 +7968,11 @@ fieldset.settings-section legend + * {
 }
 
 .app-library .filter-chips {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
 }
 
 .app-library .now-buttons {
-  gap: 0.6rem;
+  gap: var(--space-2);
 }
 
 .app-library .now-play {
@@ -7997,10 +7999,10 @@ fieldset.settings-section legend + * {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-left: 0.25rem;
+  margin-left: var(--space-1);
   border: 1px solid var(--accent);
   border-radius: var(--round-pill);
-  padding: 0.05rem 0.55rem;
+  padding: 0 var(--space-2);
   background: none;
   color: var(--text);
   font-size: var(--type-small);
@@ -8030,7 +8032,7 @@ fieldset.settings-section legend + * {
   min-width: 15rem;
   border: 1px solid var(--border);
   border-radius: var(--round);
-  padding: 0.25rem;
+  padding: var(--space-1);
   background: var(--panel);
   box-shadow: var(--shadow-menu);
 }
@@ -8047,10 +8049,10 @@ fieldset.settings-section legend + * {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-4);
   border: none;
   border-radius: var(--round-small);
-  padding: 0.4rem 0.75rem;
+  padding: var(--space-1) var(--space-3);
   background: none;
   color: var(--text);
   text-align: left;
@@ -8071,8 +8073,8 @@ fieldset.settings-section legend + * {
 .eq-bands {
   display: flex;
   overflow-x: auto;
-  gap: 0.25rem;
-  margin: 0.25rem 0 0.75rem;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-3);
 }
 
 /* Off: its curve in grey. */
@@ -8088,7 +8090,7 @@ fieldset.settings-section legend + * {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--space-1);
   flex: 0 1 3.25rem;
   min-width: 2.75rem;
   font-size: var(--type-small);
@@ -8115,13 +8117,13 @@ fieldset.settings-section legend + * {
 
 .shortcut-table {
   border-collapse: collapse;
-  margin: 0.5rem 0;
+  margin: var(--space-2) 0;
   font-size: var(--type-row);
 }
 
 .shortcut-table th,
 .shortcut-table td {
-  padding: 0.2rem 0.75rem 0.2rem 0;
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
   text-align: left;
   vertical-align: baseline;
 }
@@ -8134,7 +8136,7 @@ fieldset.settings-section legend + * {
 :is(.shortcut-table, .welcome-lines) kbd {
   border: 1px solid var(--border);
   border-radius: var(--round-small);
-  padding: 0.05rem 0.35rem;
+  padding: 0 var(--space-1);
   background: var(--bg);
   font-family: inherit;
   font-size: var(--type-small);
@@ -8156,8 +8158,8 @@ fieldset.settings-section legend + * {
 .time-field {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 /* --- What the built-in player plays (KAN-96) ---------------------------- */
@@ -8180,7 +8182,7 @@ fieldset.settings-section legend + * {
 }
 
 .nav-btn .playing-mark {
-  margin-left: 0.3rem;
+  margin-left: var(--space-1);
 }
 
 /* Before a track's title, though said after it. */
@@ -8207,7 +8209,7 @@ fieldset.settings-section legend + * {
 }
 
 .queue-panel .playing-from {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-2);
 }
 
 /* Réglages › Envoi des écoutes (KAN-95): the ListenBrainz token. */

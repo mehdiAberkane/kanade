@@ -82,16 +82,29 @@ KAN-192. Les seuils suivent « Taille du texte » (`lowWindow`, `narrowWindow` d
 
 ## Espaces
 
-En `rem` aussi. Plus deux choses vont ensemble, plus l'espace est petit.
+En `rem` aussi : tout suit « Taille du texte ». Plus deux choses vont ensemble, plus l'espace est
+petit. Trois rythmes suffisent presque toujours :
+
+- **dans un contrôle** : 8 px (`--space-2`), entre l'icône et le mot d'un bouton, entre une case et
+  son texte ;
+- **entre deux contrôles** : 12 px (`--space-3`), d'un bouton à l'autre, d'un champ à l'autre ;
+- **entre deux sections** : 24 px (`--space-5`), d'une carte de réglages ou de statistiques à
+  l'autre.
 
 | Variable | Taille | Pour |
 | --- | --- | --- |
-| `--space-1` | 4 px | dans un même bloc : une icône et son mot, un titre et sa seconde ligne |
-| `--space-2` | 8 px | entre deux contrôles d'une même rangée |
-| `--space-3` | 12 px | la marge intérieure d'une ligne, d'une carte dense |
-| `--space-4` | 16 px | la marge intérieure d'un panneau, entre deux cartes |
-| `--space-5` | 24 px | entre deux groupes d'une page |
-| `--space-6` | 32 px | entre deux sections |
+| `--space-half` | 2 px | un titre et sa seconde ligne, les entrées serrées d'une liste |
+| `--space-1` | 4 px | un nom de champ et son champ, un titre de colonne et la liste dessous |
+| `--space-2` | 8 px | dans un contrôle ; les lignes d'une liste de choix |
+| `--space-3` | 12 px | entre deux contrôles ; la marge intérieure d'une ligne, d'une carte dense |
+| `--space-4` | 16 px | la marge intérieure d'un panneau, d'une carte |
+| `--space-5` | 24 px | entre deux sections ; le retrait d'une liste à puces |
+| `--space-6` | 32 px | le haut d'une page |
+
+- Une règle prend une variable, jamais une valeur : `src/scale.test.ts` refuse les autres, et nomme
+  les quelques dessins qui ont la leur.
+- Une barre de boutons qui doit tenir dans peu de place (le lecteur, les barres du haut, la file)
+  reste à 4 ou 8 px.
 
 ## Coins
 

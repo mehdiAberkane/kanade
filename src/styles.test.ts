@@ -1548,7 +1548,7 @@ describe("the scroll bars (KAN-198)", () => {
     expect(padded).toHaveLength(framed.length + 2);
     for (const { selector, says } of padded)
       expect(says, selector).toMatch(
-        /padding:.* calc\(([\d.]+rem|var\(--side\))( - 7px)? - var\(--scroll-bar\)\)/,
+        /padding:.* calc\(var\(--(side|space-\d)\)( - 7px)? - var\(--scroll-bar\)\)/,
       );
   });
 
