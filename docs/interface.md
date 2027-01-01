@@ -106,6 +106,18 @@ petit. Trois rythmes suffisent presque toujours :
 - Une barre de boutons qui doit tenir dans peu de place (le lecteur, les barres du haut, la file)
   reste à 4 ou 8 px.
 
+## Affichage compact
+
+KAN-210. « Affichage compact » prend les mêmes échelles un cran plus bas (titres, espaces, hauteurs
+de contrôle : le second `:root` d'`App.css`), dans les cinq dispositions. Une nouvelle règle qui
+prend ses variables se resserre donc seule, et n'écrit rien pour lui (`src/scale.test.ts`).
+
+- Les lignes des listes ont leurs deux hauteurs dans `ROW_HEIGHTS` (`appearance.ts`).
+- Une entrée de la médiathèque y tient sur une ligne de 28 px : son nom, puis combien de morceaux.
+- Mesuré à 1 440 × 900, lecteur et « En cours » ouverts : 17 morceaux au lieu de 13, et 13 entrées
+  de la médiathèque au lieu de 7.
+- Jamais un contrôle de moins de 24 px.
+
 ## Coins
 
 | Variable | Rayon | Pour |

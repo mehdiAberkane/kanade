@@ -150,6 +150,21 @@
   --hover: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
+/* « Affichage compact » (KAN-210): the same scales a step down, never a rule of
+   its own for a block. The rows of the lists follow in appearance.ts
+   (ROW_HEIGHTS). Under 24 px, a control would be hard to aim at. */
+:root[data-density="compact"] {
+  --type-title: 1.25rem;
+  --type-page: 1.75rem;
+  --space-2: 0.375rem;
+  --space-3: 0.5rem;
+  --space-4: 0.75rem;
+  --space-5: 1rem;
+  --space-6: 1.5rem;
+  --control-small: 1.5rem;
+  --control: 1.75rem;
+}
+
 /* Straight corners (KAN-150): everywhere, whatever the palette. What is a disc
    by nature stays one: a radio, a colour, an artist's picture. */
 :root:root[data-corners="square"] {
@@ -1597,7 +1612,7 @@ main {
 }
 
 .tracks-main {
-  --side: 1rem;
+  --side: var(--space-4);
 
   display: flex;
   flex-direction: column;
@@ -3493,32 +3508,6 @@ mark {
 }
 
 /* --- Appearance (KAN-44): density, motion, background, neon, zoom ------ */
-
-:root[data-density="compact"] .topbar {
-  padding: var(--space-1) var(--space-4);
-}
-
-:root[data-density="compact"] .page {
-  padding: var(--space-4);
-}
-
-:root[data-density="compact"] .settings-section,
-:root[data-density="compact"] .library-card {
-  padding: var(--space-3) var(--space-4);
-}
-
-:root[data-density="compact"] .settings-section + .settings-section {
-  margin-top: var(--space-2);
-}
-
-:root[data-density="compact"] .side-panel {
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-1);
-}
-
-:root[data-density="compact"] .side-panel li button {
-  padding: var(--space-half) var(--space-2);
-}
 
 /* Fewer animations: asked on the Appearance page, or by Windows. The states
    of a control still show, by their colours alone. */
@@ -6096,6 +6085,40 @@ fieldset.settings-section legend + * {
   color: var(--muted);
 }
 
+/* Compact: one line of 28 px, the name then how many tracks it holds. */
+:root[data-density="compact"] .side-item .side-thumb {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+:root[data-density="compact"] .side-item,
+:root[data-density="compact"] .pages-nav .nav-btn {
+  padding-block: var(--space-half);
+}
+
+:root[data-density="compact"] .side-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+:root[data-density="compact"] .side-text .side-name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The number goes first when both do not fit. */
+:root[data-density="compact"] .side-line {
+  flex: 0 100 auto;
+  margin-left: auto;
+}
+
+:root[data-density="compact"] .side-kind {
+  display: none;
+}
+
 .side-thumb img {
   width: 100%;
   height: 100%;
@@ -6160,7 +6183,7 @@ fieldset.settings-section legend + * {
 
 /* Down to the bottom of the panel: what is there scrolls (KAN-168). */
 .app-library .tracks-main {
-  --side: 1.25rem;
+  --side: calc(var(--space-4) + var(--space-1));
 
   padding-block: var(--space-4) 0;
 }
@@ -6489,7 +6512,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-body {
-  --side: 1rem;
+  --side: var(--space-4);
 
   display: flex;
   flex: 1;
@@ -6879,7 +6902,7 @@ fieldset.settings-section legend + * {
    window's height and the size of the text: it gives way to the buttons and
    to two of the next tracks. Too low for it to give more, they do. */
 .now-deck .now-body {
-  --side: 1.25rem;
+  --side: calc(var(--space-4) + var(--space-1));
 
   gap: var(--space-4);
 }
@@ -7702,7 +7725,7 @@ fieldset.settings-section legend + * {
 }
 
 .wall-album {
-  --side: 1.25rem;
+  --side: calc(var(--space-4) + var(--space-1));
 
   display: flex;
   flex-direction: column;
