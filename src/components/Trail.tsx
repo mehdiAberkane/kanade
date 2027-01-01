@@ -14,7 +14,7 @@ export function Trail({ steps, name }: { steps: Step[]; name: string }) {
           // Two folders one in the other may have the same name.
           <li key={i}>
             {i > 0 && <Icon name="forward" size={16} />}
-            <button type="button" className="go-link" onClick={step.go}>
+            <button type="button" className="link-btn link-quiet" onClick={step.go}>
               {step.name}
             </button>
           </li>

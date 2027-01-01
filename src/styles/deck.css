@@ -1,0 +1,237 @@
+/* Platine: the player as one large column. */
+
+/* --- Platine (KAN-156) --------------------------------------------------
+   The player is the main piece: a column over a good third of the window
+   and all its height, the cover as large as it can be. At its right, the
+   history, the lists and the search, the pages as tabs, then the page. In
+   a narrow window, the player is a bar at the bottom again (App.tsx). */
+:root[data-layout="deck"] .app-library {
+  --now-width: clamp(280px, 37vw, 720px);
+
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "center" "player";
+}
+
+:root[data-layout="deck"] .app-library:has(> .now-tall) {
+  grid-template-columns: var(--now-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "now top" "now center";
+  padding-top: var(--frame-gap);
+}
+
+:root:is([data-layout="deck"], [data-layout="modules"], [data-layout="wall"]) .topbar {
+  position: relative;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+}
+
+:root[data-layout="deck"] .app-library:not(:has(> .now-tall)) .topbar {
+  margin-top: var(--space-2);
+}
+
+:root:is([data-layout="deck"], [data-layout="modules"]) .top-center {
+  flex: 1 1 14rem;
+}
+
+/* What the page shows, and the médiathèque under it. */
+.mediatheque-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(16rem, 40vw);
+  height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--round-pill);
+  padding: 0 var(--space-3);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.mediatheque-btn:hover,
+.mediatheque-btn[aria-expanded="true"] {
+  border-color: var(--border);
+}
+
+.mediatheque-btn-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Placed from the whole bar, to stay in a narrow window: under its button,
+   after the history's two. */
+.topbar .popover-button {
+  position: static;
+}
+
+.topbar .chooser-popover {
+  top: 3rem;
+  left: 4.85rem;
+  display: flex;
+  box-sizing: border-box;
+  width: min(22rem, 100% - 4.85rem);
+  max-height: min(36rem, 100vh - 5rem);
+  border-radius: var(--round-panel);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.topbar .chooser-popover .mediatheque {
+  min-width: 0;
+}
+
+/* The pages, on a panel of their own: they are read over an image too. */
+.pages-tabs {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  gap: var(--space-half);
+  border-radius: var(--round-panel);
+  padding: var(--space-1);
+  background: var(--panel);
+}
+
+.pages-tabs .nav-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--type-row);
+}
+
+.pages-tabs .nav-btn:hover {
+  background: var(--hover);
+}
+
+.pages-tabs .nav-count {
+  margin-left: 0;
+}
+
+/* Their pictures only where there is room for them. */
+.pages-tabs .nav-btn > .icon {
+  display: none;
+}
+
+@media (width >= 1700px) {
+  .pages-tabs .nav-btn > .icon {
+    display: block;
+  }
+}
+
+:root[data-contrast="high"] :is(.pages-tabs, .mediatheque-btn) {
+  border: 1px solid var(--border);
+}
+
+/* Its column. The cover takes the room the rest leaves it, whatever the
+   window's height and the size of the text: it gives way to the buttons and
+   to two of the next tracks. Too low for it to give more, they do. */
+.now-deck .now-body {
+  --side: calc(var(--space-4) + var(--space-1));
+
+  gap: var(--space-4);
+}
+
+.now-deck .now-cover-space {
+  flex: 0 100 auto;
+  align-content: center;
+  min-height: 6rem;
+  aspect-ratio: 1;
+  container-type: size;
+}
+
+.now-deck .now-column-frame {
+  width: min(100cqw, 100cqh);
+}
+
+.now-deck .now-title {
+  font-size: var(--type-title);
+}
+
+.now-deck .now-artist {
+  flex-direction: row;
+}
+
+.now-deck .now-artist > .now-dot {
+  display: inline;
+}
+
+/* The buttons large, and still on one line in a narrow column. */
+.now-deck .now-center {
+  --waves: 4rem;
+
+  gap: var(--space-2);
+  padding-block: 0;
+  container-type: inline-size;
+}
+
+.now-deck .now-buttons .now-btn {
+  display: grid;
+  place-items: center;
+  width: min(3rem, 16cqw);
+  height: min(3rem, 16cqw);
+  border-radius: var(--round-disc);
+  padding: 0;
+}
+
+.now-deck .now-buttons .now-btn .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.now-deck .now-buttons .now-play {
+  width: min(4rem, 22cqw);
+  height: min(4rem, 22cqw);
+}
+
+.now-deck .now-buttons .now-play .icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+/* Whole tracks only: one that does not fit goes to a second column, out of
+   sight. No room for one: nothing at all. */
+.now-deck .now-card {
+  display: flex;
+  flex: 1 1 5.75rem;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  container-type: size;
+}
+
+.now-deck .now-next {
+  margin: 0;
+  display: flex;
+  flex: 1;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.now-deck .now-next li {
+  width: 100%;
+}
+
+.now-deck .now-next-play {
+  flex-direction: row;
+  gap: var(--space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-half) var(--space-2);
+}
+
+.now-deck .now-next-artist {
+  flex: 0 1 auto;
+}
+
+@container (height < 3.5rem) {
+  .now-deck .now-card > * {
+    display: none;
+  }
+}

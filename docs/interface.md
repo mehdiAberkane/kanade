@@ -1,8 +1,28 @@
 # Interface : les échelles, et quel niveau pour quoi
 
 Tout ce que l'interface mesure tient dans quelques valeurs, écrites une fois en tête
-d'`src/App.css` (« The scales », KAN-195). Une règle prend l'une d'elles, par sa variable.
+de `src/styles/base.css` (« The scales », KAN-195). Une règle prend l'une d'elles, par sa variable.
 Les couleurs sont à part : elles viennent des palettes (`src/themes.css`).
+
+## Les feuilles de style
+
+Une par zone, dans `src/styles` (KAN-212), que `src/App.css` réunit : de deux règles de même
+poids, la dernière gagne, donc leur ordre compte.
+
+| Feuille | Ce qu'elle habille |
+| --- | --- |
+| `base.css` | le socle : échelles, ce qui flotte, contrôles, boutons, petites pièces, états, fond de la fenêtre |
+| `settings.css` | Réglages |
+| `tracks.css` | le tableau des morceaux |
+| `music.css` | albums, artistes, genres, dossiers, recherche, en-tête d'une page |
+| `pages.css` | premier lancement, bibliothèques, Santé, Statistiques, Listes, Doublons |
+| `windows.css` | les fenêtres et les avis |
+| `player.css` | le lecteur, sa file, l'égaliseur, la minuterie |
+| `library.css`, `deck.css`, `modules.css`, `wall.css` | les dispositions |
+
+Les palettes (`themes.css`) passent après elles, la Scène (`stage.css`) et le mini-lecteur
+(`mini.css`) ont la leur. Une nouvelle feuille s'ajoute à `src/App.css` (un test).
+
 
 `src/scale.test.ts` lit les feuilles de style et refuse une valeur hors échelle. Il garde la
 liste de celles d'avant (`before`), avec leur nombre : elle ne fait que raccourcir. Ce qui a
@@ -109,7 +129,7 @@ petit. Trois rythmes suffisent presque toujours :
 ## Affichage compact
 
 KAN-210. « Affichage compact » prend les mêmes échelles un cran plus bas (titres, espaces, hauteurs
-de contrôle : le second `:root` d'`App.css`), dans les cinq dispositions. Une nouvelle règle qui
+de contrôle : le second `:root` de `base.css`), dans les cinq dispositions. Une nouvelle règle qui
 prend ses variables se resserre donc seule, et n'écrit rien pour lui (`src/scale.test.ts`).
 
 - Les lignes des listes ont leurs deux hauteurs dans `ROW_HEIGHTS` (`appearance.ts`).
@@ -176,15 +196,21 @@ Ce qui passe devant quoi, dans la fenêtre entière.
 
 | Variable | Pour |
 | --- | --- |
+| `--layer-behind` | un décor, derrière le texte de son bloc |
+| `--layer-above` | ce qui passe devant ses voisins, dans un même bloc |
+| `--layer-sticky` | ce qui reste en place quand le reste défile (l'en-tête d'un tableau) |
 | `--layer-panel` | un panneau qu'une page ouvre sur elle-même (les filtres) |
+| `--layer-over` | ce qui reste devant ce panneau |
 | `--layer-player` | ce que le lecteur ouvre (la file d'attente, la minuterie) |
 | `--layer-notice` | un avis |
 | `--layer-window` | une fenêtre |
 | `--layer-menu` | un menu, d'où qu'il s'ouvre |
 | `--layer-drop` | le bandeau des fichiers qu'on dépose |
 | `--layer-tip` | l'infobulle du clavier |
+| `--layer-screen` | le voile d'une palette sur tout l'écran (Terminal) |
 
-Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
+Jamais un nombre dans une règle (KAN-212). Un bloc qui garde ses niveaux pour lui, comme le mur,
+le dit par `isolation: isolate`.
 
 ## Contrôles et fonds
 
@@ -198,13 +224,30 @@ Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
 - `--surface-overlay` : ce qui flotte (KAN-201), un menu, un panneau qu'un bouton ouvre, la file
   d'attente, un avis. En sombre, 10 % plus clair que les panneaux, pour s'en détacher là où une
   ombre ne suffit pas ; en clair, le blanc du panneau et son ombre. Une nouvelle chose qui
-  flotte s'ajoute aux deux listes de « What floats » (`App.css`) : tout ce qu'elle contient,
+  flotte s'ajoute aux deux listes de « What floats » (`base.css`) : tout ce qu'elle contient,
   textes, boutons et cartes, suit son fond. Une fenêtre n'en est pas : son voile suffit.
+
+## Petites pièces
+
+Une classe chacune, la même sur toutes les pages (KAN-212, « Small pieces » en tête de
+`base.css`). La place où elle est lui donne sa marge, jamais un autre aspect.
+
+| Classe | Pour |
+| --- | --- |
+| `badge` | un mot à côté d'un nom, à savoir de lui (« Hors ligne », « Introuvable ») |
+| `chip` | un choix fait, qu'un clic retire (un filtre, « Arrêt après ce morceau ») |
+| `link-btn` | un bouton qui est un mot du texte ; avec `link-quiet`, dans la couleur de ce texte (un artiste, un album) |
+| `kbd` (la balise) | une touche du clavier |
+| `menu-entry` | une ligne de menu : son icône, son nom, sa touche |
+| `notice` | ce que la page a à dire, là où c'est |
+| `card` | un bloc posé sur un panneau |
+
+Un champ, un bouton et ce qui flotte ont leurs propres règles, plus bas et plus haut.
 
 ## Champs et grisé
 
 - Un champ de saisie et une liste déroulante ont le même aspect partout, écrit une seule fois
-  (« Controls » en tête d'`App.css`) : 32 px de haut, et un bord (`--edge`) à 3:1 au moins, dedans
+  (« Controls » en tête de `base.css`) : 32 px de haut, et un bord (`--edge`) à 3:1 au moins, dedans
   comme dehors. Une page ne leur donne que leur largeur.
 - Le texte d'exemple d'un champ est du gris d'une seconde ligne (`--muted`), lisible comme lui.
 - Ce qu'on ne peut pas lire, ou qu'on a mis de côté (un disque débranché, un signalement ignoré),
@@ -241,7 +284,7 @@ Elle dit trois choses, et rien d'autre : **ce qu'on vient faire** (le bouton pri
 
 ## Actif, sélectionné, en lecture
 
-Trois états, pas plus (KAN-204, « The three states » en tête d'`App.css`), les mêmes dans chaque
+Trois états, pas plus (KAN-204, « The three states » en tête de `base.css`), les mêmes dans chaque
 disposition et chaque palette.
 
 | État | Ce que c'est | Comment il se voit |
@@ -265,7 +308,7 @@ disposition et chaque palette.
 
 ## Boutons
 
-Trois niveaux (KAN-199, « Buttons » en tête d'`App.css`), dans chaque disposition et chaque
+Trois niveaux (KAN-199, « Buttons » en tête de `base.css`), dans chaque disposition et chaque
 palette.
 
 | Niveau | Classe | Pour |
@@ -294,7 +337,7 @@ palette.
 ## Barres de défilement
 
 Celles du navigateur, fines, de la couleur du texte, sans fond (KAN-198, « Scroll bars » en
-tête d'`App.css`) : elles suivent la palette, le thème et le contraste élevé.
+tête de `base.css`) : elles suivent la palette, le thème et le contraste élevé.
 
 - **Rien ne bouge quand une barre arrive.** Tout ce qui défile garde sa place
   (`scrollbar-gutter: stable`), même vide. Un menu n'en garde pas : il s'ouvre à sa taille.

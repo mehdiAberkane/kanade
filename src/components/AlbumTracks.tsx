@@ -167,7 +167,7 @@ export function AlbumTracks({
                     </div>
                     <div role="gridcell">
                       <span className="cell-text">{track.title}</span>
-                      {flag && <span className="track-flag">{flag}</span>}
+                      {flag && <span className="badge">{flag}</span>}
                       {/* Drawn before the title (App.css), said after it. */}
                       {now && <PlayingMark playing={playing.playing} />}
                     </div>

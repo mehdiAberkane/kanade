@@ -16,7 +16,7 @@ import dayTiles from "../assets/sento-tiles-light.svg?raw";
 import whiteThread from "../assets/sashiko-dark.svg?raw";
 import blueThread from "../assets/sashiko-light.svg?raw";
 import shibuyaDrawing from "../assets/shibuya.svg?raw";
-import app from "../App.css?raw";
+import { app } from "../dev/sheets";
 import themes from "../themes.css?raw";
 import {
   ACCENTS,

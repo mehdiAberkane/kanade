@@ -92,6 +92,7 @@ export function SleepMenu({
           key={choice.label}
           type="button"
           role="menuitemradio"
+          className="menu-entry"
           aria-checked={isSleep(sleep, choice.sleep)}
           tabIndex={-1}
           onClick={() => {
@@ -106,6 +107,7 @@ export function SleepMenu({
         <button
           type="button"
           role="menuitem"
+          className="menu-entry"
           tabIndex={-1}
           onClick={() => {
             choose({ action: "sleep", sleep: null });
@@ -152,7 +154,7 @@ export function SleepLeft({
   return (
     <button
       type="button"
-      className="now-stop-after"
+      className="chip now-stop-after"
       title="Désactiver la minuterie"
       onClick={() => {
         control({ action: "sleep", sleep: null });

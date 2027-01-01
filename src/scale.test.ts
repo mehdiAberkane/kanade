@@ -2,7 +2,7 @@
 // size of its text, its spaces, its corners, its shadow, its level and its
 // durations among a few. The sheets are read as text.
 import { describe, expect, it } from "vitest";
-import app from "./App.css?raw";
+import { app } from "./dev/sheets";
 import mini from "./mini.css?raw";
 import stage from "./stage.css?raw";
 import themes from "./themes.css?raw";
@@ -114,9 +114,10 @@ const FAMILIES = {
   levels: {
     property: /^z-index$/,
     parts: whole,
-    steps: ["-1", "0", "1"],
-    before: { "2": 3, "3": 1, "5": 3 },
-    own: { "9999": 1 },
+    // By the variables only (KAN-212).
+    steps: [],
+    before: {},
+    own: {},
   },
   durations: {
     property: /^(?:transition|animation)(?:-duration|-delay)?$/,

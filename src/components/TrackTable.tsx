@@ -820,7 +820,7 @@ function PlacedTable({
                         )}
                       </span>
                     )}
-                    {c.id === "title" && flag && <span className="track-flag">{flag}</span>}
+                    {c.id === "title" && flag && <span className="badge">{flag}</span>}
                     {/* Drawn before the title (App.css), said after it. */}
                     {c.id === "title" && now && <PlayingMark playing={playing.playing} />}
                     {c.id === "title" && covered && <RowCover track={track} />}

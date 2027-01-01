@@ -279,7 +279,7 @@
   position: absolute;
   top: -6px;
   left: 50%;
-  z-index: 1;
+  z-index: var(--layer-above);
   width: 72px;
   height: 16px;
   margin-left: -36px;
@@ -345,7 +345,7 @@
   content: "";
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: var(--layer-screen);
   background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.12) 2px 3px);
   pointer-events: none;
 }
@@ -528,7 +528,7 @@
   position: absolute;
   top: 4%;
   left: 62%;
-  z-index: -1;
+  z-index: var(--layer-behind);
   height: 92%;
   aspect-ratio: 1;
   border: 1px solid var(--gold);
@@ -838,7 +838,7 @@
   text-shadow: none;
 }
 
-:root[data-palette="train"] :is(.now-column-titles, .now-tall .now-titles) :is(*, .go-link) {
+:root[data-palette="train"] :is(.now-column-titles, .now-tall .now-titles) :is(*, .link-quiet) {
   color: inherit;
   text-align: inherit;
   text-shadow: none;

@@ -1,0 +1,846 @@
+/* The music by album, artist, genre and folder, a page of its own for each,
+   the search and the filters. */
+
+/* --- Music: tabs, albums grid and album page (KAN-4) -------------------- */
+
+.view-tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.view-tabs [role="tab"] {
+  margin-bottom: -1px;
+  border: none;
+  border-radius: var(--round) var(--round) 0 0;
+  padding: var(--space-2) var(--space-4);
+  background: none;
+  cursor: pointer;
+}
+
+.view-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.album-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.album-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.album-count {
+  margin-right: auto;
+  color: var(--muted);
+}
+
+.album-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* The ring of the tiles along its edges (AlbumGrid.tsx takes it off). */
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0;
+  padding: var(--space-1) var(--space-1) 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border-radius: var(--round);
+}
+
+.album-body {
+  position: relative;
+}
+
+.album-tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  border-radius: var(--round);
+  padding: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Its picture fades, never its words (KAN-208). */
+.album-tile.dim .album-cover {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
+.album-cover {
+  display: block;
+  flex: none;
+  border-radius: var(--round);
+  object-fit: cover;
+  background: var(--panel);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+}
+
+.album-cover.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.album-cover.placeholder.loading {
+  color: transparent;
+}
+
+.album-tile:hover .album-cover {
+  box-shadow: var(--shadow-lifted);
+  filter: brightness(1.12);
+}
+
+/* Plays what the cover is of (KAN-174): there under the mouse and the
+   keyboard, and as long as it is what plays. */
+.tile-play {
+  position: absolute;
+  right: 0.5rem;
+  top: calc(var(--cover, 140px) - 3.25rem);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: none;
+  padding: 0 0 0 var(--space-1);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tile-play.pauses {
+  padding: 0;
+}
+
+:is(.album-tile, .artist-row, .album-tiles li, .found-groups li):hover .tile-play,
+:is(.album-scroll, .artist-scroll):is(:focus, .asked) .focused .tile-play,
+:is(.album-tiles, .found-groups) li:focus-within .tile-play,
+.tile-play.now {
+  opacity: 1;
+}
+
+.album-title,
+.album-artist,
+.album-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.album-title {
+  margin-top: var(--space-1);
+  font-weight: 600;
+}
+
+.album-distinction,
+.album-artist,
+.album-line {
+  color: var(--muted);
+  font-size: var(--type-note);
+  font-weight: 400;
+}
+
+.album-page {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding-bottom: var(--space-4);
+}
+
+/* Over a page opened from the music (KAN-169): the way back, always there. */
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+/* Clear of the search over it. */
+:root[data-layout="classic"] .trail {
+  margin-top: var(--space-2);
+}
+
+.trail li {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trail .icon {
+  margin-right: var(--space-1);
+  color: var(--muted);
+}
+
+.trail [aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The head of an album, an artist, a genre, a folder, a playlist and the
+   favourites (KAN-170): its picture, its name and its facts, then one row of
+   buttons. */
+.group-header {
+  container: group-header / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
+}
+
+/* In a low or a narrow window, it leaves its room to the rest. */
+.group-picture {
+  --picture: clamp(6rem, min(18vh, 34cqi), 12rem);
+  flex: none;
+}
+
+/* As high as what is beside it. */
+:root[data-layout="classic"] .group-picture {
+  --picture: 7.5rem;
+}
+
+/* Under the picture where the row is too short for its facts. */
+.group-text {
+  display: flex;
+  flex: 1 1 15rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.group-text > :is(h1, p) {
+  margin: 0;
+}
+
+.group-text > p {
+  line-height: 1.35;
+}
+
+.group-text > h1 {
+  font-size: var(--type-title);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* Where it is on the disk: a line, the whole of it under the mouse. */
+.group-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.album-page-artist {
+  font-weight: 600;
+}
+
+/* One row, whatever its width: the words go before a button does. */
+.group-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  container: group-actions / inline-size;
+}
+
+.action-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+@container group-actions (width < 33rem) {
+  .action-word {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.album-disc h2 {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: var(--type-body);
+}
+
+.album-disc .notice {
+  margin: var(--space-1) 0;
+}
+
+/* The album's tracks (KAN-166): rows of the music's list, all drawn, one
+   under the other, in columns of their own. */
+.album-tracks .track-row {
+  position: static;
+  box-sizing: border-box;
+  font-size: var(--type-row);
+  grid-template-columns: 3.25rem minmax(0, 1fr) 4.5rem 5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.album-tracks.with-artists .track-row {
+  grid-template-columns: 3.25rem minmax(0, 2fr) minmax(0, 1fr) 4.5rem 5rem;
+}
+
+.album-tracks-head {
+  color: var(--muted);
+  font-size: var(--type-note);
+  font-weight: 600;
+}
+
+.album-tracks-head .track-row {
+  height: var(--control);
+  font-size: inherit;
+}
+
+.album-tracks .track-row .num {
+  color: var(--muted);
+}
+
+/* A title too long ends in « … », its flag and its mark still seen. */
+.album-tracks .cell-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The next tracks of a long album (KAN-86). */
+.album-more {
+  margin-top: var(--space-3);
+}
+
+/* --- Artists: list and page (KAN-5) ------------------------------------- */
+
+.artist-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.artist-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.artist-body {
+  position: relative;
+}
+
+.artist-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--artist-row-height);
+  border-bottom: 1px solid var(--border);
+  padding: 0 var(--space-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.artist-row:hover {
+  background: var(--hover);
+}
+
+.artist-row.apart .artist-name {
+  color: var(--muted);
+}
+
+/* In the middle of its small cover. */
+:is(.artist-row, .found-groups li) .tile-play {
+  top: calc(50% - 1rem);
+  right: auto;
+  left: calc(0.5rem + 22px - 1rem);
+  width: 2rem;
+  height: 2rem;
+}
+
+.artist-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artist-line {
+  color: var(--muted);
+  font-size: var(--type-note);
+  white-space: nowrap;
+}
+
+.album-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+}
+
+.album-tiles li {
+  position: relative;
+}
+
+.album-tile-button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  width: 140px;
+  border: none;
+  border-radius: var(--round);
+  padding: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.artist-page h2 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--type-body);
+}
+
+.artist-tracks {
+  display: flex;
+  flex-direction: column;
+  height: max(320px, 60vh);
+}
+
+/* --- Folders (KAN-112) --------------------------------------------------- */
+
+.folder-mark {
+  display: grid;
+  place-items: center;
+  width: var(--picture);
+  height: var(--picture);
+  border-radius: var(--round);
+  background: var(--bg);
+  color: var(--muted);
+}
+
+/* Where the keyboard is put as a folder opens. */
+.group-text > h1:focus {
+  outline: none;
+}
+
+.folder-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+/* A folder, then « Suivre dans une liste » at its right (KAN-129). */
+.folder-item {
+  display: flex;
+}
+
+.folder-follow {
+  height: 100%;
+  border: 0;
+  border-radius: 0 var(--round) var(--round) 0;
+  padding: 0 var(--space-2);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.folder-follow:hover,
+.folder-follow[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* Under its button, from the card's right side, no wider than the narrowest card. */
+.folder-item .chooser-popover {
+  right: 0;
+  left: auto;
+  width: 16rem;
+}
+
+.folder-row {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
+  border: 0;
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folder-row:hover {
+  background: var(--hover);
+}
+
+.folder-row .icon {
+  grid-row: span 2;
+  color: var(--muted);
+}
+
+.folder-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-line {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+/* --- Search and filters (KAN-6) ----------------------------------------- */
+
+.search-bar {
+  position: relative;
+  margin-bottom: var(--space-2);
+}
+
+.search-row {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.search-field {
+  flex: 1;
+  min-width: 0;
+  background: var(--panel);
+}
+
+/* The field, and at its end what was found and the key that comes back to it
+   (KAN-173): their room is kept, so typing moves nothing. */
+.search-box {
+  /* With something typed, and empty: the key alone. */
+  --search-end: 12rem;
+  --search-key: 5rem;
+
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  container: search-box / inline-size;
+}
+
+:is(.app, .app-library) .search-box .search-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding-right: var(--search-end);
+  text-overflow: ellipsis;
+}
+
+:is(.app, .app-library) .search-box .search-field:placeholder-shown {
+  padding-right: var(--search-key);
+}
+
+/* A filter alone says how many too, with nothing typed. */
+:is(.app, .app-library)
+  .search-box:has([role="status"]:not(:empty))
+  .search-field:placeholder-shown {
+  padding-right: var(--search-end);
+}
+
+.search-end {
+  position: absolute;
+  top: 0;
+  right: var(--space-4);
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-note);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Narrow: what was found takes the key's place. */
+@container search-box (width < 24rem) {
+  .search-box .search-field {
+    --search-end: 8.5rem;
+  }
+
+  .search-end > [role="status"]:not(:empty) + kbd {
+    display: none;
+  }
+}
+
+/* The words searched, in the rows: on the ground of a row chosen, and
+   underlined, for a row that is. */
+mark {
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  color: inherit;
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+/* The artists and albums a search finds, one row of cards above its tracks:
+   as many as the page is wide for, the first ones. */
+.found-groups {
+  flex: none;
+  margin: var(--space-2) 0;
+  container-type: inline-size;
+}
+
+.found-groups ul {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.found-groups li {
+  position: relative;
+  display: flex;
+  max-width: 22rem;
+}
+
+.found-card {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  padding: var(--space-2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+.found-card:hover {
+  background: var(--hover);
+}
+
+.found-card .album-cover {
+  grid-row: span 2;
+  font-size: var(--type-heading);
+}
+
+.found-card.of-artist .album-cover {
+  border-radius: 50%;
+}
+
+.found-name,
+.found-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.found-name {
+  font-weight: 600;
+}
+
+.found-line {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+@container (width < 74rem) {
+  .found-groups [data-rank="6"] {
+    display: none;
+  }
+}
+
+@container (width < 61rem) {
+  .found-groups [data-rank="5"] {
+    display: none;
+  }
+}
+
+@container (width < 48rem) {
+  .found-groups [data-rank="4"] {
+    display: none;
+  }
+}
+
+@container (width < 36rem) {
+  .found-groups [data-rank="3"] {
+    display: none;
+  }
+}
+
+.filter-panel {
+  position: absolute;
+  right: 0;
+  z-index: var(--layer-panel);
+  display: flex;
+  flex-direction: column;
+  width: min(56rem, 100%);
+  max-height: 77vh;
+  margin-top: var(--space-1);
+  border-radius: var(--round-panel);
+}
+
+/* All that scrolls in it (KAN-188): no group has a bar of its own. */
+.filter-panel-groups {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  padding: var(--space-3) calc(var(--space-4) - var(--scroll-bar)) 0;
+}
+
+/* One group under another, as many as each column holds. */
+.filter-columns {
+  columns: 12rem;
+  column-gap: var(--space-5);
+}
+
+.filter-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border);
+  padding: var(--space-2) var(--space-4);
+}
+
+.filter-genre {
+  width: 100%;
+}
+
+/* Ten genres, and the line under them: nothing moves as one is typed. */
+.filter-genre ~ ul {
+  min-height: 17.25rem;
+}
+
+.filter-more {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.filter-group {
+  min-width: 0;
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+
+.filter-columns > * {
+  break-inside: avoid;
+  margin-bottom: var(--space-3);
+}
+
+.filter-group legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: 600;
+}
+
+.filter-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.filter-group li {
+  padding: var(--space-half) 0;
+}
+
+/* A second line goes under the first, not under the box. */
+.filter-group label {
+  display: block;
+  padding-left: var(--space-5);
+  text-indent: -1.5rem;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.filter-chips ul {
+  display: contents;
+  list-style: none;
+}
+
+/* --- The head of a page (KAN-170) ---------------------------------------- */
+
+/* What a page shows, said above its title: « Album », « Liste de lecture ». */
+.page-kind {
+  display: none;
+}
+
+.app-library .page-kind {
+  display: block;
+  margin: 0;
+  font-size: var(--type-note);
+  font-weight: 600;
+}
+
+/* The head of a page (KAN-170), as large as the music's own title. */
+.app-library .group-text > h1 {
+  font-size: clamp(var(--type-title), min(6cqi, 4.2vh), var(--type-page));
+  font-weight: 600;
+}
+
+.app-library .group-picture > * {
+  border-radius: var(--round);
+  box-shadow: var(--shadow-menu);
+}
+
+.play-big {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: none;
+  padding: 0 0 0 var(--space-1);
+  cursor: pointer;
+}
+
+/* The triangle is moved to look centred; the two bars are (KAN-124). */
+.play-big.pauses {
+  padding: 0;
+}
+
+.play-big:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

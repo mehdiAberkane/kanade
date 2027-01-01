@@ -1,0 +1,868 @@
+/* What opens over a page: the windows and their questions, the notices. */
+
+/* --- The windows (KAN-177, Dialog.tsx) ----------------------------------- */
+
+.settings-failure {
+  margin: 0 0 var(--space-4);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-window);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgb(0 0 0 / 45%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(34rem, 100%);
+  /* The backdrop's padding, then the dialog's own padding and border, which
+     come on top of its height. */
+  max-height: calc(100vh - 4.5rem - 2px);
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  border: 1px solid var(--border);
+  border-radius: var(--round-panel);
+  padding: var(--space-5) calc(var(--space-5) - var(--scroll-bar));
+  background: var(--panel);
+  box-shadow: var(--shadow-window);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
+.dialog h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--type-body);
+}
+
+.dialog p {
+  margin: var(--space-2) 0 0;
+}
+
+.update-notes {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin: 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* A question: two buttons, and a line or two. */
+.confirm-dialog {
+  width: min(28rem, 100%);
+}
+
+/* --- The tag editor (KAN-7) --------------------------------------------- */
+
+.tag-editor {
+  width: min(40rem, 100%);
+}
+
+.tag-subject {
+  overflow-wrap: anywhere;
+}
+
+/* The texts take the whole width, the numbers two by two. */
+.tag-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.tag-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tag-field-text {
+  grid-column: 1 / -1;
+}
+
+.tag-field label {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.tag-touched {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tag-input {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.tag-input input,
+.time-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag-field.touched input {
+  border-color: var(--accent);
+}
+
+.tag-input input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.tag-reset {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  padding: 0 var(--space-2);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.tag-error {
+  color: var(--error);
+  font-size: var(--type-note);
+}
+
+.tag-progress {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.tag-refused {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  max-height: 12rem;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+/* --- The editor's tools (KAN-53) ---------------------------------------- */
+
+.tag-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.tag-tool {
+  min-width: 0;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.tag-tool legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.tag-tool .hint,
+.tag-tool .tag-error {
+  margin: var(--space-2) 0 0;
+}
+
+.tag-tool-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-2);
+}
+
+.tag-tool-row input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.tag-tool-number {
+  width: 6rem;
+}
+
+.tag-tool-template {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag-tool-choices,
+.tag-tool-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.tag-tool-templates {
+  gap: var(--space-1);
+}
+
+.tag-tool-examples {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.tag-tool-actions {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* What each file would get: its height given up first. */
+.tag-detail {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  max-height: 14rem;
+  margin-top: var(--space-3);
+}
+
+.tag-detail table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-note);
+}
+
+.tag-detail th,
+.tag-detail td {
+  max-width: 14rem;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.tag-detail th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tag-detail tr + tr td {
+  border-top: 1px solid var(--border);
+}
+
+.tag-detail > .hint {
+  margin: var(--space-1) var(--space-2);
+}
+
+.tag-changed {
+  font-weight: 600;
+}
+
+.tag-before {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* --- The history of the changes of tags (KAN-54) ---------------------- */
+
+.tag-history {
+  width: min(44rem, 100%);
+}
+
+.tag-history-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-history-list > li {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.tag-history-list p {
+  margin: var(--space-half) 0;
+}
+
+.tag-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+
+.tag-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-1);
+}
+
+.tag-history-files ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.tag-history-files > ul > li + li {
+  margin-top: var(--space-2);
+}
+
+.tag-history-before {
+  color: var(--muted);
+}
+
+/* The files give up their height first, so that the buttons stay in view. */
+.tag-history-files > ul {
+  padding-left: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* --- Tags found online (KAN-30) ---------------------------------------- */
+
+/* Wide for the editions and their preview only. */
+.tag-editor:has(.online-editions) {
+  width: min(64rem, 100%);
+}
+
+/* The preview gives up its height first, so that the buttons stay in view. */
+.online-lookup {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.online-editions,
+.online-fields {
+  min-width: 0;
+  margin: var(--space-3) 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.online-editions legend,
+.online-fields legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: 600;
+}
+
+.online-editions ul {
+  display: grid;
+  gap: var(--space-1);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.online-edition {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-3);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.online-edition input {
+  margin-top: var(--space-1);
+}
+
+.online-edition .hint {
+  display: block;
+}
+
+.online-known {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.online-fields label {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-right: var(--space-4);
+}
+
+.online-preview {
+  flex: 1 1 auto;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  min-height: 7rem;
+  max-height: 22rem;
+  margin-top: var(--space-3);
+}
+
+.online-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-row);
+}
+
+.online-preview th,
+.online-preview td {
+  border-bottom: 1px solid var(--border);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.online-preview thead th {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-sticky);
+  /* A collapsed border scrolls away with the rows: a line that stays. */
+  box-shadow: inset 0 -1px 0 var(--border);
+  background: var(--raised);
+}
+
+.online-preview tbody th {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.online-changed span {
+  display: block;
+}
+
+.online-changed > span:first-child {
+  font-weight: 600;
+}
+
+.online-before {
+  color: var(--muted);
+  font-size: var(--type-note);
+  text-decoration: line-through;
+}
+
+.online-left td {
+  color: var(--muted);
+}
+
+/* --- Tidying the files after their tags (KAN-29) ------------------------ */
+
+.tidy-dialog {
+  width: min(48rem, 100%);
+}
+
+.tidy-templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.tidy-templates legend {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+/* Réglages › Téléphone (KAN-61): the phones found, or a folder. */
+.phone-targets {
+  min-width: 0;
+  margin: var(--space-3) 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.phone-targets legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: 600;
+}
+
+.tidy-choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.tidy-choice code,
+.tidy-moves {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: var(--type-note);
+}
+
+.tidy-free {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.tidy-free input {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.tidy-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.tidy-moves {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  max-height: 16rem;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.tidy-moves li {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+/* The old path above, the new one under it. */
+.tidy-from {
+  display: block;
+  color: var(--muted);
+}
+
+.tidy-moves .icon {
+  margin-right: var(--space-2);
+  color: var(--muted);
+}
+
+/* A file that stays: why, under it. */
+.tidy-why {
+  display: block;
+  font-family: inherit;
+  color: var(--error);
+}
+
+.tidy-left .tidy-to {
+  text-decoration: line-through;
+}
+
+/* --- What was just done, what runs in the background (KAN-176) ----------
+   In one place, at the bottom right over the player's bar: what lasts, then
+   what passes, the newest nearest the bar. Seen over the Scène too, whose
+   page behind is hidden. */
+
+.toasts {
+  /* What the player takes at the foot of the window, and at its side. */
+  --toasts-foot: 5rem;
+  --toasts-side: 1.25rem;
+
+  position: fixed;
+  right: var(--toasts-side);
+  bottom: var(--toasts-foot);
+  z-index: var(--layer-notice);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(28rem, 100vw - var(--toasts-side) - 1.25rem);
+  pointer-events: none;
+  visibility: visible;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  font-size: var(--type-row);
+  pointer-events: auto;
+}
+
+.toast-error {
+  border-color: var(--error);
+}
+
+.toast-text {
+  min-width: 0;
+  padding: var(--space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-text p {
+  margin: 0;
+}
+
+.toast-text p + p {
+  margin-top: var(--space-1);
+}
+
+.toast .btn {
+  flex: none;
+}
+
+.toast-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-small);
+  height: var(--control-small);
+  border: none;
+  border-radius: var(--round-small);
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* --- The cover window (KAN-33) ------------------------------------------- */
+
+.cover-window {
+  width: min(52rem, 100%);
+}
+
+.cover-main {
+  display: grid;
+  grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 640px) {
+  .cover-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cover-large {
+  margin: 0;
+}
+
+.cover-large img,
+.cover-large .cover-blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--round);
+  object-fit: contain;
+  background: var(--bg);
+}
+
+.cover-large figcaption {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.cover-side {
+  min-width: 0;
+}
+
+.cover-side > p {
+  margin-top: 0;
+}
+
+.cover-pictures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 18rem;
+  margin: var(--space-2) 0 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 0;
+  list-style: none;
+}
+
+.cover-pictures button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--round);
+  padding: var(--space-1);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cover-pictures button:hover {
+  background: var(--hover);
+}
+
+.cover-pictures img,
+.cover-pictures .cover-blank {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--round-small);
+  object-fit: cover;
+  background: var(--bg);
+}
+
+.cover-blank {
+  display: inline-block;
+}
+
+.cover-actions {
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+
+.cover-actions + .cover-actions {
+  margin-top: 0;
+}
+
+/* The covers found online (KAN-69), in the cover window. */
+.online-covers-edition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.online-covers-edition select {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-size: var(--type-row);
+}
+
+/* --- Envoyer vers un dossier (KAN-34) ------------------------------------ */
+
+.send-dialog {
+  width: min(44rem, 100%);
+}
+
+.send-dialog progress {
+  width: 100%;
+}
+
+.send-left,
+.send-report {
+  max-height: 14rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+}
+
+/* --- The import of a backup (KAN-42) ------------------------------------ */
+
+.backup-dialog {
+  width: min(44rem, 100%);
+}
+
+/* The window scrolls as a whole: no part of it is squeezed. */
+.backup-dialog > * {
+  flex-shrink: 0;
+}
+
+.backup-section {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.backup-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.backup-section ul,
+.backup-missing {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.backup-section .hint {
+  margin: var(--space-1) 0 0 var(--space-5);
+}
+
+.backup-missing {
+  max-height: 10rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* --- The analysis of the loudness (KAN-35) ------------------------------- */
+
+.loudness-dialog {
+  width: min(44rem, 100%);
+}
+
+.loudness-dialog progress {
+  width: 100%;
+}
+
+.loudness-report {
+  max-height: 14rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+}
+
+/* --- The keys, and going to a time (KAN-75) ------------------------------ */
+
+.shortcut-table {
+  border-collapse: collapse;
+  margin: var(--space-2) 0;
+  font-size: var(--type-row);
+}
+
+.shortcut-table th,
+.shortcut-table td {
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.shortcut-table th {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+:is(.shortcut-table, .welcome-lines) kbd {
+  background: var(--bg);
+}
+
+.shortcuts-window {
+  width: min(36rem, 100%);
+}
+
+.shortcuts-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.time-window {
+  width: min(22rem, 100%);
+}
+
+.time-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}

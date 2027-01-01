@@ -124,7 +124,7 @@ function FollowChooser({ api, name, wanted, itemRole, onDone }: ChooserProps) {
         <button
           type="button"
           role={itemRole}
-          className="chooser-new"
+          className="menu-entry chooser-new"
           onClick={() => {
             setError(null);
             setCreating(true);
@@ -143,6 +143,7 @@ function FollowChooser({ api, name, wanted, itemRole, onDone }: ChooserProps) {
                 key={playlist.id}
                 type="button"
                 role={itemRole}
+                className="menu-entry"
                 onClick={() => {
                   if (has) go({ page: "playlists", list: { kind: "playlist", id: playlist.id } });
                   else void addTo(follower);

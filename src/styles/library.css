@@ -1,0 +1,1257 @@
+/* The médiathèque, and what the other layouts share with it: all but the
+   classic one. */
+
+/* --- The médiathèque (KAN-66) ------------------------------------------
+   The default layout: the pages and the médiathèque in a column on the
+   left, the page in the middle, the track playing on the right, the player
+   along the bottom; rounded panels on a dark gradient tinted by the main
+   colour (or on the background image, the neon). Platine
+   (data-layout="deck"), Modules (data-layout="modules") and the wall of
+   covers (data-layout="wall"), at the end of this part, have the same look
+   and their own places; data-layout="classic" keeps the bar of pages at the
+   top, as before.
+
+   Where the blocks are is chosen (KAN-155, src/lib/arrangement.ts):
+   data-player, « bottom », « top » or « column »; data-menu and data-now, the
+   side of the menu and of the column across the page, « En cours » or the
+   player. The page's elements come in the order they are seen. A width
+   chosen (--menu-chosen, --now-chosen on <html>) is kept to what leaves
+   room for the page; without one, they follow the text (KAN-192), within
+   their share of the window. */
+
+:root:not([data-layout="classic"]) {
+  --frame-gap: 8px;
+  --side-width: min(var(--menu-chosen, min(18.75rem, 25vw)), 30vw);
+  --now-width: min(var(--now-chosen, min(20rem, 27vw)), 30vw);
+}
+
+/* One light of the main colour, faint, in the corner of the window (KAN-207).
+   What else has it says something: what to do, what is on, what plays. */
+:root {
+  --lamp: radial-gradient(
+    ellipse 70% 55% at 10% 0%,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent 70%
+  );
+}
+
+/* Darker than the classic theme's panels, as music apps are: only more
+   contrast for the light text and colours of the dark theme
+   (appearance.test.ts). A palette (KAN-117, themes.css) has its own. */
+:root[data-theme="dark"]:not([data-layout="classic"]):not([data-contrast], [data-palette]) {
+  --bg: #0b0b0d;
+  --panel: #181818;
+  --border: #2f2f33;
+}
+
+:root[data-theme="light"]:not([data-layout="classic"]):not([data-contrast], [data-palette]) {
+  --bg: #e9e8ee;
+}
+
+:root:not([data-layout="classic"]) body {
+  background: var(--lamp), var(--bg);
+  background-attachment: fixed;
+}
+
+:root[data-contrast="high"]:not([data-layout="classic"]) body {
+  background: var(--bg);
+}
+
+.app-library {
+  display: grid;
+  /* The rows, for the player's place: the bar of the top, the columns, the
+     player's bar. */
+  --row-top: "top top";
+  --row-columns: "side center";
+  --row-player: "player player";
+
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: var(--row-top) var(--row-columns) var(--row-player);
+  gap: var(--frame-gap);
+  box-sizing: border-box;
+  padding: 0 var(--frame-gap) var(--frame-gap);
+}
+
+.app-library[data-menu="right"] {
+  --row-columns: "center side";
+
+  grid-template-columns: minmax(0, 1fr) var(--side-width);
+}
+
+.app-library[data-player="top"]:has(> .now-playing) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: var(--row-top) var(--row-player) var(--row-columns);
+}
+
+.app-library[data-player="column"] {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: var(--row-top) var(--row-columns);
+}
+
+.app-library > .topbar {
+  grid-area: top;
+}
+
+.app-library > .library-side {
+  grid-area: side;
+}
+
+.app-library > .center-column {
+  grid-area: center;
+}
+
+.app-library > .now-column {
+  grid-area: now;
+}
+
+.app-library > .now-playing {
+  grid-area: player;
+}
+
+/* The edge of a column (KAN-155), in the gap beside it, under the queue's
+   panel where it opens over it. */
+.column-edge {
+  position: relative;
+  z-index: var(--layer-above);
+  justify-self: end;
+  width: var(--frame-gap);
+  margin-right: calc(-1 * var(--frame-gap));
+  border-radius: var(--round-pill);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.column-edge[data-column="menu"] {
+  grid-area: side;
+}
+
+.column-edge[data-column="now"] {
+  grid-area: now;
+}
+
+.column-edge[data-side="right"] {
+  justify-self: start;
+  margin-right: 0;
+  margin-left: calc(-1 * var(--frame-gap));
+}
+
+.column-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0.5rem calc(50% - 1.5px);
+  border-radius: var(--round-pill);
+  background: var(--accent);
+  opacity: 0;
+}
+
+.column-edge:is(:hover, :focus-visible, .dragging)::after {
+  opacity: 1;
+}
+
+.app-library > .library-side,
+.app-library > .center-column,
+.app-library > .now-column,
+.app-library .module {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--round-panel);
+  background: var(--panel);
+}
+
+:root[data-contrast="high"] .app-library :is(.library-side, .center-column, .now-column, .module) {
+  border: 1px solid var(--border);
+}
+
+/* The top bar: on the background, the history and the search. */
+.app-library .topbar {
+  gap: var(--space-3);
+  border: none;
+  padding: var(--space-2) var(--space-1);
+  background: none;
+}
+
+.app-library .brand {
+  padding-left: var(--space-2);
+  font-size: var(--type-heading);
+  letter-spacing: 0.02em;
+}
+
+.history-btns {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.top-center {
+  display: flex;
+  flex: 0 1 34rem;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.round-btn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: var(--round-disc);
+  padding: 0;
+  background: var(--hover);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.round-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.round-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.search-pill {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 2.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--round-pill);
+  padding: 0 var(--space-4);
+  background: var(--panel);
+  color: var(--muted);
+  text-align: left;
+  cursor: text;
+}
+
+.search-pill:hover {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.search-pill-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-library .update-btn {
+  margin-left: 0;
+}
+
+/* The left column (KAN-171): the pages listened from, the médiathèque with
+   all the height left, then those one goes to now and then. */
+.library-side {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+}
+
+.pages-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-2);
+}
+
+.pages-nav .nav-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-3);
+  font-weight: 600;
+  text-align: left;
+}
+
+/* A narrow column, or a large text: the name gives way, not its icon. */
+.pages-nav .nav-btn > span:not(.nav-count),
+.side-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pages-nav .nav-btn:hover {
+  background: var(--hover);
+}
+
+/* A page's picture alone (KAN-192); the favourites' mark in its corner. */
+.nav-btn.nav-bare {
+  display: flex;
+  position: relative;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  padding: 0;
+}
+
+.app-library[data-rail] .nav-btn.nav-bare {
+  flex: none;
+  max-width: none;
+}
+
+.nav-bare .playing-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+}
+
+/* One under the other, on a row of their own when they do not fit; the pages
+   of « Entretien » open over it, so that it stays under the mouse. */
+.side-foot {
+  flex-flow: row wrap;
+  border-top: 1px solid var(--border);
+  border-bottom: none;
+  padding: var(--space-2) 0 0;
+}
+
+.side-foot > .nav-btn {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+.side-foot > .nav-btn > .icon:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.side-foot-pages {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  order: -1;
+}
+
+.mediatheque {
+  flex: 1;
+  min-height: 0;
+  /* The bar in the margin of the panel it is in. */
+  margin-right: calc(-1 * var(--space-2));
+  padding: var(--space-2) 0;
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+}
+
+.side-list + .side-list {
+  margin-top: var(--space-3);
+}
+
+.side-list > form {
+  padding: var(--space-1) var(--space-2);
+}
+
+/* Over each kind: its name opens its page, what is at its right acts here. */
+.side-head {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-1);
+}
+
+.side-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--type-row);
+}
+
+.side-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.side-title:hover {
+  background: var(--hover);
+}
+
+.side-title .icon {
+  color: var(--muted);
+}
+
+.side-head .round-btn {
+  background: none;
+  color: var(--muted);
+}
+
+.side-head .round-btn:hover {
+  color: var(--text);
+}
+
+.side-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-list .hint {
+  margin: var(--space-1) var(--space-3);
+}
+
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.side-item:hover {
+  background: var(--hover);
+}
+
+.side-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side-line {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--type-note);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: var(--round-small);
+  background: var(--raised);
+  color: var(--muted);
+}
+
+/* Compact: one line of 28 px, the name then how many tracks it holds. */
+:root[data-density="compact"] .side-item .side-thumb {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+:root[data-density="compact"] .side-item,
+:root[data-density="compact"] .pages-nav .nav-btn {
+  padding-block: var(--space-half);
+}
+
+:root[data-density="compact"] .side-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+:root[data-density="compact"] .side-text .side-name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The number goes first when both do not fit. */
+:root[data-density="compact"] .side-line {
+  flex: 0 100 auto;
+  margin-left: auto;
+}
+
+:root[data-density="compact"] .side-kind {
+  display: none;
+}
+
+.side-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A full heart is always in the main colour (.mark, .now-heart). */
+.side-thumb-loved {
+  color: var(--accent);
+}
+
+.side-thumb-large {
+  width: var(--picture);
+  height: var(--picture);
+  border-radius: var(--round);
+}
+
+.side-list .side-sub {
+  margin: 0 0 0 var(--space-5);
+}
+
+.side-list .side-folder .side-name {
+  font-weight: 600;
+}
+
+/* The middle: the page. */
+.center-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-library .center-column {
+  background: var(--panel);
+}
+
+.center-column > main {
+  flex: 1;
+}
+
+.app-library .tracks-page-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The favourites (KAN-52): their heading, then the list down to the bottom. */
+.favorites-page {
+  box-sizing: border-box;
+  height: 100%;
+}
+
+/* The number of favourites, beside their page's name. */
+.nav-count {
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.pages-nav .nav-count {
+  margin-left: auto;
+}
+
+/* Down to the bottom of the panel: what is there scrolls (KAN-168). */
+.app-library .tracks-main {
+  --side: calc(var(--space-4) + var(--space-1));
+
+  padding-block: var(--space-4) 0;
+}
+
+/* « Lire », the title and the totals: one row, so that the list has the page. */
+.music-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.page-title {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--type-title);
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-library .track-scroll {
+  border-color: transparent;
+  background: transparent;
+}
+
+.app-library .track-head .track-row {
+  height: var(--control);
+}
+
+.app-library .track-head {
+  background: var(--panel);
+}
+
+.app-library .view-tabs {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-bottom: none;
+}
+
+.app-library .view-tabs [role="tab"] {
+  margin: 0;
+  border: none;
+  border-radius: var(--round-pill);
+  padding: var(--space-1) var(--space-3);
+  background: var(--hover);
+}
+
+.app-library .search-field {
+  border-radius: var(--round-pill);
+  padding-inline: var(--space-4);
+}
+
+.app-library .page {
+  max-width: 900px;
+}
+
+/* The right column: the track playing, what comes next. */
+.app-library > .now-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  padding: var(--space-3) calc(var(--space-4) - var(--scroll-bar)) var(--space-4);
+}
+
+.now-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.now-column-head h2 {
+  margin: 0;
+  font-size: var(--type-body);
+}
+
+.now-column-frame {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.now-column-cover {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--round);
+  object-fit: cover;
+  box-shadow: var(--shadow-menu);
+}
+
+.now-column-titles p {
+  margin: 0;
+}
+
+.now-column-title {
+  font-size: var(--type-heading);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.now-column-artist {
+  color: var(--muted);
+}
+
+.now-card {
+  padding: var(--space-3);
+}
+
+.now-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.now-card h3 {
+  margin: 0;
+  font-size: var(--type-body);
+}
+
+/* The ways out of what plays: quiet beside it. */
+:is(.now-card-head, .playing-from) .link-btn {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+:is(.now-card-head, .playing-from) .link-btn:hover {
+  text-decoration-color: currentcolor;
+}
+
+/* Its rows' ground goes past their words, which stay under the title. */
+.now-next {
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+  list-style: none;
+}
+
+/* Each plays with a click (KAN-175). */
+.now-next-play {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.now-next-title,
+.now-next-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-next-artist {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+/* The player: on the background, the play button round and light. */
+.app-library .now-playing {
+  border: none;
+  border-radius: var(--round-panel);
+  padding: var(--space-2) var(--space-3);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.app-library .now-cover {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--round);
+}
+
+.app-library .now-btn {
+  color: var(--muted);
+}
+
+.app-library .now-btn:not(.now-play):hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.app-library .now-play {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+/* The médiathèque's bar, 80 % taller than the other layouts' (KAN-161), to be
+   read and aimed at from further away. Everything in it follows its cover,
+   which gives way in a narrow or low window, down to the size it had. */
+:root[data-layout="library"] .app-library {
+  --player-size: clamp(56px, min(13vw - 3rem, 14vh), 6.9rem);
+  --volume-size: max(4rem, var(--player-size) * 1.15);
+}
+
+:root[data-layout="library"] .app-library > .now-playing {
+  column-gap: var(--space-4);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) minmax(max-content, 1.5fr);
+  padding: var(--space-3) var(--space-4);
+}
+
+:root[data-layout="library"] .now-playing .now-track {
+  gap: calc(var(--player-size) * 0.14);
+}
+
+:root[data-layout="library"] .now-playing .now-cover {
+  width: var(--player-size);
+  height: var(--player-size);
+}
+
+:root[data-layout="library"] .now-playing .now-title {
+  font-size: max(var(--type-body), var(--player-size) * 0.2);
+}
+
+:root[data-layout="library"] .now-playing .now-artist {
+  font-size: max(var(--type-note), var(--player-size) * 0.145);
+}
+
+:root[data-layout="library"] .now-playing .now-center {
+  --waves: calc(var(--player-size) * 0.4);
+
+  gap: calc(var(--player-size) * 0.06);
+}
+
+/* What is said beside them goes under them, where there is no room. */
+:root[data-layout="library"] .now-playing .now-buttons {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) max(var(--space-2), var(--player-size) * 0.12);
+}
+
+:root[data-layout="library"] .now-playing .now-btn .icon {
+  width: max(1.25rem, var(--player-size) * 0.2);
+  height: max(1.25rem, var(--player-size) * 0.2);
+}
+
+:root[data-layout="library"] .now-playing .now-buttons .now-btn .icon {
+  width: max(1.25rem, var(--player-size) * 0.26);
+  height: max(1.25rem, var(--player-size) * 0.26);
+}
+
+:root[data-layout="library"] .now-playing .now-play {
+  width: max(2.4rem, var(--player-size) * 0.54);
+  height: max(2.4rem, var(--player-size) * 0.54);
+}
+
+:root[data-layout="library"] .now-playing .now-time {
+  min-width: 4ch;
+  font-size: max(var(--type-note), var(--player-size) * 0.135);
+}
+
+:root[data-layout="library"] .now-playing .now-volume {
+  width: var(--volume-size);
+}
+
+:root[data-layout="library"] .now-playing .now-count {
+  font-size: max(var(--type-small), var(--player-size) * 0.125);
+}
+
+/* What is said at the foot of the window, over it. */
+:root[data-layout="library"] .app-library[data-player="bottom"]:has(> .now-playing) .toasts {
+  --toasts-foot: calc(var(--player-size) + 2rem + var(--frame-gap));
+}
+
+/* « En cours », shorter by as much: its cover gives way before it scrolls. */
+:root[data-layout="library"] .now-column:not(.now-tall) .now-column-frame {
+  width: min(100%, max(12rem, 100vh - 39.2rem - 3 * var(--frame-gap)));
+  margin-inline: auto;
+}
+
+@media (width < 1200px) {
+  :root[data-layout="library"] .app-library > .now-playing {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.6fr) max-content;
+  }
+}
+
+/* Its buttons on one line for as long as they can be. */
+@media (width < 900px) {
+  :root[data-layout="library"] .app-library > .now-playing {
+    column-gap: var(--space-2);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) max-content;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  :root[data-layout="library"] .now-playing .now-side {
+    gap: 0;
+  }
+}
+
+/* At its full height: larger sliders, and the album on a line of its own. */
+@media (width >= 1200px) and (height >= 760px) {
+  :root[data-layout="library"] .now-playing .slider {
+    --slider-track: 5px;
+    --slider-thumb: 16px;
+  }
+
+  :root[data-layout="library"] .now-playing .now-artist {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  :root[data-layout="library"] .now-playing .now-artist > .now-dot {
+    display: none;
+  }
+}
+
+/* The player as a column (KAN-155): the « En cours » column with the buttons
+   in it. Above the page, for its queue and its menu, which open over it. */
+.app-library > .now-tall {
+  position: relative;
+  z-index: var(--layer-player);
+  overflow: visible;
+  padding: 0;
+}
+
+.now-body {
+  --side: var(--space-4);
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  min-height: 0;
+  border-radius: inherit;
+  padding: var(--side) calc(var(--side) - var(--scroll-bar));
+}
+
+.now-tall .now-track {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.now-cover-space {
+  display: grid;
+  flex: none;
+  justify-items: center;
+}
+
+/* Smaller in a low window, so that the buttons stay in it. */
+.now-tall .now-column-frame {
+  width: min(100%, max(8rem, 100vh - 27rem));
+}
+
+.now-tall .now-title {
+  font-size: var(--type-heading);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.now-tall .now-artist {
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: var(--type-body);
+}
+
+.now-tall .now-artist > .now-dot {
+  display: none;
+}
+
+.now-tall .now-center {
+  --waves: 3rem;
+
+  flex: none;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.now-tall .now-buttons {
+  flex-wrap: wrap;
+  order: 1;
+  justify-content: center;
+}
+
+/* Not the place its menu opens from: that is the column. */
+.now-tall :is(.now-side, .sleep-menu) {
+  position: static;
+}
+
+.now-tall .now-side {
+  flex: none;
+  justify-content: center;
+}
+
+.now-tall .now-volume {
+  flex: 1;
+  min-width: 3rem;
+}
+
+.now-tall .now-card {
+  flex: none;
+}
+
+/* The button of « En cours »: its column drawn at the side it is. */
+.app-library[data-now="left"] .now-panel svg {
+  transform: scaleX(-1);
+}
+
+/* The queue and the sleep timer's menu open away from the edge of the window
+   they would leave: under a bar at the top, beside a column. */
+.app-library[data-player="top"] :is(.queue-panel, .sleep-choices) {
+  top: calc(100% + 0.5rem);
+  bottom: auto;
+}
+
+.now-tall :is(.queue-panel, .sleep-choices) {
+  right: auto;
+  bottom: 0;
+  left: calc(100% + var(--frame-gap));
+}
+
+.now-tall[data-side="right"] :is(.queue-panel, .sleep-choices) {
+  right: calc(100% + var(--frame-gap));
+  left: auto;
+}
+
+.now-tall .queue-panel {
+  width: min(26rem, calc(100vw - var(--now-width) - 3 * var(--frame-gap)));
+  max-height: 100%;
+  box-sizing: border-box;
+}
+
+/* What is said at the foot of the window stays clear of the player: over its
+   bar at the bottom, beside its column at the right. */
+.app-library:not([data-player="bottom"]) .toasts {
+  --toasts-foot: 1.25rem;
+}
+
+.app-library[data-player="column"][data-now="right"]:has(> .now-tall) .toasts {
+  --toasts-side: calc(var(--now-width) + 2 * var(--frame-gap) + 0.5rem);
+}
+
+.app-library[data-player="column"][data-now="right"]:has(> .now-tall .queue-panel) .toasts {
+  --toasts-side: calc(var(--now-width) + 26rem + 2 * var(--frame-gap) + 1rem);
+}
+
+/* The queue open at its left: what it leaves. */
+.app-library[data-player="column"][data-now="left"]:has(> .now-tall .queue-panel) .toasts {
+  max-width: clamp(16rem, 100vw - var(--now-width) - 26rem - 2 * var(--frame-gap) - 2rem, 28rem);
+}
+
+/* The page between two columns: the menu and « En cours », in a window wide
+   enough, or the menu and the player. */
+@media (width >= 1100px) {
+  .app-library:has(> .now-column) {
+    --row-top: "top top top";
+    --row-columns: "side center now";
+    --row-player: "player player player";
+
+    grid-template-columns: var(--side-width) minmax(0, 1fr) var(--now-width);
+  }
+
+  .app-library[data-menu="right"]:has(> .now-column) {
+    --row-columns: "now center side";
+
+    grid-template-columns: var(--now-width) minmax(0, 1fr) var(--side-width);
+  }
+}
+
+/* A narrow window: the « En cours » column gives way to the page. */
+@media (width < 1100px) {
+  :root:not([data-layout="classic"]) {
+    --side-width: min(var(--menu-chosen, min(15rem, 27vw)), 40vw);
+  }
+
+  .app-library > .now-column:not(.now-tall),
+  .app-library:not([data-player="column"]) > .column-edge[data-column="now"],
+  .app-library .now-btn.now-panel {
+    display: none;
+  }
+
+  .app-library[data-player="column"] {
+    --side-width: min(var(--menu-chosen, 15rem), 28vw);
+    --now-width: min(var(--now-chosen, 17.5rem), 28vw);
+  }
+}
+
+.app-library:has(> .now-tall) {
+  --row-top: "top top top";
+}
+
+.app-library[data-menu="left"][data-now="right"]:has(> .now-tall) {
+  --row-columns: "side center now";
+
+  grid-template-columns: var(--side-width) minmax(0, 1fr) var(--now-width);
+}
+
+.app-library[data-menu="right"][data-now="left"]:has(> .now-tall) {
+  --row-columns: "now center side";
+
+  grid-template-columns: var(--now-width) minmax(0, 1fr) var(--side-width);
+}
+
+.app-library[data-menu="left"][data-now="left"]:has(> .now-tall) {
+  --row-columns: "now side center";
+
+  grid-template-columns: var(--now-width) var(--side-width) minmax(0, 1fr);
+}
+
+.app-library[data-menu="right"][data-now="right"]:has(> .now-tall) {
+  --row-columns: "center side now";
+
+  grid-template-columns: minmax(0, 1fr) var(--side-width) var(--now-width);
+}
+
+/* A narrow window (KAN-192): the menu is a rail of pictures. The médiathèque
+   opens beside it, over the page, for all its height. */
+.app-library[data-rail] {
+  --side-width: 3.5rem;
+}
+
+.app-library[data-rail] > .library-side {
+  position: relative;
+  z-index: var(--layer-player);
+  align-items: stretch;
+  overflow: visible;
+}
+
+.app-library[data-rail] .side-foot {
+  flex-flow: column nowrap;
+}
+
+.library-side > .popover-button {
+  display: flex;
+  position: static;
+  flex: 1;
+  flex-direction: column;
+  padding-block: var(--space-2);
+}
+
+.library-side .chooser-popover {
+  top: 0;
+  bottom: 0;
+  left: calc(100% + var(--frame-gap));
+  display: flex;
+  box-sizing: border-box;
+  width: min(20rem, 100vw - var(--side-width) - 3 * var(--frame-gap));
+  border-radius: var(--round-panel);
+  padding: 0 var(--space-2);
+}
+
+.app-library[data-menu="right"] .library-side .chooser-popover {
+  right: calc(100% + var(--frame-gap));
+  left: auto;
+}
+
+.library-side .chooser-popover .mediatheque {
+  min-width: 0;
+}
+
+/* A low one: the pages on a row, the title smaller, so that the lists have
+   the height. */
+.pages-row {
+  flex-direction: row;
+}
+
+.app-library[data-low] .tracks-main {
+  padding-top: var(--space-3);
+}
+
+.app-library[data-low] :is(.page-title, .group-text > h1) {
+  font-size: var(--type-heading);
+}
+
+.app-library[data-low] .music-head .play-big {
+  width: 2rem;
+  height: 2rem;
+}
+
+/* Over a background image or the neon: the panels let it through. */
+:root[data-backdrop]:not([data-layout="classic"]) body {
+  background: transparent;
+}
+
+/* Windows 11's Mica behind the window (KAN-46): nothing of the page's own
+   covers it, the neon passes over it. */
+:root[data-mica],
+:root[data-mica] body,
+:root[data-mica] .backdrop {
+  background: transparent;
+}
+
+:root[data-backdrop] .app-library :is(.library-side, .center-column, .now-column, .module),
+:root[data-backdrop] .app-library :is(.search-pill, .pages-tabs, .mediatheque-btn) {
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+  backdrop-filter: var(--glass-filter);
+}
+
+:root[data-backdrop] .app-library .topbar,
+:root[data-backdrop] .app-library .module .pages-tabs,
+:root[data-backdrop] .app-library .track-scroll {
+  background: none;
+  backdrop-filter: none;
+}
+
+:root[data-backdrop] .app-library main {
+  text-shadow: none;
+}
+
+:root[data-backdrop] .app-library .topbar .brand {
+  text-shadow:
+    0 0 2px var(--halo, var(--bg)),
+    0 0 6px var(--halo, var(--bg)),
+    0 0 12px var(--halo, var(--bg));
+}
+
+/* Forte (KAN-116): the text in the panels gets a halo of the tint too, for
+   what the glass lets through. Not on what has a solid surface of its own. */
+:root[data-backdrop][data-glass="high"]
+  .app-library
+  :is(.library-side, .center-column, .now-column, .module),
+:root[data-backdrop][data-glass="high"] .app-library main,
+:root[data-backdrop][data-glass="high"] .pages-tabs,
+:root[data-backdrop][data-glass="high"] :is(.card, .track-scroll, .side-panel, .search-field) {
+  text-shadow:
+    0 0 2px var(--glass-tint),
+    0 0 5px var(--glass-tint);
+}
+
+/* A button takes no shadow from the text around it (the browser's own
+   style): those on the glass do, the pages' and lists' entries. */
+:root[data-backdrop][data-glass="high"]
+  :is(.library-side, .center-column, .now-column, .module, .pages-tabs, .side-panel, .track-scroll)
+  button {
+  text-shadow: inherit;
+}
+
+:root[data-backdrop][data-glass="high"] :is(.btn, .dialog, .track-head, .track-row.selected) {
+  text-shadow: none;
+}
+
+/* The music's search, in the top bar (its active filters stay on the page). */
+.top-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.top-search:empty {
+  height: 2.75rem;
+  border-radius: var(--round-pill);
+  background: var(--panel);
+}
+
+.search-bar-top {
+  margin: 0;
+}
+
+.search-bar-top .search-row {
+  position: relative;
+  align-items: center;
+}
+
+.search-bar-top .icon-search {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search-bar-top .search-field {
+  height: 2.75rem;
+  border-radius: var(--round-pill);
+  padding-left: 2.75rem;
+}
+
+.search-bar-top .search-row .btn {
+  border-radius: var(--round-pill);
+}
+
+/* Wider than the field it opens under. */
+.search-bar-top .filter-panel {
+  width: min(56rem, 70vw);
+}
+
+.app-library .filter-chips {
+  margin: 0 0 var(--space-2);
+}
+
+.app-library .now-buttons {
+  gap: var(--space-2);
+}
+
+.app-library .now-play {
+  justify-content: center;
+}
