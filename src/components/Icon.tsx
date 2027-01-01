@@ -82,6 +82,7 @@ const PATHS = {
   /** From one name to the next, and back as it was. */
   becomes: "M4 12h16M14 6l6 6-6 6",
   undo: "M9 4 4 9l5 5M4 9h10a5.5 5.5 0 0 1 0 11h-3",
+  redo: "M15 4l5 5-5 5M20 9H10a5.5 5.5 0 0 0 0 11h3",
   pencil: "M4 20l1-4L16.5 4.5l3 3L8 19ZM14 7l3 3",
   star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.8l-5.3 2.9 1.1-5.9L3.5 9.7l5.9-.8Z",
   /** A playlist's rule. */

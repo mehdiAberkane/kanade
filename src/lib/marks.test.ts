@@ -9,6 +9,8 @@ import {
   importedText,
   importMarks,
   markArgs,
+  markGesture,
+  marksBefore,
   matchKey,
   ratingText,
   type Mark,
@@ -292,5 +294,50 @@ describe("export and import", () => {
     expect(calls.map((c) => c.cmd)).toEqual(["marks_import", "tracks_list"]);
     file = null;
     expect(await importMarks()).toBeNull();
+  });
+});
+
+describe("a mark undone (KAN-215)", () => {
+  const sent: unknown[] = [];
+  const send = (ids: number[], change: unknown) => Promise.resolve(sent.push([ids, change]));
+
+  it("gives each track what it had, and only to those it changed", async () => {
+    const some = [track({ rating: 2 }), track({ rating: 4 }), track({ rating: 5 }), track()];
+    const [two, four, , none] = some.map((t) => t.id);
+    const before = marksBefore(some, { rating: 5 });
+    expect(before).toEqual([
+      { ids: [two], change: { rating: 2 } },
+      { ids: [four], change: { rating: 4 } },
+      { ids: [none], change: { rating: 0 } },
+    ]);
+    const gesture = markGesture({ rating: 5 }, before, "", send);
+    expect([gesture.done, gesture.undone]).toEqual([
+      "Notes de 3 morceaux : 5 étoiles.",
+      "Notes de 3 morceaux remises comme avant.",
+    ]);
+    await gesture.undo();
+    expect(sent.splice(0)).toEqual(before.map(({ ids, change }) => [ids, change]));
+    await gesture.redo?.();
+    expect(sent.splice(0)).toEqual([[[two, four, none], { rating: 5 }]]);
+    expect(marksBefore(some.slice(2, 3), { rating: 5 })).toEqual([]);
+    expect(marksBefore([track({ favorite: true })], { favorite: true })).toEqual([]);
+  });
+
+  it("is said by the track's name, or how many they are", () => {
+    const said = (change: { favorite?: boolean; rating?: number }, ...of: Track[]) => {
+      const gesture = markGesture(change, marksBefore(of, change), "So What", send);
+      return [gesture.done, gesture.undone];
+    };
+    expect(said({ favorite: true }, track())).toEqual([
+      "« So What » ajouté aux favoris.",
+      "« So What » retiré des favoris.",
+    ]);
+    expect(said({ favorite: false }, track({ favorite: true }), track({ favorite: true }))).toEqual(
+      ["2 morceaux retirés des favoris.", "2 morceaux ajoutés aux favoris."],
+    );
+    expect(said({ rating: 3 }, track())).toEqual([
+      "Note de « So What » : 3 étoiles.",
+      "Note de « So What » : pas de note.",
+    ]);
   });
 });

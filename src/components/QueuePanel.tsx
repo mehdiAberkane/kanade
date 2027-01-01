@@ -367,7 +367,7 @@ export function QueuePanel({
             // The whole queue, not only the part shown: its ids only.
             const tracks = await invoke<number[]>("audio_queue_ids");
             const outcome = await playlists.edit({ kind: "create", name, folder: null, tracks });
-            say({ text: addedText(name, outcome) });
+            say({ text: addedText(name, outcome), gesture: outcome.gesture });
             setSaving(false);
           }}
           onCancel={() => {

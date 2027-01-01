@@ -282,7 +282,12 @@ export function createMockPlaylists(
           if (refused) return refuse(refused);
           playlist.rule = change.rule;
         } else {
-          playlist.tracks = selectRows(playlist.rule, rows(), roots(), Date.now()).map((r) => r[0]);
+          const { rule } = playlist;
+          outcome.undo = keep(() => {
+            playlist.rule = rule;
+            return playlist.id;
+          });
+          playlist.tracks = selectRows(rule, rows(), roots(), Date.now()).map((r) => r[0]);
           playlist.rule = null;
           outcome.added = playlist.tracks.length;
         }
@@ -351,12 +356,20 @@ export function createMockPlaylists(
         }
         break;
       }
-      case "reorder":
+      case "reorder": {
         if (!playlist) return refuse({ code: "playlist_not_found" });
         if (playlist.rule) return refuse({ code: "playlist_by_rule" });
-        playlist.tracks = reordered(playlist.tracks, change.tracks, change.before);
+        const before = playlist.tracks;
+        playlist.tracks = reordered(before, change.tracks, change.before);
         playlist.changedMs = Date.now();
+        if (playlist.tracks.some((id, at) => id !== before[at])) {
+          outcome.undo = keep(() => {
+            playlist.tracks = before;
+            return playlist.id;
+          });
+        }
         break;
+      }
       case "createFolder":
         if (named === null) return refuse({ code: "playlist_name_empty" });
         if (taken(folders, named)) return refuse({ code: "playlist_name_taken", name: named });

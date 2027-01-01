@@ -162,8 +162,8 @@ pub enum PlaylistEdit {
     DeleteFolder {
         id: FolderId,
     },
-    /// Puts back what a `Delete`, a `Remove` or a `DeleteFolder` took, by
-    /// the number its answer gave (KAN-176).
+    /// Puts back what a `Delete`, a `Remove`, a `Reorder`, a `Freeze` or a
+    /// `DeleteFolder` took, by the number its answer gave (KAN-176).
     Undo {
         undo: u64,
     },
@@ -472,6 +472,7 @@ impl Index {
             PlaylistEdit::Freeze { id } => {
                 let rule = by_rule(&tx, id)?;
                 let held = rules::select(&rule, &rules::rule_tracks(&tx)?, now_ms);
+                taken = Some(Taken::Rule { id, rule });
                 set_rule(&tx, id, None)?;
                 (outcome.added, _) = append(&tx, id, &held)?;
                 touch(&tx, id, now_ms)?;
@@ -564,6 +565,7 @@ impl Index {
                     tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
                     append(&tx, id, &order)?;
                     touch(&tx, id, now_ms)?;
+                    taken = Some(Taken::Order { id, before: list });
                 }
             }
             PlaylistEdit::CreateFolder { name } => {
@@ -902,6 +904,21 @@ fn give_back(tx: &Transaction<'_>, taken: &Taken, now_ms: i64) -> Result<i64, Li
             let whole = undo::put_back(&tracks_of(tx, *id)?, before, gone);
             tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
             append(tx, *id, &whole)?;
+            touch(tx, *id, now_ms)?;
+            Ok(id.0)
+        }
+        Taken::Order { id, before } => {
+            by_hand(tx, *id)?;
+            let order = undo::in_order(&tracks_of(tx, *id)?, before);
+            tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
+            append(tx, *id, &order)?;
+            touch(tx, *id, now_ms)?;
+            Ok(id.0)
+        }
+        Taken::Rule { id, rule } => {
+            by_hand(tx, *id)?;
+            tx.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id.0])?;
+            set_rule(tx, *id, Some(rule))?;
             touch(tx, *id, now_ms)?;
             Ok(id.0)
         }

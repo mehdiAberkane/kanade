@@ -16,6 +16,9 @@ export type KeyAction =
   | { kind: "search" }
   /** « / »: a row of the list, by its first letters (KAN-115). */
   | { kind: "jump" }
+  /** Ctrl+Z, Ctrl+Maj+Z: the last gesture undone, done again (KAN-215). */
+  | { kind: "undo" }
+  | { kind: "redo" }
   /** Ctrl+K: the palette of commands (KAN-214). */
   | { kind: "palette" }
   /** F2: the playlist or the folder of them shown, renamed (KAN-186). */
@@ -164,7 +167,11 @@ export function keyAction(
   if (focus === "text") return null;
   if (press.key === "F2" && !ctrl && !press.shiftKey) return { kind: "rename" };
   if (ctrl) {
-    if (press.shiftKey || press.repeat) return null;
+    // A field has its own, above.
+    if (press.repeat) return null;
+    if (letter === "z") return { kind: press.shiftKey ? "redo" : "undo" };
+    if (press.shiftKey) return null;
+    if (letter === "y") return { kind: "redo" };
     if (letter === "t") return { kind: "clock" };
     if (letter === "j" && builtin && state?.current) return { kind: "time" };
     if (letter === "v" && builtin && state)
@@ -211,6 +218,8 @@ export const SHORTCUTS = [
     keys: "Ctrl+K",
     does: "Aller à une page, un réglage, une action, un artiste, un album, une liste",
   },
+  { id: "undo", keys: "Ctrl+Z", does: "Annuler la dernière action" },
+  { id: "redo", keys: "Ctrl+Maj+Z · Ctrl+Y", does: "Rétablir ce qui vient d'être annulé" },
   { id: "search", keys: "J · Ctrl+F", does: "Aller à un morceau : la recherche" },
   { id: "jump", keys: "/", does: "Aller à une ligne de la liste, par ses premières lettres" },
   {

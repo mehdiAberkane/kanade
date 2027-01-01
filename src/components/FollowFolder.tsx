@@ -83,8 +83,9 @@ function FollowChooser({ api, name, wanted, itemRole, onDone }: ChooserProps) {
   async function addTo(follower: Follower) {
     const { id, name: list } = follower.playlist;
     try {
-      await api.edit({ kind: "setRule", id, rule: withFolder(follower, wanted) });
-      sayOf(`« ${list} » suit maintenant le dossier « ${name} ».`, id);
+      const rule = withFolder(follower, wanted);
+      const { gesture } = await api.edit({ kind: "setRule", id, rule });
+      sayOf(`« ${list} » suit maintenant le dossier « ${name} ».`, id, gesture);
       onDone();
     } catch (e) {
       setError(messageOf(e));
@@ -112,6 +113,7 @@ function FollowChooser({ api, name, wanted, itemRole, onDone }: ChooserProps) {
             sayOf(
               `Liste « ${given} » créée : elle suit le dossier « ${name} ».`,
               createdId(outcome),
+              outcome.gesture,
             );
             onDone();
           }}

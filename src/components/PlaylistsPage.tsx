@@ -14,19 +14,18 @@ import {
   playlistTracks,
   playlistTree,
   RENAME_KEY,
-  type EditOutcome,
   type ExportOptions,
   type ImportReport,
   type Playlist,
   type PlaylistEdit,
   type PlaylistFolder,
 } from "../lib/playlists";
+import { LIST_BACK } from "../lib/playlistUndo";
 import { AUTO_SIZES, AUTO_TEXTS, newSeed, ruleSummary, type AutoList } from "../lib/rules";
 import { formatSize, formatTotalDuration, totals, type Track } from "../lib/tracks";
-import { useAlive } from "../lib/useAlive";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
-import { exportPlaylist, sayOf, usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
+import { exportPlaylist, usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { useSettings } from "../lib/useSettings";
 import { useTracks, useTrackView } from "../lib/useTracks";
 import { useGroupEntries } from "./groupEntries";
@@ -62,7 +61,6 @@ export function PlaylistsPage() {
 function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const { libraries } = useLibraries();
   const { tracks, error, mark, refresh } = useTracks();
-  const alive = useAlive();
   const actions = useTrackActions(refresh);
   const { view, update } = useTrackView();
   const context = useLibraryContext(libraries);
@@ -149,6 +147,18 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     go({ page: "playlists", list: next });
   }
 
+  // A playlist or a folder put back by « Annuler » or Ctrl+Z shows here.
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      event.preventDefault();
+      go({ page: "playlists", list: (event as CustomEvent<ChosenList>).detail });
+    };
+    window.addEventListener(LIST_BACK, onBack);
+    return () => {
+      window.removeEventListener(LIST_BACK, onBack);
+    };
+  }, [go]);
+
   /** Runs an edit; what went wrong is said. */
   async function run(edit: PlaylistEdit) {
     try {
@@ -159,44 +169,15 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     }
   }
 
-  /**
-   * Runs an edit that takes something, and says it: `undone` once « Annuler »
-   * put it back (KAN-176).
-   */
-  async function take(edit: PlaylistEdit, text: string, undone: (back: EditOutcome) => void) {
+  /** Runs an edit that takes something, and says it, « Annuler » beside it (KAN-176). */
+  async function take(edit: PlaylistEdit) {
     const done = await run(edit);
-    if (!done) return null;
-    const { undo } = done;
-    if (undo !== null) {
-      say({
-        text,
-        action: {
-          label: "Annuler",
-          run: async () => {
-            undone(await api.edit({ kind: "undo", undo }));
-          },
-        },
-      });
-    }
+    if (done?.gesture) say({ text: done.gesture.done, gesture: done.gesture });
     return done;
   }
 
-  /** The playlist or folder put back shows, if the page still does; else it is said. */
-  function showAgain(kind: "playlist" | "folder", name: string, back: EditOutcome) {
-    const id = createdId(back);
-    if (alive.current) choose({ kind, id });
-    else if (kind === "playlist") sayOf(`Liste « ${name} » remise.`, id);
-    else say({ text: `Groupe « ${name} » remis.` });
-  }
-
   /** Takes tracks out of a playlist. */
-  async function takeOut({ id, name }: Playlist, tracks: number[]) {
-    await take(
-      { kind: "remove", id, tracks },
-      `${count(tracks.length, "morceau retiré", "morceaux retirés")} de « ${name} ».`,
-      () => undefined,
-    );
-  }
+  const takeOut = ({ id }: Playlist, tracks: number[]) => take({ kind: "remove", id, tracks });
 
   const names = all?.playlists ?? [];
   const isTaken = (name: string) => nameTaken(names, name);
@@ -218,22 +199,12 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     }
   }
 
-  async function deletePlaylist({ id, name }: Playlist) {
-    const done = await take({ kind: "delete", id }, `Liste « ${name} » supprimée.`, (back) => {
-      showAgain("playlist", name, back);
-    });
-    if (done) choose(null);
+  async function deletePlaylist({ id }: Playlist) {
+    if (await take({ kind: "delete", id })) choose(null);
   }
 
-  async function deleteFolder({ id, name }: PlaylistFolder) {
-    const done = await take(
-      { kind: "deleteFolder", id },
-      `Groupe « ${name} » supprimé : ses listes restent.`,
-      (back) => {
-        showAgain("folder", name, back);
-      },
-    );
-    if (done) choose(null);
+  async function deleteFolder({ id }: PlaylistFolder) {
+    if (await take({ kind: "deleteFolder", id })) choose(null);
   }
 
   /** « Figer »: a playlist by rule becomes one by hand, its tracks as they are. */
@@ -243,6 +214,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     if (!done) return;
     say({
       text: `« ${name} » est figée : ${count(done.added, "morceau gardé", "morceaux gardés")}.`,
+      gesture: done.gesture,
     });
   }
 
@@ -253,7 +225,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     const id = createdId(done);
     const made = done.playlists.playlists.find((p) => p.id === id);
     choose({ kind: "playlist", id });
-    say({ text: `Liste « ${made?.name ?? list.name} » créée.` });
+    say({ text: `Liste « ${made?.name ?? list.name} » créée.`, gesture: done.gesture });
   }
 
   const make = (

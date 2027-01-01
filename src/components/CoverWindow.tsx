@@ -21,10 +21,12 @@ import {
   type LightenOptions,
   type LightenReport,
 } from "../lib/coverEdit";
+import { coverGesture } from "../lib/coverUndo";
 import { forgetCovers, toBlob } from "../lib/covers";
 import { count, errorText, formatNumber } from "../lib/libraries";
 import { refusalText, reportText, type TagProgress, type TagReport } from "../lib/tags";
 import type { Track } from "../lib/tracks";
+import { did, drop, lastOf } from "../lib/undo";
 import type { CoverView } from "../lib/useCoverEditor";
 import { useTauriEvents } from "../lib/useLibraries";
 import { Dialog, DialogActions } from "./Dialog";
@@ -168,6 +170,8 @@ export function CoverWindow({
         if (report && report.written > 0) {
           forgetCovers();
           onWritten();
+          if (undo) drop(lastOf("cover"));
+          else did(coverGesture("Pochette changée", report.written, onWritten));
         }
       } catch (e) {
         setRun({ kind, progress: null, report: null, error: errorText(e) });
@@ -186,6 +190,7 @@ export function CoverWindow({
       if (report.written > 0) {
         forgetCovers();
         onWritten();
+        did(coverGesture("Pochettes allégées", report.written, onWritten));
       }
     } catch (e) {
       setRun({ kind: "lighten", progress: null, report: null, error: errorText(e) });

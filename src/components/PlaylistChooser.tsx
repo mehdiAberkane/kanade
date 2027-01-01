@@ -68,7 +68,7 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
   async function addTo(playlist: Playlist) {
     try {
       const outcome = await api.edit({ kind: "add", id: playlist.id, tracks });
-      say({ text: addedText(playlist.name, outcome) });
+      say({ text: addedText(playlist.name, outcome), gesture: outcome.gesture });
       onDone();
     } catch (e) {
       setError(messageOf(e));
@@ -86,7 +86,7 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
           taken={(name) => nameTaken(all, name)}
           onSubmit={async (name) => {
             const outcome = await api.edit({ kind: "create", name, folder: null, tracks });
-            say({ text: addedText(name, outcome) });
+            say({ text: addedText(name, outcome), gesture: outcome.gesture });
             onDone();
           }}
           onCancel={() => {

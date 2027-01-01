@@ -22,8 +22,11 @@ import { SETTINGS_SAVED } from "./useSettings";
 import {
   announceMarks,
   markArgs,
+  markGesture,
   MARKS_CHANGED,
+  marksBefore,
   TRACKS_MARKED,
+  type MarkChange,
   type Marked,
   type Marker,
 } from "./marks";
@@ -35,6 +38,7 @@ import {
   type TrackRow,
   type TrackView,
 } from "./tracks";
+import { did } from "./undo";
 import { useTauriEvents } from "./useLibraries";
 
 /** While a scan runs, the list is read again at most this often. */
@@ -213,8 +217,8 @@ export function useTrackStore(): TrackStore {
   );
 
   // Shown at once; the list read again if the Rust side refuses.
-  const mark = useCallback<Marker>(
-    (ids, change) => {
+  const send = useCallback(
+    async (ids: number[], change: MarkChange) => {
       const marked = {
         ids,
         favorite: change.favorite ?? null,
@@ -223,24 +227,40 @@ export function useTrackStore(): TrackStore {
       };
       unsettled.current.push(marked);
       touch((index) => markTracks(index, ids, marked.favorite, marked.rating));
-      invoke("tracks_mark", markArgs(ids, change)).then(
+      try {
+        await invoke("tracks_mark", markArgs(ids, change));
+        marked.keptAt = asked.current;
+        announceMarks();
+      } catch (e) {
+        // Not kept: the list read again shows it as it is.
+        unsettled.current = unsettled.current.filter((m) => m !== marked);
+        void refresh();
+        throw e;
+      }
+    },
+    [refresh, touch],
+  );
+  const mark = useCallback<Marker>(
+    (ids, change) => {
+      let marked: Track[] = [];
+      touch((index) => {
+        marked = ids.flatMap((id) => index.get(id) ?? []);
+        return false;
+      });
+      const before = marksBefore(marked, change);
+      send(ids, change).then(
         () => {
-          marked.keptAt = asked.current;
-          announceMarks();
+          if (before.length === 0) return;
+          const first = marked.find((t) => t.id === before[0].ids[0]);
+          did(markGesture(change, before, String(first?.title), send));
         },
         (e: unknown) => {
-          // Not kept: the list read again shows it as it is.
-          unsettled.current = unsettled.current.filter((m) => m !== marked);
-          say({
-            key: "marks",
-            text: `Favori ou note non enregistré : ${errorText(e)}`,
-            error: true,
-          });
-          void refresh();
+          const text = `Favori ou note non enregistré : ${errorText(e)}`;
+          say({ key: "marks", text, error: true });
         },
       );
     },
-    [refresh, touch],
+    [send, touch],
   );
 
   const read = useCallback(async () => {

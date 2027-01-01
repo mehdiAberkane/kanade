@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import {
   chooseRow,
   chosenRows,
@@ -6,8 +8,10 @@ import {
   moves,
   NONE_CHOSEN,
   stepped,
+  takeOut,
   type QueueRow,
 } from "./queue";
+import { lastOf } from "./undo";
 
 /** The rows at these places, each with a track of its own. */
 const at = (...places: number[]): QueueRow[] =>
@@ -58,5 +62,56 @@ describe("the rows chosen in the queue (KAN-175)", () => {
     expect(places(movedRows(some, 5))).toEqual([3, 4]);
     expect(stepped(at(0, 2), -1, 6)).toBeNull();
     expect(stepped(at(2, 5), 1, 6)).toBeNull();
+  });
+});
+
+describe("what is taken out of the queue (KAN-215)", () => {
+  afterEach(clearMocks);
+
+  /** The player with a queue of this length, which `audio_control` changes. */
+  function player(queueLength: number, change: (action: string, length: number) => number) {
+    let length = queueLength;
+    mockIPC((cmd, args) => {
+      if (cmd === "audio_control") {
+        const { control } = args as { control: { action: string } };
+        length = change(control.action, length);
+      }
+      return { queueLength: length };
+    });
+    return (to: number) => {
+      length = to;
+    };
+  }
+
+  const gesture = async (done: string) => {
+    await vi.waitFor(() => {
+      expect(lastOf("queue")?.done).toBe(done);
+    });
+    return lastOf("queue");
+  };
+
+  it("is taken out again, unless the queue is another one", async () => {
+    const become = player(12, (action, length) =>
+      action === "refill" ? 12 : action === "clear" ? 0 : length - 2,
+    );
+    takeOut({ action: "remove", rows: at(1, 3) }, 12);
+    const rows = await gesture("2 morceaux retirés de la file d'attente.");
+    expect(rows?.undone).toBe("2 morceaux remis dans la file d'attente.");
+    takeOut({ action: "clear" }, 10);
+    const all = await gesture("File d'attente vidée : 10 morceaux.");
+    become(7);
+    await expect(all?.redo?.()).rejects.toThrow("La file d'attente a changé depuis");
+    become(10);
+    await expect(all?.redo?.()).resolves.toBeUndefined();
+  });
+
+  it("is refused when its rows are no longer there", async () => {
+    let gone = 1;
+    player(3, (_, length) => length - gone);
+    takeOut({ action: "remove", rows: at(1) }, 3, "So What");
+    const row = await gesture("« So What » retiré de la file d'attente.");
+    expect(row?.undone).toBe("« So What » remis dans la file d'attente.");
+    gone = 0;
+    await expect(row?.redo?.()).rejects.toThrow("rien n'en est retiré");
   });
 });

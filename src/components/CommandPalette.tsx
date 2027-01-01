@@ -14,6 +14,7 @@ import { find, KIND_TITLES, type Command, type Entry, type Kind } from "../lib/p
 import { useGoTo } from "../lib/reveal";
 import { NO_FILTERS, searchWords } from "../lib/search";
 import { SETTINGS_GROUPS } from "../lib/settingsSections";
+import { nextRedo, nextUndo } from "../lib/undo";
 import { useStage } from "../lib/stage";
 import { useLibraries } from "../lib/useLibraries";
 import { usePlaylists } from "../lib/usePlaylists";
@@ -167,6 +168,16 @@ function useCommands({ state, canReveal, onDo, onClose }: Props): {
       },
       { words: "petite fenêtre" },
     );
+  }
+  for (const [id, gesture, name] of [
+    ["undo", nextUndo(), "Annuler la dernière action"],
+    ["redo", nextRedo(), "Rétablir la dernière action"],
+  ] as const) {
+    if (!gesture) continue;
+    const run = () => {
+      onDo({ kind: id });
+    };
+    act(name, id, run, { keys: keysOf(id), line: gesture.done });
   }
   key("search", "Rechercher dans la musique", "search", { kind: "search" }, "chercher trouver");
   for (const entry of make.groups.flat()) {
