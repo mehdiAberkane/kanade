@@ -16,6 +16,8 @@ export type KeyAction =
   | { kind: "search" }
   /** « / »: a row of the list, by its first letters (KAN-115). */
   | { kind: "jump" }
+  /** Ctrl+K: the palette of commands (KAN-214). */
+  | { kind: "palette" }
   /** F2: the playlist or the folder of them shown, renamed (KAN-186). */
   | { kind: "rename" }
   /** L: audio files chosen in Windows' picker, played at once. */
@@ -156,8 +158,9 @@ export function keyAction(
   if (press.key === "F11" && !ctrl && !press.shiftKey) {
     return builtin && !press.repeat ? { kind: "stage" } : null;
   }
-  // Ctrl+F from anywhere, a field included.
+  // Ctrl+F and Ctrl+K from anywhere, a field included.
   if (ctrl && !press.shiftKey && letter === "f") return { kind: "search" };
+  if (ctrl && !press.shiftKey && letter === "k") return { kind: "palette" };
   if (focus === "text") return null;
   if (press.key === "F2" && !ctrl && !press.shiftKey) return { kind: "rename" };
   if (ctrl) {
@@ -189,35 +192,56 @@ export interface Shortcut {
 }
 
 /** The keys of the window, as F1 and Réglages list them. */
-export const SHORTCUTS: Shortcut[] = [
-  { keys: "Espace · C", does: "Pause, reprise" },
-  { keys: "X · pavé 5", does: "Lecture (reprend au début si déjà en lecture)" },
-  { keys: "V", does: "Stop" },
-  { keys: "Maj+V", does: "Arrêt en fondu" },
-  { keys: "Ctrl+V", does: "Arrêt après ce morceau" },
-  { keys: "Z · pavé 4", does: "Morceau précédent" },
-  { keys: "B · pavé 6", does: "Morceau suivant" },
-  { keys: "Pavé 1 · pavé 3", does: "10 morceaux en arrière, en avant" },
-  { keys: "← → · pavé 7 · pavé 9", does: "Reculer, avancer de 5 secondes" },
-  { keys: "↑ ↓ · pavé 8 · pavé 2", does: "Volume plus fort, moins fort" },
-  { keys: "S", does: "Lecture aléatoire" },
-  { keys: "R", does: "Répéter : la file, le morceau, non" },
-  { keys: "L · pavé 0", does: "Ouvrir des fichiers à lire" },
-  { keys: "J · Ctrl+F", does: "Aller à un morceau : la recherche" },
-  { keys: "/", does: "Aller à une ligne de la liste, par ses premières lettres" },
-  { keys: "Maj+J", does: "Montrer le morceau en cours, dans la liste d'où il est lu" },
-  { keys: "Ctrl+J", does: "Aller à un temps du morceau" },
-  { keys: "Ctrl+T", does: "Temps restant ou durée du morceau" },
-  { keys: "F11", does: "Scène : la musique en plein écran, et retour" },
-  { keys: "Ctrl+Espace", does: "Choisir ou laisser la ligne sous le clavier, dans une liste" },
+export const SHORTCUTS = [
+  { id: "toggle", keys: "Espace · C", does: "Pause, reprise" },
+  { id: "play", keys: "X · pavé 5", does: "Lecture (reprend au début si déjà en lecture)" },
+  { id: "stop", keys: "V", does: "Stop" },
+  { id: "fadeOut", keys: "Maj+V", does: "Arrêt en fondu" },
+  { id: "stopAfter", keys: "Ctrl+V", does: "Arrêt après ce morceau" },
+  { id: "previous", keys: "Z · pavé 4", does: "Morceau précédent" },
+  { id: "next", keys: "B · pavé 6", does: "Morceau suivant" },
+  { id: "tenTracks", keys: "Pavé 1 · pavé 3", does: "10 morceaux en arrière, en avant" },
+  { id: "seek", keys: "← → · pavé 7 · pavé 9", does: "Reculer, avancer de 5 secondes" },
+  { id: "volume", keys: "↑ ↓ · pavé 8 · pavé 2", does: "Volume plus fort, moins fort" },
+  { id: "shuffle", keys: "S", does: "Lecture aléatoire" },
+  { id: "repeat", keys: "R", does: "Répéter : la file, le morceau, non" },
+  { id: "open", keys: "L · pavé 0", does: "Ouvrir des fichiers à lire" },
   {
+    id: "palette",
+    keys: "Ctrl+K",
+    does: "Aller à une page, un réglage, une action, un artiste, un album, une liste",
+  },
+  { id: "search", keys: "J · Ctrl+F", does: "Aller à un morceau : la recherche" },
+  { id: "jump", keys: "/", does: "Aller à une ligne de la liste, par ses premières lettres" },
+  {
+    id: "reveal",
+    keys: "Maj+J",
+    does: "Montrer le morceau en cours, dans la liste d'où il est lu",
+  },
+  { id: "time", keys: "Ctrl+J", does: "Aller à un temps du morceau" },
+  { id: "clock", keys: "Ctrl+T", does: "Temps restant ou durée du morceau" },
+  { id: "stage", keys: "F11", does: "Scène : la musique en plein écran, et retour" },
+  {
+    id: "choose",
+    keys: "Ctrl+Espace",
+    does: "Choisir ou laisser la ligne sous le clavier, dans une liste",
+  },
+  {
+    id: "playGroup",
     keys: "Ctrl+Entrée",
     does: "Lire l'album, l'artiste, le genre ou le dossier sous le clavier, sans l'ouvrir",
   },
-  { keys: "F2", does: "Renommer la liste ou le groupe de listes ouvert" },
-  { keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },
-  { keys: "F1", does: "Cette liste" },
-];
+  { id: "rename", keys: "F2", does: "Renommer la liste ou le groupe de listes ouvert" },
+  { id: "rate", keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },
+  { id: "help", keys: "F1", does: "Cette liste" },
+] as const satisfies (Shortcut & { id: string })[];
+
+/** What a key does, by its name: the same in the lists and in the palette. */
+export type ShortcutId = (typeof SHORTCUTS)[number]["id"];
+
+/** The keys of `id`, as F1 lists them. */
+export const keysOf = (id: ShortcutId): string =>
+  (SHORTCUTS.find((s) => s.id === id) as Shortcut).keys;
 
 /** A global hotkey, as hotkeys.rs names it. */
 export type Hotkey =

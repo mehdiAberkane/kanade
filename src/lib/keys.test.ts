@@ -9,6 +9,7 @@ import {
   keyAction,
   parseTime,
   refusedText,
+  keysOf,
   SHORTCUTS,
   windowOpen,
   type Focus,
@@ -250,6 +251,7 @@ describe("keyAction", () => {
     const other = (p: Press, focus: Focus = "other") => keyAction(p, focus, playing, false);
     expect(other(press("j"))).toEqual({ kind: "search" });
     expect(other(press("f", { ctrlKey: true }))).toEqual({ kind: "search" });
+    expect(other(press("k", { ctrlKey: true }))).toEqual({ kind: "palette" });
     // Ctrl+F from a field too, not F with Maj.
     expect(other(press("F", { ctrlKey: true }), "text")).toEqual({ kind: "search" });
     expect(other(press("F", { ctrlKey: true, shiftKey: true }))).toBeNull();
@@ -311,6 +313,11 @@ describe("focusOf and windowOpen", () => {
 });
 
 describe("the lists of keys", () => {
+  it("gives the keys of what one does, as they are listed", () => {
+    expect(keysOf("palette")).toBe("Ctrl+K");
+    expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
+  });
+
   it("lists each key once, and every global one", () => {
     expect(new Set(SHORTCUTS.map((s) => s.keys)).size).toBe(SHORTCUTS.length);
     expect(GLOBAL_SHORTCUTS.map((s) => s.hotkey)).toEqual([
