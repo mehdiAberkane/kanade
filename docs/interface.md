@@ -55,12 +55,13 @@ En `rem` aussi. Plus deux choses vont ensemble, plus l'espace est petit.
 
 ## Ombres
 
-Une ombre dit qu'une chose est au-dessus d'une autre : rien de posé sur la page n'en a.
+Une ombre dit qu'une chose est au-dessus d'une autre : rien de posé sur la page n'en a. Plus
+profonde en thème sombre, où elle se voit moins.
 
 | Variable | Pour |
 | --- | --- |
-| `--shadow-lifted` | une pochette, un bouton de lecture |
-| `--shadow-menu` | un menu, un panneau ouvert par un bouton, un avis |
+| `--shadow-lifted` | une petite pochette, un bouton de lecture |
+| `--shadow-menu` | un menu, un panneau ouvert par un bouton, un avis, une grande pochette |
 | `--shadow-window` | une fenêtre |
 
 ## Durées
@@ -82,8 +83,8 @@ Ce qui passe devant quoi, dans la fenêtre entière.
 | `--layer-panel` | un panneau qu'une page ouvre sur elle-même (les filtres) |
 | `--layer-player` | ce que le lecteur ouvre (la file d'attente, la minuterie) |
 | `--layer-notice` | un avis |
-| `--layer-menu` | le menu d'un clic droit |
 | `--layer-window` | une fenêtre |
+| `--layer-menu` | un menu, d'où qu'il s'ouvre |
 | `--layer-drop` | le bandeau des fichiers qu'on dépose |
 
 Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
@@ -93,8 +94,15 @@ Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
 - `--control` (32 px) : la hauteur d'un bouton, d'un champ, d'une liste déroulante.
   `--control-small` (28 px) : la même dans un endroit dense (une ligne, un outil d'une
   fenêtre).
-- `--raised` : une carte posée sur un panneau. `--hover` : une ligne sous la souris. Les deux
+- `--raised` : une carte posée sur un panneau. `--hover` : ce qui est sous la souris. Les deux
   valent pour chaque disposition.
+- **La souris éclaircit** en thème sombre, et assombrit en clair : toujours par `--hover` (ou
+  `--wash` sur un bouton), jamais par la couleur de la page (`--bg`).
+- `--surface-overlay` : ce qui flotte (KAN-201), un menu, un panneau qu'un bouton ouvre, la file
+  d'attente, un avis. En sombre, 10 % plus clair que les panneaux, pour s'en détacher là où une
+  ombre ne suffit pas ; en clair, le blanc du panneau et son ombre. Une nouvelle chose qui
+  flotte s'ajoute aux deux listes de « What floats » (`App.css`) : tout ce qu'elle contient,
+  textes, boutons et cartes, suit son fond. Une fenêtre n'en est pas : son voile suffit.
 
 ## Boutons
 

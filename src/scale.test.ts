@@ -125,15 +125,7 @@ const FAMILIES = {
     parts: (value) => whole(value).filter((shadow) => !shadow.startsWith("inset ")),
     steps: ["none"],
     before: {
-      "0 12px 40px rgb(0 0 0 / 50%)": 1,
       "0 1px 4px rgb(0 0 0 / 18%)": 1,
-      "0 2px 10px rgb(0 0 0 / 35%)": 3,
-      "0 4px 16px rgb(0 0 0 / 15%)": 2,
-      "0 4px 16px rgb(0 0 0 / 25%)": 1,
-      "0 6px 18px rgb(0 0 0 / 30%)": 1,
-      "0 8px 24px rgb(0 0 0 / 25%)": 1,
-      "0 8px 28px rgb(0 0 0 / 35%)": 2,
-      "0 8px 30px rgb(0 0 0 / 45%)": 1,
     },
     own: {
       "0 0 0 5px #4a1612": 1,
@@ -197,7 +189,7 @@ describe("the scales", () => {
     expect(variables("type")).toEqual(FAMILIES.text.steps);
     expect(variables("space")).toEqual(FAMILIES.spaces.steps);
     expect([...variables("round"), "999px"]).toEqual(FAMILIES.corners.steps);
-    expect(variables("shadow")).toHaveLength(3);
+    expect(variables("shadow")).toHaveLength(6);
     expect(variables("time")).toEqual(["120ms", "180ms", "240ms"]);
     expect(variables("control")).toEqual(["1.75rem", "2rem"]);
     const layers = variables("layer").map(Number);

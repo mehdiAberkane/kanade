@@ -1611,6 +1611,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     que raccourcir. Une valeur qui a une raison de rester (le dessin d'une palette, la
     Scène) va dans `own`.
   - `--hover` et `--raised` valent pour chaque disposition.
+  - Ce qui flotte (KAN-201, « What floats » en tête d'`App.css`) : menus, panneaux ouverts par un
+    bouton, file, minuterie, avis. Son fond (`--surface-overlay`) remplace `--panel` pour tout
+    ce qu'il contient, avec son gris, son rouge et sa couleur principale (`overlayAccent`
+    d'`appearance.ts`) : 4,5:1, souris dessus comprise, dans chaque palette. La souris passe
+    toujours par `--hover`, jamais par `--bg` (un test).
   - Texte (KAN-200) : six tailles et deux graisses, 400 et 600, vérifiées par le même test.
     Aucune valeur d'avant n'y reste. Pas d'italique : les polices livrées n'en ont pas.
 - Contrôles (KAN-197, « Controls » en tête d'`App.css`) : curseurs, listes déroulantes,

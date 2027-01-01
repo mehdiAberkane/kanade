@@ -35,6 +35,8 @@ import {
   NEON_COLORS,
   neonSeconds,
   offeredAccent,
+  overlayAccent,
+  overlayOf,
   PALETTES,
   paletteOf,
   presetOf,
@@ -471,25 +473,44 @@ describe("the palettes (KAN-117)", () => {
     }
   });
 
-  it("keep a menu readable under the mouse: its entries, their keys, what it takes away (KAN-172)", () => {
+  // The shares are read where they are: App.css, « What floats ».
+  it("keep a menu readable, apart from its panel, and under the mouse too (KAN-172, KAN-201)", () => {
+    const share = (rule: RegExp) => Number(rule.exec(app)?.[1]) / 100;
+    const lighter = share(/--surface-overlay: color-mix\(in srgb, var\(--text\) (\d+)%/);
+    const grey = share(/--overlay-muted: color-mix\(in srgb, var\(--text\) (\d+)%/);
+    const red = share(/--overlay-error: color-mix\(in srgb, var\(--text\) (\d+)%/);
+    const hover = share(/--hover: color-mix\(in srgb, var\(--text\) (\d+)%/);
     for (const { palette, mode } of SHOWN) {
-      const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
-      // --hover of App.css: 8 % of the text's colour.
-      const under = mix(c.text, c.panel, 0.08);
-      for (const colour of [c.text, c.muted, c.error]) {
-        const at = `${palette.id} ${mode} ${colour}`;
-        expect.soft(contrast(colour, under), at).toBeGreaterThanOrEqual(4.5);
+      const shown = { palette: palette.id, highContrast: false };
+      const c = surfacesOf(shown, mode);
+      const dark = mode === "dark";
+      expect(overlayOf(shown, mode)).toBe(dark ? mix(c.text, c.panel, lighter) : c.panel);
+      for (const panel of palette.id === "base" ? [c.panel, LIBRARY[mode].panel] : [c.panel]) {
+        const at = `${palette.id} ${mode} ${panel}`;
+        const ground = dark ? mix(c.text, panel, lighter) : panel;
+        if (dark) expect.soft(contrast(ground, panel), at).toBeGreaterThanOrEqual(1.25);
+        const words = [c.text, c.muted, c.error].map((colour, place) =>
+          dark ? mix(c.text, colour, [0, grey, red][place]) : colour,
+        );
+        for (const colour of words)
+          for (const under of [ground, mix(c.text, ground, hover)])
+            expect.soft(contrast(colour, under), `${at} ${colour}`).toBeGreaterThanOrEqual(4.5);
+        for (const accent of [palette.accent.light, ...ACCENTS.map((a) => a.light)]) {
+          const main = accentColors({ ...shown, accent }, mode).accent;
+          const there = overlayAccent(shown, mode, main);
+          expect.soft(contrast(there, ground), `${at} ${accent}`).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
+    const high = { highContrast: true };
+    for (const mode of THEMES) expect(overlayOf(high, mode)).toBe(surfacesOf(high, mode).panel);
   });
 
   // The shares are read where they are: App.css, « Buttons ».
   it("keep a button apart from what it is on, and its words readable (KAN-199)", () => {
     const shares = (rule: RegExp) =>
       [...app.matchAll(rule)].map(([, share]) => Number(share) / 100);
-    const [light, dark] = shares(
-      /--edge: color-mix\(in srgb, var\(--text\) (\d+)%, var\(--panel\)\)/g,
-    );
+    const [light, dark] = shares(/--edge-share: (\d+)%/g);
     const [ground] = shares(
       /--button: color-mix\(in srgb, var\(--text\) (\d+)%, var\(--panel\)\)/g,
     );
