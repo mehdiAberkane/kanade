@@ -62,6 +62,8 @@ export function useMusic(place: Place, tracks: Track[] | null) {
     /** The tracks of the library chosen, before the search. */
     inLibrary,
     found,
+    /** Kanade has no track at all: the welcome, or the first scan (KAN-193). */
+    blank: libraries?.length === 0 || tracks?.length === 0,
     /** Nothing to show: NoMusic says why. */
     nothing: libraries?.length === 0 || tracks === null || found.length === 0,
   };

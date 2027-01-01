@@ -51,6 +51,9 @@ const PATHS = {
   picture: "M4 4h16v16H4ZM4 16l5-5 5 5 2-2 4 4M15.5 9h.01",
   file: "M6 3h8l5 5v13H6ZM14 3v5h5",
   send: "M21 3 10 14M21 3l-7 18-4-7-7-4Z",
+  /** What Kanade leaves as it is, and the keys (KAN-193). */
+  lock: "M5 11h14v10H5ZM8 11V7a4 4 0 0 1 8 0v4",
+  keyboard: "M2 6h20v12H2ZM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   heart: "M12 20s-7.5-4.6-9.3-9.2A5 5 0 0 1 12 6.1a5 5 0 0 1 9.3 4.7C19.5 15.4 12 20 12 20Z",
   /** The mini player (KAN-78): a small window in a big one. */

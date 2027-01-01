@@ -249,14 +249,26 @@ describe("Tracks page", () => {
   it("starts empty, and fills as the first library is scanned", async () => {
     backend({ scenario: "empty", tracks: null });
     const app = await renderApp();
-    expect(await app.screen.findByText(/^Aucune bibliothèque pour l'instant/)).toBeTruthy();
+    const title = (name: string) => app.screen.findByRole("heading", { level: 1, name });
+    expect(await title("Bienvenue dans Kanade")).toBeTruthy();
+    // What follows, and what Kanade leaves alone; nothing to search or to sort yet.
+    expect(app.screen.getByText(/^Tes fichiers restent où ils sont/)).toBeTruthy();
+    expect(app.screen.queryByRole("tablist")).toBeNull();
+    expect(app.screen.queryByRole("searchbox")).toBeNull();
     await app.user.click(app.screen.getByRole("button", { name: "Ajouter un dossier…" }));
     expect(await app.screen.findByRole("button", { name: /^Music/ })).toBeTruthy();
+    // The first scan in the place of the welcome, then its tracks.
+    expect(await title("Kanade lit ta musique")).toBeTruthy();
     await grid(app);
+    expect(app.screen.getByRole("tablist")).toBeTruthy();
+    expect(app.screen.getByRole("searchbox")).toBeTruthy();
   });
 
-  it("says a library has no track yet, or is being scanned", async () => {
+  it("says where the first scans are, and when they found nothing (KAN-193)", async () => {
     const library = (id: number, name: string, scan: unknown) => ({
+      watch: true,
+      watcher: { state: "off" },
+      exclusions: { folders: [], extensions: [] },
       id,
       name,
       root: `D:\\${name}`,
@@ -265,25 +277,60 @@ describe("Tracks page", () => {
       tracks: 0,
       scan,
     });
+    const progress = { seen: 1200, added: 1180, updated: 0, removed: 0, errors: 3, folder: "D:" };
+    let found = [
+      library(1, "Musique", { state: "scanning", progress }),
+      library(2, "Vinyles", { state: "queued" }),
+    ];
+    backend({ tracks: [], overrides: { libraries_list: () => found } });
+    const app = await renderApp();
+    expect(await app.screen.findByRole("progressbar", { name: "Scan de Musique" })).toBeTruthy();
+    expect(
+      app.screen.getByText(
+        /^« Musique » : 1.200 fichiers vus, 1.180 morceaux ajoutés, 3 en erreur$/,
+      ),
+    ).toBeTruthy();
+    expect(app.screen.getByText("« Vinyles » attend son tour.")).toBeTruthy();
+
+    // Over, and nothing was there.
+    const { emit } = await import("@tauri-apps/api/event");
+    const over = async (...names: string[]) => {
+      found = names.map((name, i) => library(i + 1, name, { state: "idle" }));
+      await app.act(() => emit("libraries-changed"));
+      await app.screen.findByRole("heading", { level: 1, name: "Aucun morceau pour l'instant" });
+    };
+    await over("Musique", "Vinyles");
+    expect(app.screen.getByText(/pas trouvé de musique dans tes bibliothèques\.$/)).toBeTruthy();
+    await over("Musique");
+    expect(await app.screen.findByText(/pas trouvé de musique dans « Musique »\.$/)).toBeTruthy();
+    expect(app.screen.getByRole("button", { name: "Ajouter un dossier…" })).toBeTruthy();
+    await app.user.click(app.screen.getByRole("button", { name: "Voir les bibliothèques" }));
+    expect(await app.screen.findByRole("article", { name: "Musique" })).toBeTruthy();
+  });
+
+  it("says a library has no track yet, beside others that have some", async () => {
+    const mock = createMockLibraries({ scenario: "sample", stepMs: 400, trackScale: 0.0005 });
+    const sample = mock.handle("libraries_list") as { id: number; name: string; scan: unknown }[];
+    mock.dispose();
     const progress = { seen: 0, added: 0, updated: 0, removed: 0, errors: 0, folder: "D:" };
     backend({
-      tracks: [],
       overrides: {
         libraries_list: () => [
-          library(1, "Musique", { state: "scanning", progress }),
-          library(2, "Vinyles", { state: "queued" }),
+          ...sample,
+          { ...sample[0], id: 98, name: "Cassettes", scan: { state: "scanning", progress } },
+          { ...sample[0], id: 99, name: "Vinyles", lastScan: null, scan: { state: "idle" } },
         ],
       },
     });
     const app = await renderApp();
-    expect(await app.screen.findByText("Aucun morceau pour l'instant.")).toBeTruthy();
-    const side = app.screen.getByRole("navigation", { name: "Bibliothèques suivies" });
-    const musique = await app.within(side).findByRole("button", { name: /^Musique/ });
-    expect(musique.textContent).toContain("scan");
-    await app.user.click(musique);
+    await grid(app);
+    const side = app.within(app.screen.getByRole("navigation", { name: "Bibliothèques suivies" }));
+    await app.user.click(side.getByRole("button", { name: /^Cassettes/ }));
     expect(await app.screen.findByText("Scan en cours : les morceaux arrivent.")).toBeTruthy();
-    await app.user.click(app.screen.getByRole("button", { name: /^Vinyles/ }));
-    expect(app.screen.getByText("Scan en cours : les morceaux arrivent.")).toBeTruthy();
+    await app.user.click(side.getByRole("button", { name: /^Vinyles/ }));
+    expect(app.screen.getByText("Aucun morceau pour l'instant.")).toBeTruthy();
+    // The others are a click away: the tabs and the search stay.
+    expect(app.screen.getByRole("tablist")).toBeTruthy();
   });
 
   it("says when the tracks cannot be read, or a folder is refused", async () => {

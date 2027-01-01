@@ -140,7 +140,10 @@ export function Mediatheque({ onChosen }: { onChosen?: () => void }) {
           onFold={foldLibraries}
           onChosen={onChosen}
         />
-        {libraries && !librariesFolded && (
+        {libraries?.length === 0 && !librariesFolded && (
+          <p className="hint">Ton premier dossier de musique s'affichera ici.</p>
+        )}
+        {libraries && libraries.length > 0 && !librariesFolded && (
           <LibraryNav
             libraries={libraries}
             total={total}
