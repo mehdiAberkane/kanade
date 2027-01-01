@@ -4,10 +4,10 @@
 // together, which none of them says alone. jsdom follows their order and
 // how specific each rule is; it draws nothing.
 import { afterEach, describe, expect, it } from "vitest";
-import app from "./App.css?raw";
 import mini from "./mini.css?raw";
 import stage from "./stage.css?raw";
 import themes from "./themes.css?raw";
+import { app, sheetsKept, sheetsShown } from "./dev/sheets";
 import {
   DEFAULT_APPEARANCE,
   LAYOUTS,
@@ -74,7 +74,7 @@ afterEach(() => {
   for (const name of root.getAttributeNames()) root.removeAttribute(name);
 });
 
-/** App.css in a window this wide: jsdom's own keeps its first width. */
+/** The sheets in a window this wide: jsdom's own keeps its first width. */
 const inWindow = (width: number) =>
   app.replace(/@media \(width (<|>=) (\d+)px\)/g, (_, than: string, limit: string) =>
     (than === "<" ? width < Number(limit) : width >= Number(limit))
@@ -99,6 +99,35 @@ function gridOf() {
     .map((block) => getComputedStyle(block).gridArea.split(" ")[0]);
   return { seen: [...new Set(rows.flat())], shown: [...new Set(shown)] };
 }
+
+describe("the sheets (KAN-212)", () => {
+  it("are all brought together by App.css, once each", () => {
+    expect([...sheetsShown].sort()).toEqual([...sheetsKept].sort());
+  });
+
+  // Each of these looks the same wherever it is: a place gives it a margin or
+  // a column, never its look again.
+  it.each([
+    ["a badge", ".badge", /border-radius|padding|font-size/],
+    ["a chip", ".chip", /border-radius|background|display/],
+    ["a link", ".link-btn", /border|padding|background|font/],
+    ["a key", "kbd", /border-radius|font-size/],
+    ["a menu's line", ".menu-entry", /border|padding|border-radius|display/],
+    ["a card", ".card", /border|border-radius/],
+    ["a notice", ".notice", /border-radius|padding|background/],
+  ])("write %s once", (_, piece, look) => {
+    const end = new RegExp(`(?:^|[\\s>])${piece.replace(".", "\\.")}$`);
+    const rules = [...app.replace(/\/\*.*?\*\//gs, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    const drawn = rules.filter(
+      ([, selectors, body]) =>
+        selectors.split(",").some((selector) => end.test(selector.trim())) &&
+        [...body.matchAll(/([a-z-]+):/g)].some(([, property]) =>
+          new RegExp(`^(?:${look.source})$`).test(property),
+        ),
+    );
+    expect(drawn.map(([, selectors]) => selectors.trim())).toEqual([piece]);
+  });
+});
 
 describe("the window (KAN-164)", () => {
   // Placed from the page, the hidden head of a table's column made the whole
@@ -438,7 +467,10 @@ describe("the wall of covers (KAN-159)", () => {
   // A dialog opened from a page is inside it: held under nothing (KAN-66).
   it("is under the rest, and keeps no page under it", () => {
     show(PAGE, [app, themes], wall, "dark");
-    expect(styleOf(".wall").zIndex).toBe("0");
+    expect([styleOf(".wall").isolation, styleOf(".wall").zIndex || "auto"]).toEqual([
+      "isolate",
+      "auto",
+    ]);
     for (const selector of [".app", ".wall-panel", ".wall-panel > .center-column"]) {
       const { zIndex, transform, backdropFilter } = styleOf(selector);
       expect([selector, zIndex || "auto", transform || "none", backdropFilter || "none"]).toEqual([
@@ -903,7 +935,7 @@ describe("the station of Dernier train (KAN-223)", () => {
   const looks = LOOKS.filter((look) => look.palette === "train");
   const PAGE = (layout: Layout) => `<div class="app${layout === "classic" ? "" : " app-library"}">
       <aside class="now-column"><div class="now-column-titles"><p class="hint"><button
-        class="go-link">Album</button></p></div></aside>
+        class="link-btn link-quiet">Album</button></p></div></aside>
       <section class="now-column now-tall now-deck"><div class="now-body"><div class="now-track">
         <div class="now-titles"><span class="now-artist">Artiste</span></div></div></div></section>
       <footer class="now-playing"><div class="now-titles">
@@ -926,7 +958,12 @@ describe("the station of Dernier train (KAN-223)", () => {
     root.setAttribute("data-backdrop", "");
     root.setAttribute("data-glass", "high");
     const ink = "rgb(20, 24, 26)";
-    for (const selector of [".now-column-titles", ".hint", ".go-link", ".now-tall .now-artist"]) {
+    for (const selector of [
+      ".now-column-titles",
+      ".hint",
+      ".link-quiet",
+      ".now-tall .now-artist",
+    ]) {
       const { color, textShadow, textAlign } = styleOf(selector);
       expect([selector, color, textShadow, textAlign]).toEqual([selector, ink, "none", "center"]);
     }
@@ -1473,11 +1510,14 @@ describe("what floats (KAN-201)", () => {
     expect(grounds).toHaveLength(2);
     expect(grounds[0].says).toMatch(/--panel: var\(--surface-overlay\);/);
     expect(grounds[1].says).toMatch(/--raised:[^]*--button:[^]*--edge:/);
+    expect(grounds[0].says).toMatch(/background: var\(--panel\);/);
+    expect(grounds[0].says).toMatch(/box-shadow: var\(--shadow-menu\);/);
+    // Its edge, its ground and its shadow are that rule's, not its own (KAN-212).
     for (const float of FLOATS.split(", ")) {
       const own = RULES.filter(({ selector }) => selector === float);
-      expect(own.map(({ says }) => says).join(), float).toMatch(/background: var\(--panel\);/);
-      expect(own.map(({ says }) => says).join(), float).toMatch(
-        /box-shadow: var\(--shadow-menu\);/,
+      expect(own.length, float).toBeGreaterThan(0);
+      expect(own.map(({ says }) => says).join(), float).not.toMatch(
+        /background: var\(--panel\)|box-shadow:|border: /,
       );
     }
   });
@@ -1518,24 +1558,24 @@ describe("the scroll bars (KAN-198)", () => {
     );
     expect(scrolls.length).toBeGreaterThan(30);
     const moved = scrolls.filter(({ says }) => !says.includes("scrollbar-gutter: stable"));
-    expect(moved.map(({ selector }) => selector)).toEqual([
-      ".track-menu",
+    expect(moved.map(({ selector }) => selector).sort()).toEqual([
       ".modules-btn + .chooser-popover",
-      ".wall-menu-pages",
-      ".wall-menu",
       ".sleep-choices.floating",
+      ".track-menu",
+      ".wall-menu",
+      ".wall-menu-pages",
     ]);
   });
 
   it("take it from the two margins of a window or a column, which stay alike", () => {
     const framed = named(BOTH).map((selector) => selector.replace(/^.* /, ""));
-    expect(framed).toEqual([
-      ".welcome-room",
+    expect([...framed].sort()).toEqual([
       ".columns-panel",
       ".dialog",
       ".filter-panel-groups",
-      ".now-column",
       ".now-body",
+      ".now-column",
+      ".welcome-room",
     ]);
     const padded = RULES.filter(
       ({ selector, says }) =>
@@ -1592,7 +1632,7 @@ describe("the answers to a gesture (KAN-196)", () => {
         <button class="btn btn-primary btn-danger" id="removed"></button>
         <button class="btn btn-quiet"></button><button class="btn btn-on"></button>
         <button class="link-btn"></button>
-        <button class="go-link"></button><button class="chip"></button>
+        <button class="link-btn link-quiet"></button><button class="chip"></button>
         <button class="update-btn"></button><button class="preset"></button>
         <div class="fold"><h4><button class="fold-head"></button></h4></div>
         <button class="card health-check"></button><button class="play-big"></button>
@@ -1606,7 +1646,7 @@ describe("the answers to a gesture (KAN-196)", () => {
       <footer class="now-playing">
         <button class="now-btn"></button><button class="now-btn now-play"></button>
         <button class="now-time now-time-switch"></button>
-        <div class="sleep-choices"><button></button></div>
+        <div class="sleep-choices"><button class="menu-entry"></button></div>
         <section class="queue-panel"><button class="queue-play"></button></section>
         <ol class="now-next"><li><button class="now-next-play"></button></li></ol>
       </footer>
@@ -1628,7 +1668,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".btn-quiet",
     ".btn-on",
     ".link-btn",
-    ".go-link",
+    ".link-quiet",
     ".chip",
     ".update-btn",
     ".preset",
@@ -1644,7 +1684,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".now-btn:not(.now-play)",
     ".now-play",
     ".now-time-switch",
-    ".sleep-choices button",
+    ".sleep-choices .menu-entry",
     ".queue-play",
     ".now-next-play",
     ".menu-entry",

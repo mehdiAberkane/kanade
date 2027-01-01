@@ -1,0 +1,581 @@
+/* The Réglages page, part by part. */
+
+/* --- The Réglages page (KAN-178) ----------------------------------------- */
+
+.settings-section {
+  padding: var(--space-4);
+}
+
+.settings-section + .settings-section {
+  margin-top: var(--space-5);
+}
+
+.settings-section h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-heading);
+}
+
+.settings-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-body);
+}
+
+.settings-section p {
+  margin: 0 0 var(--space-3);
+}
+
+/* The Réglages page (KAN-178): its summary beside the settings while there is
+   room for both, over them otherwise. */
+.page.settings,
+.app-library .page.settings {
+  max-width: 64rem;
+}
+
+.settings-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-4) var(--space-5);
+}
+
+.settings-rail {
+  flex: 1 1 14rem;
+  container: settings-rail / inline-size;
+}
+
+.settings-parts {
+  flex: 999 1 32rem;
+  min-width: 0;
+}
+
+.settings-summary {
+  position: sticky;
+  top: var(--space-4);
+}
+
+.settings-summary .search-field {
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+
+.settings-summary ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-summary ul ul {
+  margin: 0 0 var(--space-2) var(--space-3);
+}
+
+.settings-summary ul ul .side-item {
+  color: var(--muted);
+}
+
+/* The settings are under it: it takes less height, and goes with them. */
+@container settings-rail (min-width: 24rem) {
+  .settings-summary {
+    position: static;
+  }
+
+  .settings-summary ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .settings-summary li:has(ul) {
+    display: contents;
+  }
+
+  .settings-summary ul ul {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0;
+  }
+
+  .settings-summary .side-item {
+    width: auto;
+  }
+}
+
+.settings-part {
+  scroll-margin-top: var(--space-4);
+  border-radius: var(--round-panel);
+}
+
+.settings-part + .settings-part {
+  margin-top: var(--space-5);
+}
+
+.shortcut-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: var(--space-4);
+}
+
+.in-place {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.in-place li + li {
+  margin-top: var(--space-2);
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+/* --- Réglages › Apparence (KAN-44, KAN-179) ------------------------------ */
+
+/* Réglages › Apparence. */
+.appearance-title {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
+fieldset.settings-section {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+fieldset.settings-section legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+}
+
+fieldset.settings-section legend + * {
+  clear: left;
+}
+
+.preset-grid,
+.layout-grid,
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr));
+  gap: var(--space-2);
+}
+
+.layout-grid {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.palette-grid,
+.layout-grid {
+  margin-bottom: var(--space-3);
+}
+
+/* A choice drawn: a theme, a layout, a palette. Positioned: its hidden radio
+   stays in it, and in the page's scroll (it made the window scroll too). */
+.preset,
+.layout-choice,
+.palette-choice {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  padding: var(--space-2);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice-name {
+  font-weight: 600;
+}
+
+.choice-detail {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+/* A whole window in small: a theme's, in its own colours (ThemeSettings). */
+.theme-picture,
+.layout-picture {
+  display: block;
+  width: 100%;
+  border-radius: var(--round-small);
+}
+
+/* A layout's, in the colours shown (LayoutSettings). */
+.layout-picture {
+  margin-bottom: var(--space-1);
+}
+
+.picture-block {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 0.75;
+}
+
+.picture-played {
+  fill: color-mix(in srgb, var(--accent) 28%, var(--panel));
+  stroke: var(--accent);
+}
+
+.picture-line {
+  fill: var(--muted);
+}
+
+.picture-cover {
+  fill: var(--accent);
+}
+
+.picture-tile {
+  fill: color-mix(in srgb, var(--accent) 70%, var(--panel));
+}
+
+.picture-tile-1 {
+  fill: color-mix(in srgb, var(--muted) 45%, var(--panel));
+}
+
+.picture-tile-2 {
+  fill: color-mix(in srgb, var(--accent) 35%, var(--panel));
+}
+
+.picture-tile-3 {
+  fill: color-mix(in srgb, var(--muted) 75%, var(--panel));
+}
+
+/* A palette (KAN-117): its colours side by side. */
+.palette-colours {
+  display: flex;
+  height: 1.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--round-small);
+}
+
+.palette-colours > span {
+  flex: 1;
+}
+
+/* A part closed under its name, what is chosen in it at the end of the row. */
+.fold {
+  border-top: 1px solid var(--border);
+}
+
+.fold > h4 {
+  margin: 0;
+  font-size: var(--type-row);
+}
+
+.fold-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 2.5rem;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-2);
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fold-head:hover {
+  background: var(--hover);
+}
+
+.fold-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.fold-colour {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+}
+
+.fold-body {
+  padding: var(--space-2) var(--space-2) var(--space-4);
+}
+
+.fold-body h5 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--type-row);
+}
+
+.appearance-reset {
+  margin-top: var(--space-4);
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.font-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.font-list + .hint {
+  margin-top: var(--space-3);
+}
+
+/* The name on one line, what it is beside it. */
+.font-choice > span:not(.hint) {
+  flex: none;
+}
+
+.font-choice span:first-of-type {
+  font-size: var(--type-body);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch-color {
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.swatch:has(input:checked:not(:focus-visible)) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.swatch:has(input:disabled) {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.swatch-free input {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.background-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.background-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 12rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  background: var(--bg) center / cover;
+}
+
+.background-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.zoom-value {
+  min-width: 5rem;
+}
+
+/* The médiathèque's blocks (KAN-155): the choices, and the window in small. */
+.arrangement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  align-items: flex-start;
+  margin-top: var(--space-4);
+}
+
+.arrangement > .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.arrangement-choices {
+  flex: 1 1 14rem;
+}
+
+.arrangement-choices > h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-row);
+}
+
+.arrangement-picture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 15rem;
+  aspect-ratio: 3 / 2;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  padding: var(--space-1);
+  background: var(--bg);
+  font-size: var(--type-small);
+}
+
+.arrangement-picture span {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  border-radius: var(--round-small);
+}
+
+.arrangement-picture > span:not(.picture-columns),
+.picture-columns > span {
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.arrangement-picture > .picture-top {
+  height: 0.6rem;
+}
+
+.arrangement-picture > .picture-player {
+  height: 1.5rem;
+}
+
+.arrangement-picture > .picture-columns {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: var(--space-1);
+  border-radius: 0;
+}
+
+.picture-columns > span {
+  flex: 0 0 auto;
+}
+
+.picture-columns > .picture-page {
+  flex: 1;
+}
+
+.arrangement-picture .picture-player:not(.picture-columns) {
+  border-color: var(--accent);
+}
+
+/* Windows' own high contrast: its colours win; the selection and the chosen
+   swatch still show. */
+@media (forced-colors: active) {
+  .track-body .track-row.selected,
+  .queue-list li.chosen,
+  :is(.nav-btn.active, .side-title[aria-current], .side-item[aria-current="true"]),
+  .side-panel li button[aria-current="true"],
+  .view-tabs [role="tab"][aria-selected="true"],
+  :is(.btn, .now-btn, .mini-btn):is(.btn-on, .now-on, [aria-pressed="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .swatch:has(input:checked),
+  :is(.layout-choice, .palette-choice, .online-edition):has(input:checked),
+  :is(.preset, .cover-pictures button)[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+
+  .backdrop {
+    display: none;
+  }
+}
+
+/* --- Playing with a player installed on Windows (KAN-45) ---------------- */
+
+.player-choices {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+
+.player-choice {
+  display: grid;
+  grid-template-columns: auto 24px auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.player-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+/* Settings › Lecture › Volume égalisé (KAN-63). */
+.leveling-modes {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.leveling-mode {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.player-name {
+  font-weight: 600;
+}
+
+.player-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-note);
+}
+
+/* Réglages › Envoi des écoutes (KAN-95): the ListenBrainz token. */
+.listenbrainz-token {
+  margin-bottom: 0;
+}
+
+.listenbrainz-token input {
+  width: 22rem;
+}

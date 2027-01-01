@@ -69,7 +69,7 @@ function Item(props: {
         <span className="side-name">{props.name}</span>
       )}
       {props.playing && <PlayingMark playing={props.playing === "playing"} />}
-      {props.badge && <span className="side-badge">{props.badge}</span>}
+      {props.badge && <span className="badge">{props.badge}</span>}
       {!props.rich && <span className="count">{formatNumber(props.number)}</span>}
     </button>
   );

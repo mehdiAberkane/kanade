@@ -1,0 +1,630 @@
+/* The list of tracks: its panel, its columns, its rows, their menu, the
+   hearts and the stars. */
+
+/* --- The tracks: side panel and list (KAN-3) ----------------------------- */
+
+.tracks-page {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  height: 100%;
+}
+
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border-right: 1px solid var(--border);
+  padding: var(--space-3) 0 var(--space-3) var(--space-2);
+  background: var(--panel);
+}
+
+.side-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.side-panel li button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.side-panel li button:hover {
+  background: var(--hover);
+}
+
+.side-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  color: var(--muted);
+  font-size: var(--type-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.tracks-main {
+  --side: var(--space-4);
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3) calc(var(--side) - var(--scroll-bar)) var(--space-3) var(--side);
+}
+
+.tracks-main > .notice,
+.tracks-main > .status {
+  margin: 0 0 var(--space-2);
+}
+
+/* « / », then the first letters of a row (KAN-115): a box over the bottom
+   of the list, whose row found is in the middle. */
+.track-table,
+.album-view,
+.artist-view {
+  position: relative;
+}
+
+.jump-to {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: var(--layer-panel);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: calc(100% - 3rem);
+  border-color: var(--accent);
+  border-radius: var(--round-panel);
+  padding: var(--space-2) var(--space-3);
+}
+
+.jump-to label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.jump-to input {
+  width: 12rem;
+  min-width: 0;
+}
+
+.track-table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Over a list of tracks (KAN-168): its totals, and its tools on the right. The
+   music's page has them beside its title and its tabs. The words of the tools
+   leave before anything wraps. */
+.track-toolbar,
+.view-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.track-toolbar {
+  container: track-toolbar / inline-size;
+}
+
+.list-tools {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+/* What the title leaves them. */
+.list-totals {
+  flex: 1;
+  min-width: 0;
+}
+
+@container track-toolbar (width < 34rem) {
+  .list-tools .action-word {
+    display: none;
+  }
+}
+
+/* On the page itself, placed in the window by ColumnsMenu. */
+.columns-panel {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: var(--layer-menu);
+  box-sizing: border-box;
+  width: 20rem;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  border-radius: var(--round-panel);
+  padding: var(--space-3) calc(var(--space-3) - var(--scroll-bar));
+}
+
+.columns-panel:focus {
+  outline: none;
+}
+
+.columns-panel ul {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+
+.columns-panel li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-half) 0;
+}
+
+.columns-panel label {
+  flex: 1;
+}
+
+.track-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  background: var(--panel);
+  font-size: var(--type-row);
+}
+
+.track-head {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-sticky);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.track-head .track-row {
+  position: relative;
+}
+
+.track-body {
+  position: relative;
+}
+
+.track-row {
+  display: grid;
+  height: var(--track-row-height);
+  user-select: none;
+}
+
+.track-body .track-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  cursor: default;
+}
+
+.track-row [role="gridcell"],
+.track-row [role="columnheader"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+
+.track-row [role="gridcell"] {
+  text-overflow: ellipsis;
+}
+
+/* Cut with « … »: the cell itself, a flex box, would cut a letter in two. */
+.cell-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-row .num {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+[role="columnheader"] {
+  position: relative;
+}
+
+/* Where the header dragged goes (KAN-189): before this one, or after the last. */
+[role="columnheader"]:is(.drop-before, .drop-after) {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+[role="columnheader"].drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+/* Not to be sorted (a playlist), it can still be moved: the press is its cell's. */
+.sort-btn:disabled {
+  pointer-events: none;
+}
+
+.sort-btn {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  overflow: hidden;
+  border: none;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.num > .sort-btn {
+  justify-content: flex-end;
+}
+
+.sort-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sorted by it: the arrow is always seen, in the margin of a narrow column. */
+.sort-btn:has(.icon) {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+/* The fixed-width font is wider than the others: « Favori » would not fit
+   its column (KAN-122, styles.test.ts). */
+:root[data-font="mono"] .sort-btn {
+  letter-spacing: -0.06em;
+}
+
+/* The second column of the sort (KAN-113): its arrow, smaller, and « 2 ». */
+.sort-then {
+  font-size: var(--type-note);
+}
+
+.sort-then sup {
+  font-size: var(--type-small);
+  line-height: 0;
+}
+
+.col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 7px;
+  border: none;
+  border-right: 1px solid transparent;
+  padding: 0;
+  background: none;
+  cursor: col-resize;
+}
+
+/* No lines between the headers but where a column is made wider (KAN-202). */
+:where(.track-head:hover) .col-resize,
+.col-resize:focus-visible {
+  border-right-color: var(--border);
+}
+
+.track-body .track-row:hover {
+  background: var(--hover);
+}
+
+/* What cannot be played, or was set aside (KAN-208): in the grey of a second
+   line, as readable as it is. Never by its opacity, which nothing measures. */
+:is(.track-row, .album-tile, .queue-list li, .now-next li, .found-groups li).dim,
+.health-issue.ignored {
+  color: var(--muted);
+}
+
+.status-line {
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-note);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On the page itself, out of the columns (KAN-136): above the notices and
+   the queue, under a dialog's backdrop and the files dragged in. Placed by
+   TrackMenu.tsx at the pointer. */
+.track-menu {
+  position: fixed;
+  z-index: var(--layer-menu);
+  /* Its largest height and width, set at its place, count its border. */
+  box-sizing: border-box;
+  display: flex;
+  overflow-y: auto;
+  flex-direction: column;
+  min-width: 17rem;
+  border-radius: var(--round);
+  padding: var(--space-1);
+  font-size: var(--type-row);
+}
+
+.sub-menu {
+  min-width: 14rem;
+}
+
+.menu-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-line {
+  margin: var(--space-1) var(--space-2);
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+/* Before one of a few choices: the one in use. */
+.menu-check {
+  display: grid;
+  flex: none;
+  width: 1rem;
+  color: var(--accent);
+}
+
+.menu-label {
+  flex: 1;
+}
+
+/* Its key, only said. */
+.track-menu kbd {
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.track-menu p {
+  margin: var(--space-1) var(--space-2);
+  max-width: 20rem;
+}
+
+/* What takes something away (KAN-172). */
+.menu-danger,
+.menu-danger > .icon {
+  color: var(--error);
+}
+
+/* An entry that cannot be used now, and why (KAN-61). */
+.menu-entry.menu-greyed {
+  background: none;
+  color: var(--muted);
+  cursor: default;
+}
+
+.menu-why {
+  display: block;
+  max-width: 20rem;
+  font-size: var(--type-note);
+}
+
+/* What a button says, under the keyboard (KAN-191, FocusTips.tsx). */
+.focus-tip {
+  position: fixed;
+  z-index: var(--layer-tip);
+  box-sizing: border-box;
+  width: max-content;
+  border-radius: var(--round-small);
+  padding: var(--space-1) var(--space-2);
+  color: var(--text);
+  font-size: var(--type-note);
+  pointer-events: none;
+}
+
+/* --- Favourites and ratings (KAN-32) ------------------------------------ */
+
+:root {
+  /* An empty heart or star, on the row under the mouse, selected or focused. */
+  --mark-faint: 0.45;
+}
+
+:root[data-contrast="high"] {
+  --mark-faint: 0.8;
+}
+
+.track-row .mark-cell {
+  justify-content: center;
+  padding: 0;
+}
+
+.stars {
+  display: flex;
+}
+
+/* 24 px to aim at, side by side (KAN-191): five of them are their column. */
+.mark,
+.menu-stars [role="menuitemradio"] {
+  display: grid;
+  place-items: center;
+  min-width: var(--space-5);
+  height: var(--space-5);
+  border: none;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* Empty ones hidden elsewhere, so that a long list stays quiet. */
+.mark {
+  opacity: var(--mark-shown, 0);
+}
+
+.track-body .track-row:hover,
+.track-body .track-row.selected,
+:is(.track-scroll, .album-tracks):focus .track-row.focused {
+  --mark-shown: var(--mark-faint);
+}
+
+.mark.on,
+.stars:hover .mark,
+.menu-stars [role="menuitemradio"].on,
+.menu-stars:hover [role="menuitemradio"] {
+  color: var(--text);
+  opacity: 1;
+}
+
+/* A favourite is on or off; stars are a value, in the text's colour. */
+.mark.on:not(.stars *) {
+  color: var(--accent);
+}
+
+/* Hovered, the stars light up to the one under the mouse, full. */
+.stars .mark:hover ~ .mark {
+  color: var(--muted);
+  opacity: var(--mark-shown, 0);
+}
+
+.menu-stars [role="menuitemradio"]:hover ~ [role="menuitemradio"] {
+  color: var(--muted);
+}
+
+:is(.stars, .menu-stars):hover .icon {
+  fill: currentColor;
+}
+
+:is(.stars, .menu-stars) > button:hover ~ button .icon {
+  fill: none;
+}
+
+/* The heart and the stars, on one row (KAN-172). */
+.menu-along {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+}
+
+.menu-along .menu-entry {
+  flex: 1;
+}
+
+.menu-stars {
+  display: flex;
+  align-items: center;
+}
+
+.menu-stars [role="menuitemradio"] {
+  border-radius: var(--round-small);
+}
+
+/* The tabs, and on their right the tools of the list of tracks. */
+.view-bar {
+  container: view-bar / inline-size;
+}
+
+.view-bar .view-tabs {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+/* « Exporter en CSV… » first, then « Colonnes ». */
+@container view-bar (width < 52rem) {
+  .list-tools > .btn:first-child .action-word {
+    display: none;
+  }
+}
+
+@container view-bar (width < 44rem) {
+  .list-tools .action-word {
+    display: none;
+  }
+
+  .view-bar .view-tabs [role="tab"] {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* --- The list, its rows with covers (KAN-202) ---------------------------- */
+
+/* How the list is shown (KAN-202): two buttons in one. */
+.display-choice {
+  display: flex;
+}
+
+.display-choice .btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.display-choice .btn:last-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* The rows with covers: the title with the artist under it. Their header is
+   not as high as they are. */
+.track-table-covered .track-head .track-row {
+  height: var(--control);
+}
+
+.track-table-covered .track-body [role="gridcell"]:has(> .cell-title) {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+}
+
+.row-cover {
+  display: grid;
+  grid-row: 1;
+  grid-column: 1;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--round-small);
+  background: var(--raised);
+  color: var(--muted);
+  object-fit: cover;
+}
+
+.cell-title {
+  grid-row: 1;
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-title[data-artist]::after {
+  content: attr(data-artist);
+}
+
+.cell-title[data-artist]::after,
+.cell-artist {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--type-note);
+  text-overflow: ellipsis;
+}
+
+.track-table-covered .track-body .badge {
+  grid-row: 1;
+  grid-column: 3;
+}

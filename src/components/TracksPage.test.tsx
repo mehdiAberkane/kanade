@@ -11,7 +11,7 @@ import {
   type LibrariesScenario,
   type MockLibraries,
 } from "../dev/mockLibraries";
-import appCss from "../App.css?raw";
+import { app as appCss } from "../dev/sheets";
 import themesCss from "../themes.css?raw";
 import {
   cacheAppearance,

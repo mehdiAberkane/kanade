@@ -1,0 +1,1033 @@
+/* The other pages: the first launch, the libraries, Santé, Doublons,
+   Statistiques, the playlists. */
+
+/* --- Kanade with no track yet (KAN-193) ---------------------------------- */
+
+/* Kanade with no track yet (KAN-193), in the middle of what the music takes. */
+.welcome-room {
+  display: grid;
+  flex: 1;
+  place-content: safe center;
+  min-height: 0;
+  max-height: 100%;
+  padding: var(--space-4) calc(var(--space-4) - var(--scroll-bar));
+  overflow: hidden auto;
+  scrollbar-gutter: stable both-edges;
+}
+
+.welcome {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  max-width: 34rem;
+}
+
+.welcome > :is(h1, p) {
+  margin: 0;
+  text-wrap: balance;
+}
+
+.welcome > h1 {
+  font-size: var(--type-title);
+}
+
+.welcome .scan-progress {
+  width: 100%;
+}
+
+.welcome .scan-progress p {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--type-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.welcome-lines {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.welcome-lines li {
+  display: flex;
+  gap: var(--space-3);
+  color: var(--muted);
+}
+
+/* On the page's own panel: nothing around it, over an image either. */
+:root .app-library .center-column .welcome {
+  background: none;
+  backdrop-filter: none;
+}
+
+/* A low window: the button, and the start of what follows. */
+.app-library[data-low] .welcome {
+  gap: var(--space-3);
+  padding-block: 0;
+}
+
+.app-library[data-low] .welcome img {
+  width: 4rem;
+  height: 4rem;
+}
+
+/* No search is coming: nothing in its place. */
+.app-library:has(.welcome) .top-search:empty {
+  background: none;
+}
+
+/* --- The libraries ------------------------------------------------------- */
+
+.library-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.library-card {
+  padding: var(--space-4);
+}
+
+.library-card p {
+  margin: 0 0 var(--space-2);
+}
+
+.library-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-1);
+}
+
+.library-head h2 {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
+.library-root,
+.folder,
+.error-path {
+  overflow-wrap: anywhere;
+}
+
+.library-root,
+.error-path {
+  font-size: var(--type-row);
+}
+
+.library-root {
+  color: var(--muted);
+}
+
+/* Offline: the library and its tracks stay, greyed. */
+.state-offline .library-head h2,
+.state-offline .library-root + p {
+  color: var(--muted);
+}
+
+/* Its state: offline is a warning, as in the left column. */
+.library-head .badge {
+  border: 1px solid var(--border);
+}
+
+.library-head .badge-queued {
+  background: var(--bg);
+}
+
+.library-head .badge-scanning {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.scan-progress progress {
+  width: 100%;
+}
+
+.library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.scan-errors {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.scan-errors ul {
+  list-style: none;
+  max-height: 16rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+
+.scan-errors li {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  padding: var(--space-1) 0;
+}
+
+/* --- What a library leaves out (KAN-43) --------------------------------- */
+
+.exclusions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.exclusions h3 {
+  margin: 0;
+  font-size: var(--type-body);
+}
+
+.exclusions p {
+  margin: 0;
+}
+
+.excluded-folders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.excluded-folders li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.excluded-folders .folder {
+  font-size: var(--type-row);
+}
+
+.excluded-extensions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-3);
+}
+
+.excluded-extensions legend {
+  padding: 0 var(--space-1);
+  color: var(--muted);
+}
+
+/* --- Watching the folders (KAN-27) ------------------------------------- */
+
+.watch-row {
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.library-card .hint.watch-failed {
+  color: var(--error);
+}
+
+/* What Windows answered, folded (KAN-190). */
+.windows-says {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.windows-says summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.windows-says p {
+  margin: var(--space-1) 0 0;
+}
+
+/* --- Health of the library (KAN-28) ------------------------------------ */
+
+.health-score {
+  margin: var(--space-2) 0 var(--space-4);
+  font-size: var(--type-body);
+}
+
+.health-score strong {
+  font-size: var(--type-title);
+}
+
+.health-checks,
+.health-issues {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health-check {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  cursor: pointer;
+}
+
+.health-check .hint {
+  grid-column: 2 / -1;
+}
+
+.health-check.clear {
+  color: var(--muted);
+}
+
+.health-severity {
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+
+.severity-grave .health-severity {
+  color: var(--error);
+}
+
+.severity-fix .health-severity {
+  color: var(--text);
+}
+
+.severity-look .health-severity {
+  color: var(--muted);
+}
+
+.health-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.health-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+}
+
+.health-issue-text {
+  display: grid;
+  gap: var(--space-half);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.health-issue-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+/* --- Statistics of the library (KAN-36) -------------------------------- */
+
+.page.stats {
+  max-width: 1100px;
+}
+
+.stats-scope select {
+  margin-left: var(--space-1);
+}
+
+.summary-card {
+  display: block;
+  width: 100%;
+  max-width: 800px;
+  height: auto;
+}
+
+.summary-bg {
+  rx: var(--round);
+  fill: var(--card, var(--raised));
+}
+
+.summary-title {
+  fill: var(--text);
+  font-family: var(--font);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.summary-duration {
+  fill: var(--accent);
+  font-family: var(--font);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.summary-figure {
+  fill: var(--text);
+  font-family: var(--font);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.summary-muted,
+.summary-label {
+  fill: var(--muted);
+  font-family: var(--font);
+  font-size: 14px;
+}
+
+.summary-label {
+  fill: var(--text);
+}
+
+.summary-track {
+  fill: var(--border);
+}
+
+.summary-fill {
+  fill: var(--accent);
+}
+
+.stats-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-5);
+}
+
+/* In columns, each section its own height; the charts across them all. */
+.stats-grid {
+  columns: 320px;
+  column-gap: var(--space-5);
+}
+
+.stats-section {
+  break-inside: avoid;
+  margin: 0 0 var(--space-5);
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.stats-section.wide {
+  column-span: all;
+}
+
+.stats-section h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-heading);
+}
+
+.stats-section h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-row);
+  font-weight: 600;
+}
+
+.bar-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The name and the figures on a line, the bar under them. */
+.bar-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name value"
+    "track track";
+  align-items: baseline;
+  gap: var(--space-half) var(--space-3);
+  font-size: var(--type-row);
+}
+
+.bar-name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.bar-track {
+  grid-area: track;
+  height: 0.45rem;
+  border-radius: var(--round-pill);
+  background: var(--border);
+  overflow: hidden;
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--round-pill);
+  background: var(--accent);
+}
+
+.bar-value {
+  grid-area: value;
+  color: var(--muted);
+  font-size: var(--type-note);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.columns {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--space-3);
+}
+
+.columns .column {
+  fill: var(--accent);
+}
+
+.columns .axis {
+  stroke: var(--border);
+}
+
+.columns .column-label {
+  fill: var(--muted);
+  font-size: 12px;
+  text-anchor: middle;
+}
+
+.stats-path {
+  margin-bottom: var(--space-2);
+  font-size: var(--type-row);
+}
+
+.stats-path .icon {
+  margin-inline: var(--space-1);
+  color: var(--muted);
+}
+
+/* --- Listening statistics (KAN-50) --------------------------------------- */
+
+.page-tabs {
+  margin-bottom: var(--space-4);
+}
+
+.stats-year,
+.stats-choice {
+  display: block;
+  margin-bottom: var(--space-3);
+}
+
+.stats-year select,
+.stats-choice select {
+  margin-left: var(--space-1);
+}
+
+/* Today, this week, this month…: side by side, as many as fit. */
+.stats-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+
+.stats-figures div {
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-3);
+  background: var(--hover);
+}
+
+.stats-figures dt,
+.stats-facts dt {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.stats-figures dd {
+  margin: var(--space-half) 0 0;
+  font-size: var(--type-heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.stats-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rediscover {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-row);
+}
+
+.rediscover li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.rediscover-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rediscover-when {
+  color: var(--muted);
+  font-size: var(--type-note);
+  white-space: nowrap;
+}
+
+/* --- Playlists (KAN-31) ---------------------------------------------- */
+
+.side-panel .side-folder {
+  font-weight: 600;
+}
+
+/* A playlist dragged in the column (KAN-186): itself, and the folder it would
+   go in, or the column's own level. */
+.playlist-tree .dragged {
+  opacity: 0.5;
+}
+
+.playlist-tree.drop-into,
+.playlist-tree .drop-into {
+  border-radius: var(--round);
+  background: var(--hover);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* « Listes automatiques » (KAN-57): a heading, not a button. */
+.side-heading {
+  display: block;
+  margin-top: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-note);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.side-panel .side-sub {
+  margin-left: var(--space-3);
+  border-left: 1px solid var(--border);
+  padding-left: var(--space-1);
+}
+
+.playlist-main {
+  gap: var(--space-2);
+}
+
+.export-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.export-options input {
+  margin-right: var(--space-2);
+}
+
+/* A playlist's rule (KAN-57): the conditions in a grid of labelled
+   fields, then the order and the limit, then what it would hold. */
+.rule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.rule-editor h2 {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
+.rule-editor fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-3);
+  background: var(--hover);
+}
+
+.rule-editor legend {
+  padding: 0 var(--space-1);
+  color: var(--muted);
+}
+
+.rule-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.rule-editor label > span {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.rule-editor input[type="checkbox"] {
+  margin-right: var(--space-1);
+}
+
+.rule-name {
+  max-width: 28rem;
+}
+
+.rule-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.rule-range label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* The folders a rule follows, one a line (KAN-129). */
+.rule-editor .rule-folders {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.rule-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+}
+
+.rule-folder label:first-child {
+  flex: 1 1 16rem;
+  max-width: 32rem;
+}
+
+.rule-editor .rule-formats {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-1) var(--space-4);
+}
+
+.rule-formats label {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* A playlist by rule's rule, under its name. */
+.rule-summary {
+  color: var(--muted);
+}
+
+.folder-playlists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-report {
+  flex-direction: column;
+  align-items: flex-start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.import-report h2 {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
+.import-report p {
+  margin: 0;
+}
+
+.import-report ul {
+  max-height: 12rem;
+  margin: var(--space-1) 0 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+
+.name-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-1) 0;
+}
+
+.name-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 12rem;
+  flex: 1;
+}
+
+.name-form-buttons {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.name-form .status {
+  width: 100%;
+  margin: 0;
+}
+
+.chooser {
+  display: flex;
+  flex-direction: column;
+  min-width: 16rem;
+  max-width: 24rem;
+}
+
+.chooser-title {
+  margin: var(--space-1) var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+.chooser-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 16rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+/* With a field to find one by its name (KAN-187), what is typed does not move it. */
+.chooser-many {
+  height: 16rem;
+}
+
+.chooser-search {
+  margin: 0 var(--space-2) var(--space-1);
+}
+
+.chooser-none {
+  margin: var(--space-2) var(--space-3);
+  color: var(--muted);
+}
+
+.chooser .chooser-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chooser .chooser-new {
+  font-weight: 600;
+}
+
+.chooser .name-form {
+  padding: 0 var(--space-2);
+}
+
+.popover-button {
+  position: relative;
+}
+
+.chooser-popover {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: var(--layer-player);
+  border-radius: var(--round);
+  padding: var(--space-1);
+}
+
+.drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: var(--layer-sticky);
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* --- Doublons (KAN-9) --------------------------------------------------- */
+
+.dup-undo,
+.dup-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.dup-kind {
+  margin-top: var(--space-5);
+}
+
+.dup-kind h2 {
+  margin: 0;
+}
+
+.dup-kind h2 + .hint {
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.dup-group {
+  padding: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.dup-group h3 {
+  margin: 0;
+  font-size: var(--type-body);
+}
+
+.dup-group .fold-value {
+  font-size: var(--type-row);
+}
+
+.dup-body {
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.dup-copies {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  font-size: var(--type-row);
+}
+
+/* A copy (KAN-194): what is done of it, what it has of its own over where it
+   is, and its button. Nothing of it is wider than the group. */
+.dup-copies li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.dup-choices {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.dup-choices label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dup-copy {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+/* The same columns in each copy, one over the other: their widths are not
+   those of what they hold. */
+.dup-copy dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.dup-copy dl > div {
+  flex: 0 1 5.5rem;
+  min-width: 0;
+}
+
+.dup-copy dl > .dup-words {
+  flex-basis: 14rem;
+}
+
+.dup-copy dt {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.dup-copy dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dup-path {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* What tells it from the others. */
+.dup-path strong {
+  color: var(--text);
+}
+
+.dup-going .dup-copy,
+.dup-going .dup-path strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.dup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.health-duplicates {
+  margin-top: var(--space-4);
+}

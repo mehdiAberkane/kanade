@@ -139,7 +139,7 @@ export function AlbumPage({ album, offline, context, trail }: Props) {
                 {i > 0 && "; "}
                 <button
                   type="button"
-                  className="go-link"
+                  className="link-btn link-quiet"
                   title="Aller à l'artiste"
                   onClick={() => {
                     goTo.open("artist", album.tracks[0].track.id, name);

@@ -1,0 +1,1494 @@
+/* What every page stands on: the colours, the scales, what floats, the
+   controls, the buttons, the small pieces, the gestures, the three states. */
+
+:root {
+  --text: #1f1f1f;
+  --muted: #5f5f5f;
+  --bg: #f6f6f6;
+  --panel: #ffffff;
+  --border: #dcdcdc;
+  --accent: #7c3aed;
+  --accent-text: #ffffff;
+  --ok: #166534;
+  --error: #b3261e;
+  --warning-bg: #fff4d6;
+  --error-bg: #fde7e5;
+  --danger-text: #ffffff;
+  /* Set from the Appearance page (src/lib/appearance.ts), with these defaults. */
+  --font: "Segoe UI", Inter, Avenir, Helvetica, Arial, sans-serif;
+  --track-row-height: 28px;
+  --artist-row-height: 56px;
+  /* The size of the text alone (KAN-46): every size in rem follows it. */
+  --text-scale: 1;
+
+  color-scheme: light;
+  font-family: var(--font);
+  font-size: calc(16px * var(--text-scale));
+  line-height: 1.5;
+  color: var(--text);
+  background-color: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The theme comes from the Appearance page: data-theme on <html>, set before
+   the first render (main.tsx). Until then, no white flash on a dark Windows. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #1e1e1e;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --text: #f0f0f0;
+  --muted: #a8a8a8;
+  --bg: #1e1e1e;
+  --panel: #282828;
+  --border: #3c3c3c;
+  --accent: #a78bfa;
+  --accent-text: #141414;
+  --ok: #6fcf8a;
+  --error: #f28b82;
+  --warning-bg: #3d3420;
+  --error-bg: #3f2422;
+  --danger-text: #141414;
+
+  color-scheme: dark;
+}
+
+/* High contrast (Appearance page): black on white, or white on black, with
+   borders that show. The accent is made to reach 7:1 (appearance.ts). */
+:root[data-contrast="high"] {
+  --text: #000000;
+  --muted: #262626;
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --border: #000000;
+  --ok: #0b5a24;
+  --error: #8c1d18;
+  --warning-bg: #fff0b3;
+  --error-bg: #ffe1de;
+}
+
+:root[data-contrast="high"][data-theme="dark"] {
+  --text: #ffffff;
+  --muted: #e0e0e0;
+  --bg: #000000;
+  --panel: #000000;
+  --border: #ffffff;
+  --ok: #8be3a5;
+  --error: #ffb4ab;
+  --warning-bg: #3d3000;
+  --error-bg: #4a1410;
+  --danger-text: #000000;
+}
+
+/* --- The scales (KAN-195) ----------------------------------------------
+   Everything that is not a colour: which step is for what is written in
+   docs/interface.md. A new rule takes one of these; scale.test.ts refuses a
+   value of its own, and lists the ones from before. */
+:root {
+  /* Text: a badge; a second line, a hint; a row; the page's; a section's
+     title; a page's title. 12, 13, 14, 16, 20 and 28 px. The last, 40 px, is
+     as far as the title of an album goes. In two weights, 400 and 600. */
+  --type-small: 0.75rem;
+  --type-note: 0.8125rem;
+  --type-row: 0.875rem;
+  --type-body: 1rem;
+  --type-heading: 1.25rem;
+  --type-title: 1.75rem;
+  --type-page: 2.5rem;
+
+  /* Space: 4, 8, 12, 16, 24 and 32 px; half a step, 2 px, between a title and
+     its second line. */
+  --space-half: 0.125rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Corners: what is small, a control or a card, a panel or a window, a
+     pill, a round button. The palette gives the panels theirs: what is in
+     them is never rounder (KAN-205). */
+  --frame-radius: 12px;
+  --round-small: min(4px, var(--frame-radius));
+  --round: min(8px, var(--frame-radius));
+  --round-panel: var(--frame-radius);
+  --round-pill: 999px;
+  --round-disc: 50%;
+
+  /* Shadows: a cover or a card lifted, a menu or a notice, a window. */
+  --shadow-lifted: 0 2px 10px rgb(0 0 0 / 25%);
+  --shadow-menu: 0 6px 20px rgb(0 0 0 / 22%);
+  --shadow-window: 0 12px 40px rgb(0 0 0 / 32%);
+
+  /* Height of a control: in a dense place, then everywhere else. */
+  --control-small: 1.75rem;
+  --control: 2rem;
+
+  /* Durations, and their curve: under the mouse and pressed; a menu; a
+     window, a panel, a notice (KAN-196). */
+  --time-hover: 120ms;
+  --time-menu: 180ms;
+  --time-panel: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* What is over what (KAN-212). Inside a block: behind its text, above its
+     neighbours, what stays as its rows scroll. Then over the page: a panel it
+     opens, what stays over that panel, what the player opens, the notices, a
+     window, a menu, files dragged in, what a button says, a palette's veil
+     over the whole screen. */
+  --layer-behind: -1;
+  --layer-above: 1;
+  --layer-sticky: 2;
+  --layer-panel: 4;
+  --layer-over: 5;
+  --layer-player: 10;
+  --layer-notice: 15;
+  --layer-window: 20;
+  --layer-menu: 25;
+  --layer-drop: 30;
+  --layer-tip: 35;
+  --layer-screen: 40;
+
+  /* A row under the mouse, on any ground. */
+  --hover: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* « Affichage compact » (KAN-210): the same scales a step down, never a rule of
+   its own for a block. The rows of the lists follow in appearance.ts
+   (ROW_HEIGHTS). Under 24 px, a control would be hard to aim at. */
+:root[data-density="compact"] {
+  --type-title: 1.25rem;
+  --type-page: 1.75rem;
+  --space-2: 0.375rem;
+  --space-3: 0.5rem;
+  --space-4: 0.75rem;
+  --space-5: 1rem;
+  --space-6: 1.5rem;
+  --control-small: 1.5rem;
+  --control: 1.75rem;
+}
+
+/* Straight corners (KAN-150): everywhere, whatever the palette. What is a disc
+   by nature stays one: a radio, a colour, an artist's picture. */
+:root:root[data-corners="square"] {
+  --frame-radius: 0px;
+  --round-pill: 0px;
+  --round-disc: 0px;
+}
+
+/* On a dark page, a shadow is barely seen: deeper. */
+:root[data-theme="dark"] {
+  --shadow-lifted: 0 2px 10px rgb(0 0 0 / 45%);
+  --shadow-menu: 0 6px 20px rgb(0 0 0 / 55%);
+  --shadow-window: 0 12px 40px rgb(0 0 0 / 60%);
+}
+
+/* --- What floats (KAN-201) ----------------------------------------------
+   A menu, a panel a button opens, a notice: over a page, so lighter than its
+   panels in the dark, where a shadow does not say it. In the light, the
+   panels are as light as can be: the shadow does. Its grey and its main
+   colour (appearance.ts) are as easy to read there as on a panel. */
+:root {
+  --surface-overlay: var(--panel);
+  --overlay-muted: var(--muted);
+  --overlay-error: var(--error);
+  --overlay-accent: var(--accent);
+}
+
+:root[data-theme="dark"]:not([data-contrast="high"]) {
+  --surface-overlay: color-mix(in srgb, var(--text) 10%, var(--panel));
+  --overlay-muted: color-mix(in srgb, var(--text) 35%, var(--muted));
+  --overlay-error: color-mix(in srgb, var(--text) 35%, var(--error));
+}
+
+:where(
+  .track-menu,
+  .columns-panel,
+  .filter-panel,
+  .queue-panel,
+  .chooser-popover,
+  .sleep-choices,
+  .jump-to,
+  .focus-tip,
+  .toast
+) {
+  --panel: var(--surface-overlay);
+  --muted: var(--overlay-muted);
+  --error: var(--overlay-error);
+  --accent: var(--overlay-accent);
+
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: var(--shadow-menu);
+  text-shadow: none;
+}
+
+/* What is drawn from the panel it is on: a card (--raised); a button, a step
+   above a card, which it may lie on; the line at a button's foot, 3:1 on a
+   panel and on the page, in every palette (appearance.test.ts). A whole
+   ground at 3:1 would not leave its words 4.5:1. */
+:root,
+:where(
+  .track-menu,
+  .columns-panel,
+  .filter-panel,
+  .queue-panel,
+  .chooser-popover,
+  .sleep-choices,
+  .jump-to,
+  .focus-tip,
+  .toast
+) {
+  --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
+  --button: color-mix(in srgb, var(--text) 12%, var(--panel));
+  --edge: color-mix(in srgb, var(--text) var(--edge-share), var(--panel));
+
+  /* The three states (KAN-204), below: what is active, selected, playing. */
+  --active-ground: color-mix(in srgb, var(--text) 16%, transparent);
+  --active-muted: color-mix(in srgb, var(--text) 60%, var(--muted));
+  --selected-ground: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  --playing-ground: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --playing-words: color-mix(in srgb, var(--text) 40%, var(--accent));
+}
+
+:root {
+  --edge-share: 58%;
+}
+
+:root[data-theme="dark"] {
+  --edge-share: 53%;
+}
+
+body {
+  margin: 0;
+}
+
+/* The window itself never scrolls (KAN-164): what is in it does. */
+html,
+body {
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* --- Controls (KAN-197) -------------------------------------------------
+   The browser's own, their keyboard with them, drawn like the rest: in the
+   page's typeface and in the main colour. */
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* What is left to the browser, a progress bar. */
+:root {
+  accent-color: var(--accent);
+}
+
+/* A slider (Slider.tsx): what is behind the thumb is filled, from the least
+   value or from 0 dB. The thumb has its size under the mouse or the
+   keyboard, a smaller one at rest. */
+.slider {
+  --slider-track: 4px;
+  --slider-thumb: 12px;
+  --slider-rail: color-mix(in srgb, var(--text) 24%, transparent);
+  --slider-way: to right;
+  --slider-fill: var(--accent);
+
+  appearance: none;
+  box-sizing: border-box;
+  height: 1.25rem;
+  margin: var(--space-half);
+  border-radius: var(--round-small);
+  background: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track);
+  border-radius: var(--round-pill);
+  background: linear-gradient(
+    var(--slider-way),
+    var(--slider-rail) calc(var(--fill-from) * 100%),
+    var(--slider-fill) calc(var(--fill-from) * 100%) calc(var(--fill-to) * 100%),
+    var(--slider-rail) calc(var(--fill-to) * 100%)
+  );
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  margin-block-start: calc((var(--slider-track) - var(--slider-thumb)) / 2);
+  border: none;
+  border-radius: 50%;
+  background: var(--slider-fill);
+  scale: 0.7;
+}
+
+.slider:is(:hover, :focus-visible, :active):not(:disabled)::-webkit-slider-thumb {
+  scale: 1;
+}
+
+.slider:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+:root[data-contrast="high"] .slider {
+  --slider-rail: var(--muted);
+}
+
+/* --- The button that plays (KAN-207) --------------------------------------
+   One look, on a page, a cover, in each player: the main colour, or what the
+   palette says (--play, --play-text, --play-glow). Each place gives its size. */
+:root {
+  --play: var(--accent);
+  --play-text: var(--accent-text);
+  --play-glow: 0 0 transparent;
+}
+
+:root:root :is(.play-big, .tile-play, .now-play, .mini-play) {
+  border-radius: var(--round-disc);
+  background: var(--play);
+  color: var(--play-text);
+  box-shadow: var(--play-glow);
+}
+
+:root:root .tile-play {
+  box-shadow: var(--play-glow), var(--shadow-lifted);
+}
+
+/* --- Scroll bars (KAN-198) ----------------------------------------------
+   The browser's own, thin, in the text's colour with nothing behind them:
+   each palette has its own. What scrolls keeps the bar's place while it has
+   none (scrollbar-gutter), so that nothing moves when it comes: on both
+   sides where two margins are to stay alike, and taken from a margin where
+   there is one. A menu opens at its size: it has no place to keep. */
+:root {
+  /* The width of a thin one. */
+  --scroll-bar: 10px;
+  --scroll-thumb: color-mix(in srgb, var(--text) 55%, transparent);
+
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+:root[data-theme="dark"] {
+  --scroll-thumb: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+/* On the glass over an image, paler or darker than a panel. */
+:root[data-glass] {
+  --scroll-thumb: color-mix(in srgb, var(--text) 75%, transparent);
+}
+
+:root[data-contrast="high"] {
+  --scroll-thumb: var(--muted);
+}
+
+* {
+  scrollbar-width: thin;
+}
+
+/* What is typed in and a list of choices (KAN-208), as high as the buttons:
+   their edge is the line at a button's foot, 3:1 inside and out. */
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])),
+select,
+textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+/* The example in an empty one: as readable as any second line. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The arrow of a list, in the text's colour. */
+select {
+  appearance: none;
+  padding-right: var(--space-6);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%),
+    linear-gradient(-45deg, transparent 50%, currentcolor 50%);
+  background-position:
+    right calc(0.7rem + 4px) top 55%,
+    right 0.7rem top 55%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+input:where(
+    :not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])
+  ):hover:not(:disabled),
+:is(select, textarea):hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* Boxes to tick and buttons to choose one of several. */
+input:where([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  margin: var(--space-half) var(--space-1);
+  border: 1.5px solid var(--muted);
+  border-radius: var(--round-small);
+  background: var(--bg);
+  /* Its own baseline is its tick's foot: the box would hang under the line. */
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+input:where([type="radio"]) {
+  border-radius: 50%;
+}
+
+input:where([type="checkbox"], [type="radio"])::before {
+  content: "";
+  width: 0.65rem;
+  height: 0.65rem;
+  background: var(--accent-text);
+  clip-path: polygon(14% 46%, 3% 58%, 39% 92%, 98% 21%, 86% 10%, 38% 69%);
+  scale: 0;
+}
+
+input:where([type="radio"])::before {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  clip-path: none;
+}
+
+input:where([type="checkbox"], [type="radio"]):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input:where([type="checkbox"], [type="radio"]):checked::before {
+  scale: 1;
+}
+
+input:where([type="checkbox"], [type="radio"]):hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+input:where([type="checkbox"], [type="radio"]):disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Windows' own contrast themes take the colours away: theirs then. */
+@media (forced-colors: active) {
+  .slider,
+  select,
+  input:where([type="checkbox"], [type="radio"]) {
+    appearance: auto;
+  }
+
+  select {
+    background-image: none;
+  }
+
+  input:where([type="checkbox"], [type="radio"])::before {
+    content: none;
+  }
+}
+
+/* --- Buttons (KAN-199) --------------------------------------------------
+   Three levels: what a zone is for, full, only one of them there; the others,
+   on a ground of their own; and, beside those, what is seldom used, its words
+   alone. Two heights. Fully round is for the tabs and the filters. */
+/* The border that is not seen is drawn by Windows' own contrast themes. */
+.btn {
+  box-sizing: border-box;
+  min-height: var(--control);
+  border: 1px solid transparent;
+  border-bottom-color: var(--edge);
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-3);
+  background: var(--button);
+  font-size: var(--type-row);
+  cursor: pointer;
+}
+
+:where(:root[data-contrast="high"]) .btn {
+  border-color: var(--border);
+}
+
+/* In a dense place: a row, a tool of a window. */
+.btn-small {
+  min-height: var(--control-small);
+  padding: 0 var(--space-2);
+}
+
+/* A sign alone, as wide as it is high. */
+.btn.icon {
+  display: inline-grid;
+  place-content: center;
+  width: var(--control);
+  padding: 0;
+}
+
+.btn-small.icon {
+  width: var(--control-small);
+}
+
+.btn-quiet {
+  border-color: transparent;
+  background: none;
+}
+
+/* The first of a row: its words, not its ground, on the edge of the text. */
+:is(.cover-actions, .dup-actions) > .btn-quiet:first-child {
+  margin-left: calc(-1 * var(--space-3));
+}
+
+/* What deletes, or takes away with no way back in a click: in red, and full
+   in the question it opens. A little toward the text, for its ground. */
+.btn-danger {
+  color: color-mix(in srgb, var(--error) 80%, var(--text));
+}
+
+.btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-primary.btn-danger {
+  border-color: var(--error);
+  background: var(--error);
+  color: var(--danger-text);
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* --- Icons (KAN-206, Icon.tsx) -------------------------------------------
+   Drawn, never a character: a font has its own, or none. Beside words, it
+   sits on their line. In the place of a cover, it takes its share of it. */
+svg.icon {
+  flex: none;
+  vertical-align: text-bottom;
+}
+
+:is(.now-cover-none, .row-cover, .album-cover, .folder-mark, .side-thumb-large) > .icon {
+  width: 40%;
+  height: 40%;
+}
+
+/* --- Cards (KAN-205) ----------------------------------------------------
+   One card, on every page: a ground a step above the panel it is on, no
+   line around it, the corners of a control. Right on the page in the classic
+   layout: a panel's own ground. Its room inside is its own class's. */
+.card {
+  border: 1px solid transparent;
+  border-radius: var(--round);
+  background: var(--card, var(--raised));
+}
+
+:root[data-layout="classic"] main {
+  --card: var(--panel);
+}
+
+:root[data-contrast="high"] .card {
+  border-color: var(--border);
+}
+
+/* --- Small pieces (KAN-212) ----------------------------------------------
+   Each is one class on every page, written here and nowhere else: the place
+   it is in gives its margin, never another look. A card, a button, a field
+   and what floats are above. */
+
+/* A word beside a name: something to know of it. */
+.badge {
+  border-radius: var(--round-pill);
+  padding: 0 var(--space-2);
+  background: var(--warning-bg);
+  color: var(--text);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+
+/* Something chosen that a click takes away, or puts in. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--round-pill);
+  padding: var(--space-half) var(--space-2);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--text);
+  font-size: var(--type-note);
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+}
+
+/* A button that is a word of the text around it. */
+.link-btn {
+  border: none;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+/* The name of a track, an artist, an album: its text's own colour. */
+.link-quiet {
+  max-width: 100%;
+  color: inherit;
+  text-align: left;
+}
+
+/* A key. */
+kbd {
+  border: 1px solid var(--border);
+  border-radius: var(--round-small);
+  padding: 0 var(--space-1);
+  font: inherit;
+  font-size: var(--type-small);
+}
+
+/* One line of a menu: its icon, its name, then its key or what says it opens
+   others. */
+.menu-entry {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  border: none;
+  border-radius: var(--round-small);
+  padding: var(--space-1) var(--space-3);
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-entry > .icon {
+  color: var(--muted);
+}
+
+.menu-entry:hover,
+.menu-entry:focus-visible,
+.menu-entry[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+/* What the page has to say, where it is about. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+  border-radius: var(--round);
+  padding: var(--space-2) var(--space-3);
+  background: var(--warning-bg);
+}
+
+/* --- Answers to a gesture (KAN-196) -------------------------------------
+   Every control has three states of its own: under the mouse, pressed, under
+   the keyboard. With fewer animations (data-motion, below), the states stay
+   and nothing moves. */
+:root {
+  /* A button gives way under the press; the play buttons rise under the mouse. */
+  --press: 0.95;
+  --lift: 1.05;
+
+  /* A button under the mouse, over whatever ground it has. */
+  --wash: inset 0 0 0 99rem var(--hover);
+  /* A row pressed, too wide to give way. */
+  --pressed: color-mix(in srgb, var(--text) 16%, transparent);
+
+  /* Away from their text: easier to read, never less. */
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, black);
+  --error-hover: color-mix(in srgb, var(--error) 86%, black);
+}
+
+:root[data-theme="dark"] {
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, white);
+  --error-hover: color-mix(in srgb, var(--error) 86%, white);
+}
+
+:where(
+  button,
+  select,
+  input,
+  [role="row"],
+  .artist-row,
+  .album-cover,
+  .tile-play,
+  .palette-choice,
+  .layout-choice,
+  .swatch
+) {
+  transition: var(--time-hover) var(--ease);
+  transition-property: background-color, border-color, color, box-shadow, opacity, filter, scale;
+}
+
+/* The ring (KAN-203): where the keyboard is. The same on all that takes it, on
+   the row or the tile a list has it on (data-keys: FocusTips.tsx), and around
+   the picture of a choice. */
+:focus-visible,
+:root[data-keys] :is(.track-scroll, .album-tracks, .album-scroll, .artist-scroll):focus .focused,
+:is(.album-scroll, .artist-scroll).asked .focused,
+:is(.album-view, .artist-view):has(> .jump-to) .focused,
+:is(.swatch, .layout-choice, .palette-choice):has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--ring-offset, 2px);
+}
+
+/* Brought into view with its ring, and a picture as a whole: the choice
+   hidden in it is as large as it is. */
+:where(button, a, input, select, textarea, summary, [tabindex]) {
+  scroll-margin: var(--space-1);
+}
+
+:is(.swatch, .layout-choice, .palette-choice) > input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+/* A list says it on its row, not around it all. */
+:is(.track-scroll, .album-tracks, .album-scroll, .artist-scroll):focus:has(.focused) {
+  outline: none;
+}
+
+/* Inside, in what cuts all that leaves it, or where the next one touches. */
+:where(
+  .track-scroll,
+  .album-tracks,
+  .album-scroll,
+  .artist-scroll,
+  .mediatheque,
+  .side-panel,
+  .now-card,
+  .queue-list,
+  .track-menu,
+  .sleep-choices,
+  .chooser,
+  .view-tabs,
+  .trail,
+  .now-next,
+  .module-title,
+  .modules-btn,
+  .tag-input,
+  .time-field,
+  .search-field,
+  .folder-list,
+  .cover-pictures,
+  .columns-panel .btn
+) {
+  --ring-offset: -2px;
+}
+
+.album-tile {
+  --ring-offset: 2px;
+}
+
+/* Given the keyboard as they open, to go on from there: not to be used. */
+:where([aria-modal="true"], [role="dialog"], main, h1, h2, h3):focus-visible {
+  outline: none;
+}
+
+:is(.btn, .tag-reset, .toast-close, .queue-play, .now-next-play):hover:not(:disabled),
+:is(.preset, .health-check):hover:not([aria-pressed="true"]),
+:is(.palette-choice, .layout-choice):hover:not(:has(input:checked)),
+.view-tabs [role="tab"]:hover:not([aria-selected="true"]) {
+  box-shadow: var(--wash);
+}
+
+.btn-primary:hover:not(:disabled),
+.update-btn:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  box-shadow: none;
+}
+
+.btn-danger:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--error) 55%, var(--text));
+}
+
+.btn-primary.btn-danger:hover:not(:disabled) {
+  border-color: var(--error-hover);
+  background: var(--error-hover);
+  color: var(--danger-text);
+}
+
+:is(.sort-btn, .module-grip):hover {
+  color: var(--text);
+}
+
+.col-resize:hover {
+  border-right-color: var(--accent);
+}
+
+:is(.now-play, .play-big, .mini-play, .tile-play):hover:not(:disabled),
+.swatch:hover:not(:has(input:disabled)) {
+  filter: brightness(1.1);
+  scale: var(--lift);
+}
+
+/* Pressed: smaller and darker, or a row's ground more marked. */
+:is(button, .tile-play, .palette-choice, .layout-choice, .swatch):active:not(:disabled) {
+  filter: brightness(0.85);
+  scale: var(--press);
+}
+
+:is(.link-btn, .bar-name, .sort-btn, .now-time-switch):active {
+  opacity: 0.7;
+  scale: none;
+}
+
+:is(.col-resize, .module-grip):active {
+  scale: none;
+  color: var(--accent);
+}
+
+:root:root
+  :is(
+    .side-item,
+    .side-title,
+    .nav-btn,
+    .side-panel li button,
+    .menu-entry:not(.menu-greyed),
+    .cover-pictures button,
+    .folder-row,
+    .folder-follow,
+    .found-card,
+    .queue-play,
+    .now-next-play,
+    .artist-row,
+    .health-check,
+    .preset,
+    .fold-head,
+    .track-body .track-row:not(.selected)
+  ):active:not(:has(:is(button, .tile-play):active)) {
+  background-color: var(--pressed);
+  filter: none;
+  scale: none;
+}
+
+.album-tile:active:not(:has(.tile-play:active)) .album-cover {
+  scale: max(0.98, var(--press));
+}
+
+/* What opens comes in by a few pixels, from where it was asked: up from the
+   player's bar and the notices, down from a button. */
+@keyframes come-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--come-from, 4px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.track-menu,
+.sleep-choices,
+.chooser-popover,
+.columns-panel,
+.filter-panel,
+.jump-to {
+  animation: come-in var(--time-menu) var(--ease);
+}
+
+.chooser-popover,
+.columns-panel,
+.filter-panel,
+.jump-to {
+  --come-from: -4px;
+}
+
+.dialog,
+.queue-panel,
+.toast {
+  animation: come-in var(--time-panel) var(--ease);
+}
+
+.dialog-backdrop {
+  animation: fade-in var(--time-menu) var(--ease);
+}
+
+/* --- The three states (KAN-204) -----------------------------------------
+   Active: the page, the tab, the choice in use, what is on. A ground in the
+   text's colour, a stroke of the main colour: before a row of a column, under
+   what has others beside it, around a picture.
+   Selected: what the next gesture is about, rows. Their whole ground in the
+   main colour.
+   Playing: the speaker (PlayingMark), and the title in the main colour; the
+   ground a little of it. A row may be both: the ground of the one, the
+   speaker and the title of the other.
+   Over what each of them does under the mouse. */
+:root:root
+  :is(
+    .nav-btn.active,
+    .side-title[aria-current="page"],
+    .side-item[aria-current="true"],
+    .side-panel li button[aria-current="true"],
+    .dup-kept,
+    .view-tabs [role="tab"][aria-selected="true"],
+    .btn-on,
+    .btn[aria-pressed="true"],
+    :is(.now-btn, .mini-btn):is([aria-pressed="true"], .now-on):not(.now-heart, .mini-heart)
+  ) {
+  --muted: var(--active-muted);
+
+  background-color: var(--active-ground);
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: var(--stroke-at, center bottom);
+  background-size: var(--stroke, 1rem 3px);
+  color: var(--text);
+}
+
+:is(
+  .pages-nav .nav-btn:not(.nav-bare),
+  .side-title,
+  .side-item,
+  .side-panel li button,
+  .dup-copies > li
+) {
+  --stroke-at: left center;
+  --stroke: 3px 60%;
+}
+
+:is(
+  .nav-btn.active,
+  .side-panel li button[aria-current="true"],
+  .view-tabs [aria-selected="true"]
+) {
+  font-weight: 600;
+}
+
+/* On a ground of its own already. */
+.btn {
+  --active-ground: color-mix(in srgb, var(--text) 16%, var(--button));
+}
+
+:root:root
+  :is(
+    :is(.preset, .cover-pictures button)[aria-pressed="true"],
+    :is(.layout-choice, .palette-choice, .online-edition):has(input:checked)
+  ) {
+  --muted: var(--active-muted);
+
+  border-color: var(--accent);
+  background: var(--active-ground);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:root:root :is(.track-body .track-row.selected, .queue-list li.chosen) {
+  --muted: var(--active-muted);
+  --playing-words: color-mix(in srgb, var(--text) 65%, var(--accent));
+
+  background: var(--selected-ground);
+}
+
+:root:root
+  :is(.track-body .track-row.current-track, .queue-list li[aria-current="true"]):not(
+    .selected,
+    .chosen
+  ) {
+  background: var(--playing-ground);
+}
+
+.track-body .track-row:is(.selected, .current-track):hover {
+  box-shadow: var(--wash);
+}
+
+.track-body .track-row.current-track [role="gridcell"]:has(> .playing-mark),
+.queue-list li[aria-current="true"] .queue-title {
+  color: var(--playing-words);
+}
+
+/* --- The window: its bar, its banners, its page -------------------------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-2) var(--space-4);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-weight: 600;
+  font-size: var(--type-heading);
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.nav-btn {
+  background: none;
+  border: none;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-3);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.nav-btn:hover {
+  color: var(--text);
+}
+
+.update-btn {
+  margin-left: auto;
+  border: none;
+  border-radius: var(--round-pill);
+  padding: var(--space-1) var(--space-3);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--type-note);
+  cursor: pointer;
+}
+
+.update-btn.busy {
+  cursor: default;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--type-row);
+}
+
+.banner span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.banner-warning {
+  background: var(--warning-bg);
+}
+
+.banner-error {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}
+
+h1 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-title);
+}
+
+/* The heavier of the two weights, where the browser takes 700. */
+:where(h1, h2, h3, h4, h5, h6, th, strong, b) {
+  font-weight: 600;
+}
+
+.settings h1 {
+  margin-bottom: var(--space-4);
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.page-head h1 {
+  margin: 0;
+}
+
+.empty {
+  padding: var(--space-5);
+  text-align: center;
+}
+
+/* --- Files dragged in (KAN-74) ------------------------------------------- */
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  pointer-events: none;
+}
+
+.drop-overlay p {
+  border-radius: var(--round);
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel);
+  font-size: var(--type-heading);
+  font-weight: 600;
+}
+
+/* Where dragged files fall (KAN-74): above the dialogs, never in the way. */
+.drop-overlay,
+.drop-strip,
+.drop-target {
+  z-index: var(--layer-drop);
+}
+
+/* The veil steps back when the files fall on the band or a playlist. */
+.drop-overlay-aside {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* The band to play them, at the bottom: over the player's bar, or alone. */
+.drop-strip {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 5.5rem;
+  border: 3px dashed var(--accent);
+  background: var(--panel);
+  font-size: var(--type-body);
+  font-weight: 600;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.drop-strip-shown {
+  visibility: visible;
+}
+
+.drop-target {
+  position: fixed;
+  border: 3px solid var(--accent);
+  border-radius: var(--round);
+  pointer-events: none;
+}
+
+.drop-strip.drop-target-on,
+.drop-target.drop-target-on {
+  border-style: solid;
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+}
+
+.drop-target.drop-target-on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* --- The page, and what is said on it ------------------------------------ */
+
+.status-ok {
+  color: var(--ok);
+}
+
+.status-error {
+  color: var(--error);
+}
+
+.status-info {
+  color: var(--muted);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+/* Read by screen readers, not shown. */
+.sr-only {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* What holds such a text keeps it: placed from the page instead, it stretches
+   the window to where it would be in a list unrolled (KAN-164). Of no weight:
+   an element placed otherwise stays so. */
+:where(:has(> :is(.sr-only, .action-word))) {
+  position: relative;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+/* --- Appearance (KAN-44): density, motion, background, neon, zoom ------ */
+
+/* Fewer animations: asked on the Appearance page, or by Windows. The states
+   of a control still show, by their colours alone. */
+:root[data-motion="reduce"] {
+  --press: 1;
+  --lift: 1;
+}
+
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press: 1;
+    --lift: 1;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Behind the page: the background image under its veil, and the neon. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-behind);
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+
+.backdrop-image {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+}
+
+/* The cover of the track loaded (KAN-46): blurred into colours, its blurred
+   edges past the window's. */
+.backdrop-image.is-cover {
+  inset: -10%;
+  filter: blur(48px) saturate(1.2);
+}
+
+.backdrop-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--veil);
+}
+
+/* Two soft lights that sweep across like a wave. Only their transform moves:
+   no repaint of the page. */
+.neon span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 80vmax;
+  height: 44vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--neon) 85%, transparent),
+    color-mix(in srgb, var(--neon) 40%, transparent) 40%,
+    transparent 75%
+  );
+  animation: neon-wave var(--neon-duration) ease-in-out infinite;
+  will-change: transform;
+}
+
+.neon span + span {
+  width: 60vmax;
+  height: 32vmax;
+  opacity: 0.75;
+  animation-delay: calc(var(--neon-duration) / -2);
+  animation-direction: reverse;
+}
+
+:root[data-theme="light"] .neon span {
+  opacity: 0.7;
+}
+
+/* Still, in the middle, when animations are reduced. */
+:root[data-motion="reduce"] .neon span {
+  transform: translate(15vw, 25vh);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neon span {
+    transform: translate(15vw, 25vh);
+  }
+}
+
+@keyframes neon-wave {
+  0% {
+    transform: translate(-70vmax, 55vh) rotate(-8deg);
+  }
+
+  25% {
+    transform: translate(-10vw, 10vh) rotate(6deg);
+  }
+
+  50% {
+    transform: translate(35vw, 60vh) rotate(-6deg);
+  }
+
+  75% {
+    transform: translate(70vw, 5vh) rotate(8deg);
+  }
+
+  100% {
+    transform: translate(110vw, 50vh) rotate(-8deg);
+  }
+}
+
+/* Over a background, the page lets it through: panels a little transparent
+   and blurred behind, so the text stays on a calm surface. Légère (KAN-116):
+   the panel at 84 %, opaque enough that grey text keeps 4.5:1 in the worst
+   case, a white image under the default veil, or the neon at its brightest
+   (appearance.test.ts). Verre and Forte set --glass and --glass-tint on
+   <html> (appearance.ts, glassOf): black or white, just enough of it. */
+:root[data-backdrop] {
+  --glass: 84%;
+  --glass-filter: blur(14px);
+
+  background: transparent;
+}
+
+/* Verre and Forte: the image keeps its colours as the tint darkens it
+   (GLASS_SATURATE); Forte blurs it less. */
+:root[data-backdrop][data-glass] {
+  --glass-filter: blur(14px) saturate(1.4);
+}
+
+:root[data-backdrop][data-glass="high"] {
+  --glass-filter: blur(10px) saturate(1.4);
+}
+
+:root[data-backdrop] .app {
+  background: transparent;
+}
+
+:root[data-backdrop] .topbar,
+:root[data-backdrop] .side-panel,
+:root[data-backdrop] .track-scroll,
+:root[data-backdrop] .card,
+:root[data-backdrop] .search-field {
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
+  backdrop-filter: var(--glass-filter);
+}
+
+/* Its edge, on the glass: the grey that is readable there. */
+:root[data-backdrop] :is(.search-field, .search-pill) {
+  --edge: var(--muted);
+}
+
+/* The header of the list stays nearly solid: rows scroll under it. */
+:root[data-backdrop] .track-head {
+  background: color-mix(in srgb, var(--glass-tint, var(--panel)) 94%, transparent);
+}
+
+/* Text right on the background (titles, tabs, hints): a halo of the
+   theme's own colour around each letter, or the palette's (--halo,
+   themes.css). Not inside the panels. */
+:root[data-backdrop] main {
+  text-shadow:
+    0 0 2px var(--halo, var(--bg)),
+    0 0 6px var(--halo, var(--bg)),
+    0 0 12px var(--halo, var(--bg));
+}
+
+/* The tabs are buttons, which take no shadow from the text around them
+   (the browser's own style) unless told to (KAN-122). */
+:root[data-backdrop] .view-tabs [role="tab"] {
+  text-shadow: inherit;
+}
+
+:root[data-backdrop] :is(.card, .track-scroll, .side-panel, .search-field, .btn, .dialog) {
+  text-shadow: none;
+}
+
+/* The zoom level, a moment after it changes. */
+.zoom-level {
+  position: fixed;
+  top: 4rem;
+  left: 50%;
+  z-index: var(--layer-window);
+  transform: translateX(-50%);
+  border-radius: var(--round-pill);
+  padding: var(--space-1) var(--space-4);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+  pointer-events: none;
+}

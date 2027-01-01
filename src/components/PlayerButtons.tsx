@@ -92,7 +92,7 @@ export function PlayerButtons({
         // Ctrl+V (KAN-75): said, and undone here.
         <button
           type="button"
-          className="now-stop-after"
+          className="chip now-stop-after"
           title="Ne plus s'arrêter après ce morceau (Ctrl+V)"
           onClick={() => {
             control({ action: "stopAfter", on: false });
@@ -106,7 +106,7 @@ export function PlayerButtons({
       {state.ended && (
         <button
           type="button"
-          className="now-stop-after"
+          className="chip now-stop-after"
           title="Ajouter des morceaux proches du dernier, et les lire"
           onClick={onGoOn}
         >

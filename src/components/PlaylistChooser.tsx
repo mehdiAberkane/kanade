@@ -97,7 +97,7 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
         <button
           type="button"
           role={itemRole}
-          className="chooser-new"
+          className="menu-entry chooser-new"
           onClick={() => {
             setError(null);
             setCreating(true);
@@ -126,7 +126,13 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
             <Fragment key={i}>
               {i > 0 && <hr className="menu-line" />}
               {group.map((p) => (
-                <button key={p.id} type="button" role={itemRole} onClick={() => void addTo(p)}>
+                <button
+                  key={p.id}
+                  type="button"
+                  role={itemRole}
+                  className="menu-entry"
+                  onClick={() => void addTo(p)}
+                >
                   <span className="chooser-name">
                     <Marked text={p.name} words={words} />
                   </span>

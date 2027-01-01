@@ -559,7 +559,7 @@ mod tests {
 
     /// The colours the interface checks (src/lib/appearance.ts, the
     /// `surfaces` of each palette, KAN-117), for the glass of KAN-116 and
-    /// the contrast of each palette, are those the page shows: src/App.css
+    /// the contrast of each palette, are those the page shows: src/styles/base.css
     /// for the base palette, src/themes.css for the others. And the image
     /// under the glass is saturated as the interface counts it
     /// (`GLASS_SATURATE`). The interface's tests cannot read the CSS.
@@ -576,7 +576,7 @@ mod tests {
             &text[from..from + text[from..].find('}').unwrap()]
         }
         let interface = include_str!("../../../src/lib/appearance.ts");
-        let page = include_str!("../../../src/App.css");
+        let page = include_str!("../../../src/styles/base.css");
         let themes = include_str!("../../../src/themes.css");
         let list = &interface[interface.find("export const PALETTES").unwrap()..];
         let list = &list[..list.find("\n];").unwrap()];

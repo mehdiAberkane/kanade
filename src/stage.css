@@ -19,7 +19,7 @@
   position: fixed;
   inset: 0;
   /* Over the page, out of sight behind it; under the windows of the keys. */
-  z-index: 1;
+  z-index: var(--layer-above);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -57,7 +57,7 @@
 .stage-behind {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--layer-behind);
   overflow: hidden;
   background: var(--bg);
 }

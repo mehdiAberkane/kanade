@@ -711,7 +711,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - une sélection de plusieurs morceaux est lue à voix haute (`ChosenSaid` de `TrackTable`) ;
   - le cœur et les étoiles d'une ligne font 24 px : la colonne Note en fait 120, et le titre
     cède jusqu'à 104 px pour que les colonnes tiennent à 1 440.
-- Actif, sélectionné, en lecture (KAN-204, « The three states » en tête d'`App.css`, règles dans
+- Actif, sélectionné, en lecture (KAN-204, « The three states » en tête de `base.css`, règles dans
   `docs/interface.md`) : un habillage par état, écrit une fois pour tous les écrans. Une page, un
   onglet, un bouton en marche : un fond gris et un trait de la couleur principale ; une ligne
   sélectionnée : toute teintée ; ce qui joue : le haut-parleur et le titre en couleur. Un nouvel
@@ -1624,7 +1624,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Apparence (KAN-44, Réglages › Apparence) :
   - les choix et leur effet sur `<html>` sont dans `src/lib/appearance.ts` : attributs
     `data-theme`, `data-contrast`, `data-density`, `data-motion`, `data-backdrop`,
-    `data-palette` (KAN-117), et variables CSS lues par `App.css` et `themes.css` ;
+    `data-palette` (KAN-117), et variables CSS lues par les feuilles de style ;
   - `AppearanceProvider` lit l'apparence au lancement, applique chaque changement tout de
     suite et l'enregistre 300 ms plus tard. La dernière apparence est aussi dans le
     stockage du navigateur, appliquée avant le premier rendu (`main.tsx`), chaque
@@ -1676,7 +1676,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Dans une page étroite, le sommaire passe au-dessus (`@container settings-rail`). La
     requête est sur sa propre colonne, jamais sur la page : un conteneur deviendrait le coin
     d'où se placent les fenêtres ouvertes dedans.
-- Échelles de l'interface (KAN-195, « The scales » en tête d'`App.css`, règles dans
+- Feuilles de style (KAN-212, règles dans `docs/interface.md`) : une par zone dans `src/styles`,
+  réunies par `src/App.css`, dont l'ordre compte (à poids égal, la dernière règle gagne) :
+  `base.css` d'abord, puis les pages, puis les dispositions.
+  - Une pièce (pastille, puce, lien, touche, ligne de menu, avis, carte) a une classe, écrite une
+    fois dans `base.css` (« Small pieces ») : ailleurs, seulement sa marge. Un test le vérifie.
+  - Un niveau (`z-index`) est une variable `--layer-*`, jamais un nombre (`src/scale.test.ts`).
+  - Les tests les lisent ensemble par `src/dev/sheets.ts` : jsdom ne suit pas `@import`.
+- Échelles de l'interface (KAN-195, « The scales » en tête de `base.css`, règles dans
   `docs/interface.md`) : tailles de texte, espaces, coins, ombres, durées, niveaux et
   hauteurs de contrôle en variables. Une nouvelle règle en prend une, jamais une valeur à
   elle : `src/scale.test.ts` la refuse.
@@ -1688,14 +1695,14 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - « Affichage compact » (KAN-210) : les mêmes variables un cran plus bas, jamais une règle par
     bloc.
   - `--hover` et `--raised` valent pour chaque disposition.
-  - Ce qui flotte (KAN-201, « What floats » en tête d'`App.css`) : menus, panneaux ouverts par un
+  - Ce qui flotte (KAN-201, « What floats » en tête de `base.css`) : menus, panneaux ouverts par un
     bouton, file, minuterie, avis. Son fond (`--surface-overlay`) remplace `--panel` pour tout
     ce qu'il contient, avec son gris, son rouge et sa couleur principale (`overlayAccent`
     d'`appearance.ts`) : 4,5:1, souris dessus comprise, dans chaque palette. La souris passe
     toujours par `--hover`, jamais par `--bg` (un test).
   - Texte (KAN-200) : six tailles et deux graisses, 400 et 600, vérifiées par le même test.
     Aucune valeur d'avant n'y reste. Pas d'italique : les polices livrées n'en ont pas.
-- Contrôles (KAN-197, « Controls » en tête d'`App.css`) : curseurs, listes déroulantes,
+- Contrôles (KAN-197, « Controls » en tête de `base.css`) : curseurs, listes déroulantes,
   cases et boutons radio sont ceux du navigateur, clavier compris, dessinés par Kanade dans
   la police de la page et la couleur principale, dans chaque palette et chaque disposition
   (`src/styles.test.ts`).
@@ -1708,7 +1715,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     texte ne se grise que par `--muted`, jamais par `opacity` (deux tests). Un nouveau genre de
     ligne grisée s'ajoute à la règle de `.track-row.dim`.
   - Avec un thème de contraste de Windows (`forced-colors`), ceux du navigateur reviennent.
-- Boutons (KAN-199, « Buttons » en tête d'`App.css`, règles dans `docs/interface.md`) : trois
+- Boutons (KAN-199, « Buttons » en tête de `base.css`, règles dans `docs/interface.md`) : trois
   niveaux, `btn btn-primary` (un seul par zone), `btn`, `btn btn-quiet` (le texte seul) ;
   `btn-danger` pour ce qui retire, plein seulement dans la question (avec `btn-primary`) ;
   `btn-on` pour un filtre en marche. `btn-small` : 28 px au lieu de 32.
@@ -1719,7 +1726,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     seule.
   - `buttons.test.tsx` compte les principaux de chaque page, zone par zone (`ZONES`) ;
     `windows.test.tsx`, ceux des fenêtres.
-- Barres de défilement (KAN-198, « Scroll bars » en tête d'`App.css`, règles dans
+- Barres de défilement (KAN-198, « Scroll bars » en tête de `base.css`, règles dans
   `docs/interface.md`) : celles du navigateur, fines, de la couleur du texte
   (`--scroll-thumb`), sans fond. Jamais `::-webkit-scrollbar` : Chromium l'ignore dès que les
   propriétés standard sont là.
@@ -1768,7 +1775,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Place : au-dessus de la barre du lecteur, de la pastille du mur, ou au pied de la Scène ;
     à côté de la file d'attente ouverte, jamais sur ses lignes (`--toasts-side`, KAN-175).
     Opaque sur le mur, comme tout ce qui y flotte.
-- Réponse au geste (KAN-196, « Answers to a gesture » en tête d'`App.css`) : chaque contrôle
+- Réponse au geste (KAN-196, « Answers to a gesture » en tête de `base.css`) : chaque contrôle
   a trois états à lui, sous la souris, pressé et sous le clavier, dans chaque palette et
   chaque disposition. `src/styles.test.ts` les compare (`CONTROLS`) : un nouveau genre de
   bouton s'y ajoute.
@@ -1798,7 +1805,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Transparence des panneaux (KAN-116, réglage `transparency` d'Apparence › Fond
   d'écran, `glassOf` de `appearance.ts`) : sur une image, la pochette en fond, le néon
   ou Mica.
-  - « Légère » (`low`) : le panneau à 84 % (`--glass` d'`App.css`), comme avant. Aussi
+  - « Légère » (`low`) : le panneau à 84 % (`--glass` de `base.css`), comme avant. Aussi
     en contraste élevé, quel que soit le choix.
   - « Verre » (`glass`, par défaut, même pour une apparence gardée avant) : du noir (du
     blanc en thème clair) juste assez pour que le texte, le texte gris, les erreurs et
@@ -1816,7 +1823,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Posé sur `<html>` : `data-glass`, `--glass`, `--glass-tint`. L'image sous le verre
     est saturée (`saturate(1.4)`, `GLASS_SATURATE`) : un test vérifie qu'elle ne
     dépasse jamais une image blanche (ni une noire). Les couleurs des palettes
-    (`surfaces` de `PALETTES`) et la saturation sont comparées à `App.css` et
+    (`surfaces` de `PALETTES`) et la saturation sont comparées à `base.css` et
     `themes.css` par un test Rust (`the_glass_checks_the_colours_the_page_shows`) :
     vitest rend la CSS vide, sauf lue comme du texte (`?raw`, KAN-122).
   - Le vert des succès du thème clair est passé à `#166534` : `#1d7a3a` demandait un
@@ -1834,7 +1841,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la pastille et le disque. Une règle prend `--round-small`, `--round`, `--round-panel`,
     `--round-pill` ou `--round-disc`, jamais une valeur (`src/scale.test.ts`).
   - Les coins dessinés à la main de Manga s'écartent par `:not([data-corners="square"])`.
-- Icônes (KAN-206, `Icon.tsx`, « Icons » en tête d'`App.css`, règles dans `docs/interface.md`) :
+- Icônes (KAN-206, `Icon.tsx`, « Icons » en tête de `base.css`, règles dans `docs/interface.md`) :
   toujours un dessin du jeu, jamais un caractère ni un emoji (`Icon.test.tsx` les cherche dans
   les sources), les mêmes dans chaque disposition. Trois tailles en `rem` (16, 20, 24). Dans une
   liste déroulante ou un graphique, où rien ne se dessine, une note se dit en mots
@@ -1842,8 +1849,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
 - Couleur principale (KAN-207, règles dans `docs/interface.md`) : ce qu'on vient faire, ce qui
   est actif, ce qui joue, jamais un décor (`src/styles.test.ts`). Une seule lueur, `--lamp`, et
   un seul habillage du bouton de lecture (`--play`, `--play-text`, `--play-glow`, « The button
-  that plays » en tête d'`App.css`) : un nouveau bouton de ce genre s'ajoute à sa règle.
-- Cartes (KAN-205, « Cards » en tête d'`App.css`) : une seule, la classe `card`, à côté de
+  that plays » en tête de `base.css`) : un nouveau bouton de ce genre s'ajoute à sa règle.
+- Cartes (KAN-205, « Cards » en tête de `base.css`) : une seule, la classe `card`, à côté de
   celle du bloc, qui ne donne que sa marge. Un nouveau bloc de ce genre la prend, et s'ajoute
   à `CARDS` de `src/styles.test.ts`. Le résumé des statistiques (un SVG) prend son fond et ses
   coins (`--card`), jusque dans l'image enregistrée (`rx` de `summaryImage.ts`).
@@ -2068,7 +2075,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     compris (rien l'un sur l'autre, le titre lisible).
   - La fenêtre ne défile jamais, ce qu'elle contient défile (KAN-164, `overflow: hidden` sur
     `html` et `body`). Un texte caché pour les lecteurs d'écran (`.sr-only`, `.action-word`)
-    reste dans ce qui le tient, par une règle sans poids d'`App.css` : placé depuis la page, il
+    reste dans ce qui le tient, par une règle sans poids de `base.css` : placé depuis la page, il
     étirait la fenêtre jusqu'où il serait dans la liste déroulée. Une autre façon de cacher un
     texte s'y ajoute. Dans une fenêtre étroite, une disposition replie ses rangées : ce qui
     dépasse ne s'atteint plus.
@@ -2134,7 +2141,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       gardé.
     - Un bloc coupe ce qui en sort : un menu ouvert dedans est monté sur `document.body`
       (`floating` de `SleepMenu`).
-    - Les blocs s'habillent comme les panneaux de la médiathèque, dans `App.css` et chaque
+    - Les blocs s'habillent comme les panneaux de la médiathèque, dans `library.css` et chaque
       palette (`.module`, `.app-library .center-column` sans `>`) : une nouvelle palette
       les nomme aussi, sinon `src/styles.test.ts` échoue.
   - Mur de pochettes (KAN-159, `layout: "wall"`, `src/lib/wall.ts`, `Wall.tsx`,
