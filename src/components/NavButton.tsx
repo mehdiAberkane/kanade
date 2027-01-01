@@ -12,10 +12,25 @@ export function NavButton(props: {
   /** The player's queue comes from the page's list: the favourites (KAN-96). */
   playing?: "playing" | "paused" | null;
   onSelect: () => void;
+  /** Its picture alone, its name said under the mouse: a window with little room (KAN-192). */
+  bare?: boolean;
   children: string;
 }) {
-  const { active } = props;
+  const { active, children: name } = props;
   const count = props.count ?? 0;
+  if (props.bare && props.icon)
+    return (
+      <button
+        className={`nav-btn nav-bare${active ? " active" : ""}`}
+        aria-label={name}
+        aria-current={active ? "page" : undefined}
+        title={count > 0 ? `${name} (${formatNumber(count)})` : name}
+        onClick={props.onSelect}
+      >
+        <Icon name={props.icon} />
+        {props.playing && <PlayingMark playing={props.playing === "playing"} />}
+      </button>
+    );
   return (
     <button
       className={`nav-btn${active ? " active" : ""}`}
@@ -23,7 +38,7 @@ export function NavButton(props: {
       onClick={props.onSelect}
     >
       {props.icon && <Icon name={props.icon} />}
-      {props.icon ? <span>{props.children}</span> : props.children}
+      {props.icon ? <span>{name}</span> : name}
       {props.playing && <PlayingMark playing={props.playing === "playing"} />}
       {count > 0 && <span className="nav-count">{formatNumber(count)}</span>}
     </button>

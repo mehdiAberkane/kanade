@@ -2009,6 +2009,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Ses deux titres, « Bibliothèques » et « Listes », ouvrent leur page. Ils sont là même
       quand la base ne répond pas : la page dit alors l'erreur. Chacun se replie.
     - Ce qui est replié est dans le stockage du navigateur (`useFold`, `kanade.folds`).
+    - Fenêtre basse ou étroite (KAN-192, `lowWindow`, `narrowWindow`, `data-low` et `data-rail`
+      sur `.app`) : les pages en une rangée d'icônes, ou un rail dont un bouton ouvre la
+      médiathèque à côté (`bare` de `NavButton` et de `MediathequeButton`). Taille minimale de
+      la fenêtre : 720 × 480. Règles dans `docs/interface.md`.
     - Platine, Modules et la classique gardent toutes les pages côte à côte ; le menu du mur
       a la médiathèque à côté, donc ni Listes ni Bibliothèques.
     - Tests : `openPage` (`src/dev/testPages.ts`), qui déplie « Entretien » s'il le faut.

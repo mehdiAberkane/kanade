@@ -178,8 +178,9 @@ function looks() {
 // (each session starts WebView2 with empty storage).
 it("keeps the theme and the zoom chosen, in the window too, after a restart", async () => {
   await launch();
-  // It opens on Apparence › Thème (KAN-171).
-  await kanade.click(`//button[normalize-space()="Réglages"]`);
+  // It opens on Apparence › Thème (KAN-171). In a low window, as on the CI's
+  // screen, the pages are icons, named but without words (KAN-192).
+  await kanade.click(`//button[normalize-space()="Réglages" or @aria-label="Réglages"]`);
   await waitFor(
     () => kanade.run(`return !document.querySelector(".preset").matches(":disabled");`),
     "the appearance read from the database",

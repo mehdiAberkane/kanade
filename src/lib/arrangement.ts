@@ -63,6 +63,16 @@ export const NO_ROOM_FOR_PLAYER = "(width < 960px)";
  */
 export const noRoomForDeck = (size: number) => `(width < ${String(Math.round(8.6 * size))}px)`;
 
+/**
+ * A window too low for the whole left column (KAN-192): its pages are a row
+ * of pictures, so that the médiathèque has the height. Sooner with a larger
+ * text, as Platine's column.
+ */
+export const lowWindow = (size: number) => `(height < ${String(Math.round(7.6 * size))}px)`;
+
+/** A window too narrow for it: a rail of pictures, which opens the médiathèque beside it. */
+export const narrowWindow = (size: number) => `(width < ${String(9 * size)}px)`;
+
 /** Where each block is shown, in a window with room for them all or not. */
 export interface Places {
   player: "bottom" | "top" | "column";

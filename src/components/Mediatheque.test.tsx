@@ -16,7 +16,7 @@ import {
   type Appearance,
   type Layout,
 } from "../lib/appearance";
-import type { Arrangement } from "../lib/arrangement";
+import { lowWindow, narrowWindow, type Arrangement } from "../lib/arrangement";
 
 let libraries: MockLibraries | undefined;
 
@@ -571,6 +571,74 @@ function windowMatching(asked: string) {
     });
   };
 }
+
+describe("a window with little room (KAN-192)", () => {
+  const names = (app: App, list: string) =>
+    side(app, list)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+  const PAGES = ["Musique", "Favoris", "Santé", "Doublons", "Statistiques", "Réglages"];
+
+  it("has the pages on a row of pictures when it is low", async () => {
+    const low = windowMatching(lowWindow(100));
+    backend({ overrides: { favorites_count: () => 12 } });
+    const app = await renderApp();
+    await rows(app);
+    expect(names(app, "Pages")).toEqual([null, null]);
+    low(app, true);
+    expect(names(app, "Pages")).toEqual(PAGES);
+    // Nothing is folded any more: each is a click away.
+    expect(app.screen.queryByRole("button", { name: "Entretien" })).toBeNull();
+    const favorites = side(app, "Pages").getByRole("button", { name: "Favoris" });
+    await app.waitFor(() => {
+      expect(favorites.title).toBe("Favoris (12)");
+    });
+    await openPage(app, "Santé");
+    expect(heading(app)).toBe("Santé");
+    const health = side(app, "Pages").getByRole("button", { name: "Santé" });
+    expect([health.title, health.getAttribute("aria-current")]).toEqual(["Santé", "page"]);
+    // The médiathèque is still there, and has the rest of the height.
+    expect(
+      side(app, "Bibliothèques suivies").getByRole("button", { name: /^Musique/ }),
+    ).toBeTruthy();
+    expect(blocks(app)).toContain("Largeur du menu");
+    low(app, false);
+    expect(names(app, "Pages")).toEqual([null, null]);
+  });
+
+  it("has a rail when it is narrow, which opens the médiathèque beside it", async () => {
+    const narrow = windowMatching(narrowWindow(100));
+    backend();
+    const app = await renderApp();
+    await rows(app);
+    narrow(app, true);
+    expect([...names(app, "Pages"), ...names(app, "Entretien et réglages")]).toEqual(PAGES);
+    // Too narrow for its width to be chosen.
+    expect(blocks(app)).toEqual(["top", "menu", "page"]);
+    expect(app.screen.queryByRole("navigation", { name: "Listes de lecture" })).toBeNull();
+
+    const open = app.screen.getByRole("button", {
+      name: "Toute la musique : choisir une bibliothèque ou une liste",
+    });
+    await app.user.click(open);
+    await app.user.click(
+      await side(app, "Listes de lecture").findByRole("button", { name: /^Apéro jazz/ }),
+    );
+    expect(heading(app)).toBe("Apéro jazz");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("marks the favourites' picture when what plays comes from them", async () => {
+    const { NavButton } = await import("./NavButton");
+    const { render, screen } = await import("@testing-library/react");
+    render(
+      <NavButton active={false} icon="heart" bare playing="paused" onSelect={vi.fn()}>
+        Favoris
+      </NavButton>,
+    );
+    expect(screen.getByRole("button", { name: "Favoris" }).textContent).toBe("En pause");
+  });
+});
 
 describe("its blocks where they are chosen (KAN-155)", () => {
   const EDGE = "Largeur du menu";

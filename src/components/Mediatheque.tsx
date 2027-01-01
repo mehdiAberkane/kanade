@@ -30,8 +30,11 @@ function nameOf(list: ChosenList, all: Playlists): string | undefined {
 
 const CHOOSE = "Bibliothèques et listes";
 
-/** Platine's button that opens the médiathèque under it. */
-export function MediathequeButton() {
+/**
+ * Platine's button that opens the médiathèque under it; its picture alone in
+ * the rail of a narrow window (KAN-192), where it opens beside it.
+ */
+export function MediathequeButton({ bare }: { bare?: boolean }) {
   const { place } = useNavigation();
   const { libraries } = useLibraries();
   const all = usePlaylists()?.playlists ?? null;
@@ -41,12 +44,16 @@ export function MediathequeButton() {
   const shown = place.page === "tracks" ? library : list && all ? nameOf(list, all) : undefined;
   return (
     <PopoverButton
-      className="mediatheque-btn"
+      className={bare ? "nav-btn nav-bare" : "mediatheque-btn"}
       content={
         <>
           <Icon name={list ? "playlists" : "libraries"} />
-          <span className="mediatheque-btn-text">{shown ?? CHOOSE}</span>
-          <Icon name="down" size={16} />
+          {!bare && (
+            <>
+              <span className="mediatheque-btn-text">{shown ?? CHOOSE}</span>
+              <Icon name="down" size={16} />
+            </>
+          )}
         </>
       }
       name={shown === undefined ? CHOOSE : `${shown} : choisir une bibliothèque ou une liste`}

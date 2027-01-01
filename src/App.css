@@ -4062,6 +4062,10 @@ fieldset.settings-section legend + * {
   .list-tools .action-word {
     display: none;
   }
+
+  .view-bar .view-tabs [role="tab"] {
+    padding-inline: var(--space-2);
+  }
 }
 
 /* --- Health of the library (KAN-28) ------------------------------------ */
@@ -5553,13 +5557,14 @@ fieldset.settings-section legend + * {
    side of the menu and of the column across the page, « En cours » or the
    player. The page's elements come in the order they are seen. A width
    chosen (--menu-chosen, --now-chosen on <html>) is kept to what leaves
-   room for the page. */
+   room for the page; without one, they follow the text (KAN-192), within
+   their share of the window. */
 
 :root:not([data-layout="classic"]) {
   --frame-gap: 8px;
   --frame-radius: var(--round-panel);
-  --side-width: min(var(--menu-chosen, 300px), 30vw);
-  --now-width: min(var(--now-chosen, 320px), 30vw);
+  --side-width: min(var(--menu-chosen, min(18.75rem, 25vw)), 30vw);
+  --now-width: min(var(--now-chosen, min(20rem, 27vw)), 30vw);
 }
 
 /* Darker than the classic theme's panels, as music apps are: only more
@@ -5851,6 +5856,29 @@ fieldset.settings-section legend + * {
 
 .pages-nav .nav-btn.active .icon {
   color: var(--accent);
+}
+
+/* A page's picture alone (KAN-192); the favourites' mark in its corner. */
+.nav-btn.nav-bare {
+  display: flex;
+  position: relative;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  padding: 0;
+}
+
+.app-library[data-rail] .nav-btn.nav-bare {
+  flex: none;
+  max-width: none;
+}
+
+.nav-bare .playing-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
 }
 
 /* One under the other, on a row of their own when they do not fit; the pages
@@ -6598,17 +6626,18 @@ fieldset.settings-section legend + * {
 /* A narrow window: the « En cours » column gives way to the page. */
 @media (width < 1100px) {
   :root:not([data-layout="classic"]) {
-    --side-width: min(var(--menu-chosen, 240px), 40vw);
+    --side-width: min(var(--menu-chosen, min(15rem, 27vw)), 40vw);
   }
 
   .app-library > .now-column:not(.now-tall),
-  .app-library:not([data-player="column"]) > .column-edge[data-column="now"] {
+  .app-library:not([data-player="column"]) > .column-edge[data-column="now"],
+  .app-library .now-btn.now-panel {
     display: none;
   }
 
   .app-library[data-player="column"] {
-    --side-width: min(var(--menu-chosen, 240px), 28vw);
-    --now-width: min(var(--now-chosen, 280px), 28vw);
+    --side-width: min(var(--menu-chosen, 15rem), 28vw);
+    --now-width: min(var(--now-chosen, 17.5rem), 28vw);
   }
 }
 
@@ -6640,10 +6669,68 @@ fieldset.settings-section legend + * {
   grid-template-columns: minmax(0, 1fr) var(--side-width) var(--now-width);
 }
 
-@media (width < 760px) {
-  :root:not([data-layout="classic"]) {
-    --side-width: min(var(--menu-chosen, 200px), max(200px, 40vw));
-  }
+/* A narrow window (KAN-192): the menu is a rail of pictures. The médiathèque
+   opens beside it, over the page, for all its height. */
+.app-library[data-rail] {
+  --side-width: 3.5rem;
+}
+
+.app-library[data-rail] > .library-side {
+  position: relative;
+  z-index: var(--layer-player);
+  align-items: stretch;
+  overflow: visible;
+}
+
+.app-library[data-rail] .side-foot {
+  flex-flow: column nowrap;
+}
+
+.library-side > .popover-button {
+  display: flex;
+  position: static;
+  flex: 1;
+  flex-direction: column;
+  padding-block: var(--space-2);
+}
+
+.library-side .chooser-popover {
+  top: 0;
+  bottom: 0;
+  left: calc(100% + var(--frame-gap));
+  display: flex;
+  box-sizing: border-box;
+  width: min(20rem, 100vw - var(--side-width) - 3 * var(--frame-gap));
+  border-radius: var(--frame-radius);
+  padding: 0 var(--space-2);
+}
+
+.app-library[data-menu="right"] .library-side .chooser-popover {
+  right: calc(100% + var(--frame-gap));
+  left: auto;
+}
+
+.library-side .chooser-popover .mediatheque {
+  min-width: 0;
+}
+
+/* A low one: the pages on a row, the title smaller, so that the lists have
+   the height. */
+.pages-row {
+  flex-direction: row;
+}
+
+.app-library[data-low] .tracks-main {
+  padding-top: var(--space-3);
+}
+
+.app-library[data-low] :is(.page-title, .group-text > h1) {
+  font-size: var(--type-heading);
+}
+
+.app-library[data-low] .music-head .play-big {
+  width: 2rem;
+  height: 2rem;
 }
 
 /* --- Platine (KAN-156) --------------------------------------------------
