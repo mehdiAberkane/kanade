@@ -1196,22 +1196,38 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     tests : un test de la barre envoie ses images lui-même, canvas et
     `requestAnimationFrame` simulés.
 - Raccourcis clavier du lecteur (KAN-75, `src/lib/keys.ts`, `PlayerKeys.tsx`,
-  `KeysSettings.tsx`, `src-tauri/src/hotkeys.rs`) : ceux de Winamp, pour le lecteur
-  intégré seulement.
+  `KeysSettings.tsx`, `src-tauri/src/hotkeys.rs`) : ceux de Winamp au départ, pour le
+  lecteur intégré seulement. Les touches citées plus bas sont celles de départ.
+  - Modifiables (KAN-216, `combos.ts`, `useKeys.ts`, `OwnKeys.tsx`) : une action
+    (`ACTIONS` de `keys.ts`) a un `id`, ce qu'elle fait, et ses touches dans chaque jeu,
+    « Winamp » et « Courant ». Une touche est un texte (`Combo` : « ctrl+shift+z »,
+    « pad5 »), jamais deux fois dans un jeu (un test).
+    - Les touches en usage : `useKeys()` (`map`, `hint` pour une infobulle, `all`).
+      Jamais une touche écrite en dur dans un texte, une infobulle ou un menu, sauf
+      celles des listes (`LIST_KEYS`), qui ne changent pas.
+    - Ce qui diffère de Winamp est gardé dans `Settings` (`keys`, borné côté Rust), donc
+      dans la sauvegarde des données, avec une copie dans le stockage du navigateur : elle
+      sert dès le lancement, et au mini-lecteur, qui ne lit aucun réglage.
+    - Une touche que Kanade prend déjà (`TAKEN` de `combos.ts` : Entrée, Origine, Ctrl+A…)
+      est refusée, en disant à quoi elle sert. Un nouveau geste au clavier d'une liste s'y
+      ajoute, et laisse Ctrl+flèche au lecteur (`isCtrlArrow`).
+    - Une touche avec Ctrl que Kanade connaît n'atteint jamais le navigateur, même sans
+      rien à faire (`held`) : Ctrl+R relirait la page.
   - Dans la fenêtre : un seul écouteur `keydown` sur le document (`PlayerKeys`). Il
     laisse la touche à un champ de texte, à un curseur (ses flèches), à une liste (↑ et
     ↓), à une fenêtre ou un menu ouverts (`windowOpen` : `aria-modal`, `role="menu"`) et
     à ce qui l'a déjà traitée (`defaultPrevented`). Ce que fait chaque touche :
     `keyAction`, une fonction pure. Les lettres par leur nom (`key`), le pavé par sa
     place (`code`), quel que soit Verr. num. Une touche tenue ne rebascule rien
-    (`repeat`) ; Alt reste à l'historique.
+    (`repeat`) ; Alt reste à l'historique. Dans un champ, seules F1, F11, la recherche et la
+    palette répondent, par une touche qui n'y écrit rien.
   - Palette de commandes (KAN-214, Ctrl+K de partout, `src/lib/palette.ts`,
     `CommandPalette.tsx`) : les pages (`PAGES` de `pages.ts`), les sections de Réglages
     (`SETTINGS_GROUPS`), ce qu'on peut faire à l'instant, puis artistes, albums, listes et
     bibliothèques. Une page ou une section de plus y est donc d'elle-même ; une action de plus
     s'ajoute à `useCommands`.
     - Une action qui a une touche passe par `onDo`, le même chemin que la touche
-      (`PlayerKeys`), et la montre par son nom (`keysOf`, l'`id` de `SHORTCUTS`).
+      (`PlayerKeys`), et la montre par son `id` (`all` de `useKeys`).
     - Trouvé par le début des mots (`find`, une fonction pure), le nom avant le reste ; le
       groupe le plus proche d'abord. La hauteur ne change pas pendant la frappe.
     - Ce qui mène à une page quitte la Scène ; une action y reste.
@@ -1252,9 +1268,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       tout se fait côté Rust, sur le fil principal. Ctrl+Alt+J ramène la fenêtre
       devant (`window::to_front`) et dit `hotkey-search` ; Ctrl+Alt+L ouvre le
       sélecteur sur un autre fil.
-  - La liste des touches (`SHORTCUTS`, `GLOBAL_SHORTCUTS`) est montrée par F1 et dans
-    Réglages › Raccourcis clavier : une touche de plus s'ajoute à `keyAction` et à
-    `SHORTCUTS`.
+  - La liste des touches (`shortcutsOf`, `LIST_KEYS`, `GLOBAL_SHORTCUTS`) est montrée par
+    F1 et dans Réglages › Raccourcis clavier : une action de plus s'ajoute à `ACTIONS`, et
+    ce qu'elle fait à `doing`.
 - Aller à une ligne par ses premières lettres (KAN-115, `src/lib/jump.ts`, `JumpTo.tsx`) :
   « / », d'où que l'on soit sur la page hors d'un champ, ouvre une petite saisie sur la
   liste montrée (`TrackTable`, `AlbumGrid`, `CoverList`), choisi par l'utilisateur le

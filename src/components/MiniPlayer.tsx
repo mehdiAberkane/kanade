@@ -11,6 +11,7 @@ import {
 import { alwaysDark, cachedAppearance, wavesOf } from "../lib/appearance";
 import { useCover } from "../lib/covers";
 import { focusOf, keyAction } from "../lib/keys";
+import { useKeys } from "../lib/useKeys";
 import { closeMini, onTop, pin } from "../lib/mini";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useNow } from "../lib/usePlayerSetting";
@@ -27,6 +28,7 @@ import { Progress } from "./NowPlaying";
  */
 export function MiniPlayer() {
   const { state, control, error } = useAudio();
+  const { map } = useKeys();
   const current = state?.current ?? null;
   /** Nothing to drive until a track is loaded. */
   const idle = current === null;
@@ -47,16 +49,16 @@ export function MiniPlayer() {
   useEffect(() => {
     if (!state) return;
     const onKey = (event: KeyboardEvent) => {
-      const action = keyAction(event, focusOf(event.target), state, true);
-      if (action?.kind !== "control") return;
+      const action = keyAction(event, focusOf(event.target), state, true, map);
+      if (action?.kind !== "control" && action?.kind !== "held") return;
       event.preventDefault();
-      control(action.control);
+      if (action.kind === "control") control(action.control);
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [state, control]);
+  }, [state, control, map]);
 
   return (
     <main className="mini" aria-label="Mini-lecteur Kanade" data-tauri-drag-region>

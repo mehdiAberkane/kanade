@@ -1,4 +1,5 @@
 import { NameForm } from "./NameForm";
+import { useKeys } from "../lib/useKeys";
 
 interface Props {
   name: string;
@@ -15,6 +16,7 @@ interface Props {
 /** The name of a playlist or of a folder of them, over its page: F2 or a double click changes it (KAN-186). */
 export function NamedHeading(props: Props) {
   const { name } = props;
+  const keys = useKeys();
   return props.renaming ? (
     <NameForm
       label={props.label}
@@ -25,7 +27,7 @@ export function NamedHeading(props: Props) {
     />
   ) : (
     // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- a shortcut for the mouse: F2 and « Renommer… » do it from the keyboard
-    <h1 title="Double clic ou F2 : renommer" onDoubleClick={props.onRename}>
+    <h1 title={keys.hint("Double clic : renommer", "rename")} onDoubleClick={props.onRename}>
       {name}
     </h1>
   );

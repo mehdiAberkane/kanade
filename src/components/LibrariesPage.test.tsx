@@ -502,6 +502,7 @@ describe("Settings › Bibliothèques", () => {
           autoListSize: 50,
           followPlaying: true,
           opensHome: true,
+          keys: {},
         },
       },
     });

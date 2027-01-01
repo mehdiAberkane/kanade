@@ -89,6 +89,9 @@ KAN-191.
 - **Ctrl+K mène partout** (KAN-214) : une page, un réglage, une action, un artiste, un album ou
   une liste, par quelques lettres. Une nouvelle action utile de partout s'y ajoute, avec sa
   touche si elle en a une.
+- **Une touche se change** (KAN-216) : un texte, une infobulle ou un menu prend celle du moment
+  (`hint` de `useKeys`), jamais une touche écrite en dur. Seules celles des listes sont fixes
+  (flèches, Entrée, Suppr, Ctrl+Espace, 0 à 5).
 - **Ctrl+Z annule le dernier geste** (KAN-215), où qu'il ait été fait, et un avis dit ce qui a
   été annulé ; Ctrl+Maj+Z le refait. Une seule pile pour la fenêtre : les listes, la file, les
   favoris et les notes, les tags, le rangement, la corbeille, les pochettes. « Annuler » d'un

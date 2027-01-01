@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { isCtrlArrow } from "../lib/combos";
 
 interface TabsProps<T extends string> {
   /** What the ids of the tabs start with: one name for each list of tabs. */
@@ -33,7 +34,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
           }}
           onKeyDown={(event) => {
             const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-            if (step === undefined) return;
+            if (step === undefined || isCtrlArrow(event)) return;
             event.preventDefault();
             const next = tabs[(at + step + tabs.length) % tabs.length].id;
             onChoose(next);

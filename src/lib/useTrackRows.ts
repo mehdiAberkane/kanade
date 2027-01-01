@@ -9,6 +9,7 @@ import { isMenuKey } from "./groups";
 import { useMarks } from "./marks";
 import { usePlayback } from "./player";
 import { clickRow, moveTo, NO_SELECTION, selectAll, type Selection, type Track } from "./tracks";
+import { isCtrlArrow } from "./combos";
 
 /** Keys that rate the selected tracks (KAN-32): 0 takes the rating away. */
 const RATING_KEY = /^Digit[0-5]$/;
@@ -140,7 +141,7 @@ export function useTrackRows({
       End: () => tracks.length - 1,
     };
     const here = clamp(focusIndex);
-    if (event.key in moves) {
+    if (event.key in moves && !isCtrlArrow(event)) {
       event.preventDefault();
       const index = clamp(moves[event.key]());
       select(moveTo(selection, tracks, index, event.shiftKey), index);

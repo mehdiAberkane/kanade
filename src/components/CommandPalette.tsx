@@ -4,7 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { groupAlbums } from "../lib/albums";
 import { albumCount, groupArtists } from "../lib/artists";
 import { nextRepeat, type PlayerState, type Repeat } from "../lib/audio";
-import { keysOf, type KeyAction, type ShortcutId } from "../lib/keys";
+import { keyAction, type ActionId, type KeyAction } from "../lib/keys";
+import { useKeys } from "../lib/useKeys";
 import { count, messageOf, type LibraryView } from "../lib/libraries";
 import { openMini } from "../lib/mini";
 import { useNavigation, type Destination } from "../lib/navigation";
@@ -81,6 +82,7 @@ function useCommands({ state, canReveal, onDo, onClose }: Props): {
   const { libraries } = useLibraries();
   const make = useMakeLists(onClose);
   const { open: onStage } = useStage();
+  const keys = useKeys();
 
   const pages = PAGES.map(({ page, label, icon }): Command => ({
     key: `page ${page}`,
@@ -111,14 +113,14 @@ function useCommands({ state, canReveal, onDo, onClose }: Props): {
     actions.push({ key: `action ${name}`, kind: "action", name, icon, run, ...more });
   };
   /** What a key does, with that key. */
-  const key = (id: ShortcutId, name: string, icon: IconName, action: KeyAction, words?: string) => {
+  const key = (id: ActionId, name: string, icon: IconName, action: KeyAction, words?: string) => {
     act(
       name,
       icon,
       () => {
         onDo(action);
       },
-      { keys: keysOf(id), words },
+      { keys: keys.all(id), words },
     );
   };
   if (state) {
@@ -177,7 +179,7 @@ function useCommands({ state, canReveal, onDo, onClose }: Props): {
     const run = () => {
       onDo({ kind: id });
     };
-    act(name, id, run, { keys: keysOf(id), line: gesture.done });
+    act(name, id, run, { keys: keys.all(id), line: gesture.done });
   }
   key("search", "Rechercher dans la musique", "search", { kind: "search" }, "chercher trouver");
   for (const entry of make.groups.flat()) {
@@ -301,6 +303,7 @@ export function CommandPalette(props: Props) {
   const { onClose } = props;
   const { go } = useNavigation();
   const { leave } = useStage();
+  const { map } = useKeys();
   const [typed, setTyped] = useState("");
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -351,11 +354,10 @@ export function CommandPalette(props: Props) {
 
   function onKeyDown(event: KeyboardEvent) {
     const now = all.indexOf(chosen);
-    const ctrl = event.ctrlKey && !event.shiftKey && !event.altKey;
     if (event.key === "ArrowDown") move(now + 1);
     else if (event.key === "ArrowUp") move(now - 1);
     else if (event.key === "Enter") choose(chosen);
-    else if (ctrl && event.key.toLowerCase() === "k") onClose();
+    else if (keyAction(event.nativeEvent, "text", null, false, map)?.kind === "palette") onClose();
     else return;
     event.preventDefault();
   }

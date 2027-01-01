@@ -7,10 +7,12 @@
 //! root is in its reference form (`paths::normalize_root`), and compared as
 //! Windows does, case ignored.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use rusqlite::{OptionalExtension, Row, TransactionBehavior, params, params_from_iter};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::exclusions::{self, Exclusions};
 use super::index::Index;
@@ -182,6 +184,11 @@ pub struct Settings {
     /// Kanade opens on « Accueil » (KAN-213), rather than on the music: on by
     /// default.
     pub opens_home: bool,
+    /// The keys of each action that differ from those Kanade comes with
+    /// (KAN-216), as the interface writes them: « next » → « n »,
+    /// « ctrl+arrowright ». It knows what they mean; here they are only
+    /// bounded.
+    pub keys: BTreeMap<String, Vec<String>>,
 }
 
 impl Default for Settings {
@@ -195,6 +202,7 @@ impl Default for Settings {
             auto_list_size: DEFAULT_AUTO_SIZE,
             follow_playing: true,
             opens_home: true,
+            keys: BTreeMap::new(),
         }
     }
 }
@@ -207,6 +215,13 @@ const ONLINE_LOOKUP: &str = "online_lookup";
 const AUTO_LIST_SIZE: &str = "auto_list_size";
 const FOLLOW_PLAYING: &str = "follow_playing";
 const OPENS_HOME: &str = "opens_home";
+const KEYS: &str = "keys";
+
+/// More actions than Kanade has, and more keys than one may have (keys.ts).
+const MOST_ACTIONS: usize = 100;
+const MOST_KEYS: usize = 4;
+/// « ctrl+shift+arrowright » is 21 characters long.
+const LONGEST_KEY: usize = 32;
 
 /// A size of the automatic playlists Kanade offers, else the default.
 fn auto_size(size: u32) -> u32 {
@@ -217,10 +232,24 @@ fn auto_size(size: u32) -> u32 {
     }
 }
 
+/// The keys the user chose, within the bounds: a backup of anywhere may say
+/// anything.
+fn bounded_keys(keys: &BTreeMap<String, Vec<String>>) -> BTreeMap<String, Vec<String>> {
+    let short = |text: &String| text.chars().count() <= LONGEST_KEY;
+    keys.iter()
+        .filter(|(action, _)| short(action))
+        .take(MOST_ACTIONS)
+        .map(|(action, keys)| {
+            let keys = keys.iter().filter(|k| short(k)).take(MOST_KEYS);
+            (action.clone(), keys.cloned().collect())
+        })
+        .collect()
+}
+
 impl Settings {
     /// The rows of `settings` that keep them, as `save_settings` writes
     /// them.
-    pub(super) fn rows(&self) -> [(&'static str, String); 8] {
+    pub(super) fn rows(&self) -> [(&'static str, String); 9] {
         [
             (SCAN_ON_STARTUP, self.scan_on_startup.to_string()),
             (IGNORE_ARTICLES, self.ignore_articles.to_string()),
@@ -230,6 +259,7 @@ impl Settings {
             (AUTO_LIST_SIZE, auto_size(self.auto_list_size).to_string()),
             (FOLLOW_PLAYING, self.follow_playing.to_string()),
             (OPENS_HOME, self.opens_home.to_string()),
+            (KEYS, json!(bounded_keys(&self.keys)).to_string()),
         ]
     }
 }
@@ -516,6 +546,10 @@ impl Index {
             ),
             follow_playing: on(FOLLOW_PLAYING)?,
             opens_home: on(OPENS_HOME)?,
+            // Not written by Kanade: the keys it comes with.
+            keys: value(KEYS)?
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default(),
         })
     }
 
@@ -1150,6 +1184,10 @@ mod tests {
             auto_list_size: 25,
             follow_playing: false,
             opens_home: false,
+            keys: BTreeMap::from([
+                ("next".into(), vec!["n".into(), "ctrl+arrowright".into()]),
+                ("stop".into(), vec![]),
+            ]),
         };
         index.save_settings(&off).unwrap();
         assert_eq!(index.settings().unwrap(), off);
@@ -1162,6 +1200,7 @@ mod tests {
             auto_list_size: 200,
             follow_playing: true,
             opens_home: true,
+            keys: BTreeMap::new(),
         };
         index.save_settings(&mixed).unwrap();
         assert_eq!(index.settings().unwrap(), mixed);
@@ -1179,6 +1218,34 @@ mod tests {
             }
         );
         index.save_settings(&Settings::default()).unwrap();
+        assert_eq!(index.settings().unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn the_keys_kept_are_bounded() {
+        let mut index = Index::open_in_memory().unwrap();
+        let long = "x".repeat(LONGEST_KEY + 1);
+        let mut keys: BTreeMap<String, Vec<String>> = (0..MOST_ACTIONS + 5)
+            .map(|n| (format!("action{n:03}"), vec!["a".into()]))
+            .collect();
+        keys.insert("action000".into(), vec!["b".into(); MOST_KEYS + 1]);
+        keys.insert("action001".into(), vec![long.clone(), "c".into()]);
+        keys.insert(long, vec!["d".into()]);
+        index
+            .save_settings(&Settings {
+                keys,
+                ..Settings::default()
+            })
+            .unwrap();
+        let kept = index.settings().unwrap().keys;
+        assert_eq!(kept.len(), MOST_ACTIONS);
+        assert_eq!(kept["action000"], vec!["b"; MOST_KEYS]);
+        assert_eq!(kept["action001"], ["c"]);
+        // Anything else in the row: the keys Kanade comes with.
+        index
+            .conn
+            .execute("UPDATE settings SET value = '[1' WHERE key = 'keys'", [])
+            .unwrap();
         assert_eq!(index.settings().unwrap(), Settings::default());
     }
 
@@ -1236,6 +1303,7 @@ mod tests {
                 auto_list_size: 50,
                 follow_playing: true,
                 opens_home: true,
+                keys: BTreeMap::new(),
             }
         );
         assert_eq!(
@@ -1248,7 +1316,8 @@ mod tests {
                 "onlineLookup": false,
                 "autoListSize": 50,
                 "followPlaying": true,
-                "opensHome": true
+                "opensHome": true,
+                "keys": {}
             })
         );
     }

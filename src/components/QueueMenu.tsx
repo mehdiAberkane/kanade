@@ -93,7 +93,7 @@ function RowMenu({
           {
             label: "Lire maintenant",
             icon: "play" as const,
-            keys: "Entrée" as const,
+            keys: "enter",
             run: () => {
               jumpTo(focus);
             },

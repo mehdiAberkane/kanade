@@ -405,6 +405,7 @@ describe("The grouping of « feat. », on the tab (KAN-178)", () => {
           autoListSize: 50,
           followPlaying: true,
           opensHome: true,
+          keys: {},
         },
       },
     });

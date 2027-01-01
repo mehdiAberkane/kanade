@@ -15,6 +15,8 @@ import { ruleDraft } from "../lib/ruleDraft";
 import type { Track } from "../lib/tracks";
 import { FilterPanel } from "./FilterPanel";
 import { Icon } from "./Icon";
+import { comboText, withCtrl, type Combo } from "../lib/combos";
+import { useKeys } from "../lib/useKeys";
 
 /** The search waits for this pause in the typing. */
 const SEARCH_AFTER_MS = 150;
@@ -78,6 +80,9 @@ export function SearchBar({
   const box = useRef<HTMLDivElement>(null);
   const panel = useId();
   const count = filterCount(filters);
+  // The one that answers in a field too, if there is one (Ctrl+F).
+  const { search } = useKeys().map;
+  const key = search.find(withCtrl) ?? (search as (Combo | undefined)[])[0];
   const labels = useMemo(() => genreLabels(tracks), [tracks]);
   const tags = chips(filters, labels);
   // The favourites, listens and ratings are counted too (KAN-86).
@@ -203,7 +208,7 @@ export function SearchBar({
         {slot && <Icon name="search" />}
         <span className="search-end">
           <span role="status">{said}</span>
-          <kbd title="Ctrl+F : revenir à la recherche">Ctrl+F</kbd>
+          {key && <kbd title={`${comboText(key)} : revenir à la recherche`}>{comboText(key)}</kbd>}
         </span>
       </div>
       <button

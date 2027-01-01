@@ -15,6 +15,7 @@ import { GroupMenu } from "./GroupMenu";
 import { JumpTo } from "./JumpTo";
 import { Marked } from "./Marked";
 import { onPlayButton, TilePlay } from "./TilePlay";
+import { isCtrlArrow } from "../lib/combos";
 
 /** Every row has this height: the list draws only the rows on screen. */
 const OVERSCAN = 6;
@@ -163,7 +164,7 @@ export function CoverList({
       Home: 0,
       End: entries.length - 1,
     };
-    if (event.key in moves) {
+    if (event.key in moves && !isCtrlArrow(event)) {
       event.preventDefault();
       moveFocus(moves[event.key]);
       return;

@@ -30,7 +30,7 @@ describe("a menu", () => {
   function groups(): MenuGroup[] {
     return [
       [
-        { label: "Lire", icon: "play", keys: "Entrée", run: run("Lire") },
+        { label: "Lire", icon: "play", keys: "enter", run: run("Lire") },
         false,
         { label: "Rester", stays: true, run: run("Rester") },
       ],

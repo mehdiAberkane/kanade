@@ -108,10 +108,47 @@
   margin-top: var(--space-5);
 }
 
-.shortcut-tables {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
-  gap: var(--space-4);
+/* The keys, each a button (KAN-216): pressed, it waits for another one. */
+.keys-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+/* In two halves: a key waited for moves none of the others. */
+.own-keys {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.own-keys th {
+  width: 40%;
+}
+
+.key-button {
+  min-width: 2rem;
+}
+
+.key-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.key-field input {
+  width: 12rem;
+}
+
+.key-field .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.key-field .hint:empty {
+  display: none;
 }
 
 .in-place {

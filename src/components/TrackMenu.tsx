@@ -148,7 +148,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
           ? `Retirer les ${String(tracks.length)} morceaux de cette liste`
           : "Retirer de cette liste",
         icon: "empty",
-        keys: "Suppr",
+        keys: "delete",
         run: onRemove,
       },
     ],

@@ -9,12 +9,22 @@ import {
   keyAction,
   parseTime,
   refusedText,
-  keysOf,
-  SHORTCUTS,
+  actionOf,
+  changedIn,
+  doesOf,
+  giveKey,
+  LIST_KEYS,
+  mapOf,
+  MOST_KEYS,
+  setIn,
+  SETS,
+  shortcutsOf,
+  takeKey,
   windowOpen,
   type Focus,
-  type Press,
+  type KeyMap,
 } from "./keys";
+import { isCombo, type Press } from "./combos";
 import { FLAT_EQUALIZER } from "./equalizer";
 
 const playing: PlayerState = {
@@ -74,6 +84,9 @@ const sent = (p: Press, focus: Focus = "other", state: PlayerState | null = play
   return action?.kind === "control" ? action.control : action;
 };
 
+/** A key of Kanade's with nothing to do now: kept from the page under it. */
+const HELD = { kind: "held" };
+
 afterEach(() => {
   document.body.replaceChildren();
 });
@@ -121,7 +134,6 @@ describe("keyAction", () => {
     expect(act(press(" ", { shiftKey: true }))).toBeNull();
     expect(act(press(" "), "other", { ...playing, current: null })).toBeNull();
     expect(keyAction(press(" "), "other", playing, false)).toBeNull();
-    expect(SHORTCUTS[0].keys).toContain("Espace");
     // A tab keeps ↑ and ↓ too, a button does not.
     expect(act(press("ArrowDown"), "choice")).toBeNull();
     expect(sent(press("ArrowDown"), "button")).toEqual({ action: "volume", volume: 0.45 });
@@ -136,22 +148,21 @@ describe("keyAction", () => {
     });
     // Maj with another letter, or held: none.
     expect(act(press("B", { shiftKey: true }))).toBeNull();
-    expect(act(press("V", { shiftKey: true, repeat: true }))).toBeNull();
-    expect(act(press("v", { ctrlKey: true, repeat: true }))).toBeNull();
+    expect(act(press("V", { shiftKey: true, repeat: true }))).toEqual(HELD);
+    expect(act(press("v", { ctrlKey: true, repeat: true }))).toEqual(HELD);
     expect(act(press("v", { ctrlKey: true, shiftKey: true }))).toBeNull();
-    expect(act(press("v", { ctrlKey: true }), "other", null)).toBeNull();
+    expect(act(press("v", { ctrlKey: true }), "other", null)).toEqual(HELD);
   });
 
   it("shows the track playing with Maj+J, one of the libraries' (KAN-93)", () => {
     expect(act(press("J", { shiftKey: true }))).toEqual({ kind: "reveal" });
     // Held, without a track, or played in passing: none.
-    expect(act(press("J", { shiftKey: true, repeat: true }))).toBeNull();
+    expect(act(press("J", { shiftKey: true, repeat: true }))).toEqual(HELD);
     expect(act(press("J", { shiftKey: true }), "other", { ...playing, current: null })).toBeNull();
     const passing = { ...playing, current: { ...playing.current, id: -2 } } as PlayerState;
     expect(act(press("J", { shiftKey: true }), "other", passing)).toBeNull();
     // Another player chosen: the built-in one has no track to show.
     expect(keyAction(press("J", { shiftKey: true }), "other", playing, false)).toBeNull();
-    expect(SHORTCUTS.some((s) => s.keys === "Maj+J")).toBe(true);
   });
 
   it("goes to a row of the list with « / », whatever the player (KAN-115)", () => {
@@ -166,7 +177,6 @@ describe("keyAction", () => {
     expect(act(press("/"), "text")).toBeNull();
     expect(act(press("/", { ctrlKey: true }))).toBeNull();
     expect(act(press("/", { altKey: true }))).toBeNull();
-    expect(SHORTCUTS.some((s) => s.keys === "/")).toBe(true);
   });
 
   it("moves in the track and sets the volume, held or not", () => {
@@ -193,6 +203,7 @@ describe("keyAction", () => {
 
   it("gives the keypad Winamp's keys, Num Lock on or off", () => {
     expect(sent(pad(4))).toEqual({ action: "previous" });
+    expect(sent(pad(4, "ArrowLeft"))).toEqual({ action: "previous" });
     expect(sent(pad(5))).toEqual({ action: "play" });
     expect(sent(pad(6))).toEqual({ action: "next" });
     expect(sent(pad(7))).toEqual({ action: "seekBy", ms: -5000 });
@@ -213,9 +224,8 @@ describe("keyAction", () => {
 
   it("toggles once for a key held down", () => {
     for (const key of [press("b"), press("s"), press("l"), pad(5), pad(3)]) {
-      expect(act({ ...key, repeat: true })).toBeNull();
+      expect(act({ ...key, repeat: true })).toEqual(HELD);
     }
-    expect(act(press("j", { repeat: true }))).toEqual({ kind: "search" });
   });
 
   it("leaves the keys of a field, a slider, a list and the history", () => {
@@ -241,7 +251,7 @@ describe("keyAction", () => {
     expect(keyAction(press("F11"), "text", playing, true)).toEqual({ kind: "stage" });
     // With nothing playing too: it says so.
     expect(keyAction(press("F11"), "other", null, true)).toEqual({ kind: "stage" });
-    expect(act(press("F11", { repeat: true }))).toBeNull();
+    expect(act(press("F11", { repeat: true }))).toEqual(HELD);
     expect(act(press("F11", { ctrlKey: true }))).toBeNull();
     expect(act(press("F11", { shiftKey: true }))).toBeNull();
     expect(keyAction(press("F11"), "other", playing, false)).toBeNull();
@@ -263,8 +273,8 @@ describe("keyAction", () => {
     for (const key of [press("x"), press("ArrowLeft"), pad(1), press("V", { shiftKey: true })]) {
       expect(other(key)).toBeNull();
     }
-    expect(other(press("j", { ctrlKey: true }))).toBeNull();
-    expect(other(press("v", { ctrlKey: true }))).toBeNull();
+    expect(other(press("j", { ctrlKey: true }))).toEqual(HELD);
+    expect(other(press("v", { ctrlKey: true }))).toEqual(HELD);
     // The player not read yet: nothing either.
     expect(act(press("x"), "other", null)).toBeNull();
   });
@@ -277,7 +287,7 @@ describe("keyAction", () => {
       expect(keys("Z", { shiftKey: true })).toEqual({ kind: "redo" });
       expect(keys("y")).toEqual({ kind: "redo" });
       // Held: one gesture, not every one of the day.
-      expect(keys("z", { repeat: true })).toBeNull();
+      expect(keys("z", { repeat: true })).toEqual(HELD);
       expect(keys("Y", { shiftKey: true })).toBeNull();
       expect(keys("z", {}, "text")).toBeNull();
     }
@@ -285,8 +295,40 @@ describe("keyAction", () => {
 
   it("asks a time to go to only with a track", () => {
     expect(act(press("j", { ctrlKey: true }))).toEqual({ kind: "time" });
-    expect(act(press("j", { ctrlKey: true }), "other", { ...playing, current: null })).toBeNull();
-    expect(act(press("j", { ctrlKey: true }), "other", null)).toBeNull();
+    const none = { ...playing, current: null };
+    expect(act(press("j", { ctrlKey: true }), "other", none)).toEqual(HELD);
+    expect(act(press("j", { ctrlKey: true }), "other", null)).toEqual(HELD);
+  });
+
+  it("answers the keys of another set, and no longer Winamp's (KAN-216)", () => {
+    const usual = (p: Press, focus: Focus = "other", state: PlayerState | null = playing) =>
+      keyAction(p, focus, state, true, SETS.usual);
+    const next = { kind: "control", control: { action: "next" } };
+    for (const focus of ["other", "list", "choice", "button", "slider"] as const) {
+      expect(usual(press("ArrowRight", { ctrlKey: true }), focus)).toEqual(next);
+    }
+    // A field moves by words with it.
+    expect(usual(press("ArrowRight", { ctrlKey: true }), "text")).toBeNull();
+    expect(usual(press("ArrowUp", { ctrlKey: true }), "list")).toEqual({
+      kind: "control",
+      control: { action: "volume", volume: 0.55 },
+    });
+    expect(usual(press("b"))).toBeNull();
+    expect(usual(press(" "))).toEqual({ kind: "control", control: { action: "toggle" } });
+    // The browser reads the page again with Ctrl+R: never, held or without a player.
+    expect(usual(press("r", { ctrlKey: true, repeat: true }))).toEqual(HELD);
+    expect(usual(press("r", { ctrlKey: true }), "other", null)).toEqual(HELD);
+  });
+
+  it("answers from a field by a key that writes nothing in it, whichever it is", () => {
+    const own = (keys: Record<string, string[]>, p: Press) =>
+      keyAction(p, "text", playing, true, mapOf(keys));
+    expect(own({ search: ["ctrl+e"] }, press("e", { ctrlKey: true }))).toEqual({ kind: "search" });
+    expect(own({ palette: ["f4"] }, press("F4"))).toEqual({ kind: "palette" });
+    expect(own({ palette: ["p"] }, press("p"))).toBeNull();
+    // Ctrl+C is the field's; another action is not for a field.
+    expect(own({ search: ["ctrl+c"] }, press("c", { ctrlKey: true }))).toBeNull();
+    expect(own({ next: ["ctrl+e"] }, press("e", { ctrlKey: true }))).toBeNull();
   });
 });
 
@@ -327,13 +369,24 @@ describe("focusOf and windowOpen", () => {
 });
 
 describe("the lists of keys", () => {
-  it("gives the keys of what one does, as they are listed", () => {
-    expect(keysOf("palette")).toBe("Ctrl+K");
-    expect(new Set(SHORTCUTS.map((s) => s.id)).size).toBe(SHORTCUTS.length);
+  it("lists every action of the sets, each key once", () => {
+    for (const map of [SETS.winamp, SETS.usual]) {
+      const keys = Object.values(map).flat();
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(keys.filter((key) => !isCombo(key))).toEqual([]);
+    }
+    const shown = shortcutsOf(SETS.winamp);
+    expect(shown.map((s) => s.id)).toEqual(Object.keys(SETS.winamp));
+    expect(shown[0]).toEqual({
+      id: "toggle",
+      does: "Pause, reprise",
+      combos: ["space", "c"],
+      keys: ["Espace", "C"],
+    });
+    expect(LIST_KEYS.every((s) => s.keys.length === 1)).toBe(true);
   });
 
-  it("lists each key once, and every global one", () => {
-    expect(new Set(SHORTCUTS.map((s) => s.keys)).size).toBe(SHORTCUTS.length);
+  it("lists every global key", () => {
     expect(GLOBAL_SHORTCUTS.map((s) => s.hotkey)).toEqual([
       "play",
       "pause",
@@ -373,5 +426,50 @@ describe("parseTime", () => {
     for (const text of ["", "1:60", "1:2:3:4", "1,5", "-3", "a", "1:", "1234"]) {
       expect(parseTime(text)).toBeNull();
     }
+  });
+});
+
+describe("the keys chosen (KAN-216)", () => {
+  const winamp = SETS.winamp;
+
+  it("keeps what differs from Winamp's, and finds it again", () => {
+    expect(changedIn(winamp)).toEqual({});
+    expect(setIn(winamp)).toBe("winamp");
+    for (const map of [winamp, SETS.usual, giveKey(winamp, "next", "n", "b")]) {
+      expect(mapOf(JSON.parse(JSON.stringify(changedIn(map))))).toEqual(map);
+    }
+    expect(setIn(mapOf(changedIn(SETS.usual)))).toBe("usual");
+    expect(setIn(giveKey(winamp, "next", "n", null))).toBeNull();
+  });
+
+  it("gives a key in place of another, or after them, and takes it from the other action", () => {
+    expect(giveKey(winamp, "next", "n", "b").next).toEqual(["n", "pad6"]);
+    expect(giveKey(winamp, "next", "n", null).next).toEqual(["b", "pad6", "n"]);
+    const taken = giveKey(winamp, "stop", "b", "v");
+    expect([taken.stop, taken.next]).toEqual([["b"], ["pad6"]]);
+    // Its own key again, or another of its own: never twice.
+    expect(giveKey(winamp, "next", "b", "b")).toEqual(winamp);
+    expect(giveKey(winamp, "next", "pad6", "b").next).toEqual(["pad6"]);
+    expect(takeKey(winamp, "stop", "v").stop).toEqual([]);
+    expect(actionOf(taken, "b")).toBe("stop");
+    expect(actionOf(taken, "v")).toBeNull();
+    expect(doesOf("stop")).toBe("Stop");
+  });
+
+  it("leaves out what is not a key, and gives none twice", () => {
+    expect(mapOf(null)).toEqual(winamp);
+    expect(mapOf("touches")).toEqual(winamp);
+    expect(mapOf({ next: "b", other: ["k"] })).toEqual(winamp);
+    const many: KeyMap = mapOf({
+      // B is Kanade's own for « next »: the user's choice goes first.
+      stop: ["b", "enter", 3],
+      play: ["b", "x", "b"],
+      repeat: ["a", "d", "e", "f", "g"],
+    });
+    // Two actions with the same one, a file changed by hand: the first listed.
+    expect(many.stop).toEqual([]);
+    expect(many.play).toEqual(["b", "x"]);
+    expect(many.next).toEqual(["pad6"]);
+    expect(many.repeat).toHaveLength(MOST_KEYS);
   });
 });

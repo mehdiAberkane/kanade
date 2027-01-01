@@ -320,6 +320,7 @@ export function createMockLibraries({
     autoListSize: 50,
     followPlaying: true,
     opensHome: true,
+    keys: {},
   };
   let view: TrackView | null = null;
   let albumView: AlbumView | null = null;

@@ -364,6 +364,7 @@ describe("fake tracks", () => {
       autoListSize: 50,
       followPlaying: true,
       opensHome: true,
+      keys: {},
     });
     expect(await invoke("backup_before_update")).toBeNull();
   });
@@ -504,6 +505,7 @@ describe("installMockBackend", () => {
       autoListSize: 50,
       followPlaying: true,
       opensHome: true,
+      keys: {},
     });
   });
 });
