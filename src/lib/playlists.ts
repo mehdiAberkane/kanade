@@ -6,6 +6,7 @@
 import { count, formatNumber } from "./libraries";
 import { matchKey, trackFinder, type Mark } from "./marks";
 import { firstName } from "./names";
+import type { ChosenList, Place } from "./navigation";
 import type { AutoList, Rule } from "./rules";
 import { collator, type Track } from "./tracks";
 
@@ -102,6 +103,31 @@ export function playlistTree(all: Playlists): PlaylistTree {
     })),
     loose: loose.sort(byName),
   };
+}
+
+/**
+ * The playlist the page shows: on the Listes page with none chosen, its
+ * first one.
+ */
+export function listShown(place: Place, tree: PlaylistTree | null): ChosenList | null {
+  if (place.page !== "playlists") return null;
+  if (place.list) return place.list;
+  const first = tree?.folders.flatMap((f) => f.playlists)[0] ?? tree?.loose[0];
+  return first ? { kind: "playlist", id: first.id } : null;
+}
+
+/** The folder the page shows, or the one its playlist is in: what is made goes there. */
+export function folderShown(place: Place, all: Playlists): number | null {
+  const shown = listShown(place, playlistTree(all));
+  if (shown?.kind === "folder") return shown.id;
+  return all.playlists.find((p) => shown?.kind === "playlist" && p.id === shown.id)?.folder ?? null;
+}
+
+/** F2 (KAN-186), said to the page: the playlist or the folder it shows is renamed. */
+export const RENAME_KEY = "kanade:rename";
+
+export function askRename() {
+  window.dispatchEvent(new Event(RENAME_KEY));
 }
 
 /** Every playlist by hand, by name: to choose one to add to (one by rule takes none). */

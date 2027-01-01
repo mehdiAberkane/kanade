@@ -29,16 +29,18 @@ export function PopoverButton({ className, content, name, label, disabled, child
 
   useEffect(() => {
     if (!open) return;
+    // A menu opened from what it holds is drawn on the page, out of it.
+    const inMenu = (event: Event) => (event.target as Element).closest(".track-menu") !== null;
     // In capture, the key marked handled: the page under it does not go back.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || inMenu(event)) return;
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
       button.current?.focus();
     };
     const outside = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
+      if (!box.current?.contains(event.target as Node) && !inMenu(event)) setOpen(false);
     };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("mousedown", outside);

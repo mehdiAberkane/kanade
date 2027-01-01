@@ -16,9 +16,18 @@ interface MenuProps {
 export function MenuButton({
   className,
   title,
+  name,
+  disabled,
   children,
   ...menu
-}: MenuProps & { className: string; title?: string; children: ReactNode }) {
+}: MenuProps & {
+  className: string;
+  title?: string;
+  /** Its name, when what it shows is not text. */
+  name?: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -27,7 +36,9 @@ export function MenuButton({
         ref={button}
         type="button"
         className={className}
-        title={title}
+        title={title ?? name}
+        aria-label={name}
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {

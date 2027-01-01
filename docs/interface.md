@@ -171,6 +171,8 @@ Toutes sont faites par `src/components/Dialog.tsx` (KAN-177).
 Le même pour un album, un artiste, un genre, un dossier, une liste et les favoris
 (`src/components/GroupHeader.tsx`, KAN-170).
 
+- **Le nom d'une liste ou d'un dossier de listes se change sur place** : F2, ou un double clic
+  sur lui.
 - **Une seule rangée d'actions** : Lire, Lancer un mix, Ajouter à une liste…, puis « Plus ».
   Les trois premières servent à écouter ; tout le reste est dans « Plus ».
 - **L'ordre de « Plus »** : la file d'attente, ce qui est propre à la page (renommer, une

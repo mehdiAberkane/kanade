@@ -1,37 +1,21 @@
 // The médiathèque (KAN-66): in the left column, the libraries and the
 // playlists, each with its picture, on every page. A click opens it; over
 // each kind, its name opens the page where they are managed (KAN-171), « + »
-// makes a playlist, and it can be folded.
+// makes playlists and folders (KAN-186), and it can be folded.
 // Platine (KAN-156) has no column for it: a button of its top bar, named
 // after what the page shows, opens it.
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ALL_MUSIC } from "../lib/libraries";
-import { useNavigation, type ChosenList, type Page, type Place } from "../lib/navigation";
-import {
-  createdId,
-  nameTaken,
-  playlistTree,
-  type Playlists,
-  type PlaylistTree,
-} from "../lib/playlists";
+import { useNavigation, type ChosenList, type Page } from "../lib/navigation";
+import { listShown, playlistTree, type Playlists } from "../lib/playlists";
 import { useFold } from "../lib/useFold";
 import { useLibraries } from "../lib/useLibraries";
 import { usePlaylists } from "../lib/usePlaylists";
 import { Icon } from "./Icon";
-import { NameForm } from "./NameForm";
+import { MAKE_LISTS, useMakeLists } from "./MakeLists";
+import { MenuButton } from "./MenuButton";
 import { PopoverButton } from "./PopoverButton";
 import { LibraryNav, PlaylistNav } from "./SideLists";
-
-/**
- * The playlist the page shows: on the Listes page with none chosen, its
- * first one.
- */
-function listShown(place: Place, tree: PlaylistTree | null): ChosenList | null {
-  if (place.page !== "playlists") return null;
-  if (place.list) return place.list;
-  const first = tree?.folders.flatMap((f) => f.playlists)[0] ?? tree?.loose[0];
-  return first ? { kind: "playlist", id: first.id } : null;
-}
 
 function nameOf(list: ChosenList, all: Playlists): string | undefined {
   switch (list.kind) {
@@ -125,11 +109,10 @@ function Head(props: {
 export function Mediatheque({ onChosen }: { onChosen?: () => void }) {
   const { place, go } = useNavigation();
   const { libraries } = useLibraries();
-  const api = usePlaylists();
+  const all = usePlaylists()?.playlists ?? null;
   const [librariesFolded, foldLibraries] = useFold("libraries", false);
   const [playlistsFolded, foldPlaylists] = useFold("playlists", false);
-  const [naming, setNaming] = useState(false);
-  const all = api?.playlists ?? null;
+  const making = useMakeLists(onChosen);
   const tree = useMemo(() => (all ? playlistTree(all) : null), [all]);
   const total = (libraries ?? []).reduce((n, l) => n + l.tracks, 0);
 
@@ -168,42 +151,23 @@ export function Mediatheque({ onChosen }: { onChosen?: () => void }) {
         <Head
           title="Listes"
           page="playlists"
-          hint="Créer des listes par règle et des dossiers, importer des listes"
+          hint="Lire une liste, la renommer, la ranger dans un dossier, l'exporter"
           the="les listes"
           folded={playlistsFolded}
           onFold={foldPlaylists}
           onChosen={onChosen}
         >
-          <button
-            type="button"
+          <MenuButton
             className="round-btn"
-            aria-label="Créer une liste"
-            title="Créer une liste"
-            aria-expanded={naming}
+            name={MAKE_LISTS}
+            label={MAKE_LISTS}
+            groups={making.groups}
             disabled={!all}
-            onClick={() => {
-              setNaming(!naming);
-            }}
           >
             <Icon name="plus" size={16} />
-          </button>
+          </MenuButton>
         </Head>
-        {naming && api && all && (
-          <NameForm
-            label="Nom de la nouvelle liste"
-            submitLabel="Créer"
-            taken={(name) => nameTaken(all.playlists, name)}
-            onSubmit={async (name) => {
-              const done = await api.edit({ kind: "create", name, folder: null, tracks: [] });
-              setNaming(false);
-              go({ page: "playlists", list: { kind: "playlist", id: createdId(done) } });
-              onChosen?.();
-            }}
-            onCancel={() => {
-              setNaming(false);
-            }}
-          />
-        )}
+        {making.form}
         {all && tree && !playlistsFolded && (
           <>
             {tree.folders.length + tree.loose.length === 0 && (

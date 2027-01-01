@@ -6,7 +6,7 @@ import { Confirm, Dialog, DialogActions } from "./Dialog";
 import { useGroupEntries } from "./groupEntries";
 import { GroupActions, GroupHeader } from "./GroupHeader";
 import type { MenuEntry, MenuGroup, SubMenu } from "./Menu";
-import { NameForm } from "./NameForm";
+import { NamedHeading } from "./NamedHeading";
 import { PlaylistThumb } from "./SideLists";
 
 interface Props {
@@ -69,7 +69,7 @@ export function PlaylistHeader(props: Props) {
       },
     ],
     [
-      { label: "Renommer…", icon: "pencil", run: props.onRename },
+      { label: "Renommer…", icon: "pencil", keys: "F2", run: props.onRename },
       { label: "Dupliquer", icon: "duplicates", run: props.onDuplicate },
       folderEntry(props),
     ],
@@ -92,17 +92,12 @@ export function PlaylistHeader(props: Props) {
         kind={rule ? "Liste par règle" : "Liste de lecture"}
         picture={<PlaylistThumb playlist={playlist} large />}
         heading={
-          props.renaming ? (
-            <NameForm
-              label="Nouveau nom de la liste"
-              initial={name}
-              taken={props.taken}
-              onSubmit={props.onRenamed}
-              onCancel={props.onCancelRename}
-            />
-          ) : (
-            <h1>{name}</h1>
-          )
+          <NamedHeading
+            {...props}
+            name={name}
+            label="Nouveau nom de la liste"
+            onCancel={props.onCancelRename}
+          />
         }
         actions={<GroupActions tracks={tracks} name={name} more={more} />}
       >

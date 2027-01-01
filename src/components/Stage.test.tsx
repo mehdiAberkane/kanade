@@ -273,9 +273,9 @@ describe("The Scène", () => {
     expect(told("audio_control")).toEqual([{ control: { action: "toggle" } }]);
     await app.user.click(stage.getByRole("button", { name: "Suivant" }));
     expect(told("audio_control")).toHaveLength(2);
-    // « / » moves in a list, Alt+← changes the page: neither is in sight.
+    // « / » moves in a list, F2 names one, Alt+← changes the page: none is in sight.
     element.focus();
-    await app.user.keyboard("/{Alt>}{ArrowLeft}{/Alt}");
+    await app.user.keyboard("/{F2}{Alt>}{ArrowLeft}{/Alt}");
     app.fireEvent.mouseUp(document, { button: 3 });
     expect(app.screen.queryByRole("textbox", { hidden: true, name: /lettres/i })).toBeNull();
     expect(element.isConnected).toBe(true);

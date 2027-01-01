@@ -55,6 +55,8 @@ export interface TrackStore {
   error: string | null;
   mark: Marker;
   refresh: () => Promise<void>;
+  /** The tracks as they are now, for what is no page (an import, KAN-186). */
+  read: () => Promise<Track[]>;
   /** A page shows the tracks until the returned function is called. */
   show: () => () => void;
 }
@@ -241,6 +243,14 @@ export function useTrackStore(): TrackStore {
     [refresh, touch],
   );
 
+  const read = useCallback(async () => {
+    if (stale.current || !held.current) await refresh();
+    if (stale.current || !held.current) {
+      throw new Error("Les morceaux des bibliothèques ne se lisent pas : réessaie.");
+    }
+    return held.current;
+  }, [refresh]);
+
   const show = useCallback(() => {
     shown.current += 1;
     if (stale.current) void refresh();
@@ -250,8 +260,8 @@ export function useTrackStore(): TrackStore {
   }, [refresh]);
 
   return useMemo(
-    () => ({ tracks, marks, error, mark, refresh, show }),
-    [tracks, marks, error, mark, refresh, show],
+    () => ({ tracks, marks, error, mark, refresh, read, show }),
+    [tracks, marks, error, mark, refresh, read, show],
   );
 }
 

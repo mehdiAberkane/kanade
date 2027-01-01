@@ -40,9 +40,12 @@ export async function chooseMore(app: App, entry: string | RegExp): Promise<void
   await app.user.click(app.screen.getByRole("menuitem", { name: entry }));
 }
 
-/** Chooses an entry of « Créer ou importer », on the playlists' page. */
+/** Chooses an entry of « Créer ou importer », « + » of the column (KAN-186). */
 export async function createOrImport(app: App, entry: string): Promise<void> {
-  await app.user.click(await app.screen.findByRole("button", { name: "Créer ou importer" }));
+  // The page with no playlist yet has one too, after it.
+  await app.user.click(
+    (await app.screen.findAllByRole("button", { name: "Créer ou importer" }))[0],
+  );
   await app.user.click(app.screen.getByRole("menuitem", { name: entry }));
 }
 

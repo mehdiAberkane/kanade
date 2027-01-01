@@ -48,6 +48,9 @@ export interface PlaylistsApi {
   edit: (edit: PlaylistEdit) => Promise<EditOutcome>;
   /** Reads them again: the size of the automatic playlists changed. */
   refresh: () => Promise<void>;
+  /** What the last import did, shown on their page until it is closed. */
+  report: ImportReport | null;
+  tell: (report: ImportReport | null) => void;
 }
 
 export const PlaylistsContext = createContext<PlaylistsApi | null>(null);
@@ -61,6 +64,7 @@ export function usePlaylists(): PlaylistsApi | null {
 export function usePlaylistsState(): PlaylistsApi {
   const [playlists, setPlaylists] = useState<Playlists | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [report, tell] = useState<ImportReport | null>(null);
   const calm = useRef<number | null>(null);
   /**
    * Counts the reads asked and the edits answered: a read answered after a
@@ -115,7 +119,10 @@ export function usePlaylistsState(): PlaylistsApi {
     return outcome;
   }, []);
 
-  return useMemo(() => ({ playlists, error, edit, refresh }), [playlists, error, edit, refresh]);
+  return useMemo(
+    () => ({ playlists, error, edit, refresh, report, tell }),
+    [playlists, error, edit, refresh, report],
+  );
 }
 
 /** A notice about a playlist, which offers to open it. */

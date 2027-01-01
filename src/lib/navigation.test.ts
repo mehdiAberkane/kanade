@@ -81,6 +81,25 @@ describe("the places gone to (KAN-66)", () => {
   });
 });
 
+describe("what is being done on a playlist (KAN-186)", () => {
+  const list = placeOf({ page: "playlists", list: { kind: "playlist", id: 4 } });
+  const health = placeOf({ page: "health" });
+
+  it("is another place, left with it", () => {
+    const naming = goTo(goTo(START, list), { ...list, doing: "rename" });
+    expect(naming.at).toBe(2);
+    // Done, or given up: the playlist itself, as before.
+    expect(amend(naming, { doing: undefined })).toMatchObject({ at: 1, places: [HOME, list] });
+    // Gone elsewhere: « Précédent » shows the playlist, not its name to give.
+    const away = goTo(amend(goTo(START, list), { doing: "rename" }), health);
+    expect(away.places[1].doing).toBeUndefined();
+    const ruling = goTo(START, placeOf({ page: "playlists", doing: "rule" }));
+    const back = step(ruling, -1);
+    expect(back.places[1].doing).toBeUndefined();
+    expect(returnTo(goTo(ruling, health), "playlists").places[1].doing).toBeUndefined();
+  });
+});
+
 describe("the wall of covers (KAN-159)", () => {
   const album = placeOf({ page: "tracks", library: 2, reveal: { kind: "album", track: 9 } });
   const listed = placeOf({ page: "tracks", library: 2, listed: true });

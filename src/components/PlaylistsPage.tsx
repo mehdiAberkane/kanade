@@ -1,10 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { cardState, count, formatNumber, messageOf } from "../lib/libraries";
 import { useNavigation, type ChosenList, type Place } from "../lib/navigation";
 import { say } from "../lib/notices";
 import {
   createdId,
   DEFAULT_EXPORT,
+  folderShown,
   importedRuleText,
   importedText,
   leftOutSummary,
@@ -12,6 +13,7 @@ import {
   nameTaken,
   playlistTracks,
   playlistTree,
+  RENAME_KEY,
   type EditOutcome,
   type ExportOptions,
   type ImportReport,
@@ -24,42 +26,28 @@ import { formatSize, formatTotalDuration, totals, type Track } from "../lib/trac
 import { useAlive } from "../lib/useAlive";
 import { useLibraryLayout } from "../lib/useAppearance";
 import { useLibraries, useLibraryContext } from "../lib/useLibraries";
-import {
-  exportPlaylist,
-  importPlaylists,
-  sayOf,
-  usePlaylists,
-  type PlaylistsApi,
-} from "../lib/usePlaylists";
+import { exportPlaylist, sayOf, usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { useSettings } from "../lib/useSettings";
 import { useTracks, useTrackView } from "../lib/useTracks";
 import { useGroupEntries } from "./groupEntries";
 import { GroupActions, GroupHeader } from "./GroupHeader";
 import { Icon } from "./Icon";
 import { MenuButton } from "./MenuButton";
-import { NameForm } from "./NameForm";
+import { MAKE_LISTS, useMakeLists } from "./MakeLists";
+import { NamedHeading } from "./NamedHeading";
 import { PlaylistHeader } from "./PlaylistHeader";
 import { RuleEditor } from "./RuleEditor";
 import { PlaylistNav, PlaylistThumb } from "./SideLists";
 import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 import { TrackTable } from "./TrackTable";
 
-/** The name being given: a new playlist or folder, or one renamed. */
-type Naming =
-  | { kind: "newPlaylist" }
-  | { kind: "newFolder" }
-  | { kind: "renamePlaylist"; id: number }
-  | { kind: "renameFolder"; id: number };
-
-/** The rule being written: a new playlist by rule, or the rule of one (KAN-57). */
-type Ruling = { kind: "new" } | { kind: "edit"; id: number };
-
 /** Lines of the import's report listed, at most. */
 const LISTED = 200;
 
 /**
- * The playlists (KAN-31): on the left, the folders and the playlists, with
- * « Créer ou importer » (in the page itself out of the classic layout); on the right,
+ * The playlists (KAN-31): on the left, in the classic layout, the folders and
+ * the playlists, with « Créer ou importer » (« + » of the médiathèque's
+ * column in the others, KAN-186); on the right,
  * the playlist chosen, its tracks in its order, or a folder's playlists.
  * Tracks come from the music's page (« Ajouter à une liste »). A playlist
  * by rule takes them from its rule, an automatic one from the listens and
@@ -78,15 +66,15 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const actions = useTrackActions(refresh);
   const { view, update } = useTrackView();
   const context = useLibraryContext(libraries);
-  const { place, go } = useNavigation();
+  const { place, go, amend, back } = useNavigation();
+  const making = useMakeLists();
   const libraryLayout = useLibraryLayout();
   const chosen = place.list;
   // The track playing brought forward in its list (KAN-93).
   const show = place.reveal?.kind === "track" ? place.reveal : null;
-  const [naming, setNaming] = useState<Naming | null>(null);
-  const [report, setReport] = useState<ImportReport | null>(null);
   const [freezing, setFreezing] = useState(false);
-  const [ruling, setRuling] = useState<Ruling | null>(null);
+  /** The rule of the playlist shown being changed. */
+  const [ruling, setRuling] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportOptions, setExportOptions] = useState<ExportOptions>(DEFAULT_EXPORT);
   // Another playlist chosen, here or in the médiathèque's column: what was
@@ -94,9 +82,8 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   const [shownAt, setShownAt] = useState<Place>(place);
   if (shownAt !== place) {
     setShownAt(place);
-    setNaming(null);
     setFreezing(false);
-    setRuling(null);
+    setRuling(false);
     setExporting(false);
   }
 
@@ -122,6 +109,39 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     () => (playlist ? playlistTracks(playlist, byId) : { tracks: [], hidden: [] }),
     [playlist, byId],
   );
+  // What is shown: a folder, an automatic playlist, or the playlist (the
+  // first when none is chosen). What is played from here comes from it
+  // (KAN-96).
+  const shown = useMemo<ChosenList | null>(
+    () =>
+      folder
+        ? { kind: "folder", id: folder.id }
+        : auto
+          ? { kind: "auto", id: auto.kind }
+          : playlist
+            ? { kind: "playlist", id: playlist.id }
+            : null,
+    [folder, auto, playlist],
+  );
+  /** A new playlist by rule is being written, in the place of what is shown. */
+  const newRule = place.doing === "rule";
+  const renaming = place.doing === "rename";
+  const rename = useCallback(() => {
+    amend({ doing: "rename", list: shown });
+  }, [amend, shown]);
+  /** The rule or the name given, or given up; `list`: now shown. */
+  const settle = (list: ChosenList | null = shown) => {
+    amend({ doing: undefined, list });
+  };
+  // F2 (KAN-186): an automatic playlist keeps its name.
+  const nameable = !newRule && shown !== null && shown.kind !== "auto";
+  useEffect(() => {
+    if (!nameable) return;
+    window.addEventListener(RENAME_KEY, rename);
+    return () => {
+      window.removeEventListener(RENAME_KEY, rename);
+    };
+  }, [nameable, rename]);
   const known = libraries ?? [];
   const libraryName = (id: number) => known.find((l) => l.id === id)?.name;
 
@@ -176,17 +196,6 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       `${count(tracks.length, "morceau retiré", "morceaux retirés")} de « ${name} ».`,
       () => undefined,
     );
-  }
-
-  async function importFile(from: Track[]) {
-    try {
-      const done = await importPlaylists(from, api.edit);
-      if (!done) return;
-      setReport(done);
-      if (done.lists.length > 0) choose({ kind: "playlist", id: done.lists[0].id });
-    } catch (e) {
-      say({ text: messageOf(e), error: true });
-    }
   }
 
   const names = all?.playlists ?? [];
@@ -247,10 +256,26 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     say({ text: `Liste « ${made?.name ?? list.name} » créée.` });
   }
 
+  const make = (
+    <>
+      <MenuButton
+        className="btn action-btn"
+        label={MAKE_LISTS}
+        groups={making.groups}
+        disabled={all === null}
+      >
+        <Icon name="plus" size={16} />
+        {MAKE_LISTS}
+        <Icon name="down" size={14} />
+      </MenuButton>
+      {making.form}
+    </>
+  );
+
   let main;
   if (all === null) {
     main = !api.error && <p className="hint">Chargement…</p>;
-  } else if (ruling?.kind === "new") {
+  } else if (newRule) {
     main = (
       <RuleEditor
         rule={null}
@@ -258,14 +283,12 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         tracks={tracks}
         taken={isTaken}
         onSubmit={async (name, rule) => {
-          // In the folder shown, if one is.
-          const inFolder = folder?.id ?? playlist?.folder ?? null;
+          // In the folder it was asked from, if one was shown.
+          const inFolder = place.list ? folderShown(place, all) : null;
           const done = await api.edit({ kind: "createRule", name, folder: inFolder, rule });
-          choose({ kind: "playlist", id: createdId(done) });
+          settle({ kind: "playlist", id: createdId(done) });
         }}
-        onCancel={() => {
-          setRuling(null);
-        }}
+        onCancel={back}
       />
     );
   } else if (auto) {
@@ -296,17 +319,15 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       <FolderView
         folder={folder}
         playlists={all.playlists.filter((p) => p.folder === folder.id)}
-        renaming={naming?.kind === "renameFolder"}
+        renaming={renaming}
         folders={folders}
-        onRename={() => {
-          setNaming({ kind: "renameFolder", id: folder.id });
-        }}
+        onRename={rename}
         onRenamed={async (name) => {
           await api.edit({ kind: "renameFolder", id: folder.id, name });
-          setNaming(null);
+          settle();
         }}
         onCancel={() => {
-          setNaming(null);
+          settle();
         }}
         onDelete={() => void deleteFolder(folder)}
         onOpen={(id) => {
@@ -315,24 +336,22 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       />
     );
   } else if (playlist) {
-    const { tracks: shown, hidden } = playlistShown;
+    const { tracks: held, hidden } = playlistShown;
     main = (
       <>
         <PlaylistHeader
           playlist={playlist}
-          tracks={shown}
+          tracks={held}
           folders={folders}
-          renaming={naming?.kind === "renamePlaylist"}
+          renaming={renaming}
           taken={(name) => nameTaken(names, name, playlist.id)}
-          onRename={() => {
-            setNaming({ kind: "renamePlaylist", id: playlist.id });
-          }}
+          onRename={rename}
           onRenamed={async (name) => {
             await api.edit({ kind: "rename", id: playlist.id, name });
-            setNaming(null);
+            settle();
           }}
           onCancelRename={() => {
-            setNaming(null);
+            settle();
           }}
           onDuplicate={() => void duplicate(playlist)}
           onMove={(to) => void run({ kind: "moveTo", id: playlist.id, folder: to })}
@@ -344,7 +363,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           onDelete={() => void deletePlaylist(playlist)}
           summary={playlist.rule && ruleSummary(playlist.rule, libraryName)}
           onEditRule={() => {
-            setRuling({ kind: "edit", id: playlist.id });
+            setRuling(true);
           }}
           onReshuffle={(rule) =>
             void run({ kind: "setRule", id: playlist.id, rule: { ...rule, seed: newSeed() } })
@@ -358,7 +377,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           }}
           onFreeze={() => void freeze(playlist)}
         />
-        {ruling?.kind === "edit" && playlist.rule && (
+        {ruling && playlist.rule && (
           <RuleEditor
             key={`rule-${String(playlist.id)}`}
             rule={playlist.rule}
@@ -368,10 +387,10 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
             taken={isTaken}
             onSubmit={async (_, rule) => {
               await api.edit({ kind: "setRule", id: playlist.id, rule });
-              setRuling(null);
+              setRuling(false);
             }}
             onCancel={() => {
-              setRuling(null);
+              setRuling(false);
             }}
           />
         )}
@@ -389,7 +408,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         )}
         {tracks === null ? (
           !error && <p className="hint">Chargement…</p>
-        ) : shown.length === 0 ? (
+        ) : held.length === 0 ? (
           <p className="hint">
             {playlist.rule
               ? "Aucun morceau ne répond à cette règle pour l'instant : la liste se remplira d'elle-même, ou change la règle."
@@ -398,7 +417,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         ) : playlist.rule ? (
           <TrackTable
             key={playlist.id}
-            tracks={shown}
+            tracks={held}
             view={view}
             onView={update}
             context={context}
@@ -411,7 +430,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
         ) : (
           <TrackTable
             key={playlist.id}
-            tracks={shown}
+            tracks={held}
             view={view}
             onView={update}
             context={context}
@@ -436,109 +455,18 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           page Musique ; ou fais une liste par règle, qui prend d'elle-même les morceaux d'un genre,
           d'une décennie, d'un dossier… ; ou importe une liste M3U, ou la sauvegarde d'Ongaku.
         </p>
+        {/* The classic layout has it in the column beside. */}
+        {libraryLayout && make}
       </div>
     );
   }
-
-  const making = (
-    <>
-      <MenuButton
-        className="btn action-btn"
-        label="Créer ou importer"
-        groups={[
-          [
-            {
-              label: "Nouvelle liste…",
-              icon: "plus",
-              run: () => {
-                setNaming({ kind: "newPlaylist" });
-              },
-            },
-            {
-              label: "Nouvelle liste par règle…",
-              icon: "rule",
-              hint: "Elle prend d'elle-même les morceaux d'un genre, d'une décennie, d'un dossier…",
-              run: () => {
-                setNaming(null);
-                setRuling({ kind: "new" });
-              },
-            },
-            {
-              label: "Nouveau dossier de listes…",
-              icon: "folder",
-              run: () => {
-                setNaming({ kind: "newFolder" });
-              },
-            },
-          ],
-          // Once the tracks are read: the file's are found among them.
-          [
-            tracks && {
-              label: "Importer…",
-              icon: "import",
-              hint: "Une liste M3U ou M3U8, ou la sauvegarde d'Ongaku",
-              run: () => void importFile(tracks),
-            },
-          ],
-        ]}
-      >
-        <Icon name="plus" size={16} />
-        Créer ou importer
-        <Icon name="down" size={14} />
-      </MenuButton>
-      {naming?.kind === "newPlaylist" && (
-        <NameForm
-          label="Nom de la nouvelle liste"
-          submitLabel="Créer"
-          taken={(name) => nameTaken(names, name)}
-          onSubmit={async (name) => {
-            // In the folder shown, if one is.
-            const inFolder = folder?.id ?? playlist?.folder ?? null;
-            const done = await api.edit({ kind: "create", name, folder: inFolder, tracks: [] });
-            choose({ kind: "playlist", id: createdId(done) });
-          }}
-          onCancel={() => {
-            setNaming(null);
-          }}
-        />
-      )}
-      {naming?.kind === "newFolder" && (
-        <NameForm
-          label="Nom du nouveau dossier"
-          submitLabel="Créer"
-          taken={(name) => nameTaken(folders, name)}
-          onSubmit={async (name) => {
-            const done = await api.edit({ kind: "createFolder", name });
-            choose({ kind: "folder", id: createdId(done) });
-          }}
-          onCancel={() => {
-            setNaming(null);
-          }}
-        />
-      )}
-    </>
-  );
-  // What is shown: a folder, an automatic playlist, or the playlist (the
-  // first when none is chosen). What is played from here comes from it
-  // (KAN-96).
-  const shown = useMemo<ChosenList | null>(
-    () =>
-      folder
-        ? { kind: "folder", id: folder.id }
-        : auto
-          ? { kind: "auto", id: auto.kind }
-          : playlist
-            ? { kind: "playlist", id: playlist.id }
-            : null,
-    [folder, auto, playlist],
-  );
 
   return (
     <div className={`tracks-page playlists-page${libraryLayout ? " tracks-page-wide" : ""}`}>
       {/* In the médiathèque, its column lists them (Mediatheque.tsx). */}
       {!libraryLayout && (
         <nav className="side-panel" aria-label="Listes de lecture">
-          {making}
+          {make}
           {tree && all && (
             <PlaylistNav
               tree={tree}
@@ -552,14 +480,17 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       )}
       <section
         className="tracks-main playlist-main"
-        aria-label={auto?.name ?? playlist?.name ?? folder?.name ?? "Listes"}
+        aria-label={
+          newRule
+            ? "Nouvelle liste par règle"
+            : (auto?.name ?? playlist?.name ?? folder?.name ?? "Listes")
+        }
         // Files dropped here join the playlist open (KAN-74, DropZone); one
         // by rule takes none by hand.
-        data-drop={playlist && !playlist.rule && !auto ? "playlist" : undefined}
+        data-drop={playlist && !playlist.rule && !newRule ? "playlist" : undefined}
         data-drop-id={playlist?.id}
         data-drop-name={playlist?.name}
       >
-        {libraryLayout && <div className="playlists-toolbar">{making}</div>}
         {api.error && (
           <p className="status status-error" role="alert">
             Impossible de lire les listes : {api.error}
@@ -571,11 +502,11 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
           </p>
         )}
         <PlayerQuestion actions={actions} />
-        {report && (
+        {api.report && (
           <ImportReportPanel
-            report={report}
+            report={api.report}
             onClose={() => {
-              setReport(null);
+              api.tell(null);
             }}
           />
         )}
@@ -613,17 +544,12 @@ function FolderView(props: FolderProps) {
           </span>
         }
         heading={
-          props.renaming ? (
-            <NameForm
-              label="Nouveau nom du dossier"
-              initial={folder.name}
-              taken={(name) => nameTaken(props.folders, name, folder.id)}
-              onSubmit={props.onRenamed}
-              onCancel={props.onCancel}
-            />
-          ) : (
-            <h1>{folder.name}</h1>
-          )
+          <NamedHeading
+            {...props}
+            name={folder.name}
+            label="Nouveau nom du dossier"
+            taken={(name) => nameTaken(props.folders, name, folder.id)}
+          />
         }
         actions={
           <div className="group-actions">
@@ -639,8 +565,8 @@ function FolderView(props: FolderProps) {
         }
       >
         <p className="hint">
-          {count(playlists.length, "liste", "listes")}. Une liste s'y range par « Plus », puis «
-          Ranger dans un dossier ».
+          {count(playlists.length, "liste", "listes")}. Pour y ranger une liste, glisse-la sur le
+          dossier dans la colonne, ou passe par « Plus », puis « Ranger dans un dossier ».
         </p>
       </GroupHeader>
       {playlists.length > 0 && (

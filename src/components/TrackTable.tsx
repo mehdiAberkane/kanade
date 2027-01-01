@@ -34,16 +34,13 @@ import { searchWords } from "../lib/search";
 import { useCover } from "../lib/covers";
 import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
 import { rowAt, useTrackRows } from "../lib/useTrackRows";
+import { DRAG_EDGE, DRAG_START } from "../lib/drag";
 
 /** Every row has this height: the table draws only the rows on screen. */
 const OVERSCAN = 8;
 /** jsdom and a hidden window have no height: as many rows as a small screen. */
 const FALLBACK_HEIGHT = 600;
 const RESIZE_STEP = 16;
-/** A row pressed then moved this far is dragged (a playlist's, KAN-31; the queue's, KAN-114). */
-export const DRAG_START = 5;
-/** Dragged this near the top or bottom, the list scrolls. */
-export const DRAG_EDGE = 32;
 
 /** The columns a search looks in (`haystack`); the path only for its file name. */
 const SEARCHED = new Set(["title", "artist", "albumArtist", "composer", "album", "genre"]);

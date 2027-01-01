@@ -673,7 +673,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Il suit sa propre largeur (`@container`) : l'image et le titre rapetissent, puis les
     boutons ne gardent que leur icône (`.action-word`). Jamais deux rangées, jusqu'à 860 px
     avec le texte à 130 %.
-  - Page Listes : tout ce qui crée une liste est dans un menu, « Créer ou importer ».
+  - Page Listes (KAN-186) : elle commence par la pochette et le titre. Tout ce qui crée une
+    liste est dans un menu, « Créer ou importer » (`useMakeLists`) : le « + » de la colonne,
+    le bouton de celle de la classique, et la page tant qu'il n'y a aucune liste.
+    - Ce qu'on y fait est dans la place (`doing` : `rule`, `rename`), posé d'où l'on veut ; il
+      part avec elle, « Précédent » n'y ramène jamais. « Annuler » une nouvelle règle rend la
+      page d'avant.
+    - Renommer : F2 où que soit le clavier (`askRename`), double clic sur le titre
+      (`NamedHeading`), « Renommer… ».
+    - Une liste se glisse sur un dossier de la colonne, ou en dehors (`followDrag` de
+      `src/lib/drag.ts`, Échap l'arrête) : un nouveau glisser vers une cible le prend aussi.
+    - Le compte rendu d'un import est dans `usePlaylists` (`report`), pour tout endroit qui
+      importe ; les morceaux y sont lus par `read` d'`useTrackStore`, sans page qui les montre.
   - Un album, un artiste, un genre ou un dossier ouvert a toute la page (KAN-169, `opened` de
     `TracksPage.tsx`) : ni titre, ni onglets, ni « Lire » de la musique. Au-dessus, un fil
     d'Ariane (`Trail.tsx`), fait d'étapes (`Step` : un nom, et comment y revenir par `close`) ;

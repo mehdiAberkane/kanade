@@ -20,6 +20,7 @@ const KEYS = {
   Entrée: "Enter",
   "Ctrl+Entrée": "Control+Enter",
   Suppr: "Delete",
+  F2: "F2",
 } as const;
 
 /** An entry of a menu. */

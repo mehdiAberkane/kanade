@@ -2,13 +2,24 @@
 // and the Listes pages in the classic layout, in the médiathèque's column
 // otherwise (KAN-66), where each has a picture and says what it is. The one
 // the built-in player's queue comes from is marked (KAN-96).
-import type { ReactNode } from "react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import { useCover } from "../lib/covers";
-import { ALL_MUSIC, cardState, count, formatNumber, type LibraryView } from "../lib/libraries";
+import { followDrag, scrollAtEdge } from "../lib/drag";
+import { scrollerOf } from "../lib/follow";
+import {
+  ALL_MUSIC,
+  cardState,
+  count,
+  formatNumber,
+  messageOf,
+  type LibraryView,
+} from "../lib/libraries";
 import type { ChosenList } from "../lib/navigation";
+import { say } from "../lib/notices";
 import { playingFrom, usePlaying } from "../lib/playing";
 import type { Playlist, PlaylistFolder } from "../lib/playlists";
 import type { AutoList } from "../lib/rules";
+import { usePlaylists } from "../lib/usePlaylists";
 import { Icon } from "./Icon";
 import { PlayingMark } from "./PlayingMark";
 
@@ -20,6 +31,7 @@ const tracksText = (n: number) => count(n, "morceau", "morceaux");
 function Item(props: {
   current: boolean;
   onClick: () => void;
+  onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
   name: string;
   /** The classic layout's number at the right. */
   number: number;
@@ -40,6 +52,7 @@ function Item(props: {
       }
       aria-current={props.current ? "true" : undefined}
       onClick={props.onClick}
+      onPointerDown={props.onPointerDown}
     >
       {props.rich && props.thumb}
       {props.rich ? (
@@ -118,6 +131,64 @@ export function LibraryNav(props: {
   );
 }
 
+/** A playlist dragged in the column, and the folder it would go in: null for none of them. */
+interface Filing {
+  playlist: number;
+  /** undefined: it stays where it is. */
+  into: number | null | undefined;
+}
+
+/** Files playlists in folders by dragging them (KAN-186); « Plus » of their page does it too. */
+function useFiling(folders: PlaylistFolder[]) {
+  const edit = usePlaylists()?.edit;
+  const [filing, setFiling] = useState<Filing | null>(null);
+
+  async function file({ id, name, folder }: Playlist, into: number | null) {
+    const to = folders.find((f) => f.id === into);
+    try {
+      await edit?.({ kind: "moveTo", id, folder: into });
+      say({
+        text: to ? `« ${name} » rangée dans « ${to.name} ».` : `« ${name} » sortie de son dossier.`,
+        action: {
+          label: "Annuler",
+          run: async () => {
+            await edit?.({ kind: "moveTo", id, folder });
+          },
+        },
+      });
+    } catch (e) {
+      say({ text: messageOf(e), error: true });
+    }
+  }
+
+  function start(event: PointerEvent<HTMLElement>, playlist: Playlist) {
+    const list = scrollerOf(event.currentTarget);
+    /** Each folder says its id, the rest of the column none. */
+    const folderAt = (under: Element | null) => {
+      const at = under?.closest<HTMLElement>("[data-folder]")?.dataset.folder;
+      if (at === undefined) return undefined;
+      const folder = at === "" ? null : Number(at);
+      return folder === playlist.folder ? undefined : folder;
+    };
+    followDrag(event, {
+      over: (under, y) => {
+        if (list) scrollAtEdge(list, y);
+        setFiling({ playlist: playlist.id, into: folderAt(under) });
+      },
+      drop: (under) => {
+        const into = folderAt(under);
+        if (into !== undefined) void file(playlist, into);
+      },
+      end: () => {
+        setFiling(null);
+      },
+    });
+  }
+
+  // With no folder, there is nowhere to drag to.
+  return { filing, start: folders.length > 0 && edit ? start : undefined };
+}
+
 /**
  * The folders and their playlists, then the playlists in none, then the
  * automatic playlists that hold tracks (KAN-57).
@@ -132,6 +203,7 @@ export function PlaylistNav(props: {
 }) {
   const { tree, current, rich } = props;
   const playing = usePlaying();
+  const { filing, start } = useFiling(tree.folders.map((f) => f.folder));
   const isCurrent = (kind: ChosenList["kind"], id: ChosenList["id"]) =>
     current?.kind === kind && current.id === id;
   // One shown stays, even emptied: the page shows it.
@@ -139,11 +211,18 @@ export function PlaylistNav(props: {
   const item = (p: Playlist) => (
     <li key={p.id}>
       <Item
+        className={filing?.playlist === p.id ? "dragged" : undefined}
         current={isCurrent("playlist", p.id)}
         playing={playingFrom(playing, { kind: "playlist", id: p.id })}
         onClick={() => {
           props.onChoose({ kind: "playlist", id: p.id });
         }}
+        onPointerDown={
+          start &&
+          ((event) => {
+            start(event, p);
+          })
+        }
         name={p.name}
         number={p.tracks.length}
         rich={rich}
@@ -152,10 +231,13 @@ export function PlaylistNav(props: {
       />
     </li>
   );
+  /** What the playlist dragged would go in stands out. */
+  const into = (folder: number | null, name = "") =>
+    [name, filing?.into === folder && "drop-into"].filter(Boolean).join(" ") || undefined;
   return (
-    <ul className="playlist-tree">
+    <ul className={into(null, "playlist-tree")} data-folder="">
       {tree.folders.map(({ folder, playlists }) => (
-        <li key={`folder-${String(folder.id)}`}>
+        <li key={`folder-${String(folder.id)}`} className={into(folder.id)} data-folder={folder.id}>
           <Item
             className="side-folder"
             current={isCurrent("folder", folder.id)}

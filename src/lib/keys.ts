@@ -16,6 +16,8 @@ export type KeyAction =
   | { kind: "search" }
   /** « / »: a row of the list, by its first letters (KAN-115). */
   | { kind: "jump" }
+  /** F2: the playlist or the folder of them shown, renamed (KAN-186). */
+  | { kind: "rename" }
   /** L: audio files chosen in Windows' picker, played at once. */
   | { kind: "open" }
   /** Ctrl+J: a time of the track to go to. */
@@ -157,6 +159,7 @@ export function keyAction(
   // Ctrl+F from anywhere, a field included.
   if (ctrl && !press.shiftKey && letter === "f") return { kind: "search" };
   if (focus === "text") return null;
+  if (press.key === "F2" && !ctrl && !press.shiftKey) return { kind: "rename" };
   if (ctrl) {
     if (press.shiftKey || press.repeat) return null;
     if (letter === "t") return { kind: "clock" };
@@ -211,6 +214,7 @@ export const SHORTCUTS: Shortcut[] = [
     keys: "Ctrl+Entrée",
     does: "Lire l'album, l'artiste, le genre ou le dossier sous le clavier, sans l'ouvrir",
   },
+  { keys: "F2", does: "Renommer la liste ou le dossier de listes ouvert" },
   { keys: "0 à 5", does: "Noter la sélection (chiffres au-dessus des lettres)" },
   { keys: "F1", does: "Cette liste" },
 ];
