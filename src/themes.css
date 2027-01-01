@@ -804,7 +804,7 @@
     radial-gradient(ellipse 55% 13rem at 50% 0, rgb(214 236 244 / 0.17), transparent), var(--panel);
 }
 
-/* The platform's edge, over the bar; the waves under it. */
+/* The platform's edge, over the bar. */
 :root[data-palette="train"]:not([data-backdrop]) .now-playing {
   --tactile: 11px;
 
@@ -824,11 +824,6 @@
   border-top-left-radius: inherit;
   border-top-right-radius: inherit;
   background: url("./assets/train-tactile.svg") left top / 22px 11px repeat-x;
-}
-
-:root[data-palette="train"]:not([data-backdrop]) .now-playing .now-waves {
-  top: var(--tactile);
-  height: calc(100% - var(--tactile));
 }
 
 /* The station's sign, in « En cours » and where the player is a column. */

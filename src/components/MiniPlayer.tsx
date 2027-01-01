@@ -17,7 +17,6 @@ import { useNow } from "../lib/usePlayerSetting";
 import { FavoriteButton } from "./FavoriteButton";
 import { Icon } from "./Icon";
 import { Progress } from "./NowPlaying";
-import { Waves } from "./Waves";
 
 /**
  * The mini player (KAN-78), the whole page of its window: the track
@@ -34,7 +33,7 @@ export function MiniPlayer() {
   const shuffle = state?.shuffle ?? false;
   const repeat = state?.repeat ?? "off";
   const [pinned, setPinned] = useState(onTop);
-  // The waves behind it (KAN-79), as the main window chose them; read once.
+  // The sound's waves (KAN-79), as the main window chose them; read once.
   const [appearance] = useState(() => alwaysDark(cachedAppearance()));
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
   const waves = appearance.waves && !appearance.reduceMotion && !fewer;
@@ -62,7 +61,6 @@ export function MiniPlayer() {
   return (
     <main className="mini" aria-label="Mini-lecteur Kanade" data-tauri-drag-region>
       {current?.hasCover && <MiniCover track={current} />}
-      {waves && <Waves colours={wavesOf(appearance)} />}
       <div className="mini-head" data-tauri-drag-region>
         <span className="mini-brand" data-tauri-drag-region>
           <Icon name="music" size={16} /> Kanade
@@ -110,7 +108,9 @@ export function MiniPlayer() {
           </span>
         )}
       </div>
-      {state && !idle && <Progress state={state} control={control} />}
+      {state && !idle && (
+        <Progress state={state} control={control} waves={waves && wavesOf(appearance)} />
+      )}
       <div className="mini-buttons">
         <button
           type="button"

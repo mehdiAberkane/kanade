@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { BANDS, drawWaves, ease, SCOPE_EVENT, WAVE_COLOURS } from "../lib/scope";
 
 /**
- * The sound's waves behind the player's bar (KAN-79), or large on the Scène
+ * The sound's waves around the position of the player (KAN-79), or large on the Scène
  * (KAN-158), `thickness` times as thick: the Rust side
  * measures the sound while they are shown and the window is seen; they are
  * drawn at the screen's pace while the sound moves them, and no more once

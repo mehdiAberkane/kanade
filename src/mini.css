@@ -51,12 +51,8 @@ body,
   pointer-events: none;
 }
 
-.mini .now-waves {
-  z-index: 1;
-}
-
-/* Above the veil and the waves. */
-.mini > :not(.mini-cover, .now-waves) {
+/* Above the veil. */
+.mini > :not(.mini-cover) {
   position: relative;
   z-index: 2;
 }
@@ -115,6 +111,10 @@ body,
 
 .mini-notice {
   color: #ffd0d0;
+}
+
+.mini .now-progress {
+  --waves: 1.75rem;
 }
 
 .mini .now-time {

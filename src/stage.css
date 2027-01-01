@@ -291,10 +291,6 @@
   margin-inline: calc(-1 * var(--stage-edge));
 }
 
-.stage-waves .now-waves {
-  opacity: 0.9;
-}
-
 /* A small screen, or one whose scale leaves little height. */
 @media (height < 640px) {
   .stage-title[data-size="longer"] {

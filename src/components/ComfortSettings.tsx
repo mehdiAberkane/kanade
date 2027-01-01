@@ -100,7 +100,7 @@ export function ComfortSettings() {
             update({ waves });
           }}
         >
-          Ondes du son derrière la barre du lecteur
+          Ondes du son autour de la position du morceau
         </Check>
         <p className="hint">
           Elles suivent la musique jouée par le lecteur intégré. Sans animations, elles ne sont pas

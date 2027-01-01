@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import {
   appliedText,
   clock,
@@ -85,10 +85,10 @@ function Player({
       window.removeEventListener(SHOW_QUEUE, show);
     };
   }, []);
-  // The sound's waves behind it (KAN-79), unless animations are fewer.
+  // The sound's waves (KAN-79), unless animations are fewer.
   const { appearance } = useAppearance();
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
-  // Not behind the Scène, which has its own (KAN-158): the sound is measured
+  // Not under the Scène, which has its own (KAN-158): the sound is measured
   // for one place of the window at a time.
   const stage = useStage();
   const waves = appearance.waves && !appearance.reduceMotion && !fewer && !stage.open;
@@ -101,11 +101,8 @@ function Player({
   const { current } = state;
   const lasting = lastingText(state);
 
-  const behind = waves && <Waves colours={wavesOf(appearance)} />;
   /** The cover large, over the rest. */
   const large = tall !== undefined || block === "big";
-  /** The waves behind the whole player rather than its buttons. */
-  const wide = deck || block === "big";
   const parts = (
     <>
       {current && large && (
@@ -146,9 +143,8 @@ function Player({
       </div>
       {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
-        {(tall ?? block) && !wide && behind}
         <PlayerButtons state={state} control={control} onGoOn={goOn} />
-        <Progress state={state} control={control} />
+        <Progress state={state} control={control} waves={waves && wavesOf(appearance)} />
       </div>
       <div className="now-side">
         <button
@@ -246,7 +242,6 @@ function Player({
     // Dressed as a column (App.css, the palettes), Platine's when it is large.
     return (
       <div className={block === "big" ? "now-block now-tall now-deck" : "now-block"}>
-        {wide && behind}
         <div className="now-body">{parts}</div>
       </div>
     );
@@ -255,7 +250,6 @@ function Player({
   if (!tall) {
     return (
       <section className="now-playing" aria-label="Lecteur" data-drop="play">
-        {behind}
         {parts}
         {queue}
       </section>
@@ -273,7 +267,6 @@ function Player({
         data-side={tall}
         data-drop="play"
       >
-        {wide && behind}
         {/* It scrolls in a low window; the queue and the menu open beside it. */}
         <div className="now-body">
           {parts}
@@ -362,9 +355,12 @@ function NowCover({ track }: { track: Playable }) {
 export function Progress({
   state,
   control,
+  waves = false,
 }: {
   state: PlayerState;
   control: (c: Control) => void;
+  /** The colours of the sound's waves around the bar; false for none. */
+  waves?: readonly string[] | false;
 }) {
   const heard = usePosition(state);
   const timeShown = useTimeShown();
@@ -380,21 +376,29 @@ export function Progress({
   return (
     <div className="now-progress">
       <span className="now-time">{clock(at)}</span>
-      <Slider
-        aria-label="Position dans le morceau"
-        aria-valuetext={`${clock(at)} sur ${clock(duration)}`}
-        min={0}
-        max={Math.max(duration, 1)}
-        step={1000}
-        value={at}
-        disabled={duration === 0}
-        onChange={(event) => {
-          setDragged(Number(event.target.value));
-        }}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-      />
+      {/* Between the two times, where nothing is written (KAN-211): the waves
+          are bright up to here, pale after. */}
+      <div
+        className="now-reach"
+        style={{ "--played": `${String((100 * at) / Math.max(duration, 1))}%` } as CSSProperties}
+      >
+        {waves && <Waves colours={waves} />}
+        <Slider
+          aria-label="Position dans le morceau"
+          aria-valuetext={`${clock(at)} sur ${clock(duration)}`}
+          min={0}
+          max={Math.max(duration, 1)}
+          step={1000}
+          value={at}
+          disabled={duration === 0}
+          onChange={(event) => {
+            setDragged(Number(event.target.value));
+          }}
+          onPointerUp={commit}
+          onKeyUp={commit}
+          onBlur={commit}
+        />
+      </div>
       {/* The time left or the length, as in Winamp: a click or Ctrl+T (KAN-75). */}
       <button
         type="button"
