@@ -57,7 +57,8 @@ function mainButtons(page: string): string[] {
     zones.set(zone, [...(zones.get(zone) ?? []), name]);
   }
   for (const names of zones.values()) expect([page, names]).toEqual([page, [names[0]]]);
-  return [...zones.values()].flat();
+  // A notice (an update found) comes when it comes: not the page's.
+  return [...zones].flatMap(([zone, names]) => (zone?.matches(".toast") ? [] : names));
 }
 
 describe("the main button of a zone (KAN-199)", () => {

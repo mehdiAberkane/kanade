@@ -141,6 +141,18 @@ function offScale({ property, parts, steps }: Family): Record<string, number> {
   return found;
 }
 
+/** « Affichage compact » (KAN-210): the scales it takes a step down. */
+const COMPACT = /:root\[data-density="compact"\] \{([^}]*)\}/;
+
+/** What a block sets, by variable, in rem. */
+const sizesOf = (block: string) =>
+  new Map(
+    [...block.matchAll(/(--[a-z0-9-]+): ([\d.]+)rem;/g)].map(([, name = "", size]) => [
+      name,
+      Number(size),
+    ]),
+  );
+
 describe("the scales", () => {
   // A value of its own fails here: take the step nearest to it, by its variable
   // (docs/interface.md). A value from before that is gone goes from `before` too.
@@ -148,12 +160,39 @@ describe("the scales", () => {
     expect(offScale(family)).toEqual({ ...family.before, ...family.own });
   });
 
+  it("are all smaller compact, in the same order, and no control under 24 px (KAN-210)", () => {
+    const [app = ""] = SHEETS;
+    const compact = sizesOf(COMPACT.exec(app)?.[1] ?? "");
+    const usual = sizesOf(app.slice(0, app.search(COMPACT)));
+    expect([...compact.keys()]).toEqual(
+      expect.arrayContaining(["--type-title", "--space-3", "--space-4", "--control"]),
+    );
+    for (const [name, size] of compact) expect(size, name).toBeLessThan(usual.get(name) ?? 0);
+    for (const family of ["--type-", "--space-", "--control"]) {
+      const sizes = [...usual].filter(([name]) => name.startsWith(family));
+      const shown = sizes.map(([name, size]) => compact.get(name) ?? size);
+      expect(shown, family).toEqual([...shown].sort((a, b) => a - b));
+    }
+    expect(compact.get("--control-small")).toBeGreaterThanOrEqual(1.5);
+  });
+
+  // A block has no density of its own: what it is made of has one. Only the
+  // entries of the left column change shape, on one line.
+  it("carry the density alone (KAN-210)", () => {
+    const named = SHEETS.flatMap((sheet) => [
+      ...sheet.matchAll(/:root\[data-density="compact"\] ([^{,]+?)\s*[{,]/g),
+    ]).map(([, selector]) => selector);
+    expect(named.filter((selector) => !/side-|pages-nav/.test(selector))).toEqual([]);
+  });
+
   it("have no italic: the fonts Kanade brings have none", () => {
     for (const sheet of SHEETS) expect(sheet).not.toContain("italic");
   });
 
   it("are the variables of App.css", () => {
-    const [sheet = ""] = SHEETS;
+    const [app = ""] = SHEETS;
+    // Compact has its own (KAN-210), read below.
+    const sheet = app.replace(COMPACT, "");
     const variables = (prefix: string) =>
       [...sheet.matchAll(new RegExp(`--${prefix}(?:-[a-z0-9]+)?: ([^;]+);`, "g"))].map(
         ([, value]) => value,

@@ -38,6 +38,8 @@ function Item(props: {
   /** The médiathèque's: a picture and a line under the name. */
   rich: boolean;
   thumb: ReactNode;
+  /** What it is, then what it holds: compact, the second alone (KAN-210). */
+  kind: string;
   sub: string;
   badge?: string | null;
   className?: string;
@@ -58,7 +60,10 @@ function Item(props: {
       {props.rich ? (
         <span className="side-text">
           <span className="side-name">{props.name}</span>
-          <span className="side-line">{props.sub}</span>
+          <span className="side-line">
+            <span className="side-kind">{props.kind} · </span>
+            {props.sub}
+          </span>
         </span>
       ) : (
         <span className="side-name">{props.name}</span>
@@ -100,7 +105,8 @@ export function LibraryNav(props: {
               <Icon name="music" />
             </span>
           }
-          sub={`Toutes les bibliothèques · ${tracksText(props.total)}`}
+          kind="Toutes les bibliothèques"
+          sub={tracksText(props.total)}
         />
       </li>
       {props.libraries.map((l) => {
@@ -121,7 +127,8 @@ export function LibraryNav(props: {
                   <Icon name="libraries" />
                 </span>
               }
-              sub={`Bibliothèque · ${tracksText(n)}`}
+              kind="Bibliothèque"
+              sub={tracksText(n)}
               badge={BADGES[cardState(l)]}
             />
           </li>
@@ -227,7 +234,8 @@ export function PlaylistNav(props: {
         number={p.tracks.length}
         rich={rich}
         thumb={<PlaylistThumb playlist={p} />}
-        sub={`${p.rule ? "Liste par règle" : "Liste"} · ${tracksText(p.tracks.length)}`}
+        kind={p.rule ? "Liste par règle" : "Liste"}
+        sub={tracksText(p.tracks.length)}
       />
     </li>
   );
@@ -253,7 +261,8 @@ export function PlaylistNav(props: {
                 <Icon name="folder" />
               </span>
             }
-            sub={`Groupe · ${count(playlists.length, "liste", "listes")}`}
+            kind="Groupe"
+            sub={count(playlists.length, "liste", "listes")}
           />
           {playlists.length > 0 && <ul className="side-sub">{playlists.map(item)}</ul>}
         </li>
@@ -275,7 +284,8 @@ export function PlaylistNav(props: {
                   number={a.tracks.length}
                   rich={rich}
                   thumb={<PlaylistThumb playlist={a} />}
-                  sub={`Automatique · ${tracksText(a.tracks.length)}`}
+                  kind="Automatique"
+                  sub={tracksText(a.tracks.length)}
                 />
               </li>
             ))}

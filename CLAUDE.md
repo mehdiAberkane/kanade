@@ -1683,6 +1683,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     Scène) va dans `own`.
   - Espaces (KAN-209) : par les variables seulement. Trois rythmes : 8 px dans un contrôle, 12
     entre deux contrôles, 24 entre deux sections.
+  - « Affichage compact » (KAN-210) : les mêmes variables un cran plus bas, jamais une règle par
+    bloc.
   - `--hover` et `--raised` valent pour chaque disposition.
   - Ce qui flotte (KAN-201, « What floats » en tête d'`App.css`) : menus, panneaux ouverts par un
     bouton, file, minuterie, avis. Son fond (`--surface-overlay`) remplace `--panel` pour tout
