@@ -4,6 +4,7 @@
 // « Précédent », « Suivant » go back and forth like a browser's. Pure
 // functions here, the context below.
 import { createContext, useContext, useState } from "react";
+import type { RuleDraft } from "./ruleDraft";
 import type { AutoKind } from "./rules";
 import { filterCount, NO_FILTERS, searchWords, type Filters } from "./search";
 import type { SettingsPlace } from "./settingsSections";
@@ -46,10 +47,10 @@ export interface Place {
   list: ChosenList | null;
   /**
    * What is being done on the Listes page (KAN-186): a playlist by rule made,
-   * or the one shown renamed. Left with its place: « Précédent » never comes
-   * back to it.
+   * from a draft (KAN-188) or from nothing, or the one shown renamed. Left
+   * with its place: « Précédent » never comes back to it.
    */
-  doing?: "rule" | "rename";
+  doing?: "rule" | "rename" | RuleDraft;
   /** The tab of the music's page; the tracks, or the one of `reveal`, when left out. */
   tab?: Tab;
   /** Where the Réglages page is; its first group when left out. */
@@ -145,6 +146,11 @@ export function samePlace(a: Place, b: Place): boolean {
     a.album === b.album &&
     (a.listed ?? false) === (b.listed ?? false)
   );
+}
+
+/** Whether a new playlist by rule is being made there. */
+export function isMaking({ doing }: Place): boolean {
+  return doing !== undefined && doing !== "rename";
 }
 
 /**

@@ -11,12 +11,17 @@ import {
   SEARCH_HINT,
   type Filters,
 } from "../lib/search";
+import { ruleDraft } from "../lib/ruleDraft";
 import type { Track } from "../lib/tracks";
 import { FilterPanel } from "./FilterPanel";
 import { Icon } from "./Icon";
 
 /** The search waits for this pause in the typing. */
 const SEARCH_AFTER_MS = 150;
+
+/** Why the filters are no playlist by rule. */
+const NO_FILTER_YET = "Choisis d'abord un filtre.";
+const NO_RULE = "Une règle ne sait dire aucun de ces filtres.";
 
 interface Props {
   /** The tracks searched, before the search and the filters. */
@@ -33,6 +38,11 @@ interface Props {
    * the active filters stay on the page.
    */
   slot?: HTMLElement | null;
+  /**
+   * The library searched, null for all: the filters can then become a playlist
+   * by rule (KAN-188). Left out where no rule says what is shown (the favourites).
+   */
+  library?: number | null;
   /** What the field searches, said to a screen reader. */
   label?: string;
   /** What the empty field says. */
@@ -55,6 +65,7 @@ export function SearchBar({
   onFilters,
   now,
   slot,
+  library,
   label = "Rechercher dans la musique",
   hint = SEARCH_HINT,
   said,
@@ -103,7 +114,7 @@ export function SearchBar({
   }, [typed, onQuery]);
 
   // « Rechercher » of the top bar (KAN-66), from this page or another.
-  const { searchAsked, takeSearch } = useNavigation();
+  const { searchAsked, takeSearch, go } = useNavigation();
   useEffect(() => {
     if (takeSearch()) field.current?.focus();
     // takeSearch() answers each ask once: only a new one matters.
@@ -208,9 +219,35 @@ export function SearchBar({
       </button>
     </div>
   );
+  const draft = offered && ruleDraft({ library: library ?? null, query, filters }, labels);
   const panelShown = offered && (
     <div id={panel} className="filter-panel" role="group" aria-label="Filtres">
       <FilterPanel facets={offered} filters={filters} onFilters={onFilters} />
+      <div className="filter-panel-foot">
+        <button
+          type="button"
+          className="btn btn-quiet"
+          disabled={count === 0}
+          onClick={() => {
+            onFilters(NO_FILTERS);
+          }}
+        >
+          Réinitialiser
+        </button>
+        {library !== undefined && (
+          <button
+            type="button"
+            className="btn"
+            disabled={!draft}
+            title={draft ? undefined : count === 0 ? NO_FILTER_YET : NO_RULE}
+            onClick={() => {
+              if (draft) go({ page: "playlists", doing: draft });
+            }}
+          >
+            Enregistrer comme liste par règle…
+          </button>
+        )}
+      </div>
     </div>
   );
   // Words alone are emptied in the field, by its cross or Escape.

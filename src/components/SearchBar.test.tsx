@@ -98,14 +98,14 @@ const SAMPLE = (): TrackRow[] => {
   ];
 };
 
-function backend() {
+function backend(listed: TrackRow[] = SAMPLE()) {
   const calls: { cmd: string; args: InvokeArgs | undefined }[] = [];
   libraries = createMockLibraries({ scenario: "sample", stepMs: 5, trackScale: 0.002 });
   const mock = libraries;
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
-      if (cmd === "tracks_list") return SAMPLE();
+      if (cmd === "tracks_list") return listed;
       if (cmd === "track_cover") return new Uint8Array(0);
       return handleMockCommand(cmd, args, { libraries: mock });
     },
@@ -466,6 +466,76 @@ describe("Filters", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["3 étoiles ou plus ×"]);
+  });
+
+  it("finds a genre by its name among many (KAN-188)", async () => {
+    const names = ["Électro", "Folk", "Rock", "Pop", "Soul", "Funk", "Blues", "Rap", "Ska", "Dub"];
+    // The most used first: « Électro » twelve times, « Folk » eleven…
+    const many = [...names, "Zouk", "Zydeco"].flatMap((genre, i) =>
+      Array.from({ length: 12 - i }, () => row({ title: "Piste", genre })),
+    );
+    backend(many);
+    const app = await renderApp();
+    const panel = await openPanel(app);
+    const genre = app.within(panel.getByRole("group", { name: "Genre" }));
+    const offered = () =>
+      genre.queryAllByRole("checkbox").map((b) => b.parentElement?.textContent.trim());
+    expect(offered()).toHaveLength(10);
+    expect(offered()[0]).toBe("Électro 12");
+    expect(genre.getByRole("status").textContent).toBe("Et 2 autres.");
+    const field = genre.getByRole("searchbox", { name: "Chercher un genre" });
+    await app.user.type(field, "zou");
+    expect(offered()).toEqual(["Zouk 2"]);
+    expect(genre.getByRole("status").textContent).toBe("");
+    await app.user.click(genre.getByRole("checkbox", { name: /^Zouk/ }));
+    await app.user.type(field, "x");
+    expect(offered()).toEqual([]);
+    expect(genre.getByRole("status").textContent).toBe("Aucun genre de ce nom.");
+    // One chosen stays in sight, whatever its rank.
+    await app.user.clear(field);
+    expect(offered()).toHaveLength(11);
+    expect(offered()[10]).toBe("Zouk 2");
+    expect(genre.getByRole("status").textContent).toBe("Et 1 autre.");
+  });
+
+  it("empties the filters alone from the panel (KAN-188)", async () => {
+    backend();
+    const app = await renderApp();
+    await search(app, "miles", 2);
+    const panel = await openPanel(app);
+    const reset = panel.getByRole("button", { name: "Réinitialiser" });
+    expect(reset).toHaveProperty("disabled", true);
+    await app.user.click(panel.getByRole("checkbox", { name: /^FLAC/ }));
+    await app.user.click(reset);
+    expect(app.screen.getByRole("button", { name: "Filtres" })).toBeTruthy();
+    expect(titles(app)).toHaveLength(2);
+    expect(field(app)).toHaveProperty("value", "miles");
+  });
+
+  it("makes a playlist by rule of the filters (KAN-188)", async () => {
+    backend();
+    const app = await renderApp();
+    await search(app, "miles", 2);
+    const panel = await openPanel(app);
+    const save = panel.getByRole("button", { name: "Enregistrer comme liste par règle…" });
+    expect(save).toHaveProperty("disabled", true);
+    expect(save.title).toBe("Choisis d'abord un filtre.");
+    await app.user.click(panel.getByRole("checkbox", { name: /^Sans ReplayGain/ }));
+    expect(save.title).toBe("Une règle ne sait dire aucun de ces filtres.");
+    await app.user.click(panel.getByRole("checkbox", { name: /^Jazz/ }));
+    expect(save.title).toBe("");
+    await app.user.click(save);
+    const form = app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
+    expect(form.getByRole("combobox", { name: "Genre" })).toHaveProperty("value", "Jazz");
+    expect(
+      form.getByText(
+        "Une règle ne sait pas dire : Sans ReplayGain, la recherche « miles ». La liste prendra donc plus de morceaux.",
+      ),
+    ).toBeTruthy();
+    // Given up: the music, as it was searched and filtered.
+    await app.user.click(form.getByRole("button", { name: "Annuler" }));
+    expect(await app.screen.findByRole("button", { name: "Filtres (2)" })).toBeTruthy();
+    expect(field(app)).toHaveProperty("value", "miles");
   });
 
   it("removes a tag, or all of them with the search", async () => {

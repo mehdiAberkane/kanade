@@ -23,6 +23,7 @@ import {
   type RuleForm,
   type RulePreview,
 } from "../lib/rules";
+import type { RuleDraft } from "../lib/ruleDraft";
 import type { Track } from "../lib/tracks";
 
 /** The preview waits this long after the last change. */
@@ -31,6 +32,8 @@ const PREVIEW_MS = 250;
 interface Props {
   /** The rule changed; null for a new playlist by rule, whose name is asked too. */
   rule: Rule | null;
+  /** What a new one starts from: the filters of the music (KAN-188). */
+  draft?: RuleDraft;
   libraries: LibraryView[];
   /** The tracks, for the formats, genres and decades offered; null while read. */
   tracks: Track[] | null;
@@ -60,8 +63,11 @@ function offered(tracks: Track[]) {
  * its order and its limit; what it would hold now is said as it changes,
  * worked out by the Rust side (`playlist_rule_preview`).
  */
-export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel }: Props) {
-  const [form, setForm] = useState<RuleForm>(() => (rule ? formOf(rule) : EMPTY_FORM));
+export function RuleEditor({ rule, draft, libraries, tracks, taken, onSubmit, onCancel }: Props) {
+  const [form, setForm] = useState<RuleForm>(() => {
+    const from = rule ?? draft?.rule;
+    return from ? formOf(from) : EMPTY_FORM;
+  });
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -168,6 +174,11 @@ export function RuleEditor({ rule, libraries, tracks, taken, onSubmit, onCancel 
             }}
           />
         </label>
+      )}
+      {draft && draft.left.length > 0 && (
+        <p className="hint">
+          {`Une règle ne sait pas dire : ${draft.left.join(", ")}. La liste prendra donc plus de morceaux.`}
+        </p>
       )}
       <fieldset className="rule-conditions">
         <legend>Les morceaux qui ont tout cela (laisser vide : peu importe)</legend>

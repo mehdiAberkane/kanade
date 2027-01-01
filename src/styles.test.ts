@@ -1225,7 +1225,7 @@ describe("the scroll bars (KAN-198)", () => {
     expect(framed).toEqual([
       ".columns-panel",
       ".dialog",
-      ".filter-panel",
+      ".filter-panel-groups",
       ".now-column",
       ".now-body",
     ]);

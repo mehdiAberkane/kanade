@@ -217,6 +217,7 @@ export function TracksPage() {
         {tracks !== null && libraries?.length !== 0 && (!libraryLayout || searchSlot) && (
           <SearchBar
             slot={libraryLayout ? searchSlot : undefined}
+            library={libraryId}
             tracks={inLibrary}
             query={music.query}
             onQuery={(query) => {
