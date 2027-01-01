@@ -339,7 +339,7 @@
 
 /* What cannot be played, or was set aside (KAN-208): in the grey of a second
    line, as readable as it is. Never by its opacity, which nothing measures. */
-:is(.track-row, .album-tile, .queue-list li, .now-next li, .found-groups li).dim,
+:is(.track-row, .album-tile, .queue-list li, .now-next li, .now-album li, .found-groups li).dim,
 .health-issue.ignored {
   color: var(--muted);
 }

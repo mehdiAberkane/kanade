@@ -657,8 +657,38 @@
   color: var(--muted);
 }
 
+/* What is under the track playing (KAN-220), in the height left: the cards
+   without room fold, and the cover gives way (NowCards.tsx, nowCards.ts,
+   which count the rows as high as here). */
+.now-cards {
+  --next-row: 2.75rem;
+  --album-row: 1.75rem;
+  --card-foot: 0.5rem;
+
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
 .now-card {
   padding: var(--space-3);
+}
+
+/* As high without what it holds, folded or not. */
+.now-cards > .now-card {
+  box-sizing: content-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding-block: var(--space-1);
+}
+
+/* The album's takes what is left, and scrolls. */
+.now-cards > .now-card:has(> .now-album) {
+  flex: 0 1 auto;
+  min-height: calc(1.75rem + 3 * var(--album-row) + var(--card-foot));
 }
 
 .now-card-head {
@@ -669,9 +699,38 @@
   margin-bottom: var(--space-1);
 }
 
+.now-cards .now-card-head {
+  flex: none;
+  align-items: center;
+  height: 1.75rem;
+  margin: 0;
+}
+
 .now-card h3 {
   margin: 0;
   font-size: var(--type-body);
+}
+
+/* The title of a card folds it. */
+.now-card-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 calc(-1 * var(--space-1));
+  border: none;
+  border-radius: var(--round-small);
+  padding: 0 var(--space-1);
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.now-card-fold:hover {
+  background: var(--hover);
+}
+
+.now-card-fold .icon {
+  color: var(--muted);
 }
 
 /* The ways out of what plays: quiet beside it. */
@@ -720,6 +779,78 @@
 .now-next-artist {
   color: var(--muted);
   font-size: var(--type-note);
+}
+
+.now-cards .now-next {
+  padding-bottom: var(--card-foot);
+}
+
+.now-cards .now-next .now-next-play {
+  justify-content: center;
+  height: var(--next-row);
+  padding-block: 0;
+  line-height: 1.3;
+}
+
+/* What is under it is no part of what scrolls: whole rows at its least. */
+.now-album {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--space-2) - var(--space-half)) 0 calc(-1 * var(--space-2));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  border-bottom: var(--card-foot) solid transparent;
+  padding: 0;
+  list-style: none;
+}
+
+.now-album .now-next-play {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--album-row);
+  padding-block: 0;
+  font-size: var(--type-row);
+}
+
+.now-album-number {
+  flex: none;
+  min-width: 1.25rem;
+  color: var(--muted);
+  font-size: var(--type-note);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.now-album .playing-mark {
+  flex: none;
+  margin-left: auto;
+}
+
+.now-disc {
+  display: flex;
+  align-items: center;
+  height: var(--album-row);
+  padding: 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-note);
+}
+
+/* Three covers on the width of the card. */
+.now-card .album-tiles {
+  --tile: 100%;
+
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: calc(8.25rem + var(--card-foot));
+  margin: 0;
+  padding-top: var(--space-1);
+}
+
+.now-card .album-tile-button {
+  width: 100%;
 }
 
 /* The player: on the background, the play button round and light. */
@@ -827,9 +958,8 @@
   --toasts-foot: calc(var(--player-size) + 2rem + var(--frame-gap));
 }
 
-/* « En cours », shorter by as much: its cover gives way before it scrolls. */
-:root[data-layout="library"] .now-column:not(.now-tall) .now-column-frame {
-  width: min(100%, max(12rem, 100vh - 39.2rem - 3 * var(--frame-gap)));
+/* « En cours »: its cover gives way to what is under it (NowCards.tsx). */
+.now-column:not(.now-tall) .now-column-frame {
   margin-inline: auto;
 }
 

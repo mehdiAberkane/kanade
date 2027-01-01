@@ -21,7 +21,7 @@ import { FavoriteButton } from "./FavoriteButton";
 import { Icon } from "./Icon";
 import { Progress } from "./NowPlaying";
 import { useVolumeWheel } from "../lib/volume";
-import { useComing } from "./NowSide";
+import { useComing } from "./Coming";
 import { Volume } from "./Volume";
 
 /**

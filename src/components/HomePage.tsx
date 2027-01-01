@@ -1,14 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { groupAlbums, type Album } from "../lib/albums";
 import { useCover } from "../lib/covers";
-import {
-  albumGroup,
-  groupButton,
-  lazily,
-  useGroupPlay,
-  type Group,
-  type GroupMenuAsked,
-} from "../lib/groups";
+import { albumGroup, lazily, type Group, type GroupMenuAsked } from "../lib/groups";
 import {
   drawnFavourites,
   lastAdded,
@@ -30,11 +23,11 @@ import { useMusic } from "../lib/useMusic";
 import { usePlaylists } from "../lib/usePlaylists";
 import { trackIndex, useTracks } from "../lib/useTracks";
 import { Cover } from "./AlbumGrid";
+import { CoverTile } from "./CoverTile";
 import { GroupMenu } from "./GroupMenu";
 import { Icon } from "./Icon";
 import { NoMusic } from "./NoMusic";
 import { SettingBox } from "./SettingBox";
-import { TilePlay } from "./TilePlay";
 import { PlayerQuestion, TrackContexts, TrackDialogs, useTrackActions } from "./TrackActions";
 
 /** Covers in a row, on the widest page (pages.css shows fewer on a narrower one). */
@@ -207,7 +200,6 @@ export function HomePage() {
 
 /** One row of covers under its title; none when it would be empty. */
 function Row({ title, tiles, tool }: { title: string; tiles: Tile[]; tool?: ReactNode }) {
-  const groups = useGroupPlay();
   const [menu, setMenu] = useState<GroupMenuAsked | null>(null);
   if (tiles.length === 0) return null;
   return (
@@ -217,19 +209,9 @@ function Row({ title, tiles, tool }: { title: string; tiles: Tile[]; tool?: Reac
         {tool}
       </div>
       <ul className="album-tiles">
-        {tiles.map(({ key, group, picture, line, open }, index) => {
-          const listeners = groupButton(group, groups?.play, setMenu);
-          return (
-            <li key={key} data-rank={index + 1}>
-              <button type="button" className="album-tile-button" onClick={open} {...listeners}>
-                {picture}
-                <span className="album-title">{group.name}</span>
-                <span className="album-line">{line}</span>
-              </button>
-              <TilePlay group={group} onContextMenu={listeners.onContextMenu} />
-            </li>
-          );
-        })}
+        {tiles.map(({ key, open, ...tile }) => (
+          <CoverTile key={key} {...tile} onOpen={open} onMenu={setMenu} />
+        ))}
       </ul>
       {menu && (
         <GroupMenu

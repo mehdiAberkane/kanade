@@ -821,6 +821,7 @@ kbd {
   .view-tabs,
   .trail,
   .now-next,
+  .now-album,
   .module-title,
   .modules-btn,
   .tag-input,
@@ -1041,10 +1042,11 @@ kbd {
 }
 
 :root:root
-  :is(.track-body .track-row.current-track, .queue-list li[aria-current="true"]):not(
-    .selected,
-    .chosen
-  ) {
+  :is(
+    .track-body .track-row.current-track,
+    .queue-list li[aria-current="true"],
+    .now-album li[aria-current="true"] > button
+  ):not(.selected, .chosen) {
   background: var(--playing-ground);
 }
 
@@ -1053,7 +1055,8 @@ kbd {
 }
 
 .track-body .track-row.current-track [role="gridcell"]:has(> .playing-mark),
-.queue-list li[aria-current="true"] .queue-title {
+.queue-list li[aria-current="true"] .queue-title,
+.now-album li[aria-current="true"] .now-next-title {
   color: var(--playing-words);
 }
 

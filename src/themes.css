@@ -852,12 +852,6 @@
   justify-content: center;
 }
 
-/* The cover gives way to the sign and the platform's edge: the column still
-   shows the whole line. */
-:root[data-palette="train"][data-layout="library"] .now-column:not(.now-tall) .now-column-frame {
-  width: min(100%, max(10rem, 100vh - 42.4rem - 3 * var(--frame-gap)));
-}
-
 /* The line and its stops. */
 :root[data-palette="train"] .now-next li {
   position: relative;
