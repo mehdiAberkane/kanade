@@ -24,6 +24,7 @@ import { useVolumeWheel } from "../lib/volume";
 import { useComing } from "./Coming";
 import { Volume } from "./Volume";
 import { switchTimeShown } from "../lib/timeShown";
+import { askFavorite } from "../lib/favorite";
 
 /**
  * The mini player (KAN-78), the whole page of its window: the track
@@ -69,13 +70,14 @@ export function MiniPlayer() {
 
   // The player's keys (KAN-75), those that drive it through audio_control:
   // the mini has no other command (KAN-89), so no search, no files to
-  // open, no time to type; and the one of its clock, which needs none.
+  // open, no time to type; and those of its clock and its heart.
   useEffect(() => {
     if (!state) return;
     const onKey = (event: KeyboardEvent) => {
       const action = keyAction(event, focusOf(event.target), state, true, map);
       if (action?.kind === "control") control(action.control);
       else if (action?.kind === "clock") switchTimeShown();
+      else if (action?.kind === "favorite") askFavorite();
       else if (action?.kind !== "held") return;
       event.preventDefault();
     };

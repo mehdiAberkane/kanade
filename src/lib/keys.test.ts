@@ -108,6 +108,11 @@ describe("keyAction", () => {
       action: "repeat",
       repeat: "off",
     });
+    expect(sent(press("m"))).toEqual({ action: "mute", muted: true });
+    expect(sent(press("m"), "list", { ...playing, muted: true })).toEqual({
+      action: "mute",
+      muted: false,
+    });
     expect(act(press("l"))).toEqual({ kind: "open" });
     expect(act(press("j"))).toEqual({ kind: "search" });
     // Caps Lock on: the same letters.
@@ -391,6 +396,7 @@ describe("the lists of keys", () => {
     const refused: [string, string, Partial<Press>?][] = [
       ["Entrée", "Enter"],
       ["Ctrl+Entrée", "Enter", { ctrlKey: true }],
+      ["Maj+Entrée", "Enter", { shiftKey: true }],
       ["Origine", "Home"],
       ["Fin", "End"],
       ["Page préc.", "PageUp"],

@@ -90,6 +90,7 @@ function useCommands({ state, canReveal, onDo, onClose }: Props): {
     name: label,
     icon,
     words: PAGE_WORDS[page],
+    keys: page === "settings" ? keys.all("settings") : undefined,
     run: () => {
       open(page);
     },
@@ -148,6 +149,17 @@ function useCommands({ state, canReveal, onDo, onClose }: Props): {
       );
       key("time", "Aller à un temps du morceau…", "forward", { kind: "time" }, "minute seconde");
     }
+    if (state.current && state.current.id > 0) {
+      const mine = "Mettre ou retirer le morceau en cours des favoris";
+      key("favorite", mine, "heart", { kind: "favorite" }, "cœur aimer");
+    }
+    key(
+      "mute",
+      state.muted ? "Remettre le son" : "Couper le son",
+      state.muted ? "volume" : "mute",
+      control({ action: "mute", muted: !state.muted }),
+      "muet silence volume",
+    );
     if (canReveal) key("reveal", "Montrer le morceau en cours", "locate", { kind: "reveal" });
     const repeat = nextRepeat(state.repeat);
     key(
@@ -187,6 +199,7 @@ function useCommands({ state, canReveal, onDo, onClose }: Props): {
     const importing = entry.icon === "import";
     act(importing ? "Importer une liste…" : entry.label, entry.icon, entry.run, {
       stays: true,
+      keys: entry.icon === "plus" ? keys.all("newPlaylist") : undefined,
       words: "créer playlist M3U règle dossier",
     });
   }

@@ -366,7 +366,8 @@ describe("the menu of tracks", () => {
     // Enter on one row plays the list from it, not that track alone.
     expect(open(tracks.slice(0, 1), true, () => undefined)).toMatchObject({
       Lire: null,
-      "Lire ensuite": null,
+      "Lire ensuite": "Ctrl+Entrée",
+      "Ajouter à la file d'attente": "Maj+Entrée",
       "Retirer de cette liste": "Suppr",
     });
     cleanup();

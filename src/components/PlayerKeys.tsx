@@ -29,6 +29,9 @@ import { useBuiltinChosen } from "../lib/usePlayer";
 import { CommandPalette } from "./CommandPalette";
 import { Dialog, DialogActions } from "./Dialog";
 import { SettingsLinks } from "./SettingsLinks";
+import { askFavorite } from "../lib/favorite";
+import { usePlaylists } from "../lib/usePlaylists";
+import { useMakeLists } from "./MakeLists";
 
 /**
  * The keys of the window (KAN-75), anywhere in it but in a text field or an
@@ -46,7 +49,8 @@ export function PlayerKeys() {
   const openLibrary = useOpenLibrary();
   // On the Scène (KAN-158), what looks for a track goes back to the page.
   const { open: onStage, toggle: toggleStage, leave: leaveStage } = useStage();
-  const [shown, setShown] = useState<"help" | "time" | "palette" | null>(null);
+  const canMakeLists = (usePlaylists()?.playlists ?? null) !== null;
+  const [shown, setShown] = useState<"help" | "time" | "palette" | "newPlaylist" | null>(null);
 
   const run = useCallback(
     (action: KeyAction) => {
@@ -76,6 +80,20 @@ export function PlayerKeys() {
           // Nothing to rename on the Scène, which hides the page.
           if (!onStage) askRename();
           break;
+        case "newPlaylist":
+          if (!canMakeLists) break;
+          leaveStage(() => {
+            setShown("newPlaylist");
+          });
+          break;
+        case "settings":
+          leaveStage(() => {
+            navigation.open("settings");
+          });
+          break;
+        case "favorite":
+          askFavorite();
+          break;
         case "open":
           // The picker opens on the Rust side; the files chosen are told
           // as files opened from the Explorer (DropZone).
@@ -102,7 +120,7 @@ export function PlayerKeys() {
           break;
       }
     },
-    [control, navigation, showPlaying, openLibrary, onStage, toggleStage, leaveStage],
+    [control, navigation, showPlaying, openLibrary, onStage, toggleStage, leaveStage, canMakeLists],
   );
 
   useEffect(() => {
@@ -137,6 +155,7 @@ export function PlayerKeys() {
     setShown(null);
   }, []);
   if (shown === "help") return <ShortcutsWindow onClose={close} />;
+  if (shown === "newPlaylist") return <NewPlaylistWindow onClose={close} />;
   if (shown === "palette") {
     return (
       <CommandPalette
@@ -160,6 +179,16 @@ export function PlayerKeys() {
     );
   }
   return null;
+}
+
+/** Ctrl+N (KAN-182): the name of a new playlist, which then opens. */
+function NewPlaylistWindow({ onClose }: { onClose: () => void }) {
+  const { form } = useMakeLists(onClose, "playlist");
+  return (
+    <Dialog title="Nouvelle liste" onClose={onClose}>
+      {form}
+    </Dialog>
+  );
 }
 
 /** What the keys do, and the keys, as a table. */

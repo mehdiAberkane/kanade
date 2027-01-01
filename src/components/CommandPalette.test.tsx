@@ -264,9 +264,17 @@ describe("the palette of commands", () => {
 
   it("does what can be done now, its key beside it", async () => {
     let now = STATE;
-    const { asked } = backend({ audio_state: () => now, audio_control: () => now });
+    const { asked } = backend({
+      audio_state: () => now,
+      audio_control: () => now,
+      track_favorite: () => false,
+    });
     const app = await renderApp();
     await app.screen.findByRole("region", { name: "Lecteur" });
+    await app.waitFor(() => {
+      const bar = app.within(app.screen.getByRole("region", { name: "Lecteur" }));
+      expect(bar.getByRole("button", { name: "Favori" })).toHaveProperty("disabled", false);
+    });
     await ask(app);
     const first = entries(app);
     for (const entry of [
@@ -276,6 +284,10 @@ describe("the palette of commands", () => {
       "Lecture aléatoire | S",
       "Répéter la file | R",
       "Scène | F11",
+      "Mettre ou retirer le morceau en cours des favoris | F",
+      "Couper le son | M",
+      "Nouvelle liste… | Ctrl+N",
+      "Réglages | Ctrl+,",
     ]) {
       expect(first).toContain(entry);
     }
@@ -292,8 +304,10 @@ describe("the palette of commands", () => {
         { action: "repeat", repeat: "all" },
       ].map((control) => ({ control })),
     );
+    await run(app, "cœur");
+    expect(asked("tracks_mark")).toEqual([{ ids: [12], favorite: true, rating: null }]);
 
-    now = { ...STATE, playing: false, stopAfter: true, shuffle: true, repeat: "one" };
+    now = { ...STATE, playing: false, stopAfter: true, shuffle: true, repeat: "one", muted: true };
     await app.act(() => emit("player-state", now));
     await ask(app);
     for (const entry of [
@@ -301,6 +315,7 @@ describe("the palette of commands", () => {
       "Ne plus s'arrêter après ce morceau | Ctrl+V",
       "Couper la lecture aléatoire | S",
       "Ne plus répéter | R",
+      "Remettre le son | M",
     ]) {
       expect(entries(app)).toContain(entry);
     }

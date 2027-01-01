@@ -9,6 +9,13 @@ import { markArgs, markGesture, TRACKS_MARKED, type MarkChange, type Marked } fr
 import { did } from "./undo";
 import { useTauriEvents } from "./useLibraries";
 
+/** F (KAN-182), said to the heart of the track playing: the first one there takes it. */
+const FAVORITE_KEY = "kanade:favorite";
+
+export function askFavorite() {
+  window.dispatchEvent(new Event(FAVORITE_KEY, { cancelable: true }));
+}
+
 const setMark = (ids: number[], change: MarkChange) => invoke("tracks_mark", markArgs(ids, change));
 
 /**
@@ -78,6 +85,19 @@ export function useFavorite(id: number | null, title = "") {
       },
     );
   }, [id, on, known, title]);
+
+  // The Scène has a heart over the player's: the key is for one of them.
+  useEffect(() => {
+    const onKey = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      toggle();
+    };
+    window.addEventListener(FAVORITE_KEY, onKey);
+    return () => {
+      window.removeEventListener(FAVORITE_KEY, onKey);
+    };
+  }, [toggle]);
 
   return { favorite: on, toggle };
 }

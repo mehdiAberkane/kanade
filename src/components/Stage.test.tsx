@@ -338,7 +338,7 @@ describe("What the Scène shows", () => {
     expect(heart.hasAttribute("disabled")).toBe(true);
     await now({ current: null });
     expect(heart.hasAttribute("disabled")).toBe(true);
-    expect(heart.getAttribute("title")).toBe("Ajouter aux favoris");
+    expect(heart.getAttribute("title")).toBe("Ajouter aux favoris (F)");
   });
 
   it("is the track, its title smaller the longer it is", async () => {

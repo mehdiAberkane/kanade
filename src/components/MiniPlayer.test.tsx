@@ -163,6 +163,13 @@ describe("Mini player (KAN-78)", () => {
     expect(clock.title).toBe("Temps restant ou durée (Ctrl+T)");
     await mini.user.keyboard("{Control>}t{/Control}");
     expect(mini.screen.getByRole("button", { name: /afficher le temps restant$/ })).toBe(clock);
+    // And its heart (KAN-182).
+    const heart = button(mini, "Favori");
+    await mini.waitFor(() => {
+      expect(heart).toHaveProperty("disabled", false);
+    });
+    await mini.user.keyboard("f");
+    expect(marks(calls)).toHaveLength(1);
   });
 
   it("answers the keys the user chose, and keeps the others from the page (KAN-216)", async () => {
@@ -257,7 +264,9 @@ describe("Mini player (KAN-78)", () => {
 
     await mini.user.click(heart);
     expect(heart.getAttribute("aria-pressed")).toBe(String(!was));
-    expect(heart.getAttribute("title")).toBe(was ? "Ajouter aux favoris" : "Retirer des favoris");
+    expect(heart.getAttribute("title")).toBe(
+      was ? "Ajouter aux favoris (F)" : "Retirer des favoris (F)",
+    );
     expect(marks(calls)).toEqual([{ ids: [first.id], favorite: !was, rating: null }]);
 
     // From the main window: its heart, then a rating only, then another track.

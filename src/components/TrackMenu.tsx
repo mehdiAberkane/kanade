@@ -19,6 +19,7 @@ import { Menu, MenuGroups, type MenuEntry, type MenuGroup } from "./Menu";
 import { MIX_HINT } from "./MixButton";
 import { PlaylistChooser } from "./PlaylistChooser";
 import { usePhoneEntry } from "./SendToPhone";
+import { useKeys } from "../lib/useKeys";
 
 interface Props {
   x: number;
@@ -103,6 +104,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
     playback?.builtin && {
       label: "Lire ensuite",
       icon: "playNext",
+      keys: "ctrl+enter",
       run: () => {
         playback.playNext(ids);
       },
@@ -129,6 +131,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
             ? "Ajouter à la file d'attente"
             : `Ajouter à la file de ${playback.name}`,
           icon: "queue",
+          keys: "shift+enter",
           run: () => {
             playback.play(ids, true);
           },
@@ -322,6 +325,8 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
             : "Mettre à la corbeille…",
           icon: "trash",
           danger: true,
+          // In a playlist by hand or the queue, it takes them out of it.
+          keys: onRemove || queued ? undefined : "delete",
           run: () => {
             binning.open(tracks);
           },
@@ -343,7 +348,7 @@ export function TrackMenu({ x, y, tracks, focus, root, onRemove, queued, onGo, o
 
 /**
  * The heart and the stars of the tracks, on one row (KAN-32).
- * @param keys the digits rate them where the menu was opened
+ * @param keys the list's keys do the same where the menu was opened
  */
 function Marks({ tracks, keys, onClose }: { tracks: Track[]; keys: boolean; onClose: () => void }) {
   const mark = useMarks();
@@ -353,6 +358,8 @@ function Marks({ tracks, keys, onClose }: { tracks: Track[]; keys: boolean; onCl
   /** The rating they all have, if they have the same. */
   const [{ rating: first }] = tracks;
   const rating = tracks.every((t) => t.rating === first) ? first : null;
+  const { hint } = useKeys();
+  const words = all ? "Retirer des favoris" : "Ajouter aux favoris";
   return (
     <div className="menu-along" role="none">
       <button
@@ -360,7 +367,7 @@ function Marks({ tracks, keys, onClose }: { tracks: Track[]; keys: boolean; onCl
         role="menuitemcheckbox"
         aria-checked={all ? true : favorites > 0 ? "mixed" : false}
         className="menu-entry"
-        title={all ? "Retirer des favoris" : "Ajouter aux favoris"}
+        title={keys ? hint(words, "favorite") : words}
         onClick={() => {
           mark(ids, { favorite: !all });
           onClose();

@@ -431,6 +431,85 @@ describe("Winamp's keys", () => {
     });
   });
 
+  it("cut the sound with M, and give it back (KAN-182)", async () => {
+    const { sent } = backend();
+    const app = await renderApp();
+    await playing(app);
+    expect(bar(app).getByRole("button", { name: "Couper le son" }).title).toBe("Couper le son (M)");
+    await app.user.keyboard("m");
+    expect(await bar(app).findByRole("button", { name: "Remettre le son" })).toBeTruthy();
+    await app.user.keyboard("m");
+    expect(await bar(app).findByRole("button", { name: "Couper le son" })).toBeTruthy();
+    expect(sent()).toEqual([
+      { action: "mute", muted: true },
+      { action: "mute", muted: false },
+    ]);
+  });
+
+  it("put the track playing in the favourites with F, from the Scène too (KAN-182)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await playing(app);
+    const marks = () =>
+      calls
+        .filter((c) => c.cmd === "tracks_mark")
+        .map((c) => (c.args as { favorite: boolean }).favorite);
+    const heart = () => bar(app).getByRole("button", { name: "Favori" });
+    await app.waitFor(() => {
+      expect(heart()).toHaveProperty("disabled", false);
+    });
+    const was = heart().getAttribute("aria-pressed") === "true";
+    expect(heart().title).toMatch(/ \(F\)$/);
+    await app.user.keyboard("f");
+    await app.waitFor(() => {
+      expect(heart().getAttribute("aria-pressed")).toBe(String(!was));
+    });
+    // Two hearts there, the bar's being under it: one of them takes the key.
+    await app.user.keyboard("{F11}");
+    await app.screen.findByRole("button", { name: "Quitter la Scène" });
+    await app.user.keyboard("f");
+    await app.waitFor(() => {
+      expect(marks()).toEqual([!was, was]);
+    });
+  });
+
+  it("go to Réglages with Ctrl+, and ask a new playlist's name with Ctrl+N (KAN-182)", async () => {
+    backend();
+    const app = await renderApp();
+    await playing(app);
+    await app.user.keyboard("{Control>},{/Control}");
+    expect(app.screen.getByRole("heading", { level: 1 }).textContent).toBe("Réglages");
+    (document.activeElement as HTMLElement).blur();
+    await app.user.keyboard("{Control>}n{/Control}");
+    expect(app.screen.getByRole("dialog", { name: "Nouvelle liste" })).toBeTruthy();
+    const name = app.screen.getByRole("textbox", { name: "Nom de la nouvelle liste" });
+    expect(document.activeElement).toBe(name);
+    // Given up, by Escape as by its button.
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    await app.user.keyboard("{Control>}n{/Control}{Escape}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    // From the Scène, which it leaves: made, it opens.
+    await app.user.keyboard("{F11}");
+    await app.screen.findByRole("button", { name: "Quitter la Scène" });
+    await app.user.keyboard("{Control>}n{/Control}");
+    await app.screen.findByRole("dialog", { name: "Nouvelle liste" });
+    await app.user.keyboard("Du soir{Enter}");
+    await app.waitFor(() => {
+      expect(app.screen.getByRole("heading", { level: 1 }).textContent).toBe("Du soir");
+    });
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+    expect(app.screen.queryByRole("button", { name: "Quitter la Scène" })).toBeNull();
+  });
+
+  it("make no playlist while they are not read (KAN-182)", async () => {
+    backend({ playlists_get: refuse({ code: "database", message: "fermée" }) });
+    const app = await renderApp();
+    await playing(app);
+    await app.user.keyboard("{Control>}n{/Control}");
+    expect(app.screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("open files to play with L, as files opened from the Explorer", async () => {
     const { calls } = backend();
     const app = await renderApp();

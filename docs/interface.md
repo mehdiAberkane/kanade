@@ -91,7 +91,7 @@ KAN-191.
   touche si elle en a une.
 - **Une touche se change** (KAN-216) : un texte, une infobulle ou un menu prend celle du moment
   (`hint` de `useKeys`), jamais une touche écrite en dur. Seules celles des listes sont fixes
-  (flèches, Entrée, Suppr, Ctrl+Espace, 0 à 5).
+  (flèches, Entrée seule, avec Ctrl ou Maj, Suppr, Ctrl+Espace, 0 à 5).
 - **Ctrl+clic suit un nom** (KAN-217) : l'artiste ou l'album d'une ligne ouvre sa page. Un clic
   choisit toujours la ligne. Ctrl tenu, le nom sous la souris est souligné.
 - **Ctrl+Z annule le dernier geste** (KAN-215), où qu'il ait été fait, et un avis dit ce qui a

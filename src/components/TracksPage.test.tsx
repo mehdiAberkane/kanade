@@ -1030,6 +1030,97 @@ describe("Favourites and ratings", () => {
     expect(marked(calls)).toHaveLength(2);
   });
 
+  it("makes the selection a favourite with F, and no longer once it all is (KAN-182)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const table = await grid(app);
+    table.focus();
+    // Nothing chosen and nothing playing: nothing marked.
+    await app.user.keyboard("f");
+    expect(marked(calls)).toEqual([]);
+    await app.user.click(rowOf(app, "Andy"));
+    await app.user.keyboard("f{Shift>}{ArrowDown}{/Shift}f");
+    const ids = app.screen
+      .getAllByRole("row", { selected: true })
+      .map((r) => Number(r.id.replace("track-", "")));
+    // Held, it is pressed once.
+    app.fireEvent.keyDown(table, { key: "f", code: "KeyF", repeat: true });
+    await app.user.keyboard("f");
+    expect(marked(calls)).toEqual([
+      { ids: ids.slice(0, 1), favorite: true, rating: null },
+      { ids, favorite: true, rating: null },
+      { ids, favorite: false, rating: null },
+    ]);
+  });
+
+  it("plays the selection next with Ctrl+Enter, adds it to the queue with Shift+Enter (KAN-182)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const table = await grid(app);
+    const added = () =>
+      calls
+        .filter((c) => c.cmd === "audio_add")
+        .map((c) => c.args as { ids: number[]; mode: string })
+        .map(({ ids, mode }) => ({ ids, mode }));
+    table.focus();
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(added()).toEqual([]);
+    await app.user.click(rowOf(app, "Andy"));
+    await app.user.keyboard("{Shift>}{ArrowDown}{/Shift}{Control>}{Enter}{/Control}");
+    const ids = app.screen
+      .getAllByRole("row", { selected: true })
+      .map((r) => Number(r.id.replace("track-", "")));
+    await app.user.keyboard("{Shift>}{Enter}{/Shift}");
+    await app.waitFor(() => {
+      expect(added()).toEqual([
+        { ids, mode: "next" },
+        { ids, mode: "last" },
+      ]);
+    });
+    // The menu says them.
+    await app.user.keyboard("{Shift>}{F10}{/Shift}");
+    const keyOf = (name: string) =>
+      app.screen.getByRole("menuitem", { name }).querySelector("kbd")?.textContent;
+    expect(keyOf("Lire ensuite")).toBe("Ctrl+Entrée");
+    expect(keyOf("Ajouter à la file d'attente")).toBe("Maj+Entrée");
+    expect(keyOf("Mettre les 2 morceaux à la corbeille…")).toBe("Suppr");
+  });
+
+  it("plays nothing next with another player, which takes them at its end (KAN-182)", async () => {
+    const { calls } = backend({ windowsPlayer: true });
+    const app = await renderApp();
+    await grid(app);
+    await app.user.click(rowOf(app, "Andy"));
+    const plays = () => calls.filter((c) => /^(audio_add|tracks_play)$/.test(c.cmd));
+    await app.user.keyboard("{Control>}{Enter}{/Control}");
+    expect(plays()).toEqual([]);
+    await app.user.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(plays().map((c) => [c.cmd, (c.args as { enqueue: boolean }).enqueue])).toEqual([
+      ["tracks_play", true],
+    ]);
+  });
+
+  it("asks before the bin with Suppr, but for a track with no file (KAN-182)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const table = await grid(app);
+    table.focus();
+    await app.user.keyboard("{Delete}");
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
+    await app.user.click(rowOf(app, "Gone"));
+    await app.user.keyboard("{Delete}");
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
+    await app.user.click(rowOf(app, "Andy"));
+    // Still held from elsewhere: it asks nothing.
+    app.fireEvent.keyDown(table, { key: "Delete", repeat: true });
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
+    await app.user.keyboard("{Delete}");
+    expect(app.screen.getByRole("alertdialog")).toBeTruthy();
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("alertdialog")).toBeNull();
+    expect(calls.filter((c) => c.cmd === "tracks_trash")).toEqual([]);
+  });
+
   it("marks the tracks of the menu, and its stars take a rating away", async () => {
     const { calls } = backend();
     const app = await renderApp();
@@ -1041,11 +1132,11 @@ describe("Favourites and ratings", () => {
     let menu = await menuOn("Andy");
     const heart = () => menu.getByRole("menuitemcheckbox", { name: "Favori" });
     expect(heart().ariaChecked).toBe("false");
-    expect(heart().title).toBe("Ajouter aux favoris");
+    expect(heart().title).toBe("Ajouter aux favoris (F)");
     await app.user.click(heart());
     menu = await menuOn("Andy");
     expect(heart().ariaChecked).toBe("true");
-    expect(heart().title).toBe("Retirer des favoris");
+    expect(heart().title).toBe("Retirer des favoris (F)");
     await app.user.click(heart());
     menu = await menuOn("Andy");
     await app.user.click(menu.getByRole("menuitemradio", { name: "4 étoiles" }));
@@ -1480,7 +1571,7 @@ describe("Track menu", () => {
     expect(app.screen.getByRole("menu")).toBeTruthy();
     expect(app.screen.getAllByRole("row", { selected: true })).toHaveLength(1);
     await app.user.keyboard("{ArrowUp}");
-    expect(document.activeElement?.textContent).toBe("Mettre à la corbeille…");
+    expect(document.activeElement?.textContent).toBe("Mettre à la corbeille…Suppr");
     await app.user.keyboard("{ArrowUp}{ArrowUp}");
     expect(document.activeElement?.textContent).toBe("Fichier");
     // Into it, and back on it.
