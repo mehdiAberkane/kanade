@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Control, PlayerState } from "./audio";
 import { count } from "./libraries";
 import { playerRefused, REMOVED, say } from "./notices";
+import { did, type Gesture } from "./undo";
 
 export interface QueueRow {
   /** Its place in the queue, from 0. */
@@ -99,11 +100,25 @@ export function takeOut(
         : gone === 1 && title !== undefined
           ? `« ${title} » retiré de la file d'attente.`
           : `${count(gone, "morceau retiré", "morceaux retirés")} de la file d'attente.`;
-    say({
-      key: REMOVED,
-      text,
-      action: { label: "Annuler", run: () => send({ action: "refill" }) },
-    });
+    const gesture: Gesture = {
+      kind: "queue",
+      done: text,
+      undone:
+        gone === 1 && title !== undefined
+          ? `« ${title} » remis dans la file d'attente.`
+          : `${count(gone, "morceau remis", "morceaux remis")} dans la file d'attente.`,
+      undo: () => send({ action: "refill" }),
+      redo: async () => {
+        // Rust takes the rows still at their place; « Vider » takes any.
+        const { queueLength } = await invoke<PlayerState>("audio_state");
+        const same = control.action !== "clear" || queueLength === length;
+        if (!same || (await send(control)).queueLength === queueLength) {
+          throw new Error("La file d'attente a changé depuis : rien n'en est retiré.");
+        }
+      },
+    };
+    did(gesture);
+    say({ key: REMOVED, text, gesture });
   }, playerRefused);
 }
 

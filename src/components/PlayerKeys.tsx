@@ -20,6 +20,7 @@ import { playerRefused } from "../lib/notices";
 import { useGoTo } from "../lib/reveal";
 import { useStage } from "../lib/stage";
 import { switchTimeShown } from "../lib/timeShown";
+import { doAgain, takeBack } from "../lib/undo";
 import { useTauriEvents } from "../lib/useLibraries";
 import { useOpenLibrary } from "../lib/useModules";
 import { useBuiltinChosen } from "../lib/usePlayer";
@@ -81,6 +82,12 @@ export function PlayerKeys() {
           break;
         case "clock":
           switchTimeShown();
+          break;
+        case "undo":
+          void takeBack();
+          break;
+        case "redo":
+          void doAgain();
           break;
         case "reveal":
           leaveStage(() => showPlaying?.());

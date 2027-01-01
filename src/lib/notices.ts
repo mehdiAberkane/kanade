@@ -5,6 +5,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { errorText } from "./libraries";
 import type { Navigation } from "./navigation";
+import type { Gesture } from "./undo";
 
 /** How long a passing notice stays, the same for all. */
 export const NOTICE_MS = 8000;
@@ -34,6 +35,8 @@ export interface Notice {
   text: string | string[];
   error?: boolean;
   action?: NoticeAction;
+  /** What was done, which can be undone (KAN-215): « Annuler » shows too. */
+  gesture?: Gesture | null;
 }
 
 /** A notice that stays: what it tells goes on, or waits for the user. */
@@ -88,6 +91,13 @@ export function playerRefused(e: unknown): void {
 /** Takes away the notice of `key`. */
 export function hush(key: string): void {
   if (isSaid(key)) change(notices.filter((n) => n.key !== key));
+}
+
+/** Takes away what said this gesture: it is undone. */
+export function hushGesture(gesture: Gesture): void {
+  if (notices.some((n) => n.gesture === gesture)) {
+    change(notices.filter((n) => n.gesture !== gesture));
+  }
 }
 
 /** Takes away one notice: closed, its time over, or its action done. */

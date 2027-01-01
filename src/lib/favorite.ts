@@ -5,16 +5,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { LIBRARY_EVENTS } from "./libraries";
-import { TRACKS_MARKED, type Marked } from "./marks";
+import { markArgs, markGesture, TRACKS_MARKED, type MarkChange, type Marked } from "./marks";
+import { did } from "./undo";
 import { useTauriEvents } from "./useLibraries";
+
+const setMark = (ids: number[], change: MarkChange) => invoke("tracks_mark", markArgs(ids, change));
 
 /**
  * Whether track `id` is a favourite, and its heart to set it; null for no
  * track, for one read in passing (KAN-74: no favourite), and without a
  * database. The last track's is given until this one's is read: the heart
- * does not go off and on again at each track, nor lose the keyboard.
+ * does not go off and on again at each track, nor lose the keyboard. Its
+ * `title` is for what undoes it (KAN-215).
  */
-export function useFavorite(id: number | null) {
+export function useFavorite(id: number | null, title = "") {
   const [favorite, setFavorite] = useState<{ id: number; on: boolean | null } | null>(null);
   const marked = id !== null && id >= 0;
   /** Counts what was read or set: an answer asked for before is left. */
@@ -63,11 +67,17 @@ export function useFavorite(id: number | null) {
     if (id === null || on === null || !known) return;
     asked.current += 1;
     setFavorite({ id, on: !on });
-    invoke("tracks_mark", { ids: [id], favorite: !on, rating: null }).catch(() => {
-      // Refused: as it was, unless another track plays by now.
-      setFavorite((now) => (now?.id === id ? { id, on } : now));
-    });
-  }, [id, on, known]);
+    const change = { favorite: !on };
+    setMark([id], change).then(
+      () => {
+        did(markGesture(change, [{ ids: [id], change: { favorite: on } }], title, setMark));
+      },
+      () => {
+        // Refused: as it was, unless another track plays by now.
+        setFavorite((now) => (now?.id === id ? { id, on } : now));
+      },
+    );
+  }, [id, on, known, title]);
 
   return { favorite: on, toggle };
 }

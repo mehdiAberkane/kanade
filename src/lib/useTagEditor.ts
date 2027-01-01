@@ -8,6 +8,7 @@
 //
 // A change that wrote every file closes the window and is said, with
 // « Annuler » (KAN-176); one that left some keeps it open to say which.
+// Each is a gesture Ctrl+Z undoes (KAN-215).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -28,6 +29,7 @@ import {
   type TagValues,
 } from "./tags";
 import type { Track } from "./tracks";
+import { againAction, did, lastOf, takeBack, type Gesture } from "./undo";
 import { useAlive } from "./useAlive";
 import { useTauriEvents } from "./useLibraries";
 import { useQuiet } from "./useQuiet";
@@ -74,6 +76,8 @@ const NO_FILLS: EachValues = {};
 
 /** The last change said takes the place of the one before. */
 const KEY = "tags";
+/** What Rust found online is not kept: these are not done again. */
+const ONCE = "musicbrainz_write";
 
 /** `onWritten` reads the list again once files changed. */
 export function useTagEditor(onWritten: () => void) {
@@ -126,13 +130,16 @@ export function useTagEditor(onWritten: () => void) {
     setRun(null);
   }, []);
 
-  /** Runs a change, and says it; `undoIt` is what its notice offers. */
+  /**
+   * Runs a change, and says it; `made` is what undoes it, `undone` the
+   * gesture an undo undoes. Whether it wrote something.
+   */
   const start = useCallback(
     async (
       kind: Pick<TagRun, "undo" | "ratings">,
       command: string,
       args?: Record<string, unknown>,
-      undoIt?: (change: number) => Promise<void>,
+      { made, undone }: { made?: (change: number, text: string) => Gesture; undone?: Gesture } = {},
     ) => {
       setRun({ ...kind, progress: null, report: null, error: null });
       try {
@@ -140,21 +147,19 @@ export function useTagEditor(onWritten: () => void) {
         // An undo says it to the whole window: `libraries-changed`.
         if (report.written > 0 && !kind.undo) onWritten();
         const change = await readLast();
+        const wrote = report.written > 0;
+        const title = kind.ratings ? ratingsReportTitle(report) : reportTitle(report, kind.undo);
+        const text = `${title} : ${reportText(report, kind.undo)}.`;
+        const gesture = wrote && change ? made?.(change.id, text) : undefined;
+        if (gesture) did(gesture);
         if (!isWhole(report) && alive.current) {
           setRun({ ...kind, progress: null, report, error: null });
-          return;
+          return wrote;
         }
         close();
-        const title = kind.ratings ? ratingsReportTitle(report) : reportTitle(report, kind.undo);
-        say({
-          key: KEY,
-          text: `${title} : ${reportText(report, kind.undo)}.`,
-          error: !isWhole(report),
-          action:
-            !undoIt || report.written === 0 || !change
-              ? undefined
-              : { label: "Annuler", run: () => undoIt(change.id) },
-        });
+        const action = wrote ? againAction(undone) : undefined;
+        say({ key: KEY, text, error: !isWhole(report), gesture, action });
+        return wrote;
       } catch (e) {
         if (kind.undo) {
           close();
@@ -162,29 +167,68 @@ export function useTagEditor(onWritten: () => void) {
         } else {
           setRun({ ...kind, progress: null, report: null, error: errorText(e) });
         }
+        return false;
       }
     },
     [onWritten, readLast, close, alive],
   );
-  /** Undoes a change, the last or an older one: its window opens if it lasts. */
-  const undoChange = useCallback(
-    async (change?: number) => {
+  /** Runs what was asked from a notice, a key or a menu: its window opens if it lasts. */
+  const quietly = useCallback(
+    async (doing: () => Promise<boolean>) => {
       setHistory(false);
       setRatings(null);
       setOnline(null);
       setTracks([]);
       begin();
-      await start(
-        { undo: true, ratings: false },
-        "tags_undo",
-        change === undefined ? undefined : { change },
-      );
+      const wrote = await doing();
       end();
+      return wrote;
     },
-    [start, begin, end],
+    [begin, end],
   );
-  const write = (command: string, args: Record<string, unknown>, ratings = false) =>
-    void start({ undo: false, ratings }, command, args, undoChange);
+  /** Undoes a change, the last or an older one. */
+  const undoNow = useCallback(
+    (change?: number, undone?: Gesture) =>
+      quietly(() =>
+        start(
+          { undo: true, ratings: false },
+          "tags_undo",
+          // Without one: the last.
+          { change },
+          { undone },
+        ),
+      ),
+    [quietly, start],
+  );
+  /** By its gesture if it was done since Kanade opened: Ctrl+Z then has it no more. */
+  const undoChange = useCallback(
+    (change?: number) => {
+      const gesture = lastOf("tags", change);
+      void (gesture ? takeBack(gesture) : undoNow(change));
+    },
+    [undoNow],
+  );
+  const write = useCallback(
+    (command: string, args: Record<string, unknown>, ratings = false) => {
+      const go = () =>
+        start({ undo: false, ratings }, command, args, {
+          made: (change, text) => {
+            const gesture: Gesture = {
+              kind: "tags",
+              change,
+              done: text,
+              undone: null,
+              undo: () => undoNow(change, gesture),
+              redo: command === ONCE ? undefined : () => quietly(go),
+              renews: true,
+            };
+            return gesture;
+          },
+        });
+      void go();
+    },
+    [start, undoNow, quietly],
+  );
 
   const edit = useCallback((chosen: Track[], filled: EachValues = NO_FILLS) => {
     setRun(null);
@@ -205,7 +249,10 @@ export function useTagEditor(onWritten: () => void) {
     setRatings(null);
     setOnline(chosen);
   }, []);
-  const undo = useCallback(() => void undoChange(), [undoChange]);
+  const lastId = last?.id;
+  const undo = useCallback(() => {
+    undoChange(lastId);
+  }, [undoChange, lastId]);
   const showHistory = useCallback(() => {
     setHistory(true);
   }, []);
@@ -228,7 +275,7 @@ export function useTagEditor(onWritten: () => void) {
       setHistory(false);
     },
     /** Undoes a change of the history, older than the last maybe. */
-    undoChange: (change: number) => void undoChange(change),
+    undoChange,
     /** The ratings it was opened to write, null when it edits tags. */
     ratings,
     /** The tracks whose tags it searches online, null otherwise. */

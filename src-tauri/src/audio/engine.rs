@@ -373,7 +373,7 @@ struct Leaving<S> {
     ticks: u32,
 }
 
-/// What was last taken out of the queue: rows (KAN-175), or all of them by
+/// What was taken out of the queue: rows (KAN-175), or all of them by
 /// « Vider » (KAN-176).
 struct Removed {
     rows: Taken,
@@ -427,7 +427,8 @@ pub struct Engine<O: Output, L: Library> {
     origin: Option<Origin>,
     /// The last rows taken out of the queue, for « Annuler »: until another
     /// queue plays.
-    removed: Option<Removed>,
+    /// The newest at the end: Ctrl+Z puts them back one after the other (KAN-215).
+    removed: Vec<Removed>,
     crossfade: Crossfade,
     equalizer: Equalizer,
     /// The next track, ready to blend in.
@@ -491,7 +492,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             fading_out: 0,
             stop_after: false,
             origin: moment.origin,
-            removed: None,
+            removed: Vec::new(),
             crossfade: moment.crossfade.checked(),
             equalizer,
             upcoming: None,
@@ -534,7 +535,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             endless: self.endless,
             ended: self.ended(),
             always_previous: self.always_previous,
-            can_refill: self.removed.is_some(),
+            can_refill: !self.removed.is_empty(),
         }
     }
 
@@ -593,7 +594,7 @@ impl<O: Output, L: Library> Engine<O, L> {
     /// `origin` says which list (KAN-96).
     pub fn play_from(&mut self, ids: Vec<TrackId>, start: usize, origin: Option<Origin>) {
         self.origin = origin;
-        self.removed = None;
+        self.removed.clear();
         self.queue.replace(ids, start, &mut self.rng);
         self.queue_version += 1;
         self.failures = 0;
@@ -910,7 +911,7 @@ impl<O: Output, L: Library> Engine<O, L> {
             return;
         }
         let had_current = rows.had_current();
-        self.removed = Some(Removed {
+        self.removed.push(Removed {
             rows,
             origin: self.origin.clone(),
             at,
@@ -940,11 +941,11 @@ impl<O: Output, L: Library> Engine<O, L> {
     }
 
     /// « Annuler »: the rows last taken out, back where they were (KAN-175,
-    /// KAN-176). What plays goes on; with nothing left to play since, the
+    /// KAN-176); again, those taken out before (KAN-215). What plays goes on; with nothing left to play since, the
     /// track that played is where it was, playing if it played. Nothing once
     /// another queue took its place.
     pub fn refill(&mut self) {
-        let Some(removed) = self.removed.take() else {
+        let Some(removed) = self.removed.pop() else {
             return;
         };
         self.origin = self.origin.take().or(removed.origin);

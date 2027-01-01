@@ -333,7 +333,7 @@ describe("Listes page", () => {
     await app.waitFor(() => {
       expect(heading(app)).toBe("Trajet (copie)");
     });
-    expect(app.screen.queryByRole("status")).toBeNull();
+    expect(app.screen.getByRole("status").textContent).toBe("Liste « Trajet (copie) » restaurée.");
     expect(edits().slice(-1)[0]).toEqual({ kind: "undo", undo: 1 });
     // In the folder it was in.
     expect(await filedIn(app)).toBe("Soirées");
@@ -355,14 +355,15 @@ describe("Listes page", () => {
     await app.user.click(app.screen.getByRole("button", { name: "Supprimer le groupe" }));
     await app.user.click(app.screen.getByRole("button", { name: "Musique" }));
     await undo("Groupe « Soirées » supprimé : ses listes restent.");
-    expect(await app.screen.findByText("Groupe « Soirées » remis.")).toBeTruthy();
+    expect(await app.screen.findByText("Groupe « Soirées » restauré.")).toBeTruthy();
+    expect(app.screen.getByRole("button", { name: "Ouvrir le groupe" })).toBeTruthy();
     await undo("Liste « Dîner » supprimée.");
-    expect(await app.screen.findByText("Liste « Dîner » remise.")).toBeTruthy();
+    expect(await app.screen.findByText("Liste « Dîner » restaurée.")).toBeTruthy();
     await app.user.click(app.screen.getByRole("button", { name: "Ouvrir la liste" }));
     await app.waitFor(() => {
       expect(heading(app)).toBe("Dîner");
     });
-    expect(app.screen.queryByText("Liste « Dîner » remise.")).toBeNull();
+    expect(app.screen.queryByText("Liste « Dîner » restaurée.")).toBeNull();
   });
 
   it("says that what was deleted can no longer be put back (KAN-176)", async () => {
@@ -631,7 +632,7 @@ describe("Listes page", () => {
     await app.waitFor(() => {
       expect(titles(grid)).toEqual(before);
     });
-    expect(app.screen.queryByRole("status")).toBeNull();
+    expect(app.screen.getByRole("status").textContent).toBe("1 morceau remis dans « Apéro jazz ».");
     await app.user.click(rows()[23]);
     await app.user.keyboard("{Delete}");
     await app.waitFor(() => {

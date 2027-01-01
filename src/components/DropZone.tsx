@@ -22,6 +22,7 @@ import { hush, say } from "../lib/notices";
 import { outcomeText, type Outcome } from "../lib/player";
 import { addedText } from "../lib/playlists";
 import { usePlaylists } from "../lib/usePlaylists";
+import type { Gesture } from "../lib/undo";
 import { useTauriEvents } from "../lib/useLibraries";
 
 /** What Tauri says of a drag over the window: where, in physical pixels. */
@@ -51,8 +52,8 @@ async function openInWindows(batch: number) {
   });
 }
 
-/** Says `lines`, if any; `windows`: the batch Windows' player can open. */
-function tell(lines: string[], windows: number | null = null) {
+/** Says `lines`, if any; `windows`: the batch Windows' player can open; `gesture` undoes it. */
+function tell(lines: string[], windows: number | null = null, gesture: Gesture | null = null) {
   if (lines.length === 0) {
     hush(KEY);
     return;
@@ -60,6 +61,7 @@ function tell(lines: string[], windows: number | null = null) {
   say({
     key: KEY,
     text: lines,
+    gesture,
     action:
       windows === null
         ? undefined
@@ -112,13 +114,15 @@ export function DropZone() {
         } else if (where.kind === "playlist" && edit) {
           const found = await invoke<HandedTracks>("handed_tracks", { batch });
           const lines: string[] = [];
+          let gesture: Gesture | null = null;
           if (found.ids.length > 0) {
             const outcome = await edit({ kind: "add", id: where.id, tracks: found.ids });
             lines.push(addedText(where.name, outcome));
+            ({ gesture } = outcome);
           } else if (found.outside === 0) {
             lines.push("Aucun morceau des bibliothèques à ajouter.");
           }
-          tell([...lines, ...outsideLines(found)]);
+          tell([...lines, ...outsideLines(found)], null, gesture);
         } else {
           tell(dropLines(await invoke<DropReport>("handed_libraries", { batch })));
         }

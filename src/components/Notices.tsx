@@ -8,6 +8,7 @@ import { messageOf } from "../lib/libraries";
 import { useNavigation, type Navigation } from "../lib/navigation";
 import { dismiss, NOTICE_MS, say, useNotices, type NoticeAction, type Shown } from "../lib/notices";
 import { useStage } from "../lib/stage";
+import { takeBack } from "../lib/undo";
 import { Icon } from "./Icon";
 import { SettingsLinks } from "./SettingsLinks";
 
@@ -102,7 +103,7 @@ function useHeld(zone: React.RefObject<HTMLDivElement | null>, notices: Shown[])
 }
 
 function Toast({ notice, held, go }: { notice: Shown; held: boolean; go: Navigation["go"] }) {
-  const { id, key, error = false, action, stays, onClose } = notice;
+  const { id, key, error = false, action, gesture, stays, onClose } = notice;
   const [busy, setBusy] = useState(false);
   const leave = useCallback(() => {
     dismiss(id);
@@ -148,6 +149,16 @@ function Toast({ notice, held, go }: { notice: Shown; held: boolean; go: Navigat
           onClick={() => void act(action)}
         >
           {action.label}
+        </button>
+      )}
+      {gesture && (
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => void act({ label: "Annuler", run: () => takeBack(gesture) })}
+        >
+          Annuler
         </button>
       )}
       {close && (

@@ -9,6 +9,7 @@ import type { ListenCounts } from "./audio";
 import { count } from "./libraries";
 import { firstName } from "./names";
 import { fromRow, type Track, type TrackRow } from "./tracks";
+import type { Gesture } from "./undo";
 
 /** Stars a track may have; 0 is none. */
 export const MAX_RATING = 5;
@@ -44,6 +45,58 @@ export interface Marked {
   ids: number[];
   favorite: boolean | null;
   rating: number | null;
+}
+
+/** What is kept of a mark before it changes: what to set again, on which tracks. */
+export type MarksBefore = { ids: number[]; change: MarkChange }[];
+
+/** What `change` replaces on these tracks; those it leaves as they are are not in it. */
+export function marksBefore(tracks: Track[], { favorite, rating }: MarkChange): MarksBefore {
+  const before: MarksBefore = [];
+  if (favorite !== undefined) {
+    const ids = tracks.filter((t) => t.favorite !== favorite).map((t) => t.id);
+    if (ids.length > 0) before.push({ ids, change: { favorite: !favorite } });
+  }
+  if (rating !== undefined) {
+    const rated = new Map<number, number[]>();
+    for (const t of tracks) {
+      if (t.rating !== rating) rated.set(t.rating, [...(rated.get(t.rating) ?? []), t.id]);
+    }
+    for (const [was, ids] of rated) before.push({ ids, change: { rating: was } });
+  }
+  return before;
+}
+
+/**
+ * What undoes a mark (KAN-215): each track's own set again, by `send`.
+ * `title` names it when there is one track only.
+ */
+export function markGesture(
+  change: MarkChange,
+  before: MarksBefore,
+  title: string,
+  send: (ids: number[], change: MarkChange) => Promise<unknown>,
+): Gesture {
+  const ids = before.flatMap((b) => b.ids);
+  const one = ids.length === 1;
+  const tracks = one ? `« ${title} »` : count(ids.length, "morceau", "morceaux");
+  const hearts = (on: boolean) =>
+    `${tracks} ${on ? "ajouté" : "retiré"}${one ? "" : "s"} ${on ? "aux" : "des"} favoris.`;
+  const stars = (rating: number) =>
+    one
+      ? `Note de ${tracks} : ${ratingText(rating).toLowerCase()}.`
+      : `Notes de ${tracks} : ${ratingText(rating).toLowerCase()}.`;
+  const say = ({ favorite, rating }: MarkChange) =>
+    favorite === undefined ? stars(Number(rating)) : hearts(favorite);
+  return {
+    kind: "marks",
+    done: say(change),
+    undone: before.length === 1 ? say(before[0].change) : `Notes de ${tracks} remises comme avant.`,
+    undo: async () => {
+      for (const was of before) await send(was.ids, was.change);
+    },
+    redo: () => send(ids, change),
+  };
 }
 
 /** Without the music's page (a list on its own): straight to the Rust side. */

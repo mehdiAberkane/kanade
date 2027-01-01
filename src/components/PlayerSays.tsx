@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { followPlayer, noticeText, type Notice } from "../lib/audio";
 import { sayPassed } from "../lib/elsewhere";
 import { hush, PLAYER, REMOVED, say } from "../lib/notices";
+import { forget } from "../lib/undo";
 
 /**
  * What the built-in player says in passing: a track it could not play and
@@ -14,7 +15,10 @@ export function PlayerSays() {
     let undoable = false;
     return followPlayer(({ notice, canRefill }) => {
       // Another queue: what left the one before no longer comes back.
-      if (undoable && !canRefill) hush(REMOVED);
+      if (undoable && !canRefill) {
+        hush(REMOVED);
+        forget("queue");
+      }
       undoable = canRefill;
       const before = last;
       last = notice;

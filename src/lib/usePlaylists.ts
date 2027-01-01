@@ -33,8 +33,10 @@ import {
   type PlaylistEdit,
   type Playlists,
 } from "./playlists";
+import { editGesture, importGesture, type Editor } from "./playlistUndo";
 import type { Rule } from "./rules";
 import type { Track } from "./tracks";
+import { did, type Gesture } from "./undo";
 import { useTauriEvents } from "./useLibraries";
 
 /** Changes of the tracks this close together read the playlists once. */
@@ -44,14 +46,22 @@ export interface PlaylistsApi {
   /** null until the first answer. */
   playlists: Playlists | null;
   error: string | null;
-  /** Makes an edit; refused, rejects with the Rust side's error (messageOf tells it). */
-  edit: (edit: PlaylistEdit) => Promise<EditOutcome>;
+  /**
+   * Makes an edit, which Ctrl+Z undoes (KAN-215); refused, rejects with the
+   * Rust side's error (messageOf tells it).
+   */
+  edit: (edit: PlaylistEdit) => Promise<Edited>;
+  /** Makes one that is part of something larger, which is undone as a whole. */
+  editor: Editor;
   /** Reads them again: the size of the automatic playlists changed. */
   refresh: () => Promise<void>;
   /** What the last import did, shown on their page until it is closed. */
   report: ImportReport | null;
   tell: (report: ImportReport | null) => void;
 }
+
+/** What an edit did, and what undoes it; null when it changed nothing. */
+type Edited = EditOutcome & { gesture: Gesture | null };
 
 export const PlaylistsContext = createContext<PlaylistsApi | null>(null);
 
@@ -72,6 +82,8 @@ export function usePlaylistsState(): PlaylistsApi {
    * the playlist just changed.
    */
   const asked = useRef(0);
+  /** As the last answer gave them: what an edit then changes. */
+  const held = useRef<Playlists | null>(null);
 
   const refresh = useCallback(async () => {
     const turn = ++asked.current;
@@ -80,7 +92,10 @@ export function usePlaylistsState(): PlaylistsApi {
       (e: unknown) => ({ found: null, error: errorText(e) }),
     );
     if (turn !== asked.current) return;
-    if (answer.found) setPlaylists(answer.found);
+    if (answer.found) {
+      held.current = answer.found;
+      setPlaylists(answer.found);
+    }
     setError(answer.error);
   }, []);
 
@@ -111,24 +126,42 @@ export function usePlaylistsState(): PlaylistsApi {
     }, [refresh]),
   );
 
-  const edit = useCallback(async (change: PlaylistEdit) => {
-    const outcome = await invoke<EditOutcome>("playlists_edit", { edit: change });
-    // The playlists as the edit left them: a read under way is older.
-    asked.current += 1;
-    setPlaylists(outcome.playlists);
-    return outcome;
-  }, []);
+  const editor = useMemo<Editor>(
+    () => ({
+      now: () => held.current,
+      send: async (change) => {
+        const outcome = await invoke<EditOutcome>("playlists_edit", { edit: change });
+        // The playlists as the edit left them: a read under way is older.
+        asked.current += 1;
+        held.current = outcome.playlists;
+        setPlaylists(outcome.playlists);
+        return outcome;
+      },
+    }),
+    [],
+  );
+  const edit = useCallback(
+    async (change: PlaylistEdit) => {
+      const before = held.current;
+      const outcome = await editor.send(change);
+      const gesture = before && editGesture(change, before, outcome, editor);
+      if (gesture) did(gesture);
+      return { ...outcome, gesture };
+    },
+    [editor],
+  );
 
   return useMemo(
-    () => ({ playlists, error, edit, refresh, report, tell }),
-    [playlists, error, edit, refresh, report],
+    () => ({ playlists, error, edit, editor, refresh, report, tell }),
+    [playlists, error, edit, editor, refresh, report],
   );
 }
 
-/** A notice about a playlist, which offers to open it. */
-export function sayOf(text: string, list: number): void {
+/** A notice about a playlist, which offers to open it, and to undo what was done to it. */
+export function sayOf(text: string, list: number, gesture: Gesture | null): void {
   say({
     text,
+    gesture,
     action: {
       label: "Ouvrir la liste",
       run: (go) => {
@@ -151,7 +184,7 @@ export async function exportPlaylist(id: number, options: ExportOptions): Promis
  */
 export async function importPlaylists(
   tracks: Track[],
-  edit: PlaylistsApi["edit"],
+  editor: Editor,
 ): Promise<ImportReport | null> {
   const file = await invoke<Imported | null>("playlist_import");
   if (!file) return null;
@@ -177,7 +210,11 @@ export async function importPlaylists(
     beyond: file.kind === "m3u" ? file.beyond : 0,
   };
   for (const list of read) {
-    const outcome = await edit({ kind: "import", name: list.name, tracks: list.found.ids });
+    const outcome = await editor.send({
+      kind: "import",
+      name: list.name,
+      tracks: list.found.ids,
+    });
     const id = createdId(outcome);
     // The name it took: numbered when another had it.
     const made = outcome.playlists.playlists.find((p) => p.id === id);
@@ -189,20 +226,22 @@ export async function importPlaylists(
     });
   }
   if (file.kind === "ongaku") {
-    for (const list of file.ruleLists) report.rules.push(await importRule(list, edit));
+    for (const list of file.ruleLists) report.rules.push(await importRule(list, editor));
   }
+  const made = [...report.lists, ...report.rules].flatMap(({ id }) => (id === null ? [] : [id]));
+  if (made.length > 0) did(importGesture(made, editor));
   return report;
 }
 
 /** A playlist by rule of Ongaku's made again; one refused is told, the others go on. */
 async function importRule(
   list: { name: string; rule: Rule },
-  edit: PlaylistsApi["edit"],
+  { send }: Editor,
 ): Promise<ImportedRule> {
   // Ongaku's rules name one folder at most.
   const folder = list.rule.folders?.[0]?.folder ?? null;
   try {
-    const outcome = await edit({ kind: "importRule", name: list.name, rule: list.rule });
+    const outcome = await send({ kind: "importRule", name: list.name, rule: list.rule });
     const id = createdId(outcome);
     const made = outcome.playlists.playlists.find((p) => p.id === id);
     return {

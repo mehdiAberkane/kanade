@@ -516,6 +516,84 @@ fn tracks_taken_out_come_back_to_their_place() {
     assert_eq!(playlist(&index, list).tracks[0], ids[0]);
 }
 
+/// KAN-215: Ctrl+Z after tracks moved in a playlist, and after a playlist
+/// by rule frozen.
+#[test]
+fn an_order_and_a_rule_come_back() {
+    let (mut index, ids) = index_of(6);
+    let list = create(&mut index, "Route", &ids[..4]);
+    let to_front = PlaylistEdit::Reorder {
+        id: list,
+        tracks: vec![ids[3]],
+        before: Some(ids[0]),
+    };
+    let undo = make(&mut index, to_front.clone()).undo.unwrap();
+    // Where it is already: nothing changes, nothing to undo.
+    assert_eq!(make(&mut index, to_front).undo, None);
+    make(&mut index, PlaylistEdit::Undo { undo });
+    assert_eq!(playlist(&index, list).tracks, ids[..4]);
+
+    // Changed since: what was taken out stays out, what was added stays by
+    // the track it follows.
+    let undo = make(
+        &mut index,
+        PlaylistEdit::Reorder {
+            id: list,
+            tracks: vec![ids[0]],
+            before: None,
+        },
+    )
+    .undo
+    .unwrap();
+    make(
+        &mut index,
+        PlaylistEdit::Remove {
+            id: list,
+            tracks: vec![ids[1]],
+        },
+    );
+    make(
+        &mut index,
+        PlaylistEdit::Add {
+            id: list,
+            tracks: vec![ids[4]],
+        },
+    );
+    assert_eq!(
+        playlist(&index, list).tracks,
+        [ids[2], ids[3], ids[0], ids[4]]
+    );
+    make(&mut index, PlaylistEdit::Undo { undo });
+    assert_eq!(
+        playlist(&index, list).tracks,
+        [ids[0], ids[4], ids[2], ids[3]]
+    );
+
+    let ruled = create_rule(&mut index, "Jazz", jazz());
+    let undo = make(&mut index, PlaylistEdit::Freeze { id: ruled })
+        .undo
+        .unwrap();
+    assert_eq!(playlist(&index, ruled).rule, None);
+    make(
+        &mut index,
+        PlaylistEdit::Add {
+            id: ruled,
+            tracks: vec![ids[5]],
+        },
+    );
+    make(&mut index, PlaylistEdit::Undo { undo });
+    assert_eq!(playlist(&index, ruled).rule, Some(jazz()));
+    let by_hand: i64 = index
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = ?1",
+            [ruled.0],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(by_hand, 0);
+}
+
 /// KAN-176: « Annuler » after a folder deleted.
 #[test]
 fn a_folder_deleted_comes_back_with_its_playlists() {

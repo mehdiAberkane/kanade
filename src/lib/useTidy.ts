@@ -2,7 +2,8 @@
 // the preview of their new paths, the tidying with its progress and its
 // report, and the last tidying, which the track menu offers to undo. One
 // that moved every file closes the window and is said, with « Annuler »
-// (KAN-176); one that left some keeps it open to say which.
+// (KAN-176); one that left some keeps it open to say which. Each is a
+// gesture Ctrl+Z undoes (KAN-215).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -22,6 +23,7 @@ import {
   type TidyState,
 } from "./tidy";
 import type { Track } from "./tracks";
+import { againAction, did, lastOf, takeBack, type Gesture } from "./undo";
 import { useAlive } from "./useAlive";
 import { useTauriEvents } from "./useLibraries";
 import { useQuiet } from "./useQuiet";
@@ -135,25 +137,32 @@ export function useTidy(onMoved: () => void) {
     setRun(null);
   }, []);
 
-  /** Tidies, and says it: its notice offers `undoIt`. Without it, it is the undo itself. */
+  /**
+   * Tidies, and says it: `made` is what undoes it. Without it, it is the
+   * undo itself, of the gesture `undone`. Whether files moved.
+   */
   const start = useCallback(
-    async (command: string, args?: Record<string, unknown>, undoIt?: () => Promise<void>) => {
-      const undo = !undoIt;
+    async (
+      command: string,
+      args?: Record<string, unknown>,
+      { made, undone }: { made?: (text: string) => Gesture; undone?: Gesture } = {},
+    ) => {
+      const undo = !made;
+      let moved = false;
       setRun({ undo, progress: null, report: null, error: null });
       try {
         const report = await invoke<TidyReport>(command, args);
-        const moved = report.moved + report.neighbours > 0;
+        moved = report.moved + report.neighbours > 0;
         if (moved) onMoved();
+        const text = `${reportTitle(report, undo)} : ${reportText(report, undo)}.`;
+        const gesture = moved ? made?.(text) : undefined;
+        if (gesture) did(gesture);
         if (!isWhole(report) && alive.current) {
           setRun({ undo, progress: null, report, error: null });
         } else {
           close();
-          say({
-            key: KEY,
-            text: `${reportTitle(report, undo)} : ${reportText(report, undo)}.`,
-            error: !isWhole(report),
-            action: undoIt && moved ? { label: "Annuler", run: undoIt } : undefined,
-          });
+          const action = moved ? againAction(undone) : undefined;
+          say({ key: KEY, text, error: !isWhole(report), gesture, action });
         }
       } catch (e) {
         if (undo) {
@@ -164,22 +173,59 @@ export function useTidy(onMoved: () => void) {
         }
       }
       window.dispatchEvent(new Event(TIDIED));
+      return moved;
     },
     [onMoved, close, alive],
   );
-  /** Puts everything back: its window opens if it lasts. */
-  const undoAll = useCallback(async () => {
-    setTracks([]);
-    begin();
-    await start("tidy_undo");
-    end();
-  }, [start, begin, end]);
+  /** Runs what was asked from a notice, a key or a menu: its window opens if it lasts. */
+  const quietly = useCallback(
+    async (doing: () => Promise<boolean>) => {
+      setTracks([]);
+      begin();
+      const moved = await doing();
+      end();
+      return moved;
+    },
+    [begin, end],
+  );
+  /** Puts everything back. */
+  const undoNow = useCallback(
+    (undone?: Gesture) => quietly(() => start("tidy_undo", undefined, { undone })),
+    [quietly, start],
+  );
+  const apply = useCallback(
+    (ids: number[], template: string) => {
+      const go = () =>
+        start(
+          "tidy_apply",
+          { ids, template },
+          {
+            made: (text) => {
+              const gesture: Gesture = {
+                kind: "tidy",
+                done: text,
+                undone: null,
+                undo: () => undoNow(gesture),
+                redo: () => quietly(go),
+                renews: true,
+              };
+              return gesture;
+            },
+          },
+        );
+      void go();
+    },
+    [start, undoNow, quietly],
+  );
 
   const tidy = useCallback((chosen: Track[]) => {
     setRun(null);
     setTracks(chosen);
   }, []);
-  const undo = useCallback(() => void undoAll(), [undoAll]);
+  const undo = useCallback(() => {
+    const gesture = lastOf("tidy");
+    void (gesture ? takeBack(gesture) : undoNow());
+  }, [undoNow]);
   const last = state?.last ?? null;
   const tidying = useMemo<Tidying>(() => ({ tidy, undo, last }), [tidy, undo, last]);
 
@@ -192,8 +238,7 @@ export function useTidy(onMoved: () => void) {
     templates: state?.templates ?? [],
     /** The template last used, or the one proposed first. */
     template: state?.template ?? "",
-    apply: (ids: number[], template: string) =>
-      void start("tidy_apply", { ids, template }, undoAll),
+    apply,
     undo,
     cancel: () => {
       invoke("tidy_cancel").catch(() => {

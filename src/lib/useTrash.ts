@@ -2,7 +2,7 @@
 // Doublons page (KAN-9), the unreadable files of the Santé page (KAN-102),
 // the tracks picked in a list (KAN-94). One sending at a time can be
 // undone, the last, whichever page made it: the notice that says it offers
-// to (KAN-176). The Rust side tells each sending and each undo
+// to (KAN-176), and Ctrl+Z (KAN-215). The Rust side tells each sending and each undo
 // (`libraries-changed`): the lists read it there.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -18,6 +18,7 @@ import {
 import { errorText, LIBRARY_EVENTS } from "./libraries";
 import { say } from "./notices";
 import type { Track } from "./tracks";
+import { againAction, did, forget, lastOf, takeBack, type Gesture } from "./undo";
 import { useTauriEvents } from "./useLibraries";
 
 /** The last sending said takes the place of the one before. */
@@ -47,33 +48,55 @@ export interface Sent {
   whole: boolean;
 }
 
-/** Puts back the files of the last sending, and says it. */
-async function undo() {
+/** Puts back the files of the last sending, and says it; whether some came back. */
+async function putBack(gesture?: Gesture): Promise<boolean> {
   try {
-    say({ key: KEY, text: restoreText(await invoke<RestoreReport>("duplicates_undo")) });
+    const report = await invoke<RestoreReport>("duplicates_undo");
+    const back = report.restored > 0;
+    say({ key: KEY, text: restoreText(report), action: back ? againAction(gesture) : undefined });
+    return back;
   } catch (e) {
     say({ key: KEY, text: errorText(e), error: true });
+    return false;
   }
 }
 
-function tell({ lines, error }: Sent) {
-  say({
-    key: KEY,
-    text: lines,
-    error,
-    action: error ? undefined : { label: "Annuler", run: undo },
-  });
+/** By its gesture, if it was sent since Kanade opened: Ctrl+Z then has it no more. */
+async function undo() {
+  const gesture = lastOf("trash");
+  await (gesture ? takeBack(gesture) : putBack());
 }
 
-async function send(tracks: Track[], asked: () => Promise<TrashReport>): Promise<Sent> {
+type Sending = Sent & { gesture?: Gesture };
+
+const tell = ({ lines, error, gesture }: Sending) => {
+  say({ key: KEY, text: lines, error, gesture });
+};
+
+async function send(tracks: Track[], asked: () => Promise<TrashReport>): Promise<Sending> {
   try {
     const report = await asked();
     const titles = new Map(tracks.map((t) => [t.id, t.title]));
-    return {
-      lines: trashLines(report, titles),
-      error: report.trashed === 0,
-      whole: report.refused.length === 0,
+    const lines = trashLines(report, titles);
+    const error = report.trashed === 0;
+    const sent = { lines, error, whole: report.refused.length === 0 };
+    if (error) return sent;
+    const gesture: Gesture = {
+      kind: "trash",
+      done: lines.join(" "),
+      undone: null,
+      undo: () => putBack(gesture),
+      redo: async () => {
+        const again = await send(tracks, asked);
+        tell(again);
+        return !again.error;
+      },
+      renews: true,
     };
+    // Rust keeps the last sending only.
+    forget("trash");
+    did(gesture);
+    return { ...sent, gesture };
   } catch (e) {
     return { lines: [errorText(e)], error: true, whole: false };
   }

@@ -1304,6 +1304,23 @@ fn rows_removed_come_back_without_stopping_the_music() {
     assert_eq!(e.queue().len(), 5);
 }
 
+/// KAN-215: Ctrl+Z again and again, the last removal first.
+#[test]
+fn each_removal_comes_back_in_turn() {
+    let (mut e, _out) = engine(Shelf::default());
+    e.play_from(ids(&[1, 2, 3, 4, 5]), 0, Some(Origin::Favorites));
+    e.remove(&[4]);
+    e.remove(&[2]);
+    e.clear();
+    for left in [&[1, 2, 4][..], &[1, 2, 3, 4], &[1, 2, 3, 4, 5]] {
+        assert!(e.state().can_refill);
+        e.refill();
+        assert_eq!(e.queue(), ids(left));
+    }
+    assert!(!e.state().can_refill);
+    assert_eq!((current(&e), e.playing()), (Some(1), true));
+}
+
 #[test]
 fn starts_again_where_it_was_left_paused() {
     let shelf = Shelf::default();

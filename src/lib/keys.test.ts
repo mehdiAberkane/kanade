@@ -269,6 +269,20 @@ describe("keyAction", () => {
     expect(act(press("x"), "other", null)).toBeNull();
   });
 
+  it("undoes and does again whatever the player, but in a field (KAN-215)", () => {
+    for (const builtin of [true, false]) {
+      const keys = (key: string, more: Partial<Press> = {}, focus: Focus = "list") =>
+        keyAction(press(key, { ctrlKey: true, ...more }), focus, null, builtin);
+      expect(keys("z")).toEqual({ kind: "undo" });
+      expect(keys("Z", { shiftKey: true })).toEqual({ kind: "redo" });
+      expect(keys("y")).toEqual({ kind: "redo" });
+      // Held: one gesture, not every one of the day.
+      expect(keys("z", { repeat: true })).toBeNull();
+      expect(keys("Y", { shiftKey: true })).toBeNull();
+      expect(keys("z", {}, "text")).toBeNull();
+    }
+  });
+
   it("asks a time to go to only with a track", () => {
     expect(act(press("j", { ctrlKey: true }))).toEqual({ kind: "time" });
     expect(act(press("j", { ctrlKey: true }), "other", { ...playing, current: null })).toBeNull();

@@ -150,7 +150,7 @@ export function createMockAudio(
   /** Settings › Lecture › File sans fin, and a queue that ended (KAN-95). */
   let endless = false;
   let ended = false;
-  /** The rows last taken out of the queue, for « Annuler » (KAN-176, KAN-175). */
+  /** The rows taken out of the queue, the last at the end, for « Annuler » (KAN-175, KAN-215). */
   let removed: {
     rows: QueueRow[];
     origin: PlayOrigin | null;
@@ -158,7 +158,7 @@ export function createMockAudio(
     at: number | null;
     positionMs: number;
     playing: boolean;
-  } | null = null;
+  }[] = [];
   /** Settings › Lecture › Bouton « Précédent » (KAN-145). */
   let alwaysPrevious = false;
   /** The clock of the bands while the window looks (KAN-79), and the flat frame told. */
@@ -191,7 +191,7 @@ export function createMockAudio(
       endless,
       ended: ended && !playing && at !== null && at === queue.length - 1,
       alwaysPrevious,
-      canRefill: removed !== null,
+      canRefill: removed.length > 0,
     };
   }
 
@@ -319,7 +319,7 @@ export function createMockAudio(
     const gone = (position: number) => places.has(position);
     if (rows.length === 0) return;
     const left = at !== null && gone(at);
-    removed = { rows, origin, at: left ? at : null, positionMs, playing };
+    removed.push({ rows, origin, at: left ? at : null, positionMs, playing });
     version += 1;
     const next = queue.findIndex((_, position) => at !== null && position >= at && !gone(position));
     at = next < 0 ? null : next - rows.filter((row) => row.position < next).length;
@@ -331,8 +331,9 @@ export function createMockAudio(
 
   /** They come back where they were; the one that played too, with nothing playing since. */
   function putBack() {
-    if (!removed) return;
-    const { rows, at: played } = removed;
+    const last = removed.pop();
+    if (!last) return;
+    const { rows, at: played } = last;
     let here = at;
     for (const { position, id } of rows) {
       const place = Math.min(position, queue.length);
@@ -340,14 +341,13 @@ export function createMockAudio(
       if (here !== null && place <= here) here += 1;
     }
     version += 1;
-    origin ??= removed.origin;
+    origin ??= last.origin;
     if (at === null && played !== null) {
       at = played;
       fresh();
-      ({ positionMs } = removed);
-      run(removed.playing);
+      ({ positionMs } = last);
+      run(last.playing);
     } else at = here;
-    removed = null;
   }
 
   /** The rows still at their place: a click on one moved since does nothing (KAN-89). */
@@ -415,7 +415,7 @@ export function createMockAudio(
       queue.splice(at + 1, 0, ...ids);
     } else if (instead) {
       if (args.mode === "mix") shuffle = false;
-      removed = null;
+      removed = [];
       queue = ids;
       origin = args.origin ?? null;
       at = ids.length > 0 ? first : null;

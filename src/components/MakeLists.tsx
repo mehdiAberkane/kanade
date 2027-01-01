@@ -28,7 +28,7 @@ export function useMakeLists(onMade?: () => void): { groups: Making[][]; form: R
   const [naming, setNaming] = useState<"playlist" | "folder" | null>(null);
   const all = api?.playlists;
   if (!api || !all || !store) return { groups: [], form: null };
-  const { edit, tell } = api;
+  const { edit, editor, tell } = api;
   const shown = listShown(place, playlistTree(all));
 
   const done = () => {
@@ -57,7 +57,7 @@ export function useMakeLists(onMade?: () => void): { groups: Making[][]; form: R
   async function importFile(read: () => Promise<Track[]>) {
     done();
     try {
-      const report = await importPlaylists(await read(), edit);
+      const report = await importPlaylists(await read(), editor);
       if (!report) return;
       tell(report);
       const first = report.lists.length > 0 ? report.lists[0].id : null;

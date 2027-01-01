@@ -126,7 +126,7 @@ function Player({
         </div>
         {current && (
           <div className="now-marks">
-            <FavoriteButton id={current.id} className="now-btn now-heart" />
+            <FavoriteButton id={current.id} title={current.title} className="now-btn now-heart" />
             {showPlaying && (
               <button
                 type="button"

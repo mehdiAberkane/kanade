@@ -1,15 +1,17 @@
 //! What an edit took from the playlists, kept a while for « Annuler »
-//! (KAN-176): a playlist or a folder deleted, tracks taken out of a
-//! playlist. Kept in memory only, under a number the edit's answer gives:
+//! (KAN-176) and Ctrl+Z (KAN-215): a playlist or a folder deleted, tracks
+//! taken out of a playlist, the order it had, the rule it had before it was
+//! frozen. What the interface can undo by another edit (a name, tracks
+//! added) is not here. Kept in memory only, under a number the edit's answer gives:
 //! the interface undoes it by that number, and sends nothing back of what
 //! the playlist held.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use super::{FolderId, PlaylistId, TrackId};
+use super::{FolderId, PlaylistId, Rule, TrackId};
 
 /// The edits that can be undone, the last ones.
-pub(super) const KEPT: usize = 10;
+pub(super) const KEPT: usize = 50;
 
 /// What an edit took.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +31,13 @@ pub(super) enum Taken {
         before: Vec<TrackId>,
         gone: HashSet<TrackId>,
     },
+    /// The order of a playlist whose tracks were moved.
+    Order {
+        id: PlaylistId,
+        before: Vec<TrackId>,
+    },
+    /// The rule of a playlist frozen, which then held nothing by hand.
+    Rule { id: PlaylistId, rule: Rule },
     /// A folder, and the playlists that were in it.
     Folder {
         id: FolderId,
@@ -63,6 +72,20 @@ impl Undos {
     pub(super) fn forget(&mut self, undo: u64) {
         self.kept.retain(|(n, _)| *n != undo);
     }
+}
+
+/// `list` in the order of `before`; a track added to it since stays after
+/// the one it follows.
+pub(super) fn in_order(list: &[TrackId], before: &[TrackId]) -> Vec<TrackId> {
+    let held: HashSet<TrackId> = list.iter().copied().collect();
+    let known: HashSet<TrackId> = before.iter().copied().collect();
+    let moved: Vec<TrackId> = before
+        .iter()
+        .copied()
+        .filter(|t| held.contains(t))
+        .collect();
+    let added: HashSet<TrackId> = held.difference(&known).copied().collect();
+    put_back(&moved, list, &added)
 }
 
 /// `list` with the tracks `gone` from `before` back, each after the track

@@ -89,6 +89,12 @@ KAN-191.
 - **Ctrl+K mène partout** (KAN-214) : une page, un réglage, une action, un artiste, un album ou
   une liste, par quelques lettres. Une nouvelle action utile de partout s'y ajoute, avec sa
   touche si elle en a une.
+- **Ctrl+Z annule le dernier geste** (KAN-215), où qu'il ait été fait, et un avis dit ce qui a
+  été annulé ; Ctrl+Maj+Z le refait. Une seule pile pour la fenêtre : les listes, la file, les
+  favoris et les notes, les tags, le rangement, la corbeille, les pochettes. « Annuler » d'un
+  avis et les annulations des menus y prennent le leur. Un nouveau geste qui change quelque
+  chose s'y met ; un travail qui dure en arrière-plan (l'analyse du volume), non : il serait
+  annulé par surprise, des minutes plus tard.
 
 ## Fenêtre basse ou étroite
 
@@ -441,8 +447,10 @@ endroit, une seule durée.
 - **Pile** : trois au plus, ce qui dure en haut, le plus récent en bas. Un même sujet (les
   tags, la corbeille) n'en a qu'un : le nouveau prend la place de l'ancien.
 - **Texte** : ce qui est fait, en une phrase. Quatre lignes au plus, puis « Et 3 autres. ».
-- **Un bouton au plus**, en plus de la croix. « Annuler » dès que le geste se défait :
-  morceaux retirés d'une liste ou de la file d'attente, liste supprimée, tags, rangement,
-  corbeille.
+- **Un bouton au plus**, en plus de la croix et d'« Annuler ». « Annuler » dès que le geste se
+  défait, ce que Ctrl+Z fait aussi (KAN-215). Ce qui vient d'être annulé offre « Rétablir », ou
+  d'ouvrir la liste revenue.
+- **Un cœur et une note n'ont pas d'avis** : ils se voient sur la ligne. Annulés par Ctrl+Z, ils
+  en ont un, la ligne n'étant peut-être plus là.
 - **Il ne prend jamais le clavier.** Un lecteur d'écran lit son texte ; un refus passe avant
   le reste.

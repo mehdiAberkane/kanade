@@ -150,18 +150,13 @@ function useFiling(folders: PlaylistFolder[]) {
   const edit = usePlaylists()?.edit;
   const [filing, setFiling] = useState<Filing | null>(null);
 
-  async function file({ id, name, folder }: Playlist, into: number | null) {
+  async function file({ id, name }: Playlist, into: number | null) {
     const to = folders.find((f) => f.id === into);
     try {
-      await edit?.({ kind: "moveTo", id, folder: into });
+      const done = await edit?.({ kind: "moveTo", id, folder: into });
       say({
         text: to ? `« ${name} » rangée dans « ${to.name} ».` : `« ${name} » sortie de son groupe.`,
-        action: {
-          label: "Annuler",
-          run: async () => {
-            await edit?.({ kind: "moveTo", id, folder });
-          },
-        },
+        gesture: done?.gesture,
       });
     } catch (e) {
       say({ text: messageOf(e), error: true });

@@ -1025,8 +1025,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     nouvelle fenêtre de la file n'agit plus sur le morceau venu à sa place (KAN-89).
   - Ce qui sort de la file se défait (KAN-175, `refill`) : des lignes (`remove`), la suite
     d'une ligne (`removeAfter`, jamais le morceau en cours) ou tout (« Vider »).
-    - Le moteur garde le dernier retrait (`Removed`, `Taken` de `queue.rs`) jusqu'à ce
-      qu'une autre file joue (`canRefill` de l'état), en mémoire seulement.
+    - Le moteur garde les retraits, le dernier rendu d'abord (`Removed`, `Taken` de
+      `queue.rs`), jusqu'à ce qu'une autre file joue (`canRefill` de l'état), en mémoire
+      seulement.
     - Les lignes reviennent parmi celles qui restent, là où elles étaient, même si la file
       a changé depuis. La musique ne s'arrête pas ; seul un morceau en cours parti
       reprend.
@@ -1490,10 +1491,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     Retiré avec sa bibliothèque, il quitte ses listes ;
   - l'interface : `usePlaylistsState` dans `App`, atteint par `PlaylistsContext` (menu
     d'un morceau, album, artiste, file d'attente). Ce qui est ajouté est dit par un avis ;
-  - ce qu'un changement retire (des morceaux, une liste, un dossier) se défait (KAN-176,
-    `playlists/undo.rs`) : la réponse donne un numéro (`undo`), que l'interface renvoie
-    (`PlaylistEdit::Undo`), rien d'autre. Les 10 derniers, en mémoire seulement, chacun une
-    fois. Une liste revient avec son identifiant ; des morceaux reviennent à leur place,
+  - ce qu'un changement retire (des morceaux, une liste, un dossier), un ordre et la règle
+    d'une liste figée se défont (KAN-176, `playlists/undo.rs`) : la réponse donne un numéro
+    (`undo`), que l'interface renvoie (`PlaylistEdit::Undo`), rien d'autre. Les 50 derniers, en
+    mémoire seulement, chacun une fois. Une liste revient avec son identifiant ; des morceaux reviennent à leur place,
     même si la liste a changé depuis ;
   - le tableau d'une liste (`ordered` de `TrackTable`) : pas de tri, Suppr retire,
     Alt+↑/↓ et le glisser déplacent ; seul un déplacement ramène la ligne choisie à
@@ -1796,7 +1797,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `playerRefused` : une commande du lecteur refusée. `useAction` : un bouton dont le
     travail finit par un mot (un export, un import).
   - Ce qui reste sur la page : une erreur qui dure (une liste qui ne se lit pas).
-  - « Annuler » est l'action de l'avis (`action.run`, attendue). Elle peut être pressée une
+  - « Annuler » est le `gesture` de l'avis (KAN-215, ci-dessous). Il peut être pressé une
     fois la page quittée : ne rien y lire de la page, ou demander à `useAlive`.
   - Tags et rangement : tout écrit, la fenêtre se ferme et un avis le dit ; quelque chose
     laissé, elle reste et dit quoi (`isWhole`). Une annulation n'ouvre sa fenêtre que si
@@ -1806,6 +1807,30 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Place : au-dessus de la barre du lecteur, de la pastille du mur, ou au pied de la Scène ;
     à côté de la file d'attente ouverte, jamais sur ses lignes (`--toasts-side`, KAN-175).
     Opaque sur le mur, comme tout ce qui y flotte.
+- Annuler, rétablir (KAN-215, `src/lib/undo.ts`) : une pile pour la fenêtre, en mémoire (vidée
+  à la fermeture), les 50 derniers gestes. Ctrl+Z (`takeBack`) annule le dernier, Ctrl+Maj+Z ou
+  Ctrl+Y (`doAgain`) le refait, un à la fois et dans l'ordre demandé.
+  - Un geste (`Gesture`) dit ce qu'il a fait (`done`), ce qu'on dit une fois annulé (`undone`),
+    comment l'annuler et le refaire. `did` le met sur la pile, `say({ gesture })` donne
+    « Annuler » à son avis. Un nouveau geste qui change quelque chose fait les deux.
+  - Annulé d'ailleurs (un avis, un menu, l'historique des tags), il sort de la même pile :
+    `takeBack(lastOf("tags", change))`, jamais la commande Rust directement, sauf pour un geste
+    d'avant la relance, que Rust garde encore et que la pile n'a pas.
+  - Listes (`playlistUndo.ts`) : chaque `edit` d'`usePlaylists` est un geste, sans rien à écrire.
+    Ce qui l'annule est un autre changement (`inverse`), ou ce que Rust a gardé (`undo.rs`) ;
+    chacun annule l'autre, donc une liste garde son identifiant. Un import passe par `editor` :
+    un seul geste pour toutes ses listes. Une liste revenue se montre si la page Listes est là
+    (`LIST_BACK`), sinon l'avis propose de l'ouvrir.
+  - Favoris et notes (`markGesture`) : ce qu'avait chaque morceau changé, et lui seul.
+  - File : le moteur garde ses retraits en pile (`removed`, `refill` rend le dernier). Une autre
+    file jouée les oublie (`PlayerSays`, `forget("queue")`). Refaire ne retire que les lignes
+    encore à leur place.
+  - Tags, rangement, corbeille : refaits, ils font un nouveau geste (`renews`). Corbeille : le
+    dernier envoi seulement, comme Rust. Pochettes et tags trouvés en ligne : annulés, jamais
+    refaits. L'analyse du volume n'est pas sur la pile (elle peut finir des heures après) : le
+    menu d'un morceau l'annule.
+  - Ce qui ne se défait plus le dit et sort de la pile : les gestes d'avant restent annulables.
+  - Le mini-lecteur n'a pas ces touches : le cœur qu'on y met n'est pas sur la pile de Kanade.
 - Réponse au geste (KAN-196, « Answers to a gesture » en tête de `base.css`) : chaque contrôle
   a trois états à lui, sous la souris, pressé et sous le clavier, dans chaque palette et
   chaque disposition. `src/styles.test.ts` les compare (`CONTROLS`) : un nouveau genre de
