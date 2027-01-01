@@ -72,6 +72,26 @@
   flex: none;
 }
 
+/* A click shows the Scène (KAN-183): a button that is only its cover. */
+.cover-btn {
+  border: none;
+  border-radius: var(--round);
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* What to do with nothing playing. */
+.now-hint {
+  margin: 0;
+}
+
+.now-playing .now-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .now-cover {
   flex: none;
   width: 44px;

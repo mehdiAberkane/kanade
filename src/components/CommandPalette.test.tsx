@@ -13,6 +13,7 @@ import type { LibraryView } from "../lib/libraries";
 import { PAGES } from "../lib/pages";
 import { SETTINGS_GROUPS } from "../lib/settingsSections";
 import type { TrackRow } from "../lib/tracks";
+import { playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -289,7 +290,7 @@ describe("the palette of commands", () => {
       track_favorite: () => false,
     });
     const app = await renderApp();
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     await app.waitFor(() => {
       const bar = app.within(app.screen.getByRole("region", { name: "Lecteur" }));
       expect(bar.getByRole("button", { name: "Favori" })).toHaveProperty("disabled", false);
@@ -375,7 +376,7 @@ describe("the palette of commands", () => {
       mini_open: refuse({ code: "internal", message: "no window" }),
     });
     const app = await renderApp();
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     await run(app, "mini-lecteur");
     expect(asked("mini_open")).toHaveLength(1);
     expect(shownPalette(app)).toBeNull();
@@ -384,7 +385,7 @@ describe("the palette of commands", () => {
   it("leaves the Scène for a page, not for an action", async () => {
     backend({ audio_state: () => STATE, audio_control: () => STATE, audio_coming: () => [] });
     const app = await renderApp();
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     await app.user.keyboard("{F11}");
     const stage = await app.screen.findByRole("dialog", { name: "Scène" });
     await ask(app);

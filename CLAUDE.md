@@ -1120,6 +1120,17 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     faux dans les tests. Si Windows refuse ses contrôles, le lecteur joue sans.
   - Boutons de la vignette de la barre des tâches : KAN-70, plus bas.
   - Mini-lecteur : KAN-78, plus bas.
+  - Toujours là (KAN-183), dans chaque disposition : « Rien en cours », ce qui demande un
+    morceau grisé, le volume, l'aléatoire, la répétition et la file en marche. La page garde donc
+    sa hauteur au premier morceau : ce que le lecteur montre avec un morceau a sa place sans lui
+    (la pochette, le cœur). Ce qui s'y ajoute se mesure avec et sans morceau, fenêtre étroite et
+    texte à 130 % compris. Avec un autre lecteur choisi, il ne vient que pour une file.
+    - Une file remplie sans rien en cours attend « Lecture », qui part de son premier morceau
+      (`Queue::begin`) : dans la barre, le mini-lecteur, la vignette et les touches.
+  - Volume (`Volume.tsx`) : la molette sur son bouton ou son curseur, 5 % par cran
+    (`useVolumeWheel`). Un écouteur du navigateur, pas de React : lui seul empêche la colonne de
+    défiler.
+  - Un clic sur la pochette ouvre la Scène (`ToStage`, `.cover-btn`), sauf sur la Scène.
 - Ce qui joue, marqué (KAN-96, `audio/origin.rs`, `src/lib/playing.ts`, `PlayingMark.tsx`,
   `PlayingFrom.tsx`) : le morceau du lecteur intégré et la liste d'où vient sa file.
   - Origine de la file (`Origin`) : une bibliothèque (ou toute la musique), les favoris,
@@ -2238,8 +2249,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       (`.now-cover-space`, mesurée par la CSS), et cède la sienne aux boutons, puis à deux
       morceaux d'« Ensuite » : aucun bouton ne sort d'une fenêtre basse ou au texte très
       grand. « Ensuite » demande 12 morceaux et ne montre que ceux qui tiennent entiers.
-    - Rien en cours : la colonne reste (`EmptyDeck`), et des fichiers déposés dessus
-      jouent. Avec un autre lecteur choisi, elle laisse sa place à la page.
+    - Avec un autre lecteur choisi, elle laisse sa place à la page.
     - Fenêtre étroite (`noRoomForDeck` : 860 px, plus tôt avec un texte plus grand) : le
       lecteur redevient la barre du bas.
     - Le menu (`MediathequeButton`) porte le nom de ce que la page montre et ouvre

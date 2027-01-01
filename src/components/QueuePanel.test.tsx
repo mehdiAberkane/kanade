@@ -210,7 +210,7 @@ describe("The queue's panel", () => {
   it("empties to nothing with its last row, which comes back too", async () => {
     backend();
     const app = await playing();
-    const { queue, all, user, screen, waitFor } = app;
+    const { queue, all, user, screen, within, waitFor } = app;
     await queue.open();
     queue.click(0, { ctrlKey: true });
     queue.click(all.length - 1, { shiftKey: true });
@@ -219,10 +219,15 @@ describe("The queue's panel", () => {
     expect(
       await screen.findByText(`File d'attente vidée : ${String(all.length)} morceaux.`),
     ).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Lecteur" })).toBeNull();
+    // It stays open, with the keyboard, for what comes back or is dropped on it.
+    const panel = screen.getByRole("dialog", { name: "File d'attente" });
+    expect(await within(panel).findByText("La file d'attente est vide.")).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(panel);
+    });
     await user.click(app.undo());
     await waitFor(() => {
-      expect(screen.getByRole("region", { name: "Lecteur" })).toBeTruthy();
+      expect(queue.titles()).toHaveLength(all.length);
     });
   });
 

@@ -1,6 +1,6 @@
 // The volume by the mouse's wheel (KAN-219): a notch is 5 %, as a press of its
 // key. A touchpad turns by less at a time: what it turned adds up.
-import { useRef, type WheelEvent } from "react";
+import { useRef } from "react";
 import type { Control, PlayerState } from "./audio";
 
 /** What the browser gives for one notch of a wheel, and what it changes. */
@@ -11,11 +11,14 @@ const MOST = 3;
 /** Turned again within this time, it goes on from there: the player may not have answered. */
 const SAME_TURN_MS = 400;
 
+/** What is read of the wheel: React's event, or the browser's. */
+type Turn = Pick<WheelEvent, "ctrlKey" | "deltaY" | "timeStamp">;
+
 /** What a wheel over the volume listens to; with Ctrl, it is the zoom's. */
 export function useVolumeWheel(
   state: PlayerState | null,
   control: (c: Control) => void,
-): (event: WheelEvent) => void {
+): (event: Turn) => void {
   const last = useRef({ at: -SAME_TURN_MS, volume: 0 });
   return (event) => {
     if (!state || event.ctrlKey || event.deltaY === 0) return;

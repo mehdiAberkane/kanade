@@ -406,7 +406,10 @@ describe("Réglages › Apparence", () => {
     await part("Fond d'écran");
     expect(preview()?.style.backgroundImage).toContain("shibuya.svg");
     expect(screen.getByText(/Le décor vient de la palette Shibuya/)).toBeTruthy();
-    expect(screen.getByRole("slider")).toHaveProperty("disabled", false);
+    expect(screen.getByRole("slider", { name: /^Assombrissement/ })).toHaveProperty(
+      "disabled",
+      false,
+    );
     expect(mica()).toHaveProperty("disabled", true);
     expect(screen.getByText("Pas avec cette palette, qui a son propre décor.")).toBeTruthy();
 
@@ -476,7 +479,7 @@ describe("Réglages › Apparence", () => {
     );
     await part("Fond d'écran");
     const preview = () => document.querySelector<HTMLElement>(".background-preview");
-    const dim = screen.getByRole("slider");
+    const dim = screen.getByRole("slider", { name: /^Assombrissement/ });
     expect(dim).toHaveProperty("disabled", true);
     expect(preview()?.textContent).toBe("Aucune image");
 
@@ -538,7 +541,9 @@ describe("Réglages › Apparence", () => {
     expect(variable("--accent")).not.toBe("#a78bfa");
 
     // A darker veil needs less tint, down to what keeps the panels in view.
-    fireEvent.change(screen.getByRole("slider"), { target: { value: "70" } });
+    fireEvent.change(screen.getByRole("slider", { name: /^Assombrissement/ }), {
+      target: { value: "70" },
+    });
     expect(variable("--glass")).toBe("30%");
     await user.click(screen.getByRole("radio", { name: /^Forte/ }));
     expect(root().dataset.glass).toBe("high");

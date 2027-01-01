@@ -27,7 +27,7 @@ import { FavoriteButton } from "./FavoriteButton";
 import { GoToLink } from "./GoToLink";
 import { Icon } from "./Icon";
 import { Coming } from "./Coming";
-import { BigCover, CoverFrame } from "./NowSide";
+import { BigCover, CoverFrame, ToStage } from "./NowSide";
 import { goOn, PlayerButtons } from "./PlayerButtons";
 import { PlayingFrom } from "./PlayingFrom";
 import { QueuePanel } from "./QueuePanel";
@@ -57,8 +57,9 @@ interface Place {
  * top: the track playing with its cover, the buttons, where it is, the
  * volume, and the queue. Or the same in a column at one side of the
  * médiathèque, its cover large and what comes next under it (KAN-155), or in
- * Platine's, larger (KAN-156). Hidden until something is in the queue, except
- * in Platine.
+ * Platine's, larger (KAN-156). Always there (KAN-183), so that the page does
+ * not move as the first track plays; with another player chosen, only while
+ * something is in the queue.
  */
 export function NowPlaying(place: Omit<Place, "block">) {
   return <Player audio={useAudio(playerRefused)} {...place} />;
@@ -101,10 +102,11 @@ function Player({
   const waves = appearance.waves && !appearance.reduceMotion && !fewer && !stage.open;
   // « Montrer le morceau en cours » (KAN-93), a key too.
   const { showPlaying } = useGoTo();
-  if (!state || (state.current === null && state.queueLength === 0)) {
-    if (block) return state && <EmptyBlock />;
-    return deck ? <EmptyDeck known={state !== null} /> : null;
-  }
+  const builtin = useBuiltinChosen();
+  const empty = state?.current === null && state.queueLength === 0;
+  if (!builtin && (!state || empty)) return block && state ? <OtherPlayer /> : null;
+  // Not told yet: the bar comes with what it plays, Platine keeps its place.
+  if (!state) return deck ? <UntoldDeck /> : null;
   const { current } = state;
   const lasting = lastingText(state);
 
@@ -112,19 +114,22 @@ function Player({
   const large = tall !== undefined || block === "big";
   const parts = (
     <>
-      {current && large && (
+      {large && (
         <div className="now-cover-space">
-          {tall !== undefined && <CoverTint place="now" id={current.id} />}
-          <BigCover track={current} />
+          {current && tall !== undefined && <CoverTint place="now" id={current.id} />}
+          {current ? <BigCover track={current} opens /> : <CoverFrame url={null} />}
         </div>
       )}
       <div className="now-track">
-        {current && !large && <NowCover track={current} />}
+        {!large && <NowCover track={current} />}
         <div className="now-titles">
           {current ? (
             <GoToLink track={current} kind="album" text={titleOf(current)} className="now-title" />
           ) : (
             <span className="now-title">Rien en cours</span>
+          )}
+          {state.at === null && (
+            <p className="hint now-hint">{empty ? HOW_TO_PLAY : QUEUE_WAITS}</p>
           )}
           <span className="now-artist">
             {current?.artist && <GoToLink track={current} kind="artist" text={current.artist} />}
@@ -132,25 +137,30 @@ function Player({
             {current?.album && <GoToLink track={current} kind="album" text={current.album} />}
           </span>
         </div>
-        {current && (
-          <div className="now-marks">
-            <FavoriteButton id={current.id} title={current.title} className="now-btn now-heart" />
-            {showPlaying && (
-              <button
-                type="button"
-                className="now-btn"
-                aria-label="Montrer le morceau en cours"
-                title={keys.hint(
-                  "Montrer le morceau en cours, dans la liste d'où il est lu",
-                  "reveal",
-                )}
-                onClick={showPlaying}
-              >
-                <Icon name="locate" />
-              </button>
-            )}
-          </div>
-        )}
+        {/* Greyed with nothing playing: one over the other, they are higher
+            than the cover. */}
+        <div className="now-marks">
+          <FavoriteButton
+            id={current?.id ?? null}
+            title={current?.title}
+            className="now-btn now-heart"
+          />
+          {(showPlaying ?? !current) && (
+            <button
+              type="button"
+              className="now-btn"
+              aria-label="Montrer le morceau en cours"
+              title={keys.hint(
+                "Montrer le morceau en cours, dans la liste d'où il est lu",
+                "reveal",
+              )}
+              disabled={!showPlaying}
+              onClick={showPlaying ?? undefined}
+            >
+              <Icon name="locate" />
+            </button>
+          )}
+        </div>
       </div>
       {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
@@ -168,6 +178,8 @@ function Player({
             aria-label="Colonne En cours"
             aria-pressed={column.shown}
             title={column.shown ? "Masquer la colonne En cours" : "Afficher la colonne En cours"}
+            // It shows a track only.
+            disabled={!current}
             onClick={column.toggle}
           >
             <Icon name="panel" />
@@ -275,14 +287,11 @@ const titleOf = (track: Playable) => track.title || "Morceau introuvable";
 /** The next tracks asked for in Platine: as many as fit are shown (App.css). */
 const DECK_NEXT = 12;
 
-/**
- * Platine's column with nothing in the queue: its place is kept, and files
- * dropped on it play. Not with another player, which leaves it to the page.
- * `known`: the player has answered, and has nothing to play.
- */
-function EmptyDeck({ known }: { known: boolean }) {
-  const builtin = useBuiltinChosen();
-  if (!builtin) return null;
+const HOW_TO_PLAY = "Double-clique sur un morceau, ou dépose des fichiers ici.";
+const QUEUE_WAITS = "La file d'attente est prête : appuie sur Lecture.";
+
+/** Platine's column until the player answers: its place is kept. */
+function UntoldDeck() {
   return (
     <section
       className="now-column now-tall now-deck"
@@ -294,47 +303,46 @@ function EmptyDeck({ known }: { known: boolean }) {
         <div className="now-cover-space">
           <CoverFrame url={null} />
         </div>
-        {known && (
-          <div className="now-titles">
-            <span className="now-title">Rien en cours</span>
-            <p className="hint">Double-clique sur un morceau, ou dépose des fichiers ici.</p>
-          </div>
-        )}
       </div>
     </section>
   );
 }
 
-/** The player's block with nothing in the queue, or with another player. */
-function EmptyBlock() {
-  const builtin = useBuiltinChosen();
+/** The player's block with another player chosen, and nothing in the queue. */
+function OtherPlayer() {
   return (
     <div className="now-block-empty">
       <span className="now-title">Rien en cours</span>
       <p className="hint">
         <SettingsLinks>
-          {builtin
-            ? "Double-clique sur un morceau, ou dépose des fichiers ici."
-            : "Un autre lecteur est choisi : les morceaux s'ouvrent dans le sien. Il se change dans Réglages › Lecture."}
+          Un autre lecteur est choisi : les morceaux s'ouvrent dans le sien. Il se change dans
+          Réglages › Lecture.
         </SettingsLinks>
       </p>
     </div>
   );
 }
 
-function NowCover({ track }: { track: Playable }) {
-  const url = useCover(track.id, 0, "small");
+const NO_COVER = (
+  <span className="now-cover now-cover-none" aria-hidden="true">
+    <Icon name="music" />
+  </span>
+);
+
+/** What a palette draws around it: Momiji's record. */
+const FRAME = "now-cover-frame";
+
+/** The bar's cover; its room with nothing playing. */
+function NowCover({ track }: { track: Playable | null }) {
+  return track ? <TrackCover id={track.id} /> : <span className={FRAME}>{NO_COVER}</span>;
+}
+
+function TrackCover({ id }: { id: number }) {
+  const url = useCover(id, 0, "small");
   return (
-    // What a palette draws around it: Momiji's record.
-    <span className="now-cover-frame">
-      {url ? (
-        <img className="now-cover" src={url} alt="" />
-      ) : (
-        <span className="now-cover now-cover-none" aria-hidden="true">
-          <Icon name="music" />
-        </span>
-      )}
-    </span>
+    <ToStage className={FRAME}>
+      {url ? <img className="now-cover" src={url} alt="" /> : NO_COVER}
+    </ToStage>
   );
 }
 
@@ -374,7 +382,8 @@ export function Progress({
         className="now-reach"
         style={{ "--played": `${String((100 * at) / Math.max(duration, 1))}%` } as CSSProperties}
       >
-        {waves && <Waves colours={waves} />}
+        {/* Nothing to hear: nothing is measured, its room is there. */}
+        {waves && (state.current ? <Waves colours={waves} /> : <span className="now-waves" />)}
         <Slider
           aria-label="Position dans le morceau"
           aria-valuetext={`${clock(at)} sur ${clock(duration)}`}

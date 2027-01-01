@@ -40,3 +40,9 @@ export async function openTab(app: App, name: string): Promise<void> {
   if (music) await backTo(app, music);
   await app.user.click(app.screen.getByRole("tab", { name }));
 }
+
+/** The player, once it has a track: it is there before (KAN-183). */
+export async function playerLoaded({ screen }: Pick<App, "screen">): Promise<HTMLElement> {
+  await screen.findAllByRole("button", { name: "Ouvrir la Scène" });
+  return screen.getByRole("region", { name: "Lecteur" });
+}

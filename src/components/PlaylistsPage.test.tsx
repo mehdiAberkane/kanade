@@ -25,7 +25,7 @@ import {
   openSubMenu,
   whyOf,
 } from "../dev/testMenus";
-import { openTab } from "../dev/testPages";
+import { openTab, playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -1200,7 +1200,7 @@ describe("Ajouter à une liste", () => {
     const app = await renderApp();
     const rows = await musicRows(app);
     await app.user.dblClick(rows[0]);
-    const bar = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+    const bar = app.within(await playerLoaded(app));
     await app.user.click(await bar.findByRole("button", { name: "File d'attente" }));
     const panel = app.within(app.screen.getByRole("dialog", { name: "File d'attente" }));
     await app.user.click(panel.getByRole("button", { name: "Enregistrer comme liste…" }));
@@ -1234,7 +1234,7 @@ describe("Ajouter à une liste", () => {
     const app = await renderApp();
     const rows = await musicRows(app);
     await app.user.dblClick(rows[0]);
-    const bar = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+    const bar = app.within(await playerLoaded(app));
     await app.user.click(await bar.findByRole("button", { name: "File d'attente" }));
     const panel = app.within(app.screen.getByRole("dialog", { name: "File d'attente" }));
     await app.user.click(panel.getByRole("button", { name: "Enregistrer comme liste…" }));

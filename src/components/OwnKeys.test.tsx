@@ -7,7 +7,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { openPage } from "../dev/testPages";
+import { openPage, playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -60,7 +60,7 @@ async function settings(app: App, playing = false) {
       expect(app.within(grid).getAllByRole("row").length).toBeGreaterThan(3);
     });
     await app.user.dblClick(app.within(grid).getAllByRole("row")[2]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
   }
   await openPage(app, "Réglages");
   await app.user.click(app.screen.getByRole("button", { name: "Clavier" }));

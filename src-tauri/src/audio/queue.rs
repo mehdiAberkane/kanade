@@ -213,6 +213,16 @@ impl Queue {
         self.order.splice(at + 1..at + 1, insert..insert + added);
     }
 
+    /// The first track becomes current when none is: a queue made by adding to
+    /// it, or whose last track was taken out while it played. Whether it did.
+    pub fn begin(&mut self) -> bool {
+        let begins = self.at.is_none() && !self.order.is_empty();
+        if begins {
+            self.at = Some(0);
+        }
+        begins
+    }
+
     /// `ids` at the end: they play last.
     pub fn append(&mut self, ids: &[TrackId]) {
         let start = self.tracks.len();
@@ -591,7 +601,12 @@ mod tests {
         );
         assert_eq!(empty.back(Repeat::All), None);
         assert_eq!(empty.upcoming(Repeat::All), None);
+        // Until it begins, at its first one; once only.
+        assert!(empty.begin());
+        assert_eq!(empty.current(), Some(TrackId(1)));
+        assert!(!empty.begin());
         empty.replace(vec![], 0, &mut Shuffler::new(1));
+        assert!(!empty.begin());
         assert_eq!(empty.current(), None);
     }
 
