@@ -516,6 +516,41 @@ describe("the palettes (KAN-117)", () => {
     }
   });
 
+  // The shares are read where they are: App.css, « Scroll bars ».
+  it("show a scroll bar at 3:1, over an image too (KAN-198)", () => {
+    const [light, dark, onGlass] = [
+      ...app.matchAll(/--scroll-thumb: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)/g),
+    ].map(([, share]) => Number(share) / 100);
+    for (const { palette, mode } of SHOWN) {
+      const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
+      const share = mode === "dark" ? dark : light;
+      const seen = (under: string, of: number, at: string) => {
+        const thumb = mix(c.text, under, of);
+        expect
+          .soft(contrast(thumb, under), `${palette.id} ${mode} ${at}`)
+          .toBeGreaterThanOrEqual(3);
+      };
+      for (const page of palette.id === "base" ? [c, LIBRARY[mode]] : [c])
+        for (const under of [page.panel, page.bg, mix(c.text, page.panel, 0.06)])
+          seen(under, share, under);
+      const [veil, image] = mode === "dark" ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"];
+      for (let dim = 0; dim <= 90; dim += 10) {
+        const look = { ...DEFAULT_APPEARANCE, palette: palette.id, backgroundDim: dim };
+        const behind = { image: true, mica: false };
+        const glass = glassOf(look, mode, behind);
+        const forte = glassOf({ ...look, transparency: "high" }, mode, behind);
+        if (!glass || !forte) throw new Error("Verre and Forte have a glass");
+        seen(glass.worst, onGlass, `Verre ${String(dim)} %`);
+        seen(forte.worst, onGlass, `Forte ${String(dim)} %`);
+      }
+      // Légère: the panel at 84 % (App.css), under the default veil.
+      const dim = DEFAULT_APPEARANCE.backgroundDim / 100;
+      seen(mix(c.panel, mix(veil, image, dim), 0.84), share, "Légère");
+    }
+    for (const mode of THEMES)
+      expect(contrast(TEXT[mode].high.muted, TEXT[mode].high.panel)).toBeGreaterThanOrEqual(7);
+  });
+
   it("keep buttons, links, selected rows, the band and the player readable, whatever the colour", () => {
     for (const { palette, mode } of SHOWN) {
       const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);

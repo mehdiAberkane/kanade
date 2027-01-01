@@ -127,8 +127,8 @@ function windowOf(first: number) {
 }
 
 /**
- * jsdom lays nothing out: columns 300 pixels wide and 8 apart, from the
- * corner of the frame at 100, 50; blocks 200 high.
+ * jsdom lays nothing out: blocks 300 pixels wide and 200 high, 8 apart, from
+ * the corner of the frame at 100, 50. A column has its scroll bar after them.
  */
 function laidOut() {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
@@ -140,7 +140,7 @@ function laidOut() {
     const column = this.closest(".modules-column");
     if (!column || !this.matches(".modules-column, .module")) return new DOMRect(0, 0, 0, 0);
     const left = 100 + placeIn(column.parentElement, column) * 308;
-    if (this === column) return new DOMRect(left, 50, 300, 650);
+    if (this === column) return new DOMRect(left, 50, 310, 650);
     return new DOMRect(left, 50 + placeIn(column, this) * 208, 300, 200);
   });
 }

@@ -455,7 +455,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Largeur des colonnes (KAN-189, `columnTracks`, `resizeColumn` de `tracks.ts`) : les
     colonnes de texte (`LEAST`) se partagent la place, chacune selon son poids, jusqu'à un
     minimum ; les autres gardent la leur. Le navigateur fait le calcul (`minmax(…, fr)`), rien
-    n'est mesuré. La liste ne défile en largeur que sous la somme des minimums : 731 px à
+    n'est mesuré. La liste ne défile en largeur que sous la somme des minimums : 736 px à
     1 440, « En cours » ouverte, où les colonnes de départ tiennent (un test le vérifie).
     - Une largeur réglée à la main est gardée en pixels (`chosen` de `ColumnPref`, des deux
       côtés) ; sinon `width` est le poids. Sans `chosen`, la vue date d'avant : une largeur
@@ -1632,6 +1632,22 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     seule.
   - `buttons.test.tsx` compte les principaux de chaque page, zone par zone (`ZONES`) ;
     `windows.test.tsx`, ceux des fenêtres.
+- Barres de défilement (KAN-198, « Scroll bars » en tête d'`App.css`, règles dans
+  `docs/interface.md`) : celles du navigateur, fines, de la couleur du texte
+  (`--scroll-thumb`), sans fond. Jamais `::-webkit-scrollbar` : Chromium l'ignore dès que les
+  propriétés standard sont là.
+  - Tout ce qui défile garde la place de la barre (`scrollbar-gutter: stable`) : rien ne se
+    décale quand elle arrive. Un test de `src/styles.test.ts` lit chaque règle `overflow` et
+    nomme les seuls menus sans place gardée : une nouvelle zone s'y plie.
+  - La place vient d'une marge : `calc(… - var(--scroll-bar))`, `--side` quand la marge change
+    d'une disposition à l'autre. `both-edges` (fenêtres, « En cours », panneaux qui flottent)
+    garde les deux côtés pareils ; une palette qui change leur `padding` retire aussi la barre
+    (Sashiko).
+  - La médiathèque, la file et les colonnes de Modules ont la leur dans la marge ou l'espace
+    d'à côté (marge négative) : dans Modules, une colonne est plus large que ses blocs, donc
+    leur place se lit sur les blocs (`boxesOf`).
+  - Vérifier une zone dans l'aperçu : sa `clientWidth` avec `overflow-y: hidden`, puis
+    `scroll`, doit être la même.
 - Fenêtres et questions (KAN-177, `Dialog.tsx`, `src/lib/useDialog.ts`, règles dans
   `docs/interface.md`) : `Dialog` (la fenêtre), `DialogActions` (ses boutons, toujours dans le
   même ordre), `Confirm` (une question). Rien d'autre n'écrit `aria-modal` ni ne gère Échap,

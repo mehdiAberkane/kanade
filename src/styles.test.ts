@@ -1148,6 +1148,78 @@ describe("the controls (KAN-197)", () => {
   });
 });
 
+describe("the scroll bars (KAN-198)", () => {
+  /** What the sheets say, rule by rule, those of a media query too. */
+  const RULES = [app, themes, stage, mini].flatMap((sheet) =>
+    [...sheet.replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(
+      ([, selector, says]) => ({ selector: selector.trim().replace(/\s+/g, " "), says }),
+    ),
+  );
+  const named = (pattern: RegExp) =>
+    RULES.filter(({ says }) => pattern.test(says)).map(({ selector }) => selector);
+  const BOTH = /scrollbar-gutter: stable both-edges/;
+
+  it("are thin, and of one colour, wherever they are", () => {
+    expect(named(/scrollbar-width/)).toEqual(["*"]);
+    expect(named(/scrollbar-color/)).toEqual([":root"]);
+    expect(named(/scrollbar-width: thin;/)).toEqual(["*"]);
+    expect(named(/scrollbar-color: var\(--scroll-thumb\) transparent;/)).toEqual([":root"]);
+  });
+
+  it("have their place kept in all that scrolls, but a menu, opened at its size", () => {
+    const scrolls = RULES.filter(({ says }) =>
+      /overflow(-y)?: (hidden )?(auto|scroll);/.test(says),
+    );
+    expect(scrolls.length).toBeGreaterThan(30);
+    const moved = scrolls.filter(({ says }) => !says.includes("scrollbar-gutter: stable"));
+    expect(moved.map(({ selector }) => selector)).toEqual([
+      ".track-menu",
+      ".modules-btn + .chooser-popover",
+      ".wall-menu-pages",
+      ".wall-menu",
+      ".sleep-choices.floating",
+    ]);
+  });
+
+  it("take it from the two margins of a window or a column, which stay alike", () => {
+    const framed = named(BOTH).map((selector) => selector.replace(/^.* /, ""));
+    expect(framed).toEqual([
+      ".columns-panel",
+      ".dialog",
+      ".filter-panel",
+      ".now-column",
+      ".now-body",
+    ]);
+    const padded = RULES.filter(
+      ({ selector, says }) =>
+        framed.some((name) => new RegExp(`\\${name}(?![\\w-])[^ ]*$`).test(selector)) &&
+        /padding(-inline)?:/.test(says),
+    );
+    // Theirs, that of the player's block in Modules, and a palette's with a seam.
+    expect(padded).toHaveLength(framed.length + 2);
+    for (const { selector, says } of padded)
+      expect(says, selector).toMatch(
+        /padding:.* calc\(([\d.]+rem|var\(--side\))( - 7px)? - var\(--scroll-bar\)\)/,
+      );
+  });
+
+  it("follow the theme, the glass and the high contrast", () => {
+    const thumb = (appearance: Partial<Appearance>, theme: Theme, glass?: string) => {
+      show("", [app, themes], { ...DEFAULT_APPEARANCE, ...appearance }, theme);
+      if (glass) root.dataset.glass = glass;
+      const shown = getComputedStyle(root).getPropertyValue("--scroll-thumb");
+      delete root.dataset.glass;
+      return /(\d+)%/.exec(shown)?.[1] ?? shown;
+    };
+    expect([thumb({}, "light"), thumb({}, "dark")]).toEqual(["55", "45"]);
+    for (const glass of ["glass", "high"])
+      expect([thumb({}, "light", glass), thumb({}, "dark", glass)]).toEqual(["75", "75"]);
+    expect([thumb({ highContrast: true }, "light"), thumb({ highContrast: true }, "dark")]).toEqual(
+      ["#262626", "#e0e0e0"],
+    );
+  });
+});
+
 describe("the answers to a gesture (KAN-196)", () => {
   /** jsdom has no mouse and presses nothing: the states as classes. */
   const STATES = { hover: "on-hover", active: "on-press", "focus-visible": "on-focus" };

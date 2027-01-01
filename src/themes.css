@@ -198,14 +198,15 @@
 }
 
 /* Room for the shadow at the edge of the window, and of a column of blocks,
-   which cuts what is out of it. The wall of covers goes to the edge. */
+   which cuts what is out of it, before its scroll bar. The wall of covers goes
+   to the edge. */
 :root[data-palette="manga"]:not([data-layout="wall"]) .app-library {
   padding-right: calc(var(--frame-gap) + 4px);
   padding-bottom: calc(var(--frame-gap) + 4px);
 }
 
 :root[data-palette="manga"] .modules-column {
-  margin: 0 -4px -4px 0;
+  margin: 0 calc(-1 * var(--frame-gap)) -4px 0;
   padding: 0 4px 4px 0;
 }
 
@@ -1134,8 +1135,12 @@
   padding: calc(0.5rem - 7px);
 }
 
+:root[data-palette="sashiko"] .library-side .mediatheque {
+  margin-right: 0;
+}
+
 :root[data-palette="sashiko"] .app-library > .now-column:not(.now-tall) {
-  padding: calc(0.75rem - 7px) calc(1rem - 7px) calc(1rem - 7px);
+  padding: calc(0.75rem - 7px) calc(1rem - 7px - var(--scroll-bar)) calc(1rem - 7px);
 }
 
 /* What lies right on the tiles of Sentō or the curtain of Kabuki has a ground
