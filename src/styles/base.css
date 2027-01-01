@@ -251,7 +251,7 @@
 
   /* The three states (KAN-204), below: what is active, selected, playing. */
   --active-ground: color-mix(in srgb, var(--text) 16%, transparent);
-  --active-muted: color-mix(in srgb, var(--text) 60%, var(--muted));
+  --active-muted: color-mix(in srgb, var(--text) 65%, var(--muted));
   --selected-ground: color-mix(in srgb, var(--accent) 22%, var(--panel));
   --playing-ground: color-mix(in srgb, var(--accent) 10%, var(--panel));
   --playing-words: color-mix(in srgb, var(--text) 40%, var(--accent));
