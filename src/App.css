@@ -241,11 +241,6 @@ textarea {
   font: inherit;
 }
 
-:is(input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 /* What is left to the browser, a progress bar. */
 :root {
   accent-color: var(--accent);
@@ -424,10 +419,6 @@ input:where([type="checkbox"], [type="radio"]):hover:not(:disabled) {
   border-color: var(--text);
 }
 
-input:where([type="checkbox"], [type="radio"]):focus-visible {
-  outline-offset: 2px;
-}
-
 input:where([type="checkbox"], [type="radio"]):disabled {
   cursor: default;
   opacity: 0.5;
@@ -569,9 +560,66 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   transition-property: background-color, border-color, color, box-shadow, opacity, filter, scale;
 }
 
-:where(button, a, summary, [tabindex]):focus-visible {
+/* The ring (KAN-203): where the keyboard is. The same on all that takes it, on
+   the row or the tile a list has it on (data-keys: FocusTips.tsx), and around
+   the picture of a choice. */
+:focus-visible,
+:root[data-keys] :is(.track-scroll, .album-tracks, .album-scroll, .artist-scroll):focus .focused,
+:is(.album-scroll, .artist-scroll).asked .focused,
+:is(.album-view, .artist-view):has(> .jump-to) .focused,
+:is(.swatch, .layout-choice, .palette-choice):has(input:focus-visible) {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: var(--ring-offset, 2px);
+}
+
+/* Brought into view with its ring, and a picture as a whole: the choice
+   hidden in it is as large as it is. */
+:where(button, a, input, select, textarea, summary, [tabindex]) {
+  scroll-margin: var(--space-1);
+}
+
+:is(.swatch, .layout-choice, .palette-choice) > input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+/* A list says it on its row, not around it all. */
+:is(.track-scroll, .album-tracks, .album-scroll, .artist-scroll):focus:has(.focused) {
+  outline: none;
+}
+
+/* Inside, in what cuts all that leaves it, or where the next one touches. */
+:where(
+  .track-scroll,
+  .album-tracks,
+  .album-scroll,
+  .artist-scroll,
+  .mediatheque,
+  .side-panel,
+  .now-card,
+  .queue-list,
+  .track-menu,
+  .sleep-choices,
+  .chooser,
+  .view-tabs,
+  .trail,
+  .now-next,
+  .module-title,
+  .modules-btn,
+  .tag-input,
+  .time-field,
+  .search-field,
+  .folder-list,
+  .cover-pictures,
+  .columns-panel .btn
+) {
+  --ring-offset: -2px;
+}
+
+.album-tile {
+  --ring-offset: 2px;
 }
 
 /* Given the keyboard as they open, to go on from there: not to be used. */
@@ -1464,11 +1512,6 @@ main {
   font: inherit;
 }
 
-.jump-to input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .track-table {
   display: flex;
   flex: 1;
@@ -1557,11 +1600,6 @@ main {
   border-radius: 8px;
   background: var(--panel);
   font-size: var(--type-row);
-}
-
-.track-scroll:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .track-head {
@@ -1684,21 +1722,12 @@ main {
   border-right-color: var(--border);
 }
 
-.col-resize:focus-visible {
-  outline: 2px solid var(--accent);
-}
-
 .track-body .track-row:hover {
   background: var(--hover);
 }
 
 .track-body .track-row.selected {
   background: color-mix(in srgb, var(--accent) 22%, var(--panel));
-}
-
-:is(.track-scroll, .album-tracks):focus .track-row.focused {
-  outline: 1px dashed var(--accent);
-  outline-offset: -1px;
 }
 
 .track-row.dim {
@@ -1792,12 +1821,6 @@ main {
 .menu-entry:focus-visible,
 .menu-entry[aria-expanded="true"] {
   background: var(--hover);
-}
-
-.menu-entry:focus-visible,
-.sleep-choices button:focus-visible,
-.chooser button:focus-visible {
-  outline-offset: -2px;
 }
 
 .track-menu p {
@@ -1925,10 +1948,6 @@ main {
   font-size: var(--type-heading);
 }
 
-.menu-stars [role="menuitemradio"]:focus-visible {
-  outline: 2px solid var(--accent);
-}
-
 /* --- The windows (KAN-177, Dialog.tsx) ----------------------------------- */
 
 .settings-failure {
@@ -2051,13 +2070,6 @@ main {
   background: var(--bg);
   color: var(--text);
   font: inherit;
-}
-
-.tag-input input:focus-visible,
-.time-field input:focus-visible,
-.tag-reset:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
 }
 
 .tag-input input::placeholder {
@@ -2545,11 +2557,6 @@ main {
   font-weight: 600;
 }
 
-.view-tabs [role="tab"]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 .view-panel {
   display: flex;
   flex: 1;
@@ -2581,14 +2588,12 @@ main {
   position: relative;
   flex: 1;
   min-height: 0;
+  /* The ring of the tiles along its edges (AlbumGrid.tsx takes it off). */
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0;
+  padding: var(--space-1) var(--space-1) 0;
   overflow: auto;
   scrollbar-gutter: stable;
   border-radius: 8px;
-}
-
-.album-scroll:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .album-body {
@@ -2604,12 +2609,6 @@ main {
   padding: 0;
   cursor: pointer;
   user-select: none;
-}
-
-.album-scroll:is(:focus, .asked) .album-tile.focused,
-.album-view:has(> .jump-to) .album-tile.focused {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
 }
 
 .album-tile.dim {
@@ -2737,11 +2736,6 @@ main {
   font-weight: 600;
 }
 
-.trail .go-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 /* The head of an album, an artist, a genre, a folder, a playlist and the
    favourites (KAN-170): its picture, its name and its facts, then one row of
    buttons. */
@@ -2842,11 +2836,6 @@ main {
 
 /* The album's tracks (KAN-166): rows of the music's list, all drawn, one
    under the other, in columns of their own. */
-.album-tracks:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .album-tracks .track-row {
   position: static;
   box-sizing: border-box;
@@ -2902,11 +2891,6 @@ main {
   scrollbar-gutter: stable;
 }
 
-.artist-scroll:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .artist-body {
   position: relative;
 }
@@ -2928,12 +2912,6 @@ main {
 
 .artist-row:hover {
   background: var(--hover);
-}
-
-.artist-scroll:is(:focus, .asked) .artist-row.focused,
-.artist-view:has(> .jump-to) .artist-row.focused {
-  outline: 1px dashed var(--accent);
-  outline-offset: -1px;
 }
 
 .artist-row.apart .artist-name {
@@ -2990,11 +2968,6 @@ main {
   background: none;
   text-align: left;
   cursor: pointer;
-}
-
-.album-tile-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
 }
 
 .artist-page h2 {
@@ -3063,11 +3036,6 @@ main {
   color: var(--text);
 }
 
-.folder-follow:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 /* Under its button, from the card's right side, no wider than the narrowest card. */
 .folder-item .chooser-popover {
   right: 0;
@@ -3094,11 +3062,6 @@ main {
 
 .folder-row:hover {
   background: var(--hover);
-}
-
-.folder-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .folder-row .icon {
@@ -3139,11 +3102,6 @@ main {
   background: var(--panel);
   color: var(--text);
   font: inherit;
-}
-
-.search-field:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
 }
 
 /* The field, and at its end what was found and the key that comes back to it
@@ -3761,11 +3719,6 @@ fieldset.settings-section legend + * {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-:is(.layout-choice, .palette-choice):has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .choice-name {
   font-weight: 600;
 }
@@ -3948,14 +3901,9 @@ fieldset.settings-section legend + * {
   border-radius: 50%;
 }
 
-.swatch:has(input:checked) {
+.swatch:has(input:checked:not(:focus-visible)) {
   outline: 2px solid var(--text);
   outline-offset: 1px;
-}
-
-.swatch:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .swatch:has(input:disabled) {
@@ -4730,6 +4678,8 @@ fieldset.settings-section legend + * {
 
 .now-artist {
   display: flex;
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
   color: var(--muted);
   font-size: var(--type-note);
 }
@@ -4816,12 +4766,6 @@ fieldset.settings-section legend + * {
 .now-btn:disabled {
   opacity: 0.4;
   cursor: default;
-}
-
-.now-btn:focus-visible,
-.queue-play:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 .now-btn[aria-pressed="true"] {
@@ -5840,10 +5784,6 @@ fieldset.settings-section legend + * {
   opacity: 1;
 }
 
-.column-edge:focus-visible {
-  outline: 2px solid var(--accent);
-}
-
 .app-library > .library-side,
 .app-library > .center-column,
 .app-library > .now-column,
@@ -5907,17 +5847,6 @@ fieldset.settings-section legend + * {
 .round-btn:disabled {
   opacity: 0.4;
   cursor: default;
-}
-
-.round-btn:focus-visible,
-.search-pill:focus-visible,
-.side-title:focus-visible,
-.mediatheque-btn:focus-visible,
-.pages-tabs .nav-btn:focus-visible,
-.side-item:focus-visible,
-.pages-nav .nav-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .search-pill {
@@ -6267,10 +6196,6 @@ fieldset.settings-section legend + * {
   padding-block: 1rem 0;
 }
 
-.app-library :is(.track-scroll, .album-scroll, .artist-scroll):focus-visible {
-  outline-offset: -2px;
-}
-
 /* « Lire », the title and the totals: one row, so that the list has the page. */
 .music-head {
   display: flex;
@@ -6428,11 +6353,6 @@ fieldset.settings-section legend + * {
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.now-next-play:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 .now-next-title,
@@ -7311,11 +7231,6 @@ fieldset.settings-section legend + * {
   color: var(--text);
 }
 
-:is(.module-grip, .module-btn, .modules-btn):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 .module-body {
   display: flex;
   flex: 1;
@@ -7480,6 +7395,8 @@ fieldset.settings-section legend + * {
 
 /* The tile the keyboard is on says it, not the whole window. */
 .wall .album-scroll {
+  margin: 0;
+  padding: 0;
   border-radius: 0;
   outline: none;
 }
@@ -7592,7 +7509,8 @@ fieldset.settings-section legend + * {
   outline: none;
 }
 
-.wall .album-scroll:is(:focus, .asked) .focused::after,
+:root[data-keys] .wall .album-scroll:focus .focused::after,
+.wall .album-scroll.asked .focused::after,
 .wall .album-view:has(> .jump-to) .focused::after {
   content: "";
   position: absolute;
@@ -8008,11 +7926,6 @@ fieldset.settings-section legend + * {
   cursor: default;
 }
 
-.play-big:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 3px;
-}
-
 /* How the list is shown (KAN-202): two buttons in one. */
 .display-choice {
   display: flex;
@@ -8166,11 +8079,6 @@ fieldset.settings-section legend + * {
   color: var(--text);
 }
 
-.now-time-switch:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 /* « Arrêt après ce morceau » (Ctrl+V), beside the buttons, undone by a click. */
 .now-stop-after {
   margin-left: 0.25rem;
@@ -8186,11 +8094,6 @@ fieldset.settings-section legend + * {
 
 .now-stop-after:hover {
   background: var(--hover);
-}
-
-.now-stop-after:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 /* --- Crossfade, equalizer and sleep timer (KAN-92) ------------------------ */
@@ -8277,7 +8180,8 @@ fieldset.settings-section legend + * {
   flex-direction: column;
   align-items: center;
   gap: 0.3rem;
-  min-width: 3.25rem;
+  flex: 0 1 3.25rem;
+  min-width: 2.75rem;
   font-size: var(--type-small);
 }
 

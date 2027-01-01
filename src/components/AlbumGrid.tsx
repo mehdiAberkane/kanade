@@ -99,7 +99,10 @@ export function AlbumTiles(props: TilesProps) {
     // Set: the grid is drawn.
     const element = scroller.current as HTMLDivElement;
     const measure = () => {
-      const { clientWidth: width, clientHeight: height } = element;
+      const { paddingLeft, paddingRight } = getComputedStyle(element);
+      const sides = (parseFloat(paddingLeft) || 0) + (parseFloat(paddingRight) || 0);
+      const width = element.clientWidth - sides;
+      const height = element.clientHeight;
       setMeasured((before) => (width > 0 && height > 0 ? { width, height } : (before ?? FALLBACK)));
     };
     measure();

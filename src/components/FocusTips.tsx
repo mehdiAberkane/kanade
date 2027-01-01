@@ -2,12 +2,28 @@
 // The browser shows a `title` to the mouse alone: here, a moment after the
 // keys bring the focus on one, its words come under it. A screen reader
 // already reads them: this is only to be seen.
+// It knows whether the keyboard leads, and says it for the lists (data-keys,
+// KAN-203): a click gives one the focus without a ring, and the browser
+// leaves it so when the arrows then move its row.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { placeBeside, placeUnder, putMenu } from "../lib/menuPlace";
 
 /** How long the focus rests on a button before its words show, as for the mouse. */
 export const TIP_MS = 500;
+
+/** The keys that move the focus, or the row of a list. */
+const MOVES = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
 
 interface Tip {
   on: HTMLElement;
@@ -31,12 +47,15 @@ export function FocusTips() {
       clearTimeout(timer);
       setTip(null);
     };
-    const onKey = () => {
+    const root = document.documentElement;
+    const onKey = (event: KeyboardEvent) => {
       keyboard = true;
+      if (MOVES.has(event.key)) root.dataset.keys = "";
       hide();
     };
     const onPointer = () => {
       keyboard = false;
+      delete root.dataset.keys;
       hide();
     };
     const onFocus = (event: FocusEvent) => {
@@ -60,6 +79,7 @@ export function FocusTips() {
     window.addEventListener("resize", onMove);
     return () => {
       clearTimeout(timer);
+      delete root.dataset.keys;
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onPointer, true);
       document.removeEventListener("focusin", onFocus);
