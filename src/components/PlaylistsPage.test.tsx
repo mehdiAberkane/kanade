@@ -1014,16 +1014,19 @@ describe("Ajouter à une liste", () => {
     await app.user.click(app.screen.getByRole("menuitem", { name: "Ajouter à une liste…" }));
     const menu = app.within(app.screen.getByRole("menu"));
     expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      // The last three changed first, then the others (KAN-187).
       "Nouvelle liste…",
+      "Voiture50",
       "Apéro jazz24",
       "Découvertes0",
       "Dîner12",
-      "Voiture50",
     ]);
+    // Few enough to be read at once: no field.
+    expect(menu.queryByRole("searchbox")).toBeNull();
     // The arrows go along them.
     expect(document.activeElement?.textContent).toBe("Nouvelle liste…");
     await app.user.keyboard("{ArrowDown}");
-    expect(document.activeElement?.textContent).toBe("Apéro jazz24");
+    expect(document.activeElement?.textContent).toBe("Voiture50");
     await app.user.click(menu.getByRole("menuitem", { name: /^Découvertes/ }));
     expect(app.screen.queryByRole("menu")).toBeNull();
     expect(await app.screen.findByText("1 morceau ajouté à « Découvertes ».")).toBeTruthy();
@@ -1054,6 +1057,56 @@ describe("Ajouter à une liste", () => {
       folder: null,
       tracks: [expect.any(Number)],
     });
+  });
+
+  it("adds to the last one used in two clicks, and finds one among many (KAN-187)", async () => {
+    const { edits, mock } = backend();
+    for (const name of ["Route de nuit", "Dimanche", "Été", "Café du matin"]) {
+      mock.handle("playlists_edit", { edit: { kind: "create", name, folder: null, tracks: [] } });
+    }
+    const app = await renderApp();
+    const rows = await musicRows(app);
+    const choose = async (row: HTMLElement) => {
+      await app.user.pointer({ keys: "[MouseRight]", target: row });
+      await app.user.click(app.screen.getByRole("menuitem", { name: "Ajouter à une liste…" }));
+      return app.within(app.screen.getByRole("menu"));
+    };
+    const offered = (menu: Awaited<ReturnType<typeof choose>>) =>
+      menu.getAllByRole("menuitem").map((i) => i.textContent);
+    let menu = await choose(rows[0]);
+    await app.user.click(menu.getByRole("menuitem", { name: /^Dîner/ }));
+    expect(await app.screen.findByText("1 morceau ajouté à « Dîner ».")).toBeTruthy();
+    menu = await choose(rows[1]);
+    expect(offered(menu).slice(0, 2)).toEqual(["Nouvelle liste…", "Dîner13"]);
+
+    // The field has the keyboard, and finds a name without its accents.
+    const field = menu.getByRole("searchbox", { name: "Chercher une liste" });
+    expect(document.activeElement).toBe(field);
+    await app.user.keyboard("ete");
+    expect(offered(menu)).toEqual(["Nouvelle liste…", "Été0"]);
+    expect(menu.getByRole("menuitem", { name: /^Été/ }).querySelector("mark")?.textContent).toBe(
+      "Été",
+    );
+    await app.user.keyboard(" rien{Enter}");
+    expect(offered(menu)).toEqual(["Nouvelle liste…"]);
+    expect(menu.getByRole("status").textContent).toBe("Aucune liste ne porte ce nom.");
+    // Down goes to the first one; a letter goes back to the field.
+    await app.user.clear(field);
+    await app.user.keyboard("{Enter}{ArrowDown}");
+    expect(document.activeElement?.textContent).toBe("Dîner13");
+    await app.user.keyboard("nuit");
+    expect(field).toHaveProperty("value", "nuit");
+    expect(offered(menu)).toEqual(["Nouvelle liste…", "Route de nuit0"]);
+    // A new name given up: back in the field, as it was.
+    await app.user.click(menu.getByRole("menuitem", { name: "Nouvelle liste…" }));
+    expect(menu.queryByRole("searchbox")).toBeNull();
+    await app.user.keyboard("nom{Escape}");
+    expect(document.activeElement).toBe(menu.getByRole("searchbox"));
+    // Enter adds to the first one found.
+    await app.user.keyboard("{Enter}");
+    expect(await app.screen.findByText("1 morceau ajouté à « Route de nuit ».")).toBeTruthy();
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(edits()).toHaveLength(2);
   });
 
   it("says why tracks were not added", async () => {

@@ -1,9 +1,18 @@
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatNumber, messageOf } from "../lib/libraries";
 import { say } from "../lib/notices";
-import { addedText, nameTaken, playlistsByName, type Playlist } from "../lib/playlists";
+import {
+  addedText,
+  nameTaken,
+  playlistsByName,
+  playlistsToAddTo,
+  SEARCHED_FROM,
+  type Playlist,
+} from "../lib/playlists";
+import { searchWords } from "../lib/search";
 import { usePlaylists, type PlaylistsApi } from "../lib/usePlaylists";
 import { Icon } from "./Icon";
+import { Marked } from "./Marked";
 import { NameForm } from "./NameForm";
 import { PopoverButton } from "./PopoverButton";
 
@@ -18,14 +27,43 @@ interface Props {
 }
 
 /**
- * « Ajouter à une liste » (KAN-31): the playlists, by name, and a new one.
- * What was added, or already there, is said at the bottom of the window.
+ * « Ajouter à une liste » (KAN-31): a new playlist, the last ones changed,
+ * then the others by name; with many, a field finds one by its name
+ * (KAN-187). What was added, or already there, is said at the bottom of the window.
  */
 export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // None yet, or not read: a new one can still be made.
   const all = api.playlists ? playlistsByName(api.playlists) : [];
+  const [typed, setTyped] = useState("");
+  const groups = api.playlists ? playlistsToAddTo(api.playlists, typed) : [];
+  const words = searchWords(typed);
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const searched = all.length >= SEARCHED_FROM;
+
+  // Again once a new name is given up.
+  useEffect(() => {
+    if (!creating) field.current?.focus();
+  }, [creating]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const { key } = event;
+    if (!field.current) return;
+    if (event.target !== field.current) {
+      // A letter typed on a playlist goes to the field.
+      const letter = key.length === 1 && key !== " " && !event.ctrlKey && !event.altKey;
+      if (letter && !(event.target as HTMLElement).matches("input")) field.current.focus();
+      return;
+    }
+    const first = list.current?.querySelector("button");
+    if (key === "ArrowDown") first?.focus();
+    else if (key === "Enter" && words.length > 0) first?.click();
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   async function addTo(playlist: Playlist) {
     try {
@@ -38,7 +76,8 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
   }
 
   return (
-    <div className="chooser">
+    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- the keys of the field and of the buttons in it, which have their own
+    <div className="chooser" onKeyDown={onKeyDown}>
       <p className="chooser-title">Ajouter à une liste</p>
       {creating ? (
         <NameForm
@@ -67,14 +106,40 @@ export function PlaylistChooser({ api, tracks, itemRole, onDone }: Props) {
           Nouvelle liste…
         </button>
       )}
+      {searched && !creating && (
+        <input
+          ref={field}
+          type="search"
+          className="chooser-search"
+          aria-label="Chercher une liste"
+          placeholder="Chercher une liste…"
+          value={typed}
+          data-first
+          onChange={(event) => {
+            setTyped(event.target.value);
+          }}
+        />
+      )}
       {all.length > 0 && (
-        <div className="chooser-list">
-          {all.map((p) => (
-            <button key={p.id} type="button" role={itemRole} onClick={() => void addTo(p)}>
-              <span className="chooser-name">{p.name}</span>
-              <span className="count">{formatNumber(p.tracks.length)}</span>
-            </button>
+        <div className={`chooser-list${searched ? " chooser-many" : ""}`} ref={list}>
+          {groups.map((group, i) => (
+            <Fragment key={i}>
+              {i > 0 && <hr className="menu-line" />}
+              {group.map((p) => (
+                <button key={p.id} type="button" role={itemRole} onClick={() => void addTo(p)}>
+                  <span className="chooser-name">
+                    <Marked text={p.name} words={words} />
+                  </span>
+                  <span className="count">{formatNumber(p.tracks.length)}</span>
+                </button>
+              ))}
+            </Fragment>
           ))}
+          {groups.every((group) => group.length === 0) && (
+            <p className="chooser-none" role="status">
+              Aucune liste ne porte ce nom.
+            </p>
+          )}
         </div>
       )}
       {error && (
