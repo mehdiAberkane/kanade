@@ -1830,6 +1830,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   les sources), les mêmes dans chaque disposition. Trois tailles en `rem` (16, 20, 24). Dans une
   liste déroulante ou un graphique, où rien ne se dessine, une note se dit en mots
   (`ratingText`).
+- Couleur principale (KAN-207, règles dans `docs/interface.md`) : ce qu'on vient faire, ce qui
+  est actif, ce qui joue, jamais un décor (`src/styles.test.ts`). Une seule lueur, `--lamp`, et
+  un seul habillage du bouton de lecture (`--play`, `--play-text`, `--play-glow`, « The button
+  that plays » en tête d'`App.css`) : un nouveau bouton de ce genre s'ajoute à sa règle.
 - Cartes (KAN-205, « Cards » en tête d'`App.css`) : une seule, la classe `card`, à côté de
   celle du bloc, qui ne donne que sa marge. Un nouveau bloc de ce genre la prend, et s'ajoute
   à `CARDS` de `src/styles.test.ts`. Le résumé des statistiques (un SVG) prend son fond et ses
@@ -1894,13 +1898,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     Bord clair des panneaux, verre aussi sous la barre du lecteur (`::before` : sur la
     barre même, il ferait un contexte d'empilement). Pas de Mica avec cette palette.
   - Chaque palette de Kanade (`own` de `PALETTES`, `data-own` sur `<html>`) : les boutons de
-    lecture dans la couleur principale, qui luisent. `--play`, `--play-text` et `--play-glow`
-    changent leur fond, leur dessin et leur lueur.
+    lecture luisent (`--play-glow`), sauf si la palette dit autre chose.
 - Matsuri (KAN-152, un des aperçus choisis par l'utilisateur) : un soir de fête d'été au
   Japon. Deux dessins de `draw.py` dans `--decor`, sur la page :
   - des feux d'artifice en haut à droite (`matsuri-fireworks.svg`), sur un ciel plus
-    sombre que les panneaux, à la place du bandeau de la couleur principale : sur lui,
-    ils ne se verraient presque plus ;
+    sombre que les panneaux ;
   - une guirlande de lanternes en bas (`matsuri-lanterns.svg`), quatre par ruban,
     répétée depuis le milieu. Pas `background-repeat: round` : Chromium y place l'image
     d'après sa hauteur d'avant l'ajustement, et la coupe en bas ;
@@ -1929,8 +1931,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Un dessin ajouté pendant que l'aperçu tourne : écrire le SVG avant la règle CSS qui le
     nomme, sinon Vite garde une adresse fausse jusqu'à sa relance.
 - Aurore (KAN-154, un des mêmes aperçus) : une nuit polaire. Deux dessins de `draw.py` dans
-  `--decor`, sur le ciel sombre de Matsuri (la même règle, sans le bandeau de la couleur
-  principale) :
+  `--decor`, sur le ciel sombre de Matsuri (la même règle) :
   - l'aurore en haut à droite (`aurore-lights.svg`), deux voiles faits de rayons, violets
     puis verts vers le bas. Chaque voile sort du noir par sa gauche, sous le titre ;
   - des collines et des sapins en bas (`aurore-firs.svg`), répétés depuis le milieu. Le
@@ -2152,9 +2153,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       dessous.
     - Un album sans pochette a une couleur à lui (`tileColour`), son titre en blanc dessus
       (7:1, `wall.test.ts`).
-  - Panneaux plus sombres (`#181818`) et bandeau de la couleur principale à 14 % en haut
-    de la page : changer ces nombres = refaire les tests de contraste de
-    `appearance.test.ts`.
+  - Panneaux plus sombres (`#181818`), lueur de la couleur principale à 16 % (`--lamp`) :
+    changer ces nombres = refaire les tests de contraste de `appearance.test.ts`.
   - Lignes : `ROW_HEIGHTS.airy` dans les listes, `covered` dans une liste de lecture et dans
     « Lignes avec pochette » (KAN-202).
 - Base de données (`src-tauri/src/store`) : un seul fichier, `kanade.db`, dans

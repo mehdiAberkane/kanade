@@ -190,6 +190,19 @@ ces signes dans l'interface.
 - Dans une phrase, une flèche ou un `×` reste un caractère (« Artiste → artiste de l'album »,
   « 1 200 × 1 200 px »).
 
+## La couleur principale
+
+Elle dit trois choses, et rien d'autre : **ce qu'on vient faire** (le bouton principal, lire),
+**ce qui est actif** (voir la partie suivante, et un cœur plein) et **ce qui joue**.
+
+- Jamais en décor : ni fond, ni bord de panneau, ni icône posée à côté d'un nom. Le décor vient
+  de la palette, dans ses autres couleurs.
+- Une seule lueur, faible, dans le coin en haut à gauche de la fenêtre (`--lamp`). Une palette
+  peut l'éteindre (`--lamp: none`).
+- Une valeur est de la couleur du texte : les étoiles, le volume.
+- Le bouton qui lance la lecture est le même partout (page, pochette, chaque lecteur) : il ne
+  donne que sa taille, son habillage vient de `--play`, `--play-text` et `--play-glow`.
+
 ## Actif, sélectionné, en lecture
 
 Trois états, pas plus (KAN-204, « The three states » en tête d'`App.css`), les mêmes dans chaque

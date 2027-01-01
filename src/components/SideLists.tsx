@@ -96,7 +96,7 @@ export function LibraryNav(props: {
           number={props.total}
           rich={rich}
           thumb={
-            <span className="side-thumb side-thumb-all">
+            <span className="side-thumb">
               <Icon name="music" />
             </span>
           }

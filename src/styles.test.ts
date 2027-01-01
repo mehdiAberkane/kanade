@@ -1034,28 +1034,65 @@ describe("the seams of Sashiko (KAN-226)", () => {
   );
 });
 
-describe("the play buttons (data-own)", () => {
+describe("the play buttons (KAN-207)", () => {
   const PAGE = `<div class="app app-library"><button class="play-big"></button>
-      <footer class="now-playing"><button class="now-btn now-play"></button></footer></div>`;
+      <span class="tile-play"></span>
+      <footer class="now-playing"><button class="now-btn now-play"></button></footer></div>
+    <div class="mini"><button class="mini-btn mini-play"></button></div>
+    <div class="stage"><button class="now-btn now-play"></button></div>`;
+  const PLACES = [".play-big", ".now-playing .now-play", ".mini-play", ".stage .now-play"];
 
-  it.each(LOOKS.filter((look) => look.layout === "library"))(
-    "stand out in Kanade's own palettes, and only in them: $palette",
-    ({ palette, appearance, modes }) => {
-      const { own } = PALETTES.find((p) => p.id === palette) ?? {};
-      show(PAGE, [app, themes], appearance, modes[0]);
-      expect(root.dataset.own).toBe(own ? "true" : undefined);
-      // The page's button and the player's, dressed alike.
-      const [page, player] = [".play-big", ".now-play"].map((selector) => {
-        const { background, boxShadow } = styleOf(selector);
-        return { background, boxShadow };
+  it.each(LOOKS)("look the same everywhere: $palette, $layout", ({ appearance, modes }) => {
+    for (const mode of modes) {
+      show(PAGE, [BUTTONS, app, themes, stage, mini], appearance, mode);
+      const looks = [...PLACES, ".tile-play"].map((selector) => {
+        const { background, color, borderRadius, borderTopWidth } = styleOf(selector);
+        return { background, color, borderRadius, borderTopWidth };
       });
-      if (own) expect(player).toEqual(page);
-      else expect(player).not.toEqual(page);
-      // High contrast comes first.
-      show(PAGE, [app, themes], { ...appearance, highContrast: true }, modes[0]);
-      expect(root.dataset.own).toBeUndefined();
-    },
-  );
+      for (const look of looks) expect(look).toEqual(looks[0]);
+      const glows = PLACES.map((selector) => styleOf(selector).boxShadow);
+      expect(new Set(glows).size).toBe(1);
+      // Over a cover, it has a shadow too.
+      expect(styleOf(".tile-play").boxShadow.startsWith(glows[0])).toBe(true);
+    }
+  });
+
+  it("keep their look under the mouse, unlike the buttons beside them", () => {
+    const hovered = RULES.filter(
+      ({ selector, says }) =>
+        /\.(now|mini)-btn[^,]*:hover/.test(selector) && /background:/.test(says),
+    );
+    expect(hovered.length).toBeGreaterThan(3);
+    for (const { selector } of hovered) expect(selector).toMatch(/:not\(\.(now|mini)-play\)/);
+  });
+});
+
+describe("the main colour (KAN-207)", () => {
+  it("lights the window once, and no panel", () => {
+    const frame =
+      /(^|[\s>,(])(body|\.(library-side|center-column|now-column|module|now-playing))\)?$/;
+    const grounds = RULES.filter(({ selector, says }) => frame.test(selector) && says);
+    expect(grounds.length).toBeGreaterThan(20);
+    expect(grounds.filter(({ says }) => says.includes("--accent"))).toEqual([]);
+    const lamps = RULES.filter(({ says }) => /--lamp:[^;]*--accent/.test(says));
+    expect(lamps.map(({ selector }) => selector)).toEqual([":root"]);
+  });
+
+  it("fills a heart, not the stars nor the volume: a value is in the text's colour", () => {
+    show(
+      `<button class="mark on" id="heart"></button>
+        <span class="stars"><button class="mark on" id="star"></button></span>
+        <i id="accent" style="color: var(--accent)"></i><i id="text" style="color: var(--text)"></i>`,
+      [BUTTONS, app, themes],
+      DEFAULT_APPEARANCE,
+      "dark",
+    );
+    expect(styleOf("#heart").color).toBe(styleOf("#accent").color);
+    expect(styleOf("#star").color).toBe(styleOf("#text").color);
+    expect(styleOf("#star").color).not.toBe(styleOf("#heart").color);
+    const volume = RULES.filter(({ selector }) => selector === ".now-volume");
+    expect(volume[0].says).toContain("--slider-fill: var(--text)");
+  });
 });
 
 describe("the cards of the palettes", () => {

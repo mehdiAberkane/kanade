@@ -24,7 +24,11 @@
                     médiathèque's middle column, the classic page);
    --halo           the halo of the text right on a background image, when
                     the page's own colour is not dark enough (App.css);
-   --font-heading   the titles' font. */
+   --font-heading   the titles' font;
+   --lamp           the light of the main colour in the window's corner, or
+                    none (App.css);
+   --play, --play-text, --play-glow
+                    the button that plays (App.css). */
 
 /* What carries the drawings. Never over a background image, the neon light
    or Mica (data-backdrop): the panels let that through instead. */
@@ -34,19 +38,7 @@
 }
 
 :root[data-palette]:not([data-layout="classic"]):not([data-backdrop]) body {
-  background:
-    var(--page-pattern, none),
-    radial-gradient(
-      ellipse 70% 55% at 10% 0%,
-      color-mix(in srgb, var(--accent) 30%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 55% 45% at 100% 100%,
-      color-mix(in srgb, var(--accent) 16%, transparent),
-      transparent 70%
-    ),
-    var(--bg);
+  background: var(--page-pattern, none), var(--lamp), var(--bg);
   background-attachment: fixed;
 }
 
@@ -55,14 +47,14 @@
 }
 
 :root[data-palette]:not([data-backdrop]) .app-library .center-column {
-  background:
-    var(--decor, none), var(--panel-pattern, none),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--accent) 14%, var(--panel)),
-      var(--panel) 18rem
-    ),
-    var(--panel);
+  background: var(--decor, none), var(--panel-pattern, none), var(--panel);
+}
+
+/* Kanade's own (data-own): what plays is lit, unless the palette says
+   otherwise below. */
+:root[data-own] {
+  --play: linear-gradient(135deg, color-mix(in srgb, var(--accent) 72%, white), var(--accent) 60%);
+  --play-glow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 :root[data-palette] :is(h1, h2) {
@@ -122,6 +114,7 @@
   --error-bg: #3f1f56;
   --danger-text: #1a0026;
   --neon-cyan: #19e6ff;
+  --neon-violet: #8a5cff;
   --frame-radius: 10px;
   --page-pattern:
     radial-gradient(ellipse 80% 30% at 50% 100%, rgb(255 42 157 / 0.22), transparent 70%),
@@ -132,9 +125,10 @@
   color-scheme: dark;
 }
 
+/* Its tubes are of two other colours: the main one is for what it says. */
 :root[data-palette="neon"] .app-library :is(.library-side, .now-column, .module) {
-  border: 1px solid var(--accent);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 38%, transparent);
+  border: 1px solid var(--neon-violet);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--neon-violet) 38%, transparent);
 }
 
 :root[data-palette="neon"] .app-library .center-column {
@@ -143,7 +137,7 @@
 }
 
 :root[data-palette="neon"][data-layout="classic"] :is(.topbar, .side-panel) {
-  border-color: var(--accent);
+  border-color: var(--neon-violet);
 }
 
 /* Manga (TOD-134): a page in black ink on off-white paper, one vivid red;
@@ -152,6 +146,7 @@
    bubbles. Only the style of the genre: no work is copied. */
 :root[data-palette="manga"] {
   --manga-ink: #f1ede2;
+  --play-glow: 3px 3px 0 var(--manga-ink);
   --bg: #0b0b0b;
   --panel: #171717;
   --border: #4a473f;
@@ -227,9 +222,8 @@
   text-transform: uppercase;
 }
 
-:root[data-palette="manga"] :is(.play-big, .tile-play) {
+:root[data-palette="manga"] :is(.play-big, .tile-play, .now-play, .mini-play) {
   border: 2px solid var(--manga-ink);
-  box-shadow: 3px 3px 0 var(--manga-ink);
 }
 
 :root[data-palette="manga"] .view-tabs [role="tab"] {
@@ -618,8 +612,7 @@
   color-scheme: dark;
 }
 
-/* Its page, Aurore's and Kintsugi's: darker at the top, in place of the band
-   of the main colour, so the fireworks, the northern lights and the gold
+/* Its page, Aurore's and Kintsugi's: darker at the top, so the fireworks, the northern lights and the gold
    stand out. */
 :root:is([data-palette="matsuri"], [data-palette="aurore"], [data-palette="kintsugi"]):not(
     [data-backdrop]
@@ -797,20 +790,13 @@
   --danger-text: #181c1f;
   --frame-radius: 4px;
   --page-pattern: linear-gradient(to bottom, #2b3338, transparent 9rem);
+  --lamp: none;
   --sign: #fbfcfa;
   --sign-text: #14181a;
   --play: var(--accent);
-  --play-glow: none;
+  --play-glow: 0 0 transparent;
 
   color-scheme: dark;
-}
-
-/* Its page and Sentō's: the drawing alone, no glow of the main colour. */
-:root:is([data-palette="train"], [data-palette="sento"]):not([data-layout="classic"]):not(
-    [data-backdrop]
-  )
-  body {
-  background: var(--page-pattern), var(--bg);
 }
 
 :root[data-palette="train"]:not([data-backdrop]) .app-library .center-column {
@@ -931,6 +917,7 @@
   --tiles: url("./assets/sento-tiles-dark.svg");
   --page-pattern: var(--tiles);
   --mural: url("./assets/sento-mural-dark.svg");
+  --lamp: none;
   --play: #ffd147;
   --play-text: #10262d;
   --play-glow: inset 0 -0.2rem 0 rgb(190 130 0 / 0.45);
@@ -1004,7 +991,7 @@
     #4a6638 0 calc(var(--stripe) * 3)
   );
   --play: var(--accent);
-  --play-glow: none;
+  --play-glow: 0 0 transparent;
 
   color-scheme: dark;
 }
@@ -1082,7 +1069,7 @@
     linear-gradient(to right, var(--cloth) 18%, transparent 78%),
     var(--leaves) right top var(--leaves-top);
   --play: var(--accent);
-  --play-glow: none;
+  --play-glow: 0 0 transparent;
 
   color-scheme: dark;
 }
@@ -1190,17 +1177,4 @@
   .brand {
   border-radius: var(--round-pill);
   padding: 0.25rem 0.8rem;
-}
-
-/* Kanade's own (data-own): the play buttons in the main colour, lit unless
-   the palette says otherwise (--play, --play-text, --play-glow). */
-:root[data-own] :is(.play-big, .tile-play),
-:root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play,
-:root[data-own] :is(.now-playing, .now-tall, .now-block) .now-play:hover:not(:disabled) {
-  background: var(
-    --play,
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 72%, white), var(--accent) 60%)
-  );
-  color: var(--play-text, var(--accent-text));
-  box-shadow: var(--play-glow, 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent));
 }

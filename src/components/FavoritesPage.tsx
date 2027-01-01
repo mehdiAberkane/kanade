@@ -143,7 +143,7 @@ export function FavoritesPage() {
         <GroupHeader
           kind="Toutes les bibliothèques"
           picture={
-            <span className="side-thumb side-thumb-all side-thumb-large" aria-hidden="true">
+            <span className="side-thumb side-thumb-loved side-thumb-large" aria-hidden="true">
               <Icon name="heart" />
             </span>
           }

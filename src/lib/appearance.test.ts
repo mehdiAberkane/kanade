@@ -128,8 +128,6 @@ describe("main colour", () => {
 describe("in the médiathèque (KAN-66)", () => {
   /** Its panels on the dark theme, darker than the classic ones (App.css). */
   const PANEL = "#181818";
-  /** The main colour at the top of the page, over its panel (App.css). */
-  const BAND = 0.14;
 
   it("keeps buttons, links, selected rows and grey text readable on its darker panels", () => {
     for (const accent of [...ACCENTS.map((a) => a.light), ...FREE]) {
@@ -139,18 +137,6 @@ describe("in the médiathèque (KAN-66)", () => {
       expect(contrast(TEXT.dark.normal.text, row), accent).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrast(TEXT.dark.normal.muted, PANEL)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("keeps grey text at 4.5:1 on the band of the main colour, whatever the colour", () => {
-    for (const theme of THEMES) {
-      const { muted, panel } = TEXT[theme].normal;
-      const under = theme === "dark" ? PANEL : panel;
-      for (const accent of [...ACCENTS.map((a) => a.light), ...FREE]) {
-        const shown = accentColors({ accent, highContrast: false }, theme).accent;
-        const band = mix(shown, under, BAND);
-        expect(contrast(muted, band), `${theme} ${accent}`).toBeGreaterThanOrEqual(4.5);
-      }
-    }
   });
 });
 
@@ -635,7 +621,10 @@ describe("the palettes (KAN-117)", () => {
       expect(contrast(TEXT[mode].high.muted, TEXT[mode].high.panel)).toBeGreaterThanOrEqual(7);
   });
 
-  it("keep buttons, links, selected rows, the band and the player readable, whatever the colour", () => {
+  /** How much of the main colour lights the corner of the window (App.css). */
+  const LAMP = Number(/--lamp:[^;]*var\(--accent\) (\d+)%/.exec(app)?.[1]) / 100;
+
+  it("keep buttons, links, selected rows, the top of the window and the player readable, whatever the colour", () => {
     for (const { palette, mode } of SHOWN) {
       const c = surfacesOf({ palette: palette.id, highContrast: false }, mode);
       for (const accent of CHOICES) {
@@ -650,12 +639,12 @@ describe("the palettes (KAN-117)", () => {
         expect(contrast(c.text, row), at).toBeGreaterThanOrEqual(4.5);
         // The médiathèque: the base palette's own darker panels there (App.css).
         const page = palette.id === "base" ? LIBRARY[mode] : c;
-        // The band of the main colour at the top of its page (14 %).
-        const band = mix(shown.accent, page.panel, 0.14);
-        expect(contrast(c.muted, band), at).toBeGreaterThanOrEqual(4.5);
-        // The player's bar: the panel at 70 % over the page, where the main
-        // colour glows at 16 %.
-        const bar = mix(page.panel, mix(shown.accent, page.bg, 0.16), 0.7);
+        // The light of the main colour at the top of the window (KAN-207),
+        // where its name is, and the player's bar when it is put there, its
+        // panel at 70 %.
+        const lit = mix(shown.accent, page.bg, LAMP);
+        expect(contrast(c.text, lit), at).toBeGreaterThanOrEqual(4.5);
+        const bar = mix(page.panel, lit, 0.7);
         expect(contrast(c.muted, bar), at).toBeGreaterThanOrEqual(4.5);
       }
     }
@@ -791,8 +780,6 @@ describe("Momiji and Shibuya (KAN-130)", () => {
     for (const accent of CHOICES) {
       const shown = accentColors({ accent, highContrast: false, palette: "momiji" }, "dark");
       expect(contrast(shown.accent, page), accent).toBeGreaterThanOrEqual(4.5);
-      const band = mix(shown.accent, page, 0.14);
-      expect(contrast(momiji.muted, band), accent).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -803,14 +790,10 @@ describe("Momiji and Shibuya (KAN-130)", () => {
     const colours = coloursOf(momijiDrawing);
     expect(colours.length).toBeGreaterThan(3);
     for (const colour of colours) {
-      for (const accent of CHOICES) {
-        const shown = accentColors({ accent, highContrast: false, palette: "momiji" }, "dark");
-        // At the top of the médiathèque's page, on the band of the main
-        // colour; behind the classic one's panels.
-        for (const under of [mix(shown.accent, page, 0.14), momiji.bg]) {
-          const leaf = mix(colour, under, Number(opacity[1]));
-          expect(contrast(momiji.muted, leaf), `${colour} ${accent}`).toBeGreaterThanOrEqual(4.5);
-        }
+      // At the top of the médiathèque's page; behind the classic one's panels.
+      for (const under of [page, momiji.bg]) {
+        const leaf = mix(colour, under, Number(opacity[1]));
+        expect(contrast(momiji.muted, leaf), colour).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

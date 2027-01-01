@@ -273,6 +273,7 @@ textarea {
   --slider-thumb: 12px;
   --slider-rail: color-mix(in srgb, var(--text) 24%, transparent);
   --slider-way: to right;
+  --slider-fill: var(--accent);
 
   appearance: none;
   box-sizing: border-box;
@@ -290,7 +291,7 @@ textarea {
   background: linear-gradient(
     var(--slider-way),
     var(--slider-rail) calc(var(--fill-from) * 100%),
-    var(--accent) calc(var(--fill-from) * 100%) calc(var(--fill-to) * 100%),
+    var(--slider-fill) calc(var(--fill-from) * 100%) calc(var(--fill-to) * 100%),
     var(--slider-rail) calc(var(--fill-to) * 100%)
   );
 }
@@ -302,7 +303,7 @@ textarea {
   margin-block-start: calc((var(--slider-track) - var(--slider-thumb)) / 2);
   border: none;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--slider-fill);
   scale: 0.7;
 }
 
@@ -317,6 +318,26 @@ textarea {
 
 :root[data-contrast="high"] .slider {
   --slider-rail: var(--muted);
+}
+
+/* --- The button that plays (KAN-207) --------------------------------------
+   One look, on a page, a cover, in each player: the main colour, or what the
+   palette says (--play, --play-text, --play-glow). Each place gives its size. */
+:root {
+  --play: var(--accent);
+  --play-text: var(--accent-text);
+  --play-glow: 0 0 transparent;
+}
+
+:root:root :is(.play-big, .tile-play, .now-play, .mini-play) {
+  border-radius: var(--round-disc);
+  background: var(--play);
+  color: var(--play-text);
+  box-shadow: var(--play-glow);
+}
+
+:root:root .tile-play {
+  box-shadow: var(--play-glow), var(--shadow-lifted);
 }
 
 /* --- Scroll bars (KAN-198) ----------------------------------------------
@@ -2033,8 +2054,13 @@ main {
 .stars:hover .mark,
 .menu-stars [role="menuitemradio"].on,
 .menu-stars:hover [role="menuitemradio"] {
-  color: var(--accent);
+  color: var(--text);
   opacity: 1;
+}
+
+/* A favourite is on or off; stars are a value, in the text's colour. */
+.mark.on:not(.stars *) {
+  color: var(--accent);
 }
 
 /* Hovered, the stars light up to the one under the mouse, full. */
@@ -2768,11 +2794,7 @@ main {
   width: 2.75rem;
   height: 2.75rem;
   border: none;
-  border-radius: var(--round-disc);
   padding: 0 0 0 var(--space-1);
-  background: var(--accent);
-  color: var(--accent-text);
-  box-shadow: var(--shadow-lifted);
   opacity: 0;
   cursor: pointer;
 }
@@ -3094,7 +3116,7 @@ main {
   height: var(--picture);
   border-radius: var(--round);
   background: var(--bg);
-  color: var(--accent);
+  color: var(--muted);
 }
 
 /* Where the keyboard is put as a folder opens. */
@@ -3162,7 +3184,7 @@ main {
 
 .folder-row .icon {
   grid-row: span 2;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .folder-name {
@@ -4816,7 +4838,7 @@ fieldset.settings-section legend + * {
   cursor: pointer;
 }
 
-.now-btn:hover:not(:disabled) {
+.now-btn:not(.now-play):hover:not(:disabled) {
   background: var(--hover);
 }
 
@@ -4830,13 +4852,9 @@ fieldset.settings-section legend + * {
   color: var(--accent);
 }
 
-.now-play,
-.now-play:hover:not(:disabled) {
+.now-play {
   width: 2.2rem;
   height: 2.2rem;
-  border-radius: var(--round-disc);
-  background: var(--accent);
-  color: var(--accent-text);
 }
 
 .now-progress {
@@ -4859,7 +4877,10 @@ fieldset.settings-section legend + * {
   text-align: center;
 }
 
+/* A value, not what plays: in the text's colour. */
 .now-volume {
+  --slider-fill: var(--text);
+
   width: 6rem;
 }
 
@@ -5694,6 +5715,16 @@ fieldset.settings-section legend + * {
   --now-width: min(var(--now-chosen, min(20rem, 27vw)), 30vw);
 }
 
+/* One light of the main colour, faint, in the corner of the window (KAN-207).
+   What else has it says something: what to do, what is on, what plays. */
+:root {
+  --lamp: radial-gradient(
+    ellipse 70% 55% at 10% 0%,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent 70%
+  );
+}
+
 /* Darker than the classic theme's panels, as music apps are: only more
    contrast for the light text and colours of the dark theme
    (appearance.test.ts). A palette (KAN-117, themes.css) has its own. */
@@ -5708,18 +5739,7 @@ fieldset.settings-section legend + * {
 }
 
 :root:not([data-layout="classic"]) body {
-  background:
-    radial-gradient(
-      ellipse 70% 55% at 10% 0%,
-      color-mix(in srgb, var(--accent) 30%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 55% 45% at 100% 100%,
-      color-mix(in srgb, var(--accent) 16%, transparent),
-      transparent 70%
-    ),
-    var(--bg);
+  background: var(--lamp), var(--bg);
   background-attachment: fixed;
 }
 
@@ -6126,13 +6146,9 @@ fieldset.settings-section legend + * {
   object-fit: cover;
 }
 
-.side-thumb-all {
-  background: linear-gradient(
-    135deg,
-    var(--accent),
-    color-mix(in srgb, var(--accent) 35%, #1d4ed8)
-  );
-  color: var(--accent-text);
+/* A full heart is always in the main colour (.mark, .now-heart). */
+.side-thumb-loved {
+  color: var(--accent);
 }
 
 .side-thumb-large {
@@ -6149,23 +6165,13 @@ fieldset.settings-section legend + * {
   font-weight: 600;
 }
 
-/* The middle: the page, a band of the main colour at its top (14 % keeps
-   grey text at 4.5:1 whatever the colour, appearance.test.ts). */
+/* The middle: the page. */
 .center-column {
   display: flex;
   flex-direction: column;
 }
 
 .app-library .center-column {
-  background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--accent) 14%, var(--panel)),
-      var(--panel) 18rem
-    )
-    var(--panel);
-}
-
-:root[data-contrast="high"] .app-library .center-column {
   background: var(--panel);
 }
 
@@ -6324,6 +6330,18 @@ fieldset.settings-section legend + * {
   font-size: var(--type-body);
 }
 
+/* The ways out of what plays: quiet beside it. */
+:is(.now-card-head, .playing-from) .link-btn {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+:is(.now-card-head, .playing-from) .link-btn:hover {
+  text-decoration-color: currentcolor;
+}
+
 /* Its rows' ground goes past their words, which stay under the title. */
 .now-next {
   margin: 0 calc(-1 * var(--space-2));
@@ -6382,17 +6400,14 @@ fieldset.settings-section legend + * {
   color: var(--muted);
 }
 
-.app-library .now-btn:hover:not(:disabled) {
+.app-library .now-btn:not(.now-play):hover:not(:disabled) {
   background: none;
   color: var(--text);
 }
 
-.app-library .now-play,
-.app-library .now-play:hover:not(:disabled) {
+.app-library .now-play {
   width: 2.4rem;
   height: 2.4rem;
-  background: var(--text);
-  color: var(--panel);
 }
 
 /* The médiathèque's bar, 80 % taller than the other layouts' (KAN-161), to be
@@ -6974,8 +6989,7 @@ fieldset.settings-section legend + * {
   height: 1.5rem;
 }
 
-.now-deck .now-buttons .now-play,
-.now-deck .now-buttons .now-play:hover:not(:disabled) {
+.now-deck .now-buttons .now-play {
   width: min(4rem, 22cqw);
   height: min(4rem, 22cqw);
 }
@@ -7875,11 +7889,7 @@ fieldset.settings-section legend + * {
   width: 2.5rem;
   height: 2.5rem;
   border: none;
-  border-radius: var(--round-disc);
   padding: 0 0 0 0.2rem;
-  background: var(--accent);
-  color: var(--accent-text);
-  box-shadow: var(--shadow-lifted);
   cursor: pointer;
 }
 
