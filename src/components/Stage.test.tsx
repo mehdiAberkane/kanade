@@ -126,7 +126,7 @@ async function onStage(
   await app.user.keyboard("{F11}");
   const stage = await stageOf(app);
   await app.waitFor(() => {
-    expect(app.within(stage).getByRole("heading")).toBeTruthy();
+    expect(app.within(stage).getByRole("heading", { level: 1 })).toBeTruthy();
   });
   return {
     app,
@@ -457,6 +457,68 @@ describe("What the Scène shows", () => {
   });
 });
 
+describe("The volume and the next tracks (KAN-218)", () => {
+  const next = (id: number, more: object = {}) => ({
+    ...TRACK,
+    id,
+    position: id,
+    title: `Titre ${String(id)}`,
+    ...more,
+  });
+  const coming = () => [next(5), next(6, { artist: null, skip: "missing" }), next(7), next(8)];
+
+  it("are there to be used without leaving it", async () => {
+    const { app, stage, told } = await onStage({}, { audio_coming: coming });
+    app.fireEvent.change(stage.getByRole("slider", { name: "Volume" }), {
+      target: { value: "20" },
+    });
+    await app.user.click(stage.getByRole("button", { name: "Couper le son" }));
+    expect(told("audio_control")).toEqual([
+      { control: { action: "volume", volume: 0.2 } },
+      { control: { action: "mute", muted: true } },
+    ]);
+
+    // The next three, whichever the player reads: a click plays one.
+    const list = app.within(stage.getByRole("region", { name: "Ensuite" }));
+    const rows = list.getAllByRole("button");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Titre 5Les Pluies",
+      "Titre 6",
+      "Titre 7Les Pluies",
+    ]);
+    await app.user.click(rows[2]);
+    expect(told("audio_control").pop()).toEqual({
+      control: { action: "jump", position: 7, id: 7 },
+    });
+    expect(stage.getByRole("heading", { level: 1 })).toBeTruthy();
+  });
+
+  it("say nothing of what comes next when nothing does", async () => {
+    const { stage } = await onStage();
+    expect(stage.getByRole("slider", { name: "Volume" })).toBeTruthy();
+    expect(stage.queryByRole("region", { name: "Ensuite" })).toBeNull();
+  });
+
+  it("the artist and the album are ways to their pages, which leave it", async () => {
+    backend();
+    const app = await renderApp();
+    const row = await playing(app);
+    const [artist, album] = ["artist", "album"].map(
+      (kind) => row.querySelector(`[data-go="${kind}"]`)?.textContent ?? "",
+    );
+    for (const [name, title] of [
+      [`Aller à l'artiste « ${artist} »`, artist],
+      [`Aller à l'album « ${album} »`, album],
+    ]) {
+      await app.user.keyboard("{F11}");
+      await app.user.click(app.within(await stageOf(app)).getByRole("button", { name }));
+      await noStage(app);
+      expect(app.screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+      expect(page().style.visibility).toBe("");
+    }
+  });
+});
+
 describe("The next track", () => {
   const next = (more: Partial<Playable> = {}): Playable => ({
     ...TRACK,
@@ -472,14 +534,14 @@ describe("The next track", () => {
         audio_coming: () => [next({ id: 9, title: "Un WMA", skip: "format" }), next()],
       },
     );
-    expect(stage.queryByText(/^Ensuite/)).toBeNull();
+    expect(stage.queryByText(/^Ensuite :/)).toBeNull();
     await at(164_000);
-    expect(stage.queryByText(/^Ensuite/)).toBeNull();
+    expect(stage.queryByText(/^Ensuite :/)).toBeNull();
     await at(165_500);
-    expect(stage.getByText(/^Ensuite/).textContent).toBe("Ensuite : Deux · Les Pluies");
+    expect(stage.getByText(/^Ensuite :/).textContent).toBe("Ensuite : Deux · Les Pluies");
     // Back in the track: no more.
     await at(20_000);
-    expect(stage.queryByText(/^Ensuite/)).toBeNull();
+    expect(stage.queryByText(/^Ensuite :/)).toBeNull();
   });
 
   it("is said without what its tags do not say", async () => {
@@ -487,7 +549,9 @@ describe("The next track", () => {
       { positionMs: 175_000 },
       { audio_coming: () => [next({ title: "", artist: null })] },
     );
-    expect((await stage.findByText(/^Ensuite/)).textContent).toBe("Ensuite : Morceau introuvable");
+    expect((await stage.findByText(/^Ensuite :/)).textContent).toBe(
+      "Ensuite : Morceau introuvable",
+    );
   });
 
   it("is not announced when the player will not go on to it", async () => {
@@ -495,7 +559,7 @@ describe("The next track", () => {
       { positionMs: 175_000 },
       { audio_coming: () => [next({ album: "Éclaircies" })] },
     );
-    const said = () => stage.queryByText(/^Ensuite/) !== null;
+    const said = () => stage.queryByText(/^Ensuite :/) !== null;
     await app.waitFor(() => {
       expect(said()).toBe(true);
     });
