@@ -813,29 +813,29 @@
 
 /* The platform's edge, over the bar; the waves under it. */
 :root[data-palette="train"]:not([data-backdrop]) .now-playing {
-  --edge: 11px;
+  --tactile: 11px;
 
-  padding-top: calc(var(--edge) + 0.4rem);
+  padding-top: calc(var(--tactile) + 0.4rem);
   background: linear-gradient(#1d2225, #15191b), var(--panel);
 }
 
 :root[data-palette="train"]:not([data-backdrop]) .app-library .now-playing {
-  padding-top: calc(var(--edge) + 0.5rem);
+  padding-top: calc(var(--tactile) + 0.5rem);
 }
 
 :root[data-palette="train"]:not([data-backdrop]) .now-playing::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: var(--edge);
+  height: var(--tactile);
   border-top-left-radius: inherit;
   border-top-right-radius: inherit;
   background: url("./assets/train-tactile.svg") left top / 22px 11px repeat-x;
 }
 
 :root[data-palette="train"]:not([data-backdrop]) .now-playing .now-waves {
-  top: var(--edge);
-  height: calc(100% - var(--edge));
+  top: var(--tactile);
+  height: calc(100% - var(--tactile));
 }
 
 /* The station's sign, in « En cours » and where the player is a column. */

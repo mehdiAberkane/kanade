@@ -113,9 +113,9 @@
   --round-panel: 12px;
 
   /* Shadows: a cover or a card lifted, a menu or a notice, a window. */
-  --shadow-lifted: 0 2px 10px rgb(0 0 0 / 28%);
-  --shadow-menu: 0 4px 16px rgb(0 0 0 / 20%);
-  --shadow-window: 0 8px 32px rgb(0 0 0 / 30%);
+  --shadow-lifted: 0 2px 10px rgb(0 0 0 / 25%);
+  --shadow-menu: 0 6px 20px rgb(0 0 0 / 22%);
+  --shadow-window: 0 12px 40px rgb(0 0 0 / 32%);
 
   /* Height of a control: in a dense place, then everywhere else. */
   --control-small: 1.75rem;
@@ -129,18 +129,88 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* What is over what, over the whole window: a panel a page opens, what
-     the player opens, the notices, a menu, a window, files dragged in.
+     the player opens, the notices, a window, a menu, files dragged in.
      Inside one block, 1 is above its neighbours and -1 behind its text. */
   --layer-panel: 4;
   --layer-player: 10;
   --layer-notice: 15;
-  --layer-menu: 18;
   --layer-window: 20;
+  --layer-menu: 25;
   --layer-drop: 30;
 
-  /* Grounds: a row under the mouse, a card on a panel. */
+  /* A row under the mouse, on any ground. */
   --hover: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* On a dark page, a shadow is barely seen: deeper. */
+:root[data-theme="dark"] {
+  --shadow-lifted: 0 2px 10px rgb(0 0 0 / 45%);
+  --shadow-menu: 0 6px 20px rgb(0 0 0 / 55%);
+  --shadow-window: 0 12px 40px rgb(0 0 0 / 60%);
+}
+
+/* --- What floats (KAN-201) ----------------------------------------------
+   A menu, a panel a button opens, a notice: over a page, so lighter than its
+   panels in the dark, where a shadow does not say it. In the light, the
+   panels are as light as can be: the shadow does. Its grey and its main
+   colour (appearance.ts) are as easy to read there as on a panel. */
+:root {
+  --surface-overlay: var(--panel);
+  --overlay-muted: var(--muted);
+  --overlay-error: var(--error);
+  --overlay-accent: var(--accent);
+}
+
+:root[data-theme="dark"]:not([data-contrast="high"]) {
+  --surface-overlay: color-mix(in srgb, var(--text) 10%, var(--panel));
+  --overlay-muted: color-mix(in srgb, var(--text) 35%, var(--muted));
+  --overlay-error: color-mix(in srgb, var(--text) 35%, var(--error));
+}
+
+:where(
+  .track-menu,
+  .columns-panel,
+  .filter-panel,
+  .queue-panel,
+  .chooser-popover,
+  .sleep-choices,
+  .jump-to,
+  .toast
+) {
+  --panel: var(--surface-overlay);
+  --muted: var(--overlay-muted);
+  --error: var(--overlay-error);
+  --accent: var(--overlay-accent);
+
+  text-shadow: none;
+}
+
+/* What is drawn from the panel it is on: a card (--raised); a button, a step
+   above a card, which it may lie on; the line at a button's foot, 3:1 on a
+   panel and on the page, in every palette (appearance.test.ts). A whole
+   ground at 3:1 would not leave its words 4.5:1. */
+:root,
+:where(
+  .track-menu,
+  .columns-panel,
+  .filter-panel,
+  .queue-panel,
+  .chooser-popover,
+  .sleep-choices,
+  .jump-to,
+  .toast
+) {
   --raised: color-mix(in srgb, var(--text) 6%, var(--panel));
+  --button: color-mix(in srgb, var(--text) 12%, var(--panel));
+  --edge: color-mix(in srgb, var(--text) var(--edge-share), var(--panel));
+}
+
+:root {
+  --edge-share: 58%;
+}
+
+:root[data-theme="dark"] {
+  --edge-share: 50%;
 }
 
 body {
@@ -312,7 +382,8 @@ input:where([type="checkbox"], [type="radio"]) {
   border: 1.5px solid var(--muted);
   border-radius: 4px;
   background: var(--bg);
-  vertical-align: -0.2em;
+  /* Its own baseline is its tick's foot: the box would hang under the line. */
+  vertical-align: middle;
   cursor: pointer;
 }
 
@@ -379,19 +450,6 @@ input:where([type="checkbox"], [type="radio"]):disabled {
    Three levels: what a zone is for, full, only one of them there; the others,
    on a ground of their own; and, beside those, what is seldom used, its words
    alone. Two heights. Fully round is for the tabs and the filters. */
-:root {
-  /* A button's ground: a step above a card's (--raised), which it may lie on. */
-  --button: color-mix(in srgb, var(--text) 12%, var(--panel));
-  /* The line at its foot: 3:1 on a panel and on the page, in every palette
-     (appearance.test.ts). A whole ground at 3:1 would not leave its words
-     4.5:1. */
-  --edge: color-mix(in srgb, var(--text) 58%, var(--panel));
-}
-
-:root[data-theme="dark"] {
-  --edge: color-mix(in srgb, var(--text) 50%, var(--panel));
-}
-
 /* The border that is not seen is drawn by Windows' own contrast themes. */
 .btn {
   box-sizing: border-box;
@@ -675,7 +733,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 .nav-btn.active {
   color: var(--text);
-  background: var(--bg);
+  background: var(--hover);
   font-weight: 600;
 }
 
@@ -1225,11 +1283,11 @@ main {
 }
 
 .side-panel li button:hover {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .side-panel li button[aria-current="true"] {
-  background: var(--bg);
+  background: var(--hover);
   font-weight: 600;
 }
 
@@ -1293,7 +1351,7 @@ main {
   border-radius: 10px;
   padding: 0.5rem 0.75rem;
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  box-shadow: var(--shadow-menu);
 }
 
 .jump-to label {
@@ -1372,7 +1430,7 @@ main {
   border-radius: 10px;
   padding: 0.75rem calc(0.75rem - var(--scroll-bar));
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  box-shadow: var(--shadow-menu);
 }
 
 .columns-panel:focus {
@@ -1532,7 +1590,7 @@ main {
 }
 
 .track-body .track-row:hover {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .track-body .track-row.selected {
@@ -2752,7 +2810,7 @@ main {
 }
 
 .artist-row:hover {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .artist-scroll:is(:focus, .asked) .artist-row.focused,
@@ -2884,7 +2942,7 @@ main {
 
 .folder-follow:hover,
 .folder-follow[aria-expanded="true"] {
-  background: var(--bg);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -2918,7 +2976,7 @@ main {
 }
 
 .folder-row:hover {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .folder-row:focus-visible {
@@ -3155,7 +3213,7 @@ mark {
   border-radius: 10px;
   padding: 0.75rem calc(1rem - var(--scroll-bar));
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  box-shadow: var(--shadow-menu);
 }
 
 .filter-panel-groups {
@@ -3428,8 +3486,7 @@ mark {
 :root[data-backdrop] .settings-section,
 :root[data-backdrop] .library-card,
 :root[data-backdrop] .empty,
-:root[data-backdrop] .search-field,
-:root[data-backdrop] .filter-panel {
+:root[data-backdrop] .search-field {
   background: color-mix(in srgb, var(--glass-tint, var(--panel)) var(--glass), transparent);
   backdrop-filter: var(--glass-filter);
 }
@@ -3463,12 +3520,8 @@ mark {
     .side-panel,
     .empty,
     .search-field,
-    .filter-panel,
     .btn,
-    .dialog,
-    .track-menu,
-    .columns-panel,
-    .jump-to
+    .dialog
   ) {
   text-shadow: none;
 }
@@ -4370,7 +4423,7 @@ fieldset.settings-section legend + * {
   border: 1px solid var(--border);
   border-radius: var(--round);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  background: var(--raised);
+  background: var(--panel);
   box-shadow: var(--shadow-menu);
   font-size: var(--type-row);
   pointer-events: auto;
@@ -4578,7 +4631,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-btn:hover:not(:disabled) {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .now-btn:disabled {
@@ -4593,7 +4646,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-btn[aria-pressed="true"] {
-  background: var(--bg);
+  background: var(--hover);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
@@ -4674,7 +4727,7 @@ fieldset.settings-section legend + * {
   border-radius: 10px;
   padding: 0.75rem;
   background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+  box-shadow: var(--shadow-menu);
 }
 
 /* What is said goes beside the queue, not over its last rows (KAN-175): one of
@@ -4720,7 +4773,7 @@ fieldset.settings-section legend + * {
 }
 
 .queue-list li[aria-current="true"] {
-  background: var(--bg);
+  background: var(--hover);
   font-weight: 600;
 }
 
@@ -5167,7 +5220,7 @@ fieldset.settings-section legend + * {
 }
 
 .cover-pictures button:hover {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .cover-pictures button[aria-pressed="true"] {
@@ -6039,7 +6092,7 @@ fieldset.settings-section legend + * {
   aspect-ratio: 1;
   border-radius: 8px;
   object-fit: cover;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+  box-shadow: var(--shadow-menu);
 }
 
 .now-column-titles p {
@@ -7261,7 +7314,7 @@ fieldset.settings-section legend + * {
 :root[data-layout="wall"] :is(.mediatheque-btn, .search-pill, .search-field),
 :where(:root[data-layout="wall"] .top-search) .btn {
   border: 1px solid var(--border);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+  box-shadow: var(--shadow-lifted);
 }
 
 :where(:root[data-layout="wall"] .top-search) .btn-on {
@@ -7403,7 +7456,7 @@ fieldset.settings-section legend + * {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.4rem 0.9rem;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+  box-shadow: var(--shadow-lifted);
 }
 
 .wall-notes > :not(.banner, .notice) {
@@ -7436,7 +7489,7 @@ fieldset.settings-section legend + * {
   min-height: 0;
   overflow: hidden;
   border-radius: var(--frame-radius);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 50%);
+  box-shadow: var(--shadow-window);
 }
 
 /* On its corner, clear of what the page has there. */
@@ -7447,7 +7500,7 @@ fieldset.settings-section legend + * {
   z-index: 5;
   border: 1px solid var(--border);
   background: var(--panel);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+  box-shadow: var(--shadow-lifted);
 }
 
 .wall-album {
@@ -7468,7 +7521,7 @@ fieldset.settings-section legend + * {
   border-radius: calc(var(--frame-radius) * 3);
   padding: 0.6rem 1.5rem;
   background: var(--panel);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-window);
 }
 
 /* No room for all of it on one line: its buttons under the track. */
@@ -7543,15 +7596,7 @@ fieldset.settings-section legend + * {
 :root[data-backdrop][data-glass="high"] .app-library main,
 :root[data-backdrop][data-glass="high"] .pages-tabs,
 :root[data-backdrop][data-glass="high"]
-  :is(
-    .settings-section,
-    .library-card,
-    .track-scroll,
-    .side-panel,
-    .empty,
-    .search-field,
-    .filter-panel
-  ) {
+  :is(.settings-section, .library-card, .track-scroll, .side-panel, .empty, .search-field) {
   text-shadow:
     0 0 2px var(--glass-tint),
     0 0 5px var(--glass-tint);
@@ -7566,8 +7611,7 @@ fieldset.settings-section legend + * {
 }
 
 /* Nor on the tab chosen, filled outside the classic layout. */
-:root[data-backdrop][data-glass="high"]
-  :is(.btn, .dialog, .track-menu, .columns-panel, .jump-to, .track-head, .track-row.selected),
+:root[data-backdrop][data-glass="high"] :is(.btn, .dialog, .track-head, .track-row.selected),
 :root[data-backdrop][data-glass="high"] .app-library .view-tabs [aria-selected="true"] {
   text-shadow: none;
 }
@@ -7592,7 +7636,7 @@ fieldset.settings-section legend + * {
 
 .app-library .group-picture > * {
   border-radius: var(--round);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
+  box-shadow: var(--shadow-menu);
 }
 
 .play-big {
@@ -7606,7 +7650,7 @@ fieldset.settings-section legend + * {
   padding: 0 0 0 0.2rem;
   background: var(--accent);
   color: var(--accent-text);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
+  box-shadow: var(--shadow-lifted);
   cursor: pointer;
 }
 
@@ -7768,7 +7812,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-stop-after:hover {
-  background: var(--bg);
+  background: var(--hover);
 }
 
 .now-stop-after:focus-visible {
@@ -7780,7 +7824,7 @@ fieldset.settings-section legend + * {
 
 /* The sleep timer set: its button drawn as a pressed one. */
 .now-btn.now-on {
-  background: var(--bg);
+  background: var(--hover);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
@@ -7815,7 +7859,7 @@ fieldset.settings-section legend + * {
 .sleep-choices.floating {
   position: fixed;
   inset: 0 auto auto 0;
-  z-index: var(--layer-window);
+  z-index: var(--layer-menu);
   overflow-y: auto;
 }
 

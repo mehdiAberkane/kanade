@@ -1281,6 +1281,24 @@ export function accentColors(
   return { accent, accentText: surface.onAccent };
 }
 
+/** What floats, a menu, a notice: a step lighter than a panel in the dark (App.css, KAN-201). */
+export function overlayOf(
+  appearance: { palette?: PaletteId; highContrast: boolean },
+  theme: Theme,
+): string {
+  const { text, panel } = surfacesOf(appearance, theme);
+  return theme === "dark" && !appearance.highContrast ? mix(text, panel, 0.1) : panel;
+}
+
+/** The main colour there: a touch lighter in the dark, only if it must. */
+export function overlayAccent(
+  appearance: { palette?: PaletteId; highContrast: boolean },
+  theme: Theme,
+  accent: string,
+): string {
+  return readableOn(accent, overlayOf(appearance, theme), textRatio(appearance.highContrast));
+}
+
 /** The colour of a selected row: a little of the accent on the panel (App.css). */
 export function selectedRow(
   accent: string,
@@ -1464,6 +1482,7 @@ export function applyAppearance(
   applyWidths(root, appearance.arrangement);
   set("--accent", accent);
   set("--accent-text", accentText);
+  set("--overlay-accent", overlayAccent(appearance, theme, accent));
   set("--font", fontFamily(appearance.font));
   // Its letters are wide: App.css tightens the names of the list's columns.
   toggle(root, "font", appearance.font === "mono" ? "mono" : null);

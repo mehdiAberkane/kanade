@@ -606,8 +606,10 @@ describe("the buttons of a window", () => {
         return [control, background, borderRadius, paddingLeft, color];
       });
     expect(drawn(".dialog")).toEqual(drawn(".app"));
-    // The panel of the columns too (KAN-168).
-    expect(drawn(".columns-panel")).toEqual(drawn(".app"));
+    // The panel of the columns too (KAN-168), on its own ground (KAN-201).
+    const shape = (inside: string) =>
+      drawn(inside).map(([control, , round, side]) => [control, round, side]);
+    expect(shape(".columns-panel")).toEqual(shape(".app"));
   });
 });
 
@@ -1148,13 +1150,50 @@ describe("the controls (KAN-197)", () => {
   });
 });
 
+/** What the sheets say, rule by rule, those of a media query too. */
+const RULES = [app, themes, stage, mini].flatMap((sheet) =>
+  [...sheet.replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(
+    ([, selector, says]) => ({ selector: selector.trim().replace(/\s+/g, " "), says }),
+  ),
+);
+
+describe("what floats (KAN-201)", () => {
+  const FLOATS =
+    ".track-menu, .columns-panel, .filter-panel, .queue-panel, .chooser-popover, .sleep-choices, .jump-to, .toast";
+
+  it("has its own ground, and all in it is drawn from that", () => {
+    const grounds = RULES.filter(({ selector }) => selector.includes(`:where( ${FLOATS} )`));
+    expect(grounds).toHaveLength(2);
+    expect(grounds[0].says).toMatch(/--panel: var\(--surface-overlay\);/);
+    expect(grounds[1].says).toMatch(/--raised:[^]*--button:[^]*--edge:/);
+    for (const float of FLOATS.split(", ")) {
+      const own = RULES.filter(({ selector }) => selector === float);
+      expect(own.map(({ says }) => says).join(), float).toMatch(/background: var\(--panel\);/);
+      expect(own.map(({ says }) => says).join(), float).toMatch(
+        /box-shadow: var\(--shadow-menu\);/,
+      );
+    }
+  });
+
+  it("has a deeper shadow in the dark", () => {
+    const depths = [...app.matchAll(/--shadow-(\w+): [^;]* (\d+)%\);/g)];
+    const light = depths.slice(0, 3);
+    const dark = depths.slice(3);
+    expect(dark.map(([, name]) => name)).toEqual(light.map(([, name]) => name));
+    for (const [place, [, , share]] of light.entries())
+      expect(Number(dark[place][2])).toBeGreaterThan(Number(share));
+  });
+
+  it("is lighter in the dark under the mouse, on and current, never as dark as the page", () => {
+    const answers = /:hover|\[aria-(current|pressed|expanded)|\.(active|now-on)\b/;
+    const darker = RULES.filter(
+      ({ selector, says }) => answers.test(selector) && /background: var\(--bg\)/.test(says),
+    );
+    expect(darker).toEqual([]);
+  });
+});
+
 describe("the scroll bars (KAN-198)", () => {
-  /** What the sheets say, rule by rule, those of a media query too. */
-  const RULES = [app, themes, stage, mini].flatMap((sheet) =>
-    [...sheet.replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(
-      ([, selector, says]) => ({ selector: selector.trim().replace(/\s+/g, " "), says }),
-    ),
-  );
   const named = (pattern: RegExp) =>
     RULES.filter(({ says }) => pattern.test(says)).map(({ selector }) => selector);
   const BOTH = /scrollbar-gutter: stable both-edges/;
