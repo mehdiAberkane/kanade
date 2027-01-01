@@ -5,7 +5,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 /** Moved this far, in pixels, a press is a drag. */
 export const DRAG_START = 5;
 /** This close to the top or the bottom of a list, a drag scrolls it. */
-export const DRAG_EDGE = 32;
+const DRAG_EDGE = 32;
 /** How far it scrolls at each move. */
 const DRAG_SCROLL = 24;
 

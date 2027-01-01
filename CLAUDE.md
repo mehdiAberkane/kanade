@@ -1060,7 +1060,7 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     pures). Les lignes choisies se retirent (Suppr) et se déplacent ensemble (Alt+↑/↓,
     ou glissées).
     - Glisser (KAN-114) : par les évènements de pointeur, comme le tableau d'une liste
-      (mêmes seuils, `DRAG_START` et `DRAG_EDGE` de `TrackTable`). Le clic que fait le
+      (mêmes seuils, `DRAG_START` et `scrollAtEdge` de `drag.ts`). Le clic que fait le
       dépôt est avalé (il la jouerait). ↑, ↓ et ✕ restent pour le clavier.
     - Le clavier suit la ligne déplacée, ou celle qui prend la place d'une ligne retirée
       (`next`).
