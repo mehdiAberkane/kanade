@@ -325,16 +325,16 @@ function Module({
   );
 }
 
-/** Where the columns shown and their blocks are in the window. */
+/** Where the columns shown and their blocks are in the window. A column is as wide as
+ * its blocks: its scroll bar is in the gap beside it. */
 function boxesOf(frame: HTMLElement): ColumnBox[] {
   return [...frame.querySelectorAll<HTMLElement>(".modules-column:not([hidden])")].map((column) => {
-    const { left, right } = column.getBoundingClientRect();
-    const modules = [...column.querySelectorAll<HTMLElement>(".module:not([hidden])")].map(
-      (module) => {
-        const { top, bottom } = module.getBoundingClientRect();
-        return { id: module.dataset.module as ModuleId, top, bottom };
-      },
-    );
+    const blocks = [...column.querySelectorAll<HTMLElement>(".module:not([hidden])")];
+    const { left, right } = [...blocks, column][0].getBoundingClientRect();
+    const modules = blocks.map((module) => {
+      const { top, bottom } = module.getBoundingClientRect();
+      return { id: module.dataset.module as ModuleId, top, bottom };
+    });
     return { left, right, modules };
   });
 }

@@ -117,6 +117,23 @@ palette.
   page, dans chaque palette (`appearance.test.ts`). En contraste élevé, le contour est entier.
 - **Un lien** (`link-btn`) mène ailleurs ; un bouton fait quelque chose.
 
+## Barres de défilement
+
+Celles du navigateur, fines, de la couleur du texte, sans fond (KAN-198, « Scroll bars » en
+tête d'`App.css`) : elles suivent la palette, le thème et le contraste élevé.
+
+- **Rien ne bouge quand une barre arrive.** Tout ce qui défile garde sa place
+  (`scrollbar-gutter: stable`), même vide. Un menu n'en garde pas : il s'ouvre à sa taille.
+- **Cette place est prise dans une marge**, quand il y en a une : `padding` moins
+  `--scroll-bar` (10 px). L'allure reste celle d'un panneau sans barre.
+- **Une fenêtre, une colonne, un panneau qui flotte** : la place est gardée des deux côtés
+  (`stable both-edges`), pour que leurs deux marges restent pareilles.
+- **Une liste dans un panneau** : sa barre est dans la marge du panneau (une marge négative),
+  ses lignes s'arrêtent au même bord que ce qui est au-dessus d'elles.
+- **Une fenêtre trop haute défile** en entier, toutes par la règle de `.dialog`.
+- **3:1 au moins** sur un panneau, une carte, la page et le verre, dans chaque palette
+  (`appearance.test.ts`).
+
 ## Fenêtres et questions
 
 Toutes sont faites par `src/components/Dialog.tsx` (KAN-177).

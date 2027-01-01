@@ -665,7 +665,7 @@ describe("The width of the columns (KAN-189)", () => {
     );
   });
 
-  // 731 pixels: what the list has at 1,440 with « En cours » open.
+  // 736 pixels: what the list has at 1,440 with « En cours » open.
   it("holds in a window of 1,440 pixels, « En cours » open", () => {
     const shown = defaultView().columns.filter((c) => c.visible || c.id === "format");
     expect(shown).toHaveLength(10);
@@ -673,7 +673,7 @@ describe("The width of the columns (KAN-189)", () => {
       const def = columnById(c.id);
       return sum + (def?.min ?? def?.width ?? Number.NaN);
     }, 0);
-    expect(least).toBeLessThanOrEqual(731);
+    expect(least).toBeLessThanOrEqual(736);
   });
 
   const LIST = [
