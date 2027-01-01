@@ -196,7 +196,7 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     const list = await rows(app, "Toute la musique");
     await play(app, list[3]);
     const title = cell(app, list[3]);
-    await app.user.click(bar(app).getByRole("button", { name: `Aller à l'album « ${title} »` }));
+    await app.user.click(bar(app).getByRole("button", { name: `Aller à l'album de « ${title} »` }));
     const album = await article(app);
     // The album's name in the bar: the same album.
     await openTab(app, "Morceaux");
@@ -209,7 +209,9 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     const name = /« (.*) »/.exec(artist.getAttribute("aria-label") ?? "")?.[1] ?? "";
     await app.user.click(artist);
     expect((await article(app))?.toLowerCase()).toBe(name.split(" feat. ")[0].toLowerCase());
-    await app.user.click(column(app).getByRole("button", { name: `Aller à l'album « ${title} »` }));
+    await app.user.click(
+      column(app).getByRole("button", { name: `Aller à l'album de « ${title} »` }),
+    );
     expect(await article(app)).toBe(album);
   });
 
@@ -220,7 +222,7 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
     await play(app, list[3]);
     const title = cell(app, list[3]);
     const goAlbum = () =>
-      app.user.click(bar(app).getByRole("button", { name: `Aller à l'album « ${title} »` }));
+      app.user.click(bar(app).getByRole("button", { name: `Aller à l'album de « ${title} »` }));
     const back = () => app.user.click(app.screen.getByRole("button", { name: "Page précédente" }));
     const grid = () => app.screen.findByRole("listbox", { name: "Albums : Toute la musique" });
     await app.user.click(app.screen.getByRole("tab", { name: "Albums" }));

@@ -12,7 +12,7 @@ import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
 import { useTrackRows } from "../lib/useTrackRows";
 import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
-import { FLAGS, Heart } from "./TrackTable";
+import { ChosenSaid, FLAGS, Heart } from "./TrackTable";
 
 /** « la piste 3 », « les pistes 3 et 5 », « les pistes 2, 3 et 7 ». */
 function missingText(numbers: number[]): string {
@@ -74,7 +74,7 @@ export function AlbumTracks({
       `[data-index="${String(index)}"]`,
     ) as HTMLElement;
 
-  const { selection, focusIndex, menu, closeMenu, listeners } = useTrackRows({
+  const { selection, selected, focusIndex, menu, closeMenu, listeners } = useTrackRows({
     tracks: drawn,
     all,
     reveal: (index) => {
@@ -189,6 +189,7 @@ export function AlbumTracks({
           );
         })}
       </div>
+      <ChosenSaid count={selected.length} />
       {menu && (
         <TrackMenu
           x={menu.x}

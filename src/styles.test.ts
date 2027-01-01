@@ -1159,7 +1159,7 @@ const RULES = [app, themes, stage, mini].flatMap((sheet) =>
 
 describe("what floats (KAN-201)", () => {
   const FLOATS =
-    ".track-menu, .columns-panel, .filter-panel, .queue-panel, .chooser-popover, .sleep-choices, .jump-to, .toast";
+    ".track-menu, .columns-panel, .filter-panel, .queue-panel, .chooser-popover, .sleep-choices, .jump-to, .focus-tip, .toast";
 
   it("has its own ground, and all in it is drawn from that", () => {
     const grounds = RULES.filter(({ selector }) => selector.includes(`:where( ${FLOATS} )`));

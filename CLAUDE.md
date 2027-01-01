@@ -696,6 +696,15 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Mesuré à 1 440 × 900, « En cours » ouverte : la pochette et dix pistes d'un album, 11 px
       de reste (six pistes avant). Une ligne de plus dans l'en-tête en coûte une.
     - Tests : `openTab`, `backTo` et `trailOf` (`src/dev/testPages.ts`).
+- Clavier et lecteur d'écran (KAN-191, règles dans `docs/interface.md`,
+  `src/accessibility.test.tsx`) :
+  - une page qui s'ouvre prend le clavier sur son titre (`usePageTitle`, `pageTitle.ts`) ; une
+    nouvelle page a donc un `h1`. De même quand ce qui avait le clavier part avec sa place ;
+  - l'infobulle d'un bouton (`title`) se montre aussi sous le clavier (`FocusTips.tsx`, monté
+    par `App`) ;
+  - une sélection de plusieurs morceaux est lue à voix haute (`ChosenSaid` de `TrackTable`) ;
+  - le cœur et les étoiles d'une ligne font 24 px : la colonne Note en fait 120, et le titre
+    cède jusqu'à 104 px pour que les colonnes tiennent à 1 440.
 - Mots de l'interface (KAN-190, règles dans `docs/interface.md`) : « … » sur ce qui ouvre une
   fenêtre, une question ou un formulaire ; « dossier » pour un dossier du disque seulement (des
   listes se rangent dans un « groupe ») ; un message venu de Rust passe par `told`

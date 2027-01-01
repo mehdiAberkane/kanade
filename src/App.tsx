@@ -8,6 +8,7 @@ import { DropZone } from "./components/DropZone";
 import { DuplicatesPage } from "./components/DuplicatesPage";
 import { FavoritesPage } from "./components/FavoritesPage";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { FocusTips } from "./components/FocusTips";
 import { HealthPage } from "./components/HealthPage";
 import { Icon, type IconName } from "./components/Icon";
 import { LibrariesPage } from "./components/LibrariesPage";
@@ -64,6 +65,7 @@ import { useMediaQuery } from "./lib/useMediaQuery";
 import { useOpenLibrary } from "./lib/useModules";
 import { PhoneContext, usePhone } from "./lib/usePhone";
 import { playingFrom, PlayingContext, useFollowPlaying } from "./lib/playing";
+import { usePageTitle } from "./lib/pageTitle";
 import { PlaylistsContext, usePlaylistsState } from "./lib/usePlaylists";
 import { useFavoriteCount } from "./lib/useTracks";
 import { useBackgroundUpdateCheck, useUpdater } from "./lib/useUpdater";
@@ -270,6 +272,9 @@ function Frame() {
   const backToWall = useCallback(() => {
     go({ page: "tracks", library: wallLibrary });
   }, [go, wallLibrary]);
+
+  // On the Scène, the page stays as it is, out of sight.
+  usePageTitle(page, history.ids[history.at]);
 
   useEffect(() => {
     invoke<string>("app_version")
@@ -564,6 +569,7 @@ function Frame() {
                     )}
                     {/* What was just done, and what runs in the background (KAN-176). */}
                     <Notices />
+                    <FocusTips />
                     {loudness.run && !loudness.shown && (
                       <LoudnessNotice
                         run={loudness.run}

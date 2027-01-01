@@ -694,13 +694,13 @@ describe("The width of the columns (KAN-189)", () => {
   it("shares the room: numbers as they are, text down to its least", () => {
     expect(columnTracks([pref("title", 280), pref("track", 48), pref("album", 300, true)])).toEqual(
       {
-        template: "minmax(8.125rem, 280fr) 3rem 300px",
-        least: "calc(300px + 11.125rem)",
+        template: "minmax(6.5rem, 280fr) 3rem 300px",
+        least: "calc(300px + 9.5rem)",
       },
     );
     // A playlist's titles have their covers beside them.
     expect(columnTracks([pref("title", 280), pref("album", 220)], true).template).toBe(
-      "minmax(11.25rem, 280fr) minmax(5rem, 220fr)",
+      "minmax(9.625rem, 280fr) minmax(5rem, 220fr)",
     );
   });
 

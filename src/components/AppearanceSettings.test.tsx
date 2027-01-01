@@ -711,12 +711,12 @@ describe("Réglages › Apparence", () => {
       expect(document.activeElement).toBe(choice(name));
     }
     expect(screen.queryByRole("radiogroup", { name: "Place du lecteur" })).toBeNull();
-    // Another choice: the page left and opened again takes no focus. It is on
-    // the section it was left on.
+    // Another choice: the page left and opened again has the keyboard on its
+    // title (KAN-191). It is on the section it was left on.
     await user.click(screen.getByRole("button", { name: "Santé" }));
     await user.click(screen.getByRole("button", { name: "Réglages" }));
     expect(choice(/^Modules/)).toHaveProperty("checked", true);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Réglages" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
     await waitFor(() => {
       expect(appearance.handle("appearance_get")).toMatchObject({ layout: "modules" });
     });
