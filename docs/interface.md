@@ -21,7 +21,14 @@ En `rem`, pour suivre la taille du texte d'Apparence.
 | `--type-body` | 16 px | le texte de la page, le titre du morceau en cours |
 | `--type-heading` | 20 px | le titre d'une section, d'une fenêtre |
 | `--type-title` | 28 px | le titre de la page |
-| `--type-page` | 44 px | le titre d'un album, d'un artiste, d'une liste, là où la place le permet (hors de la disposition classique) |
+| `--type-page` | 40 px | au plus, le titre d'un album, d'un artiste, d'une liste : il descend jusqu'à 28 px quand la page est étroite ou basse (hors de la disposition classique) |
+
+Six tailles, donc, et un titre qui cède la place (KAN-200). La Scène a les siennes, qui suivent
+l'écran.
+
+**Deux graisses** : 400, et 600 pour ce qui ressort. Les titres sont à 600 sans rien écrire.
+**Pas d'italique** : les polices livrées n'en ont pas, il s'afficherait droit. Une valeur à part
+(« plusieurs valeurs », « Artistes divers ») est en gris.
 
 ## Espaces
 

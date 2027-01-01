@@ -272,10 +272,6 @@
     var(--panel-pattern), var(--panel);
 }
 
-:root[data-palette="papier"] :is(h1, h2) {
-  font-weight: 700;
-}
-
 :root[data-palette="papier"] .now-column-frame::before {
   content: "";
   position: absolute;

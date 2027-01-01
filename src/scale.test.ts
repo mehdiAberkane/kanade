@@ -36,33 +36,31 @@ const FAMILIES = {
   text: {
     property: /^font-size$/,
     parts: lengths,
-    steps: ["0.75rem", "0.8125rem", "0.875rem", "1rem", "1.25rem", "1.75rem", "2.75rem"],
-    before: {
-      "11px": 1,
-      "0.7rem": 1,
-      "0.75em": 1,
-      "0.8rem": 18,
-      "0.85em": 4,
-      "0.85rem": 17,
+    steps: ["0.75rem", "0.8125rem", "0.875rem", "1rem", "1.25rem", "1.75rem", "2.5rem"],
+    before: {},
+    own: {
+      // The page's own, which the others follow.
+      "16px": 1,
+      // The drawings: the summary kept as an image, the months of a chart.
+      "12px": 1,
       "14px": 1,
-      "0.9rem": 16,
-      "0.95rem": 3,
-      "1.05rem": 4,
-      "1.1rem": 3,
-      "1.15rem": 5,
-      "1.2rem": 2,
-      "1.35rem": 2,
+      "20px": 1,
+      "28px": 2,
+      // The Scene.
+      "0.9rem": 2,
       "1.4rem": 1,
-      "24px": 1,
-      "1.6rem": 3,
-      "26px": 1,
-      "30px": 1,
-      "1.9rem": 1,
+      "1.6rem": 1,
       "2rem": 2,
-      "2.5rem": 1,
       "3.4rem": 1,
     },
-    own: { "16px": 1 },
+  },
+  weights: {
+    property: /^font-weight$/,
+    parts: whole,
+    steps: ["400", "600"],
+    before: {},
+    // The title on the Scene.
+    own: { "800": 1 },
   },
   spaces: {
     property: /^(?:(?:row-|column-)?gap|(?:padding|margin)(?:-[a-z-]+)?)$/,
@@ -184,6 +182,10 @@ describe("the scales", () => {
   // (docs/interface.md). A value from before that is gone goes from `before` too.
   it.each(Object.entries<Family>(FAMILIES))("hold the %s", (_, family) => {
     expect(offScale(family)).toEqual({ ...family.before, ...family.own });
+  });
+
+  it("have no italic: the fonts Kanade brings have none", () => {
+    for (const sheet of SHEETS) expect(sheet).not.toContain("italic");
   });
 
   it("are the variables of App.css", () => {
