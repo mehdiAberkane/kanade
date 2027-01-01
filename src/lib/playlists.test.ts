@@ -14,6 +14,7 @@ import {
   MAX_TRACKS,
   nameTaken,
   playlistsByName,
+  playlistsToAddTo,
   playlistTracks,
   playlistTree,
   stepBefore,
@@ -119,6 +120,27 @@ describe("the side panel", () => {
         auto: [],
       }).map((p) => p.name),
     ).toEqual(["A", "b"]);
+  });
+
+  it("offers the last three changed first, then the others by name (KAN-187)", () => {
+    const by = (id: number, name: string, changedMs: number) => ({
+      ...playlist(id, name, null),
+      changedMs,
+    });
+    const all = (playlists: ReturnType<typeof by>[]) => ({ folders: [], playlists, auto: [] });
+    const names = (groups: { name: string }[][]) => groups.map((g) => g.map((p) => p.name));
+    const few = [by(1, "B", 30), by(2, "A", 10), by(3, "C", 20)];
+    // All of them last ones: one group, by name.
+    expect(names(playlistsToAddTo(all(few), ""))).toEqual([["A", "B", "C"]]);
+    const many = [...few, by(4, "Été à la mer", 40), by(5, "AC/DC", 5)];
+    expect(names(playlistsToAddTo(all(many), " "))).toEqual([
+      ["Été à la mer", "B", "C"],
+      ["A", "AC/DC"],
+    ]);
+    // Every word typed, whatever the case, the accents and the marks.
+    expect(names(playlistsToAddTo(all(many), "MER ete"))).toEqual([["Été à la mer"]]);
+    expect(names(playlistsToAddTo(all(many), "acdc"))).toEqual([["AC/DC"]]);
+    expect(names(playlistsToAddTo(all(many), "rien"))).toEqual([[]]);
   });
 
   it("knows a name taken without case, its own aside", () => {

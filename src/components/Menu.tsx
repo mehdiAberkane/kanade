@@ -149,9 +149,11 @@ export function Menu({
   const [panel, showPanel] = useState<string | null>(null);
   const hover = useRef<number | undefined>(undefined);
 
-  // Again once a panel takes the place of its entries.
+  // Again once a panel takes the place of its entries: on its field, if it
+  // has one that takes the keyboard first.
   useEffect(() => {
-    menu.current?.querySelector<HTMLElement>(ITEMS)?.focus();
+    const first = menu.current?.querySelector<HTMLElement>("[data-first]");
+    (first ?? menu.current?.querySelector<HTMLElement>(ITEMS))?.focus();
   }, [panel]);
 
   // After every drawing, before it shows: what it holds changes its size

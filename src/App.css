@@ -5109,8 +5109,23 @@ fieldset.settings-section legend + * {
   scrollbar-gutter: stable;
 }
 
+/* With a field to find one by its name (KAN-187), what is typed does not move it. */
+.chooser-many {
+  height: 16rem;
+}
+
+.chooser-search {
+  margin: 0 var(--space-2) var(--space-1);
+}
+
+.chooser-none {
+  margin: var(--space-2) var(--space-3);
+  color: var(--muted);
+}
+
 .chooser button {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.5rem;
   border: none;

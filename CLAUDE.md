@@ -683,6 +683,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       (`NamedHeading`), « Renommer… ».
     - Une liste se glisse sur un dossier de la colonne, ou en dehors (`followDrag` de
       `src/lib/drag.ts`, Échap l'arrête) : un nouveau glisser vers une cible le prend aussi.
+    - « Ajouter à une liste… » (KAN-187, `PlaylistChooser.tsx`, `playlistsToAddTo`) : les
+      trois dernières listes changées d'abord, puis les autres par nom. Dès huit, un champ
+      qui a le clavier (`data-first`, que `Menu` suit) : Entrée prend la première trouvée.
     - Le compte rendu d'un import est dans `usePlaylists` (`report`), pour tout endroit qui
       importe ; les morceaux y sont lus par `read` d'`useTrackStore`, sans page qui les montre.
   - Un album, un artiste, un genre ou un dossier ouvert a toute la page (KAN-169, `opened` de

@@ -8,6 +8,7 @@ import { matchKey, trackFinder, type Mark } from "./marks";
 import { firstName } from "./names";
 import type { ChosenList, Place } from "./navigation";
 import type { AutoList, Rule } from "./rules";
+import { searchText, searchWords } from "./search";
 import { collator, type Track } from "./tracks";
 
 /** A playlist holds this many tracks at most (playlists.rs). */
@@ -133,6 +134,32 @@ export function askRename() {
 /** Every playlist by hand, by name: to choose one to add to (one by rule takes none). */
 export function playlistsByName(all: Playlists): Playlist[] {
   return all.playlists.filter((p) => p.rule === null).sort(byName);
+}
+
+/** The playlists offered first to add to (KAN-187). */
+const RECENT = 3;
+/** From this many playlists, a field finds one by its name. */
+export const SEARCHED_FROM = 8;
+
+/**
+ * The playlists by hand to add to, as they are offered: the last ones
+ * changed, then the others by name; only those whose name has every word
+ * typed, by name.
+ */
+export function playlistsToAddTo(all: Playlists, typed: string): Playlist[][] {
+  const named = playlistsByName(all);
+  const words = searchWords(typed);
+  if (words.length > 0) {
+    return [
+      named.filter(({ name }) => {
+        const text = searchText(name);
+        return words.every((word) => text.includes(word));
+      }),
+    ];
+  }
+  if (named.length <= RECENT) return [named];
+  const recent = [...named].sort((a, b) => b.changedMs - a.changedMs).slice(0, RECENT);
+  return [recent, named.filter((p) => !recent.includes(p))];
 }
 
 /** Playlists that `leavingText` names; past them, only their count. */
