@@ -481,3 +481,9 @@ export function albumLine(album: Album): string {
   ];
   return parts.filter(Boolean).join(" · ");
 }
+
+/** The track whose cover is the album's, as its pictures ask for it (useCover). */
+export const coverOf = ({ coverTrack }: Album): { id: number; version: number } => ({
+  id: coverTrack.id,
+  version: coverTrack.modifiedMs,
+});

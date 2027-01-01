@@ -92,6 +92,9 @@ pub struct Appearance {
     /// The cover of the track loaded in the player, blurred, in place of the
     /// background image.
     pub cover_background: bool,
+    /// The colour of a cover on the head of its page and on the « En cours »
+    /// column (KAN-221).
+    pub cover_tint: bool,
     /// The sound's waves behind the player's bar (KAN-79), shown by default.
     pub waves: bool,
     /// The panels over a background (KAN-116): "glass" by default, kept
@@ -161,6 +164,7 @@ impl Default for Appearance {
             text_size: 100,
             mica: false,
             cover_background: false,
+            cover_tint: false,
             waves: true,
             transparency: "glass".to_owned(),
             palette: "base".to_owned(),
@@ -247,6 +251,7 @@ impl Appearance {
             },
             mica: self.mica,
             cover_background: self.cover_background,
+            cover_tint: self.cover_tint,
             waves: self.waves,
             transparency: one_of(self.transparency, TRANSPARENCIES, &default.transparency),
             palette: one_of(self.palette, PALETTES, &default.palette),
@@ -360,6 +365,7 @@ mod tests {
             text_size: 130,
             mica: true,
             cover_background: true,
+            cover_tint: true,
             waves: false,
             transparency: "high".to_owned(),
             palette: "sakura".to_owned(),

@@ -131,7 +131,22 @@ export function ThemeSettings() {
             <span className="fold-colour" style={{ background: accent }} aria-hidden="true" />
             {accentName(appearance.accent, palette)}
           </>,
-          <AccentChoice palette={palette} shown={accent} />,
+          <>
+            <AccentChoice palette={palette} shown={accent} />
+            <Check
+              checked={appearance.coverTint}
+              onChange={(coverTint) => {
+                update({ coverTint });
+              }}
+            >
+              Teinter selon la pochette
+            </Check>
+            <p className="hint">
+              La page d'un album ou d'une liste et la colonne « En cours » prennent la couleur de
+              leur pochette. Les boutons gardent la couleur principale. Sans effet sur un fond
+              d'écran ni en contraste élevé.
+            </p>
+          </>,
         )}
         {part(
           "font",

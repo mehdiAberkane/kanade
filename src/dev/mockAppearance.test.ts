@@ -35,6 +35,7 @@ describe("the fake appearance", () => {
         textSize: 130,
         mica: true,
         coverBackground: true,
+        coverTint: true,
         waves: false,
         transparency: "high",
         palette: "terminal",
@@ -64,6 +65,7 @@ describe("the fake appearance", () => {
       textSize: 130,
       mica: true,
       coverBackground: true,
+      coverTint: true,
       waves: false,
       transparency: "high",
       palette: "terminal",
@@ -84,9 +86,9 @@ describe("the fake appearance", () => {
       DEFAULT_APPEARANCE,
     );
     // A text size of its own, or a box that is not a boolean: the default.
-    expect(sanitize({ textSize: 120, mica: "yes", coverBackground: 1 } as never)).toEqual(
-      DEFAULT_APPEARANCE,
-    );
+    expect(
+      sanitize({ textSize: 120, mica: "yes", coverBackground: 1, coverTint: 1 } as never),
+    ).toEqual(DEFAULT_APPEARANCE);
     // The waves are shown unless turned off (KAN-79).
     expect(sanitize({ waves: 0 } as never).waves).toBe(true);
     // Verre unless another transparency is known (KAN-116).

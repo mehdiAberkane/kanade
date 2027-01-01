@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import type { Album } from "../lib/albums";
+import { coverOf, type Album } from "../lib/albums";
 import { artistLine, type Artist } from "../lib/artists";
 import type { PlayOrigin } from "../lib/audio";
 import { useOpenedPage } from "../lib/keptScroll";
@@ -64,6 +64,7 @@ export function ArtistPage({
       <article ref={page} className="album-page artist-page" aria-labelledby="artist-heading">
         <GroupHeader
           picture={<Cover album={artist.cover} size="var(--picture)" large />}
+          tint={coverOf(artist.cover)}
           heading={
             <h1 id="artist-heading" ref={heading} tabIndex={-1}>
               {artist.name}

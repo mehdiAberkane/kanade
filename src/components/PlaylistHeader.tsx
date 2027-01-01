@@ -1,5 +1,10 @@
 import { count } from "../lib/libraries";
-import type { ExportOptions, Playlist, PlaylistFolder } from "../lib/playlists";
+import {
+  listCover,
+  type ExportOptions,
+  type Playlist,
+  type PlaylistFolder,
+} from "../lib/playlists";
 import type { Rule } from "../lib/rules";
 import { formatDate, formatSize, formatTotalDuration, totals, type Track } from "../lib/tracks";
 import { Confirm, Dialog, DialogActions } from "./Dialog";
@@ -93,6 +98,7 @@ export function PlaylistHeader(props: Props) {
       <GroupHeader
         kind={rule ? "Liste par règle" : "Liste de lecture"}
         picture={<PlaylistThumb playlist={playlist} large />}
+        tint={listCover(playlist)}
         heading={
           <NamedHeading
             {...props}

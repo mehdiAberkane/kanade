@@ -1271,6 +1271,52 @@ describe("the Scène (KAN-158)", () => {
   });
 });
 
+describe("the colour of a cover (KAN-221)", () => {
+  const PAGE = `<div class="app app-library"><div class="center-column"><main></main></div>
+    <aside class="now-column"></aside></div>`;
+  const drawn = (selector: string) => styleOf(selector).background;
+  /** As jsdom writes the colours set below. */
+  const PAGE_TINT = "gradient(rgb(18, 52, 86)";
+  const NOW_TINT = "gradient(rgb(101, 67, 33)";
+
+  it.each(LOOKS)("is on the page and on « En cours » in $palette, $layout", (look) => {
+    for (const mode of look.modes) {
+      show(PAGE, [app, themes], { ...look.appearance, coverTint: true }, mode);
+      root.style.setProperty("--page-tint", "#123456");
+      root.style.setProperty("--now-tint", "#654321");
+      delete root.dataset.backdrop;
+      expect(drawn("main")).toContain(PAGE_TINT);
+      expect(drawn(".now-column")).toContain(NOW_TINT);
+      // Over an image, the panels let it through: no colour over it.
+      root.dataset.backdrop = "";
+      expect(drawn("main")).not.toContain(PAGE_TINT);
+      expect(drawn(".now-column")).not.toContain(NOW_TINT);
+    }
+  });
+
+  it("is nowhere unless asked for, nor in high contrast", () => {
+    for (const change of [{}, { coverTint: true, highContrast: true }]) {
+      show(PAGE, [app, themes], { ...DEFAULT_APPEARANCE, ...change }, "dark");
+      expect(drawn("main")).not.toContain("gradient");
+      expect(drawn(".now-column")).not.toContain("gradient");
+    }
+  });
+
+  it("fades into the next one, but with fewer animations", () => {
+    for (const reduceMotion of [false, true]) {
+      show(PAGE, [app, themes], { ...DEFAULT_APPEARANCE, coverTint: true, reduceMotion }, "dark");
+      for (const selector of ["main", ".now-column"]) {
+        const { transition } = styleOf(selector);
+        expect([selector, transition.includes("-tint"), transition === "none"]).toEqual([
+          selector,
+          !reduceMotion,
+          reduceMotion,
+        ]);
+      }
+    }
+  });
+});
+
 describe("the cover playing", () => {
   const COVER = `<div class="app app-library"><aside class="now-column">
     <div class="now-column-frame"><img class="now-column-cover" alt=""></div>

@@ -1878,6 +1878,19 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - pochette en fond (`coverBackground`) : celle du morceau chargé dans le lecteur, en
     lecture ou en pause (`audio_state`, puis `player-state`), floutée sous le voile, à
     la place de l'image ; sans morceau ou sans pochette, l'image revient.
+- Teinte de la pochette (KAN-221, `coverTint` d'Apparence › Thème › Couleur principale, éteinte
+  par défaut, `src/lib/coverTint.ts`, `CoverTint.tsx`, fin de `library.css`) : un dégradé de la
+  couleur de la pochette en haut de la page d'un album, d'un artiste, d'un genre ou d'une liste, et
+  de la colonne « En cours ». Les boutons gardent la couleur principale.
+  - `mainColour` : la teinte la plus présente d'une image de 32 px, les pixels vifs comptant plus ;
+    la moyenne d'une pochette grise. Calculée une fois par pochette (`coverColour`, les 500
+    dernières).
+  - `tintOf` : cette couleur, foncée ou éclaircie juste assez pour ce qui est écrit dessus, souris
+    comprise, et pour les boutons, jusqu'au pied du dégradé (`coverTint.test.ts`, chaque palette
+    et toute la roue des couleurs). Ses parts (`EDGE`, `HOVER`) sont comparées à `base.css`.
+  - Posée sur `<html>` (`--page-tint`, `--now-tint`, déclarées par `@property` pour le fondu),
+    retirée avec la page. Une nouvelle page à pochette donne `tint` à `GroupHeader`.
+  - Rien sur une image, le néon ou Mica (`data-backdrop`), ni en contraste élevé.
 - Transparence des panneaux (KAN-116, réglage `transparency` d'Apparence › Fond
   d'écran, `glassOf` de `appearance.ts`) : sur une image, la pochette en fond, le néon
   ou Mica.

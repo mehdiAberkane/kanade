@@ -295,6 +295,8 @@ Elle dit trois choses, et rien d'autre : **ce qu'on vient faire** (le bouton pri
 - Une valeur est de la couleur du texte : les étoiles, le volume.
 - Le bouton qui lance la lecture est le même partout (page, pochette, chaque lecteur) : il ne
   donne que sa taille, son habillage vient de `--play`, `--play-text` et `--play-glow`.
+- « Teinter selon la pochette » (éteint par défaut) ne la change pas : la couleur de la pochette
+  n'est qu'un fond, en haut de sa page et de « En cours », et tout s'y lit comme sur un panneau.
 
 ## Actif, sélectionné, en lecture
 
