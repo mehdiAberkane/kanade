@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { albumLine, missingTracks, VARIOUS_ARTISTS, type Album } from "../lib/albums";
+import { albumLine, coverOf, missingTracks, VARIOUS_ARTISTS, type Album } from "../lib/albums";
 import { goToRow, useFollows } from "../lib/follow";
 import { useOpenedPage } from "../lib/keptScroll";
 import { albumGroup } from "../lib/groups";
@@ -106,6 +106,7 @@ export function AlbumPage({ album, offline, context, trail }: Props) {
       <article ref={page} className="album-page" aria-labelledby="album-heading">
         <GroupHeader
           picture={<Cover album={album} size="var(--picture)" large />}
+          tint={coverOf(album)}
           heading={
             <h1 id="album-heading" ref={heading} tabIndex={-1}>
               {title}

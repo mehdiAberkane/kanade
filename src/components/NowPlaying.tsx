@@ -37,6 +37,7 @@ import { Slider } from "./Slider";
 import { Waves } from "./Waves";
 import { useKeys } from "../lib/useKeys";
 import { Volume } from "./Volume";
+import { CoverTint } from "./CoverTint";
 
 interface Place {
   /** The médiathèque's « En cours » column (KAN-66), and its button here. */
@@ -110,6 +111,7 @@ function Player({
     <>
       {current && large && (
         <div className="now-cover-space">
+          {tall !== undefined && <CoverTint place="now" id={current.id} />}
           <BigCover track={current} />
         </div>
       )}

@@ -490,3 +490,7 @@ export const DEFAULT_EXPORT: ExportOptions = { relative: true, slash: false };
 export function exportedText(tracks: number): string {
   return `${count(tracks, "morceau enregistré", "morceaux enregistrés")} dans la liste M3U8.`;
 }
+
+/** The track whose cover is the list's, its first; none for an empty one. */
+export const listCover = ({ tracks }: { tracks: number[] }): { id: number } | undefined =>
+  tracks.length > 0 ? { id: tracks[0] } : undefined;

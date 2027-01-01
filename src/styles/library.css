@@ -1385,3 +1385,31 @@
 .app-library .now-play {
   justify-content: center;
 }
+
+/* The colour of a cover (KAN-221, CoverTint.tsx), when Apparence asks for it:
+   on the page of what it is the cover of, and on the column of the track
+   playing. At its strongest at the top, where tintOf keeps all that is written
+   readable, then less and less. Under no image: the panels let one through. */
+@property --page-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --now-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+:root:root[data-tint]:not([data-backdrop]) main {
+  background: linear-gradient(to bottom, var(--page-tint), transparent 20rem);
+  transition: --page-tint calc(3 * var(--time-panel)) var(--ease);
+}
+
+:root:root[data-tint]:not([data-backdrop]) .app-library .now-column {
+  background:
+    linear-gradient(to bottom, var(--now-tint), transparent 28rem), var(--panel-pattern, none),
+    var(--panel);
+  transition: --now-tint calc(3 * var(--time-panel)) var(--ease);
+}

@@ -10,10 +10,12 @@ import { MenuButton } from "./MenuButton";
 import { MixButton } from "./MixButton";
 import { PlayAll } from "./PlayAll";
 import { AddToPlaylist } from "./PlaylistChooser";
+import { CoverTint } from "./CoverTint";
 
 export function GroupHeader({
   kind,
   picture,
+  tint,
   heading,
   actions,
   children,
@@ -22,6 +24,8 @@ export function GroupHeader({
   kind?: string;
   /** Its size is `--picture`. */
   picture: ReactNode;
+  /** The track whose cover it is, if it is one: the page may take its colour (KAN-221). */
+  tint?: { id: number; version?: number };
   /** Its name, or the form that gives it another. */
   heading: ReactNode;
   actions?: ReactNode;
@@ -30,6 +34,7 @@ export function GroupHeader({
 }) {
   return (
     <header className="group-header">
+      {tint && <CoverTint place="page" {...tint} />}
       <div className="group-picture">{picture}</div>
       <div className="group-text">
         {kind && <p className="page-kind">{kind}</p>}

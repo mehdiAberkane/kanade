@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { defaultAlbumView, sortAlbums, type Album } from "../lib/albums";
+import { coverOf, defaultAlbumView, sortAlbums, type Album } from "../lib/albums";
 import type { PlayOrigin } from "../lib/audio";
 import { genreLine, type Genre } from "../lib/genres";
 import { useOpenedPage } from "../lib/keptScroll";
@@ -71,6 +71,7 @@ export function GenrePage({
       <article ref={page} className="album-page artist-page" aria-labelledby="genre-heading">
         <GroupHeader
           picture={<Cover album={genre.cover} size="var(--picture)" large />}
+          tint={coverOf(genre.cover)}
           heading={
             <h1 id="genre-heading" ref={heading} tabIndex={-1}>
               {genre.name}

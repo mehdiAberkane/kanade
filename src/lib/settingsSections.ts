@@ -29,7 +29,7 @@ export const SETTINGS_GROUPS = [
         id: "theme",
         title: "Thème",
         words:
-          "apparence clair sombre palette couleur principale police fond d'écran image néon Mica transparence coins ondes pochette",
+          "apparence clair sombre palette couleur principale police fond d'écran image néon Mica transparence coins ondes pochette teinte",
       },
       {
         id: "layout",

@@ -13,6 +13,7 @@ import {
   nameTaken,
   playlistTracks,
   playlistTree,
+  listCover,
   RENAME_KEY,
   type ExportOptions,
   type ImportReport,
@@ -682,6 +683,7 @@ function AutoView({ list, byId, loading, onCopy, table }: AutoProps) {
       <GroupHeader
         kind="Liste automatique"
         picture={<PlaylistThumb playlist={list} large />}
+        tint={listCover(list)}
         heading={<h1>{list.name}</h1>}
         actions={<GroupActions tracks={tracks} name={list.name} more={more} />}
       >

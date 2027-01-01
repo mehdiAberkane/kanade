@@ -75,6 +75,8 @@ export interface Appearance {
   mica: boolean;
   /** The cover of the track loaded in the player, blurred, in place of the image. */
   coverBackground: boolean;
+  /** The colour of a cover on its page's head and the « En cours » column (KAN-221). */
+  coverTint: boolean;
   /** The sound's waves behind the player's bar (KAN-79). */
   waves: boolean;
   /** The panels over a background (KAN-116): one of TRANSPARENCIES. */
@@ -103,6 +105,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   textSize: 100,
   mica: false,
   coverBackground: false,
+  coverTint: false,
   waves: true,
   transparency: "glass",
   palette: "base",
@@ -1479,6 +1482,7 @@ export function applyAppearance(
   toggle(root, "motion", appearance.reduceMotion ? "reduce" : null);
   root.dataset.layout = appearance.layout;
   toggle(root, "corners", appearance.corners === "square" ? "square" : null);
+  toggle(root, "tint", appearance.coverTint && !appearance.highContrast ? "cover" : null);
   applyWidths(root, appearance.arrangement);
   set("--accent", accent);
   set("--accent-text", accentText);
@@ -1554,6 +1558,7 @@ function checkedAppearance(value: unknown): Appearance {
       : fallback.textSize,
     mica: flag(given.mica, fallback.mica),
     coverBackground: flag(given.coverBackground, fallback.coverBackground),
+    coverTint: flag(given.coverTint, fallback.coverTint),
     waves: flag(given.waves, fallback.waves),
     transparency: oneOf(given.transparency, TRANSPARENCIES, fallback.transparency),
     palette: oneOf(given.palette, PALETTES, fallback.palette),

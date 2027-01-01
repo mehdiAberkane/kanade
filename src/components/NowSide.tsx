@@ -12,6 +12,7 @@ import { GoToLink } from "./GoToLink";
 import { Icon } from "./Icon";
 import { NowCards } from "./NowCards";
 import { PlayingFrom } from "./PlayingFrom";
+import { CoverTint } from "./CoverTint";
 
 /** Shown while a track plays, unless hidden (`open`). */
 export function NowSide({
@@ -50,6 +51,7 @@ export function NowSide({
       <NowCards state={state} current={current}>
         {(cover) => (
           <>
+            <CoverTint place="now" id={current.id} />
             <BigCover track={current} width={cover} />
             <div className="now-column-titles">
               {/* Each opens its album's or its artist's page (KAN-93). */}
