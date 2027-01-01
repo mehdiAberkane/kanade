@@ -1637,6 +1637,7 @@ describe("the scroll bars (KAN-198)", () => {
   it("take it from the two margins of a window or a column, which stay alike", () => {
     const framed = named(BOTH).map((selector) => selector.replace(/^.* /, ""));
     expect([...framed].sort()).toEqual([
+      ".chooser-popover.floating",
       ".columns-panel",
       ".dialog",
       ".filter-panel-groups",

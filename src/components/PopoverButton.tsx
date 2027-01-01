@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { placeUnder, putMenu } from "../lib/menuPlace";
 
 interface Props {
   className: string;
@@ -9,6 +11,12 @@ interface Props {
   /** What the popover is, for a screen reader. */
   label: string;
   disabled?: boolean;
+  /**
+   * It is drawn on the window itself, under its button or over it, where there
+   * is room (KAN-222): what the button is in would cut it, or hold it under
+   * the rest.
+   */
+  floating?: boolean;
   /** What it holds; `close` once done. */
   children: (close: () => void) => ReactNode;
 }
@@ -17,15 +25,41 @@ interface Props {
  * A button that opens a small dialog under it. Escape or what it holds
  * closes it, the keyboard back on the button; a click outside closes it too.
  */
-export function PopoverButton({ className, content, name, label, disabled, children }: Props) {
+export function PopoverButton({
+  className,
+  content,
+  name,
+  label,
+  disabled,
+  floating = false,
+  children,
+}: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
 
   const close = () => {
     setOpen(false);
     button.current?.focus();
   };
+
+  // Before it is drawn. It is the last of the page: the keyboard goes there.
+  useLayoutEffect(() => {
+    if (!open || !floating) return;
+    const shown = popover.current as HTMLDivElement;
+    const put = () => {
+      putMenu(shown, (size, view) =>
+        placeUnder((button.current as HTMLButtonElement).getBoundingClientRect(), size, view),
+      );
+    };
+    put();
+    shown.focus();
+    window.addEventListener("resize", put);
+    return () => {
+      window.removeEventListener("resize", put);
+    };
+  }, [open, floating]);
 
   useEffect(() => {
     if (!open) return;
@@ -40,7 +74,8 @@ export function PopoverButton({ className, content, name, label, disabled, child
       button.current?.focus();
     };
     const outside = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node) && !inMenu(event)) setOpen(false);
+      const inside = [box, popover].some(({ current }) => current?.contains(event.target as Node));
+      if (!inside && !inMenu(event)) setOpen(false);
     };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("mousedown", outside);
@@ -50,6 +85,17 @@ export function PopoverButton({ className, content, name, label, disabled, child
     };
   }, [open]);
 
+  const held = open && (
+    <div
+      ref={popover}
+      className={floating ? "chooser-popover floating" : "chooser-popover"}
+      role="dialog"
+      aria-label={label}
+      tabIndex={floating ? -1 : undefined}
+    >
+      {children(close)}
+    </div>
+  );
   return (
     <span className="popover-button" ref={box}>
       <button
@@ -67,11 +113,7 @@ export function PopoverButton({ className, content, name, label, disabled, child
       >
         {content}
       </button>
-      {open && (
-        <div className="chooser-popover" role="dialog" aria-label={label}>
-          {children(close)}
-        </div>
-      )}
+      {held && floating ? createPortal(held, document.body) : held}
     </span>
   );
 }

@@ -10,11 +10,11 @@ const SEND_AFTER_MS = 150;
  * moves by many steps), and what was not sent yet is sent when the page
  * closes. `send` must stay the same function.
  */
-export function usePlayerSetting<T>(
-  said: T | undefined,
+export function usePlayerSetting<T, Said extends T | undefined>(
+  said: Said,
   send: (value: T) => void,
   same: (a: T, b: T) => boolean,
-): [T | undefined, (next: T) => void] {
+): [T | Said, (next: T) => void] {
   const [draft, setDraft] = useState<T | null>(null);
   const pending = useRef<{ timer: ReturnType<typeof setTimeout>; value: T } | null>(null);
   // Said back: the player's word from now on, even once changed elsewhere.

@@ -1002,6 +1002,18 @@
   padding: var(--space-1);
 }
 
+/* On the window itself (KAN-222): placed by PopoverButton. */
+.chooser-popover.floating {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: var(--layer-menu);
+  box-sizing: border-box;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  border-radius: var(--round-panel);
+  padding: var(--space-3) calc(var(--space-3) - var(--scroll-bar));
+}
+
 .drop-line {
   position: absolute;
   left: 0;

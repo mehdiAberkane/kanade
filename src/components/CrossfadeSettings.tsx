@@ -1,5 +1,11 @@
 import { useCallback } from "react";
-import { crossfadeText, MAX_CROSSFADE_SECONDS, useAudio, type Crossfade } from "../lib/audio";
+import {
+  crossfadeText,
+  MAX_CROSSFADE_SECONDS,
+  useAudio,
+  type Audio,
+  type Crossfade,
+} from "../lib/audio";
 import { usePlayerSetting } from "../lib/usePlayerSetting";
 import { Slider } from "./Slider";
 
@@ -10,17 +16,10 @@ import { Slider } from "./Slider";
  * track on.
  */
 export function CrossfadeSettings() {
-  const { state, control, error } = useAudio();
-  const send = useCallback(
-    (crossfade: Crossfade) => {
-      control({ action: "crossfade", crossfade });
-    },
-    [control],
-  );
-  const [crossfade, set] = usePlayerSetting(state?.crossfade, send, same);
-  // Until the player answers: its controls, greyed.
+  const audio = useAudio();
+  const [crossfade, set] = useCrossfade(audio);
   const shown = crossfade ?? NONE;
-  const { seconds } = shown;
+  const { error } = audio;
 
   return (
     <div className="card settings-section">
@@ -30,26 +29,12 @@ export function CrossfadeSettings() {
         l'autre monte, sans silence entre les deux. « Suivant », « Précédent » ou un morceau choisi
         passent toujours par un fondu court, sans coupure sèche.
       </p>
-      <label className="settings-row">
-        Durée
-        <Slider
-          min={0}
-          max={MAX_CROSSFADE_SECONDS}
-          step={0.5}
-          value={seconds}
-          aria-valuetext={crossfadeText(seconds)}
-          disabled={!crossfade}
-          onChange={(event) => {
-            set({ ...shown, seconds: Number(event.target.value) });
-          }}
-        />
-        <span>{crossfadeText(seconds)}</span>
-      </label>
+      <Length name="Durée" crossfade={crossfade} set={set} />
       <label className="settings-row">
         <input
           type="checkbox"
           checked={shown.albumsGapless}
-          disabled={!crossfade || seconds === 0}
+          disabled={!crossfade || shown.seconds === 0}
           onChange={(event) => {
             set({ ...shown, albumsGapless: event.target.checked });
           }}
@@ -65,6 +50,52 @@ export function CrossfadeSettings() {
         </p>
       )}
     </div>
+  );
+}
+
+/** How long it is, alone: in the player's « Son » (KAN-222). */
+export function CrossfadeLength({ audio }: { audio: Audio }) {
+  const [crossfade, set] = useCrossfade(audio);
+  return <Length name="Fondu enchaîné" crossfade={crossfade} set={set} />;
+}
+
+function useCrossfade({ state, control }: Audio) {
+  const send = useCallback(
+    (crossfade: Crossfade) => {
+      control({ action: "crossfade", crossfade });
+    },
+    [control],
+  );
+  return usePlayerSetting(state?.crossfade, send, same);
+}
+
+function Length({
+  name,
+  crossfade,
+  set,
+}: {
+  name: string;
+  crossfade: Crossfade | undefined;
+  set: (next: Crossfade) => void;
+}) {
+  // Until the player answers: greyed.
+  const shown = crossfade ?? NONE;
+  return (
+    <label className="settings-row">
+      {name}
+      <Slider
+        min={0}
+        max={MAX_CROSSFADE_SECONDS}
+        step={0.5}
+        value={shown.seconds}
+        aria-valuetext={crossfadeText(shown.seconds)}
+        disabled={!crossfade}
+        onChange={(event) => {
+          set({ ...shown, seconds: Number(event.target.value) });
+        }}
+      />
+      <span>{crossfadeText(shown.seconds)}</span>
+    </label>
   );
 }
 
