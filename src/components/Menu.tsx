@@ -12,16 +12,9 @@ import {
 } from "react";
 import type { KeyboardEvent, PointerEvent, ReactElement, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
+import { ariaCombo, comboText, type Combo } from "../lib/combos";
 import { placeBeside, placeMenu, placeUnder, putMenu } from "../lib/menuPlace";
 import { Icon, type IconName } from "./Icon";
-
-/** The keys an entry says, and their names for a screen reader. */
-const KEYS = {
-  Entrée: "Enter",
-  "Ctrl+Entrée": "Control+Enter",
-  Suppr: "Delete",
-  F2: "F2",
-} as const;
 
 /** An entry of a menu. */
 export interface MenuEntry {
@@ -32,7 +25,7 @@ export interface MenuEntry {
   panel?: (done: () => void) => ReactNode;
   icon?: IconName;
   /** The key that does the same without the menu, said on its right. */
-  keys?: keyof typeof KEYS;
+  keys?: Combo;
   /** More about it, under the mouse. */
   hint?: string;
   /** One of a few choices: whether it is the one in use. */
@@ -312,7 +305,7 @@ function Entry({ entry }: { entry: MenuEntry }) {
       aria-label={greyed ? label : undefined}
       aria-disabled={why === undefined ? undefined : greyed}
       aria-describedby={greyed ? reason : undefined}
-      aria-keyshortcuts={keys && KEYS[keys]}
+      aria-keyshortcuts={keys && ariaCombo(keys)}
       onClick={() => {
         if (greyed) return;
         run?.();
@@ -332,7 +325,7 @@ function Entry({ entry }: { entry: MenuEntry }) {
           </span>
         )}
       </span>
-      {keys && <kbd aria-hidden="true">{keys}</kbd>}
+      {keys && <kbd aria-hidden="true">{comboText(keys)}</kbd>}
     </button>
   );
 }

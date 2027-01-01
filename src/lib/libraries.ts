@@ -1,6 +1,7 @@
 // The libraries (Rust: library::LibraryView and the commands of
 // commands.rs) and what the interface says about them.
 import type { Exclusions } from "./exclusions";
+import type { ChangedKeys } from "./keys";
 import { problemText, type RuleProblem } from "./rules";
 import type { TagField } from "./tags";
 import type { TemplateProblem } from "./tidy";
@@ -200,6 +201,8 @@ export interface Settings {
   followPlaying: boolean;
   /** Kanade opens on « Accueil » (KAN-213), rather than on the music. */
   opensHome: boolean;
+  /** The keys that differ from Winamp's (KAN-216, keys.ts). */
+  keys: ChangedKeys;
 }
 
 /** The events the Rust side sends (commands.rs). */

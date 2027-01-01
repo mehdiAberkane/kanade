@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { GLOBAL_SHORTCUTS, refusedText, SHORTCUTS, type HotkeysState } from "../lib/keys";
+import { GLOBAL_SHORTCUTS, LIST_KEYS, refusedText, type HotkeysState } from "../lib/keys";
 import { errorText } from "../lib/libraries";
+import { useKeys } from "../lib/useKeys";
+import { OwnKeys } from "./OwnKeys";
 import { ShortcutTable } from "./PlayerKeys";
 
 /**
- * Réglages › Raccourcis clavier (KAN-75): Winamp's keys of the
- * window, and its global hotkeys, off by default: while on, they take
- * these keys from every other program. Kept for this PC only.
+ * Réglages › Raccourcis clavier (KAN-75): the keys of the window, which the
+ * user may change (KAN-216), and the global hotkeys, Winamp's, off by
+ * default: while on, they take these keys from every other program. Kept for
+ * this PC only.
  */
 export function KeysSettings() {
+  const keys = useKeys();
   const [hotkeys, setHotkeys] = useState<HotkeysState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,6 +34,16 @@ export function KeysSettings() {
   return (
     <div className="card settings-section">
       <h2>Raccourcis clavier</h2>
+      <p className="hint">
+        Partout dans la fenêtre, sur la Scène et dans le mini-lecteur, hors d'un champ de texte.
+        Clique sur une touche pour la changer.{" "}
+        {keys.hint("La liste se montre aussi d'une touche", "help")}.
+      </p>
+      <OwnKeys />
+      <h3>Dans les listes</h3>
+      <p className="hint">Ces touches ne se changent pas.</p>
+      <ShortcutTable shortcuts={LIST_KEYS} label="Raccourcis des listes" />
+      <h3>Dans tout Windows</h3>
       <label className="settings-row">
         <input
           type="checkbox"
@@ -51,20 +65,7 @@ export function KeysSettings() {
           {error}
         </p>
       )}
-      <div className="shortcut-tables">
-        <div>
-          <h3>Dans la fenêtre</h3>
-          <p className="hint">
-            Ceux de Winamp, pour le lecteur intégré de Kanade : partout dans la fenêtre, hors d'un
-            champ de texte. F1 les montre aussi.
-          </p>
-          <ShortcutTable shortcuts={SHORTCUTS} label="Raccourcis de la fenêtre" />
-        </div>
-        <div>
-          <h3>Raccourcis globaux</h3>
-          <ShortcutTable shortcuts={GLOBAL_SHORTCUTS} label="Raccourcis globaux" />
-        </div>
-      </div>
+      <ShortcutTable shortcuts={GLOBAL_SHORTCUTS} label="Raccourcis globaux" />
     </div>
   );
 }

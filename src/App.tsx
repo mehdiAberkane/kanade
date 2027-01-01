@@ -67,6 +67,7 @@ import { FollowContext, useFollowSetting } from "./lib/follow";
 import { isRecent, keepRecent } from "./lib/home";
 import { useKeptScroll } from "./lib/keptScroll";
 import { openingPlace, useOpeningKept } from "./lib/opening";
+import { useKeysKept } from "./lib/useKeys";
 import { PAGES } from "./lib/pages";
 import { StageContext, useStageState } from "./lib/stage";
 import { statusLine } from "./lib/updater";
@@ -108,6 +109,7 @@ function App() {
   /** Whether the lists go to each new track of the player (KAN-163). */
   const follows = useFollowSetting();
   useOpeningKept();
+  useKeysKept();
   return (
     <AppearanceProvider>
       <FollowContext.Provider value={follows}>

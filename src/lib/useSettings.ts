@@ -32,6 +32,24 @@ export function useSettingsRead(apply: (settings: Settings) => void): void {
 /** What was last read or saved: a box shown again is right at once. */
 let last: Settings | null = null;
 
+/** One after the other: each starts from what the one before saved. */
+let saving: Promise<unknown> = Promise.resolve();
+
+/**
+ * Saves these settings, the others as they are on the disk: two parts of a
+ * page each change their own.
+ */
+export function saveSettings(change: Partial<Settings>): Promise<void> {
+  const saved = saving.then(async () => {
+    const settings = { ...(await invoke<Settings>("settings_get")), ...change };
+    await invoke("settings_set", { settings });
+    last = settings;
+    window.dispatchEvent(new Event(SETTINGS_SAVED));
+  });
+  saving = saved.catch(() => undefined);
+  return saved;
+}
+
 export function useSettings() {
   const [settings, setSettings] = useState(last);
   const [failure, setFailure] = useState<string | null>(null);
@@ -58,13 +76,10 @@ export function useSettings() {
   async function save(change: Partial<Settings>) {
     // The boxes stay disabled until the settings are read.
     const before = settings as Settings;
-    const next = { ...before, ...change };
-    setSettings(next);
+    setSettings({ ...before, ...change });
     setFailure(null);
     try {
-      await invoke("settings_set", { settings: next });
-      last = next;
-      window.dispatchEvent(new Event(SETTINGS_SAVED));
+      await saveSettings(change);
     } catch (e) {
       setSettings(before);
       setFailure(errorText(e));

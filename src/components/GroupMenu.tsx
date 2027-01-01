@@ -23,7 +23,7 @@ export function GroupMenu({ x, y, group, onClose }: GroupMenuAsked & { onClose: 
       playback && {
         label: playback.builtin ? "Lire" : `Lire avec ${playback.name}`,
         icon: "play",
-        keys: "Ctrl+Entrée",
+        keys: "ctrl+enter",
         run: () => {
           playback.play(group.tracks(), false, origin);
         },

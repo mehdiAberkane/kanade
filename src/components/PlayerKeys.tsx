@@ -10,7 +10,8 @@ import {
   HOTKEY_SEARCH,
   keyAction,
   parseTime,
-  SHORTCUTS,
+  LIST_KEYS,
+  shortcutsOf,
   windowOpen,
   type KeyAction,
   type Shortcut,
@@ -22,6 +23,7 @@ import { useStage } from "../lib/stage";
 import { switchTimeShown } from "../lib/timeShown";
 import { doAgain, takeBack } from "../lib/undo";
 import { useTauriEvents } from "../lib/useLibraries";
+import { useKeys } from "../lib/useKeys";
 import { useOpenLibrary } from "../lib/useModules";
 import { useBuiltinChosen } from "../lib/usePlayer";
 import { CommandPalette } from "./CommandPalette";
@@ -29,15 +31,16 @@ import { Dialog, DialogActions } from "./Dialog";
 import { SettingsLinks } from "./SettingsLinks";
 
 /**
- * The built-in player's keys, Winamp's (KAN-75), anywhere in the window but
- * in a text field or an open window: Z, X, C, V, B, the arrows, the keypad…
- * (lib/keys.ts). F1 lists them; Ctrl+J asks a time to go to; Ctrl+K opens
+ * The keys of the window (KAN-75), anywhere in it but in a text field or an
+ * open window: Winamp's, or those the user chose (KAN-216, lib/useKeys.ts).
+ * F1 lists them; Ctrl+J asks a time to go to; Ctrl+K opens
  * the palette of commands. Ctrl+Alt+J, from any program (hotkeys.rs), comes
  * to the search.
  */
 export function PlayerKeys() {
   const { state, control } = useAudio(playerRefused);
   const builtin = useBuiltinChosen();
+  const { map } = useKeys();
   const navigation = useNavigation();
   const { showPlaying } = useGoTo();
   const openLibrary = useOpenLibrary();
@@ -106,7 +109,7 @@ export function PlayerKeys() {
     const onKey = (event: KeyboardEvent) => {
       // A list's own arrows, or an editor's keys, are theirs.
       if (event.defaultPrevented || windowOpen()) return;
-      const action = keyAction(event, focusOf(event.target), state, builtin);
+      const action = keyAction(event, focusOf(event.target), state, builtin, map);
       if (!action) return;
       event.preventDefault();
       run(action);
@@ -115,7 +118,7 @@ export function PlayerKeys() {
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [state, builtin, run]);
+  }, [state, builtin, map, run]);
 
   useTauriEvents(
     useCallback(
@@ -159,17 +162,21 @@ export function PlayerKeys() {
   return null;
 }
 
-/** The keys and what they do, as a table. */
+/** What the keys do, and the keys, as a table. */
 export function ShortcutTable({ shortcuts, label }: { shortcuts: Shortcut[]; label: string }) {
   return (
     <table className="shortcut-table" aria-label={label}>
       <tbody>
         {shortcuts.map((s) => (
-          <tr key={s.keys}>
-            <th scope="row">
-              <kbd>{s.keys}</kbd>
-            </th>
-            <td>{s.does}</td>
+          <tr key={s.does}>
+            <th scope="row">{s.does}</th>
+            <td>
+              <span className="key-list">
+                {s.keys.map((key) => (
+                  <kbd key={key}>{key}</kbd>
+                ))}
+              </span>
+            </td>
           </tr>
         ))}
       </tbody>
@@ -177,18 +184,20 @@ export function ShortcutTable({ shortcuts, label }: { shortcuts: Shortcut[]; lab
   );
 }
 
-/** F1: the keys of the window. */
+/** F1: the keys of the window, those in use. */
 function ShortcutsWindow({ onClose }: { onClose: () => void }) {
+  const { map } = useKeys();
+  const answering = shortcutsOf(map).filter((s) => s.keys.length > 0);
   return (
     <Dialog title="Raccourcis clavier" className="shortcuts-window" onClose={onClose}>
       <p className="hint">
         <SettingsLinks onGo={onClose}>
-          {"Ceux de Winamp, pour le lecteur intégré, partout hors d'un champ de texte. Les " +
-            "raccourcis globaux se règlent dans Réglages › Raccourcis clavier."}
+          {"Partout dans la fenêtre, hors d'un champ de texte ; les touches du lecteur vont au " +
+            "lecteur intégré. Elles se changent dans Réglages › Raccourcis clavier."}
         </SettingsLinks>
       </p>
       <div className="shortcuts-scroll">
-        <ShortcutTable shortcuts={SHORTCUTS} label="Raccourcis de la fenêtre" />
+        <ShortcutTable shortcuts={[...answering, ...LIST_KEYS]} label="Raccourcis de la fenêtre" />
       </div>
       <DialogActions action={{ text: "Fermer", onClick: onClose }} />
     </Dialog>

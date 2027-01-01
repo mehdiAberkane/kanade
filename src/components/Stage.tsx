@@ -16,6 +16,8 @@ import { Progress } from "./NowPlaying";
 import { BigCover, CoverFrame, useComing } from "./NowSide";
 import { goOn, PlayerButtons } from "./PlayerButtons";
 import { Waves } from "./Waves";
+import { comboText } from "../lib/combos";
+import { useKeys, type Keys } from "../lib/useKeys";
 
 /** Nothing moved for this long: what is there to be used fades. */
 const STILL_MS = 3000;
@@ -24,10 +26,11 @@ const SOON_MS = 15_000;
 /** The next tracks asked for: the first the player reads is announced. */
 const AHEAD = 5;
 
-/** `onLeave`: Escape and its button. F11 is the window's (PlayerKeys). */
+/** `onLeave`: Escape and its button. Its key is the window's (PlayerKeys). */
 export function Stage({ onLeave }: { onLeave: () => void }) {
   const { state, control } = useAudio(playerRefused);
   const { appearance, theme } = useAppearance();
+  const keys = useKeys();
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
   const waves = appearance.waves && !appearance.reduceMotion && !fewer && !appearance.highContrast;
   const current = state?.current ?? null;
@@ -116,7 +119,7 @@ export function Stage({ onLeave }: { onLeave: () => void }) {
         type="button"
         className="now-btn stage-fades stage-close"
         aria-label="Quitter la Scène"
-        title="Quitter la Scène (F11 ou Échap)"
+        title={`Quitter la Scène (${outOf(keys)})`}
         onClick={onLeave}
       >
         <Icon name="close" />
@@ -210,12 +213,16 @@ function Titles({ track }: { track: Playable }) {
   );
 }
 
+/** What leaves the Scène: « F11 ou Échap ». */
+const outOf = ({ map }: Keys) => [...map.stage.slice(0, 1).map(comboText), "Échap"].join(" ou ");
+
 function NothingPlaying() {
+  const keys = useKeys();
   return (
     <>
       <h1 className="stage-title">Rien en cours</h1>
       <p className="stage-album">
-        Dépose des fichiers ici, ou quitte la Scène (F11 ou Échap) pour choisir un morceau.
+        Dépose des fichiers ici, ou quitte la Scène ({outOf(keys)}) pour choisir un morceau.
       </p>
     </>
   );

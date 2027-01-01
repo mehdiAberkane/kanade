@@ -150,6 +150,21 @@ describe("Mini player (KAN-78)", () => {
     expect(sent()).toHaveLength(4);
   });
 
+  it("answers the keys the user chose, and keeps the others from the page (KAN-216)", async () => {
+    localStorage.setItem("kanade.keys", JSON.stringify({ next: ["ctrl+arrowright"] }));
+    const { calls } = backend();
+    const mini = await renderMini();
+    await mini.screen.findByRole("button", { name: "Pause" });
+    const sent = () => calls.filter((c) => c.cmd === "audio_control").length;
+    await mini.user.keyboard("b");
+    expect(sent()).toBe(0);
+    const press = (more = {}) =>
+      mini.fireEvent.keyDown(document.body, { key: "ArrowRight", ctrlKey: true, ...more });
+    // false: kept from the page, held too.
+    expect([press(), press({ repeat: true })]).toEqual([false, false]);
+    expect(sent()).toBe(1);
+  });
+
   it("says when nothing plays", async () => {
     const { calls } = backend({}, false);
     const mini = await renderMini();

@@ -7,6 +7,7 @@ import { nextRepeat, REPEAT_LABELS, type Control, type PlayerState } from "../li
 import { PLAYER, playerRefused, say } from "../lib/notices";
 import { Icon } from "./Icon";
 import { SleepLeft } from "./SleepMenu";
+import { useKeys } from "../lib/useKeys";
 
 /** « Continuer dans le même esprit » (KAN-95): why nothing follows is said. */
 export function goOn(): void {
@@ -27,6 +28,7 @@ export function PlayerButtons({
   /** One more button after them: the Scène's heart (KAN-162). */
   children?: ReactNode;
 }) {
+  const keys = useKeys();
   return (
     <div className="now-buttons">
       <button
@@ -93,7 +95,7 @@ export function PlayerButtons({
         <button
           type="button"
           className="chip now-stop-after"
-          title="Ne plus s'arrêter après ce morceau (Ctrl+V)"
+          title={keys.hint("Ne plus s'arrêter après ce morceau", "stopAfter")}
           onClick={() => {
             control({ action: "stopAfter", on: false });
           }}

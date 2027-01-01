@@ -8,6 +8,7 @@ import { GroupActions, GroupHeader } from "./GroupHeader";
 import type { MenuEntry, MenuGroup, SubMenu } from "./Menu";
 import { NamedHeading } from "./NamedHeading";
 import { PlaylistThumb } from "./SideLists";
+import { useKeys } from "../lib/useKeys";
 
 interface Props {
   playlist: Playlist;
@@ -43,6 +44,7 @@ export function PlaylistHeader(props: Props) {
   const { playlist, tracks } = props;
   const { rule, name } = playlist;
   const entries = useGroupEntries(tracks, name, [playlist.id]);
+  const keys = useKeys();
   const sum = totals(tracks);
   const line = [
     count(playlist.tracks.length, "morceau", "morceaux"),
@@ -69,7 +71,7 @@ export function PlaylistHeader(props: Props) {
       },
     ],
     [
-      { label: "Renommer…", icon: "pencil", keys: "F2", run: props.onRename },
+      { label: "Renommer…", icon: "pencil", keys: keys.one("rename"), run: props.onRename },
       { label: "Dupliquer", icon: "duplicates", run: props.onDuplicate },
       folderEntry(props),
     ],

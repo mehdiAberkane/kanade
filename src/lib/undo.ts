@@ -12,7 +12,7 @@ import { hush, hushGesture, say, type NoticeAction } from "./notices";
 /** Gestures kept, the last ones; as many as playlists/undo.rs keeps. */
 export const MOST = 50;
 
-export type GestureKind = "list" | "queue" | "marks" | "tags" | "tidy" | "trash" | "cover";
+export type GestureKind = "list" | "queue" | "marks" | "tags" | "tidy" | "trash" | "cover" | "keys";
 
 export interface Gesture {
   kind: GestureKind;

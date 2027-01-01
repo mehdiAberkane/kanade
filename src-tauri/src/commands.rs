@@ -6358,7 +6358,8 @@ pub(crate) mod tests {
                 "onlineLookup": false,
                 "autoListSize": 50,
                 "followPlaying": true,
-                "opensHome": true
+                "opensHome": true,
+                "keys": {}
             })
         );
         invoke(
@@ -6377,7 +6378,8 @@ pub(crate) mod tests {
                 "onlineLookup": false,
                 "autoListSize": 50,
                 "followPlaying": true,
-                "opensHome": true
+                "opensHome": true,
+                "keys": {}
             })
         );
 

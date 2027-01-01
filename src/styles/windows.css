@@ -840,6 +840,14 @@
 
 .shortcut-table th {
   font-weight: 400;
+}
+
+/* A key never breaks, a list of them does. */
+.key-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
   white-space: nowrap;
 }
 

@@ -35,6 +35,7 @@ import { SettingsLinks } from "./SettingsLinks";
 import { SleepMenu } from "./SleepMenu";
 import { Slider } from "./Slider";
 import { Waves } from "./Waves";
+import { useKeys } from "../lib/useKeys";
 
 interface Place {
   /** The médiathèque's « En cours » column (KAN-66), and its button here. */
@@ -91,8 +92,9 @@ function Player({
   // Not under the Scène, which has its own (KAN-158): the sound is measured
   // for one place of the window at a time.
   const stage = useStage();
+  const keys = useKeys();
   const waves = appearance.waves && !appearance.reduceMotion && !fewer && !stage.open;
-  // « Montrer le morceau en cours » (KAN-93), Maj+J too.
+  // « Montrer le morceau en cours » (KAN-93), a key too.
   const { showPlaying } = useGoTo();
   if (!state || (state.current === null && state.queueLength === 0)) {
     if (block) return state && <EmptyBlock />;
@@ -132,7 +134,10 @@ function Player({
                 type="button"
                 className="now-btn"
                 aria-label="Montrer le morceau en cours"
-                title="Montrer le morceau en cours, dans la liste d'où il est lu (Maj+J)"
+                title={keys.hint(
+                  "Montrer le morceau en cours, dans la liste d'où il est lu",
+                  "reveal",
+                )}
                 onClick={showPlaying}
               >
                 <Icon name="locate" />
@@ -200,7 +205,7 @@ function Player({
           type="button"
           className="now-btn"
           aria-label="Scène"
-          title="Scène : la musique en plein écran (F11)"
+          title={keys.hint("Scène : la musique en plein écran", "stage")}
           onClick={stage.toggle}
         >
           <Icon name="stage" />
@@ -364,6 +369,7 @@ export function Progress({
 }) {
   const heard = usePosition(state);
   const timeShown = useTimeShown();
+  const keys = useKeys();
   /** Where the user drags to, until they let go. */
   const [dragged, setDragged] = useState<number | null>(null);
   const duration = state.current?.durationMs ?? 0;
@@ -399,7 +405,7 @@ export function Progress({
           onBlur={commit}
         />
       </div>
-      {/* The time left or the length, as in Winamp: a click or Ctrl+T (KAN-75). */}
+      {/* The time left or the length, as in Winamp: a click or a key (KAN-75). */}
       <button
         type="button"
         className="now-time now-time-switch"
@@ -408,7 +414,7 @@ export function Progress({
             ? `Temps restant ${clock(duration - at)}, afficher la durée`
             : `Durée ${clock(duration)}, afficher le temps restant`
         }
-        title="Temps restant ou durée (Ctrl+T)"
+        title={keys.hint("Temps restant ou durée", "clock")}
         onClick={switchTimeShown}
       >
         {timeShown === "left" ? `-${clock(duration - at)}` : clock(duration)}

@@ -20,6 +20,7 @@ import { Icon } from "./Icon";
 import { JumpTo } from "./JumpTo";
 import { Slider } from "./Slider";
 import { onPlayButton, TilePlay } from "./TilePlay";
+import { isCtrlArrow } from "../lib/combos";
 
 /** The title an album is shown by. */
 export const titleOf = (album: Album) => album.title || NO_ALBUM;
@@ -205,7 +206,7 @@ export function AlbumTiles(props: TilesProps) {
       Home: 0,
       End: albums.length - 1,
     };
-    if (event.key in moves) {
+    if (event.key in moves && !isCtrlArrow(event)) {
       event.preventDefault();
       moveFocus(moves[event.key]);
       return;
