@@ -1,6 +1,5 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import {
-  appliedText,
   clock,
   lastingText,
   useAudio,
@@ -36,6 +35,7 @@ import { SleepMenu } from "./SleepMenu";
 import { Slider } from "./Slider";
 import { Waves } from "./Waves";
 import { useKeys } from "../lib/useKeys";
+import { Volume } from "./Volume";
 
 interface Place {
   /** The médiathèque's « En cours » column (KAN-66), and its button here. */
@@ -152,29 +152,7 @@ function Player({
         <Progress state={state} control={control} waves={waves && wavesOf(appearance)} />
       </div>
       <div className="now-side">
-        <button
-          type="button"
-          className="now-btn"
-          aria-label={state.muted ? "Remettre le son" : "Couper le son"}
-          aria-pressed={state.muted}
-          title={state.muted ? "Remettre le son" : "Couper le son"}
-          onClick={() => {
-            control({ action: "mute", muted: !state.muted });
-          }}
-        >
-          <Icon name={state.muted || state.volume === 0 ? "mute" : "volume"} />
-        </button>
-        <Slider
-          className="now-volume"
-          aria-label="Volume"
-          title={state.gain ? appliedText(state.gain) : undefined}
-          min={0}
-          max={100}
-          value={Math.round(state.volume * 100)}
-          onChange={(event) => {
-            control({ action: "volume", volume: Number(event.target.value) / 100 });
-          }}
-        />
+        <Volume state={state} control={control} />
         <SleepMenu sleep={state.sleep} control={control} floating={block !== undefined} />
         {column && (
           <button

@@ -47,8 +47,7 @@ const FAMILIES = {
       "20px": 1,
       "28px": 2,
       // The Scene.
-      "0.9rem": 2,
-      "1.4rem": 1,
+      "0.9rem": 1,
       "1.6rem": 1,
       "2rem": 2,
       "3.4rem": 1,
@@ -124,7 +123,7 @@ const FAMILIES = {
     parts: durations,
     steps: [],
     before: {},
-    own: { "500ms": 1, "900ms": 2 },
+    own: { "900ms": 2 },
   },
 } satisfies Record<string, Family>;
 

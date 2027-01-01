@@ -2798,9 +2798,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     transparence choisie (`coverLook`). Tout le texte y a donc la couleur du texte, jamais le
     gris ; la couleur principale n'y dessine que des boutons et la barre (3:1). Sans
     pochette, le décor de la palette ou l'image choisie. En contraste élevé, rien.
-  - Les boutons (`PlayerButtons.tsx`, ceux de la barre), la position et la souris
-    s'effacent après 3 s sans rien bouger, sauf un bouton pris au clavier. Le morceau
+  - Les boutons (`PlayerButtons.tsx`, ceux de la barre), la position, la bande basse et la
+    souris s'effacent après 3 s sans rien bouger, sauf un bouton pris au clavier. Le morceau
     suivant est annoncé 15 s avant la fin, si le lecteur y va de lui-même.
+  - Bande basse (KAN-218) : le volume (`Volume.tsx`, celui du lecteur) et les trois morceaux
+    suivants, qu'un clic joue. L'annonce du suivant prend sa place quand elle s'efface : rien
+    ne bouge. L'artiste et l'album mènent à leur page (`GoToLink`, qui quitte la Scène).
   - Une seule paire d'ondes à la fois par fenêtre (`audio_scope`) : celles de la barre
     s'arrêtent sur la Scène.
   - L'écran peut s'éteindre : Kanade n'empêche pas sa mise en veille.

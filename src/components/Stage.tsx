@@ -1,10 +1,19 @@
 // The Scène (KAN-158): the music and nothing else, over the whole screen, to
 // be seen from far. A large cover, the title larger still, the sound's waves
-// along the bottom. The buttons, the position and the pointer fade once
-// nothing moves, and the next track is announced as this one ends.
+// along the bottom. The buttons, the position, the volume, the next tracks
+// (KAN-218) and the pointer fade once nothing moves, and the next track is
+// announced as this one ends.
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { coverLook, wavesOf } from "../lib/appearance";
-import { lastingText, useAudio, usePosition, type Playable, type PlayerState } from "../lib/audio";
+import {
+  lastingText,
+  useAudio,
+  usePosition,
+  type ComingTrack,
+  type Control,
+  type Playable,
+  type PlayerState,
+} from "../lib/audio";
 import { useLastCover } from "../lib/covers";
 import { windowOpen } from "../lib/keys";
 import { playerRefused } from "../lib/notices";
@@ -18,6 +27,9 @@ import { goOn, PlayerButtons } from "./PlayerButtons";
 import { Waves } from "./Waves";
 import { comboText } from "../lib/combos";
 import { useKeys, type Keys } from "../lib/useKeys";
+import { jumpTo } from "../lib/queue";
+import { GoToLink } from "./GoToLink";
+import { Volume } from "./Volume";
 
 /** Nothing moved for this long: what is there to be used fades. */
 const STILL_MS = 3000;
@@ -25,6 +37,8 @@ const STILL_MS = 3000;
 const SOON_MS = 15_000;
 /** The next tracks asked for: the first the player reads is announced. */
 const AHEAD = 5;
+/** Those shown, to be played at a click. */
+const SHOWN = 3;
 
 /** `onLeave`: Escape and its button. Its key is the window's (PlayerKeys). */
 export function Stage({ onLeave }: { onLeave: () => void }) {
@@ -102,14 +116,7 @@ export function Stage({ onLeave }: { onLeave: () => void }) {
           )}
         </div>
       </div>
-      {state && current && (
-        <div className="stage-foot">
-          <div className="stage-fades">
-            <Progress state={state} control={control} />
-          </div>
-          <Announced state={state} current={current} />
-        </div>
-      )}
+      {state && current && <Foot state={state} current={current} control={control} />}
       {waves && (
         <div className="stage-waves">
           <Waves colours={wavesOf(appearance)} thickness={2} />
@@ -192,7 +199,7 @@ const LONG = 28;
 const LONGER = 70;
 
 function Titles({ track }: { track: Playable }) {
-  const title = track.title || "Morceau introuvable";
+  const title = titleOf(track);
   const size = title.length > LONGER ? "longer" : title.length > LONG ? "long" : undefined;
   return (
     <>
@@ -200,18 +207,79 @@ function Titles({ track }: { track: Playable }) {
         {title}
       </h1>
       {track.artist && (
-        <p className="stage-artist" title={track.artist}>
-          {track.artist}
+        <p className="stage-artist">
+          <GoToLink track={track} kind="artist" text={track.artist} />
         </p>
       )}
       {track.album && (
-        <p className="stage-album" title={track.album}>
-          {track.album}
+        <p className="stage-album">
+          <GoToLink track={track} kind="album" text={track.album} />
         </p>
       )}
     </>
   );
 }
+
+/**
+ * Where the track is, then the volume and what comes next, all out of sight
+ * once nothing moves. In their place, the next track is announced: nothing
+ * else moves as they come and go.
+ */
+function Foot({
+  state,
+  current,
+  control,
+}: {
+  state: PlayerState;
+  current: Playable;
+  control: (c: Control) => void;
+}) {
+  const coming = useComing(state, AHEAD);
+  return (
+    <div className="stage-foot">
+      <div className="stage-fades">
+        <Progress state={state} control={control} />
+      </div>
+      <div className="stage-low">
+        <div className="stage-fades stage-more">
+          <div className="stage-volume">
+            <Volume state={state} control={control} />
+          </div>
+          {coming.length > 0 && <Next coming={coming.slice(0, SHOWN)} />}
+        </div>
+        <Announced state={state} current={current} coming={coming} />
+      </div>
+    </div>
+  );
+}
+
+/** « Ensuite »: a click plays one, the Scène still there. */
+function Next({ coming }: { coming: ComingTrack[] }) {
+  return (
+    <section className="stage-coming" aria-label="Ensuite">
+      <h2>Ensuite</h2>
+      <ol>
+        {coming.map((track, i) => (
+          <li key={i} className={track.skip ? "dim" : undefined}>
+            <button
+              type="button"
+              className="now-next-play"
+              title="Lire ce morceau"
+              onClick={() => {
+                jumpTo({ position: track.position, id: track.id });
+              }}
+            >
+              <span className="now-next-title">{titleOf(track)}</span>
+              {track.artist && <span className="now-next-artist">{track.artist}</span>}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+const titleOf = (track: Playable) => track.title || "Morceau introuvable";
 
 /** What leaves the Scène: « F11 ou Échap ». */
 const outOf = ({ map }: Keys) => [...map.stage.slice(0, 1).map(comboText), "Échap"].join(" ou ");
@@ -233,16 +301,24 @@ function NothingPlaying() {
  * position: the rest is not drawn again for it. Its line is kept empty until
  * then: nothing moves as it comes.
  */
-function Announced({ state, current }: { state: PlayerState; current: Playable }) {
+function Announced({
+  state,
+  current,
+  coming,
+}: {
+  state: PlayerState;
+  current: Playable;
+  coming: ComingTrack[];
+}) {
   const at = usePosition(state);
-  const next = useComing(state, AHEAD).find((track) => !track.skip);
+  const next = coming.find((track) => !track.skip);
   const { durationMs } = current;
   const soon = durationMs !== null && durationMs - at <= SOON_MS;
   return (
     <p className="stage-next">
       {soon && next && goesOnTo(state, current, next) && (
         <span className="stage-announced">
-          Ensuite : <strong>{next.title || "Morceau introuvable"}</strong>
+          Ensuite : <strong>{titleOf(next)}</strong>
           {next.artist && ` · ${next.artist}`}
         </span>
       )}

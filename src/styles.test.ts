@@ -1217,8 +1217,10 @@ describe("the Scène (KAN-158)", () => {
     <div class="stage">
       <div class="stage-main"><div class="stage-side">
         <h1 class="stage-title">Un</h1>
+        <p class="stage-artist"><button class="link-btn"></button></p>
         <div class="stage-fades"><div class="now-buttons"><button class="now-btn"></button></div></div>
       </div></div>
+      <div class="stage-low"><div class="stage-fades stage-more"></div><p class="stage-next"></p></div>
       <button class="now-btn stage-fades stage-close"></button>
     </div>`;
   const SHEETS = [BUTTONS, app, stage, themes];
@@ -1237,6 +1239,18 @@ describe("the Scène (KAN-158)", () => {
     for (const selector of [".stage", ".stage-title", ".now-btn"])
       expect(styleOf(selector).cursor).toBe("none");
     expect(styleOf(".stage-title").opacity || "1").toBe("1");
+  });
+
+  it("has the next track announced in the place of what fades (KAN-218)", () => {
+    show(STAGE, SHEETS, DEFAULT_APPEARANCE, "dark");
+    const seen = () =>
+      [".stage-more", ".stage-next"].map((selector) => styleOf(selector).opacity || "1");
+    expect(seen()).toEqual(["1", "0"]);
+    expect(styleOf(".stage-artist .link-btn").pointerEvents || "auto").toBe("auto");
+    document.querySelector(".stage")?.setAttribute("data-still", "true");
+    expect(seen()).toEqual(["0", "1"]);
+    // A name stays in sight, but not the pointer that would press it.
+    expect(styleOf(".stage-artist .link-btn").pointerEvents).toBe("none");
   });
 
   it("hides the page behind, but for the band dropped files go to", () => {
