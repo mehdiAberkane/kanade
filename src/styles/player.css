@@ -233,6 +233,14 @@
   font-size: var(--type-small);
 }
 
+/* The narrowest window: the title before the number of tracks queued, which
+   their panel says (KAN-222). */
+@media (width < 860px) {
+  .now-playing .now-count {
+    display: none;
+  }
+}
+
 .now-notice {
   grid-column: 1 / -1;
   margin: 0;
@@ -422,6 +430,29 @@
 
 .sleep-choices .icon {
   color: var(--accent);
+}
+
+/* « Son » (KAN-222): the equalizer as in a block, then one row each. */
+.sound-panel {
+  width: 21rem;
+}
+
+.sound-panel .eq-block {
+  padding: 0 0 var(--space-4);
+}
+
+.sound-panel .settings-row {
+  flex-wrap: nowrap;
+  font-size: var(--type-row);
+}
+
+.sound-panel > .settings-row > :is(select, .slider) {
+  flex: 1;
+  min-width: 0;
+}
+
+.sound-panel .hint {
+  margin: 0;
 }
 
 /* Settings › Lecture › Égaliseur: the bands side by side, each slider upright. */

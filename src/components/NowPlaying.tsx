@@ -33,6 +33,7 @@ import { PlayingFrom } from "./PlayingFrom";
 import { QueuePanel } from "./QueuePanel";
 import { SettingsLinks } from "./SettingsLinks";
 import { SleepMenu } from "./SleepMenu";
+import { SoundButton } from "./SoundButton";
 import { Slider } from "./Slider";
 import { Waves } from "./Waves";
 import { useKeys } from "../lib/useKeys";
@@ -71,12 +72,13 @@ export function PlayerBlock({ audio, big }: { audio: Audio; big: boolean }) {
 }
 
 function Player({
-  audio: { state, control },
+  audio,
   column,
   deck = false,
   tall = deck ? "left" : undefined,
   block,
 }: Place & { audio: Audio }) {
+  const { state, control } = audio;
   const [queueOpen, setQueueOpen] = useState(false);
   // « Voir la file », wherever « Ensuite » is (KAN-175).
   useEffect(() => {
@@ -156,6 +158,7 @@ function Player({
       </div>
       <div className="now-side">
         <Volume state={state} control={control} />
+        <SoundButton audio={audio} state={state} />
         <SleepMenu sleep={state.sleep} control={control} floating={block !== undefined} />
         {column && (
           <button

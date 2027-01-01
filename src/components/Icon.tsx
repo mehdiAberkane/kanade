@@ -37,6 +37,8 @@ const PATHS = {
   repeatOne:
     "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3M11 10l1-1v6",
   volume: "M11 5 6 9H2v6h4l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
+  /** Three sliders: how the sound is set. */
+  sound: "M5 4v8M5 16v4M3 14h4M12 4v2M12 10v10M10 8h4M19 4v10M19 18v2M17 16h4",
   mute: "M11 5 6 9H2v6h4l5 4ZM23 9l-6 6M17 9l6 6",
   queue: "M3 6h18M3 12h18M3 18h11",
   /** The queue kept as a playlist, and emptied (KAN-175). */

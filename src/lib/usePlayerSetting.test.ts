@@ -44,7 +44,7 @@ describe("a setting of the player", () => {
   it("sends what was not sent yet when the page closes", () => {
     vi.useFakeTimers();
     const send = vi.fn();
-    const hook = renderHook(() => usePlayerSetting<number>(1, send, same));
+    const hook = renderHook(() => usePlayerSetting(1, send, same));
     act(() => {
       hook.result.current[1](5);
     });

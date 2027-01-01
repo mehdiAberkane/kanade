@@ -1,5 +1,14 @@
 import { useCallback } from "react";
-import { decibels, LEVELING_MODES, MAX_ADJUST_DB, useAudio, type Leveling } from "../lib/audio";
+import {
+  decibels,
+  LEVELING_MODES,
+  MAX_ADJUST_DB,
+  useAudio,
+  type Audio,
+  type Leveling,
+  type LevelingMode,
+  type PlayerState,
+} from "../lib/audio";
 import { usePlayerSetting } from "../lib/usePlayerSetting";
 import { Slider } from "./Slider";
 
@@ -9,14 +18,9 @@ import { Slider } from "./Slider";
  * A change is heard at once, on the track playing too.
  */
 export function LevelingSettings() {
-  const { state, control, error } = useAudio();
-  const send = useCallback(
-    (leveling: Leveling) => {
-      control({ action: "leveling", leveling });
-    },
-    [control],
-  );
-  const [leveling, set] = usePlayerSetting(state?.leveling, send, same);
+  const audio = useAudio();
+  const [leveling, set] = useLeveling(audio.state?.leveling, audio.control);
+  const { error } = audio;
 
   function change(next: Partial<Leveling>) {
     if (leveling) set({ ...leveling, ...next });
@@ -93,6 +97,44 @@ export function LevelingSettings() {
       )}
     </div>
   );
+}
+
+/** Its mode alone, in the player's « Son » (KAN-222). */
+export function LevelingChoice({
+  state,
+  control,
+}: {
+  state: PlayerState;
+  control: Audio["control"];
+}) {
+  const [leveling, set] = useLeveling(state.leveling, control);
+  return (
+    <label className="settings-row">
+      Volume égalisé
+      <select
+        value={leveling.mode}
+        onChange={(event) => {
+          set({ ...leveling, mode: event.target.value as LevelingMode });
+        }}
+      >
+        {LEVELING_MODES.map(({ mode, label, hint }) => (
+          <option key={mode} value={mode} title={hint}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function useLeveling<Said extends Leveling | undefined>(said: Said, control: Audio["control"]) {
+  const send = useCallback(
+    (leveling: Leveling) => {
+      control({ action: "leveling", leveling });
+    },
+    [control],
+  );
+  return usePlayerSetting(said, send, same);
 }
 
 function same(a: Leveling, b: Leveling): boolean {

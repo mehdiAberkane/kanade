@@ -2729,6 +2729,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Égaliseur : 10 bandes en octaves (31 Hz à 16 kHz), ±12 dB, filtres en cloche RBJ
     (Q = √2), après le volume égalisé et le fondu, avant les ondes. Préamplification
     négative de la plus haute bosse de la courbe (240 points) : pas de saturation.
+  - « Son », à côté du volume (KAN-222, `SoundButton.tsx`) : l'égaliseur, la durée du fondu et le
+    mode du volume égalisé, sans quitter la page, dans chaque disposition. Ce sont les contrôles de
+    Réglages (`EqualizerBlock`, `CrossfadeLength`, `LevelingChoice`), sur le même état du lecteur :
+    un réglage du son qui s'ajoute y va si on le règle à l'oreille. Le bouton est marqué actif
+    quand l'égaliseur l'est. Ce qui s'ouvre ainsi d'un bouton du lecteur passe par `floating` de
+    `PopoverButton` : monté sur `document.body`, placé par `placeUnder`.
   - Le fil de la carte son n'alloue rien et n'attend aucun verrou : réglage par atomiques
     avec un numéro de version (`Tone`), filtres refaits au début d'une trame quand il
     change (`Shaper`). Les préréglages existent des deux côtés (`PRESET_IDS`) : un test
