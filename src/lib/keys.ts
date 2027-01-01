@@ -397,15 +397,40 @@ export interface Shortcut {
   does: string;
 }
 
-/** The keys of the lists, which do not change. */
+/** « Listes et navigation »: the keys that are no action's, which do not change. */
 export const LIST_KEYS: Shortcut[] = [
+  {
+    keys: ["↑", "↓", "Page préc.", "Page suiv.", "Origine", "Fin"],
+    does: "Parcourir une liste ; avec Maj, choisir les lignes parcourues",
+  },
+  { keys: ["Ctrl+A"], does: "Tout choisir dans une liste" },
   { keys: ["Ctrl+Espace"], does: "Choisir ou laisser la ligne sous le clavier, dans une liste" },
+  {
+    keys: ["Entrée"],
+    does: "Lire le morceau ou la sélection ; ouvrir l'album, l'artiste ou la liste sous le clavier",
+  },
   {
     keys: ["Ctrl+Entrée"],
     does: "Lire l'album, l'artiste, le genre, le dossier ou la liste sous le clavier, sans l'ouvrir",
   },
-  { keys: ["Ctrl+clic"], does: "Ouvrir la page de l'artiste ou de l'album cliqué sur une ligne" },
+  { keys: ["Menu", "Maj+F10"], does: "Ouvrir le menu du clic droit" },
+  { keys: ["Suppr"], does: "Retirer la sélection d'une liste faite à la main, ou de la file" },
+  {
+    keys: ["Alt+↑", "Alt+↓"],
+    does: "Déplacer la sélection dans une liste faite à la main, ou dans la file",
+  },
   { keys: ["0 à 5"], does: "Noter la sélection (chiffres au-dessus des lettres)" },
+  { keys: ["Ctrl+clic"], does: "Ouvrir la page de l'artiste ou de l'album cliqué sur une ligne" },
+  { keys: ["Alt+←", "Alt+→"], does: "Page précédente, page suivante" },
+  { keys: ["Échap"], does: "Fermer ce qui est ouvert, ou revenir à la page du dessus" },
+  {
+    keys: ["←", "→"],
+    does: "Sous le clavier : changer d'onglet, régler un curseur ou la largeur d'une colonne, déplacer un bloc",
+  },
+  {
+    keys: ["Ctrl++", "Ctrl+-", "Ctrl+molette", "Ctrl+0"],
+    does: "Agrandir ou réduire l'affichage ; Ctrl+0 le remet à sa taille",
+  },
 ];
 
 /** The actions and their keys, as F1 and Réglages list them. */

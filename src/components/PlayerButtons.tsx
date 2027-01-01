@@ -36,7 +36,7 @@ export function PlayerButtons({
         className="now-btn"
         aria-label="Lecture aléatoire"
         aria-pressed={state.shuffle}
-        title="Lecture aléatoire"
+        title={keys.hint("Lecture aléatoire", "shuffle")}
         onClick={() => {
           control({ action: "shuffle", shuffle: !state.shuffle });
         }}
@@ -47,7 +47,7 @@ export function PlayerButtons({
         type="button"
         className="now-btn"
         aria-label="Précédent"
-        title="Précédent"
+        title={keys.hint("Précédent", "previous")}
         onClick={() => {
           control({ action: "previous" });
         }}
@@ -58,7 +58,7 @@ export function PlayerButtons({
         type="button"
         className="now-btn now-play"
         aria-label={state.playing ? "Pause" : "Lecture"}
-        title={state.playing ? "Pause" : "Lecture"}
+        title={keys.hint(state.playing ? "Pause" : "Lecture", "toggle")}
         disabled={state.current === null}
         onClick={() => {
           control({ action: "toggle" });
@@ -70,7 +70,7 @@ export function PlayerButtons({
         type="button"
         className="now-btn"
         aria-label="Suivant"
-        title="Suivant"
+        title={keys.hint("Suivant", "next")}
         onClick={() => {
           control({ action: "next" });
         }}
@@ -82,7 +82,7 @@ export function PlayerButtons({
         className={`now-btn${state.repeat === "one" ? " now-repeat-one" : ""}`}
         aria-label={REPEAT_LABELS[state.repeat]}
         aria-pressed={state.repeat !== "off"}
-        title={REPEAT_LABELS[state.repeat]}
+        title={keys.hint(REPEAT_LABELS[state.repeat], "repeat")}
         onClick={() => {
           control({ action: "repeat", repeat: nextRepeat(state.repeat) });
         }}

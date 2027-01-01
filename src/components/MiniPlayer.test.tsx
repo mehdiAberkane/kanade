@@ -148,6 +148,21 @@ describe("Mini player (KAN-78)", () => {
     await mini.user.keyboard("lj{Control>}j{/Control}{F1}");
     expect(calls.filter((c) => c.cmd === "files_open")).toEqual([]);
     expect(sent()).toHaveLength(4);
+    // Each button says its key, its clock too, which needs no command (KAN-181).
+    const tips = ["Lecture aléatoire", "Précédent", "Lecture", "Suivant"].map(
+      (name) => button(mini, name).title,
+    );
+    expect(tips).toEqual([
+      "Lecture aléatoire (S)",
+      "Précédent (Z)",
+      "Lecture (Espace)",
+      "Suivant (B)",
+    ]);
+    expect(button(mini, "Répéter : non").title).toBe("Répéter : non (R)");
+    const clock = mini.screen.getByRole("button", { name: /afficher la durée$/ });
+    expect(clock.title).toBe("Temps restant ou durée (Ctrl+T)");
+    await mini.user.keyboard("{Control>}t{/Control}");
+    expect(mini.screen.getByRole("button", { name: /afficher le temps restant$/ })).toBe(clock);
   });
 
   it("answers the keys the user chose, and keeps the others from the page (KAN-216)", async () => {
