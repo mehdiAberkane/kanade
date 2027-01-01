@@ -492,6 +492,34 @@ describe("the palettes (KAN-117)", () => {
     for (const mode of THEMES) expect(overlayOf(high, mode)).toBe(surfacesOf(high, mode).panel);
   });
 
+  // The shares are read where they are: App.css, « What floats » and
+  // « Controls ». A field is filled with the page's colour wherever it is.
+  it("show the edge of a field at 3:1, its example at 4.5:1, floating too (KAN-208)", () => {
+    const share = (rule: RegExp) => Number(rule.exec(app)?.[1]) / 100;
+    const [light, dark] = [...app.matchAll(/--edge-share: (\d+)%/g)].map(
+      ([, s]) => Number(s) / 100,
+    );
+    const grey = share(/--overlay-muted: color-mix\(in srgb, var\(--text\) (\d+)%/);
+    for (const { palette, mode } of SHOWN) {
+      const shown = { palette: palette.id, highContrast: false };
+      const c = surfacesOf(shown, mode);
+      const night = mode === "dark";
+      for (const page of palette.id === "base" ? [c, LIBRARY[mode]] : [c]) {
+        const over = overlayOf(shown, mode);
+        for (const [panel, example] of [
+          [page.panel, c.muted],
+          [over, night ? mix(c.text, c.muted, grey) : c.muted],
+        ]) {
+          const at = `${palette.id} ${mode} ${panel}`;
+          const edge = mix(c.text, panel, night ? dark : light);
+          for (const under of [page.bg, panel, mix(c.text, panel, 0.06)])
+            expect.soft(contrast(edge, under), at).toBeGreaterThanOrEqual(3);
+          expect.soft(contrast(example, page.bg), at).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   // The shares are read where they are: App.css, « What floats » and « The
   // three states ».
   it("keep what is active, selected and playing readable (KAN-202, KAN-204)", () => {

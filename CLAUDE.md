@@ -1698,6 +1698,9 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     `--fill-to`). Un gain se remplit depuis 0 dB (`from`). Sa taille :
     `--slider-track` et `--slider-thumb`.
   - Les cases passent par `:where` : `sr-only` les cache toujours.
+  - Champs et grisé (KAN-208) : un champ n'a d'autre bord que `--edge`, écrit une seule fois ; un
+    texte ne se grise que par `--muted`, jamais par `opacity` (deux tests). Un nouveau genre de
+    ligne grisée s'ajoute à la règle de `.track-row.dim`.
   - Avec un thème de contraste de Windows (`forced-colors`), ceux du navigateur reviennent.
 - Boutons (KAN-199, « Buttons » en tête d'`App.css`, règles dans `docs/interface.md`) : trois
   niveaux, `btn btn-primary` (un seul par zone), `btn`, `btn btn-quiet` (le texte seul) ;

@@ -176,6 +176,17 @@ Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
   flotte s'ajoute aux deux listes de « What floats » (`App.css`) : tout ce qu'elle contient,
   textes, boutons et cartes, suit son fond. Une fenêtre n'en est pas : son voile suffit.
 
+## Champs et grisé
+
+- Un champ de saisie et une liste déroulante ont le même aspect partout, écrit une seule fois
+  (« Controls » en tête d'`App.css`) : 32 px de haut, et un bord (`--edge`) à 3:1 au moins, dedans
+  comme dehors. Une page ne leur donne que leur largeur.
+- Le texte d'exemple d'un champ est du gris d'une seconde ligne (`--muted`), lisible comme lui.
+- Ce qu'on ne peut pas lire, ou qu'on a mis de côté (un disque débranché, un signalement ignoré),
+  est **grisé par sa couleur** (`--muted`), jamais par une opacité : ce qu'elle donne dépend du
+  fond, et rien ne le mesure. Seule l'image d'une pochette s'efface.
+- Ce qui est désactivé (un bouton qui ne sert pas maintenant) garde son opacité.
+
 ## Icônes
 
 Une icône est un dessin (`src/components/Icon.tsx`), jamais un caractère : ♥, ▲, ✕ ou un emoji
