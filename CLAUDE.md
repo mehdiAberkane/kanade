@@ -1611,6 +1611,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     que raccourcir. Une valeur qui a une raison de rester (le dessin d'une palette, la
     Scène) va dans `own`.
   - `--hover` et `--raised` valent pour chaque disposition.
+  - Texte (KAN-200) : six tailles et deux graisses, 400 et 600, vérifiées par le même test.
+    Aucune valeur d'avant n'y reste. Pas d'italique : les polices livrées n'en ont pas.
 - Contrôles (KAN-197, « Controls » en tête d'`App.css`) : curseurs, listes déroulantes,
   cases et boutons radio sont ceux du navigateur, clavier compris, dessinés par Kanade dans
   la police de la page et la couleur principale, dans chaque palette et chaque disposition

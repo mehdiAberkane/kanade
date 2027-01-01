@@ -88,14 +88,15 @@
    value of its own, and lists the ones from before. */
 :root {
   /* Text: a badge; a second line, a hint; a row; the page's; a section's
-     title; a page's title. 12, 13, 14, 16, 20 and 28 px. */
+     title; a page's title. 12, 13, 14, 16, 20 and 28 px. The last, 40 px, is
+     as far as the title of an album goes. In two weights, 400 and 600. */
   --type-small: 0.75rem;
   --type-note: 0.8125rem;
   --type-row: 0.875rem;
   --type-body: 1rem;
   --type-heading: 1.25rem;
   --type-title: 1.75rem;
-  --type-page: 2.75rem;
+  --type-page: 2.5rem;
 
   /* Space: 4, 8, 12, 16, 24 and 32 px. */
   --space-1: 0.25rem;
@@ -650,7 +651,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 .brand {
   font-weight: 600;
-  font-size: 1.1rem;
+  font-size: var(--type-heading);
 }
 
 .nav {
@@ -685,7 +686,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   padding: 0.2rem 0.7rem;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   cursor: pointer;
 }
 
@@ -700,7 +701,7 @@ input:where([type="checkbox"], [type="radio"]):disabled {
   gap: 1rem;
   padding: 0.6rem 1.25rem;
   border-bottom: 1px solid var(--border);
-  font-size: 0.95rem;
+  font-size: var(--type-row);
 }
 
 .banner span {
@@ -725,7 +726,12 @@ input:where([type="checkbox"], [type="radio"]):disabled {
 
 h1 {
   margin: 0 0 0.5rem;
-  font-size: 1.75rem;
+  font-size: var(--type-title);
+}
+
+/* The heavier of the two weights, where the browser takes 700. */
+:where(h1, h2, h3, h4, h5, h6, th, strong, b) {
+  font-weight: 600;
 }
 
 .settings h1 {
@@ -781,14 +787,14 @@ h1 {
 
 .library-head h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: var(--type-heading);
 }
 
 .library-root,
 .folder,
 .error-path {
   overflow-wrap: anywhere;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .library-root {
@@ -806,7 +812,7 @@ h1 {
   border-radius: 999px;
   padding: 0.05rem 0.6rem;
   background: var(--bg);
-  font-size: 0.8rem;
+  font-size: var(--type-small);
 }
 
 .badge-scanning {
@@ -887,7 +893,7 @@ h1 {
 
 .exclusions h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 .exclusions p {
@@ -945,7 +951,7 @@ h1 {
   border-radius: 10px;
   padding: 1rem 1.5rem;
   background: var(--panel);
-  font-size: 1.25rem;
+  font-size: var(--type-heading);
   font-weight: 600;
 }
 
@@ -974,7 +980,7 @@ h1 {
   min-height: 5.5rem;
   border: 3px dashed var(--accent);
   background: var(--panel);
-  font-size: 1.1rem;
+  font-size: var(--type-body);
   font-weight: 600;
   pointer-events: none;
   visibility: hidden;
@@ -1014,7 +1020,7 @@ h1 {
 
 .settings-section h2 {
   margin: 0 0 0.5rem;
-  font-size: 1.15rem;
+  font-size: var(--type-heading);
 }
 
 .settings-section h3 {
@@ -1147,7 +1153,7 @@ h1 {
 
 .hint {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-note);
 }
 
 /* --- The tracks: side panel and list (KAN-3) --------------------------- */
@@ -1240,13 +1246,13 @@ main {
   padding: 0 0.45rem;
   background: var(--warning-bg);
   color: var(--text);
-  font-size: 0.75rem;
-  font-weight: normal;
+  font-size: var(--type-small);
+  font-weight: 400;
 }
 
 .count {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1399,7 +1405,7 @@ main {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel);
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .track-scroll:focus-visible {
@@ -1500,11 +1506,11 @@ main {
 
 /* The second column of the sort (KAN-113): its arrow, smaller, and « 2 ». */
 .sort-then {
-  font-size: 0.85em;
+  font-size: var(--type-note);
 }
 
 .sort-then sup {
-  font-size: 0.75em;
+  font-size: var(--type-small);
   line-height: 0;
 }
 
@@ -1687,7 +1693,7 @@ main {
   padding: 0 1px;
   background: none;
   color: var(--muted);
-  font-size: 1rem;
+  font-size: var(--type-body);
   line-height: 1;
   cursor: pointer;
 }
@@ -1741,7 +1747,7 @@ main {
 .menu-stars [role="menuitemradio"] {
   border-radius: 4px;
   padding: 0.1rem 0.2rem;
-  font-size: 1.15rem;
+  font-size: var(--type-heading);
 }
 
 .menu-stars [role="menuitemradio"]:focus-visible {
@@ -1788,7 +1794,7 @@ main {
 
 .dialog h3 {
   margin: 0.75rem 0 0.25rem;
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 .dialog p {
@@ -1847,7 +1853,7 @@ main {
 
 .tag-field label {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 .tag-touched {
@@ -1881,7 +1887,6 @@ main {
 
 .tag-input input::placeholder {
   color: var(--muted);
-  font-style: italic;
 }
 
 .tag-field.touched input {
@@ -1902,7 +1907,7 @@ main {
 
 .tag-error {
   color: var(--error);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 .tag-progress {
@@ -2012,7 +2017,7 @@ main {
 .tag-detail table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 .tag-detail th,
@@ -2047,7 +2052,7 @@ main {
 .tag-before {
   display: block;
   color: var(--muted);
-  font-weight: normal;
+  font-weight: 400;
 }
 
 /* --- The history of the changes of tags (KAN-54) ---------------------- */
@@ -2198,7 +2203,7 @@ main {
 .online-preview table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--type-row);
 }
 
 .online-preview th,
@@ -2233,13 +2238,12 @@ main {
 
 .online-before {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   text-decoration: line-through;
 }
 
 .online-left td {
   color: var(--muted);
-  font-style: italic;
 }
 
 /* --- Tidying the files after their tags (KAN-29) ------------------------ */
@@ -2286,7 +2290,7 @@ main {
 .tidy-choice code,
 .tidy-moves {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 0.85em;
+  font-size: var(--type-note);
 }
 
 .tidy-free {
@@ -2452,7 +2456,7 @@ main {
   justify-content: center;
   border: 1px solid var(--border);
   color: var(--muted);
-  font-size: 2.5rem;
+  font-size: var(--type-page);
   box-shadow: none;
 }
 
@@ -2513,8 +2517,8 @@ main {
 .album-artist,
 .album-line {
   color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: normal;
+  font-size: var(--type-note);
+  font-weight: 400;
 }
 
 .album-page {
@@ -2550,7 +2554,7 @@ main {
   content: "›";
   margin-right: var(--space-2);
   color: var(--muted);
-  font-weight: normal;
+  font-weight: 400;
 }
 
 .trail [aria-current] {
@@ -2654,7 +2658,7 @@ main {
 
 .album-disc h2 {
   margin: 1rem 0 0.25rem;
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 .album-disc .notice {
@@ -2671,6 +2675,7 @@ main {
 .album-tracks .track-row {
   position: static;
   box-sizing: border-box;
+  font-size: var(--type-row);
   grid-template-columns: 3.25rem minmax(0, 1fr) 4.5rem 5rem;
   border-bottom: 1px solid var(--border);
 }
@@ -2681,12 +2686,13 @@ main {
 
 .album-tracks-head {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
   font-weight: 600;
 }
 
 .album-tracks-head .track-row {
   height: var(--control);
+  font-size: inherit;
 }
 
 .album-tracks .track-row .num {
@@ -2756,11 +2762,11 @@ main {
 }
 
 .artist-row.apart .artist-name {
-  font-style: italic;
+  color: var(--muted);
 }
 
 .artist-row .album-cover.placeholder {
-  font-size: 1.2rem;
+  font-size: var(--type-heading);
 }
 
 /* In the middle of its small cover. */
@@ -2781,7 +2787,7 @@ main {
 
 .artist-line {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
   white-space: nowrap;
 }
 
@@ -2818,7 +2824,7 @@ main {
 
 .artist-page h2 {
   margin: 1rem 0 0.5rem;
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 .artist-tracks {
@@ -2934,7 +2940,7 @@ main {
 
 .folder-line {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 /* --- Search and filters (KAN-6) ----------------------------------------- */
@@ -3202,7 +3208,7 @@ mark {
   border-radius: 999px;
   padding: 0.1rem 0.6rem;
   background: color-mix(in srgb, var(--accent) 14%, var(--panel));
-  font-size: 0.85rem;
+  font-size: var(--type-note);
   cursor: pointer;
 }
 
@@ -3703,7 +3709,7 @@ fieldset.settings-section legend + * {
 }
 
 .font-choice span:first-of-type {
-  font-size: 1.05rem;
+  font-size: var(--type-body);
 }
 
 .swatches {
@@ -3805,7 +3811,7 @@ fieldset.settings-section legend + * {
 
 .arrangement-choices > h4 {
   margin: 0 0 0.4rem;
-  font-size: 0.95rem;
+  font-size: var(--type-row);
 }
 
 .arrangement-picture {
@@ -3819,7 +3825,7 @@ fieldset.settings-section legend + * {
   border-radius: 8px;
   padding: 4px;
   background: var(--bg);
-  font-size: 0.7rem;
+  font-size: var(--type-small);
 }
 
 .arrangement-picture span {
@@ -3921,11 +3927,11 @@ fieldset.settings-section legend + * {
 
 .health-score {
   margin: 0.5rem 0 1rem;
-  font-size: 1.05rem;
+  font-size: var(--type-body);
 }
 
 .health-score strong {
-  font-size: 1.6rem;
+  font-size: var(--type-title);
 }
 
 .health-checks,
@@ -3960,7 +3966,7 @@ fieldset.settings-section legend + * {
 }
 
 .health-severity {
-  font-size: 0.8rem;
+  font-size: var(--type-small);
   font-weight: 600;
 }
 
@@ -4034,21 +4040,21 @@ fieldset.settings-section legend + * {
 .summary-title {
   fill: var(--text);
   font-family: var(--font);
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .summary-duration {
   fill: var(--accent);
   font-family: var(--font);
-  font-size: 30px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 600;
 }
 
 .summary-figure {
   fill: var(--text);
   font-family: var(--font);
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 600;
 }
 
@@ -4101,13 +4107,13 @@ fieldset.settings-section legend + * {
 
 .stats-section h2 {
   margin: 0 0 0.6rem;
-  font-size: 1.15rem;
+  font-size: var(--type-heading);
 }
 
 .stats-section h3 {
   margin: 1rem 0 0.4rem;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-row);
   font-weight: 600;
 }
 
@@ -4128,7 +4134,7 @@ fieldset.settings-section legend + * {
     "track track";
   align-items: baseline;
   gap: 0.15rem 0.75rem;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .bar-name {
@@ -4157,7 +4163,7 @@ fieldset.settings-section legend + * {
 .bar-value {
   grid-area: value;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -4192,13 +4198,13 @@ fieldset.settings-section legend + * {
 
 .columns .column-label {
   fill: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-anchor: middle;
 }
 
 .stats-path {
   margin-bottom: 0.5rem;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 /* --- Listening statistics (KAN-50) --------------------------------------- */
@@ -4235,12 +4241,12 @@ fieldset.settings-section legend + * {
 .stats-figures dt,
 .stats-facts dt {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
 }
 
 .stats-figures dd {
   margin: 0.15rem 0 0;
-  font-size: 1.15rem;
+  font-size: var(--type-heading);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -4262,7 +4268,7 @@ fieldset.settings-section legend + * {
   margin: 0.5rem 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .rediscover li {
@@ -4280,7 +4286,7 @@ fieldset.settings-section legend + * {
 
 .rediscover-when {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   white-space: nowrap;
 }
 
@@ -4329,7 +4335,7 @@ fieldset.settings-section legend + * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: var(--type-note);
 }
 
 /* --- What was just done, what runs in the background (KAN-176) ----------
@@ -4493,7 +4499,7 @@ fieldset.settings-section legend + * {
 .now-artist {
   display: flex;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 /* Its artist, then its album: each shortened on its own. */
@@ -4566,7 +4572,7 @@ fieldset.settings-section legend + * {
   border-radius: 6px;
   padding: 0.15rem 0.45rem;
   background: none;
-  font-size: 1rem;
+  font-size: var(--type-body);
   line-height: 1.2;
   cursor: pointer;
 }
@@ -4622,7 +4628,7 @@ fieldset.settings-section legend + * {
 .now-time {
   min-width: 3.2rem;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -4645,14 +4651,14 @@ fieldset.settings-section legend + * {
 .now-count {
   margin-left: 0.25rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--type-small);
 }
 
 .now-notice {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
 }
 
 .queue-panel {
@@ -4692,8 +4698,8 @@ fieldset.settings-section legend + * {
   min-width: 0;
   overflow: hidden;
   margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: var(--type-body);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4774,15 +4780,15 @@ fieldset.settings-section legend + * {
 .queue-artist {
   grid-area: artist;
   color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: normal;
+  font-size: var(--type-note);
+  font-weight: 400;
 }
 
 .queue-time {
   grid-area: time;
   padding-left: 0.5rem;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4798,7 +4804,7 @@ fieldset.settings-section legend + * {
   margin-top: 0.75rem;
   padding: 0.25rem 0.5rem;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -4841,7 +4847,7 @@ fieldset.settings-section legend + * {
 
 .rule-editor h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--type-heading);
 }
 
 .rule-editor fieldset {
@@ -4867,7 +4873,7 @@ fieldset.settings-section legend + * {
 
 .rule-editor label > span {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 .rule-editor input:not([type="checkbox"]) {
@@ -4958,7 +4964,7 @@ fieldset.settings-section legend + * {
 
 .import-report h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--type-heading);
 }
 
 .import-report p {
@@ -5017,7 +5023,7 @@ fieldset.settings-section legend + * {
 .chooser-title {
   margin: 0.25rem 0.75rem;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 .chooser-list {
@@ -5123,7 +5129,7 @@ fieldset.settings-section legend + * {
 .cover-large figcaption {
   margin-top: 0.4rem;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 .cover-side {
@@ -5204,7 +5210,7 @@ fieldset.settings-section legend + * {
 .online-covers-edition select {
   flex: 1 1 16rem;
   min-width: 0;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 /* --- Doublons (KAN-9) --------------------------------------------------- */
@@ -5226,7 +5232,7 @@ fieldset.settings-section legend + * {
 }
 
 .dup-group h2 {
-  font-size: 1rem;
+  font-size: var(--type-body);
   margin: 0 0 4px;
 }
 
@@ -5237,7 +5243,7 @@ fieldset.settings-section legend + * {
 .dup-table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .dup-table th,
@@ -5540,7 +5546,7 @@ fieldset.settings-section legend + * {
 
 .app-library .brand {
   padding-left: 0.5rem;
-  font-size: 1.2rem;
+  font-size: var(--type-heading);
   letter-spacing: 0.02em;
 }
 
@@ -5811,7 +5817,7 @@ fieldset.settings-section legend + * {
 .side-line {
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5900,7 +5906,7 @@ fieldset.settings-section legend + * {
 .nav-count {
   margin-left: 0.4rem;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--type-small);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
 }
@@ -6019,7 +6025,7 @@ fieldset.settings-section legend + * {
 
 .now-column-head h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 .now-column-frame {
@@ -6041,8 +6047,8 @@ fieldset.settings-section legend + * {
 }
 
 .now-column-title {
-  font-size: 1.35rem;
-  font-weight: 700;
+  font-size: var(--type-heading);
+  font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -6067,7 +6073,7 @@ fieldset.settings-section legend + * {
 
 .now-card h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 /* Its rows' ground goes past their words, which stay under the title. */
@@ -6112,7 +6118,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-next-artist {
-  font-size: 0.85rem;
+  font-size: var(--type-note);
 }
 
 /* The player: on the background, the play button round and light. */
@@ -6180,11 +6186,11 @@ fieldset.settings-section legend + * {
 }
 
 :root[data-layout="library"] .now-playing .now-title {
-  font-size: max(1rem, var(--player-size) * 0.2);
+  font-size: max(var(--type-body), var(--player-size) * 0.2);
 }
 
 :root[data-layout="library"] .now-playing .now-artist {
-  font-size: max(0.85rem, var(--player-size) * 0.145);
+  font-size: max(var(--type-note), var(--player-size) * 0.145);
 }
 
 :root[data-layout="library"] .now-playing .now-center {
@@ -6215,7 +6221,7 @@ fieldset.settings-section legend + * {
 
 :root[data-layout="library"] .now-playing .now-time {
   min-width: 4ch;
-  font-size: max(0.8rem, var(--player-size) * 0.135);
+  font-size: max(var(--type-note), var(--player-size) * 0.135);
 }
 
 :root[data-layout="library"] .now-playing .now-volume {
@@ -6223,7 +6229,7 @@ fieldset.settings-section legend + * {
 }
 
 :root[data-layout="library"] .now-playing .now-count {
-  font-size: max(0.75rem, var(--player-size) * 0.125);
+  font-size: max(var(--type-small), var(--player-size) * 0.125);
 }
 
 /* What is said at the foot of the window, over it. */
@@ -6315,8 +6321,8 @@ fieldset.settings-section legend + * {
 }
 
 .now-tall .now-title {
-  font-size: 1.35rem;
-  font-weight: 700;
+  font-size: var(--type-heading);
+  font-weight: 600;
   line-height: 1.25;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -6325,7 +6331,7 @@ fieldset.settings-section legend + * {
 .now-tall .now-artist {
   flex-direction: column;
   align-items: flex-start;
-  font-size: 1rem;
+  font-size: var(--type-body);
 }
 
 .now-tall .now-artist > .now-dot {
@@ -6588,7 +6594,7 @@ fieldset.settings-section legend + * {
   gap: 0.4rem;
   border-radius: 8px;
   padding: 0.35rem 0.5rem;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .pages-tabs .nav-btn:hover {
@@ -6649,7 +6655,7 @@ fieldset.settings-section legend + * {
 }
 
 .now-deck .now-title {
-  font-size: 1.6rem;
+  font-size: var(--type-title);
 }
 
 .now-deck .now-artist {
@@ -6870,7 +6876,7 @@ fieldset.settings-section legend + * {
 .module-title h2 {
   overflow: hidden;
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -7034,7 +7040,7 @@ fieldset.settings-section legend + * {
   flex-wrap: nowrap;
   gap: 0.4rem;
   margin-bottom: 0.35rem;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .eq-block .eq-bands {
@@ -7150,19 +7156,19 @@ fieldset.settings-section legend + * {
 }
 
 .wall-title {
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
   -webkit-line-clamp: 2;
 }
 
 .wall-artist {
-  font-size: 0.85rem;
+  font-size: var(--type-note);
   line-height: 1.3;
   -webkit-line-clamp: 1;
 }
 
 .wall-plain .wall-title {
-  font-size: clamp(0.95rem, 12cqw, 1.9rem);
+  font-size: clamp(var(--type-row), 12cqw, var(--type-title));
   -webkit-line-clamp: 3;
 }
 
@@ -7574,14 +7580,14 @@ fieldset.settings-section legend + * {
 .app-library .page-kind {
   display: block;
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--type-note);
   font-weight: 600;
 }
 
 /* The head of a page (KAN-170), as large as the music's own title. */
 .app-library .group-text > h1 {
   font-size: clamp(var(--type-title), min(6cqi, 4.2vh), var(--type-page));
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .app-library .group-picture > * {
@@ -7653,7 +7659,7 @@ fieldset.settings-section legend + * {
   display: block;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.85em;
+  font-size: var(--type-note);
   text-overflow: ellipsis;
 }
 
@@ -7756,7 +7762,7 @@ fieldset.settings-section legend + * {
   padding: 0.05rem 0.55rem;
   background: none;
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: var(--type-small);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -7855,7 +7861,7 @@ fieldset.settings-section legend + * {
   align-items: center;
   gap: 0.3rem;
   min-width: 3.25rem;
-  font-size: 0.75rem;
+  font-size: var(--type-small);
 }
 
 .eq-slider {
@@ -7880,7 +7886,7 @@ fieldset.settings-section legend + * {
 .shortcut-table {
   border-collapse: collapse;
   margin: 0.5rem 0;
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .shortcut-table th,
@@ -7891,7 +7897,7 @@ fieldset.settings-section legend + * {
 }
 
 .shortcut-table th {
-  font-weight: normal;
+  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -7901,7 +7907,7 @@ fieldset.settings-section legend + * {
   padding: 0.05rem 0.35rem;
   background: var(--bg);
   font-family: inherit;
-  font-size: 0.85em;
+  font-size: var(--type-small);
 }
 
 .shortcuts-window {
@@ -7972,7 +7978,7 @@ fieldset.settings-section legend + * {
 .playing-from {
   margin: 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--type-row);
 }
 
 .queue-panel .playing-from {

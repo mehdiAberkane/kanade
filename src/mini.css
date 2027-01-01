@@ -69,8 +69,8 @@ body,
 
 .mini-brand {
   flex: 1;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--type-note);
+  font-weight: 600;
   opacity: 0.9;
 }
 
@@ -80,7 +80,7 @@ body,
   align-items: center;
   gap: 0.25rem;
   margin-right: 0.25rem;
-  font-size: 0.75rem;
+  font-size: var(--type-small);
   font-variant-numeric: tabular-nums;
   color: rgb(245 245 247 / 0.78);
   white-space: nowrap;
@@ -103,14 +103,14 @@ body,
 }
 
 .mini-title {
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: var(--type-body);
+  font-weight: 600;
 }
 
 .mini-artist,
 .mini-notice {
   min-height: 1.2em;
-  font-size: 0.8rem;
+  font-size: var(--type-note);
   color: rgb(245 245 247 / 0.78);
 }
 
