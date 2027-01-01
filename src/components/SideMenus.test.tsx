@@ -8,7 +8,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { entriesOf, openSubMenu, whyOf } from "../dev/testMenus";
-import { openPage } from "../dev/testPages";
+import { openPage, playerLoaded } from "../dev/testPages";
 import { cacheAppearance, DEFAULT_APPEARANCE, type Layout } from "../lib/appearance";
 import type { AudioOutcome } from "../lib/audio";
 import type { PlaylistEdit, Playlists } from "../lib/playlists";
@@ -125,7 +125,7 @@ describe("a playlist of the column", () => {
     await app.user.dblClick(app.line(/^Apéro jazz/));
     // Its page opens too, as by a click.
     expect(app.heading()).toBe("Apéro jazz");
-    const player = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+    const player = app.within(await playerLoaded(app));
     await app.waitFor(() => {
       expect(app.line(/^Apéro jazz/).textContent).toContain("En lecture");
     });

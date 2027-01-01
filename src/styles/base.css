@@ -881,6 +881,11 @@ kbd {
   scale: var(--lift);
 }
 
+/* A cover pressed for the Scène: in place, whatever its size. */
+.cover-btn:hover {
+  filter: brightness(1.15);
+}
+
 /* Pressed: smaller and darker, or a row's ground more marked. */
 :is(button, .tile-play, .palette-choice, .layout-choice, .swatch):active:not(:disabled) {
   filter: brightness(0.85);

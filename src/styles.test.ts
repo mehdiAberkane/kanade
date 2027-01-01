@@ -1713,7 +1713,7 @@ describe("the answers to a gesture (KAN-196)", () => {
       </main>
       <footer class="now-playing">
         <button class="now-btn"></button><button class="now-btn now-play"></button>
-        <button class="now-time now-time-switch"></button>
+        <button class="cover-btn now-cover-frame"></button><button class="now-time now-time-switch"></button>
         <div class="sleep-choices"><button class="menu-entry"></button></div>
         <section class="queue-panel"><button class="queue-play"></button></section>
         <ol class="now-next"><li><button class="now-next-play"></button></li></ol>
@@ -1752,6 +1752,7 @@ describe("the answers to a gesture (KAN-196)", () => {
     ".folder-follow",
     ".now-btn:not(.now-play)",
     ".now-play",
+    ".cover-btn",
     ".now-time-switch",
     ".sleep-choices .menu-entry",
     ".queue-play",

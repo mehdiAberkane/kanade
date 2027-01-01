@@ -29,6 +29,8 @@ export function PlayerButtons({
   children?: ReactNode;
 }) {
   const keys = useKeys();
+  // None to go from; one the player stopped on is, even gone from Kanade.
+  const nowhere = state.at === null;
   return (
     <div className="now-buttons">
       <button
@@ -48,6 +50,7 @@ export function PlayerButtons({
         className="now-btn"
         aria-label="Précédent"
         title={keys.hint("Précédent", "previous")}
+        disabled={nowhere}
         onClick={() => {
           control({ action: "previous" });
         }}
@@ -59,7 +62,7 @@ export function PlayerButtons({
         className="now-btn now-play"
         aria-label={state.playing ? "Pause" : "Lecture"}
         title={keys.hint(state.playing ? "Pause" : "Lecture", "toggle")}
-        disabled={state.current === null}
+        disabled={state.queueLength === 0}
         onClick={() => {
           control({ action: "toggle" });
         }}
@@ -71,6 +74,7 @@ export function PlayerButtons({
         className="now-btn"
         aria-label="Suivant"
         title={keys.hint("Suivant", "next")}
+        disabled={nowhere}
         onClick={() => {
           control({ action: "next" });
         }}

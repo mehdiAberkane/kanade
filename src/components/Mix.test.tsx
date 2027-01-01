@@ -8,6 +8,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import type { PlayerState } from "../lib/audio";
+import { playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -89,7 +90,7 @@ describe("« Lancer un mix » (KAN-95)", () => {
     const list = await rows(app);
     const title = titleOf(list[1]);
     await mixOf(app, [list[1]]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     expect(bar(app).getByText(title)).toBeTruthy();
     const [added] = sent("audio_add") as { ids: number[]; mode: string; origin: unknown }[];
     expect(added.mode).toBe("mix");
@@ -182,7 +183,7 @@ describe("« Continuer dans le même esprit » (KAN-95)", () => {
     await app.user.pointer({ keys: "[MouseRight]", target: list[0] });
     const menu = app.within(app.screen.getByRole("menu"));
     await app.user.click(menu.getByRole("menuitem", { name: "Lire" }));
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     expect(bar(app).queryByRole("button", { name: "Continuer dans le même esprit" })).toBeNull();
     await app.user.click(bar(app).getByRole("button", { name: "Suivant" }));
     return bar(app).findByRole("button", { name: "Continuer dans le même esprit" });

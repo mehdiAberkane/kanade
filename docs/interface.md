@@ -94,6 +94,8 @@ KAN-191.
   (flèches, Entrée seule, avec Ctrl ou Maj, Suppr, Ctrl+Espace, 0 à 5).
 - **Ctrl+clic suit un nom** (KAN-217) : l'artiste ou l'album d'une ligne ouvre sa page. Un clic
   choisit toujours la ligne. Ctrl tenu, le nom sous la souris est souligné.
+- **Le lecteur est toujours là** (KAN-183), morceau ou pas : sans morceau, il dit quoi faire et
+  grise ce qui en demande un. Rien ne bouge sur la page quand la musique commence.
 - **Des morceaux se glissent** (KAN-184) d'une liste vers une liste de la médiathèque ou vers la
   file d'attente : leur nombre suit le pointeur, ce qui les prendrait est entouré, et un avis
   offre « Annuler ». Échap abandonne. Le menu d'un morceau fait la même chose au clavier.

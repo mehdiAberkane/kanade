@@ -8,7 +8,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { openPage } from "../dev/testPages";
+import { openPage, playerLoaded } from "../dev/testPages";
 import type { PlayerState } from "../lib/audio";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
 
@@ -61,7 +61,7 @@ async function playing(app: App) {
   });
   const rows = app.within(grid).getAllByRole("row").slice(1);
   await app.user.dblClick(rows[1]);
-  await app.screen.findByRole("region", { name: "Lecteur" });
+  await playerLoaded(app);
   (document.activeElement as HTMLElement).blur();
   return rows;
 }
@@ -356,7 +356,7 @@ describe("Winamp's keys", () => {
       audio_control: () => state(current),
     });
     const app = await renderApp();
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     expect(bar(app).getByText("Sans durée")).toBeTruthy();
     await app.user.keyboard("{Control>}j{/Control}");
     const window = app.within(await app.screen.findByRole("dialog", { name: "Aller à un temps" }));

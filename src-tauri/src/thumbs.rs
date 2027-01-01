@@ -131,7 +131,9 @@ impl<T: Taskbar> Bridge<T> {
 
     /// The player's state: each button that changed is told to each window.
     fn state(&mut self, state: &PlayerState) {
-        let looks = looks(state.playing, state.current.is_some());
+        let mut looks = looks(state.playing, state.current.is_some());
+        // Tracks waiting in the queue: « Lecture » starts them (KAN-183).
+        looks[1].enabled |= state.queue_length > 0;
         for (before, look) in self.looks.iter().zip(&looks) {
             if before != look {
                 for window in &self.windows {

@@ -661,7 +661,12 @@ impl<O: Output, L: Library> Engine<O, L> {
             self.sleep_level = 1.0;
             self.apply_volume();
         }
-        if self.loaded.is_empty() {
+        if self.queue.begin() {
+            // Tracks wait in the queue, none of them current: from the first
+            // one (KAN-183).
+            self.failures = 0;
+            self.start_current(Duration::ZERO);
+        } else if self.loaded.is_empty() {
             // The same playback, if the track was (an output lost, KAN-55).
             let at = self.start_at;
             self.load_current(at, true);

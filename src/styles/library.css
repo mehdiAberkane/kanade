@@ -912,6 +912,14 @@
   font-size: max(var(--type-note), var(--player-size) * 0.145);
 }
 
+/* Two lines, the room of an artist and an album. */
+:root[data-layout="library"] .now-playing .now-hint {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
 :root[data-layout="library"] .now-playing .now-center {
   --waves: calc(var(--player-size) * 0.4);
 

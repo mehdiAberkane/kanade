@@ -138,6 +138,15 @@ fn each_window_is_told_what_changed_and_no_more() {
     );
     thumbs.attach("mini");
     assert_eq!(bar.told(), [Told::Attach("mini".into(), none)]);
+
+    // Tracks wait in the queue: « Lecture » alone has something to do.
+    e.enqueue(&[TrackId(1)], false);
+    feed.state(&e.state());
+    let waiting = looks(false, true)[1];
+    assert_eq!(
+        bar.told(),
+        [change("main", waiting), change("mini", waiting)]
+    );
 }
 
 /// The plugin as Kanade starts it: a window without the buttons Windows

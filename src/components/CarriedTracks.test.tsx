@@ -6,7 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { openTab } from "../dev/testPages";
+import { openTab, playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -86,7 +86,7 @@ async function choose(app: App, n: number) {
 async function playing(app: App, mock: MockLibraries) {
   const ids = rows(app).slice(2, 4).map(idOf);
   mock.handle("audio_add", { ids, mode: "play", allowOnline: true });
-  return app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+  return app.within(await playerLoaded(app));
 }
 
 const said = (app: App, text: string) => app.screen.findByText(text);

@@ -3,9 +3,12 @@
 // comes next, its album and its artist (KAN-220). Hidden by its « × » or the
 // player's button. Its cover is the player's own when it is a column
 // (KAN-155, KAN-156), and the Scène's (KAN-158).
+import type { CSSProperties, ReactNode } from "react";
 import type { Side } from "../lib/arrangement";
 import { useAudio, type Playable } from "../lib/audio";
 import { useCover } from "../lib/covers";
+import { useStage } from "../lib/stage";
+import { useKeys } from "../lib/useKeys";
 import { ColumnEdge } from "./ColumnEdge";
 import { titleOf } from "./Coming";
 import { GoToLink } from "./GoToLink";
@@ -52,7 +55,7 @@ export function NowSide({
         {(cover) => (
           <>
             <CoverTint place="now" id={current.id} />
-            <BigCover track={current} width={cover} />
+            <BigCover track={current} width={cover} opens />
             <div className="now-column-titles">
               {/* Each opens its album's or its artist's page (KAN-93). */}
               <p className="now-column-title">
@@ -84,23 +87,66 @@ export function NowSide({
   );
 }
 
-/** The cover of the track playing, as large as the column, or as `width` says. */
-export function BigCover({ track, width }: { track: Playable; width?: string }) {
-  return <CoverFrame url={useCover(track.id, 0, "large")} width={width} />;
+/**
+ * The cover of the track playing, as large as the column, or as `width` says.
+ * `opens`: a click on it shows the Scène, whose own does not.
+ */
+export function BigCover({
+  track,
+  width,
+  opens = false,
+}: {
+  track: Playable;
+  width?: string;
+  opens?: boolean;
+}) {
+  return <CoverFrame url={useCover(track.id, 0, "large")} width={width} opens={opens} />;
 }
 
 /** Without a cover, or with nothing playing: a note in its place. */
-export function CoverFrame({ url, width }: { url: string | null | undefined; width?: string }) {
+export function CoverFrame({
+  url,
+  width,
+  opens = false,
+}: {
+  url: string | null | undefined;
+  width?: string;
+  opens?: boolean;
+}) {
+  // What a palette draws around it: Papier's tape, Momiji's record.
+  const frame = { className: "now-column-frame", style: { width } };
+  const cover = url ? (
+    <img className="now-column-cover" src={url} alt="" />
+  ) : (
+    <span className="now-column-cover now-cover-none" aria-hidden="true">
+      <Icon name="music" />
+    </span>
+  );
+  return opens ? <ToStage {...frame}>{cover}</ToStage> : <div {...frame}>{cover}</div>;
+}
+
+/** The cover of the track playing: a click on it shows the Scène (KAN-183). */
+export function ToStage({
+  className,
+  style,
+  children,
+}: {
+  className: string;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  const { toggle } = useStage();
+  const keys = useKeys();
   return (
-    // What a palette draws around it: Papier's tape, Momiji's record.
-    <div className="now-column-frame" style={{ width }}>
-      {url ? (
-        <img className="now-column-cover" src={url} alt="" />
-      ) : (
-        <span className="now-column-cover now-cover-none" aria-hidden="true">
-          <Icon name="music" />
-        </span>
-      )}
-    </div>
+    <button
+      type="button"
+      className={`cover-btn ${className}`}
+      style={style}
+      aria-label="Ouvrir la Scène"
+      title={keys.hint("Ouvrir la Scène", "stage")}
+      onClick={toggle}
+    >
+      {children}
+    </button>
   );
 }

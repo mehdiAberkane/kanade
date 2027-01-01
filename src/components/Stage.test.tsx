@@ -13,6 +13,7 @@ import type { Appearance } from "../lib/appearance";
 import { PLAYER_EVENTS, type Playable, type PlayerState } from "../lib/audio";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
 import { HOTKEY_SEARCH } from "../lib/keys";
+import { playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -65,7 +66,7 @@ async function playing(app: App): Promise<HTMLElement> {
   });
   const row = app.within(grid).getAllByRole("row")[2];
   await app.user.dblClick(row);
-  await app.screen.findByRole("region", { name: "Lecteur" });
+  await playerLoaded(app);
   return row;
 }
 
@@ -141,6 +142,27 @@ async function onStage(
     at: (ms: number) => app.act(() => emit(PLAYER_EVENTS.position, ms)),
   };
 }
+
+it("opens from the cover of the track playing, in the bar and beside the page (KAN-183)", async () => {
+  const { fullScreen } = backend();
+  const app = await renderApp();
+  await playing(app);
+  for (const name of ["Lecteur", "En cours"]) {
+    const role = name === "Lecteur" ? "region" : "complementary";
+    const cover = await app
+      .within(await app.screen.findByRole(role, { name }))
+      .findByRole("button", { name: "Ouvrir la Scène" });
+    expect(cover.getAttribute("title")).toBe("Ouvrir la Scène (F11)");
+    await app.user.click(cover);
+    // Its own cover opens nothing.
+    const stage = app.within(await stageOf(app));
+    expect(stage.queryByRole("button", { name: "Ouvrir la Scène" })).toBeNull();
+    await app.user.keyboard("{Escape}");
+    await noStage(app);
+    expect(document.activeElement).toBe(cover);
+  }
+  expect(fullScreen()).toEqual([true, false, true, false]);
+});
 
 const WIDTH = window.innerWidth;
 

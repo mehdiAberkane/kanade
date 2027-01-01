@@ -9,7 +9,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
 import { createOrImport } from "../dev/testMenus";
-import { openPage } from "../dev/testPages";
+import { openPage, playerLoaded } from "../dev/testPages";
 import {
   cacheAppearance,
   DEFAULT_APPEARANCE,
@@ -465,7 +465,7 @@ describe("the médiathèque", () => {
     const app = await renderApp();
     const list = await rows(app);
     await app.user.dblClick(list[0]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     expect(app.screen.queryByRole("complementary", { name: "En cours" })).toBeNull();
   });
 
@@ -614,7 +614,7 @@ describe("a window with little room (KAN-192)", () => {
     narrow(app, true);
     expect([...names(app, "Pages"), ...names(app, "Entretien et réglages")]).toEqual(PAGES);
     // Too narrow for its width to be chosen.
-    expect(blocks(app)).toEqual(["top", "menu", "page"]);
+    expect(blocks(app)).toEqual(["top", "menu", "page", "Lecteur"]);
     expect(app.screen.queryByRole("navigation", { name: "Listes de lecture" })).toBeNull();
 
     const open = app.screen.getByRole("button", {
@@ -656,12 +656,12 @@ describe("its blocks where they are chosen (KAN-155)", () => {
     backend({ arrangement });
     const app = await renderApp();
     const list = await rows(app);
-    // Nothing plays: neither the player nor « En cours ».
+    // Nothing plays: no « En cours », the player is at its place.
     expect(blocks(app)).toEqual(
-      order.filter((block) => ["top", "menu", EDGE, "page"].includes(block)),
+      order.filter((block) => block !== "En cours" && block !== NOW_EDGE),
     );
     await app.user.dblClick(list[0]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     expect(blocks(app)).toEqual(order);
   });
 
@@ -670,7 +670,7 @@ describe("its blocks where they are chosen (KAN-155)", () => {
     const app = await renderApp();
     const list = await rows(app);
     await app.user.dblClick(list[1]);
-    const player = await app.screen.findByRole("region", { name: "Lecteur" });
+    const player = await playerLoaded(app);
     // Files dropped on it play at once, as on the bar.
     expect(player.dataset.drop).toBe("play");
     const inPlayer = app.within(player);
@@ -698,7 +698,7 @@ describe("its blocks where they are chosen (KAN-155)", () => {
     const app = await renderApp();
     const list = await rows(app);
     await app.user.dblClick(list[0]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     expect(blocks(app)).toEqual(["top", "Lecteur", PLAYER_EDGE, "menu", EDGE, "page"]);
     narrower(app, true);
     // Moved, the player asks again what it plays.
@@ -728,12 +728,11 @@ describe("Platine (KAN-156)", () => {
     const empty = await app.screen.findByRole("region", { name: "Lecteur" });
     expect(await app.within(empty).findByText("Rien en cours")).toBeTruthy();
     expect(empty.dataset.drop).toBe("play");
-    expect(app.within(empty).queryByRole("button")).toBeNull();
+    expect(empty.querySelector(".now-column-cover")).toBeTruthy();
     expect(blocks(app)).toEqual(["Lecteur", "top", "page"]);
 
     await app.user.dblClick(list[1]);
-    await app.screen.findByRole("button", { name: "File d'attente" });
-    const player = app.screen.getByRole("region", { name: "Lecteur" });
+    const player = await playerLoaded(app);
     const inPlayer = app.within(player);
     expect(player.querySelector(".now-column-cover")).toBeTruthy();
     for (const name of [
@@ -975,7 +974,7 @@ describe("the classic layout", () => {
     const play = app.screen.getByRole("button", { name: "Lire" });
     expect(play.textContent).toBe("Lire");
     await app.user.click(play);
-    const bar = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+    const bar = app.within(await playerLoaded(app));
     // The same icons (KAN-206), no « En cours » column.
     const shuffle = bar.getByRole("button", { name: "Lecture aléatoire" });
     expect(shuffle.querySelector(".icon-shuffle")).not.toBeNull();

@@ -148,7 +148,8 @@ export function QueuePanel({
     // Unless the user went elsewhere meanwhile.
     const { activeElement } = document;
     if (activeElement !== document.body && !list.current?.contains(activeElement)) return;
-    focusRow(position, button);
+    if (position < 0) panel.current?.focus();
+    else focusRow(position, button);
   }, [part]);
 
   /**
@@ -347,18 +348,20 @@ export function QueuePanel({
         <div key="queue" className="queue-head">
           {onClose ? <h2>File d'attente</h2> : origin}
           {playlists &&
+            length > 0 &&
             headButton("save", "Enregistrer comme liste…", () => {
               setSaving(true);
             })}
-          {headButton("empty", "Vider la file d'attente", () => {
-            takeOut({ action: "clear" }, length);
-            // Else it would open by itself over the next queue.
-            onClose?.();
-          })}
+          {length > 0 &&
+            headButton("empty", "Vider la file d'attente", () => {
+              takeOut({ action: "clear" }, length);
+              onClose?.();
+            })}
           {onClose && headButton("close", "Fermer", onClose)}
         </div>
       )}
       {onClose && origin}
+      {length === 0 && <p className="hint">La file d'attente est vide.</p>}
       {saving && playlists && (
         <NameForm
           label="Nom de la nouvelle liste"

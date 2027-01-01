@@ -207,6 +207,19 @@ describe("Mini player (KAN-78)", () => {
     expect(calls.some((c) => c.cmd === "track_favorite")).toBe(false);
   });
 
+  it("starts the tracks that wait in the queue (KAN-183)", async () => {
+    const { tracks } = backend({}, false);
+    libraries?.handle("audio_add", { ids: [tracks[0].id], mode: "last", allowOnline: true });
+    const mini = await renderMini();
+    await mini.screen.findByText("Rien en cours");
+    await mini.waitFor(() => {
+      expect(button(mini, "Lecture").hasAttribute("disabled")).toBe(false);
+    });
+    expect(button(mini, "Suivant").hasAttribute("disabled")).toBe(true);
+    await mini.user.click(button(mini, "Lecture"));
+    await mini.screen.findByRole("button", { name: "Pause" });
+  });
+
   it("names a track gone from Kanade, and leaves a track read in passing without a heart", async () => {
     const state = (id: number, title: string): PlayerState => ({
       current: {

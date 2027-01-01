@@ -40,7 +40,7 @@ export function MiniPlayer() {
   const keys = useKeys();
   const { map } = keys;
   const current = state?.current ?? null;
-  /** Nothing to drive until a track is loaded. */
+  /** Nothing to drive until a track is loaded, but « Lecture » if some wait. */
   const idle = current === null;
   const shuffle = state?.shuffle ?? false;
   const repeat = state?.repeat ?? "off";
@@ -189,7 +189,7 @@ export function MiniPlayer() {
             className="mini-btn mini-play"
             aria-label={state?.playing ? "Pause" : "Lecture"}
             title={keys.hint(state?.playing ? "Pause" : "Lecture", "toggle")}
-            disabled={idle}
+            disabled={idle && !state?.queueLength}
             onClick={() => {
               control({ action: "toggle" });
             }}

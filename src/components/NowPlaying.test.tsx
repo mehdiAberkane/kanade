@@ -14,6 +14,7 @@ import { PLAYER_EVENTS, type PlayerState } from "../lib/audio";
 import { BANDS, SCOPE_EVENT } from "../lib/scope";
 import { FLAT_EQUALIZER } from "../lib/equalizer";
 import { chooseIn } from "../dev/testMenus";
+import { playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 
@@ -108,13 +109,109 @@ afterEach(async () => {
 });
 
 describe("Built-in player", () => {
+  it("is there with nothing playing, what needs a track greyed (KAN-183)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    const on = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+    expect(on.getByText("Rien en cours")).toBeTruthy();
+    expect(on.getByText(/^Double-clique sur un morceau/)).toBeTruthy();
+    // The room of a cover, which opens nothing.
+    expect(document.querySelector(".now-playing .now-cover-none")).toBeTruthy();
+    expect(on.queryByRole("button", { name: "Ouvrir la Scène" })).toBeNull();
+    const greyed = (all: HTMLElement[]) =>
+      all
+        .filter((e) => (e as HTMLButtonElement | HTMLInputElement).disabled)
+        .map((e) => e.getAttribute("aria-label"));
+    const NEEDS_A_TRACK = [
+      "Favori",
+      "Montrer le morceau en cours",
+      "Précédent",
+      "Lecture",
+      "Suivant",
+      "Colonne En cours",
+    ];
+    expect(greyed(on.getAllByRole("button"))).toEqual(NEEDS_A_TRACK);
+    expect(greyed(on.getAllByRole("slider"))).toEqual(["Position dans le morceau"]);
+
+    // The volume is set before anything plays, by its wheel too.
+    const slider = on.getByRole<HTMLInputElement>("slider", { name: "Volume" });
+    app.fireEvent.change(slider, { target: { value: "60" } });
+    await app.waitFor(() => {
+      expect(slider.value).toBe("60");
+    });
+    const scrolls = (element: HTMLElement, turned: WheelEventInit) =>
+      app.fireEvent.wheel(element, turned);
+    expect(scrolls(slider, { deltaY: 100 })).toBe(false);
+    await app.waitFor(() => {
+      expect(slider.value).toBe("55");
+    });
+    expect(scrolls(on.getByRole("button", { name: "Couper le son" }), { deltaY: -200 })).toBe(
+      false,
+    );
+    await app.waitFor(() => {
+      expect(slider.value).toBe("65");
+    });
+    // With Ctrl, it is the window's zoom.
+    scrolls(slider, { deltaY: 100, ctrlKey: true });
+    const sent = calls
+      .filter((c) => c.cmd === "audio_control")
+      .map((c) => (c.args as { control: { volume?: number } }).control.volume);
+    expect(sent).toEqual([0.6, 0.55, 0.65]);
+
+    // The queue, empty: nothing to save nor to empty.
+    await app.user.click(on.getByRole("button", { name: "File d'attente" }));
+    const queue = app.within(app.screen.getByRole("dialog", { name: "File d'attente" }));
+    expect(queue.getByText("La file d'attente est vide.")).toBeTruthy();
+    expect(queue.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Fermer",
+    ]);
+    await app.user.keyboard("{Escape}");
+
+    await app.user.dblClick(list[1]);
+    await on.findByRole("button", { name: "Pause" });
+    await app.waitFor(() => {
+      expect(greyed(on.getAllByRole("button"))).toEqual([]);
+    });
+    expect(on.queryByText(/^Double-clique sur un morceau/)).toBeNull();
+  });
+
+  it("plays a queue filled while nothing played, from its first track (KAN-183)", async () => {
+    backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    const on = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
+    app.fireEvent.contextMenu(list[1]);
+    await app.user.click(app.screen.getByRole("menuitem", { name: /^Ajouter à la file/ }));
+    await on.findByText("La file d'attente est prête : appuie sur Lecture.");
+    expect(on.getByText("Rien en cours")).toBeTruthy();
+    const play = on.getByRole<HTMLButtonElement>("button", { name: "Lecture" });
+    expect(play.disabled).toBe(false);
+    for (const name of ["Précédent", "Suivant"])
+      expect(on.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
+    await app.user.click(play);
+    await on.findByRole("button", { name: "Pause" });
+    expect(on.getByText(titleOf(list[1]))).toBeTruthy();
+    expect(on.queryByText(/^La file d'attente est prête/)).toBeNull();
+  });
+
+  it("leaves its room to the page with another player chosen (KAN-183)", async () => {
+    backend({
+      players_list: () => ({ detected: [], chosen: { kind: "default", opensWith: null } }),
+    });
+    const app = await renderApp();
+    await rows(app);
+    await app.waitFor(() => {
+      expect(app.screen.queryByRole("region", { name: "Lecteur" })).toBeNull();
+    });
+  });
+
   it("plays the list from a row double-clicked, with the bar's buttons", async () => {
     backend();
     const app = await renderApp();
     const list = await rows(app);
-    expect(app.screen.queryByRole("region", { name: "Lecteur" })).toBeNull();
     await app.user.dblClick(list[1]);
-    const player = await app.screen.findByRole("region", { name: "Lecteur" });
+    const player = await playerLoaded(app);
     const on = app.within(player);
     expect(on.getByText(titleOf(list[1]))).toBeTruthy();
     // The gain it plays with (KAN-63), said over the volume.
@@ -197,9 +294,8 @@ describe("Built-in player", () => {
     expect(app.screen.queryByRole("dialog")).toBeNull();
     await app.user.click(on.getByRole("button", { name: "File d'attente" }));
     await app.user.click(app.screen.getByRole("button", { name: "Vider la file d'attente" }));
-    await app.waitFor(() => {
-      expect(app.screen.queryByRole("region", { name: "Lecteur" })).toBeNull();
-    });
+    expect(await on.findByText("Rien en cours")).toBeTruthy();
+    expect(app.screen.queryByRole("dialog")).toBeNull();
   });
 
   it("puts back a queue emptied, until another one plays (KAN-176)", async () => {
@@ -216,9 +312,7 @@ describe("Built-in player", () => {
     expect(
       await app.screen.findByText(`File d'attente vidée : ${String(list.length)} morceaux.`),
     ).toBeTruthy();
-    await app.waitFor(() => {
-      expect(app.screen.queryByRole("region", { name: "Lecteur" })).toBeNull();
-    });
+    expect(await bar(app).findByText("Rien en cours")).toBeTruthy();
     await app.user.click(undo() as HTMLElement);
     // The same tracks, the one that played at its place.
     expect(await bar(app).findByText(titleOf(list[1]))).toBeTruthy();
@@ -473,7 +567,7 @@ describe("Built-in player", () => {
     const app = await renderApp();
     const list = await rows(app);
     await app.user.dblClick(list[0]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     const heart = bar(app).getByRole("button", { name: "Favori" });
     const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
     const inRow = (row: HTMLElement) => app.within(row).getByRole("button", { name: "Favori" });
@@ -529,7 +623,7 @@ describe("Built-in player", () => {
       appearance,
     );
     const app = await renderApp();
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     const heart = bar(app).getByRole("button", { name: "Favori" });
     const full = () => heart.querySelector(".icon-heart")?.getAttribute("fill") === "currentColor";
     await app.waitFor(() => {
@@ -656,8 +750,8 @@ describe("Built-in player", () => {
     });
     const app = await renderApp();
     const on = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
-    // Nothing playing, the volume down: play is off, the sound shown cut.
-    expect(on.getByRole("button", { name: "Lecture" })).toHaveProperty("disabled", true);
+    // Tracks wait: play starts them. The volume down: the sound shown cut.
+    expect(on.getByRole("button", { name: "Lecture" })).toHaveProperty("disabled", false);
     const sound = on.getByRole("button", { name: "Couper le son" });
     expect(sound.querySelector(".icon-mute")).toBeTruthy();
     await app.user.click(on.getByRole("button", { name: "File d'attente" }));
@@ -836,7 +930,7 @@ describe("The sound's waves behind the bar (KAN-79)", () => {
     const drawn = canvas();
     const app = await renderApp();
     await app.user.dblClick((await rows(app))[0]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     await app.waitFor(() => {
       expect(scope(calls)).toEqual([true]);
     });
@@ -942,7 +1036,7 @@ describe("The sound's waves behind the bar (KAN-79)", () => {
     canvas();
     const app = await renderApp();
     await app.user.dblClick((await rows(app))[0]);
-    await app.screen.findByRole("region", { name: "Lecteur" });
+    await playerLoaded(app);
     expect(document.querySelector(".now-waves")).toBeNull();
     expect(scope(calls)).toEqual([]);
   });

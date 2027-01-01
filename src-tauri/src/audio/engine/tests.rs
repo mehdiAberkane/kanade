@@ -1250,6 +1250,29 @@ fn an_emptied_queue_comes_back_as_it_was() {
     assert_eq!((current(&e), e.playing()), (Some(1), true));
 }
 
+/// KAN-183: tracks added with nothing playing wait for « Lecture ».
+#[test]
+fn a_queue_with_nothing_current_plays_from_its_first_track() {
+    let (mut e, out) = engine(Shelf::default());
+    // Nothing to play yet.
+    e.toggle();
+    assert_eq!((current(&e), e.playing()), (None, false));
+    e.enqueue(&ids(&[4]), false);
+    e.enqueue(&ids(&[5]), true);
+    assert_eq!((current(&e), e.playing()), (None, false));
+    e.toggle();
+    assert_eq!((current(&e), e.playing()), (Some(4), true));
+    assert_eq!(out.queued(), ["4.flac"]);
+
+    // The last one taken out while it plays: those before it are left.
+    e.next();
+    e.remove(&[1]);
+    assert_eq!((current(&e), e.playing()), (None, false));
+    e.resume();
+    assert_eq!((current(&e), e.playing()), (Some(4), true));
+    assert_eq!(e.state().position_ms, 0);
+}
+
 /// KAN-175: rows taken out of the queue, « Annuler » after them.
 #[test]
 fn rows_removed_come_back_without_stopping_the_music() {

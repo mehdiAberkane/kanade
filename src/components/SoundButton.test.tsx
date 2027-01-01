@@ -6,6 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
+import { playerLoaded } from "../dev/testPages";
 
 let libraries: MockLibraries | undefined;
 /** What the player was told, but for what every start tells it. */
@@ -50,10 +51,7 @@ async function renderApp() {
     expect(within(grid).getAllByRole("row").length).toBeGreaterThan(3);
   });
   await user.dblClick(within(grid).getAllByRole("row")[1]);
-  const button = within(await screen.findByRole("region", { name: "Lecteur" })).getByRole(
-    "button",
-    { name: /^Son : / },
-  );
+  const button = within(await playerLoaded({ screen })).getByRole("button", { name: /^Son : / });
   const open = async () => {
     await user.click(button);
     return within(screen.getByRole("dialog", { name: "Son" }));
