@@ -63,11 +63,13 @@ export function PopoverButton({
 
   useEffect(() => {
     if (!open) return;
+    const within = (event: Event, what: string) => (event.target as Element).closest(what) !== null;
     // A menu opened from what it holds is drawn on the page, out of it.
-    const inMenu = (event: Event) => (event.target as Element).closest(".track-menu") !== null;
+    const inMenu = (event: Event) => within(event, ".track-menu");
     // In capture, the key marked handled: the page under it does not go back.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || inMenu(event)) return;
+      // What closes itself first: a name asked in it (KAN-185).
+      if (event.key !== "Escape" || inMenu(event) || within(event, "[data-escape]")) return;
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);

@@ -157,6 +157,28 @@ export function usePlaylistsState(): PlaylistsApi {
   );
 }
 
+/**
+ * Makes edits for a page or a menu, which wait for nothing: what went wrong
+ * is said, and the answer is null. `take` is for one that takes something:
+ * it is said, « Annuler » beside it (KAN-176).
+ */
+export function editsSaid(edit: PlaylistsApi["edit"]) {
+  const run = async (change: PlaylistEdit) => {
+    try {
+      return await edit(change);
+    } catch (e) {
+      say({ text: messageOf(e), error: true });
+      return null;
+    }
+  };
+  const take = async (change: PlaylistEdit) => {
+    const done = await run(change);
+    if (done?.gesture) say({ text: done.gesture.done, gesture: done.gesture });
+    return done;
+  };
+  return { run, take };
+}
+
 /** A notice about a playlist, which offers to open it, and to undo what was done to it. */
 export function sayOf(text: string, list: number, gesture: Gesture | null): void {
   say({

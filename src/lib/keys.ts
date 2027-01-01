@@ -402,7 +402,7 @@ export const LIST_KEYS: Shortcut[] = [
   { keys: ["Ctrl+Espace"], does: "Choisir ou laisser la ligne sous le clavier, dans une liste" },
   {
     keys: ["Ctrl+Entrée"],
-    does: "Lire l'album, l'artiste, le genre ou le dossier sous le clavier, sans l'ouvrir",
+    does: "Lire l'album, l'artiste, le genre, le dossier ou la liste sous le clavier, sans l'ouvrir",
   },
   { keys: ["Ctrl+clic"], does: "Ouvrir la page de l'artiste ou de l'album cliqué sur une ligne" },
   { keys: ["0 à 5"], does: "Noter la sélection (chiffres au-dessus des lettres)" },

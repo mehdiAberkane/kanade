@@ -921,6 +921,11 @@
   margin: var(--space-1) 0;
 }
 
+/* Under the line it renames, in a column (KAN-185). */
+.side-rename {
+  margin: var(--space-1) var(--space-2) var(--space-3);
+}
+
 .name-form label {
   display: flex;
   flex-direction: column;

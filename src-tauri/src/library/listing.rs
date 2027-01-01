@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use super::bin::SHOWN;
 use super::covers::CoverSource;
 use super::index::{Index, TrackId, TrackStatus};
+use super::libraries::LibraryId;
 use super::loudness::{ALBUM_GAIN_SQL, TRACK_GAIN_SQL, gain_after};
 use super::names::{self, MoreNames, NameField};
 use super::paths;
@@ -109,6 +110,18 @@ pub enum RevealTarget {
 }
 
 impl RevealTarget {
+    /// A folder, when it is there.
+    fn folder(folder: PathBuf) -> Result<Self, LibraryError> {
+        if paths::for_io(&folder).is_dir() {
+            Ok(Self::Folder(folder))
+        } else {
+            Err(LibraryError::RootUnavailable {
+                root: folder.display().to_string(),
+                message: "folder not found".to_owned(),
+            })
+        }
+    }
+
     /// The argument for explorer.exe, quoted as it expects it.
     pub fn explorer_argument(&self) -> String {
         match self {
@@ -344,15 +357,13 @@ impl Index {
         if paths::for_io(&path).is_file() {
             return Ok(RevealTarget::File(path));
         }
-        let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-        if paths::for_io(&folder).is_dir() {
-            Ok(RevealTarget::Folder(folder))
-        } else {
-            Err(LibraryError::RootUnavailable {
-                root: folder.display().to_string(),
-                message: "folder not found".to_owned(),
-            })
-        }
+        RevealTarget::folder(path.parent().map_or_else(PathBuf::new, Path::to_path_buf))
+    }
+
+    /// The folder of library `id`, to show it in the Explorer (KAN-185).
+    pub fn reveal_library(&self, id: LibraryId) -> Result<RevealTarget, LibraryError> {
+        let library = self.library(id)?.ok_or(LibraryError::NotFound)?;
+        RevealTarget::folder(PathBuf::from(library.root))
     }
 
     /// The list's columns as last left, if any.
@@ -745,6 +756,31 @@ mod tests {
         assert_eq!(
             index.reveal_target(TrackId(999)).unwrap_err(),
             LibraryError::TrackNotFound
+        );
+    }
+
+    #[test]
+    fn a_library_is_revealed_as_its_folder_while_it_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Musique");
+        fs::create_dir(&root).unwrap();
+        let mut index = Index::open_in_memory().unwrap();
+        let library = index.add_library(&root, &TooBroad::default(), NOW).unwrap();
+
+        let target = index.reveal_library(library.id).unwrap();
+        assert_eq!(
+            target,
+            RevealTarget::Folder(PathBuf::from(library.root.clone()))
+        );
+
+        fs::remove_dir(&root).unwrap();
+        assert!(matches!(
+            index.reveal_library(library.id),
+            Err(LibraryError::RootUnavailable { root, .. }) if root == library.root
+        ));
+        assert_eq!(
+            index.reveal_library(LibraryId(999)).unwrap_err(),
+            LibraryError::NotFound
         );
     }
 

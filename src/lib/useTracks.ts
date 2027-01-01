@@ -16,7 +16,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { completeAlbumView, defaultAlbumView, type AlbumView } from "./albums";
 import { PLAYER_EVENTS, type ListenCounts } from "./audio";
-import { errorText, LIBRARY_EVENTS, type Settings } from "./libraries";
+import { cardState, errorText, LIBRARY_EVENTS, type LibraryView, type Settings } from "./libraries";
 import { say } from "./notices";
 import { SETTINGS_SAVED } from "./useSettings";
 import {
@@ -34,6 +34,7 @@ import {
   completeView,
   defaultView,
   fromRow,
+  sortTracks,
   type Track,
   type TrackRow,
   type TrackView,
@@ -285,10 +286,16 @@ export function useTrackStore(): TrackStore {
   );
 }
 
-/** The window's tracks (TracksContext), read while the calling page shows them. */
-export function useTracks(): TrackStore {
+/** The window's tracks (TracksContext), for what reads them when it is asked to only (`read`). */
+export function useHeldTracks(): TrackStore {
   const store = useContext(TracksContext);
-  if (store === null) throw new Error("useTracks needs a TracksProvider above it");
+  if (store === null) throw new Error("The tracks need a TracksProvider above");
+  return store;
+}
+
+/** The window's tracks, read while the calling page shows them. */
+export function useTracks(): TrackStore {
+  const store = useHeldTracks();
   const { show } = store;
   useEffect(show, [show]);
   return store;
@@ -452,6 +459,35 @@ function useKeptView<T>(
 /** The columns and sort of the list, as the user left them. */
 export function useTrackView() {
   return useKeptView<TrackView>("track_view_get", "track_view_set", defaultView, completeView);
+}
+
+/**
+ * What « Lire » of the music's page plays, asked from elsewhere (the left
+ * column, KAN-185): the tracks of `library`, or all of them (null), that can
+ * play, in the list's order.
+ */
+export async function libraryOrder(
+  library: { id: number } | null,
+  tracks: Track[],
+): Promise<number[]> {
+  const kept = lastRead.get("track_view_get") as TrackView | undefined;
+  const [view, { ignoreArticles }, libraries] = await Promise.all([
+    kept ?? invoke<TrackView | null>("track_view_get").then(completeView),
+    invoke<Settings>("settings_get"),
+    invoke<LibraryView[]>("libraries_list"),
+  ]);
+  const there = new Set(libraries.filter((l) => cardState(l) !== "offline").map((l) => l.id));
+  const plays = tracks.filter(
+    (t) =>
+      t.status === "present" &&
+      there.has(t.libraryId) &&
+      (library === null || t.libraryId === library.id),
+  );
+  const context = {
+    libraryNames: new Map(libraries.map((l) => [l.id, l.name])),
+    libraryRoots: new Map(libraries.map((l) => [l.id, l.root])),
+  };
+  return sortTracks(plays, view.sort, { ignoreArticles, context }).map((t) => t.id);
 }
 
 /** The albums' sort and tile size, as the user left them. */

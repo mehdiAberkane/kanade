@@ -87,29 +87,44 @@ export function groupKey(event: KeyboardEvent): "open" | "play" | "menu" | null 
 }
 
 /**
- * What a button that opens `group` listens to besides its click: Ctrl+Enter
- * plays it, a right click or the menu's key opens its menu.
+ * What a button that opens something listens to besides its click: Ctrl+Enter
+ * plays it, a right click or the menu's key asks for its menu there.
  */
-export function groupButton(
-  group: Group,
-  play: ((group: Group) => void) | undefined,
-  ask: (menu: GroupMenuAsked) => void,
+export function thingButton(
+  play: (() => void) | undefined,
+  ask: (at: { x: number; y: number }) => void,
 ) {
   return {
     onContextMenu: (event: MouseEvent) => {
       event.preventDefault();
-      ask({ x: event.clientX, y: event.clientY, group });
+      ask({ x: event.clientX, y: event.clientY });
     },
     onKeyDown: (event: KeyboardEvent) => {
       const asked = groupKey(event);
       if (asked === null || asked === "open") return;
       event.preventDefault();
       if (asked === "play") {
-        play?.(group);
+        play?.();
         return;
       }
       const { left, top } = event.currentTarget.getBoundingClientRect();
-      ask({ x: left + 24, y: top + 24, group });
+      ask({ x: left + 24, y: top + 24 });
     },
   };
 }
+
+/** The same, for a button that opens `group`. */
+export const groupButton = (
+  group: Group,
+  play: ((group: Group) => void) | undefined,
+  ask: (menu: GroupMenuAsked) => void,
+) =>
+  thingButton(
+    play &&
+      (() => {
+        play(group);
+      }),
+    (at) => {
+      ask({ ...at, group });
+    },
+  );
