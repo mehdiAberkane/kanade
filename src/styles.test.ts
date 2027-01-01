@@ -1161,6 +1161,57 @@ const RULES = [app, themes, stage, mini].flatMap((sheet) =>
   ),
 );
 
+describe("the ring of the keyboard (KAN-203)", () => {
+  const LISTS = ":is(.track-scroll, .album-tracks, .album-scroll, .artist-scroll)";
+
+  it("is written once: nothing else draws an outline, but for what is said here", () => {
+    const outlined = RULES.filter(({ says }) => /outline(-color|-style|-width)?:/.test(says));
+    const drawn = outlined.filter(({ says }) => !says.includes("outline: none"));
+    expect(drawn.map(({ selector }) => selector)).toEqual([
+      [
+        ":focus-visible",
+        `:root[data-keys] ${LISTS}:focus .focused`,
+        ":is(.album-scroll, .artist-scroll).asked .focused",
+        ":is(.album-view, .artist-view):has(> .jump-to) .focused",
+        ":is(.swatch, .layout-choice, .palette-choice):has(input:focus-visible)",
+      ].join(", "),
+      // What is chosen, not what has the keyboard.
+      ".swatch:has(input:checked:not(:focus-visible))",
+      '.track-body .track-row.selected, .side-panel li button[aria-current="true"]',
+      expect.stringMatching(/^\.swatch:has\(input:checked\), /),
+      // Where what is dragged would go.
+      ".playlist-tree.drop-into, .playlist-tree .drop-into",
+      // On the white sign of Dernier train, and the seam of Sashiko.
+      expect.stringMatching(/^:root\[data-palette="train"\] .* :focus-visible$/),
+      expect.stringMatching(/^:root\[data-palette="sashiko"\]/),
+      // On the cover behind the mini-player.
+      ".mini-btn:focus-visible",
+    ]);
+    expect(drawn[0].says).toContain("outline: 2px solid var(--accent);");
+    // Taken off what is given the keyboard to go on from there, and off a
+    // list whose row has it.
+    const none = outlined.filter(({ says }) => says.includes("outline: none"));
+    expect(none.map(({ selector }) => selector)).toEqual([
+      `${LISTS}:focus:has(.focused)`,
+      ':where([aria-modal="true"], [role="dialog"], main, h1, h2, h3):focus-visible',
+      ".columns-panel:focus",
+      ".group-text > h1:focus",
+      ".wall .album-scroll",
+      ".wall .album-scroll .album-tile.focused",
+      ".stage",
+    ]);
+  });
+
+  it("is inside what cuts all that leaves it", () => {
+    const offsets = RULES.filter(({ says }) => says.includes("--ring-offset:"));
+    expect(offsets.map(({ says }) => says.trim())).toEqual([
+      "--ring-offset: -2px;",
+      "--ring-offset: 2px;",
+    ]);
+    expect(offsets[1].selector).toBe(".album-tile");
+  });
+});
+
 describe("what floats (KAN-201)", () => {
   const FLOATS =
     ".track-menu, .columns-panel, .filter-panel, .queue-panel, .chooser-popover, .sleep-choices, .jump-to, .focus-tip, .toast";
@@ -1311,10 +1362,9 @@ describe("the answers to a gesture (KAN-196)", () => {
     <div class="track-menu"><button class="menu-entry" role="menuitem"></button>
       <button class="menu-entry menu-danger" role="menuitem"><svg class="icon"></svg></button></div>
     <div class="toasts"><div class="toast"><button class="toast-close"></button></div></div>`;
-  /** Rows of a list: the list has the keyboard, and outlines the one it is on. */
-  const ROWS = [".track-body .track-row", ".artist-row"];
   const CONTROLS = [
-    ...ROWS,
+    ".track-body .track-row",
+    ".artist-row",
     ".pages-nav .nav-btn",
     ".side-title",
     ".round-btn",
@@ -1387,11 +1437,32 @@ describe("the answers to a gesture (KAN-196)", () => {
           element.classList.remove(...names);
           return state;
         });
-        const states = ROWS.includes(selector) ? 3 : 4;
-        expect([selector, new Set([rest, ...seen]).size]).toEqual([selector, states]);
+        expect([selector, new Set([rest, ...seen]).size]).toEqual([selector, 4]);
       }
     }
   });
+
+  it.each(LOOKS)(
+    "have one ring under the keyboard in $palette, $layout",
+    ({ modes, appearance }) => {
+      show(PAGE, SHEETS, appearance, modes[0]);
+      /** The menus and the panels over the page have a main colour of their own. */
+      const floats = new Set<string>();
+      const page = new Set<string>();
+      for (const selector of CONTROLS) {
+        const element = document.querySelector(selector) as Element;
+        element.classList.add("on-focus");
+        const { outline } = getComputedStyle(element);
+        element.classList.remove("on-focus");
+        const over = element.closest(".track-menu, .sleep-choices, .queue-panel, .toast");
+        (over ? floats : page).add(outline);
+      }
+      for (const rings of [page, floats]) {
+        expect(rings.size).toBe(1);
+        expect([...rings][0]).toMatch(/^2px solid (#|rgb)/);
+      }
+    },
+  );
 
   // KAN-168: the médiathèque's own colour under the mouse took it away.
   it.each(LOOKS)("leave a chosen row its colour in $palette, $layout", ({ modes, appearance }) => {

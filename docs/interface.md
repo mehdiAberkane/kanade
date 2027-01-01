@@ -55,6 +55,11 @@ KAN-191.
 - **Une page qui s'ouvre prend le clavier sur son titre** (`usePageTitle`), sauf si elle l'a déjà
   mis ailleurs (un morceau montré) ou qu'on est en train d'écrire. Espace y lance la musique,
   Tab continue dans la page.
+- **Un seul anneau sous le clavier** (KAN-203) : deux pixels de la couleur principale, à deux
+  pixels du contrôle. Il vaut pour tout ce qui prend le focus, la ligne ou la pochette d'une
+  liste comprise : un nouveau contrôle n'a rien à écrire, et `src/styles.test.ts` refuse une
+  copie. Dans ce qui rogne (une liste, un menu, une colonne), il passe à l'intérieur : ajouter
+  ce conteneur à la règle `--ring-offset`.
 - **Une infobulle** (`title`) se montre aussi sous le clavier, après une demi-seconde
   (`FocusTips.tsx`) : rien à faire pour un nouveau bouton. Elle ne dit rien que le bouton
   montre déjà.

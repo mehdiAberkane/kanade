@@ -140,6 +140,20 @@ describe("the keyboard and the screen readers (KAN-191)", () => {
     expect(tip()).toBeUndefined();
   });
 
+  it("knows that the keys lead a list, until the next click (KAN-203)", async () => {
+    const app = await renderApp();
+    const root = document.documentElement;
+    const { user } = app;
+    await user.click(app.within(app.grid).getAllByRole("row")[1]);
+    expect(root.dataset.keys).toBeUndefined();
+    await user.keyboard("j");
+    expect(root.dataset.keys).toBeUndefined();
+    await user.keyboard("{ArrowDown}");
+    expect(root.dataset.keys).toBe("");
+    await user.click(app.within(app.grid).getAllByRole("row")[1]);
+    expect(root.dataset.keys).toBeUndefined();
+  });
+
   it("says nothing a button already shows, and goes beside an entry of a menu", async () => {
     const app = await renderApp();
     vi.useFakeTimers({ shouldAdvanceTime: true });
