@@ -39,6 +39,7 @@ import { Waves } from "./Waves";
 import { useKeys } from "../lib/useKeys";
 import { Volume } from "./Volume";
 import { CoverTint } from "./CoverTint";
+import { takes } from "../lib/carry";
 
 interface Place {
   /** The médiathèque's « En cours » column (KAN-66), and its button here. */
@@ -201,6 +202,7 @@ function Player({
             aria-label="File d'attente"
             aria-expanded={queueOpen}
             title="File d'attente"
+            {...takes()}
             onClick={() => {
               setQueueOpen(!queueOpen);
             }}

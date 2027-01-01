@@ -152,6 +152,7 @@ describe("the fake built-in player", () => {
       online: 0,
       leftOut: [],
       windows: null,
+      added: [],
     });
     expect(state()).toMatchObject({ queueLength: 3, at: 1, playing: true });
     expect(state().current?.title).toBe("Track 2");
@@ -174,14 +175,19 @@ describe("the fake built-in player", () => {
     const add = (ids: number[], start: number) =>
       player.handle("audio_add", { ids, start, mode: "play" });
     // From a WMA: the track after it.
-    expect(add([1, 2, 3, 4], 1)).toEqual({ online: 0, leftOut: [2, 4], windows: null });
+    expect(add([1, 2, 3, 4], 1)).toEqual({ online: 0, leftOut: [2, 4], windows: null, added: [] });
     expect(state()).toMatchObject({ at: 1, queueLength: 2 });
     expect(state().current?.id).toBe(3);
     // Nothing read after it: from the first.
     add([1, 3, 4], 2);
     expect(state().current?.id).toBe(1);
     // Only those: Windows' own player, the queue as it was.
-    expect(add([2, 4], 0)).toEqual({ online: 0, leftOut: [], windows: { launched: true } });
+    expect(add([2, 4], 0)).toEqual({
+      online: 0,
+      leftOut: [],
+      windows: { launched: true },
+      added: [],
+    });
     expect(state().queueLength).toBe(2);
   });
 

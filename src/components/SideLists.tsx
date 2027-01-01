@@ -28,6 +28,7 @@ import { usePlaylists } from "../lib/usePlaylists";
 import { Icon } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PlayingMark } from "./PlayingMark";
+import { takes } from "../lib/carry";
 
 const BADGES = { scanning: "scan", queued: "en attente", offline: "hors ligne", idle: null };
 
@@ -81,6 +82,8 @@ function Item(props: {
   current: boolean;
   onClick: () => void;
   onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
+  /** A playlist by hand: tracks dragged on it join it (KAN-184). */
+  takes?: { id: number; name: string };
   name: string;
   /** The classic layout's number at the right. */
   number: number;
@@ -136,6 +139,7 @@ function Item(props: {
         } else asks.onKeyDown(event);
       }}
       onPointerDown={props.onPointerDown}
+      {...(props.takes && takes(props.takes))}
     >
       {props.rich && props.thumb}
       {props.rich ? (
@@ -331,6 +335,7 @@ export function PlaylistNav(props: {
           }
         }
         className={filing?.playlist === p.id ? "dragged" : undefined}
+        takes={p.rule === null ? p : undefined}
         current={isCurrent("playlist", p.id)}
         playing={playingFrom(playing, { kind: "playlist", id: p.id })}
         onClick={() => {

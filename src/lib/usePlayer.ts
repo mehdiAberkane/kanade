@@ -10,6 +10,8 @@ import { sayPassed } from "./elsewhere";
 import { errorText } from "./libraries";
 import { hush, say } from "./notices";
 import { outcomeText, playerInUse, type Outcome, type Playback, type Players } from "./player";
+import { addedGesture } from "./queue";
+import { did, type Gesture } from "./undo";
 
 /**
  * Where a play goes: another player, or Kanade's own, with the list the
@@ -45,6 +47,7 @@ export function usePlayer() {
       let online: number;
       let text: string | null;
       let leftOut: number[] = [];
+      let gesture: Gesture | null = null;
       if (play.to === "kanade") {
         const outcome = await invoke<AudioOutcome>("audio_add", {
           ids,
@@ -56,6 +59,7 @@ export function usePlayer() {
         online = outcome.windows?.launched ? 0 : outcome.online;
         text = addedText(outcome);
         leftOut = outcome.leftOut;
+        if (outcome.added.length > 0) gesture = addedGesture(outcome.added);
       } else {
         const outcome = await invoke<Outcome>("tracks_play", {
           ids,
@@ -69,10 +73,12 @@ export function usePlayer() {
         setAsking({ ids, play, online });
         return;
       }
-      if (!text) return;
+      if (gesture) did(gesture);
+      const lines = [gesture?.done, text].filter((line) => typeof line === "string");
+      if (lines.length === 0) return;
       // Offered to another player (KAN-101).
-      if (leftOut.length > 0) await sayPassed(KEY, text, leftOut);
-      else say({ key: KEY, text });
+      if (leftOut.length > 0) await sayPassed(KEY, lines, leftOut, gesture);
+      else say({ key: KEY, text: lines, gesture });
     } catch (e) {
       sayError(e);
     }

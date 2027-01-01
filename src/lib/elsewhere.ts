@@ -5,9 +5,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { say } from "./notices";
 import { onlineQuestion, outcomeText, playerInUse, type Outcome, type Players } from "./player";
+import type { Gesture } from "./undo";
 
-/** Says `text` under `key`, and offers to play `ids` with that program. */
-export async function sayPassed(key: string, text: string, ids: number[]): Promise<void> {
+/**
+ * Says `text` under `key`, and offers to play `ids` with that program.
+ * `gesture`: what else was done, which can be undone.
+ */
+export async function sayPassed(
+  key: string,
+  text: string | string[],
+  ids: number[],
+  gesture: Gesture | null = null,
+): Promise<void> {
   // Not read: Windows' own player.
   const players = await invoke<Players>("players_list").catch(() => null);
   const { name, other } = playerInUse(players);
@@ -27,5 +36,5 @@ export async function sayPassed(key: string, text: string, ids: number[]): Promi
     }
   }
 
-  say({ key, text, action: { label: `Lire avec ${program}`, run: () => play(false) } });
+  say({ key, text, gesture, action: { label: `Lire avec ${program}`, run: () => play(false) } });
 }

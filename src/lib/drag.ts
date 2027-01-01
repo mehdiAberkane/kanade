@@ -30,10 +30,10 @@ export function scrollAtEdge(list: HTMLElement, y: number) {
 }
 
 interface Drag {
-  /** At each move: what is under the pointer, and how high it is. */
-  over: (under: Element | null, y: number) => void;
+  /** At each move: what is under the pointer, and where it is. */
+  over: (under: Element | null, y: number, x: number) => void;
   /** Where it is let go. */
-  drop: (under: Element | null) => void;
+  drop: (under: Element | null, y: number, x: number) => void;
   /** Let go, or given up by Escape. */
   end: () => void;
 }
@@ -50,20 +50,25 @@ export function followDrag(event: ReactPointerEvent, { over, drop, end }: Drag) 
   const move = (e: PointerEvent) => {
     if (!dragging && Math.hypot(e.clientX - clientX, e.clientY - clientY) < DRAG_START) return;
     dragging = true;
-    over(under(e), e.clientY);
+    over(under(e), e.clientY, e.clientX);
+  };
+  // A cover pressed: the browser would drag the image itself, and end this.
+  const keep = (e: Event) => {
+    e.preventDefault();
   };
   const stop = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", stop);
     window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("dragstart", keep);
     if (dragging) end();
   };
   const up = (e: PointerEvent) => {
     stop();
     if (!dragging) return;
     swallowClick();
-    drop(under(e));
+    drop(under(e), e.clientY, e.clientX);
   };
   const onKey = (e: KeyboardEvent) => {
     if (!dragging || e.key !== "Escape") return;
@@ -77,4 +82,5 @@ export function followDrag(event: ReactPointerEvent, { over, drop, end }: Drag) 
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", stop);
   window.addEventListener("keydown", onKey, true);
+  window.addEventListener("dragstart", keep);
 }

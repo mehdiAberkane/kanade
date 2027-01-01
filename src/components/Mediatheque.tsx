@@ -127,7 +127,7 @@ export function Mediatheque({ onChosen }: { onChosen?: () => void }) {
   const list = listShown(place, tree);
 
   return (
-    <section className="mediatheque" aria-label="Médiathèque">
+    <section className="mediatheque" aria-label="Médiathèque" data-takes-within="">
       {/* The names are there before what is under them, and without it: their
           pages say what went wrong. */}
       <nav className="side-list" aria-label="Bibliothèques suivies">

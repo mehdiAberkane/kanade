@@ -229,6 +229,7 @@ describe("A list and the track playing (KAN-163)", () => {
       },
     };
     const { rerender } = render(table({ ordered }));
+    document.elementFromPoint = () => null;
     const pointer = (type: string, on: EventTarget, clientY: number) => {
       act(() => {
         on.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientY }));

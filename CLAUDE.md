@@ -491,6 +491,16 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       quelle ; ailleurs sur la ligne, il ajoute à la sélection. Le nom est un simple texte
       (`rowNames`, une fonction, pas un composant) que la liste reconnaît à `data-go`. Ctrl
       tenu (`data-ctrl` sur `<html>`), il se souligne sous la souris.
+  - Glisser des morceaux (KAN-184, `src/lib/carry.ts`, `CarriedTracks.tsx`) : d'une liste vers
+    une liste faite à la main de la médiathèque, ou vers la file (son bouton, son panneau).
+    Par `followDrag`, comme le reste ; Échap l'arrête.
+    - Ce qui prend des morceaux le dit sur son élément (`takes`, `data-takes`), que le
+      pointeur trouve (`takerAt`) : une nouvelle cible s'y ajoute. Une colonne qui défile
+      pendant le geste porte `data-takes-within`.
+    - Ce qui est montré (le nombre près du pointeur, la cible entourée) est tenu à part
+      (`useCarried`) : la liste n'est pas redessinée à chaque mouvement.
+    - Dans une liste faite à la main, le même geste range entre deux lignes (`order` de
+      `useTrackRows`), sauf passé un côté du tableau.
   - La liste prend la page (KAN-168) : treize lignes à 1 440 × 900, lecteur et « En cours »
     ouverts, huit à 1 024 × 680. Rien ne s'ajoute au-dessus sans le remesurer.
     - Au-dessus des onglets, une rangée : « Lire », le titre, les totaux. Les outils de la
@@ -1057,6 +1067,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     - Clic droit (`QueueMenu.tsx`, un seul pour la fenêtre, par `useQueueMenu`) : ce qu'on
       fait de la ligne, puis le menu du morceau (`queued` de `TrackMenu`). Un morceau
       d'aucune liste n'a que les premières entrées.
+    - Des morceaux ajoutés à la fin (KAN-184) : un avis avec « Annuler ». Rust dit leurs
+      lignes (`added` d'`AudioOutcome`), que l'annulation retire (`addedGesture`).
     - « Ensuite » (`Coming` de `NowSide.tsx`) : un clic joue le morceau, le même menu, et
       « Voir la file » (`showQueue`, un évènement de la fenêtre).
   - S'abonner, puis lire : la fenêtre écoute `player-state` avant de demander

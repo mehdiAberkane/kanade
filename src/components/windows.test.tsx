@@ -223,7 +223,7 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
   });
 
   it("opened from the keyboard, or by what plays", async () => {
-    backend({ audio_add: () => ({ online: 1, leftOut: [], windows: null }) });
+    backend({ audio_add: () => ({ online: 1, leftOut: [], windows: null, added: [] }) });
     const app = await renderApp();
     const grid = await app.screen.findByRole("grid", { name: "Toute la musique" });
     await app.user.keyboard("{F1}");

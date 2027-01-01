@@ -339,6 +339,8 @@ export interface AudioOutcome {
   leftOut: number[];
   /** None read by the player: what Windows' own player did with them. */
   windows: { launched: boolean } | null;
+  /** Added at the end of the queue: their rows, for « Annuler » (KAN-184). */
+  added: QueueRow[];
 }
 
 /** What to say once tracks went to the player, when there is something to say. */

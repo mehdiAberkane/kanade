@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   columnById,
@@ -34,8 +34,8 @@ import { dropBefore, stepBefore } from "../lib/playlists";
 import { searchWords } from "../lib/search";
 import { useCover } from "../lib/covers";
 import { useLibraryLayout, useRowHeight } from "../lib/useAppearance";
-import { rowAt, useTrackRows } from "../lib/useTrackRows";
-import { DRAG_EDGE, DRAG_START } from "../lib/drag";
+import { useTrackRows } from "../lib/useTrackRows";
+import { DRAG_START, scrollAtEdge } from "../lib/drag";
 import { rowNames } from "./rowNames";
 
 /** Every row has this height: the table draws only the rows on screen. */
@@ -237,12 +237,11 @@ function PlacedTable({
   const [back] = useState(() => kept("table", true) as TablePlace | undefined);
   const [start] = useState(() => back ?? (kept("table") as TablePlace | undefined));
   const scroller = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(start?.scrollTop ?? 0);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
   /** Where dragged rows would go: before the row at this index. */
   const [dropAt, setDropAt] = useState<number | null>(null);
-  /** A drag just ended: the click it makes is not a selection. */
-  const dragged = useRef(false);
   /** Where a header dragged would go: before this column, or last (null). */
   const [columnDrop, setColumnDrop] = useState<{ before: string | null } | null>(null);
   /** The same for a header: its click does not sort. */
@@ -273,6 +272,7 @@ function PlacedTable({
       const box = (scroller.current as HTMLDivElement).getBoundingClientRect();
       return { x: box.left + 24, y: box.top + rowHeight * (index + 2) - scrollTop };
     },
+    order: ordered && ordering(ordered),
   });
   const { selection, setSelection, selected, focusIndex, indexOf, menu, listeners } = rows;
 
@@ -428,14 +428,6 @@ function PlacedTable({
     keep("table", { scrollTop, selection, followed: followed.current } satisfies TablePlace);
   });
 
-  function onClick(event: MouseEvent) {
-    if (dragged.current) {
-      dragged.current = false;
-      return;
-    }
-    listeners.onClick(event);
-  }
-
   /** In a playlist: Delete takes the tracks out, Alt+↑ or ↓ moves them one step. */
   function onOrderKey(event: KeyboardEvent<HTMLDivElement>, list: Ordered): boolean {
     // The selection, else the focused row.
@@ -475,54 +467,37 @@ function PlacedTable({
     listeners.onKeyDown(event);
   }
 
-  /** Where rows dragged to `clientY` over `body` would go: before the row at this index. */
-  function dropIndex(clientY: number, body: HTMLElement): number {
-    const top = body.getBoundingClientRect().top;
+  /** Where rows dragged to `clientY` would go: before the row at this index. */
+  function dropIndex(clientY: number): number {
+    const { top } = (body.current as HTMLDivElement).getBoundingClientRect();
     return Math.max(0, Math.min(tracks.length, Math.round((clientY - top) / rowHeight)));
   }
 
-  /**
-   * A row of a playlist pressed: moved far enough, it is dragged, with the
-   * rest of the selection if it is in it, and dropped between two rows.
-   * Pointer events, not HTML drag and drop: Tauri takes the drops of the
-   * window for folders (DropZone).
-   */
-  function onPointerDown(event: PointerEvent<HTMLDivElement>, list: Ordered) {
-    if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.metaKey) return;
-    // A heart or a star is pressed, not dragged.
-    if ((event.target as HTMLElement).closest("button")) return;
-    const index = rowAt(event);
-    if (index < 0) return;
-    const pressed = tracks[index].id;
-    const ids = selection.ids.has(pressed)
-      ? tracks.filter((t) => selection.ids.has(t.id)).map((t) => t.id)
-      : [pressed];
-    const startY = event.clientY;
-    const body = event.currentTarget;
-    let moving = false;
-    const move = (e: globalThis.PointerEvent) => {
-      if (!moving && Math.abs(e.clientY - startY) < DRAG_START) return;
-      moving = true;
-      setDropAt(dropIndex(e.clientY, body));
-      const box = scroller.current?.getBoundingClientRect();
-      if (box && box.height > 0 && scroller.current) {
-        if (e.clientY < box.top + DRAG_EDGE) scrollTo(scroller.current.scrollTop - rowHeight);
-        else if (e.clientY > box.bottom - DRAG_EDGE) {
-          scrollTo(scroller.current.scrollTop + rowHeight);
+  /** Rows of a playlist dragged within it: dropped between two others. */
+  function ordering(list: Ordered) {
+    /** Past one side of the list, they go elsewhere or nowhere. */
+    const aside = (x: number) => {
+      const { left, right, width } = (scroller.current as HTMLDivElement).getBoundingClientRect();
+      return width > 0 && (x < left || x > right);
+    };
+    return {
+      over: (y: number, x: number) => {
+        if (aside(x)) {
+          setDropAt(null);
+          return;
         }
-      }
+        setDropAt(dropIndex(y));
+        scrollAtEdge(scroller.current as HTMLDivElement, y);
+      },
+      drop: (ids: number[], y: number, x: number) => {
+        if (aside(x)) return;
+        const order = tracks.map((t) => t.id);
+        moveTracks(list, ids, dropBefore(order, new Set(ids), dropIndex(y)));
+      },
+      end: () => {
+        setDropAt(null);
+      },
     };
-    const up = (e: globalThis.PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      setDropAt(null);
-      if (!moving) return;
-      dragged.current = true;
-      const order = tracks.map((t) => t.id);
-      moveTracks(list, ids, dropBefore(order, new Set(ids), dropIndex(e.clientY, body)));
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
   }
 
   /** A click on a header; with Maj, its column sorts second (KAN-113). */
@@ -668,7 +643,7 @@ function PlacedTable({
           setScrollTop(event.currentTarget.scrollTop);
         }}
         onKeyDown={onKeyDown}
-        onClick={onClick}
+        onClick={listeners.onClick}
         onDoubleClick={listeners.onDoubleClick}
         onContextMenu={(event) => {
           if ((event.target as Element).closest(".track-head")) {
@@ -756,16 +731,11 @@ function PlacedTable({
           </div>
         </div>
         <div
+          ref={body}
           className="track-body"
           role="rowgroup"
           style={{ height: tracks.length * rowHeight, minWidth: least }}
-          onPointerDown={
-            ordered
-              ? (event) => {
-                  onPointerDown(event, ordered);
-                }
-              : undefined
-          }
+          onPointerDown={listeners.onPointerDown}
         >
           {dropAt !== null && (
             <div className="drop-line" style={{ top: dropAt * rowHeight - 1 }} aria-hidden="true" />

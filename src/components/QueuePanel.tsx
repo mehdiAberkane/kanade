@@ -24,6 +24,7 @@ import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PlayingFrom } from "./PlayingFrom";
 import { PlayingMark } from "./PlayingMark";
+import { takes } from "../lib/carry";
 
 /** How the queue is shown around the track playing: this much before, and after. */
 const BEFORE = 20;
@@ -388,6 +389,7 @@ export function QueuePanel({
         className={dragged ? "queue-list dragging" : "queue-list"}
         start={from + 1}
         data-from={from}
+        {...takes()}
         onPointerDown={onPointerDown}
       >
         {entries.map((track, n) => {

@@ -390,7 +390,7 @@ export function createMockAudio(
     origin?: PlayOrigin | null;
   }) {
     const found = (args.ids ?? []).map(rowById).filter((row) => row !== undefined);
-    const outcome: AudioOutcome = { online: 0, leftOut: [], windows: null };
+    const outcome: AudioOutcome = { online: 0, leftOut: [], windows: null, added: [] };
     // As on the Rust side (KAN-101): the formats it does not read left out,
     // the player starting with the track after; only those, Windows' player.
     const plays = (row: TrackRow) => PLAYED_FORMATS.includes(row[13]);
@@ -422,6 +422,7 @@ export function createMockAudio(
       fresh();
       run(true);
     } else {
+      outcome.added = ids.map((id, i) => ({ position: queue.length + i, id }));
       queue.push(...ids);
     }
     told();
