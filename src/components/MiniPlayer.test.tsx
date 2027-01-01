@@ -392,7 +392,10 @@ describe("Mini player (KAN-78)", () => {
   it("shows the sound's waves, unless animations are fewer", async () => {
     backend();
     let mini = await renderMini();
-    expect(document.querySelector(".now-waves")).not.toBeNull();
+    // Around the position, where the window has no word (KAN-211).
+    await mini.waitFor(() => {
+      expect(document.querySelector(".now-waves")?.parentElement?.className).toBe("now-reach");
+    });
 
     mini.cleanup();
     cacheAppearance({ ...DEFAULT_APPEARANCE, reduceMotion: true });

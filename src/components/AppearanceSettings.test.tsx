@@ -216,12 +216,12 @@ describe("Réglages › Apparence", () => {
     expect(root().dataset.motion).toBeUndefined();
   });
 
-  it("shows the sound's waves behind the player unless turned off (KAN-79)", async () => {
+  it("shows the sound's waves around the position unless turned off (KAN-79)", async () => {
     backend();
     const { screen, user, waitFor, section } = await openAppearance();
     await section("Confort");
     const waves = screen.getByRole("checkbox", {
-      name: "Ondes du son derrière la barre du lecteur",
+      name: "Ondes du son autour de la position du morceau",
     });
     expect(waves).toHaveProperty("checked", true);
     await user.click(waves);

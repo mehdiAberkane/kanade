@@ -1150,8 +1150,12 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - `useGoTo` regarde la liste des morceaux déjà lue (`TracksContext`), sans la faire
     lire, pour la bibliothèque du morceau : la page où il mène la lit en s'ouvrant.
 - Ondes du son (KAN-79, `audio/scope.rs`, `src/lib/scope.ts`, `Waves.tsx`) : des lignes
-  lumineuses cyan → violet → rose derrière la barre du lecteur, tirées du son que le
+  lumineuses cyan → violet → rose autour de la position du morceau, tirées du son que le
   lecteur intégré joue vraiment.
+  - Leur place (KAN-211) : entre les deux temps (`.now-reach` de `Progress`), dans chaque
+    disposition et le mini-lecteur. Aucun mot ni bouton n'est posé dessus (un test). Vives
+    jusqu'où en est le morceau, pâles après (`--played`). Leur hauteur : `--waves`, prise
+    sur la place qu'a chaque lecteur.
   - Le son qui part vers la sortie (`Held`) est entendu par un `Tap` : ramené en mono,
     par paquets de 256, dans les 2 048 derniers échantillons du `Scope`. Seulement
     pendant que la fenêtre regarde (`audio_scope`, `want`) ; le fil de la carte son
@@ -1165,8 +1169,6 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - L'interface amortit les niveaux (vite en montant, lentement en descendant, au même
     rythme quelle que soit la fréquence de l'écran), les basses au milieu, et ne dessine
     plus rien une fois immobile. Fenêtre masquée ou réduite : `audio_scope` à faux.
-  - Sous le contenu de la barre sans contexte d'empilement à elle (le panneau de la
-    file reste au-dessus de la page) : ses enfants sont `position: relative`.
   - Réglage `waves` d'Apparence, activé par défaut ; rien avec « Réduire les
     animations », quand Windows en demande moins, ni en contraste élevé.
   - Le faux lecteur invente ses bandes dans l'aperçu (`wavesMs`), jamais dans les
@@ -2102,7 +2104,6 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
       (`.now-cover-space`, mesurée par la CSS), et cède la sienne aux boutons, puis à deux
       morceaux d'« Ensuite » : aucun bouton ne sort d'une fenêtre basse ou au texte très
       grand. « Ensuite » demande 12 morceaux et ne montre que ceux qui tiennent entiers.
-      Les ondes passent derrière la colonne d'un bord à l'autre.
     - Rien en cours : la colonne reste (`EmptyDeck`), et des fichiers déposés dessus
       jouent. Avec un autre lecteur choisi, elle laisse sa place à la page.
     - Fenêtre étroite (`noRoomForDeck` : 860 px, plus tôt avec un texte plus grand) : le

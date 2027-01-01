@@ -885,6 +885,33 @@ describe("The sound's waves behind the bar (KAN-79)", () => {
     expect(drawn.context.stroke).toHaveBeenCalledTimes(strokes);
   });
 
+  it.each(["library", "deck", "modules", "classic"] as const)(
+    "has them between the two times, clear of any word and button (KAN-211): %s",
+    async (layout) => {
+      const appearance = createMockAppearance();
+      const kept = { ...DEFAULT_APPEARANCE, layout };
+      appearance.handle("appearance_set", { appearance: kept });
+      cacheAppearance(kept);
+      backend({}, appearance);
+      canvas();
+      const app = await renderApp();
+      await app.user.dblClick((await rows(app))[0]);
+      const place = await app.waitFor(() => {
+        const waves = document.querySelector(".now-waves");
+        expect(waves).not.toBeNull();
+        return waves?.parentElement as HTMLElement;
+      });
+      expect(place.className).toBe("now-reach");
+      expect(place.textContent).toBe("");
+      const position = app.within(place).getByRole("slider", { name: "Position dans le morceau" });
+      expect(place.children).toHaveLength(2);
+      // Bright up to where the track is, pale after.
+      expect(place.style.getPropertyValue("--played")).toMatch(/^[\d.]+%$/);
+      app.fireEvent.change(position, { target: { value: position.getAttribute("max") } });
+      expect(parseFloat(place.style.getPropertyValue("--played"))).toBeGreaterThan(99);
+    },
+  );
+
   it("plays on when the player cannot measure the sound", async () => {
     backend({ audio_scope: refuse({ code: "database", message: "fermée" }) });
     canvas();

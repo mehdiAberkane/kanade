@@ -906,7 +906,7 @@ describe("the station of Dernier train (KAN-223)", () => {
         class="go-link">Album</button></p></div></aside>
       <section class="now-column now-tall now-deck"><div class="now-body"><div class="now-track">
         <div class="now-titles"><span class="now-artist">Artiste</span></div></div></div></section>
-      <footer class="now-playing"><canvas class="now-waves"></canvas><div class="now-titles">
+      <footer class="now-playing"><div class="now-titles">
         </div></footer></div>`;
   const EDGE = 11;
 
@@ -915,11 +915,9 @@ describe("the station of Dernier train (KAN-223)", () => {
     show(PAGE(look.layout), [app, themes], look.appearance, "dark");
     const edged = paddingOf();
     expect(edged).toBeGreaterThan(EDGE + 6);
-    expect(styleOf(".now-waves").top).toBe(`${String(EDGE)}px`);
     // Over an image, the bar is glass, without it.
     root.setAttribute("data-backdrop", "");
     expect(paddingOf()).toBeLessThan(edged - 6);
-    expect(styleOf(".now-waves").top).toBe("0px");
   });
 
   it("writes the title on its sign, in « En cours » and in a column, not in the bar", () => {
