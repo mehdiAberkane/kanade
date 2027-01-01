@@ -410,6 +410,10 @@ mod tests {
         assert_eq!(window["label"].as_str().unwrap_or(MAIN), MAIN);
         assert_eq!(window["width"].as_f64(), Some(FIRST_SIZE.0));
         assert_eq!(window["height"].as_f64(), Some(FIRST_SIZE.1));
+        // Never smaller than what every layout was seen to hold in (KAN-192),
+        // which half a screen of 1,920 pixels at 125 % is wider than.
+        assert_eq!(window["minWidth"], 720);
+        assert_eq!(window["minHeight"], 480);
         // Mica shows only through a transparent window (KAN-46).
         assert_eq!(window["transparent"], true);
     }

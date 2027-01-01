@@ -62,6 +62,19 @@ KAN-191.
   qui change a `role="status"`, une erreur `role="alert"`, comme le texte d'un avis.
 - **Une cible fait 24 px au moins** (`--space-5`), le cœur et les étoiles d'une ligne compris.
 
+## Fenêtre basse ou étroite
+
+KAN-192. Les seuils suivent « Taille du texte » (`lowWindow`, `narrowWindow` d'`arrangement.ts`).
+
+- **Basse** (moins de 760 px de haut) : les pages de la colonne de gauche sont une rangée
+  d'icônes, et le titre de la page est plus petit. Les listes gardent la hauteur : à
+  1 024 × 680, lecteur compris, six entrées de la médiathèque et neuf morceaux.
+- **Étroite** (moins de 900 px de large) : la colonne est un rail d'icônes ; un de ses boutons
+  ouvre la médiathèque à côté, par-dessus la page.
+- **Au plus petit** : 720 × 480 (`tauri.conf.json`), moins que la moitié d'un écran de 1 920 px à
+  125 %. Une nouvelle disposition se regarde à cette taille.
+- Une largeur de colonne est en `rem`, avec une part de la fenêtre pour limite.
+
 ## Espaces
 
 En `rem` aussi. Plus deux choses vont ensemble, plus l'espace est petit.

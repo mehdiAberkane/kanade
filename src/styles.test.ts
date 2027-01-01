@@ -141,18 +141,20 @@ describe("the blocks of the médiathèque", () => {
     ({ width, player, menu, plays }) => {
       const places = placesOf({ ...FIRST_ARRANGEMENT, player, menu }, width < 960);
       const column = places.player === "column";
+      // KAN-192: a rail, whose width is not chosen.
+      const rail = width < 900;
       const bar = plays && !column ? '<section class="now-playing"></section>' : "";
       const now = plays ? `<aside class="now-column ${column ? "now-tall" : ""}"></aside>` : "";
       const blocks = columnsOf(places).map(
         (name) =>
           ({
-            menu: '<aside class="library-side"></aside><i class="column-edge" data-column="menu"></i>',
+            menu: `<aside class="library-side"></aside>${rail ? "" : '<i class="column-edge" data-column="menu"></i>'}`,
             page: '<div class="center-column"></div>',
             now: now && `${now}<i class="column-edge" data-column="now"></i>`,
           })[name],
       );
       show(
-        `<div class="app app-library" data-player="${places.player}" data-menu="${places.menu}" data-now="${places.now}">
+        `<div class="app app-library" data-player="${places.player}" data-menu="${places.menu}" data-now="${places.now}"${rail ? " data-rail" : ""}>
           <header class="topbar"></header>${places.player === "top" ? bar : ""}
           ${blocks.join("")}${places.player === "bottom" ? bar : ""}
         </div>`,
@@ -162,6 +164,8 @@ describe("the blocks of the médiathèque", () => {
       );
       const { seen, shown } = gridOf();
       expect(seen.filter((area) => area !== "player" || bar)).toEqual(shown);
+      const sideWidth = styleOf(".app").getPropertyValue("--side-width");
+      expect(sideWidth === "3.5rem").toBe(rail);
       // « En cours » gives way in a narrow window, the player never does.
       expect(shown.includes("now")).toBe(plays && (column || width >= 1100));
     },

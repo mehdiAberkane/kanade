@@ -34,7 +34,14 @@ import { UpdateDialog } from "./components/UpdateDialog";
 import { Wall } from "./components/Wall";
 import { WallMenu } from "./components/WallMenu";
 import { WallPanel } from "./components/WallPanel";
-import { columnsOf, NO_ROOM_FOR_PLAYER, noRoomForDeck, placesOf } from "./lib/arrangement";
+import {
+  columnsOf,
+  lowWindow,
+  narrowWindow,
+  NO_ROOM_FOR_PLAYER,
+  noRoomForDeck,
+  placesOf,
+} from "./lib/arrangement";
 import {
   alike,
   amend,
@@ -145,6 +152,9 @@ function Frame() {
   const narrowDeck = useMediaQuery(noRoomForDeck(appearance.textSize));
   /** Where the médiathèque's blocks are (KAN-155). */
   const places = placesOf(appearance.arrangement, useMediaQuery(NO_ROOM_FOR_PLAYER));
+  /** A window with little room, in height or in width (KAN-192). */
+  const low = useMediaQuery(lowWindow(appearance.textSize));
+  const rail = useMediaQuery(narrowWindow(appearance.textSize));
   const player = modules
     ? "block"
     : wall || (deck && narrowDeck)
@@ -327,7 +337,7 @@ function Frame() {
   }
 
   /** All the pages' buttons, or these ones; `onChosen`: once one is, the wall's menu closes. */
-  const pageButtons = (only?: Page[], onChosen?: () => void) =>
+  const pageButtons = (only?: Page[], onChosen?: () => void, bare = false) =>
     PAGES.filter((p) => !only || only.includes(p.page)).map((p) => (
       <NavButton
         key={p.page}
@@ -335,6 +345,7 @@ function Frame() {
         icon={libraryLayout ? p.icon : undefined}
         count={p.page === "favorites" ? favorites : null}
         playing={p.page === "favorites" ? playingFrom(playing, { kind: "favorites" }) : null}
+        bare={bare}
         onSelect={() => {
           open(p.page);
           onChosen?.();
@@ -385,23 +396,45 @@ function Frame() {
       }
     />
   );
-  const menuEdge = <ColumnEdge column="menu" side={places.menu} label="Largeur du menu" />;
+  const menuEdge = !rail && <ColumnEdge column="menu" side={places.menu} label="Largeur du menu" />;
+  const picturesOf = (only: Page[]) => pageButtons(only, undefined, true);
+  /** What the left column holds: in a narrow or a low window, pages without their names (KAN-192). */
+  const menu = rail ? (
+    <>
+      <nav className="pages-nav" aria-label="Pages">
+        {picturesOf(LISTENING)}
+      </nav>
+      <MediathequeButton bare />
+      <nav className="pages-nav side-foot" aria-label="Entretien et réglages">
+        {picturesOf([...UPKEEP, "settings"])}
+      </nav>
+    </>
+  ) : low ? (
+    <>
+      <nav className="pages-nav pages-row" aria-label="Pages">
+        {picturesOf([...LISTENING, ...UPKEEP, "settings"])}
+      </nav>
+      <Mediatheque />
+    </>
+  ) : (
+    <>
+      <nav className="pages-nav" aria-label="Pages">
+        {pageButtons(LISTENING)}
+      </nav>
+      <Mediatheque />
+      <SideFoot
+        here={UPKEEP.includes(page)}
+        upkeep={pageButtons(UPKEEP)}
+        settings={pageButtons(["settings"])}
+      />
+    </>
+  );
   /** A column beside the page: the pages and lists, or what plays. */
   const columnOf = (column: "menu" | "now") =>
     column === "menu" ? (
       <Fragment key={column}>
         {places.menu === "right" && menuEdge}
-        <aside className="library-side">
-          <nav className="pages-nav" aria-label="Pages">
-            {pageButtons(LISTENING)}
-          </nav>
-          <Mediatheque />
-          <SideFoot
-            here={UPKEEP.includes(page)}
-            upkeep={pageButtons(UPKEEP)}
-            settings={pageButtons(["settings"])}
-          />
-        </aside>
+        <aside className="library-side">{menu}</aside>
         {places.menu === "left" && menuEdge}
       </Fragment>
     ) : places.player === "column" ? (
@@ -442,6 +475,8 @@ function Frame() {
                     data-player={libraryLayout ? player : undefined}
                     data-menu={libraryLayout && !tabbed && !wall ? places.menu : undefined}
                     data-now={libraryLayout && !tabbed && !wall ? places.now : undefined}
+                    data-low={low || undefined}
+                    data-rail={rail || undefined}
                   >
                     {libraryLayout ? (
                       <>
