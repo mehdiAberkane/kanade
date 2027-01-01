@@ -155,6 +155,30 @@ Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
   flotte s'ajoute aux deux listes de « What floats » (`App.css`) : tout ce qu'elle contient,
   textes, boutons et cartes, suit son fond. Une fenêtre n'en est pas : son voile suffit.
 
+## Actif, sélectionné, en lecture
+
+Trois états, pas plus (KAN-204, « The three states » en tête d'`App.css`), les mêmes dans chaque
+disposition et chaque palette.
+
+| État | Ce que c'est | Comment il se voit |
+| --- | --- | --- |
+| Actif | la page ou l'onglet ouvert, la liste montrée, le choix d'un réglage, ce qui est en marche | un fond gris et **un trait de la couleur principale** |
+| Sélectionné | des lignes, sur quoi portera le prochain geste | **toute la ligne** teintée de la couleur principale |
+| En lecture | le morceau, ou la liste d'où vient la file | **le haut-parleur**, et le titre du morceau en couleur, sur une ligne à peine teintée |
+
+- **Où va le trait** : devant une ligne d'une colonne, sous ce qui a des voisins à côté (un onglet,
+  un bouton), tout autour d'une image à choisir (une palette, une pochette).
+- **Les deux à la fois** : un morceau sélectionné qui joue a le fond de l'un, le haut-parleur et
+  le titre de l'autre.
+- **Un texte en couleur est un lien, ou ce qui joue** : jamais ce qui est actif.
+- **Le texte gris** se rapproche de celui du texte sur une ligne sélectionnée ou active
+  (`--active-muted`) : 4,5:1 dans chaque palette.
+- À part : un menu a une coche, une case est cochée, un cœur est plein, et la pastille de la
+  couleur principale choisie est cerclée de la couleur du texte (un trait de sa propre couleur
+  ne se verrait pas).
+- Un nouvel état de ce genre s'ajoute aux listes de cette section, jamais à une règle à lui :
+  `src/styles.test.ts` la refuse.
+
 ## Boutons
 
 Trois niveaux (KAN-199, « Buttons » en tête d'`App.css`), dans chaque disposition et chaque
@@ -173,7 +197,7 @@ palette.
   le fond d'un secondaire. Plein et rouge (`btn btn-primary btn-danger`) seulement dans la
   question qui suit.
 - **Ce qui est en marche** (un filtre qui filtre, un choix pressé) : `btn-on`, ou
-  `aria-pressed`. Les couleurs d'une ligne choisie, pas celles d'un bouton principal.
+  `aria-pressed`. Il est « actif » : un trait à son pied, jamais le plein d'un bouton principal.
 - **Deux hauteurs**, 32 px et 28 (`btn-small`), et une seule taille de texte. Un signe seul
   (`icon`) est carré.
 - **Des coins de 8 px.** La pastille est pour les onglets, les filtres et la recherche.
@@ -254,7 +278,8 @@ cours », huit à 1 024 × 680. À remesurer dès qu'une rangée s'ajoute au-des
   40 px, l'artiste sous le titre, puis Album, Durée, Favori). Chacun garde ses colonnes.
 - **Un seul filet**, sous l'en-tête. Les traits entre les colonnes ne se voient qu'avec la souris
   sur l'en-tête, là où une largeur se règle.
-- **Le morceau en cours** a sa ligne teintée de la couleur principale.
+- **Le morceau en cours** a le haut-parleur, son titre en couleur et sa ligne un peu teintée
+  (« Actif, sélectionné, en lecture »).
 - **La liste va jusqu'au bas du panneau**, sans marge : ce qui y est défile.
 
 ## Menus du clic droit

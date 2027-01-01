@@ -227,12 +227,6 @@
   background: color-mix(in srgb, var(--text) 14%, transparent);
 }
 
-.stage .now-btn[aria-pressed="true"] {
-  background: none;
-  box-shadow: none;
-  color: var(--accent);
-}
-
 .stage .now-play,
 .stage .now-play:hover:not(:disabled) {
   width: calc(var(--stage-btn) * 1.35);

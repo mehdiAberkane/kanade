@@ -161,7 +161,7 @@ body,
   cursor: default;
 }
 
-.mini-btn[aria-pressed="true"] {
+.mini-heart[aria-pressed="true"] {
   color: var(--accent);
 }
 

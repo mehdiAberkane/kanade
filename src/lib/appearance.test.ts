@@ -506,16 +506,21 @@ describe("the palettes (KAN-117)", () => {
     for (const mode of THEMES) expect(overlayOf(high, mode)).toBe(surfacesOf(high, mode).panel);
   });
 
-  // The shares are read where they are: App.css, under the playing mark.
-  it("keep the row of the track playing readable, its title in the accent (KAN-202)", () => {
+  // The shares are read where they are: App.css, « What floats » and « The
+  // three states ».
+  it("keep what is active, selected and playing readable (KAN-202, KAN-204)", () => {
     const share = (rule: RegExp) => Number(rule.exec(app)?.[1]) / 100;
-    const tint = share(
-      /current-track:not\(\.selected\) \{\s*background: color-mix\(in srgb, var\(--accent\) (\d+)%/,
-    );
-    const title = share(
-      /:has\(> \.playing-mark\) \{\s*color: color-mix\(in srgb, var\(--text\) (\d+)%/,
-    );
+    const active = share(/--active-ground: color-mix\(in srgb, var\(--text\) (\d+)%, transparent/);
+    const grey = share(/--active-muted: color-mix\(in srgb, var\(--text\) (\d+)%, var\(--muted\)/);
+    const selected = share(/--selected-ground: color-mix\(in srgb, var\(--accent\) (\d+)%/);
+    const tint = share(/--playing-ground: color-mix\(in srgb, var\(--accent\) (\d+)%/);
+    const [title, both] = [
+      ...app.matchAll(/--playing-words: color-mix\(in srgb, var\(--text\) (\d+)%/g),
+    ].map(([, words]) => Number(words) / 100);
     const hover = share(/--hover: color-mix\(in srgb, var\(--text\) (\d+)%/);
+    expect(selectedRow("#ffffff", "dark", false)).toBe(
+      mix("#ffffff", surfacesOf({ palette: "base", highContrast: false }, "dark").panel, selected),
+    );
     for (const { palette, mode } of SHOWN) {
       const shown = { palette: palette.id, highContrast: false };
       const c = surfacesOf(shown, mode);
@@ -531,6 +536,19 @@ describe("the palettes (KAN-117)", () => {
           expect
             .soft(contrast(mix(c.text, accent, title), under), `${palette.id} ${mode} under`)
             .toBeGreaterThanOrEqual(4.5);
+          // Its grey nearer the text, on what is active or selected; the title
+          // of the track playing too, when it is selected.
+          const row = mix(accent, panel, selected);
+          const muted = mix(c.text, c.muted, grey);
+          for (const [colour, on] of [
+            [muted, mix(c.text, panel, active)],
+            [muted, row],
+            [mix(c.text, accent, both), row],
+            [mix(c.text, accent, both), mix(c.text, row, hover)],
+          ])
+            expect
+              .soft(contrast(colour, on), `${palette.id} ${mode} ${offered} ${colour} on ${on}`)
+              .toBeGreaterThanOrEqual(4.5);
         }
       }
     }
