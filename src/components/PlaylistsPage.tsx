@@ -186,7 +186,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     const id = createdId(back);
     if (alive.current) choose({ kind, id });
     else if (kind === "playlist") sayOf(`Liste « ${name} » remise.`, id);
-    else say({ text: `Dossier « ${name} » remis.` });
+    else say({ text: `Groupe « ${name} » remis.` });
   }
 
   /** Takes tracks out of a playlist. */
@@ -228,7 +228,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
   async function deleteFolder({ id, name }: PlaylistFolder) {
     const done = await take(
       { kind: "deleteFolder", id },
-      `Dossier « ${name} » supprimé : ses listes restent.`,
+      `Groupe « ${name} » supprimé : ses listes restent.`,
       (back) => {
         showAgain("folder", name, back);
       },
@@ -536,9 +536,9 @@ interface FolderProps {
 function FolderView(props: FolderProps) {
   const { folder, playlists } = props;
   return (
-    <section aria-label={`Dossier ${folder.name}`}>
+    <section aria-label={`Groupe ${folder.name}`}>
       <GroupHeader
-        kind="Dossier de listes"
+        kind="Groupe de listes"
         picture={
           <span className="folder-mark" aria-hidden="true">
             <Icon name="folder" size={56} />
@@ -548,7 +548,7 @@ function FolderView(props: FolderProps) {
           <NamedHeading
             {...props}
             name={folder.name}
-            label="Nouveau nom du dossier"
+            label="Nouveau nom du groupe"
             taken={(name) => nameTaken(props.folders, name, folder.id)}
           />
         }
@@ -556,18 +556,18 @@ function FolderView(props: FolderProps) {
           <div className="group-actions">
             <button type="button" className="btn action-btn" onClick={props.onRename}>
               <Icon name="pencil" size={18} />
-              <span className="action-word">Renommer le dossier</span>
+              <span className="action-word">Renommer le groupe…</span>
             </button>
             <button type="button" className="btn action-btn btn-danger" onClick={props.onDelete}>
               <Icon name="trash" size={18} />
-              <span className="action-word">Supprimer le dossier</span>
+              <span className="action-word">Supprimer le groupe</span>
             </button>
           </div>
         }
       >
         <p className="hint">
           {count(playlists.length, "liste", "listes")}. Pour y ranger une liste, glisse-la sur le
-          dossier dans la colonne, ou passe par « Plus », puis « Ranger dans un dossier ».
+          groupe dans la colonne, ou passe par « Plus », puis « Ranger dans un groupe ».
         </p>
       </GroupHeader>
       {playlists.length > 0 && (

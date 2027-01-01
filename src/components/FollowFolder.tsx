@@ -32,7 +32,7 @@ export function FollowFolder({ folder }: { folder: Folder }) {
     <PopoverButton
       className="folder-follow"
       content={<Icon name="playlists" />}
-      name={label}
+      name={`${label}…`}
       label={label}
     >
       {(close) => <FollowChooser api={api} name={folder.name} wanted={wanted} onDone={close} />}

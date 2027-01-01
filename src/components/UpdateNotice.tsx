@@ -45,7 +45,7 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
       key: "update",
       text: `Kanade ${available} est disponible.`,
       action: {
-        label: "Voir les nouveautés",
+        label: "Voir les nouveautés…",
         primary: true,
         run: () => {
           open.current();

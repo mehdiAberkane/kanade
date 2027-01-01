@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 // Every window and every question of Kanade (KAN-177), opened as a user
 // opens it: its buttons in the one order, what has the focus, and both
-// given back once Escape closes it. How they work is in Dialog.test.tsx;
-// what each does, in its own tests.
+// given back once Escape closes it. What opens one says so, with « … »
+// (KAN-190). How they work is in Dialog.test.tsx; what each does, in its own
+// tests.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { handleMockCommand } from "../dev/mockBackend";
 import { createMockLibraries, type MockLibraries } from "../dev/mockLibraries";
-import { chooseIn } from "../dev/testMenus";
+import { openSubMenu } from "../dev/testMenus";
 
 let libraries: MockLibraries | undefined;
 
@@ -48,13 +49,19 @@ afterEach(async () => {
 });
 
 const press = async (app: App, name: string | RegExp) => {
-  // An entry of the menu just opened (« Plus »), if one is.
-  const menu = app.screen.queryByRole("menu");
+  // An entry of the menu just opened (« Plus », a sub-menu), if one is.
+  const menu = app.screen.queryAllByRole("menu").pop();
   const [button] = menu
     ? await app.within(menu).findAllByRole("menuitem", { name })
     : await app.screen.findAllByRole("button", { name });
+  const label = labelOf(button);
   await app.user.click(button);
+  return label;
 };
+
+/** What a button or an entry of a menu is called, without its key. */
+const labelOf = (button: HTMLElement) =>
+  (button.querySelector(".menu-label") ?? button).textContent.trim();
 
 interface Shown {
   role: string | null;
@@ -149,9 +156,9 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
     ];
     for (const [item, title, expected] of windows) {
       await app.user.pointer({ keys: "[MouseRight]", target: row });
-      if (typeof item === "string") {
-        await app.user.click(app.screen.getByRole("menuitem", { name: item }));
-      } else await chooseIn(app, ...item);
+      const entry = typeof item === "string" ? item : item[1];
+      if (typeof item !== "string") await openSubMenu(app, item[0]);
+      expect(await press(app, entry)).toMatch(/…$/);
       await shows(app, title, expected);
       await leave(app);
       expect(document.activeElement, String(item)).toBe(grid);
@@ -195,7 +202,9 @@ describe("the windows and the questions of Kanade (KAN-177)", () => {
       ],
     ];
     for (const [path, title, expected] of windows) {
-      for (const step of path) await press(app, step);
+      let label = "";
+      for (const step of path) label = await press(app, step);
+      expect(label).toMatch(/…$/);
       // The entry of a menu is gone: its button has the keyboard back.
       const opener = path.includes("Plus") ? "Plus" : path[path.length - 1];
       await shows(app, title, expected);

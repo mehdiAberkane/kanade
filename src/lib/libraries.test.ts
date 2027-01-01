@@ -124,7 +124,7 @@ describe("errorText", () => {
     ],
     [{ code: "nothing_to_undo" }, "Aucune modification des tags à annuler."],
     [{ code: "nothing_to_put_back" }, "Cette suppression ne peut plus être annulée."],
-    [{ code: "playlist_not_found" }, "Cette liste de lecture, ou ce dossier, n'existe plus."],
+    [{ code: "playlist_not_found" }, "Cette liste de lecture, ou ce groupe, n'existe plus."],
     [
       { code: "playlist_name_taken", name: "Jazz" },
       "Le nom « Jazz » est déjà pris : choisis-en un autre.",
@@ -301,8 +301,8 @@ describe("lastScanLine", () => {
     expect(
       lastScanLine(last({ outcome: { kind: "unavailable", message: "os error 3" } }), "UTC"),
     ).toBe(
-      "Hors ligne depuis le 23 nov. 2026, 12:00 : dossier injoignable (os error 3). " +
-        "Ses morceaux restent dans Kanade, grisés.",
+      "Hors ligne depuis le 23 nov. 2026, 12:00 : disque débranché, ou dossier déplacé. " +
+        "Rebranche le disque, ou change l'emplacement. Ses morceaux restent dans Kanade, grisés.",
     );
     expect(lastScanLine(last({ outcome: { kind: "failed", message: "disk full" } }), "UTC")).toBe(
       "Le scan du 23 nov. 2026, 12:00 a échoué : disk full",
@@ -382,7 +382,11 @@ describe("the watch of the folders", () => {
     expect(watchLine({ state: "watching" })).toMatch(/^Surveillé : /);
     expect(watchLine({ state: "off" })).toMatch(/toutes les 30 minutes\.$/);
     expect(watchLine({ state: "failed", reason: "os error 21" })).toMatch(
-      /^Windows ne peut pas surveiller ce dossier \(os error 21\) : .*réessaie/,
+      /^Windows ne peut pas surveiller ce dossier \(disque débranché, ou pas prêt\) : .*réessaie/,
+    );
+    // Its folder is not there: nothing is wrong with the watch itself.
+    expect(watchLine({ state: "failed", reason: "os error 21" }, true)).toBe(
+      "La surveillance reprendra d'elle-même quand le dossier sera de retour.",
     );
   });
 });

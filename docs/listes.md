@@ -157,7 +157,7 @@ le titre, sans casse ni accents.
 
 « Copier en liste » en fait une liste ordinaire, avec ses morceaux du moment.
 
-## Le dossier de listes tenu à jour
+## La copie des listes dans un dossier
 
 Au choix (Réglages › Listes de lecture), Kanade écrit chaque liste, faite à la main ou
 par règle, dans un fichier M3U8 d'un dossier choisi (`playlist_folder.rs`), au format

@@ -84,7 +84,7 @@ export function useMakeLists(onMade?: () => void): { groups: MenuGroup[]; form: 
         },
       },
       {
-        label: "Nouveau dossier de listes…",
+        label: "Nouveau groupe de listes…",
         icon: "folder",
         run: () => {
           setNaming("folder");
@@ -104,7 +104,7 @@ export function useMakeLists(onMade?: () => void): { groups: MenuGroup[]; form: 
   const form = naming && (
     <NameForm
       key={naming}
-      label={naming === "playlist" ? "Nom de la nouvelle liste" : "Nom du nouveau dossier"}
+      label={naming === "playlist" ? "Nom de la nouvelle liste" : "Nom du nouveau groupe"}
       submitLabel="Créer"
       taken={(name) => nameTaken(naming === "playlist" ? all.playlists : all.folders, name)}
       onSubmit={naming === "playlist" ? create : createFolder}

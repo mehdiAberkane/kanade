@@ -122,11 +122,11 @@ export function PlaylistHeader(props: Props) {
   );
 }
 
-/** The folders of playlists it can go to, the one it is in marked. */
+/** The folders of playlists (« groupes ») it can go to, the one it is in marked. */
 function folderEntry({ playlist, folders, onMove }: Props): MenuEntry | SubMenu {
-  const label = "Ranger dans un dossier";
+  const label = "Ranger dans un groupe";
   if (folders.length === 0) {
-    return { label, icon: "folder", why: "Aucun dossier de listes pour l'instant." };
+    return { label, icon: "folder", why: "Aucun groupe de listes pour l'instant." };
   }
   const to = (id: number | null, name: string): MenuEntry => ({
     label: name,

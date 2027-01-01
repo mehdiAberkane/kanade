@@ -3,6 +3,7 @@
 // Rust side checks the values again and writes the files (tag_write.rs).
 import { count } from "./libraries";
 import type { Track } from "./tracks";
+import { told } from "./windowsError";
 
 export type TagField =
   "title" | "artist" | "albumArtist" | "album" | "track" | "disc" | "year" | "genre";
@@ -360,7 +361,7 @@ export function refusalText(refusal: Refusal, undo = false): string {
     case "differs":
       return `copie vérifiée : ${differenceText(refusal.what)}, fichier laissé tel quel`;
     case "failed":
-      return `écriture échouée, fichier laissé tel quel (${refusal.message})`;
+      return `écriture échouée, fichier laissé tel quel (${told(refusal.message)})`;
   }
 }
 

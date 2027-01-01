@@ -30,6 +30,22 @@ l'écran.
 **Pas d'italique** : les polices livrées n'en ont pas, il s'afficherait droit. Une valeur à part
 (« plusieurs valeurs », « Artistes divers ») est en gris.
 
+## Mots
+
+Ce que disent les boutons et les erreurs (KAN-190).
+
+- **« … »** : le bouton ou l'entrée de menu ouvre une fenêtre, une question ou un formulaire
+  (« Renommer… », « Exporter en CSV… », « Voir les nouveautés… »). Rien de plus à faire une fois
+  cliqué : pas de « … » (« Supprimer la liste », qui s'annule depuis son avis). Ni pour un menu,
+  ni pour un panneau dont chaque choix s'applique aussitôt (« Filtres », « Colonnes »,
+  « Exclusions »). `windows.test.tsx` lit le libellé de chaque bouton qui ouvre une fenêtre.
+- **« Dossier »** est toujours un dossier du disque. Ce qui range des listes est un
+  « groupe de listes » (`folder` dans le code).
+- **Une erreur** dit ce qui s'est passé et quoi faire, jamais le numéro de Windows : tout message
+  venu de Rust passe par `told` (`src/lib/windowsError.ts`). Les mots de Windows sont dans « Ce que
+  dit Windows », repliés (`WindowsSays.tsx`), là où ils aident : une bibliothèque hors ligne, une
+  base qui ne s'ouvre pas.
+
 ## Espaces
 
 En `rem` aussi. Plus deux choses vont ensemble, plus l'espace est petit.
@@ -171,7 +187,7 @@ Toutes sont faites par `src/components/Dialog.tsx` (KAN-177).
 Le même pour un album, un artiste, un genre, un dossier, une liste et les favoris
 (`src/components/GroupHeader.tsx`, KAN-170).
 
-- **Le nom d'une liste ou d'un dossier de listes se change sur place** : F2, ou un double clic
+- **Le nom d'une liste ou d'un groupe de listes se change sur place** : F2, ou un double clic
   sur lui.
 - **Une seule rangée d'actions** : Lire, Lancer un mix, Ajouter à une liste…, puis « Plus ».
   Les trois premières servent à écouter ; tout le reste est dans « Plus ».

@@ -915,7 +915,7 @@ describe("Automatic update check", () => {
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     vi.useRealTimers();
     const { default: userEvent } = await import("@testing-library/user-event");
-    await userEvent.click(screen.getByRole("button", { name: "Voir les nouveautés" }));
+    await userEvent.click(screen.getByRole("button", { name: "Voir les nouveautés…" }));
     expect(screen.getByRole("button", { name: "Installer et redémarrer" })).toBeTruthy();
     expect(screen.queryByText(/est disponible\.$/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Plus tard" }));

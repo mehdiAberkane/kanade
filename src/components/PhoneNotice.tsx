@@ -39,7 +39,7 @@ export function PhoneNotice({ run, shown, titles, onShow, onCancel, onDismiss }:
           text,
           action: running
             ? { label: "Arrêter", run: onCancel }
-            : { label: "Voir le bilan", run: onShow },
+            : { label: "Voir le bilan…", run: onShow },
           onClose: running ? undefined : onDismiss,
         },
   );

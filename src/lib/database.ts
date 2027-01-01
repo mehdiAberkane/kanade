@@ -1,5 +1,6 @@
 // How the database opened at launch (Rust: store::DatabaseStatus, command
 // database_status), and what the interface says about it.
+import { told } from "./windowsError";
 
 type StoreError =
   | { code: "newer_version"; found: number; supported: number }
@@ -18,6 +19,8 @@ export interface DatabaseMessage {
   /** warning: Kanade works, something was repaired; error: it cannot. */
   tone: "warning" | "error";
   text: string;
+  /** What the database answered, word for word. */
+  detail?: string;
 }
 
 /** The date of a backup, in words ("24 novembre 2026 à 12:00"). */
@@ -50,7 +53,11 @@ export function databaseMessage(status: DatabaseStatus, timeZone?: string): Data
           `d'une base vide. Le fichier abîmé est gardé : ${status.broken}`,
       };
     case "failed":
-      return { tone: "error", text: failureText(status.error) };
+      return {
+        tone: "error",
+        text: failureText(status.error),
+        detail: "message" in status.error ? status.error.message : undefined,
+      };
   }
 }
 
@@ -63,6 +70,6 @@ function failureText(error: StoreError): string {
       );
     case "io":
     case "database":
-      return `Impossible d'ouvrir la base de Kanade : ${error.message}`;
+      return `Impossible d'ouvrir la base de Kanade : ${told(error.message)}`;
   }
 }

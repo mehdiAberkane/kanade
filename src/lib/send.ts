@@ -4,6 +4,7 @@
 // along as M3U8 files at the folder's root.
 import { formatNumber } from "./libraries";
 import { formatSize } from "./tracks";
+import { told } from "./windowsError";
 
 /** What to send: tracks, and playlists with their tracks. */
 export interface SendRequest {
@@ -161,7 +162,7 @@ export function reportLines(report: SendReport, titles: Map<number, string>): st
   for (const { id, failure } of report.left) {
     const why =
       failure.code === "failed" || failure.code === "unreadable"
-        ? `${FAILURES[failure.code]} (${failure.message})`
+        ? `${FAILURES[failure.code]} (${told(failure.message)})`
         : FAILURES[failure.code];
     lines.push(`« ${titles.get(id) ?? `n° ${String(id)}`} » laissé : ${why}.`);
   }

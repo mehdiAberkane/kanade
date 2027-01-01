@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { databaseMessage, type DatabaseStatus } from "../lib/database";
 import { SettingsLinks } from "./SettingsLinks";
+import { WindowsSays } from "./WindowsSays";
 
 /** Under the top bar: says when the database was repaired or cannot open. */
 export function DatabaseBanner() {
@@ -20,6 +21,7 @@ export function DatabaseBanner() {
     <div className={`banner banner-${message.tone}`} role="alert">
       <span>
         <SettingsLinks>{message.text}</SettingsLinks>
+        <WindowsSays messages={[message.detail]} />
       </span>
       {message.tone === "warning" && (
         <button

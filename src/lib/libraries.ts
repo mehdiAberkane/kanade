@@ -4,6 +4,7 @@ import type { Exclusions } from "./exclusions";
 import { problemText, type RuleProblem } from "./rules";
 import type { TagField } from "./tags";
 import type { TemplateProblem } from "./tidy";
+import { awayText, told } from "./windowsError";
 
 export interface ScanProgress {
   /** Audio files met so far. */
@@ -228,18 +229,18 @@ export function updateLine(update: Omit<UpdatedEvent, "libraryId">): string {
   return parts.filter(Boolean).join(" · ");
 }
 
-/** What a library card says of the watch of its folder. */
-export function watchLine(watcher: WatcherState): string {
+/** What a library card says of the watch of its folder; `offline`: it is not there. */
+export function watchLine(watcher: WatcherState, offline = false): string {
   switch (watcher.state) {
     case "watching":
       return "Surveillé : ce qui change dans le dossier, hors de Kanade, s'affiche tout de suite.";
     case "off":
       return "Pas surveillé : Kanade relit le dossier toutes les 30 minutes.";
     case "failed":
-      return (
-        `Windows ne peut pas surveiller ce dossier (${watcher.reason}) : Kanade le relit ` +
-        "toutes les 30 minutes, et réessaie de le surveiller."
-      );
+      return offline
+        ? "La surveillance reprendra d'elle-même quand le dossier sera de retour."
+        : `Windows ne peut pas surveiller ce dossier (${told(watcher.reason)}) : Kanade le ` +
+            "relit toutes les 30 minutes, et réessaie de le surveiller.";
   }
 }
 
@@ -314,7 +315,7 @@ export function errorText(error: unknown): string {
     case "not_a_program":
       return "Ce fichier n'est pas un programme : choisis le .exe d'un lecteur.";
     case "launch_failed":
-      return `Le lecteur n'a pas démarré : ${error.message}`;
+      return `Le lecteur n'a pas démarré : ${told(error.message)}`;
     case "invalid_tag":
       // The editor checks first: only a value it let through by mistake.
       return "Une des valeurs ne peut pas être écrite dans un tag : rien n'a été modifié.";
@@ -332,7 +333,7 @@ export function errorText(error: unknown): string {
       // The tidying's window says why, under the template.
       return "Ce modèle de nom ne peut pas servir.";
     case "playlist_not_found":
-      return "Cette liste de lecture, ou ce dossier, n'existe plus.";
+      return "Cette liste de lecture, ou ce groupe, n'existe plus.";
     case "playlist_name_taken":
       return `Le nom « ${error.name} » est déjà pris : choisis-en un autre.`;
     case "playlist_name_empty":
@@ -406,7 +407,7 @@ export function errorText(error: unknown): string {
     case "listenbrainz_token":
       return "ListenBrainz ne connaît pas ce jeton : copie-le de nouveau depuis listenbrainz.org/settings.";
     case "secret_not_kept":
-      return `Le gestionnaire d'identifiants de Windows a refusé : ${error.message}`;
+      return `Le gestionnaire d'identifiants de Windows a refusé : ${told(error.message)}`;
     case "nothing_to_search":
       return "Ces morceaux n'ont pas de titre d'album : Kanade ne sait pas quoi chercher.";
     case "unknown_edition":
@@ -417,9 +418,9 @@ export function errorText(error: unknown): string {
       return `Ce dossier n'est pas dans la bibliothèque « ${error.name} » : choisis un de ses sous-dossiers.`;
     case "io":
       // Written (an export) or read (an import).
-      return `Erreur de fichier : ${error.message}`;
+      return `Erreur de fichier : ${told(error.message)}`;
     case "database":
-      return `Erreur de la base de Kanade : ${error.message}`;
+      return `Erreur de la base de Kanade : ${told(error.message)}`;
   }
 }
 
@@ -484,11 +485,11 @@ export function lastScanLine(last: LastScan | null, timeZone?: string): string {
       return `Scan arrêté le ${when} : ${changes(last)}. Le prochain scan reprendra.`;
     case "unavailable":
       return (
-        `Hors ligne depuis le ${when} : dossier injoignable (${last.outcome.message}). ` +
+        `Hors ligne depuis le ${when} : ${awayText(last.outcome.message)} ` +
         "Ses morceaux restent dans Kanade, grisés."
       );
     case "failed":
-      return `Le scan du ${when} a échoué : ${last.outcome.message}`;
+      return `Le scan du ${when} a échoué : ${told(last.outcome.message)}`;
   }
 }
 

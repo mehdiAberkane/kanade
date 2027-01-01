@@ -151,7 +151,7 @@ export function Mediatheque({ onChosen }: { onChosen?: () => void }) {
         <Head
           title="Listes"
           page="playlists"
-          hint="Lire une liste, la renommer, la ranger dans un dossier, l'exporter"
+          hint="Lire une liste, la renommer, la ranger dans un groupe, l'exporter"
           the="les listes"
           folded={playlistsFolded}
           onFold={foldPlaylists}

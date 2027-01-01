@@ -55,7 +55,7 @@ describe("the texts of a backup (KAN-42)", () => {
     expect(sectionLines(all, "playlists")).toEqual([
       "2 listes ajoutées : Road trip, Calme du dimanche.",
       "1 liste remplacée par celle du même nom : Années 80.",
-      "1 dossier de listes créé.",
+      "1 groupe de listes créé.",
     ]);
     expect(sectionLines(all, "marks")).toEqual([
       "38 favoris ajoutés (82 déjà là).",

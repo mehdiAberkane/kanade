@@ -410,7 +410,7 @@ describe("Tag editor tools (KAN-53)", () => {
     const app = await renderApp();
     await grid(app);
     const dialog = await editorOn(app, ["So What", "Blue in Green"]);
-    const open = dialog.getByRole("button", { name: "Numéroter les pistes" });
+    const open = dialog.getByRole("button", { name: "Numéroter les pistes…" });
     await app.user.click(open);
     const tool = panel(app, dialog, "Numéroter les pistes");
     const start = tool.getByRole<HTMLInputElement>("textbox", { name: "Premier numéro" });
@@ -430,7 +430,7 @@ describe("Tag editor tools (KAN-53)", () => {
     expect(calls.some((c) => c.cmd.startsWith("tags_write"))).toBe(false);
     expect(dialog.queryByRole("group", { name: "Numéroter les pistes" })).toBeNull();
     expect(document.activeElement).toBe(
-      dialog.getByRole("button", { name: "Numéroter les pistes" }),
+      dialog.getByRole("button", { name: "Numéroter les pistes…" }),
     );
 
     const number = dialog.getByRole<HTMLInputElement>("textbox", { name: /^N° de piste/ });
@@ -448,7 +448,7 @@ describe("Tag editor tools (KAN-53)", () => {
     ]);
     expect(dialog.getByText("3 fichiers à modifier · 1 champ")).toBeTruthy();
     // Each of them has an artist: none is left out.
-    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album…" }));
     const copy = panel(app, dialog, "Artiste → artiste de l'album");
     expect(copy.getByText("L'artiste de 3 morceaux devient l'artiste de leur album.")).toBeTruthy();
     await app.user.click(copy.getByRole("button", { name: "Fermer" }));
@@ -479,7 +479,7 @@ describe("Tag editor tools (KAN-53)", () => {
     await grid(app);
     // Its accessible name has one space: the row's title is found as a pattern.
     const dialog = await editorOn(app, ["so +what", "All Blues"]);
-    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces…" }));
     const tool = panel(app, dialog, "Majuscules et espaces");
     expect(document.activeElement).toBe(tool.getByRole("checkbox", { name: "Titre" }));
     expect(tool.getByText("6 valeurs changées, par exemple :")).toBeTruthy();
@@ -515,11 +515,11 @@ describe("Tag editor tools (KAN-53)", () => {
     expect(dialog.getByRole("button", { name: "Enregistrer" })).toHaveProperty("disabled", true);
 
     // Escape closes the tool, then the editor.
-    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces…" }));
     await app.user.keyboard("{Escape}");
     expect(dialog.queryByRole("group", { name: "Majuscules et espaces" })).toBeNull();
     expect(app.screen.getByRole("dialog", { name: "Modifier les tags" })).toBeTruthy();
-    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces…" }));
     await app.user.click(
       panel(app, dialog, "Majuscules et espaces").getByRole("button", { name: "Fermer" }),
     );
@@ -537,17 +537,17 @@ describe("Tag editor tools (KAN-53)", () => {
     const app = await renderApp();
     await grid(app);
     let dialog = await editorOn(app, ["Blue in Green"]);
-    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album…" }));
     let tool = panel(app, dialog, "Artiste → artiste de l'album");
     expect(tool.getByText("Aucun de ces morceaux n'a d'artiste à copier.")).toBeTruthy();
     expect(tool.getByRole("button", { name: "Appliquer" })).toHaveProperty("disabled", true);
     await app.user.click(tool.getByRole("button", { name: "Fermer" }));
-    await app.user.click(dialog.getByRole("button", { name: "Numéroter les pistes" }));
+    await app.user.click(dialog.getByRole("button", { name: "Numéroter les pistes…" }));
     expect(
       panel(app, dialog, "Numéroter les pistes").getByText("Le morceau reçoit le n° 1."),
     ).toBeTruthy();
     await app.user.click(dialog.getByRole("button", { name: "Fermer" }));
-    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier" }));
+    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier…" }));
     const names = panel(app, dialog, "Depuis le nom du fichier");
     await app.user.clear(names.getByRole("textbox", { name: "Modèle" }));
     await app.user.paste("{titre}");
@@ -556,7 +556,7 @@ describe("Tag editor tools (KAN-53)", () => {
 
     // In the albums' order: by artist, the one without last.
     dialog = await editorOn(app, ["Freddie Freeloader", "Blue in Green"]);
-    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album…" }));
     tool = panel(app, dialog, "Artiste → artiste de l'album");
     expect(
       tool.getByText(
@@ -571,7 +571,7 @@ describe("Tag editor tools (KAN-53)", () => {
     expect(albumArtist.placeholder).toBe("(valeur par fichier)");
     expect(dialog.getByText("2 fichiers à modifier · 1 champ")).toBeTruthy();
 
-    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album…" }));
     tool = panel(app, dialog, "Artiste → artiste de l'album");
     await app.user.click(tool.getByRole("checkbox", { name: /^Garder les invités/ }));
     await app.user.click(tool.getByRole("button", { name: "Appliquer" }));
@@ -594,7 +594,7 @@ describe("Tag editor tools (KAN-53)", () => {
     const app = await renderApp();
     await grid(app);
     const dialog = await editorOn(app, ["Track 1", "Track 3"]);
-    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier" }));
+    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier…" }));
     const tool = panel(app, dialog, "Depuis le nom du fichier");
     const template = tool.getByRole<HTMLInputElement>("textbox", { name: "Modèle" });
     expect([template.value, document.activeElement === template]).toEqual([
@@ -662,7 +662,7 @@ describe("Tag editor tools (KAN-53)", () => {
     await grid(app);
     // In the albums' order: the one with an artist first.
     const dialog = await editorOn(app, ["so what", "All Blues"]);
-    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album" }));
+    await app.user.click(dialog.getByRole("button", { name: "Artiste → artiste de l'album…" }));
     const copy = panel(app, dialog, "Artiste → artiste de l'album");
     expect(
       copy.getByText(
@@ -670,7 +670,7 @@ describe("Tag editor tools (KAN-53)", () => {
       ),
     ).toBeTruthy();
     await app.user.click(copy.getByRole("button", { name: "Appliquer" }));
-    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces" }));
+    await app.user.click(dialog.getByRole("button", { name: "Majuscules et espaces…" }));
     await app.user.click(
       panel(app, dialog, "Majuscules et espaces").getByRole("button", { name: "Appliquer" }),
     );
@@ -700,7 +700,7 @@ describe("Tag editor tools (KAN-53)", () => {
     await chooseIn(app, "Tags", /^Modifier les tags/);
     const dialog = app.within(app.screen.getByRole("dialog", { name: "Modifier les tags" }));
 
-    await app.user.click(dialog.getByRole("button", { name: "Numéroter les pistes" }));
+    await app.user.click(dialog.getByRole("button", { name: "Numéroter les pistes…" }));
     await app.user.click(
       panel(app, dialog, "Numéroter les pistes").getByRole("button", { name: "Appliquer" }),
     );
@@ -708,7 +708,7 @@ describe("Tag editor tools (KAN-53)", () => {
     expect(detail.getAllByRole("row")).toHaveLength(201);
     expect(dialog.getByText("Et 1 autre.")).toBeTruthy();
 
-    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier" }));
+    await app.user.click(dialog.getByRole("button", { name: "Depuis le nom du fichier…" }));
     const tool = panel(app, dialog, "Depuis le nom du fichier");
     expect(tool.getByText("201 morceaux suivent ce modèle.")).toBeTruthy();
     const preview = app.within(tool.getByRole("table", { name: "Aperçu" }));
