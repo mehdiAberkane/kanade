@@ -153,6 +153,15 @@ describe("the other rows", () => {
     expect(lastAdded(albums, 9)[3].title).toBe("Ring Ring");
   });
 
+  it("puts last the albums whose date is not known", () => {
+    const albums = albumsOf(
+      tracksOf("Gold", { addedMs: null }),
+      tracksOf("Arrival", { addedMs: 5 }),
+      tracksOf("Ring Ring", { addedMs: null }),
+    );
+    expect(lastAdded(albums, 3)[0].title).toBe("Arrival");
+  });
+
   it("counts the listens of each album; equal, the last one first", () => {
     const albums = albumsOf(tracksOf("Gold"), tracksOf("Arrival"), tracksOf("Voulez-Vous"));
     const [a, b] = named(albums, "Gold").tracks.map((t) => t.track.id);

@@ -12,6 +12,7 @@ import type { PlayerState } from "../lib/audio";
 import type { LibraryView } from "../lib/libraries";
 import { PAGES } from "../lib/pages";
 import { SETTINGS_GROUPS } from "../lib/settingsSections";
+import type { TrackRow } from "../lib/tracks";
 
 let libraries: MockLibraries | undefined;
 
@@ -101,6 +102,24 @@ async function run(app: App, typed: string) {
   await ask(app, typed);
   await app.user.keyboard("{Enter}");
 }
+
+it("finds the pages before the music is read", async () => {
+  backend({ tracks_list: () => new Promise(() => undefined) });
+  const app = await renderApp();
+  await ask(app, "sante");
+  expect(chosen(app)).toBe("Santé");
+});
+
+it("says how many tracks an artist without an album of their own plays", async () => {
+  const { mock } = backend();
+  const [row] = mock.handle("tracks_list", undefined) as TrackRow[];
+  row[6] = "Zoé feat. Invitée Mystère";
+  row[7] = "Zoé";
+  const app = await renderApp();
+  await ask(app, "invitee");
+  const found = app.screen.getByRole("option", { name: /^Invitée Mystère/ });
+  expect(found.textContent).toContain("1 morceau");
+});
 
 /** Ctrl+K, the letters, a click on the first thing found of this kind. */
 async function pick(app: App, typed: string, kind: string) {

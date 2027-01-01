@@ -14,7 +14,7 @@ import { DATA_IMPORTED } from "../lib/backup";
 import { FollowContext, goToRow, useFollowSetting } from "../lib/follow";
 import { NOTHING_PLAYING, PlayingContext } from "../lib/playing";
 import type { Reveal } from "../lib/navigation";
-import { defaultView, type Context, type Track } from "../lib/tracks";
+import { defaultView, withCovers, type Context, type Track, type TrackView } from "../lib/tracks";
 import { SETTINGS_SAVED } from "../lib/useSettings";
 import { AlbumPage } from "./AlbumPage";
 import { TrackTable, type Ordered } from "./TrackTable";
@@ -67,18 +67,26 @@ interface Shown {
   follows?: boolean;
   show?: Reveal | null;
   ordered?: Ordered;
+  view?: TrackView;
 }
 
 const ALL = many(300);
 
 /** The table, 400 pixels high, as App shows it. */
-function table({ tracks = ALL, playing = null, follows = true, show = null, ordered }: Shown = {}) {
+function table({
+  tracks = ALL,
+  playing = null,
+  follows = true,
+  show = null,
+  ordered,
+  view = defaultView(),
+}: Shown = {}) {
   return (
     <PlayingContext.Provider value={{ ...NOTHING_PLAYING, id: playing }}>
       <FollowContext.Provider value={follows}>
         <TrackTable
           tracks={tracks}
-          view={defaultView()}
+          view={view}
           onView={() => undefined}
           context={context}
           offline={new Set()}
@@ -114,6 +122,45 @@ afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   clearMocks();
   localStorage.clear();
+});
+
+describe("A list with no player nor playlist around it", () => {
+  const press = (key: string, held: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(grid(), { key, ...held });
+
+  it("keeps its rows for itself, whatever the key or the place they are let go on", () => {
+    render(table());
+    const row = screen.getAllByRole("row")[1];
+    fireEvent.click(row);
+    for (const held of [{}, { ctrlKey: true }, { shiftKey: true }]) press("Enter", held);
+    fireEvent.click(screen.getAllByRole("row")[2], { shiftKey: true });
+    press("Enter");
+
+    const under = document.createElement("div");
+    document.elementFromPoint = () => under;
+    for (const taker of ["queue", "3"]) {
+      under.dataset.takes = taker;
+      const at = (type: string, on: EventTarget, clientX: number) => {
+        act(() => {
+          on.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+        });
+      };
+      at("pointerdown", row, 300);
+      at("pointermove", window, 50);
+      at("pointerup", window, 50);
+    }
+    Reflect.deleteProperty(document, "elementFromPoint");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("row", { selected: true })).toHaveLength(2);
+  });
+
+  it("has an empty line under the title of a track without an artist, beside the covers", () => {
+    render(
+      table({ tracks: [{ ...track(1), artist: null }], view: withCovers(defaultView(), true) }),
+    );
+    const title = screen.getByText("Titre 1").closest(".cell-title");
+    expect(title?.querySelector(".cell-artist")?.textContent).toBe("");
+  });
 });
 
 describe("A list and the track playing (KAN-163)", () => {
