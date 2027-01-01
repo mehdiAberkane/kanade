@@ -86,8 +86,7 @@ const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, "
 
 /**
  * The Listes page, once the médiathèque lists the playlists (KAN-66): the
- * whole window, where its column chooses them and the page's toolbar makes
- * them.
+ * whole window, where its column chooses them and makes them.
  */
 async function openPlaylists(app: App) {
   await app.user.click(await app.screen.findByRole("button", { name: "Listes" }));
@@ -174,7 +173,7 @@ describe("Listes page", () => {
     expect(tree.getAllByRole("button").map((b) => b.textContent || b.ariaLabel)).toEqual([
       // What is over them: their page, a new one, the fold (KAN-171).
       "Listes",
-      "Créer une liste",
+      "Créer ou importer",
       "Replier les listes",
       "SoiréesDossier · 2 listes",
       "Apéro jazzListe · 24 morceaux",
@@ -223,11 +222,13 @@ describe("Listes page", () => {
   it("says when there is no playlist yet, or when they cannot be read", async () => {
     const { edits } = backend({ noPlaylists: true });
     const app = await renderApp();
-    const side = await openPlaylists(app);
+    await app.user.click(await app.screen.findByRole("button", { name: "Listes" }));
     expect(await app.screen.findByText(/Aucune liste de lecture pour l'instant/)).toBeTruthy();
-    // The first one, in no folder.
-    await createOrImport(app, "Nouvelle liste…");
-    await app.user.type(side.getByRole("textbox"), "Première{Enter}");
+    // The first one, in no folder, from the page itself (KAN-186).
+    const page = app.within(app.screen.getByRole("main"));
+    await app.user.click(page.getByRole("button", { name: "Créer ou importer" }));
+    await app.user.click(app.screen.getByRole("menuitem", { name: "Nouvelle liste…" }));
+    await app.user.type(page.getByRole("textbox"), "Première{Enter}");
     await app.waitFor(() => {
       expect(heading(app)).toBe("Première");
     });
@@ -253,9 +254,13 @@ describe("Listes page", () => {
     expect((await noTracks.screen.findByRole("alert")).textContent).toBe(
       "Impossible de lire les morceaux : Erreur de la base de Kanade : locked",
     );
-    // Nothing to find a file's tracks among: no import.
-    await noTracks.user.click(noTracks.screen.getByRole("button", { name: "Créer ou importer" }));
-    expect(noTracks.screen.queryByRole("menuitem", { name: "Importer…" })).toBeNull();
+    // Nothing to find a file's tracks among: no file is asked.
+    await createOrImport(noTracks, "Importer…");
+    expect(
+      await noTracks.screen.findByText(
+        "Les morceaux des bibliothèques ne se lisent pas : réessaie.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows nothing outside the app, which gives the playlists", async () => {
@@ -374,6 +379,122 @@ describe("Listes page", () => {
     expect((await app.screen.findByRole("alert")).textContent).toBe(
       "Cette suppression ne peut plus être annulée.",
     );
+  });
+
+  it("renames by F2 or a double click on the name (KAN-186)", async () => {
+    const { edits } = backend();
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    const grid = await playlistGrid(app, "Apéro jazz", 24);
+    // From its list as from anywhere on the page.
+    grid.focus();
+    await app.user.keyboard("{F2}");
+    const name = app.screen.getByRole("textbox", { name: "Nouveau nom de la liste" });
+    expect(document.activeElement).toBe(name);
+    // Typed in a field, it is the field's.
+    await app.user.keyboard("{F2}{Escape}");
+    expect(app.screen.queryByRole("textbox")).toBeNull();
+    await app.user.dblClick(app.screen.getByRole("heading", { level: 1 }));
+    await app.user.type(app.screen.getByRole("textbox"), "{Control>}a{/Control}Brunch{Enter}");
+    await app.waitFor(() => {
+      expect(heading(app)).toBe("Brunch");
+    });
+    expect(edits()).toEqual([{ kind: "rename", id: 1, name: "Brunch" }]);
+
+    await app.user.click(side.getByRole("button", { name: /^Soirées/ }));
+    await app.user.keyboard("{F2}");
+    expect(app.screen.getByRole("textbox", { name: "Nouveau nom du dossier" })).toBeTruthy();
+    // Another one chosen: the name is given up.
+    await app.user.click(side.getByRole("button", { name: /^Top 50/ }));
+    expect(heading(app)).toBe("Top 50");
+    // An automatic one keeps its name, and « Renommer… » says the key.
+    await app.user.keyboard("{F2}");
+    expect(app.screen.queryByRole("textbox")).toBeNull();
+    await app.user.click(side.getByRole("button", { name: /^Brunch/ }));
+    const more = app.within(await openMore(app));
+    expect(more.getByRole("menuitem", { name: "Renommer…" }).textContent).toBe("Renommer…F2");
+  });
+
+  it("files a playlist by dragging it on a folder of the column (KAN-186)", async () => {
+    const { edits } = backend();
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    await playlistGrid(app, "Apéro jazz", 24);
+    const row = (name: RegExp) => side.getByRole("button", { name });
+    /** What the pointer is over: jsdom has no layout. */
+    let under: Element | null = null;
+    document.elementFromPoint = vi.fn(() => under);
+    const press = (what: HTMLElement, button = 0) => {
+      app.fireEvent.pointerDown(what, { button, clientX: 20, clientY: 20 });
+    };
+    const moveOver = (what: Element | null, clientY = 200) => {
+      under = what;
+      app.fireEvent.pointerMove(window, { clientX: 20, clientY });
+    };
+    const drop = () => {
+      app.fireEvent.pointerUp(window);
+    };
+    const voiture = row(/^Voiture/);
+    press(voiture);
+    // Hardly moved: still a click.
+    moveOver(voiture, 22);
+    expect(voiture.className).not.toContain("dragged");
+    moveOver(row(/^Soirées/));
+    expect(voiture.className).toContain("dragged");
+    expect(row(/^Soirées/).closest("li")?.className).toBe("drop-into");
+    drop();
+    // The click that the drop makes opens nothing.
+    app.fireEvent.click(voiture);
+    expect(heading(app)).toBe("Apéro jazz");
+    expect((await app.screen.findByRole("status")).textContent).toBe(
+      "« Voiture » rangée dans « Soirées ».",
+    );
+    expect(edits()).toEqual([{ kind: "moveTo", id: 3, folder: 1 }]);
+    await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
+    await app.waitFor(() => {
+      expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 3, folder: null });
+    });
+
+    // Where it is already, out of the column, by another button: nothing.
+    press(row(/^Dîner/));
+    moveOver(row(/^Soirées/));
+    expect(document.querySelector(".drop-into")).toBeNull();
+    drop();
+    press(row(/^Dîner/));
+    moveOver(app.screen.getByRole("main"));
+    drop();
+    press(row(/^Dîner/), 2);
+    moveOver(row(/^Voiture/));
+    drop();
+    // Escape gives it up.
+    press(row(/^Dîner/));
+    moveOver(row(/^Voiture/));
+    const tree = document.querySelector(".playlist-tree");
+    expect(tree?.className).toBe("playlist-tree drop-into");
+    await app.user.keyboard("a{Escape}");
+    expect(tree?.className).toBe("playlist-tree");
+    drop();
+    expect(edits()).toHaveLength(2);
+    // Out of its folder, over the rest of the column.
+    press(row(/^Dîner/));
+    moveOver(row(/^Voiture/));
+    drop();
+    expect(await app.screen.findByText("« Dîner » sortie de son dossier.")).toBeTruthy();
+    expect(edits().slice(-1)[0]).toEqual({ kind: "moveTo", id: 2, folder: null });
+  });
+
+  it("says why a playlist dragged was not filed", async () => {
+    backend({
+      overrides: { playlists_edit: refuse({ code: "database", message: "locked" }) },
+    });
+    const app = await renderApp();
+    const side = await openPlaylists(app);
+    const folder = await side.findByRole("button", { name: /^Soirées/ });
+    document.elementFromPoint = vi.fn(() => folder);
+    app.fireEvent.pointerDown(side.getByRole("button", { name: /^Voiture/ }), { button: 0 });
+    app.fireEvent.pointerMove(window, { clientY: 90 });
+    app.fireEvent.pointerUp(window);
+    expect((await app.screen.findByRole("alert")).textContent).toContain("locked");
   });
 
   it("says why the Rust side refused a name", async () => {

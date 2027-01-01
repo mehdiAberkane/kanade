@@ -19,16 +19,14 @@ import {
   type QueueRow,
 } from "../lib/queue";
 import { usePlaylists } from "../lib/usePlaylists";
+import { DRAG_START, scrollAtEdge, swallowClick } from "../lib/drag";
 import { Icon, type IconName } from "./Icon";
 import { NameForm } from "./NameForm";
 import { PlayingFrom } from "./PlayingFrom";
-import { DRAG_EDGE, DRAG_START } from "./TrackTable";
 
 /** How the queue is shown around the track playing: this much before, and after. */
 const BEFORE = 20;
 const AFTER = 200;
-/** How far the queue scrolls at each move of a row dragged near its edge. */
-const DRAG_SCROLL = 24;
 
 /** Rows of the queue dragged (KAN-114): their places, and the place they would go before. */
 interface Dragged {
@@ -49,18 +47,6 @@ function placeAt(list: HTMLElement, clientY: number): number {
     return clientY < box.top + box.height / 2;
   });
   return Number(list.dataset.from) + (index < 0 ? rows.length : index);
-}
-
-/** The click a drop makes is not a click on the row: it would play it. */
-function swallowClick() {
-  const swallow = (event: Event) => {
-    event.stopPropagation();
-    event.preventDefault();
-  };
-  window.addEventListener("click", swallow, true);
-  setTimeout(() => {
-    window.removeEventListener("click", swallow, true);
-  }, 0);
 }
 
 /** The queue as a block of the Modules layout (KAN-157), always shown. */
@@ -189,10 +175,7 @@ export function QueuePanel({
       if (!moving && Math.abs(e.clientY - startY) < DRAG_START) return;
       moving = true;
       setDragged({ rows: places, before: placeAt(list, e.clientY) });
-      const box = list.getBoundingClientRect();
-      if (box.height === 0) return;
-      if (e.clientY < box.top + DRAG_EDGE) list.scrollTop -= DRAG_SCROLL;
-      else if (e.clientY > box.bottom - DRAG_EDGE) list.scrollTop += DRAG_SCROLL;
+      scrollAtEdge(list, e.clientY);
     };
     const end = () => {
       window.removeEventListener("pointermove", drag);

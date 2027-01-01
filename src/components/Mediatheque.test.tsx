@@ -220,7 +220,7 @@ describe("the médiathèque", () => {
     await again.user.click(again.screen.getByRole("button", { name: "Replier les listes" }));
     expect(side(again, "Listes de lecture").queryByRole("button", { name: /^Dîner/ })).toBeNull();
     // Folded, a playlist is still made from there.
-    expect(again.screen.getByRole("button", { name: "Créer une liste" })).toHaveProperty(
+    expect(again.screen.getByRole("button", { name: "Créer ou importer" })).toHaveProperty(
       "disabled",
       false,
     );
@@ -250,7 +250,7 @@ describe("the médiathèque", () => {
     const refuse = () => Promise.reject(new Error("fermée"));
     backend({ overrides: { libraries_list: refuse, playlists_get: refuse } });
     const app = await renderApp();
-    expect(app.screen.getByRole("button", { name: "Créer une liste" })).toHaveProperty(
+    expect(app.screen.getByRole("button", { name: "Créer ou importer" })).toHaveProperty(
       "disabled",
       true,
     );
@@ -329,7 +329,10 @@ describe("the médiathèque", () => {
 
     await app.user.click(side(app, "Listes de lecture").getByRole("button", { name: /^Soirées/ }));
     expect(heading(app)).toBe("Soirées");
-    // The page's toolbar makes them too.
+    // Its page starts with its picture: « + » of the column makes them (KAN-186).
+    expect(
+      app.within(app.screen.getByRole("main")).queryByRole("button", { name: "Créer ou importer" }),
+    ).toBeNull();
     await createOrImport(app, "Nouvelle liste…");
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("textbox", { name: "Nom de la nouvelle liste" })).toBeNull();
@@ -345,13 +348,16 @@ describe("the médiathèque", () => {
     const { calls } = backend();
     const app = await renderApp();
     await rows(app);
-    const plus = await app.screen.findByRole("button", { name: "Créer une liste" });
+    const plus = await app.screen.findByRole("button", { name: "Créer ou importer" });
     await app.user.click(plus);
     expect(plus.getAttribute("aria-expanded")).toBe("true");
+    await app.user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(plus);
+    await createOrImport(app, "Nouvelle liste…");
     await app.user.click(app.screen.getByRole("button", { name: "Annuler" }));
     expect(app.screen.queryByRole("textbox", { name: "Nom de la nouvelle liste" })).toBeNull();
 
-    await app.user.click(plus);
+    await createOrImport(app, "Nouvelle liste…");
     await app.user.type(
       app.screen.getByRole("textbox", { name: "Nom de la nouvelle liste" }),
       "Route{Enter}",
@@ -367,6 +373,34 @@ describe("the médiathèque", () => {
         .getByRole("button", { name: /^Route/ })
         .getAttribute("aria-current"),
     ).toBe("true");
+  });
+
+  it("scrolls under a playlist dragged near its foot (KAN-186)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await rows(app);
+    const lists = side(app, "Listes de lecture");
+    const voiture = lists.getByRole("button", { name: /^Voiture/ });
+    // jsdom has no layout: 300 px of a column of 900.
+    const column = voiture.closest("nav")?.parentElement as HTMLElement;
+    column.style.overflowY = "auto";
+    Object.defineProperty(column, "scrollHeight", { value: 900 });
+    Object.defineProperty(column, "clientHeight", { value: 300 });
+    column.getBoundingClientRect = () => new DOMRect(0, 0, 200, 300);
+    document.elementFromPoint = vi.fn(() => null);
+    app.fireEvent.pointerDown(voiture, { button: 0, clientY: 200 });
+    app.fireEvent.pointerMove(window, { clientY: 290 });
+    expect(column.scrollTop).toBeGreaterThan(0);
+    app.fireEvent.pointerUp(window);
+    // Over nothing: it stays where it is.
+    expect(calls.some((c) => c.cmd === "playlists_edit")).toBe(false);
+  });
+
+  it("says that the playlists are being read", async () => {
+    backend({ overrides: { playlists_get: () => new Promise(() => undefined) } });
+    const app = await renderApp();
+    await app.user.click(app.screen.getByRole("button", { name: "Listes" }));
+    expect(app.within(app.screen.getByRole("main")).getByText("Chargement…")).toBeTruthy();
   });
 
   it("says when there is no playlist yet", async () => {
@@ -615,7 +649,7 @@ describe("Platine (KAN-156)", () => {
   /** The button that names what the page shows, and its panel. */
   const button = (app: App, name: string | RegExp) => app.screen.getByRole("button", { name });
   const CHOOSE = " : choisir une bibliothèque ou une liste";
-  const panel = (app: App) => app.screen.queryByRole("group", { name: "Bibliothèques et listes" });
+  const panel = (app: App) => app.screen.queryByRole("dialog", { name: "Bibliothèques et listes" });
 
   it("has the player in a large column at the left, before the pages", async () => {
     const { calls } = backend({ layout: "deck" });
@@ -731,13 +765,44 @@ describe("Platine (KAN-156)", () => {
     const app = await renderApp();
     await rows(app);
     await app.user.click(button(app, `Toute la musique${CHOOSE}`));
-    await app.user.click(await app.screen.findByRole("button", { name: "Créer une liste" }));
+    // Its menu is drawn out of the panel, which stays: Escape closes the one, then the other.
+    await app.user.click(await app.screen.findByRole("button", { name: "Créer ou importer" }));
+    await app.user.keyboard("{Escape}");
+    expect(app.screen.queryByRole("menu")).toBeNull();
+    expect(panel(app)).toBeTruthy();
+    await createOrImport(app, "Nouvelle liste…");
     await app.user.type(app.screen.getByRole("textbox", { name: /Nom/ }), "Soir de neige{Enter}");
     await app.waitFor(() => {
       expect(heading(app)).toBe("Soir de neige");
     });
     expect(panel(app)).toBeNull();
     expect(button(app, `Soir de neige${CHOOSE}`)).toBeTruthy();
+  });
+
+  it("opens the editor of a playlist by rule from there, and goes back to where it was", async () => {
+    const { calls } = backend({ layout: "deck" });
+    const app = await renderApp();
+    await rows(app);
+    await app.user.click(button(app, `Toute la musique${CHOOSE}`));
+    await createOrImport(app, "Nouvelle liste par règle…");
+    const form = () =>
+      app.within(app.screen.getByRole("form", { name: "Nouvelle liste par règle" }));
+    expect(panel(app)).toBeNull();
+    await app.user.click(form().getByRole("button", { name: "Annuler" }));
+    await rows(app);
+    expect(button(app, `Toute la musique${CHOOSE}`)).toBeTruthy();
+
+    // Made from the music: in no folder, as no playlist was shown.
+    await app.user.click(button(app, `Toute la musique${CHOOSE}`));
+    await createOrImport(app, "Nouvelle liste par règle…");
+    await app.user.click(form().getByRole("checkbox", { name: "Au plus" }));
+    await app.user.type(form().getByRole("textbox", { name: "Nom de la liste" }), "Courte{Enter}");
+    await app.waitFor(() => {
+      expect(heading(app)).toBe("Courte");
+    });
+    expect(calls.filter((c) => c.cmd === "playlists_edit").slice(-1)[0].args).toMatchObject({
+      edit: { kind: "createRule", name: "Courte", folder: null },
+    });
   });
 
   it("leaves the room to the page with another player", async () => {

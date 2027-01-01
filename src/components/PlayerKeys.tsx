@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { clock, useAudio } from "../lib/audio";
 import { askJump } from "../lib/jump";
+import { askRename } from "../lib/playlists";
 import {
   focusOf,
   HOTKEY_SEARCH,
@@ -68,6 +69,10 @@ export function PlayerKeys() {
           // field that takes the focus at once.
           flushSync(openLibrary);
           askJump();
+          break;
+        case "rename":
+          // Nothing to rename on the Scène, which hides the page.
+          if (!onStage) askRename();
           break;
         case "open":
           // The picker opens on the Rust side; the files chosen are told

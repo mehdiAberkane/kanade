@@ -44,6 +44,12 @@ export interface Place {
   library: number | null;
   /** The playlist or folder the Listes page shows; null for the first playlist. */
   list: ChosenList | null;
+  /**
+   * What is being done on the Listes page (KAN-186): a playlist by rule made,
+   * or the one shown renamed. Left with its place: « Précédent » never comes
+   * back to it.
+   */
+  doing?: "rule" | "rename";
   /** The tab of the music's page; the tracks, or the one of `reveal`, when left out. */
   tab?: Tab;
   /** Where the Réglages page is; its first group when left out. */
@@ -128,6 +134,7 @@ export function samePlace(a: Place, b: Place): boolean {
     a.page === b.page &&
     a.library === b.library &&
     sameList(a.list, b.list) &&
+    a.doing === b.doing &&
     tabOf(a) === tabOf(b) &&
     a.section === b.section &&
     (a.query ?? "") === (b.query ?? "") &&
@@ -162,10 +169,18 @@ export function wallPlace(history: History): Place {
   return lastPlace(history, isWall) ?? HOME;
 }
 
+/** `history`, what was being done on the place shown given up. */
+function settle(history: History): History {
+  const { places, at } = history;
+  if (!places[at].doing) return history;
+  const settled = { ...places[at], doing: undefined };
+  return { ...history, places: places.map((place, i) => (i === at ? settled : place)) };
+}
+
 /** `history` once `next` is gone to: the places after the one shown are dropped. */
-export function goTo(history: History, next: Place): History {
-  const current = history.places[history.at];
-  if (samePlace(current, next)) return history;
+export function goTo(before: History, next: Place): History {
+  if (samePlace(before.places[before.at], next)) return before;
+  const history = settle(before);
   const then = <T>(all: T[], last: T) =>
     [...all.slice(0, history.at + 1), last].slice(-(KEPT_PLACES + 1));
   const places = then(history.places, next);
@@ -216,7 +231,7 @@ export function closeIn(history: History, change: Partial<Place>): History {
 /** One place back (-1) or forward (1), when there is one. */
 export function step(history: History, by: -1 | 1): History {
   const at = history.at + by;
-  return at < 0 || at >= history.places.length ? history : { ...history, at };
+  return at < 0 || at >= history.places.length ? history : { ...settle(history), at };
 }
 
 /** Where to go: a page, and what it shows (nothing chosen when left out). */
