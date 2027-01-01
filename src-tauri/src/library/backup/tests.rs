@@ -1451,6 +1451,14 @@ fn the_columns_of_the_list_and_the_albums_grid_come_with_the_settings() {
                 descending: false,
             }),
         }),
+        // Rows with covers, the table's columns beside (KAN-202).
+        covers: true,
+        others: vec![ColumnPref {
+            id: "title".into(),
+            width: 130,
+            visible: true,
+            chosen: None,
+        }],
     };
     let album_view = AlbumView {
         sort: SortPref {

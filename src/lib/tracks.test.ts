@@ -21,10 +21,12 @@ import {
   sortTracks,
   statusLine,
   totals,
+  withCovers,
   withoutArticle,
   type Context,
   type Track,
   type TrackRow,
+  type TrackView,
   columnTracks,
   moveColumn,
   releaseColumn,
@@ -435,6 +437,43 @@ describe("columns", () => {
       "rating",
     ]);
     expect(completeView(null)).toEqual(view);
+  });
+
+  it("are four beside the covers, the artist under the title, and each display keeps its own (KAN-202)", () => {
+    const shown = (view: TrackView) => view.columns.filter((c) => c.visible).map((c) => c.id);
+    const table = defaultView();
+    expect(table.covers).toBe(false);
+    const rows = withCovers(table, true);
+    expect(rows.covers).toBe(true);
+    expect(shown(rows)).toEqual(["title", "album", "duration", "favorite"]);
+    expect(rows.columns).toHaveLength(COLUMNS.length);
+    // A column more there is not one more in the table.
+    const year = rows.columns.map((c) => (c.id === "year" ? { ...c, visible: true } : c));
+    const back = withCovers({ ...rows, columns: year }, false);
+    expect(back.columns).toEqual(table.columns);
+    expect(shown(withCovers(back, true))).toEqual([
+      "title",
+      "album",
+      "duration",
+      "favorite",
+      "year",
+    ]);
+    // The display it has already: nothing changes.
+    expect(withCovers(back, false)).toBe(back);
+    // A layout kept before: the table, and the covers' own columns.
+    const before: TrackView = { columns: table.columns, sort: null };
+    expect(withCovers(before, false)).toBe(before);
+    expect(shown(withCovers(before, true))).toEqual(shown(rows));
+    expect(completeView(before)).toEqual(table);
+    // What was kept of both is made whole, each in its own order.
+    const whole = completeView({
+      columns: [{ id: "year", width: 48, visible: true }],
+      sort: null,
+      covers: true,
+      others: [{ id: "title", width: 300, visible: false }],
+    });
+    expect(shown(whole)).toEqual(["title", "album", "duration", "favorite", "year"]);
+    expect(whole.others?.map((c) => c.id)).toEqual(COLUMNS.map((c) => c.id));
   });
 
   it("are completed from what was kept, title always shown", () => {

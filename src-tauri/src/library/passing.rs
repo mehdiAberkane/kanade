@@ -139,6 +139,7 @@ impl Passing {
             path: track.path,
             modified_ms: track.stamp.modified_ms,
             has_cover: track.has_cover,
+            hash: track.details.cover.map(|c| c.hash),
         })
     }
 }

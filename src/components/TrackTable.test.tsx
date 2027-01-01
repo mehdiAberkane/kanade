@@ -128,6 +128,60 @@ describe("TrackTable", () => {
     expect(grid.scrollTop).toBe(Number.parseInt(height, 10) - (600 - 20));
   });
 
+  it("shows the rows with their covers, and keeps the first one on screen (KAN-202)", async () => {
+    function Shown() {
+      const [view, setView] = useState(defaultView());
+      const tracks = many(200).map((t) => ({ ...t, artist: "Björk" }));
+      return (
+        <TrackTable
+          tracks={tracks}
+          view={view}
+          onView={setView}
+          context={context}
+          offline={new Set()}
+          label="Musique"
+        />
+      );
+    }
+    render(<Shown />);
+    const grid = screen.getByRole("grid", { name: "Musique" });
+    const display = screen.getByRole("group", { name: "Affichage de la liste" });
+    const button = (name: string) => within(display).getByRole("button", { name });
+    const high = () => Number.parseInt((grid.lastElementChild as HTMLElement).style.height) / 200;
+    expect(button("Tableau serré").getAttribute("aria-pressed")).toBe("true");
+    const low = high();
+    act(() => {
+      grid.scrollTop = 50 * low;
+      grid.dispatchEvent(new Event("scroll"));
+    });
+    await userEvent.click(button("Lignes avec pochette"));
+    expect(button("Lignes avec pochette").getAttribute("aria-pressed")).toBe("true");
+    expect(high()).toBeGreaterThan(low);
+    expect(grid.scrollTop).toBe(50 * high());
+    const row = document.getElementById("track-51") as HTMLElement;
+    const [title] = within(row).getAllByRole("gridcell");
+    expect(title.querySelector(".cell-artist")?.textContent).toBe("Björk");
+    expect(title.querySelector(".row-cover")).not.toBeNull();
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Titre",
+      "Album",
+      "Durée",
+      "Favori",
+    ]);
+    // The artist given a column: under the title, drawn only.
+    await userEvent.click(screen.getByRole("button", { name: "Colonnes" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Artiste" }));
+    const again = document.getElementById("track-51") as HTMLElement;
+    expect(again.querySelector(".cell-artist")).toBeNull();
+    expect(again.querySelector(".cell-title")?.getAttribute("data-artist")).toBe("Björk");
+    // Its own first columns, and the table as it was.
+    await userEvent.click(screen.getByRole("button", { name: "Rétablir les colonnes" }));
+    expect(screen.getAllByRole("columnheader")).toHaveLength(4);
+    await userEvent.click(button("Tableau serré"));
+    expect(screen.getAllByRole("columnheader")).toHaveLength(9);
+    expect(grid.scrollTop).toBe(50 * low);
+  });
+
   it("brings a track forward once it is listed, in the middle of the list (KAN-93)", () => {
     const show: Reveal = { kind: "track", track: 150 };
     const { rerender } = render(table(many(100), defaultView(), show));

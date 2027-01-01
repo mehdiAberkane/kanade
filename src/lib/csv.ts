@@ -51,10 +51,15 @@ function cell(value: string | number | null): string {
 /**
  * `tracks`, in their order, with the columns `view` shows: separated by
  * semicolons, as Excel reads them in French, and starting with the mark
- * that tells it the text is in UTF-8.
+ * that tells it the text is in UTF-8. The artist under the titles of the
+ * rows with covers (KAN-202) has a column of its own there.
  */
 export function csvOf(tracks: Track[], view: TrackView, context: Context): string {
-  const fields = view.columns.filter((c) => c.visible).flatMap((c) => fieldsOf(c.id));
+  const shown = view.columns.filter((c) => c.visible).map((c) => c.id);
+  const under = view.covers === true && !shown.includes("artist");
+  const fields = shown
+    .flatMap((id) => (under && id === "title" ? [id, "artist"] : [id]))
+    .flatMap(fieldsOf);
   const lines = [
     fields.map(([label]) => cell(label)),
     ...tracks.map((t) => fields.map(([, value]) => cell(value(t, context)))),

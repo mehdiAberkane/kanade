@@ -60,9 +60,9 @@ const MAX_DECODE_BYTES: u64 = 300 * 1024 * 1024;
 /// window's thumbnail, KAN-70): they stay refused.
 const FORMATS: [ImageFormat; 3] = [ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::WebP];
 const JPEG_QUALITY: u8 = 85;
-/// Covers made from a folder image are kept this long after they were made;
-/// past it, the next purge removes them and they are made again if needed.
-const FOLDER_COVER_KEEP: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+/// Covers are kept this long after they were made; past it, the next purge
+/// removes them and they are made again if needed.
+const COVER_KEEP: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// Cover images looked for in a track's folder, in this order, any case.
 const FOLDER_NAMES: &[&str] = &["cover", "folder", "front", "albumart"];
@@ -76,6 +76,9 @@ pub struct CoverSource {
     pub modified_ms: i64,
     /// Its tags hold a picture (the scan saw one).
     pub has_cover: bool,
+    /// The print of that picture (`CoverInfo::hash`), None for a file not
+    /// read since it is kept.
+    pub hash: Option<u64>,
     /// Neither missing nor unreadable at the last scan.
     pub present: bool,
 }
@@ -98,9 +101,30 @@ pub fn cover_file(source: &CoverSource, size: CoverSize, cache: &Path) -> Option
 fn find(source: &CoverSource, size: CoverSize, cache: &Path) -> Option<(String, Vec<u8>)> {
     let path = Path::new(&source.path);
     if source.has_cover && source.present {
+        // Shared by every track that holds this picture: an album's is made
+        // once, however many of its rows show it (KAN-202).
+        let shared = source
+            .hash
+            .map(|hash| (hash, format!("p{hash:016x}-{}.jpg", size.name())));
+        if let Some((_, name)) = &shared
+            && let Ok(bytes) = fs::read(cache.join(name))
+        {
+            return Some((name.clone(), bytes));
+        }
+        let mut picture = None;
+        if let Some((hash, name)) = shared {
+            picture = embedded(path);
+            // Another picture than the one the scan saw: never under its name.
+            if picture.as_deref().is_some_and(|p| fnv1a_bytes(p) == hash) {
+                let found = cached(cache, &name, size, || picture.take());
+                if let Some(found) = found {
+                    return Some((name, found));
+                }
+            }
+        }
         // Named after the file's version: a new cover means a new date.
         let name = format!("t{}-{}-{}.jpg", source.id, source.modified_ms, size.name());
-        if let Some(found) = cached(cache, &name, size, || embedded(path)) {
+        if let Some(found) = cached(cache, &name, size, || picture.or_else(|| embedded(path))) {
             return Some((name, found));
         }
     }
@@ -308,7 +332,7 @@ fn reencode(
 
 /// Removes from the cache the covers of tracks that are gone or have
 /// changed (`live` holds the id and date of every indexed track), the old
-/// folder covers, and the temporary files a crash left. Returns how many.
+/// ones, and the temporary files a crash left. Returns how many.
 pub fn purge(cache: &Path, live: &HashSet<(i64, i64)>, now: SystemTime) -> usize {
     let Ok(entries) = fs::read_dir(cache) else {
         return 0;
@@ -316,18 +340,22 @@ pub fn purge(cache: &Path, live: &HashSet<(i64, i64)>, now: SystemTime) -> usize
     let mut removed = 0;
     for entry in entries.filter_map(Result::ok) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let stale = if let Some(rest) = name.strip_prefix('t') {
-            let mut parts = rest.split('-');
-            let id = parts.next().and_then(|p| p.parse().ok());
-            let modified = parts.next().and_then(|p| p.parse().ok());
-            !matches!((id, modified), (Some(id), Some(modified)) if live.contains(&(id, modified)))
-        } else if name.starts_with('f') {
+        let old = || {
             entry
                 .metadata()
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|made| now.duration_since(made).ok())
-                .is_some_and(|age| age > FOLDER_COVER_KEEP)
+                .is_some_and(|age| age > COVER_KEEP)
+        };
+        let stale = if let Some(rest) = name.strip_prefix('t') {
+            let mut parts = rest.split('-');
+            let id = parts.next().and_then(|p| p.parse().ok());
+            let modified = parts.next().and_then(|p| p.parse().ok());
+            !matches!((id, modified), (Some(id), Some(modified)) if live.contains(&(id, modified)))
+                || old()
+        } else if name.starts_with(['f', 'p']) {
+            old()
         } else {
             name.ends_with(".tmp")
         };

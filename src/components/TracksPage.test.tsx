@@ -479,6 +479,31 @@ describe("Sort and columns", () => {
     expect(again.screen.getAllByRole("columnheader")).toHaveLength(9);
   });
 
+  it("keeps the rows with covers from one launch to the next, the words searched marked (KAN-202)", async () => {
+    const { calls } = backend();
+    const app = await renderApp();
+    await grid(app);
+    await app.user.click(app.screen.getByRole("button", { name: "Lignes avec pochette" }));
+    await app.waitFor(() => {
+      expect(calls.some((c) => c.cmd === "track_view_set")).toBe(true);
+    });
+    const { view } = calls.filter((c) => c.cmd === "track_view_set").reverse()[0].args as {
+      view: TrackView;
+    };
+    expect(view.covers).toBe(true);
+    app.cleanup();
+
+    backend({ overrides: { track_view_get: () => view } });
+    const again = await renderApp();
+    await grid(again);
+    const headers = again.screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Titre", "Album", "Durée", "Favori"]);
+    await again.user.type(again.screen.getByRole("searchbox"), "beat");
+    await again.waitFor(() => {
+      expect(document.querySelector(".cell-artist mark")?.textContent).toBe("Beat");
+    });
+  });
+
   it("shows the listens, and a track's as soon as the player tells them (KAN-48)", async () => {
     const tracks = SAMPLE();
     // Yesterday played twice, passed once.
