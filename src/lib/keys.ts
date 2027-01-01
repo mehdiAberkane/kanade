@@ -404,6 +404,7 @@ export const LIST_KEYS: Shortcut[] = [
     keys: ["Ctrl+Entrée"],
     does: "Lire l'album, l'artiste, le genre ou le dossier sous le clavier, sans l'ouvrir",
   },
+  { keys: ["Ctrl+clic"], does: "Ouvrir la page de l'artiste ou de l'album cliqué sur une ligne" },
   { keys: ["0 à 5"], does: "Noter la sélection (chiffres au-dessus des lettres)" },
 ];
 

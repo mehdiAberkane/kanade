@@ -487,6 +487,10 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     (`AlbumTracks.tsx`). Un nouveau geste s'ajoute là. Les lignes d'un album sont toutes
     dessinées, disque par disque : c'est la page qui défile (`scrollerOf` de `follow.ts`).
     Lue d'une piste, la file prend tout l'album, même les pistes pas encore dessinées.
+    - Ctrl+clic sur un artiste ou un album ouvre sa page (KAN-217), la sélection laissée telle
+      quelle ; ailleurs sur la ligne, il ajoute à la sélection. Le nom est un simple texte
+      (`rowNames`, une fonction, pas un composant) que la liste reconnaît à `data-go`. Ctrl
+      tenu (`data-ctrl` sur `<html>`), il se souligne sous la souris.
   - La liste prend la page (KAN-168) : treize lignes à 1 440 × 900, lecteur et « En cours »
     ouverts, huit à 1 024 × 680. Rien ne s'ajoute au-dessus sans le remesurer.
     - Au-dessus des onglets, une rangée : « Lire », le titre, les totaux. Les outils de la

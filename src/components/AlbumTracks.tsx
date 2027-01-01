@@ -13,6 +13,7 @@ import { useTrackRows } from "../lib/useTrackRows";
 import { PlayingMark } from "./PlayingMark";
 import { TrackMenu } from "./TrackMenu";
 import { ChosenSaid, FLAGS, Heart } from "./TrackTable";
+import { rowNames } from "./rowNames";
 
 /** « la piste 3 », « les pistes 3 et 5 », « les pistes 2, 3 et 7 ». */
 function missingText(numbers: number[]): string {
@@ -173,7 +174,9 @@ export function AlbumTracks({
                     </div>
                     {artists && (
                       <div role="gridcell">
-                        <span className="cell-text hint">{track.artist ?? ""}</span>
+                        <span className="cell-text hint">
+                          {rowNames(track.artist ?? "", "artist")}
+                        </span>
                       </div>
                     )}
                     <div className="mark-cell" role="gridcell">

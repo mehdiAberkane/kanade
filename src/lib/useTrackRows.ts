@@ -2,14 +2,16 @@
 // the music's page (TrackTable) and an album's page (AlbumTracks, KAN-166).
 // A click selects, a double click or Enter plays, a right click opens the
 // menu, the arrows move, 0 to 5 rate. A row is an element that says its
-// place, `data-index`.
-import { useMemo, useState } from "react";
+// place, `data-index`; Ctrl and a click on the name of its artist or its
+// album opens that page (KAN-217).
+import { useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { isMenuKey } from "./groups";
 import { useMarks } from "./marks";
 import { usePlayback } from "./player";
 import { clickRow, moveTo, NO_SELECTION, selectAll, type Selection, type Track } from "./tracks";
 import { isCtrlArrow } from "./combos";
+import { useGoTo } from "./reveal";
 
 /** Keys that rate the selected tracks (KAN-32): 0 takes the rating away. */
 const RATING_KEY = /^Digit[0-5]$/;
@@ -48,6 +50,39 @@ export function rowAt(event: MouseEvent): number {
   return row ? Number(row.dataset.index) : -1;
 }
 
+/** The artist or the album under the mouse (`rowNames`), if any. */
+function wayOf(event: MouseEvent): { kind: "album" | "artist"; name?: string } | null {
+  const named = (event.target as HTMLElement).closest<HTMLElement>("[data-go]");
+  if (!named) return null;
+  // One artist among those of the track; its album is the track's own.
+  return named.dataset.go === "artist"
+    ? { kind: "artist", name: named.dataset.name }
+    : { kind: "album" };
+}
+
+/** Says on the page that Ctrl is held: the name under the mouse is then a link. */
+function useCtrlShown() {
+  useEffect(() => {
+    const page = document.documentElement;
+    const show = (event: globalThis.KeyboardEvent) => {
+      page.toggleAttribute("data-ctrl", event.ctrlKey || event.metaKey);
+    };
+    const hide = () => {
+      page.removeAttribute("data-ctrl");
+    };
+    window.addEventListener("keydown", show);
+    window.addEventListener("keyup", show);
+    // Let go in another window: its keyup never comes.
+    window.addEventListener("blur", hide);
+    return () => {
+      hide();
+      window.removeEventListener("keydown", show);
+      window.removeEventListener("keyup", show);
+      window.removeEventListener("blur", hide);
+    };
+  }, []);
+}
+
 export function useTrackRows({
   tracks,
   all = tracks,
@@ -58,6 +93,8 @@ export function useTrackRows({
 }: Rows) {
   const mark = useMarks();
   const playback = usePlayback();
+  const goTo = useGoTo();
+  useCtrlShown();
   const [selection, setSelection] = useState<Selection>(start);
   const [menu, setMenu] = useState<RowMenu | null>(null);
   const indexOf = useMemo(() => new Map(tracks.map((t, i) => [t.id, i])), [tracks]);
@@ -106,6 +143,12 @@ export function useTrackRows({
   function onClick(event: MouseEvent) {
     const index = rowAt(event);
     if (index < 0) return;
+    // Ctrl and a click on a name: its page, the rows chosen left as they are.
+    const way = event.ctrlKey || event.metaKey ? wayOf(event) : null;
+    if (way) {
+      goTo.open(way.kind, tracks[index].id, way.name);
+      return;
+    }
     const modifiers = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey };
     select(clickRow(selection, tracks, tracks[index].id, modifiers), index);
   }
