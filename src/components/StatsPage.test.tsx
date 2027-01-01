@@ -190,7 +190,7 @@ describe("Statistiques page", () => {
         .getByRole("button", { name: "Album" }),
     );
     expect(app.screen.getByRole("navigation", { name: "Dossier montré" }).textContent).toBe(
-      "Bibliothèque › Album",
+      "BibliothèqueAlbum",
     );
     await app.user.selectOptions(app.screen.getByRole("combobox", { name: "Bibliothèque" }), "");
     await app.waitFor(async () => {
@@ -209,7 +209,7 @@ describe("Statistiques page", () => {
         .within(chips)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Rock ×"]);
+    ).toEqual(["Rock"]);
 
     await openPage(app, "Statistiques");
     await summary(app);
@@ -505,7 +505,7 @@ describe("Statistiques page, the listens (KAN-50)", () => {
         .within(chips)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Jamais écoutés ×"]);
+    ).toEqual(["Jamais écoutés"]);
     await openPage(app, "Statistiques");
     await openListens(app);
     await app.user.click(await app.screen.findByRole("button", { name: "Voir les favoris" }));
@@ -514,7 +514,7 @@ describe("Statistiques page, the listens (KAN-50)", () => {
         .within(await app.screen.findByRole("list", { name: "Filtres actifs" }))
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Favoris ×"]);
+    ).toEqual(["Favoris"]);
   });
 
   it("goes from one tab to the other with the arrows", async () => {

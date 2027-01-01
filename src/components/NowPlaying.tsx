@@ -13,7 +13,7 @@ import {
 import { wavesOf } from "../lib/appearance";
 import type { Side } from "../lib/arrangement";
 import { useCover } from "../lib/covers";
-import { useAppearance, useLibraryLayout } from "../lib/useAppearance";
+import { useAppearance } from "../lib/useAppearance";
 import { formatNumber } from "../lib/libraries";
 import { playerRefused } from "../lib/notices";
 import { SHOW_QUEUE } from "../lib/queue";
@@ -26,7 +26,7 @@ import { useStage } from "../lib/stage";
 import { ColumnEdge } from "./ColumnEdge";
 import { FavoriteButton } from "./FavoriteButton";
 import { GoToLink } from "./GoToLink";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { BigCover, Coming, CoverFrame } from "./NowSide";
 import { goOn, PlayerButtons } from "./PlayerButtons";
 import { PlayingFrom } from "./PlayingFrom";
@@ -85,9 +85,6 @@ function Player({
       window.removeEventListener(SHOW_QUEUE, show);
     };
   }, []);
-  // In the médiathèque, icons of the theme's colours rather than emojis (KAN-66).
-  const icons = useLibraryLayout();
-  const glyph = (name: IconName, text: string) => (icons ? <Icon name={name} size={18} /> : text);
   // The sound's waves behind it (KAN-79), unless animations are fewer.
   const { appearance } = useAppearance();
   const fewer = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -132,11 +129,7 @@ function Player({
         </div>
         {current && (
           <div className="now-marks">
-            <FavoriteButton
-              id={current.id}
-              className="now-btn now-heart"
-              glyph={icons ? undefined : (on) => (on ? "♥" : "♡")}
-            />
+            <FavoriteButton id={current.id} className="now-btn now-heart" />
             {showPlaying && (
               <button
                 type="button"
@@ -145,7 +138,7 @@ function Player({
                 title="Montrer le morceau en cours, dans la liste d'où il est lu (Maj+J)"
                 onClick={showPlaying}
               >
-                {glyph("locate", "◎")}
+                <Icon name="locate" />
               </button>
             )}
           </div>
@@ -154,7 +147,7 @@ function Player({
       {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
         {(tall ?? block) && !wide && behind}
-        <PlayerButtons state={state} control={control} glyph={glyph} onGoOn={goOn} />
+        <PlayerButtons state={state} control={control} onGoOn={goOn} />
         <Progress state={state} control={control} />
       </div>
       <div className="now-side">
@@ -168,7 +161,7 @@ function Player({
             control({ action: "mute", muted: !state.muted });
           }}
         >
-          {state.muted || state.volume === 0 ? glyph("mute", "🔇") : glyph("volume", "🔊")}
+          <Icon name={state.muted || state.volume === 0 ? "mute" : "volume"} />
         </button>
         <Slider
           className="now-volume"
@@ -181,12 +174,7 @@ function Player({
             control({ action: "volume", volume: Number(event.target.value) / 100 });
           }}
         />
-        <SleepMenu
-          sleep={state.sleep}
-          control={control}
-          glyph={glyph("sleep", "🌙")}
-          floating={block !== undefined}
-        />
+        <SleepMenu sleep={state.sleep} control={control} floating={block !== undefined} />
         {column && (
           <button
             type="button"
@@ -196,7 +184,7 @@ function Player({
             title={column.shown ? "Masquer la colonne En cours" : "Afficher la colonne En cours"}
             onClick={column.toggle}
           >
-            <Icon name="panel" size={18} />
+            <Icon name="panel" />
           </button>
         )}
         <button
@@ -210,7 +198,7 @@ function Player({
             });
           }}
         >
-          {glyph("mini", "⧉")}
+          <Icon name="mini" />
         </button>
         <button
           type="button"
@@ -219,7 +207,7 @@ function Player({
           title="Scène : la musique en plein écran (F11)"
           onClick={stage.toggle}
         >
-          {glyph("stage", "⛶")}
+          <Icon name="stage" />
         </button>
         {!block && (
           <button
@@ -232,7 +220,7 @@ function Player({
               setQueueOpen(!queueOpen);
             }}
           >
-            {glyph("queue", "☰")}
+            <Icon name="queue" />
             <span className="now-count">{formatNumber(state.queueLength)}</span>
           </button>
         )}
@@ -359,7 +347,7 @@ function NowCover({ track }: { track: Playable }) {
         <img className="now-cover" src={url} alt="" />
       ) : (
         <span className="now-cover now-cover-none" aria-hidden="true">
-          ♪
+          <Icon name="music" />
         </span>
       )}
     </span>

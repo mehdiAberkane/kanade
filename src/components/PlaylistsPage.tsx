@@ -266,7 +266,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
       >
         <Icon name="plus" size={16} />
         {MAKE_LISTS}
-        <Icon name="down" size={14} />
+        <Icon name="down" size={16} />
       </MenuButton>
       {making.form}
     </>
@@ -541,7 +541,7 @@ function FolderView(props: FolderProps) {
         kind="Groupe de listes"
         picture={
           <span className="folder-mark" aria-hidden="true">
-            <Icon name="folder" size={56} />
+            <Icon name="folder" />
           </span>
         }
         heading={
@@ -555,11 +555,11 @@ function FolderView(props: FolderProps) {
         actions={
           <div className="group-actions">
             <button type="button" className="btn action-btn" onClick={props.onRename}>
-              <Icon name="pencil" size={18} />
+              <Icon name="pencil" />
               <span className="action-word">Renommer le groupe…</span>
             </button>
             <button type="button" className="btn action-btn btn-danger" onClick={props.onDelete}>
-              <Icon name="trash" size={18} />
+              <Icon name="trash" />
               <span className="action-word">Supprimer le groupe</span>
             </button>
           </div>

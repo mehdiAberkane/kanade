@@ -195,8 +195,7 @@ describe("formats", () => {
     expect(text("favorite")).toBe("");
     expect(text("rating")).toBe("");
     const loved = track({ favorite: true, rating: 3 });
-    expect(columnById("favorite")?.text(loved, context)).toBe("♥");
-    expect(columnById("rating")?.text(loved, context)).toBe("★★★");
+    expect(columnById("rating")?.text(loved, context)).toBe("3");
     expect(columnById("rating")?.value(t, context)).toBeNull();
     // Sorted by them, the unmarked tracks go last.
     expect(columnById("favorite")?.value(loved, context)).toBe(1);

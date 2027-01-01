@@ -65,7 +65,7 @@ export function MiniPlayer() {
       {waves && <Waves colours={wavesOf(appearance)} />}
       <div className="mini-head" data-tauri-drag-region>
         <span className="mini-brand" data-tauri-drag-region>
-          <span aria-hidden="true">♪</span> Kanade
+          <Icon name="music" size={16} /> Kanade
         </span>
         {state?.sleep && <MiniSleep sleep={state.sleep} />}
         <button
@@ -123,7 +123,7 @@ export function MiniPlayer() {
             control({ action: "shuffle", shuffle: !shuffle });
           }}
         >
-          <Icon name="shuffle" size={18} />
+          <Icon name="shuffle" />
         </button>
         <button
           type="button"
@@ -135,7 +135,7 @@ export function MiniPlayer() {
             control({ action: "previous" });
           }}
         >
-          <Icon name="previous" size={18} />
+          <Icon name="previous" />
         </button>
         <button
           type="button"
@@ -147,7 +147,7 @@ export function MiniPlayer() {
             control({ action: "toggle" });
           }}
         >
-          <Icon name={state?.playing ? "pause" : "play"} size={22} />
+          <Icon name={state?.playing ? "pause" : "play"} size={24} />
         </button>
         <button
           type="button"
@@ -159,7 +159,7 @@ export function MiniPlayer() {
             control({ action: "next" });
           }}
         >
-          <Icon name="next" size={18} />
+          <Icon name="next" />
         </button>
         <button
           type="button"
@@ -172,7 +172,7 @@ export function MiniPlayer() {
             control({ action: "repeat", repeat: nextRepeat(repeat) });
           }}
         >
-          <Icon name={repeat === "one" ? "repeatOne" : "repeat"} size={18} />
+          <Icon name={repeat === "one" ? "repeatOne" : "repeat"} />
         </button>
         <FavoriteButton id={current?.id ?? null} className="mini-btn mini-heart" />
       </div>
@@ -191,7 +191,7 @@ function MiniSleep({ sleep }: { sleep: Sleeping }) {
   const now = useNow(sleep.kind === "minutes");
   return (
     <span className="mini-sleep" title="Minuterie de mise en veille" data-tauri-drag-region>
-      <Icon name="sleep" size={14} /> {sleepText(sleep, now)}
+      <Icon name="sleep" size={16} /> {sleepText(sleep, now)}
     </span>
   );
 }

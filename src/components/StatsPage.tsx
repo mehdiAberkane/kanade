@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { count, formatNumber, type Settings } from "../lib/libraries";
+import { ratingText } from "../lib/marks";
 import { NO_FILTERS, type Filters } from "../lib/search";
 import {
   durationText,
@@ -23,6 +24,7 @@ import { formatSize, formatTotalDuration, type Track } from "../lib/tracks";
 import { useLibraries } from "../lib/useLibraries";
 import { useMarksMemo, useTracks } from "../lib/useTracks";
 import { BarList, Columns, Ranking, type Bar } from "./Charts";
+import { Icon } from "./Icon";
 import { ListeningStats } from "./ListeningStats";
 import { StatsExport } from "./StatsExport";
 import { TabPanel, Tabs } from "./Tabs";
@@ -298,7 +300,7 @@ function Figures(props: {
               },
               ...[5, 4, 3, 2, 1].map((n) => ({
                 key: `rating-${String(n)}`,
-                label: "★".repeat(n),
+                label: ratingText(n),
                 value: stats.ratings[n],
                 text: count(stats.ratings[n], "morceau", "morceaux"),
               })),
@@ -441,7 +443,7 @@ function Folders(props: {
           </button>
           {path.map((step, i) => (
             <span key={step.path}>
-              {" › "}
+              <Icon name="forward" size={16} />
               {i === path.length - 1 ? (
                 <span aria-current="location">{step.name}</span>
               ) : (

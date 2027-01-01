@@ -231,7 +231,7 @@ describe("the Santé page", () => {
 
     // Back to the dashboard: the count follows.
     await app.user.click(app.within(list).getAllByRole("button", { name: "Ignorer" })[1]);
-    await app.user.click(app.screen.getByRole("button", { name: "← Tous les contrôles" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Tous les contrôles" }));
     expect((await line(app, "Sans artiste")).textContent).toBe("À corrigerSans artiste11 ignorés");
   });
 
@@ -360,7 +360,7 @@ describe("the Santé page", () => {
     expect(app.within(list).getAllByRole("listitem")).toHaveLength(150);
     expect(app.screen.queryByRole("button", { name: /de plus/ })).toBeNull();
 
-    await app.user.click(app.screen.getByRole("button", { name: "← Tous les contrôles" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Tous les contrôles" }));
     await app.user.click(await line(app, "Pistes en double"));
     expect(app.screen.getByText("Rien à signaler.")).toBeTruthy();
   });
@@ -467,7 +467,7 @@ describe("the Santé page", () => {
     ).toBe(`Alléger les pochettes · ${album}`);
     // The other checks are not made lighter.
     await app.user.keyboard("{Escape}");
-    await app.user.click(app.screen.getByRole("button", { name: "← Tous les contrôles" }));
+    await app.user.click(app.screen.getByRole("button", { name: "Tous les contrôles" }));
     await app.user.click(await line(app, "Pochettes non carrées"));
     expect(app.screen.queryByRole("button", { name: "Alléger…" })).toBeNull();
   });

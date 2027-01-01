@@ -1825,6 +1825,11 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     la pastille et le disque. Une règle prend `--round-small`, `--round`, `--round-panel`,
     `--round-pill` ou `--round-disc`, jamais une valeur (`src/scale.test.ts`).
   - Les coins dessinés à la main de Manga s'écartent par `:not([data-corners="square"])`.
+- Icônes (KAN-206, `Icon.tsx`, « Icons » en tête d'`App.css`, règles dans `docs/interface.md`) :
+  toujours un dessin du jeu, jamais un caractère ni un emoji (`Icon.test.tsx` les cherche dans
+  les sources), les mêmes dans chaque disposition. Trois tailles en `rem` (16, 20, 24). Dans une
+  liste déroulante ou un graphique, où rien ne se dessine, une note se dit en mots
+  (`ratingText`).
 - Cartes (KAN-205, « Cards » en tête d'`App.css`) : une seule, la classe `card`, à côté de
   celle du bloc, qui ne donne que sa marge. Un nouveau bloc de ce genre la prend, et s'ajoute
   à `CARDS` de `src/styles.test.ts`. Le résumé des statistiques (un SVG) prend son fond et ses

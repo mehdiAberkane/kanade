@@ -12,6 +12,7 @@ import {
 import type { Track } from "../lib/tracks";
 import { usePreview, type PreviewState, type TidyRun } from "../lib/useTidy";
 import { Dialog, DialogActions } from "./Dialog";
+import { Icon } from "./Icon";
 
 interface Props {
   /** The tracks chosen; empty for an undo. */
@@ -302,9 +303,7 @@ function Preview({ state }: { state: PreviewState }) {
           {sorted.slice(0, SHOWN).map((m) => (
             <li key={`${m.library}\\${m.from}`} className={m.left ? "tidy-left" : undefined}>
               <span className="tidy-from">{m.from}</span>
-              <span className="tidy-arrow" aria-hidden="true">
-                →
-              </span>
+              <Icon name="becomes" size={16} />
               <span className="sr-only"> devient </span>
               <span className="tidy-to">{m.to}</span>
               {m.left && <span className="tidy-why">{leftText(m.left)}</span>}

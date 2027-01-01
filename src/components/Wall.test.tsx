@@ -403,7 +403,7 @@ describe("the search over the wall", () => {
     await app.user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(grid());
     await app.user.click(app.within(found).getByRole("button", { name: "Lire « Miles Davis »" }));
-    await app.user.click(app.within(found).getByRole("button", { name: /^Miles Davis|^♪?Miles/ }));
+    await app.user.click(app.within(found).getByRole("button", { name: /^Miles/ }));
     expect(await app.screen.findByRole("article", { name: "Miles Davis" })).toBeTruthy();
     expect(found.isConnected).toBe(false);
   });

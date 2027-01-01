@@ -1,15 +1,9 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { isSleep, SLEEP_CHOICES, sleepText, type Control, type Sleeping } from "../lib/audio";
 import { placeMenu } from "../lib/menuPlace";
 import { useNow } from "../lib/usePlayerSetting";
+import { Icon } from "./Icon";
 
 const ITEMS = "[role=menuitem], [role=menuitemradio]";
 const STEPS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
@@ -21,13 +15,10 @@ const STEPS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 export function SleepMenu({
   sleep,
   control,
-  glyph,
   floating = false,
 }: {
   sleep: Sleeping | null;
   control: (sent: Control) => void;
-  /** The button's icon, as the bar draws them. */
-  glyph: ReactNode;
   /**
    * Its choices are drawn on the window itself, where there is room under or
    * over the button: a block (KAN-157) would cut them at its edges.
@@ -108,6 +99,7 @@ export function SleepMenu({
           }}
         >
           {choice.label}
+          {isSleep(sleep, choice.sleep) && <Icon name="check" size={16} />}
         </button>
       ))}
       {sleep && (
@@ -138,7 +130,7 @@ export function SleepMenu({
           setOpen(!open);
         }}
       >
-        {glyph}
+        <Icon name="sleep" />
       </button>
       {choices && floating ? createPortal(choices, document.body) : choices}
     </div>
@@ -166,7 +158,8 @@ export function SleepLeft({
         control({ action: "sleep", sleep: null });
       }}
     >
-      {sleepText(sleep, now)} <span aria-hidden="true">✕</span>
+      {sleepText(sleep, now)}
+      <Icon name="close" size={16} />
     </button>
   );
 }

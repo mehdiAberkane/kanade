@@ -514,7 +514,7 @@ describe("Built-in player", () => {
     expect(document.activeElement).toBe(heart);
   });
 
-  it("is a character's heart in the classic layout, off for a file out of the libraries (KAN-162)", async () => {
+  it("is the same heart in the classic layout, off for a file out of the libraries (KAN-162)", async () => {
     const appearance = createMockAppearance();
     appearance.handle("appearance_set", {
       appearance: { ...DEFAULT_APPEARANCE, layout: "classic" },
@@ -531,13 +531,14 @@ describe("Built-in player", () => {
     const app = await renderApp();
     await app.screen.findByRole("region", { name: "Lecteur" });
     const heart = bar(app).getByRole("button", { name: "Favori" });
+    const full = () => heart.querySelector(".icon-heart")?.getAttribute("fill") === "currentColor";
     await app.waitFor(() => {
-      expect(heart.textContent).toBe("♥");
+      expect(full()).toBe(true);
     });
     expect(heart.getAttribute("title")).toBe("Retirer des favoris");
     on = false;
     await app.user.click(heart);
-    expect(heart.textContent).toBe("♡");
+    expect(full()).toBe(false);
     expect(heart.getAttribute("title")).toBe("Ajouter aux favoris");
 
     id = -1;

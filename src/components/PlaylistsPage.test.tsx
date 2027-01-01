@@ -1408,7 +1408,7 @@ describe("Playlists by rule and automatic playlists (KAN-57)", () => {
     await app.user.click(form.getByRole("checkbox", { name: "Au plus" }));
     await app.user.selectOptions(form.getByRole("combobox", { name: "Unité de la limite" }), "Go");
     await app.user.selectOptions(form.getByRole("combobox", { name: "Ordre" }), "Au hasard");
-    await app.user.selectOptions(form.getByRole("combobox", { name: "Note" }), "★★ ou plus");
+    await app.user.selectOptions(form.getByRole("combobox", { name: "Note" }), "2 étoiles ou plus");
 
     await app.user.click(create);
     expect(form.getByRole("alert").textContent).toBe("Il faut un nom.");

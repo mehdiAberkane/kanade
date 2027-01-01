@@ -975,8 +975,9 @@ describe("the classic layout", () => {
     expect(play.textContent).toBe("Lire");
     await app.user.click(play);
     const bar = app.within(await app.screen.findByRole("region", { name: "Lecteur" }));
-    // The player's emojis, no « En cours » column.
-    expect(bar.getByRole("button", { name: "Lecture aléatoire" }).textContent).toBe("⤮");
+    // The same icons (KAN-206), no « En cours » column.
+    const shuffle = bar.getByRole("button", { name: "Lecture aléatoire" });
+    expect(shuffle.querySelector(".icon-shuffle")).not.toBeNull();
     expect(bar.queryByRole("button", { name: "Colonne En cours" })).toBeNull();
     expect(app.screen.queryByRole("complementary", { name: "En cours" })).toBeNull();
   });

@@ -176,6 +176,20 @@ Dans un même bloc, `1` passe devant ses voisins et `-1` derrière son texte.
   flotte s'ajoute aux deux listes de « What floats » (`App.css`) : tout ce qu'elle contient,
   textes, boutons et cartes, suit son fond. Une fenêtre n'en est pas : son voile suffit.
 
+## Icônes
+
+Une icône est un dessin (`src/components/Icon.tsx`), jamais un caractère : ♥, ▲, ✕ ou un emoji
+ont le dessin de la police, et il change avec celle qu'on choisit dans Apparence. Un test refuse
+ces signes dans l'interface.
+
+- Trois tailles, qui suivent « Taille du texte » : 16 à côté d'un mot, 20 (le défaut) dans un
+  bouton à elle, 24 dans un grand bouton.
+- À la place d'une pochette, l'icône prend 40 % de sa place. Dans le lecteur en grand (sa barre
+  haute, Platine, la Scène), elle suit son bouton.
+- Un nouveau dessin s'ajoute au jeu : un carré de 24, un trait de 2, sans couleur à lui.
+- Dans une phrase, une flèche ou un `×` reste un caractère (« Artiste → artiste de l'album »,
+  « 1 200 × 1 200 px »).
+
 ## Actif, sélectionné, en lecture
 
 Trois états, pas plus (KAN-204, « The three states » en tête d'`App.css`), les mêmes dans chaque

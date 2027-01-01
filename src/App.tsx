@@ -677,7 +677,7 @@ function UpdateButton({ onOpen }: { onOpen: () => void }) {
   // Small, on every page, until it is installed (KAN-51).
   return (
     <button className="update-btn" title="Voir les nouveautés et installer" onClick={onOpen}>
-      ⬆ {available} disponible
+      <Icon name="import" size={16} /> {available} disponible
     </button>
   );
 }

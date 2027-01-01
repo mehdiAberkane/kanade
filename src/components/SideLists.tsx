@@ -297,11 +297,7 @@ export function PlaylistThumb({
   const first = playlist.tracks[0] as number | undefined;
   return (
     <span className={`side-thumb${large ? " side-thumb-large" : ""}`}>
-      {first === undefined ? (
-        <Icon name="playlists" size={large ? 72 : 20} />
-      ) : (
-        <TrackCover id={first} large={large} />
-      )}
+      {first === undefined ? <Icon name="playlists" /> : <TrackCover id={first} large={large} />}
     </span>
   );
 }
@@ -309,5 +305,5 @@ export function PlaylistThumb({
 /** A track's cover, else a note while there is none. */
 function TrackCover({ id, large }: { id: number; large?: boolean }) {
   const url = useCover(id, 0, large ? "large" : "small");
-  return url ? <img src={url} alt="" /> : <Icon name="playlists" size={large ? 72 : 20} />;
+  return url ? <img src={url} alt="" /> : <Icon name="playlists" />;
 }

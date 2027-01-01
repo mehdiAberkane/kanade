@@ -7,7 +7,7 @@ export function PlayingMark({ playing }: { playing: boolean }) {
   const text = playing ? "En lecture" : "En pause";
   return (
     <span className={`playing-mark${playing ? "" : " paused"}`} title={text}>
-      <Icon name="volume" size={14} />
+      <Icon name="volume" size={16} />
       <span className="sr-only">{text}</span>
     </span>
   );

@@ -124,7 +124,7 @@ export function ColumnsMenu({
                   move(i, i - 1);
                 }}
               >
-                ↑
+                <Icon name="up" size={16} />
               </button>
               <button
                 type="button"
@@ -135,7 +135,7 @@ export function ColumnsMenu({
                   move(i, i + 1);
                 }}
               >
-                ↓
+                <Icon name="down" size={16} />
               </button>
             </li>
           );

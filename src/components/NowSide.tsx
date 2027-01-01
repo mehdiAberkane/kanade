@@ -174,7 +174,7 @@ export function CoverFrame({ url }: { url: string | null | undefined }) {
         <img className="now-column-cover" src={url} alt="" />
       ) : (
         <span className="now-column-cover now-cover-none" aria-hidden="true">
-          <Icon name="music" size={64} />
+          <Icon name="music" />
         </span>
       )}
     </div>

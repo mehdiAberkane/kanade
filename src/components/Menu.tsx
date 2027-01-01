@@ -357,7 +357,7 @@ function SubEntry({ entry }: { entry: SubMenu }) {
       >
         {entry.icon && <Icon name={entry.icon} size={16} />}
         <span className="menu-label">{entry.label}</span>
-        <Icon name="forward" size={14} />
+        <Icon name="forward" size={16} />
       </button>
       {here && <SubMenuPanel entry={entry} from={button} focus={here.focus} />}
     </>

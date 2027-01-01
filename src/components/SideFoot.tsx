@@ -30,7 +30,7 @@ export function SideFoot({ here, upkeep, settings }: Props) {
       >
         <Icon name="upkeep" />
         <span>Entretien</span>
-        <Icon name={folded ? "up" : "down"} size={14} />
+        <Icon name={folded ? "up" : "down"} size={16} />
       </button>
       {!folded && (
         <div id="upkeep-pages" className="side-foot-pages" role="group" aria-label="Entretien">

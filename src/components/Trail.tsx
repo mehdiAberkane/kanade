@@ -1,4 +1,5 @@
 import type { Step } from "../lib/navigation";
+import { Icon } from "./Icon";
 
 /**
  * Where what is open is (KAN-169): « Toute la musique › Albums › Ville
@@ -12,12 +13,16 @@ export function Trail({ steps, name }: { steps: Step[]; name: string }) {
         {steps.map((step, i) => (
           // Two folders one in the other may have the same name.
           <li key={i}>
+            {i > 0 && <Icon name="forward" size={16} />}
             <button type="button" className="go-link" onClick={step.go}>
               {step.name}
             </button>
           </li>
         ))}
-        <li aria-current="page">{name}</li>
+        <li aria-current="page">
+          <Icon name="forward" size={16} />
+          {name}
+        </li>
       </ol>
     </nav>
   );

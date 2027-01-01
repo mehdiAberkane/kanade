@@ -130,13 +130,13 @@ describe("Settings › Mises à jour", () => {
     const { calls } = backend("none");
     const { screen, user } = await openSettings();
     await user.click(screen.getByRole("button", { name: "Vérifier les mises à jour" }));
-    expect(await screen.findByText("✓ Kanade est à jour")).toBeTruthy();
+    expect(await screen.findByText("Kanade est à jour")).toBeTruthy();
     expect(calls).toContain("plugin:updater|check");
   });
 
   it.each([
-    ["unpublished", "⚠ Aucune version publiée sur GitHub pour l'instant."],
-    ["offline", "⚠ Impossible de joindre GitHub, réessaie plus tard."],
+    ["unpublished", "Aucune version publiée sur GitHub pour l'instant."],
+    ["offline", "Impossible de joindre GitHub, réessaie plus tard."],
   ] as const)("explains a failed check (%s)", async (scenario, message) => {
     backend(scenario);
     const { screen, user } = await openSettings();
@@ -152,7 +152,7 @@ describe("Settings › Mises à jour", () => {
       name: `Installer la version ${MOCK_NEXT_VERSION}…`,
     });
     // The top bar offers it too.
-    expect(screen.getByRole("button", { name: `⬆ ${MOCK_NEXT_VERSION} disponible` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `${MOCK_NEXT_VERSION} disponible` })).toBeTruthy();
 
     // Nothing installs before the user has seen the notes and said yes.
     await user.click(install);
@@ -273,7 +273,7 @@ describe("Settings › Mises à jour", () => {
     await user.click(await screen.findByRole("button", { name: /^Installer la version/ }));
     await user.click(screen.getByRole("button", { name: "Installer et redémarrer" }));
     const line = await screen.findAllByText(
-      "⚠ Sauvegarde des données impossible : rien n'a été installé.",
+      "Sauvegarde des données impossible : rien n'a été installé.",
     );
     expect(line[0]?.getAttribute("title")).toBe("Erreur de la base de Kanade : disk full");
     expect(calls).not.toContain("plugin:updater|download");
@@ -882,7 +882,7 @@ describe("Automatic update check", () => {
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     vi.useRealTimers();
     expect(
-      await screen.findByRole("button", { name: `⬆ ${MOCK_NEXT_VERSION} disponible` }),
+      await screen.findByRole("button", { name: `${MOCK_NEXT_VERSION} disponible` }),
     ).toBeTruthy();
   });
 
@@ -897,7 +897,7 @@ describe("Automatic update check", () => {
     expect(first.screen.queryByText(said)).toBeNull();
     // The top bar's button stays.
     expect(
-      first.screen.getByRole("button", { name: `⬆ ${MOCK_NEXT_VERSION} disponible` }),
+      first.screen.getByRole("button", { name: `${MOCK_NEXT_VERSION} disponible` }),
     ).toBeTruthy();
     first.cleanup();
 
@@ -978,7 +978,7 @@ describe("Automatic update check", () => {
     const { screen, user } = await renderApp();
     await user.click(await screen.findByRole("button", { name: "Réessayer" }));
     expect(
-      await screen.findByText("⚠ Impossible de joindre GitHub, réessaie plus tard."),
+      await screen.findByText("Impossible de joindre GitHub, réessaie plus tard."),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Réessayer" })).toHaveProperty("disabled", false);
     expect(screen.queryByRole("dialog")).toBeNull();
