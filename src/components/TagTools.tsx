@@ -137,7 +137,7 @@ function Panel({
     // The keys of its own fields, caught as they bubble up (Enter, Escape):
     // the fieldset itself takes no focus and no click.
     // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- see above
-    <fieldset ref={panel} className="tag-tool" data-escape onKeyDown={onKeyDown}>
+    <fieldset ref={panel} className="card tag-tool" data-escape onKeyDown={onKeyDown}>
       <legend>{title}</legend>
       {children}
       <div className="tag-tool-actions">
@@ -424,7 +424,7 @@ function FileNameTool({ tracks, onFill, onClose }: ToolProps) {
               ? "Aucun nom de fichier ne suit ce modèle."
               : `${among(matched.length, tracks.length)} ${matched.length === 1 ? "suit" : "suivent"} ce modèle.`}
           </p>
-          <div className="tag-detail">
+          <div className="card tag-detail">
             <table aria-label="Aperçu">
               <thead>
                 <tr>

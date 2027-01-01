@@ -12,7 +12,7 @@ interface Props {
  */
 export function FollowSettings({ settings, save }: Props) {
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Morceau en cours</h2>
       <label className="settings-row">
         <input

@@ -26,7 +26,7 @@ const PLACES: { what: string; where: string; to: Destination }[] = [
 export function InPlaceSettings() {
   const { go } = useNavigation();
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Réglés sur place</h2>
       <p className="hint">Ces réglages sont à l'endroit où ils agissent.</p>
       <ul className="in-place">

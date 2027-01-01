@@ -161,12 +161,12 @@ export function ThemeSettings() {
         )}
         {part(
           "corners",
-          "Coins des panneaux",
+          "Coins",
           CORNERS.find((c) => c.id === appearance.corners)?.label,
           <>
             <Radios
               name="corners"
-              label="Coins des panneaux"
+              label="Coins"
               options={CORNERS}
               value={appearance.corners}
               onChange={(corners) => {
@@ -174,8 +174,8 @@ export function ThemeSettings() {
               }}
             />
             <p className="hint">
-              Ceux des colonnes, du lecteur et des encadrés de la page. Les boutons, les pochettes
-              et les menus gardent leurs petits arrondis.
+              Ceux de toute l'interface : les colonnes, les encadrés, les boutons, les pochettes et
+              les menus.
             </p>
             {palette.id === "terminal" && (
               <p className="hint">

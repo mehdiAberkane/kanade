@@ -8,7 +8,7 @@ import { useAudio } from "../lib/audio";
 export function PreviousSettings() {
   const { state, control, error } = useAudio();
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Bouton « Précédent »</h2>
       <label className="settings-row">
         <input

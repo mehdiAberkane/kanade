@@ -554,6 +554,21 @@ describe("the palettes (KAN-117)", () => {
     }
   });
 
+  it("keep the text of a card readable, on a panel and in a window (KAN-205)", () => {
+    const step = Number(/--raised: color-mix\(in srgb, var\(--text\) (\d+)%/.exec(app)?.[1]) / 100;
+    for (const { palette, mode } of SHOWN) {
+      const shown = { palette: palette.id, highContrast: false };
+      const c = surfacesOf(shown, mode);
+      for (const panel of palette.id === "base" ? [c.panel, LIBRARY[mode].panel] : [c.panel]) {
+        const { accent } = accentColors({ ...shown, accent: palette.accent.light }, mode);
+        for (const colour of [c.text, c.muted, c.error, c.ok, accent])
+          expect
+            .soft(contrast(colour, mix(c.text, panel, step)), `${palette.id} ${mode} ${colour}`)
+            .toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   // The shares are read where they are: App.css, « Buttons ».
   it("keep a button apart from what it is on, and its words readable (KAN-199)", () => {
     const shares = (rule: RegExp) =>

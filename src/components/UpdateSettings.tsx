@@ -18,7 +18,7 @@ export function UpdateSettings({ settings, save, version, onInstall }: Props) {
   const busy = status.kind === "backingUp" || status.kind === "installing";
   const line = statusLine(status);
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Mises à jour</h2>
       <p>
         Version installée : <strong>{version ? `v${version}` : "…"}</strong>

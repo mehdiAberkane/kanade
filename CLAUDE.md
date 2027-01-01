@@ -1817,14 +1817,18 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     sur `document.body` (KAN-136, `Menu.tsx`, portail), placé par `placeMenu`
     (`src/lib/menuPlace.ts`) : à la souris, vers le haut ou la gauche quand la place
     manque, jamais hors de la fenêtre.
-- Coins des panneaux (KAN-150, réglage `corners` d'Apparence, `CORNERS` des deux côtés) :
-  « Arrondis » (par défaut : ceux de la palette, droits dans Terminal) ou « Droits »
-  (`data-corners="square"` sur `<html>`), dans chaque disposition.
-  - Une seule règle d'`App.css` les rend droits, avec `!important` : les coins de Manga ont
-    plus de poids qu'elle. Elle nomme chaque panneau (les colonnes, la barre du lecteur) et
-    chaque encadré posé sur la page : un nouvel encadré s'y ajoute, et au test « the corners
-    of the panels » de `src/styles.test.ts`.
-  - Boutons, champs, pochettes, menus, fenêtres et mini-lecteur gardent les leurs.
+- Coins (KAN-150, KAN-205, réglage `corners` d'Apparence, `CORNERS` des deux côtés, règles dans
+  `docs/interface.md`) : « Arrondis » (par défaut : ceux de la palette, droits dans Terminal)
+  ou « Droits » (`data-corners="square"` sur `<html>`), dans toute l'interface, mini-lecteur
+  compris.
+  - Tous viennent de `--frame-radius`, que la palette donne : « Droits » le met à zéro, avec
+    la pastille et le disque. Une règle prend `--round-small`, `--round`, `--round-panel`,
+    `--round-pill` ou `--round-disc`, jamais une valeur (`src/scale.test.ts`).
+  - Les coins dessinés à la main de Manga s'écartent par `:not([data-corners="square"])`.
+- Cartes (KAN-205, « Cards » en tête d'`App.css`) : une seule, la classe `card`, à côté de
+  celle du bloc, qui ne donne que sa marge. Un nouveau bloc de ce genre la prend, et s'ajoute
+  à `CARDS` de `src/styles.test.ts`. Le résumé des statistiques (un SVG) prend son fond et ses
+  coins (`--card`), jusque dans l'image enregistrée (`rx` de `summaryImage.ts`).
 - Palettes (KAN-117, réglage `palette` d'Apparence, `PALETTES` de `appearance.ts`,
   `src/themes.css`) : celles de Todoom, sauf Verre et Contraste élevé, que
   Kanade a déjà en réglages : Base (par défaut), Forêt, Néon, Manga, Papier, Terminal,

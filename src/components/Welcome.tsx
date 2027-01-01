@@ -114,7 +114,7 @@ export function Welcome({ libraries, onAdd, adding }: Props) {
 
   return (
     <div className="welcome-room">
-      <div className="empty welcome">
+      <div className="card empty welcome">
         <img src={icon} alt="" width={96} height={96} />
         {content}
       </div>

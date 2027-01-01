@@ -20,7 +20,7 @@ export function BackupSettings() {
   };
 
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Sauvegarde des données</h2>
       <div className="settings-row">
         <button

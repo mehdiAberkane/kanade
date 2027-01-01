@@ -10,6 +10,7 @@ const STYLES = [
   "stroke",
   "stroke-width",
   "opacity",
+  "rx",
   "font-family",
   "font-size",
   "font-weight",

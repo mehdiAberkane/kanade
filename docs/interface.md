@@ -97,11 +97,32 @@ En `rem` aussi. Plus deux choses vont ensemble, plus l'espace est petit.
 
 | Variable | Rayon | Pour |
 | --- | --- | --- |
-| `--round-small` | 4 px | une petite pochette, une étiquette, une case |
+| `--round-small` | 4 px | une petite pochette, une étiquette, une case, l'entrée d'un menu |
 | `--round` | 8 px | un contrôle, une carte, une pochette, un menu |
-| `--round-panel` | 12 px | un panneau, une fenêtre |
+| `--round-panel` | 12 px | un panneau, une fenêtre, ce qui s'ouvre par un bouton |
+| `--round-pill` | 999 px | un onglet, un filtre, la recherche |
+| `--round-disc` | 50 % | un bouton rond |
 
-`999px` fait une pastille, `50%` un disque.
+- Jamais plus rond que ce qui le contient : chaque palette donne les coins de ses panneaux
+  (`--frame-radius`), et le reste en découle (`min`).
+- « Coins » d'Apparence agit sur tout : avec « Droits », les cinq variables valent zéro. Une
+  règle prend donc une variable, jamais une valeur : `src/scale.test.ts` refuse les autres.
+- Reste rond ce qui est un disque par nature (`50%` écrit tel quel) : un bouton radio, une
+  couleur à choisir, la photo d'un artiste, le disque d'une palette.
+
+## Cartes
+
+Une seule carte, la classe `card`, pour tout bloc posé sur une page ou dans une fenêtre : une
+section des réglages ou des statistiques, une bibliothèque, un contrôle de la Santé, un groupe
+de doublons, un dossier, « rien à montrer »…
+
+- Un fond un cran au-dessus du panneau (`--raised`), sans trait, les coins d'un contrôle. En
+  disposition classique, où elle est posée sur la page elle-même, le fond d'un panneau.
+- Un nouveau bloc prend `card` et sa propre classe, qui ne dit que sa marge et ce qu'il y a
+  dedans : jamais un fond, un trait ou des coins à elle. Un test de `src/styles.test.ts` les
+  compare dans chaque palette et chaque disposition.
+- Pas de carte dans une carte : ce qui s'y range prend le fond de la souris (`--hover`), ou
+  rien.
 
 ## Ombres
 
@@ -200,7 +221,7 @@ palette.
   `aria-pressed`. Il est « actif » : un trait à son pied, jamais le plein d'un bouton principal.
 - **Deux hauteurs**, 32 px et 28 (`btn-small`), et une seule taille de texte. Un signe seul
   (`icon`) est carré.
-- **Des coins de 8 px.** La pastille est pour les onglets, les filtres et la recherche.
+- **Les coins d'un contrôle** (`--round`). La pastille est pour les onglets, les filtres et la recherche.
 - **Presque pas de contour** : un fond (`--button`), un cran au-dessus de celui d'une carte, et
   un trait à son pied (`--edge`). Le fond seul ne se voit pas assez (1,4:1 au mieux) ; plus clair, il
   rendrait son texte illisible. Le trait fait au moins 3:1 sur un panneau, une carte et la

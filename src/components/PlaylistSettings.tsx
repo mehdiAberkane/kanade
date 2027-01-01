@@ -8,7 +8,7 @@ export function PlaylistSettings() {
   const { state, failure, pick, clear } = usePlaylistFolder();
   const line = state && folderLine(state);
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Listes de lecture</h2>
       <h3>Copie des listes dans un dossier</h3>
       <p className="hint">

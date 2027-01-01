@@ -114,7 +114,7 @@ function Listened({
   const kept = useMarksMemo(() => (tracks ? collection(tracks, now) : null), [tracks, now]);
 
   const collectionSection = kept && kept.tracks > 0 && (
-    <section className="stats-section" aria-labelledby="listening-collection">
+    <section className="card stats-section" aria-labelledby="listening-collection">
       <h2 id="listening-collection">Collection</h2>
       <BarList
         label="Morceaux écoutés"
@@ -179,7 +179,7 @@ function Listened({
   if (isEmpty(listening)) {
     return (
       <>
-        <p className="empty">
+        <p className="card empty">
           Aucune écoute pour l'instant. Le lecteur intégré compte une écoute après 30 secondes
           entendues, ou la moitié d'un morceau plus court ; un morceau lu avec un autre lecteur
           n'est pas vu.
@@ -216,7 +216,7 @@ function Listened({
       )}
 
       <div className="stats-grid">
-        <section className="stats-section wide" aria-labelledby="listening-time">
+        <section className="card stats-section wide" aria-labelledby="listening-time">
           <h2 id="listening-time">Temps d'écoute</h2>
           <dl className="stats-figures">
             {(
@@ -270,7 +270,7 @@ function Listened({
           />
         </section>
 
-        <section className="stats-section" aria-labelledby="listening-top">
+        <section className="card stats-section" aria-labelledby="listening-top">
           <h2 id="listening-top">Les plus écoutés</h2>
           <label className="stats-choice">
             Période{" "}
@@ -310,7 +310,7 @@ function Listened({
 function ReviewSection({ review }: { review: YearReview }) {
   const year = String(review.year);
   return (
-    <section className="stats-section" aria-labelledby="listening-review">
+    <section className="card stats-section" aria-labelledby="listening-review">
       <h2 id="listening-review">Bilan {year}</h2>
       <dl className="stats-facts">
         <div>

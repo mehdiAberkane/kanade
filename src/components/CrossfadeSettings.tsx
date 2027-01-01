@@ -23,7 +23,7 @@ export function CrossfadeSettings() {
   const { seconds } = shown;
 
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Fondu enchaîné</h2>
       <p className="hint">
         La fin d'un morceau et le début du suivant se jouent ensemble : l'un baisse pendant que

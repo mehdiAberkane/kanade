@@ -6,7 +6,7 @@ import { Icon } from "./Icon";
 /** A block of settings; none can be changed until they are read. */
 export function Section(props: { title: string; disabled: boolean; children: ReactNode }) {
   return (
-    <fieldset className="settings-section" disabled={props.disabled}>
+    <fieldset className="card settings-section" disabled={props.disabled}>
       <legend>
         <h3>{props.title}</h3>
       </legend>

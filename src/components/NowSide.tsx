@@ -116,7 +116,7 @@ export function Coming({ state, most = NEXT }: { state: PlayerState; most?: numb
   if (coming.length === 0) return null;
 
   return (
-    <section className="now-card" aria-label="Ensuite">
+    <section className="card now-card" aria-label="Ensuite">
       <div className="now-card-head">
         <h3>Ensuite</h3>
         <button type="button" className="link-btn" onClick={showQueue}>

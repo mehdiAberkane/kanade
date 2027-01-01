@@ -9,7 +9,7 @@ interface Props {
 /** Réglages › Bibliothèques. */
 export function LibrarySettings({ settings, save }: Props) {
   return (
-    <div className="settings-section">
+    <div className="card settings-section">
       <h2>Bibliothèques</h2>
       <label className="settings-row">
         <input

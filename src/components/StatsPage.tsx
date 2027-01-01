@@ -140,7 +140,7 @@ export function StatsPage({ onShow }: { onShow: (start: TracksStart) => void }) 
         ) : !tracks || !stats ? (
           !error && <p className="hint">Calcul des statistiques…</p>
         ) : stats.tracks === 0 ? (
-          <p className="empty">
+          <p className="card empty">
             Rien à compter : ajoute d'abord une bibliothèque, ou attends son scan.
           </p>
         ) : (
@@ -202,7 +202,7 @@ function Figures(props: {
       )}
 
       <div className="stats-grid">
-        <section className="stats-section" aria-labelledby="stats-formats">
+        <section className="card stats-section" aria-labelledby="stats-formats">
           <h2 id="stats-formats">Formats</h2>
           <BarList
             label="Morceaux par format"
@@ -246,7 +246,7 @@ function Figures(props: {
           )}
         </section>
 
-        <section className="stats-section" aria-labelledby="stats-genres">
+        <section className="card stats-section" aria-labelledby="stats-genres">
           <h2 id="stats-genres">Genres</h2>
           <BarList
             label="Morceaux par genre"
@@ -254,7 +254,7 @@ function Figures(props: {
           />
         </section>
 
-        <section className="stats-section" aria-labelledby="stats-tags">
+        <section className="card stats-section" aria-labelledby="stats-tags">
           <h2 id="stats-tags">Tags et pochettes</h2>
           <BarList
             label="Tags et pochettes"
@@ -282,7 +282,7 @@ function Figures(props: {
           <p className="hint">La page Santé dit quoi corriger, album par album.</p>
         </section>
 
-        <section className="stats-section" aria-labelledby="stats-marks">
+        <section className="card stats-section" aria-labelledby="stats-marks">
           <h2 id="stats-marks">Favoris et notes</h2>
           <BarList
             label="Favoris et notes"
@@ -312,7 +312,7 @@ function Figures(props: {
           />
         </section>
 
-        <section className="stats-section wide" aria-labelledby="stats-years">
+        <section className="card stats-section wide" aria-labelledby="stats-years">
           <h2 id="stats-years">Années</h2>
           {stats.years.length > 0 && (
             <Columns
@@ -332,7 +332,7 @@ function Figures(props: {
           />
         </section>
 
-        <section className="stats-section wide" aria-labelledby="stats-added">
+        <section className="card stats-section wide" aria-labelledby="stats-added">
           <h2 id="stats-added">Ajouts</h2>
           <Columns
             label="Morceaux ajoutés par mois, les deux dernières années"
@@ -351,7 +351,7 @@ function Figures(props: {
           )}
         </section>
 
-        <section className="stats-section" aria-labelledby="stats-artists">
+        <section className="card stats-section" aria-labelledby="stats-artists">
           <h2 id="stats-artists">Classements</h2>
           <Ranking
             title="Artistes les plus représentés"
@@ -391,7 +391,7 @@ function Figures(props: {
           />
         </section>
 
-        <section className="stats-section" aria-labelledby="stats-folders">
+        <section className="card stats-section" aria-labelledby="stats-folders">
           <h2 id="stats-folders">Place par dossier</h2>
           <Folders tracks={props.tracks} libraries={props.libraries} root={props.root} />
         </section>
@@ -525,7 +525,7 @@ function SummaryCard({
       role="img"
       aria-label={`Résumé : ${count(stats.tracks, "morceau", "morceaux")}, ${durationText(stats.durationMs)}`}
     >
-      <rect className="summary-bg" x={0} y={0} width={800} height={340} rx={16} />
+      <rect className="summary-bg" x={0} y={0} width={800} height={340} />
       <text className="summary-title" x={32} y={48}>
         {scope}
       </text>

@@ -18,7 +18,7 @@ export function NoMusic({ music, reading, failed, onAdd, adding }: Props) {
   if (reading) return failed ? null : <p className="hint">Chargement…</p>;
   if (music.searching && music.inLibrary.length > 0) {
     return (
-      <div className="empty">
+      <div className="card empty">
         <p>Rien ne correspond à cette recherche ni à ces filtres.</p>
         <button type="button" className="btn" onClick={music.clear}>
           Tout effacer

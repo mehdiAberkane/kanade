@@ -155,7 +155,7 @@ export function RuleEditor({ rule, draft, libraries, tracks, taken, onSubmit, on
     // keys typed in a field alone (keys.ts, `focusOf`).
     // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- see above
     <form
-      className="rule-editor"
+      className="card rule-editor"
       aria-label={rule ? "Modifier la règle" : "Nouvelle liste par règle"}
       onSubmit={(event) => void submit(event)}
       onKeyDown={onKeyDown}

@@ -16,8 +16,8 @@
    drawings are SVG, inline or in src/assets) and nothing moves.
 
    What the palettes may set, past the colours:
-   --frame-radius   the corners of the médiathèque's panels, unless straight
-                    ones are chosen (KAN-150, App.css);
+   --frame-radius   the corners of the panels, which nothing in them is
+                    rounder than, unless straight ones are chosen (App.css);
    --page-pattern   a drawing on the page, between the panels;
    --panel-pattern  a texture on the panels themselves (leaves, grain);
    --decor          a drawing in a corner of the page's panel (the
@@ -191,10 +191,18 @@
 }
 
 :root[data-palette="manga"] .app-library :is(.library-side, .center-column, .now-column, .module),
-:root[data-palette="manga"][data-layout="classic"] :is(.side-panel, .settings-section) {
+:root[data-palette="manga"][data-layout="classic"] .side-panel {
   border: 3px solid var(--manga-ink);
-  border-radius: 2px 6px 3px 7px;
   box-shadow: 4px 4px 0 var(--manga-ink);
+}
+
+/* Drawn by hand: no two corners alike, unless straight ones are chosen. */
+:root[data-palette="manga"]:not([data-corners="square"])
+  .app-library
+  :is(.library-side, .center-column, .now-column, .module),
+:root[data-palette="manga"][data-layout="classic"]:not([data-corners="square"])
+  :is(.side-panel, .card) {
+  border-radius: 2px 6px 3px 7px;
 }
 
 /* Room for the shadow at the edge of the window, and of a column of blocks,
@@ -226,7 +234,15 @@
 
 :root[data-palette="manga"] .view-tabs [role="tab"] {
   border: 1.5px solid var(--manga-ink);
+}
+
+:root[data-palette="manga"]:not([data-corners="square"]) .view-tabs [role="tab"] {
   border-radius: 9px 9px 9px 1px;
+}
+
+/* On the classic page, its cards are its panels: inked too, without a shadow. */
+:root[data-palette="manga"][data-layout="classic"] main .card {
+  border: 2px solid var(--manga-ink);
 }
 
 /* Papier (TOD-139): a paper desk, light only. Cream paper with a faint
@@ -305,7 +321,7 @@
   --warning-bg: #3b3717;
   --error-bg: #312419;
   --danger-text: #031003;
-  --frame-radius: 0;
+  --frame-radius: 0px;
 
   color-scheme: dark;
 }
@@ -557,8 +573,7 @@
   :is(.library-side, .center-column, .now-column, .module, .now-playing),
 :root[data-palette="shibuya"] .app-library :is(.search-pill, .mediatheque-btn),
 :root[data-palette="shibuya"] .app-library .topbar .pages-tabs,
-:root[data-palette="shibuya"][data-layout="classic"]
-  :is(.side-panel, .settings-section, .track-scroll) {
+:root[data-palette="shibuya"][data-layout="classic"] :is(.side-panel, .card, .track-scroll) {
   border: 1px solid var(--glass-edge);
 }
 
@@ -832,7 +847,7 @@
 
 /* The station's sign, in « En cours » and where the player is a column. */
 :root[data-palette="train"] :is(.now-column-titles, .now-tall .now-titles) {
-  border-radius: 3px;
+  border-radius: var(--round-small);
   padding: 0.7rem 0.85rem 1.35rem;
   background:
     linear-gradient(var(--accent), var(--accent)) left bottom / 100% 0.6rem no-repeat,
@@ -1108,7 +1123,7 @@
 :root[data-palette="sashiko"]
   .app-library
   :is(.library-side, .center-column, .now-column, .module, .now-playing),
-:root[data-palette="sashiko"][data-layout="classic"] .settings-section {
+:root[data-palette="sashiko"][data-layout="classic"] :is(.settings-section, .stats-section) {
   outline: 2px dashed color-mix(in srgb, var(--thread) 62%, var(--panel));
   outline-offset: -6px;
 }
@@ -1173,7 +1188,7 @@
   .app-library
   .topbar
   .brand {
-  border-radius: 999px;
+  border-radius: var(--round-pill);
   padding: 0.25rem 0.8rem;
 }
 
