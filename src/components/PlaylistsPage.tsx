@@ -407,7 +407,7 @@ function PlaylistsView({ api }: { api: PlaylistsApi }) {
     <div className={`tracks-page playlists-page${libraryLayout ? " tracks-page-wide" : ""}`}>
       {/* In the médiathèque, its column lists them (Mediatheque.tsx). */}
       {!libraryLayout && (
-        <nav className="side-panel" aria-label="Listes de lecture">
+        <nav className="side-panel" aria-label="Listes de lecture" data-takes-within="">
           {make}
           {tree && all && (
             <PlaylistNav

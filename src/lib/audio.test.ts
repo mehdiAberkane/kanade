@@ -64,11 +64,11 @@ describe("the built-in player's texts", () => {
   });
 
   it("says what adding tracks did, when there is something to say", () => {
-    expect(addedText({ online: 0, leftOut: [], windows: null })).toBeNull();
-    expect(addedText({ online: 0, leftOut: [4, 5], windows: null })).toBe(
+    expect(addedText({ online: 0, leftOut: [], windows: null, added: [] })).toBeNull();
+    expect(addedText({ online: 0, leftOut: [4, 5], windows: null, added: [] })).toBe(
       "2 morceaux laissés de côté : le lecteur intégré ne lit pas leur format (WMA, APE, WavPack…).",
     );
-    expect(addedText({ online: 0, leftOut: [], windows: { launched: true } })).toMatch(
+    expect(addedText({ online: 0, leftOut: [], windows: { launched: true }, added: [] })).toMatch(
       /lecteur de Windows s'en charge/,
     );
   });

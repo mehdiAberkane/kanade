@@ -990,8 +990,8 @@ describe("Playing with Kanade's own player", () => {
         const { allowOnline } = args as { allowOnline: boolean };
         allowed = allowOnline;
         return allowOnline
-          ? { online: 0, leftOut: [4, 5], windows: null }
-          : { online: 1, leftOut: [], windows: null };
+          ? { online: 0, leftOut: [4, 5], windows: null, added: [] }
+          : { online: 1, leftOut: [], windows: null, added: [] };
       },
     });
     const app = await renderApp();
@@ -1012,7 +1012,7 @@ describe("Playing with Kanade's own player", () => {
   it("offers the tracks left out to the program Windows opens them with (KAN-101)", async () => {
     let online = 1;
     const { calls } = backend({
-      audio_add: () => ({ online: 0, leftOut: [4, 5], windows: null }),
+      audio_add: () => ({ online: 0, leftOut: [4, 5], windows: null, added: [] }),
       tracks_play: () => ({
         launched: online === 0,
         player: "",
@@ -1103,7 +1103,7 @@ describe("Playing with Kanade's own player", () => {
     const path = String.raw`C:\Program Files\foobar2000\foobar2000.exe`;
     const foobar = { id: "foobar2000", name: "foobar2000", path, enqueue: true };
     backend({
-      audio_add: () => ({ online: 0, leftOut: [4], windows: null }),
+      audio_add: () => ({ online: 0, leftOut: [4], windows: null, added: [] }),
       players_list: () => ({
         chosen: { kind: chosen, player: foobar, available: true, opensWith: null },
         detected: [foobar],
@@ -1120,7 +1120,7 @@ describe("Playing with Kanade's own player", () => {
 
   it("gives Windows' player the formats Kanade's own does not read", async () => {
     backend({
-      audio_add: () => ({ online: 0, leftOut: [], windows: { launched: true } }),
+      audio_add: () => ({ online: 0, leftOut: [], windows: { launched: true }, added: [] }),
     });
     const app = await renderApp();
     const list = await rows(app);

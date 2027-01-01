@@ -1,11 +1,12 @@
 // What a list of tracks answers to, whatever draws its rows: the table of
 // the music's page (TrackTable) and an album's page (AlbumTracks, KAN-166).
 // A click selects, a double click or Enter plays, a right click opens the
-// menu, the arrows move, 0 to 5 rate, F makes favourites, Suppr asks for the bin. A row is an element that says its
-// place, `data-index`; Ctrl and a click on the name of its artist or its
+// menu, the arrows move, 0 to 5 rate, F makes favourites, Suppr asks for the
+// bin, a drag carries to a playlist or to the queue. A row is an element that
+// says its place, `data-index`; Ctrl and a click on the name of its artist or its
 // album opens that page (KAN-217).
 import { useEffect, useMemo, useState } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { isMenuKey } from "./groups";
 import { useMarks } from "./marks";
 import { usePlayback } from "./player";
@@ -14,6 +15,12 @@ import { comboOf, isCtrlArrow } from "./combos";
 import { useBinning, withFile } from "./useBinning";
 import { useKeys } from "./useKeys";
 import { useGoTo } from "./reveal";
+import { carry, takerAt, type Taker } from "./carry";
+import { followDrag, scrollAtEdge } from "./drag";
+import { messageOf } from "./libraries";
+import { say } from "./notices";
+import { addedText } from "./playlists";
+import { usePlaylists } from "./usePlaylists";
 
 /** Keys that rate the selected tracks (KAN-32): 0 takes the rating away. */
 const RATING_KEY = /^Digit[0-5]$/;
@@ -44,6 +51,13 @@ interface Rows {
   start?: Selection;
   /** Where the menu opens from the keyboard, on the row at `index`. */
   menuAt: (index: number) => { x: number; y: number };
+  /** A playlist by hand: rows dragged over it change places. */
+  order?: {
+    over: (y: number, x: number) => void;
+    drop: (ids: number[], y: number, x: number) => void;
+    /** Let go, given up, or gone over what takes them. */
+    end: () => void;
+  };
 }
 
 /** The row under the mouse, if any. */
@@ -92,11 +106,13 @@ export function useTrackRows({
   page,
   start = NO_SELECTION,
   menuAt,
+  order,
 }: Rows) {
   const mark = useMarks();
   const playback = usePlayback();
   const goTo = useGoTo();
   const binning = useBinning();
+  const edit = usePlaylists()?.edit;
   const { map } = useKeys();
   const isFavoriteKey = (event: KeyboardEvent) => {
     const combo = comboOf(event);
@@ -181,6 +197,61 @@ export function useTrackRows({
       select(next, index);
     }
     openMenu(event.clientX, event.clientY, track, next);
+  }
+
+  /** Tracks let go over a playlist, or over the queue: added to it. */
+  async function give(ids: number[], taker: Taker) {
+    if (taker.kind === "queue") {
+      playback?.play(ids, true);
+      return;
+    }
+    try {
+      const outcome = await edit?.({ kind: "add", id: taker.id, tracks: ids });
+      if (outcome) say({ text: addedText(taker.name, outcome), gesture: outcome.gesture });
+    } catch (e) {
+      say({ text: messageOf(e), error: true });
+    }
+  }
+
+  /**
+   * A row pressed: moved far enough, it is dragged (KAN-184), with the rest
+   * of the selection if it is in it, to a playlist of the left column or to
+   * the queue; in a playlist by hand, between two rows too.
+   */
+  function onPointerDown(event: PointerEvent<HTMLElement>) {
+    if (event.ctrlKey || event.shiftKey || event.metaKey) return;
+    // A heart or a star is pressed, not dragged.
+    if ((event.target as HTMLElement).closest("button")) return;
+    const index = rowAt(event);
+    if (index < 0) return;
+    const pressed = tracks[index].id;
+    const ids = selection.ids.has(pressed) ? selected.map((t) => t.id) : [pressed];
+    followDrag(event, {
+      over: (under, y, x) => {
+        const found = takerAt(under);
+        // The column scrolls to the playlists further down.
+        const column = under?.closest<HTMLElement>("[data-takes-within]");
+        if (column) scrollAtEdge(column, y);
+        carry({
+          tracks: ids.length,
+          x,
+          y,
+          taker: found?.taker ?? null,
+          box: found?.element.getBoundingClientRect() ?? null,
+        });
+        if (found) order?.end();
+        else order?.over(y, x);
+      },
+      drop: (under, y, x) => {
+        const found = takerAt(under);
+        if (found) void give(ids, found.taker);
+        else order?.drop(ids, y, x);
+      },
+      end: () => {
+        carry(null);
+        order?.end();
+      },
+    });
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -270,6 +341,6 @@ export function useTrackRows({
       setMenu(null);
     },
     /** What the element that holds the rows listens to; it takes the keyboard. */
-    listeners: { onClick, onDoubleClick, onContextMenu, onKeyDown },
+    listeners: { onClick, onDoubleClick, onContextMenu, onKeyDown, onPointerDown },
   };
 }

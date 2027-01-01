@@ -230,7 +230,7 @@ describe("the Doublons page", () => {
   });
 
   it("plays a version, and tells a file kept online, a format left out, a failure", async () => {
-    let answer: unknown = { online: 1, leftOut: [], windows: null };
+    let answer: unknown = { online: 1, leftOut: [], windows: null, added: [] };
     const { calls } = backend(TRACKS, FOUND, {
       audio_add: () => answer,
       duplicates_trash: refuse({ code: "trash_busy" }),
@@ -246,7 +246,7 @@ describe("the Doublons page", () => {
       mode: "play",
       allowOnline: false,
     });
-    answer = { online: 0, leftOut: [], windows: { launched: true } };
+    answer = { online: 0, leftOut: [], windows: { launched: true }, added: [] };
     await app.user.click(listen[1]);
     expect(await app.screen.findByText(/le lecteur de Windows s'en charge/)).toBeTruthy();
     // The second one: the first is kept.

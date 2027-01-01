@@ -1243,6 +1243,21 @@ h1 {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+/* Tracks dragged from a list (KAN-184): how many, beside the pointer. */
+.carried {
+  position: fixed;
+  z-index: var(--layer-drop);
+  max-width: 20rem;
+  margin: 0;
+  border-radius: var(--round);
+  padding: var(--space-1) var(--space-2);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  font-weight: 600;
+  pointer-events: none;
+}
+
 /* --- The page, and what is said on it ------------------------------------ */
 
 .status-ok {

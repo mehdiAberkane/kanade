@@ -818,6 +818,8 @@ pub struct AudioOutcome {
     pub left_out: Vec<TrackId>,
     /// None of them read by the player: given to Windows' own player.
     pub windows: Option<Outcome>,
+    /// Added at the end of the queue: their rows, for « Annuler » (KAN-184).
+    pub added: Vec<QueueRow>,
 }
 
 /// Files looked at to find where a list starts: a library kept online only
@@ -908,7 +910,14 @@ fn add_to_player(
     player.with(|engine| match mode {
         AddMode::Play => engine.play_from(ids, from, origin.map(Origin::bounded)),
         AddMode::Next => engine.enqueue(&ids, true),
-        AddMode::Last => engine.enqueue(&ids, false),
+        AddMode::Last => {
+            let end = engine.queue().len();
+            outcome.added = (end..)
+                .zip(&ids)
+                .map(|(position, &id)| QueueRow { position, id })
+                .collect();
+            engine.enqueue(&ids, false);
+        }
         AddMode::Mix => engine.play_in_order(ids, from, origin.map(Origin::bounded)),
     });
     Ok(outcome)
@@ -931,7 +940,7 @@ fn go_on(libraries: &Libraries, audio: &Audio) -> Result<usize, LibraryError> {
 /// A row of the queue, by its place and the track the window shows there
 /// (KAN-89): a second click on a row of a queue that changed meanwhile acts
 /// on nothing, where it acted on the track moved there.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueueRow {
     position: usize,
     id: TrackId,
@@ -4312,16 +4321,26 @@ pub(crate) mod tests {
         )
         .unwrap();
         assert_eq!(origin_title(&audio), crate::library::track::MAX_TAG_CHARS);
-        add_to_player(
+        let end = queue(&audio).len();
+        let outcome = add_to_player(
             &libraries,
             &audio,
             &env,
-            (&ids[..1], None),
+            (&[wma, ids[0]], None),
             AddMode::Last,
             false,
             None,
         )
         .unwrap();
+        // Its row, for « Annuler »; the WMA has none.
+        assert_eq!(outcome.left_out, [wma]);
+        assert_eq!(
+            outcome.added,
+            [QueueRow {
+                position: end,
+                id: ids[0]
+            }]
+        );
         let at = audio.get().unwrap().state().at.unwrap();
         let after = queue(&audio);
         assert_eq!(after.len(), ids.len() + 1);
@@ -4737,7 +4756,7 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(
             added,
-            serde_json::json!({ "online": 0, "leftOut": [], "windows": null })
+            serde_json::json!({ "online": 0, "leftOut": [], "windows": null, "added": [] })
         );
         let state = invoke(&webview, "audio_state", serde_json::json!({})).unwrap();
         assert_eq!(state["current"]["id"], readable[1]);

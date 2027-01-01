@@ -419,7 +419,7 @@ describe("the other lines", () => {
   });
 
   it("ask from Platine's popover, which the question outlives", async () => {
-    const waiting: AudioOutcome = { leftOut: [], online: 24, windows: null };
+    const waiting: AudioOutcome = { leftOut: [], online: 24, windows: null, added: [] };
     const { given } = backend({ audio_add: () => waiting }, "deck");
     vi.resetModules();
     const rtl = await import("@testing-library/react");

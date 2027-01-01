@@ -94,6 +94,9 @@ KAN-191.
   (flèches, Entrée seule, avec Ctrl ou Maj, Suppr, Ctrl+Espace, 0 à 5).
 - **Ctrl+clic suit un nom** (KAN-217) : l'artiste ou l'album d'une ligne ouvre sa page. Un clic
   choisit toujours la ligne. Ctrl tenu, le nom sous la souris est souligné.
+- **Des morceaux se glissent** (KAN-184) d'une liste vers une liste de la médiathèque ou vers la
+  file d'attente : leur nombre suit le pointeur, ce qui les prendrait est entouré, et un avis
+  offre « Annuler ». Échap abandonne. Le menu d'un morceau fait la même chose au clavier.
 - **Ctrl+Z annule le dernier geste** (KAN-215), où qu'il ait été fait, et un avis dit ce qui a
   été annulé ; Ctrl+Maj+Z le refait. Une seule pile pour la fenêtre : les listes, la file, les
   favoris et les notes, les tags, le rangement, la corbeille, les pochettes. « Annuler » d'un

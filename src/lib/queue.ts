@@ -76,6 +76,8 @@ export function moves(rows: QueueRow[], before: number): boolean {
 
 const send = (control: Control) => invoke<PlayerState>("audio_control", { control });
 
+const CHANGED = "La file d'attente a changé depuis : rien n'en est retiré.";
+
 /** Plays a row of the queue now. */
 export function jumpTo({ position, id }: QueueRow): void {
   send({ action: "jump", position, id }).catch(playerRefused);
@@ -113,13 +115,30 @@ export function takeOut(
         const { queueLength } = await invoke<PlayerState>("audio_state");
         const same = control.action !== "clear" || queueLength === length;
         if (!same || (await send(control)).queueLength === queueLength) {
-          throw new Error("La file d'attente a changé depuis : rien n'en est retiré.");
+          throw new Error(CHANGED);
         }
       },
     };
     did(gesture);
     say({ key: REMOVED, text, gesture });
   }, playerRefused);
+}
+
+/** Tracks added at the end of the queue (KAN-184): what is said, and undone. */
+export function addedGesture(rows: QueueRow[]): Gesture {
+  return {
+    kind: "queue",
+    done: `${count(rows.length, "morceau ajouté", "morceaux ajoutés")} à la file d'attente.`,
+    undone: `${count(rows.length, "morceau retiré", "morceaux retirés")} de la file d'attente.`,
+    undo: async () => {
+      const { queueLength } = await invoke<PlayerState>("audio_state");
+      // Rust takes the rows still at their place.
+      if ((await send({ action: "remove", rows })).queueLength === queueLength) {
+        throw new Error(CHANGED);
+      }
+    },
+    redo: () => send({ action: "refill" }),
+  };
 }
 
 /** Said by « Voir la file »: the player opens its queue. */

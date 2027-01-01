@@ -86,6 +86,7 @@ import "./App.css";
 import "./stage.css";
 // After App.css: a palette's block wins over the base one (KAN-117).
 import "./themes.css";
+import { CarriedTracks } from "./components/CarriedTracks";
 
 /**
  * In the left column (KAN-171), the pages listened from, over the
@@ -626,6 +627,7 @@ function Frame() {
                         />
                       )}
                       <PlayerSays />
+                      <CarriedTracks />
                       {loudness.shown && loudness.target && (
                         <LoudnessDialog
                           target={loudness.target}

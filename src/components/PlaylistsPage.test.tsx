@@ -715,6 +715,7 @@ describe("Listes page", () => {
     const { fireEvent } = app;
     const row = (i: number) => app.within(grid).getAllByRole("row")[i + 1];
     const body = grid.querySelector(".track-body") as HTMLElement;
+    document.elementFromPoint = vi.fn(() => null);
     // jsdom lays nothing out: a row is its height from the body's top, at 0.
     const ROW = ROW_HEIGHTS.covered.normal;
     const drag = (from: number, to: number, start = from * ROW + 10) => {
@@ -767,6 +768,14 @@ describe("Listes page", () => {
     fireEvent.pointerMove(window, { clientY: 5 });
     fireEvent.pointerMove(window, { clientY: 150 });
     fireEvent.pointerUp(window, { clientY: 150 });
+    // Past a side of it, they go nowhere (KAN-184); back over it, they do.
+    const line = () => body.querySelector(".drop-line");
+    fireEvent.pointerDown(row(2), { button: 0, clientX: 400, clientY: 2 * ROW + 10 });
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 150 });
+    expect(line()).toBeTruthy();
+    fireEvent.pointerMove(window, { clientX: 900, clientY: 150 });
+    expect(line()).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 900, clientY: 150 });
     box.mockRestore();
     await app.waitFor(() => {
       expect(edits()).toHaveLength(asked + 1);
