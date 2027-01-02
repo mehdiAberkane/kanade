@@ -1203,8 +1203,8 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
     liste d'où vient la file (`playingPlace` : bibliothèque, favoris, liste, liste
     automatique ; pour un groupe de listes, la première des siennes qui le tient),
     sinon dans la musique (un album, un artiste, les fichiers de l'Explorateur).
-  - Un morceau lu de passage (identifiant négatif) n'est nulle part : texte simple, ni
-    bouton ni Maj+J (`listed`).
+  - Un morceau lu de passage (identifiant négatif) n'est nulle part : texte simple, bouton
+    grisé, pas de Maj+J (`listed`).
   - `useGoTo` regarde la liste des morceaux déjà lue (`TracksContext`), sans la faire
     lire, pour la bibliothèque du morceau : la page où il mène la lit en s'ouvrant.
 - Ondes du son (KAN-79, `audio/scope.rs`, `src/lib/scope.ts`, `Waves.tsx`) : des lignes
@@ -1422,9 +1422,13 @@ pas pouvoir atteindre un autre fichier que ceux des bibliothèques. Règles (KAN
   - Au morceau suivant, il montre le cœur d'avant jusqu'à la réponse, sans rien pouvoir y
     changer : désactivé un instant, il clignoterait et perdrait le clavier.
   - Grisé pour un morceau lu de passage (identifiant négatif), et sans base.
-  - Dans la barre, le cœur et « Montrer le morceau en cours » (`.now-marks`) se mettent
-    l'un sur l'autre quand la place manque au titre (`@container now-track`, 20 rem). Un
-    bouton de plus à côté du titre va dans ce groupe.
+  - Dans la barre, rien de fixe à gauche (KAN-227) : seulement la pochette et les textes, qui
+    changent avec le morceau. Le cœur et « Montrer le morceau en cours » (`.now-marks`) sont en
+    tête du groupe de droite (`.now-side`) ; un bouton de plus va dans ce groupe. Dans une
+    colonne ou un bloc, ils finissent la ligne du titre.
+    - Aucun ne bouge d'un morceau à l'autre : un bouton qui ne sert pas est grisé, jamais
+      retiré (un morceau lu de passage), et le nombre de la file est sous son icône, hors de la
+      ligne. Sous 860 px, les deux se mettent l'un sur l'autre.
 - Notes dans les fichiers (KAN-49, `library/rating.rs`, `docs/notes.md`) : les échelles
   par format et par programme sont dans `docs/notes.md`, et seul `rating.rs` les connaît.
   - Au scan, un morceau sans note dans Kanade prend celle de son fichier (`details`,

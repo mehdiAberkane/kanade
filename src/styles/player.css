@@ -151,9 +151,9 @@
   gap: var(--space-1);
 }
 
-/* One over the other beside a small cover: the title needs the room. */
+/* One over the other in a small block: the title needs the room. */
 @container now-track (width < 20rem) {
-  :is(.now-playing, .now-block:not(.now-tall)) .now-marks {
+  .now-block:not(.now-tall) .now-marks {
     flex-direction: column;
     gap: 0;
   }
@@ -253,11 +253,37 @@
   font-size: var(--type-small);
 }
 
+/* In the bar, under its icon and out of the line: 2 tracks or 20 000, no
+   button moves (KAN-227). */
+.now-playing .now-btn:has(> .now-count) {
+  position: relative;
+}
+
+.now-playing .now-count {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50%;
+  margin: 0;
+  white-space: nowrap;
+}
+
 /* The narrowest window: the title before the number of tracks queued, which
    their panel says (KAN-222). */
 @media (width < 860px) {
   .now-playing .now-count {
     display: none;
+  }
+
+  /* As close as can be, the heart over the way to its row: no button reaches
+     the player's, the text at 130 % included (KAN-227). */
+  .now-playing .now-side {
+    gap: 0;
+  }
+
+  .now-playing .now-marks {
+    flex-direction: column;
+    gap: 0;
   }
 }
 

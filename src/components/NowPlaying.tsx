@@ -112,6 +112,30 @@ function Player({
 
   /** The cover large, over the rest. */
   const large = tall !== undefined || block === "big";
+  /** Its heart, and the way to its row: always both, greyed when they do
+      nothing, so that none moves from one track to the next (KAN-227). */
+  const marks = (
+    <div className="now-marks">
+      <FavoriteButton
+        id={current?.id ?? null}
+        title={current?.title}
+        className="now-btn now-heart"
+      />
+      <button
+        type="button"
+        className="now-btn"
+        aria-label="Montrer le morceau en cours"
+        title={keys.hint("Montrer le morceau en cours, dans la liste d'où il est lu", "reveal")}
+        disabled={!showPlaying}
+        onClick={showPlaying ?? undefined}
+      >
+        <Icon name="locate" />
+      </button>
+    </div>
+  );
+  /** In the bar, only what changes with the track is on the left, its title as
+      long as it is; in a column or a block, they end the title's line. */
+  const bar = tall === undefined && block === undefined;
   const parts = (
     <>
       {large && (
@@ -137,30 +161,7 @@ function Player({
             {current?.album && <GoToLink track={current} kind="album" text={current.album} />}
           </span>
         </div>
-        {/* Greyed with nothing playing: one over the other, they are higher
-            than the cover. */}
-        <div className="now-marks">
-          <FavoriteButton
-            id={current?.id ?? null}
-            title={current?.title}
-            className="now-btn now-heart"
-          />
-          {(showPlaying ?? !current) && (
-            <button
-              type="button"
-              className="now-btn"
-              aria-label="Montrer le morceau en cours"
-              title={keys.hint(
-                "Montrer le morceau en cours, dans la liste d'où il est lu",
-                "reveal",
-              )}
-              disabled={!showPlaying}
-              onClick={showPlaying ?? undefined}
-            >
-              <Icon name="locate" />
-            </button>
-          )}
-        </div>
+        {!bar && marks}
       </div>
       {tall && <PlayingFrom origin={state.origin} />}
       <div className="now-center">
@@ -168,6 +169,7 @@ function Player({
         <Progress state={state} control={control} waves={waves && wavesOf(appearance)} />
       </div>
       <div className="now-side">
+        {bar && marks}
         <Volume state={state} control={control} />
         <SoundButton audio={audio} state={state} />
         <SleepMenu sleep={state.sleep} control={control} floating={block !== undefined} />

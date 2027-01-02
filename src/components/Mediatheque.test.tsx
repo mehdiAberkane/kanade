@@ -700,11 +700,16 @@ describe("its blocks where they are chosen (KAN-155)", () => {
     await app.user.dblClick(list[0]);
     await playerLoaded(app);
     expect(blocks(app)).toEqual(["top", "Lecteur", PLAYER_EDGE, "menu", EDGE, "page"]);
+    /** Where its heart is: at the end of the title's line, or with the fixed
+        buttons of the bar (KAN-227). */
+    const heartIn = (part: string) => document.querySelector(`${part} .now-heart`) !== null;
+    expect([heartIn(".now-track"), heartIn(".now-side")]).toEqual([true, false]);
     narrower(app, true);
     // Moved, the player asks again what it plays.
     await app.waitFor(() => {
       expect(blocks(app)).toEqual(["top", "menu", EDGE, "page", NOW_EDGE, "En cours", "Lecteur"]);
     });
+    expect([heartIn(".now-track"), heartIn(".now-side")]).toEqual([false, true]);
     // Wide again: at the side chosen.
     narrower(app, false);
     await app.waitFor(() => {

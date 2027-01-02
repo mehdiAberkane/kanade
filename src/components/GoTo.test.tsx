@@ -308,7 +308,9 @@ describe("Aller à l'album, aller à l'artiste (KAN-93)", () => {
       expect(bar(app).getByText("Démo")).toBeTruthy();
     });
     expect(bar(app).queryByRole("button", { name: /^Aller à/ })).toBeNull();
-    expect(bar(app).queryByRole("button", { name: "Montrer le morceau en cours" })).toBeNull();
+    // Greyed, not gone: the buttons beside it stay where they are (KAN-227).
+    const reveal = bar(app).getByRole("button", { name: "Montrer le morceau en cours" });
+    expect(reveal.hasAttribute("disabled")).toBe(true);
     expect(bar(app).getByText("Inconnu")).toBeTruthy();
     // Nothing to show: Maj+J does nothing.
     await app.user.keyboard("{Shift>}J{/Shift}");
