@@ -428,6 +428,11 @@
     grid-row: 2;
     grid-column: 1 / -1;
   }
+
+  /* Room enough there for them side by side. */
+  :root[data-layout="wall"] .now-playing .now-marks {
+    flex-direction: row;
+  }
 }
 
 .app-library:has(> .wall):has(> .now-playing) .toasts {

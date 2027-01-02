@@ -219,6 +219,24 @@ describe("the heart of the track playing (KAN-162)", () => {
   });
 });
 
+describe("the fixed buttons of the player's bar (KAN-227)", () => {
+  it.each(LAYOUTS.map(({ id }) => id))("do not move with the queue's count: %s", (layout) => {
+    const count = '<button class="now-btn"><span class="now-count">20 000</span></button>';
+    show(
+      `<div class="app${layout === "classic" ? "" : " app-library"}">
+        <footer class="now-playing"><div class="now-side">${count}</div></footer>
+        <section class="now-column now-tall"><div class="now-side">${count}</div></section></div>`,
+      [app, themes],
+      { ...DEFAULT_APPEARANCE, layout },
+      "dark",
+    );
+    // Out of the line in the bar; in a column, beside its icon.
+    expect(styleOf(".now-playing .now-count").position).toBe("absolute");
+    expect(styleOf(".now-playing .now-btn").position).toBe("relative");
+    expect(styleOf(".now-tall .now-count").position).not.toBe("absolute");
+  });
+});
+
 describe("the médiathèque's bar", () => {
   const page = (player: string) => `<div class="app app-library" data-player="${player}">
       <footer class="now-playing"><div class="now-track"><span class="now-cover-frame">

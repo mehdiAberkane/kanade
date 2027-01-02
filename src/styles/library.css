@@ -924,6 +924,7 @@
   --waves: calc(var(--player-size) * 0.4);
 
   gap: calc(var(--player-size) * 0.06);
+  container: now-center / inline-size;
 }
 
 /* What is said beside them goes under them, where there is no room. */
@@ -931,6 +932,13 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-1) max(var(--space-2), var(--player-size) * 0.12);
+}
+
+/* Closer before that: the bar keeps its height. */
+@container now-center (width < 11.5rem) {
+  :root[data-layout="library"] .now-playing .now-buttons {
+    column-gap: var(--space-1);
+  }
 }
 
 :root[data-layout="library"] .now-playing .now-btn .icon {

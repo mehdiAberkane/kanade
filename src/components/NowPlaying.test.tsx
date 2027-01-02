@@ -124,11 +124,11 @@ describe("Built-in player", () => {
         .filter((e) => (e as HTMLButtonElement | HTMLInputElement).disabled)
         .map((e) => e.getAttribute("aria-label"));
     const NEEDS_A_TRACK = [
-      "Favori",
-      "Montrer le morceau en cours",
       "Précédent",
       "Lecture",
       "Suivant",
+      "Favori",
+      "Montrer le morceau en cours",
       "Colonne En cours",
     ];
     expect(greyed(on.getAllByRole("button"))).toEqual(NEEDS_A_TRACK);
@@ -193,6 +193,26 @@ describe("Built-in player", () => {
     await on.findByRole("button", { name: "Pause" });
     expect(on.getByText(titleOf(list[1]))).toBeTruthy();
     expect(on.queryByText(/^La file d'attente est prête/)).toBeNull();
+  });
+
+  it("has only what changes with the track on its left (KAN-227)", async () => {
+    backend();
+    const app = await renderApp();
+    const list = await rows(app);
+    await app.user.dblClick(list[1]);
+    await playerLoaded(app);
+    const track = document.querySelector<HTMLElement>(".now-playing .now-track");
+    const named = (within: HTMLElement | null) =>
+      [...(within?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"));
+    // Its cover, its title, its artist and its album; none of the fixed ones.
+    for (const fixed of ["Favori", "Montrer le morceau en cours"])
+      expect(named(track)).not.toContain(fixed);
+    const heart = bar(app).getByRole("button", { name: "Favori" });
+    expect(named(heart.closest<HTMLElement>(".now-side")).slice(0, 3)).toEqual([
+      "Favori",
+      "Montrer le morceau en cours",
+      "Couper le son",
+    ]);
   });
 
   it("leaves its room to the page with another player chosen (KAN-183)", async () => {
@@ -641,7 +661,8 @@ describe("Built-in player", () => {
     expect(heart.getAttribute("title")).toBe(
       "Pas de favori pour un fichier hors des bibliothèques",
     );
-    expect(app.screen.queryByRole("button", { name: "Montrer le morceau en cours" })).toBeNull();
+    const reveal = app.screen.getByRole("button", { name: "Montrer le morceau en cours" });
+    expect(reveal.hasAttribute("disabled")).toBe(true);
     expect(calls.filter((c) => c.cmd === "track_favorite")).toHaveLength(1);
   });
 
